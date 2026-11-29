@@ -19,8 +19,10 @@ import {
 import {
   type SegmentPlayback,
   type SegmentSpeaker,
+  segmentSpeakerColor,
   speakerLabel,
 } from "@/components/analysis/role-source-block";
+import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
@@ -228,6 +230,7 @@ function SourceTool({
 export function SourceActions({
   actions,
   characters,
+  speakerColors,
   playback,
   boundary,
   onReference,
@@ -236,6 +239,7 @@ export function SourceActions({
 }: {
   actions: ReturnType<typeof useSourceActions>;
   characters: SegmentSpeaker[];
+  speakerColors: ReadonlyMap<string, number>;
   playback: SegmentPlayback | null;
   boundary: (line: number) => {
     label: string;
@@ -284,6 +288,7 @@ export function SourceActions({
   const lineAction = line === undefined ? null : boundary(line);
   const segment = target?.kind === "segment" ? target.segment : null;
   const pending = segment && segmentPending(segment);
+  const speakerColor = segmentSpeakerColor(segment, speakerColors);
   const speaking = segment?.id === playback?.playingId && playback?.playing;
   const label =
     segment &&
@@ -380,14 +385,17 @@ export function SourceActions({
         >
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 px-1.5 py-0.5">
             <PopoverTitle
-              className="min-w-0 truncate text-xs font-medium"
+              className="flex min-w-0 items-center gap-1 text-xs font-medium"
               title={label ?? undefined}
             >
-              {segment
-                ? label
-                : target.kind === "selection"
-                  ? t`选中的原文`
-                  : t`第 ${(line ?? 0) + 1} 行`}
+              <SpeakerColorDot color={speakerColor} />
+              <span className="truncate">
+                {segment
+                  ? label
+                  : target.kind === "selection"
+                    ? t`选中的原文`
+                    : t`第 ${(line ?? 0) + 1} 行`}
+              </span>
             </PopoverTitle>
             {segment && segment.kind !== "unassigned" && (
               <span className="text-xs text-muted-foreground">

@@ -1,17 +1,22 @@
 import { useLingui } from "@lingui/react/macro";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { TextLine } from "@/lib/bindings";
+import { cn } from "@/lib/utils";
 
 /** Unanalysed source remains compact and keeps its original line coordinates. */
 export function SourceLine({
   line,
   highlight,
+  showLineNumbers = false,
+  located = false,
   onSelect,
   children,
 }: {
   line: TextLine;
   highlight?: { start: number; end: number } | null;
-  onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
+  showLineNumbers?: boolean;
+  located?: boolean;
+  onSelect?: (anchor: HTMLElement) => void;
   children?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -19,21 +24,66 @@ export function SourceLine({
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const start = Math.max(line.start, highlight?.start ?? line.end);
   const end = Math.min(line.end, highlight?.end ?? line.start);
+  const label = t`选择第 ${line.line + 1} 行`;
+  const focusRow = !!onSelect && !showLineNumbers;
   return (
+    // biome-ignore lint/a11y/useSemanticElements: This group contains selectable manuscript text and its actions, not form fields.
     <div
       data-source-row={line.line}
       data-source-byte={line.start}
-      className="flex items-start gap-3 px-3 py-1"
+      role="group"
+      aria-label={focusRow ? label : undefined}
+      aria-keyshortcuts={focusRow ? "Enter Shift+F10" : undefined}
+      tabIndex={onSelect ? (focusRow ? 0 : -1) : undefined}
+      className={cn(
+        "group/source-row flex items-start gap-2 rounded-sm py-1 pe-2 focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-ring [&:not(:has([data-segment-id]:hover))]:hover:bg-accent",
+        showLineNumbers ? "ps-0.5" : "ps-2",
+      )}
+      onContextMenu={(event) => {
+        if (!onSelect || window.getSelection()?.isCollapsed === false) return;
+        event.preventDefault();
+        onSelect(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (
+          !onSelect ||
+          event.nativeEvent.isComposing ||
+          event.repeat ||
+          !(
+            event.key === "ContextMenu" ||
+            (event.shiftKey && event.key === "F10") ||
+            (event.key === "Enter" &&
+              !event.altKey &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              event.target === event.currentTarget)
+          )
+        )
+          return;
+        event.preventDefault();
+        onSelect(
+          event.target instanceof HTMLElement
+            ? event.target
+            : event.currentTarget,
+        );
+      }}
     >
-      <button
-        type="button"
-        className="w-10 shrink-0 py-1 text-right text-xs text-muted-foreground tabular-nums select-none"
-        aria-label={t`选择第 ${line.line + 1} 行`}
-        aria-haspopup="dialog"
-        onClick={onSelect}
-      >
-        {line.line + 1}
-      </button>
+      {showLineNumbers && (
+        <button
+          type="button"
+          data-slot="source-line-number"
+          className={cn(
+            "w-11 self-start rounded-sm py-1.5 source-line-number select-none group-hover/source-row:text-accent-foreground focus-visible:text-foreground focus-visible:outline focus-visible:outline-ring",
+            located && "font-medium text-foreground",
+          )}
+          aria-label={label}
+          aria-haspopup="dialog"
+          onClick={(event) => onSelect?.(event.currentTarget)}
+        >
+          {line.line + 1}
+        </button>
+      )}
       <pre
         data-source-line={line.line}
         className="min-w-0 flex-1 font-sans text-sm leading-7 wrap-break-word whitespace-pre-wrap select-text"

@@ -49,6 +49,7 @@ function ProjectCharacterCenter({
   revision,
   projectRevision,
   characters,
+  speakerColors,
   chapters,
   selectedRange,
   onLocate,
@@ -64,6 +65,7 @@ function ProjectCharacterCenter({
   /** 工程修订：绑定/画像/采用命令的期望修订。 */
   projectRevision: number;
   characters: Character[];
+  speakerColors: ReadonlyMap<string, number>;
   chapters: Chapter_Serialize[];
   selectedRange: ByteRange | null;
   onLocate: (
@@ -311,6 +313,11 @@ function ProjectCharacterCenter({
         selectedRange={selectedRange}
         selection={selection}
         character={selectedCharacter}
+        speakerColor={
+          selectedCharacter
+            ? speakerColors.get(selectedCharacter.id)
+            : undefined
+        }
         binding={selectedTarget ? (bindingFor(selectedTarget) ?? null) : null}
         profile={
           selectedTarget
@@ -390,6 +397,7 @@ function ProjectCharacterCenter({
         </header>
         <CharacterTargetList
           characters={characters}
+          speakerColors={speakerColors}
           hasSuggestion={hasSuggestion}
           bindingFor={bindingFor}
           voiceName={bindingVoiceLabel}

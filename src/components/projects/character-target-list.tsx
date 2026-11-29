@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { AudioLinesIcon } from "lucide-react";
+import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
 import { AppState } from "@/components/app-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ function Row({
   selection,
   row,
   title,
+  speakerColor,
   binding,
   suggested,
   badge,
@@ -51,6 +53,7 @@ function Row({
   selection: CenterSelection | null;
   row: CenterSelection;
   title: string;
+  speakerColor?: number;
   binding: BindingStateView_Serialize | null;
   suggested?: boolean;
   badge?: string;
@@ -78,6 +81,7 @@ function Row({
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex w-full items-center gap-2">
+          <SpeakerColorDot color={speakerColor} />
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-sm leading-5",
@@ -135,6 +139,7 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
  */
 export function CharacterTargetList({
   characters,
+  speakerColors,
   hasSuggestion,
   bindingFor,
   query,
@@ -144,6 +149,7 @@ export function CharacterTargetList({
   voiceName,
 }: {
   characters: Character[];
+  speakerColors: ReadonlyMap<string, number>;
   hasSuggestion: (target: BindingTarget) => boolean;
   bindingFor: (target: BindingTarget) => BindingStateView_Serialize | null;
   query: string;
@@ -199,6 +205,7 @@ export function CharacterTargetList({
               selection={selection}
               row={{ kind: "target", target }}
               title={c.displayName}
+              speakerColor={speakerColors.get(c.id)}
               binding={bindingFor(target)}
               suggested={hasSuggestion(target)}
               onSelect={onSelect}

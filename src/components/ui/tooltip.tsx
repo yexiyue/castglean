@@ -39,7 +39,9 @@ function TooltipContent({
   >) {
   return (
     <TooltipPrimitive.Portal>
+      {/* Exiting tooltips can retain their old coordinates during a resize. */}
       <TooltipPrimitive.Positioner
+        positionMethod="fixed"
         align={align}
         alignOffset={alignOffset}
         side={side}

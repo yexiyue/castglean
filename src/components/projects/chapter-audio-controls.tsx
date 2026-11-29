@@ -118,7 +118,7 @@ function ChapterTransport({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center gap-1",
+        "col-start-2 flex h-11 shrink-0 items-center gap-1",
         !canControl && "invisible",
       )}
     >
@@ -861,9 +861,9 @@ export function ChapterAudioControls({
     <section
       aria-label={t`章节播放控制`}
       data-slot="chapter-playback-bar"
-      className="grid h-11 min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_var(--chapter-playback-inset,0px)] items-center px-2"
     >
-      <div className="mr-2 flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
+      <div className="mr-2 flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
         <VersionDetails
           audio={audio}
           chapterId={chapterId}
@@ -874,7 +874,7 @@ export function ChapterAudioControls({
           summary={summary}
         />
         {!active && duration > 0 && (
-          <span className="ml-auto min-w-0 shrink-0 truncate whitespace-nowrap">
+          <span className="ml-auto max-w-full min-w-0 shrink-0 truncate whitespace-nowrap">
             <span className="font-medium text-foreground">
               {formatClock(controlsActive ? state.time : 0)}
             </span>
@@ -890,7 +890,7 @@ export function ChapterAudioControls({
         viewing={viewing}
         pending={!!pending}
       />
-      <div className="ml-2 flex min-w-0 items-center justify-end gap-1">
+      <div className="col-span-2 col-start-3 ml-2 flex min-w-0 items-center justify-end gap-1">
         {elsewhere && state.active && (
           <AudioIconButton
             icon={LocateFixedIcon}

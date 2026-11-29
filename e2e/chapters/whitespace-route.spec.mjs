@@ -26,6 +26,32 @@ try {
  await group(page, 27).scrollIntoViewIfNeeded();
  await page.waitForFunction(() => document.querySelector('[data-source-blank-from="27"]')?.dataset.sourceBlankTo === "66");
  assert.equal(await group(page, 27).evaluate(el => el.getBoundingClientRect().height), 24);
+ assert.equal((await group(page, 27).textContent()).trim(), "", "condensed blanks only leave spacing by default");
+ const blankAction = group(page, 27).getByRole("button");
+ const lineActions = page.locator('[data-source-actions="line"]');
+ for (const openLine of [
+   () => blankAction.click({ button: "right" }),
+   () => blankAction.press("Shift+F10"),
+ ]) {
+   await openLine();
+   await lineActions.getByText("第 28 行", { exact: true }).waitFor();
+   await page.keyboard.press("Escape");
+   await lineActions.waitFor({ state: "hidden" });
+ }
+ await page.getByRole("button", { name: "正文显示", exact: true }).click();
+ await page.getByRole("menuitemcheckbox", { name: "显示行号", exact: true }).click();
+ assert.equal((await group(page, 27).textContent()).trim(), "28–66");
+ const blankNumber = group(page, 27).locator('[data-slot="source-blank-number"]');
+ const textNumber = page.locator('[data-source-row="26"] [data-slot="source-line-number"]');
+ const numberStart = (number) => number.evaluate(el => {
+   const rect = el.getBoundingClientRect();
+   const style = getComputedStyle(el);
+   return { inset: rect.left - el.closest('[data-slot="source-scroll"]').getBoundingClientRect().left, size: style.fontSize, align: style.textAlign, clipped: el.scrollWidth > el.clientWidth };
+ });
+ assert.deepEqual(await numberStart(blankNumber), await numberStart(textNumber));
+ assert.deepEqual(await numberStart(blankNumber), { inset: 10, size: "11px", align: "left", clipped: false });
+ await page.getByRole("menuitemcheckbox", { name: "显示行号", exact: true }).click();
+ await page.keyboard.press("Escape");
  const expected = await page.evaluate(() => window.fixture.sourceRows.source.slice(26, 67).map(row => row.text).join(""));
  await page.evaluate(() => { const a = document.querySelector('[data-source-line="26"]'), b = document.querySelector('[data-source-line="66"]'); getSelection().setBaseAndExtent(b.firstChild, b.firstChild.length, a.firstChild, 0); });
  await page.getByRole("button", { name: "引用选中的原文", exact: true }).waitFor();

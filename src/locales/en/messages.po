@@ -3926,9 +3926,10 @@ msgstr "Undo pause edit"
 msgid "播放"
 msgstr "Play"
 
+#. An audio clip is currently playing in the chapter track
 #: src/components/projects/chapter-audio-track.tsx
-#~ msgid "播放中"
-#~ msgstr "Playing"
+msgid "播放中"
+msgstr "Playing"
 
 #. 播放候选的原始音频，不运行模型
 #. 播放库内音色的原始录音，不运行模型
@@ -4532,7 +4533,12 @@ msgstr "Show directory"
 #~ msgid "显示目录（⌘ / Ctrl + B）"
 #~ msgstr "Show directory (⌘ / Ctrl + B)"
 
-#. Reader toolbar toggle for speaker markers in the original text
+#. Show original manuscript line numbers
+#: src/components/projects/imported-workspace.tsx
+msgid "显示行号"
+msgstr "Show line numbers"
+
+#. Show speaker colors on their dialogue in the manuscript
 #: src/components/projects/imported-workspace.tsx
 msgid "显示角色标记"
 msgstr "Show speaker markers"
@@ -5891,6 +5897,11 @@ msgstr "Verifying…"
 #: src/routes/new.tsx
 msgid "正文已导入，请移除此文件。"
 msgstr "This text has already been imported. Remove this file."
+
+#. Menu for manuscript display options such as line numbers and speaker colors
+#: src/components/projects/imported-workspace.tsx
+msgid "正文显示"
+msgstr "Manuscript display"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 msgid "此任务的音频暂不可试听。"
@@ -9351,3 +9362,13 @@ msgstr "Show right panel"
 #: src/components/desktop-shell.tsx
 msgid "前进"
 msgstr "Forward"
+
+#. Click an audio clip to locate its original text
+#: src/components/projects/chapter-audio-track.tsx
+msgid "单击定位原文"
+msgstr "Click to locate in the manuscript"
+
+#. Double-click or press Shift+Enter to start playing this audio clip
+#: src/components/projects/chapter-audio-track.tsx
+msgid "双击或 Shift+Enter 播放"
+msgstr "Double-click or press Shift+Enter to play"

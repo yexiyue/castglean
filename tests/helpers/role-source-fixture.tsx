@@ -26,6 +26,7 @@ export function mountRoleFixture() {
             line={line}
             segments={segments}
             characters={[{ id: "c", displayName: "很长的角色名字用于测试截断" }]}
+            speakerColors={new Map([["c", 0]])}
             showRoles
             selectedId={null}
             hoveredId={null}

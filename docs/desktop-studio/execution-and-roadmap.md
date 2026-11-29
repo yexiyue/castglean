@@ -14,7 +14,7 @@
 
 2026-11-22 手动归属：框选原文后从浮条打开归属对话框，可在未配置 AI 时复用或新建工程角色。未标注区间进入多角色生成前检查。后发分析基于当前归属修订更新，覆盖人工归属时在结果卡提示，可从章节标题菜单撤回。见[手动归属变更](../../openspec/changes/add-manual-speaker-attribution/design.md)。
 
-2026-11-22 正文交互增量：旧角色列由原稿内的归属标记和片段浮条替代。分章与合并从行号或选区起始行发起，章节标题菜单承载章节级操作。详见[规格](../../openspec/changes/refine-chapter-audio-workbench/specs/chapter-production-workspace/spec.md)。
+2026-11-22 正文交互增量：旧角色列由原稿内的归属标记和片段浮条替代。分章与合并从原文行操作或选区起始行发起，章节标题菜单承载章节级操作。行号默认隐藏，右键或键盘可打开行操作。详见[规格](../../openspec/changes/refine-chapter-audio-workbench/specs/chapter-production-workspace/spec.md)。
 
 2026-11-13 工作台增量：按用户确认的 Fish 式制作交互实施 `chapter-audio-workbench`：未分析紧凑阅读，有效分析后角色列分段；底部全章音频占位、真实单元进度与播放、独立停顿编排和冻结版本 WAV 导出。此增量接续下述第一阶段，并覆盖第二阶段中的停顿与导出；声音/归属修改后的局部重做及候选采用仍未交付。实现和自动化验证已完成，中文原生样本已完成导入、分析、整章生成与停顿 WAV 导出；完整原生矩阵与人工听感仍待验，详见[任务](../../openspec/changes/chapter-audio-workbench/tasks.md)及[验证](chapter-audio-validation.md)。
 

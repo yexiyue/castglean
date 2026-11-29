@@ -29,8 +29,19 @@ try {
   await track.locator('[data-unit-index="0"]').press("Shift+Enter");
   const bar = page.getByRole("region", { name: "章节播放控制" });
   await bar.getByRole("button", { name: "暂停", exact: true }).waitFor();
+  await bar.getByRole("button", { name: "收起轨道", exact: true }).hover();
+  await page.locator('[data-slot="tooltip-content"]').filter({ hasText: "收起轨道" }).waitFor();
   await page.setViewportSize({ width: 1024, height: 680 });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const overflowFrames = await page.evaluate(async () => {
+    const widths = [document.documentElement.scrollWidth - innerWidth];
+    for (let frame = 0; frame < 8; frame++) {
+      await new Promise(requestAnimationFrame);
+      widths.push(document.documentElement.scrollWidth - innerWidth);
+    }
+    return widths;
+  });
+  assert.ok(overflowFrames.every((width) => width <= 0), `Horizontal overflow after resizing: ${overflowFrames.join(", ")}`);
+  assert.equal(await bar.getByRole("button", { name: "暂停", exact: true }).isVisible(), true);
   assert.ok((await bar.boundingBox()).y + (await bar.boundingBox()).height <= 680);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("[data-segment-id]").first().press("Enter");

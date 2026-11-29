@@ -16,7 +16,6 @@ import {
   PanelRightOpenIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
-  TagsIcon,
   UsersRoundIcon,
 } from "lucide-react";
 import {
@@ -75,6 +74,12 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
@@ -254,6 +259,11 @@ export function ImportedWorkspace({
     project.id,
     "analysisDisplay",
     "compact",
+  );
+  const [showLineNumbers, setShowLineNumbers] = useWorkspaceState(
+    project.id,
+    "showSourceLineNumbers",
+    false,
   );
   const [castReviewRunId, setCastReviewRunId] = useState<string | null>(null);
   const [castReviewRequest, setCastReviewRequest] = useState(0);
@@ -449,6 +459,19 @@ export function ImportedWorkspace({
       workspaceMounted.current && currentChapter.current === chapter.id,
   });
   const characters = analysis.data?.characters ?? [];
+  const speakerColors = useMemo(
+    () =>
+      new Map(
+        (analysis.data?.characters ?? []).map(({ id }) => {
+          let hash = 0;
+          for (let index = 0; index < id.length; index++) {
+            hash = Math.imul(hash, 31) + id.charCodeAt(index);
+          }
+          return [id, (hash >>> 0) % 8];
+        }),
+      ),
+    [analysis.data?.characters],
+  );
   const assistant = useWorkspaceAssistant({
     project,
     chapterId: chapter.id,
@@ -525,8 +548,11 @@ export function ImportedWorkspace({
   const [showRoles, setShowRoles] = useWorkspaceState(
     project.id,
     "showSourceRoles",
-    false,
+    true,
   );
+  const activeAnalysisVersion = snapshot?.stale
+    ? null
+    : (snapshot?.versionId ?? null);
   const resultId = ai.snapshot?.records
     .flatMap((record) => record.results)
     .map((reference) => reference.id)
@@ -1084,19 +1110,38 @@ export function ImportedWorkspace({
       >
         <ChevronRightIcon />
       </IconAction>
-      {snapshot?.versionId && !snapshot.stale && (
-        <IconAction
-          label={t({
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon-sm" />}
+          aria-label={t({
             comment:
-              "Reader toolbar toggle for speaker markers in the original text",
-            message: "显示角色标记",
+              "Menu for manuscript display options such as line numbers and speaker colors",
+            message: "正文显示",
           })}
-          pressed={showRoles}
-          onClick={() => setShowRoles(!showRoles)}
+          title={t`正文显示`}
         >
-          <TagsIcon />
-        </IconAction>
-      )}
+          <SlidersHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max">
+          <DropdownMenuCheckboxItem
+            checked={showLineNumbers}
+            onCheckedChange={setShowLineNumbers}
+          >
+            <Trans comment="Show original manuscript line numbers">
+              显示行号
+            </Trans>
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={!!activeAnalysisVersion && showRoles}
+            disabled={!activeAnalysisVersion}
+            onCheckedChange={setShowRoles}
+          >
+            <Trans comment="Show speaker colors on their dialogue in the manuscript">
+              显示角色标记
+            </Trans>
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {
         <IconAction
           label={display === "compact" ? t`切换为原样显示` : t`切换为紧凑显示`}
@@ -1618,7 +1663,7 @@ export function ImportedWorkspace({
       )}
       <div
         ref={paneLayout}
-        className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] overflow-hidden"
+        className="group/workspace grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] overflow-hidden"
       >
         <div
           ref={directoryColumn}
@@ -1761,6 +1806,7 @@ export function ImportedWorkspace({
                 revision={snapshot?.revision ?? 0}
                 projectRevision={project.revision}
                 characters={characters}
+                speakerColors={speakerColors}
                 chapters={project.chapters}
                 selectedRange={selected?.range ?? null}
                 castRunning={ai.active}
@@ -1811,13 +1857,12 @@ export function ImportedWorkspace({
               viewportRef={viewport}
               range={reading}
               display={display}
+              showLineNumbers={showLineNumbers}
               onLoadedRange={analysis.loadedRange}
-              onBlankSelect={(line, event) =>
-                openSourceLine(line.line, event.currentTarget)
-              }
+              onBlankSelect={openSourceLine}
               layoutKey={
-                snapshot?.versionId && !snapshot.stale
-                  ? `roles:${snapshot.versionId}`
+                activeAnalysisVersion
+                  ? `roles:${activeAnalysisVersion}:${showRoles}`
                   : "lines"
               }
               renderLine={(line) => (
@@ -1828,14 +1873,14 @@ export function ImportedWorkspace({
                   chapterId={chapter.id}
                   playback={player.state}
                   evidence={evidence}
-                  analysis={
-                    snapshot?.versionId && !snapshot.stale
-                      ? analysis.segments
-                      : null
-                  }
+                  analysis={activeAnalysisVersion ? analysis.segments : null}
                   characters={characters}
+                  speakerColors={speakerColors}
                   selectedId={selected?.id ?? null}
                   showRoles={showRoles}
+                  compact={display === "compact"}
+                  showLineNumbers={showLineNumbers}
+                  located={locatedLine === line.line}
                   actions={sourceActions}
                   onLineSelect={openSourceLine}
                   onSegmentSelect={(segment) => {
@@ -1848,6 +1893,7 @@ export function ImportedWorkspace({
             {!reader.readOnly && (
               <SourceActions
                 actions={sourceActions}
+                speakerColors={speakerColors}
                 characters={characters}
                 playback={segmentPlayback}
                 boundary={sourceBoundary}
@@ -2300,6 +2346,7 @@ export function ImportedWorkspace({
                 modeLabel={audioMode === "narrator" ? t`单音色旁白` : t`多角色`}
                 player={player}
                 selectedSegmentId={selected?.id ?? null}
+                speakerColors={speakerColors}
                 requestedPause={pauseObject}
                 pauseContainer={pauseContainer}
                 onPauseSelect={choosePause}

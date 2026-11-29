@@ -47,6 +47,7 @@ export function VirtualSourceReader({
   range,
   heading,
   display = "compact",
+  showLineNumbers,
   onBlankSelect,
   onLoadedRange,
 }: {
@@ -65,10 +66,8 @@ export function VirtualSourceReader({
   range?: ChapterReadingRange;
   heading?: ReactNode;
   display?: SourceDisplay;
-  onBlankSelect?: (
-    line: TextLine,
-    event: React.MouseEvent<HTMLButtonElement>,
-  ) => void;
+  showLineNumbers: boolean;
+  onBlankSelect?: (line: number, anchor: HTMLElement) => void;
   onLoadedRange?: (range: { start: number; end: number }) => void;
 }) {
   const { t } = useLingui();
@@ -118,7 +117,8 @@ export function VirtualSourceReader({
   const pendingTarget = useRef<number | null>(targetLine);
   const target = useRef(targetLine);
   target.current = targetLine;
-  const previousDisplay = useRef(`${layoutKey}:${display}`);
+  const displayKey = `${layoutKey}:${display}:${showLineNumbers}`;
+  const previousDisplay = useRef(displayKey);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Measurements belong to this source/range window and must reset when its store changes.
   const measurements = useMemo(() => new Map<string, number>(), [store]);
   const [measurementVersion, setMeasurementVersion] = useState(0);
@@ -137,7 +137,7 @@ export function VirtualSourceReader({
         (sum, run) => sum + run.to - run.from,
         0,
       );
-      const key = `${layoutKey}:${display}:${block.from}:${block.to}:${owned.map((run) => `${run.from}:${run.to - run.from === 1}`).join(",")}`;
+      const key = `${displayKey}:${block.from}:${block.to}:${owned.map((run) => `${run.from}:${run.to - run.from === 1}`).join(",")}`;
       const estimated =
         display === "original"
           ? (block.to - block.from) * 44
@@ -157,7 +157,7 @@ export function VirtualSourceReader({
     state.blocks,
     blanks,
     display,
-    layoutKey,
+    displayKey,
     measurements,
     measurementVersion,
   ]);
@@ -266,9 +266,9 @@ export function VirtualSourceReader({
   useLayoutEffect(() => {
     const node = viewportRef.current;
     if (!readerVisible || !node?.clientHeight || !positions.length) return;
-    if (previousDisplay.current !== `${layoutKey}:${display}`) {
+    if (previousDisplay.current !== displayKey) {
       if (bookmark.current) restoreSourceSelection(node, bookmark.current);
-      previousDisplay.current = `${layoutKey}:${display}`;
+      previousDisplay.current = displayKey;
     }
     const targetRow =
       pendingTarget.current === null
@@ -315,8 +315,7 @@ export function VirtualSourceReader({
     positions,
     bookmark,
     state.revision,
-    display,
-    layoutKey,
+    displayKey,
     viewportRef,
     remember,
     targetOffset,
@@ -384,7 +383,7 @@ export function VirtualSourceReader({
         aria-label={t`原文阅读区`}
         aria-busy={state.busy}
         data-slot="source-scroll"
-        className="min-h-0 flex-1 overflow-y-auto px-3 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="min-h-0 flex-1 overflow-y-auto px-2 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onScroll={(event) => {
           const { scrollTop, clientHeight } = event.currentTarget;
           if (!clientHeight) return;
@@ -409,6 +408,7 @@ export function VirtualSourceReader({
           retained={retained}
           store={store}
           display={display}
+          showLineNumbers={showLineNumbers}
           targetLine={targetLine}
           blanks={blanks}
           renderLine={renderLine}

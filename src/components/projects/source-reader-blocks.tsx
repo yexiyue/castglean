@@ -1,10 +1,5 @@
-import { Trans, useLingui } from "@lingui/react/macro";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { useLingui } from "@lingui/react/macro";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import type { TextLine } from "@/lib/bindings";
 import {
   type BlankRun,
@@ -44,10 +39,7 @@ function MeasuredBlock({
   );
 }
 
-type BlankSelect = (
-  line: TextLine,
-  event: MouseEvent<HTMLButtonElement>,
-) => void;
+type BlankSelect = (line: number, anchor: HTMLElement) => void;
 
 /** Render hydrated blocks and preserve unhydrated geometry with aggregate spacers. */
 export function SourceReaderBlocks({
@@ -55,6 +47,7 @@ export function SourceReaderBlocks({
   retained,
   store,
   display,
+  showLineNumbers,
   targetLine,
   blanks,
   renderLine,
@@ -66,6 +59,7 @@ export function SourceReaderBlocks({
   retained: ReadonlySet<number>;
   store: SourceWindow;
   display: SourceDisplay;
+  showLineNumbers: boolean;
   targetLine: number;
   blanks: readonly BlankRun[];
   renderLine: (line: TextLine, lastLine: number) => ReactNode;
@@ -111,6 +105,7 @@ export function SourceReaderBlocks({
                   item={item}
                   run={blanks.find((blank) => blank.from === item.line)}
                   targetLine={targetLine}
+                  showLineNumbers={showLineNumbers}
                   onSelect={onBlankSelect}
                 />
               );
@@ -126,11 +121,13 @@ function CompactBlank({
   item,
   run,
   targetLine,
+  showLineNumbers,
   onSelect,
 }: {
   item: TextLine;
   run?: BlankRun;
   targetLine: number;
+  showLineNumbers: boolean;
   onSelect?: BlankSelect;
 }) {
   const { t } = useLingui();
@@ -138,6 +135,9 @@ function CompactBlank({
   const label = run
     ? t`第 ${run.from + 1}–${run.to} 行，共 ${run.to - run.from} 行空白`
     : "";
+  function openLine(anchor: HTMLElement) {
+    if (run) onSelect?.(selected ? targetLine : run.from, anchor);
+  }
   return (
     <div>
       {run ? (
@@ -148,33 +148,56 @@ function CompactBlank({
           className={cn(
             "relative text-xs",
             selected
-              ? "bg-accent/30 text-accent-foreground"
+              ? "bg-accent text-accent-foreground"
               : "text-muted-foreground",
           )}
           style={{ height: blankRunHeight(run) }}
-          title={label}
         >
-          {run.to - run.from > 1 ? (
+          {onSelect || showLineNumbers || selected ? (
             <button
               type="button"
-              className="flex size-full items-center gap-2 px-2 text-left text-xs select-none"
+              className="group/source-row flex size-full items-center rounded-sm ps-0.5 pe-2 leading-3 select-none hover:bg-accent focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-ring"
               aria-label={label}
-              onClick={(event) => onSelect?.(item, event)}
+              aria-haspopup="dialog"
+              aria-keyshortcuts={onSelect ? "Shift+F10" : undefined}
+              title={showLineNumbers ? label : undefined}
+              onClick={(event) => openLine(event.currentTarget)}
+              onContextMenu={(event) => {
+                if (!onSelect || window.getSelection()?.isCollapsed === false)
+                  return;
+                event.preventDefault();
+                openLine(event.currentTarget);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  !onSelect ||
+                  event.repeat ||
+                  event.nativeEvent.isComposing ||
+                  !(
+                    event.key === "ContextMenu" ||
+                    (event.shiftKey && event.key === "F10")
+                  )
+                )
+                  return;
+                event.preventDefault();
+                openLine(event.currentTarget);
+              }}
             >
-              <span className="tabular-nums">
-                {`${run.from + 1}–${run.to}`}
-              </span>
-              <span>
-                <Trans>空行 × {run.to - run.from}</Trans>
-              </span>
+              {showLineNumbers && (
+                <span
+                  data-slot="source-blank-number"
+                  className={cn(
+                    "whitespace-nowrap source-line-number group-hover/source-row:text-accent-foreground group-focus-visible/source-row:text-foreground",
+                    selected && "font-medium text-foreground",
+                  )}
+                >
+                  {run.to - run.from === 1
+                    ? run.to
+                    : `${run.from + 1}–${run.to}`}
+                </span>
+              )}
             </button>
-          ) : selected ? (
-            <span className="block px-2 text-xs leading-3">
-              {run.from + 1} · <Trans>空行</Trans>
-            </span>
-          ) : (
-            <span className="sr-only">{label}</span>
-          )}
+          ) : null}
         </div>
       ) : null}
       <div

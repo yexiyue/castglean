@@ -113,7 +113,6 @@ export function ChapterInspector({
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                variant="outline"
                 disabled={!inspectedUnit.mediaId}
                 onClick={() => void player.start(inspectedUnit.index)}
               >
@@ -122,6 +121,7 @@ export function ChapterInspector({
               {retake && (
                 <Button
                   size="sm"
+                  variant="outline"
                   data-action="chapter-audio-retake"
                   disabled={!!audio.active || audio.starting}
                   title={t`按相同的声音重新合成这一段，完成后由你决定是否采用`}

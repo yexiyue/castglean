@@ -151,3 +151,137 @@ try {
  console.log("PASS role source, generation placeholders, pause edit/drag/keyboard/undo/failure, export and small window");
 } catch (e) { console.log("FAIL STATE", page.url(), await page.evaluate(() => ({ keys: Object.keys(window.fixture ?? {}), last: window.fixture?.calls?.slice(-4) }))); await page.screenshot({ path: "src-tauri/target/workbench-acceptance/audio-track/failure.png" }); throw e; } finally { await browser.close(); }
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`clip playback hierarchy, colors and interaction at 1024 px in ${theme} theme`, async ({ flowBrowser }) => {
+    const page = await flowBrowser.newPage({ viewport: { width: 1024, height: 680 } });
+    page.setDefaultTimeout(10000);
+    await page.addInitScript(() => {
+      window.Audio = class extends EventTarget {
+        paused = true;
+        currentTime = 0;
+        src = "";
+        load() { this.paused = true; this.currentTime = 0; }
+        play() { this.paused = false; this.dispatchEvent(new Event("play")); return Promise.resolve(); }
+        pause() { this.paused = true; this.dispatchEvent(new Event("pause")); }
+        removeAttribute() {}
+      };
+    });
+    await page.goto(`/project/fixture-project?fixture=desktop&analysis=1&audio=1&speakerDisplay=1&theme=${theme}`);
+    await (await chapterTask(page, "分析本章角色")).click();
+    const speakers = page.locator('[data-source-row="1"] .source-speaker');
+    await speakers.nth(1).waitFor();
+    await (await chapterTask(page, "生成本章音频")).click();
+    await page.getByRole("progressbar", { name: "生成进度" }).waitFor();
+
+    await speakers.evaluateAll(([first, second]) => {
+      const { units, run } = window.fixture.audio;
+      const end = units[1].range.end;
+      Object.assign(units[1], {
+        targetKind: "character", characterId: "character-a", characterName: "阿岚",
+        segmentId: first.dataset.segmentId,
+        range: { start: units[1].range.start, end: Number(second.dataset.sourceByte) },
+      });
+      Object.assign(units[2], {
+        targetKind: "character", characterId: "character-b", characterName: "小舟",
+        segmentId: second.dataset.segmentId,
+        range: { start: Number(second.dataset.sourceByte), end },
+        status: "done", mediaId: "unit-2", durationMs: 1000,
+      });
+      units.push({ ...units[3], index: 4, status: "failed" });
+      Object.assign(run, { unitCount: 5, completedUnits: 3, currentIndex: 3, revision: run.revision + 1 });
+    });
+    await expandChapterTrack(page);
+    const rail = page.locator('[data-slot="audio-track-scroll"]');
+    const clip = (index) => rail.locator(`[data-unit-index="${index}"]`);
+    const first = clip(1), second = clip(2);
+    await second.filter({ hasText: "小舟" }).waitFor();
+    const colors = (locator) => locator.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { speaker: style.getPropertyValue("--speaker-color").trim(), fill: style.backgroundColor };
+    });
+    for (const [index, coloredClip] of [[0, first], [1, second]]) {
+      const sourceColor = (await colors(speakers.nth(index))).speaker;
+      assert.ok(sourceColor);
+      assert.equal((await colors(coloredClip)).speaker, sourceColor);
+    }
+    assert.notEqual((await colors(first)).fill, (await colors(second)).fill);
+    assert.equal(await clip(0).getAttribute("data-speaker-color"), null);
+    assert.equal(await clip(3).getAttribute("data-speaker-color"), null);
+    assert.match(await clip(3).innerText(), /正在生成/);
+
+    const fillFor = (locator, state) => locator.evaluate(async (el, state) => {
+      const style = getComputedStyle(el);
+      void style.backgroundColor;
+      await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      const probe = document.createElement("span");
+      const base = style.getPropertyValue("--clip-tint");
+      const amount = style.getPropertyValue(state);
+      probe.style.backgroundColor = `color-mix(in srgb, ${base} ${amount}, transparent)`;
+      document.body.append(probe);
+      const match = getComputedStyle(probe).backgroundColor === style.backgroundColor;
+      probe.remove();
+      return match;
+    }, state);
+    const tooltip = page.locator('[data-slot="audio-clip-tooltip"][data-open]:visible');
+    await first.hover();
+    await tooltip.getByText("单击定位原文", { exact: true }).waitFor();
+    await tooltip.getByText("双击或 Shift+Enter 播放", { exact: true }).waitFor();
+    assert.equal(await fillFor(first, "--clip-hover"), true, "speaker hover keeps the speaker tint");
+
+    const failed = clip(4);
+    await failed.hover();
+    await tooltip.getByText("生成失败", { exact: true }).waitFor();
+    await tooltip.getByText("单击定位原文", { exact: true }).waitFor();
+    assert.equal(await tooltip.getByText("双击或 Shift+Enter 播放", { exact: true }).count(), 0);
+    assert.equal(await fillFor(failed, "--clip-hover"), true, "failure hover stays red");
+    await clip(3).hover();
+    await tooltip.getByText("正在生成…", { exact: true }).waitFor();
+    assert.equal(await tooltip.getByText("双击或 Shift+Enter 播放", { exact: true }).count(), 0);
+
+    await first.click();
+    await page.getByRole("tab", { name: "片段属性", exact: true }).click();
+    const play = page.getByRole("button", { name: "从这里播放", exact: true });
+    await play.waitFor();
+    assert.equal(await play.isEnabled(), true);
+    const playFill = await play.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { actual: style.backgroundColor, primary: style.getPropertyValue("--primary").trim() };
+    });
+    assert.equal(playFill.actual, playFill.primary);
+    assert.equal(await first.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await mkdir("src-tauri/target/workbench-acceptance/audio-track", { recursive: true });
+    await page.mouse.move(8, 5);
+    await page.screenshot({ path: `src-tauri/target/workbench-acceptance/audio-track/roles-${theme}-1024.png` });
+    assert.equal(await fillFor(first, "--clip-selection"), true);
+    assert.equal(await first.evaluate(el => getComputedStyle(el).boxShadow), "none");
+    await page.keyboard.press("Tab");
+    await first.focus();
+    assert.equal(await first.evaluate(el => el.matches(":focus-visible")), true);
+    assert.notEqual(await first.evaluate(el => getComputedStyle(el).boxShadow), "none");
+    await first.press("Shift+Enter");
+    const bar = page.getByRole("region", { name: "章节播放控制" });
+    const pause = bar.getByRole("button", { name: "暂停", exact: true });
+    await pause.waitFor();
+    await second.click();
+    await page.mouse.move(8, 5);
+    assert.equal(await first.getAttribute("data-playback-state"), "playing");
+    assert.equal(await first.getAttribute("aria-pressed"), "false");
+    assert.equal(await second.getAttribute("aria-pressed"), "true");
+    assert.equal(await second.getAttribute("data-playback-state"), null);
+    assert.equal(await fillFor(second, "--clip-selection"), true);
+    const icon = first.locator('[data-slot="clip-playback-icon"]');
+    const playingIcon = await icon.innerHTML();
+    await tooltip.waitFor({ state: "hidden" });
+    await page.screenshot({ path: `src-tauri/target/workbench-acceptance/audio-track/playing-and-selected-${theme}-1024.png` });
+
+    await pause.click();
+    await bar.getByRole("button", { name: "继续播放", exact: true }).waitFor();
+    assert.equal(await first.getAttribute("data-playback-state"), "paused");
+    assert.notEqual(await icon.innerHTML(), playingIcon);
+    assert.equal(await second.getAttribute("aria-pressed"), "true");
+    await page.mouse.move(8, 5);
+    await page.screenshot({ path: `src-tauri/target/workbench-acceptance/audio-track/paused-and-selected-${theme}-1024.png` });
+  });
+}

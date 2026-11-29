@@ -308,6 +308,27 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     await bar.getByRole("button", { name: en ? "Collapse track" : "收起轨道" }).click();
     await expect(rail).toHaveCount(0);
     await expect(input).toHaveValue(draft);
+    const rightPanel = page.getByRole("button", { name: en ? "Right panel" : "右侧面板", exact: true });
+    const readerWidth = async () => (await reader.boundingBox()).width;
+    const openWidth = await readerWidth();
+    await rightPanel.click();
+    await expect(input).toBeHidden();
+    await expect.poll(async () => Math.abs((await bar.boundingBox()).width - await readerWidth())).toBeLessThan(2);
+    await expect.poll(centerOffset).toBeLessThan(2);
+    await rightPanel.click();
+    await expect(input).toBeVisible();
+    await expect.poll(async () => Math.abs(await readerWidth() - openWidth)).toBeLessThan(2);
+    await expect.poll(centerOffset).toBeLessThan(2);
+    await expect(input).toHaveValue(draft);
+
+    await page.setViewportSize({ width: 1110, height: 680 });
+    const directory = page.getByRole("button", { name: en ? "Directory" : "目录", exact: true });
+    if ((await directory.getAttribute("aria-expanded")) === "false") await directory.click();
+    await expect.poll(readerWidth).toBeLessThan(480);
+    const progress = bar.getByText(en ? "Generating 2/4" : "生成中 2/4", { exact: true });
+    await expect(progress).toBeVisible();
+    expect(await progress.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect.poll(centerOffset).toBeLessThan(2);
   });
 }
 

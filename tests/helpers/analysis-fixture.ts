@@ -4,8 +4,10 @@ const fixtureParams = new URLSearchParams(location.search);
 // Public synthetic source and fake IPC for browser acceptance only.
 const encoder = new TextEncoder();
 const longChapter = fixtureParams.has("longChapter");
+const speakerDisplay = fixtureParams.has("speakerDisplay");
+const dialogue = ["　　“我们走吧。”", "“再等一下，雨还没停。我们先到屋檐下避一避，等路上的积水退了再出门。你带来的书包先放在这里，免得走过石桥时又被雨水打湿。”"];
 const chapterLines = longChapter ? 301 : 4;
-const lines = Array.from({ length: 3 }, (_, i) => [`第${i + 1}章 山雨\r\n`, ...(longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : ["阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]).flat();
+const lines = Array.from({ length: 3 }, (_, i) => [`第${i + 1}章 山雨\r\n`, ...(longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]).flat();
 let offset = 0;
 export const sourceLines = lines.map((text, line) => { const start = offset; offset += encoder.encode(text).length; return { line, start, end: offset, text }; });
 const chapters = Array.from({ length: 3 }, (_, i) => ({ id: `chapter-${i}`, sourceId: "source", title: `第${i + 1}章 山雨`, heading: i * chapterLines, start: sourceLines[i * chapterLines].start, end: sourceLines[(i + 1) * chapterLines - 1].end, volumeId: null, predecessorIds: [] }));
@@ -56,9 +58,22 @@ const castSuggestion = {
   }] : [],
 };
 const binding = (id: string) => { const c = chapters.find(c => c.id === id)!; return { projectId: "fixture-project", chapterId: id, sourceId: "source", sha256: "a".repeat(64), start: c.start, end: c.end }; };
-const makeSegments = (id: string) => sourceLines.filter(l => l.start >= binding(id).start && l.end <= binding(id).end).map(l => ({ id: `segment-${++serial}`, range: { start: l.start, end: l.end }, kind: l.line % 4 === 1 ? "speech" : l.line % 4 === 2 ? "thought" : "narration", attribution: l.line % 4 === 1 || l.line % 4 === 2 ? { state: "unknown" } : { state: "narrator" }, review: "unreviewed", evidence: [{ range: { start: l.start, end: l.end }, reason: "合成原文中的发言与心理描写。" }], reason: "没有充足身份线索，保留未知。" }));
+function makeSegments(id: string) {
+  const chapter = binding(id);
+  return sourceLines.filter((line) => line.start >= chapter.start && line.end <= chapter.end).flatMap((line) => {
+    if (speakerDisplay && line.line % 4 === 1) {
+      const secondQuote = line.start + encoder.encode(dialogue[0]).length;
+      return [
+        { id: `segment-${++serial}`, range: { start: line.start, end: secondQuote }, kind: "speech", attribution: { state: "resolved", character_id: "character-a" }, review: "confirmed", evidence: [], reason: "" },
+        { id: `segment-${++serial}`, range: { start: secondQuote, end: line.end }, kind: "speech", attribution: { state: "resolved", character_id: "character-b" }, review: "confirmed", evidence: [], reason: "" },
+      ];
+    }
+    return [{ id: `segment-${++serial}`, range: { start: line.start, end: line.end }, kind: line.line % 4 === 1 ? "speech" : line.line % 4 === 2 ? "thought" : "narration", attribution: line.line % 4 === 1 || line.line % 4 === 2 ? { state: "unknown" } : { state: "narrator" }, review: "unreviewed", evidence: [{ range: { start: line.start, end: line.end }, reason: "合成原文中的发言与心理描写。" }], reason: "没有充足身份线索，保留未知。" }];
+  });
+}
 const characters = [{ id: "character-a", projectId: "fixture-project", displayName: "阿岚", status: "candidate", revision: 1, origin: binding("chapter-0"), evidence: [{ range: { start: sourceLines[1].start, end: sourceLines[1].end }, reason: "合成发言证据" }] }];
 if (fixtureParams.has("duplicateCharacters")) characters.push({ ...structuredClone(characters[0]), id: "character-b" });
+if (speakerDisplay) characters.push({ ...structuredClone(characters[0]), id: "character-b", displayName: "小舟" });
 export function analysisMock(command: string, a: any): { handled: boolean; value?: any } {
  let value: any;
  if (command === "agent_start" && (window as any).fixture.delayFailAiStart) {

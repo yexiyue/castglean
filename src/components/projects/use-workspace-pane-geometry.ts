@@ -53,11 +53,22 @@ export function useWorkspacePaneGeometry({
   });
   useLayoutEffect(() => {
     const layout = readerLayout.current;
-    if (!layout || !headerTarget || !visible) return;
+    const workspace = paneLayout.current;
+    if (!layout || !workspace || !visible) return;
     const updateGeometry = () => {
       const assistant = assistantColumn.current?.getBoundingClientRect();
-      const header = headerTarget.getBoundingClientRect();
       const content = layout.getBoundingClientRect();
+      // The track spans both columns. Only the transport centers over the reader.
+      workspace.style.setProperty(
+        "--chapter-playback-inset",
+        `${inCharacterCenter ? 0 : (assistant?.width ?? 0)}px`,
+      );
+      workspace.toggleAttribute(
+        "data-compact-playback",
+        !inCharacterCenter && content.width < 480,
+      );
+      if (!headerTarget) return;
+      const header = headerTarget.getBoundingClientRect();
       // The pane divider is the midpoint of its 4px resize handle.
       const directory =
         directoryColumn.current?.getBoundingClientRect().width ?? 0;
@@ -89,14 +100,14 @@ export function useWorkspacePaneGeometry({
       frame = requestAnimationFrame(updateGeometry);
     });
     observer.observe(layout);
-    observer.observe(headerTarget);
+    if (headerTarget) observer.observe(headerTarget);
     if (assistantColumn.current) observer.observe(assistantColumn.current);
     updateGeometry();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [headerTarget, readOnly, visible]);
+  }, [headerTarget, inCharacterCenter, readOnly, visible]);
 
   return {
     paneLayout,

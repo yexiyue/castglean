@@ -97,6 +97,15 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
+  --source-line-number: oklch(0.565 0 0);
+  --speaker-blue: oklch(0.62 0.16 255);
+  --speaker-rose: oklch(0.62 0.16 18);
+  --speaker-teal: oklch(0.62 0.16 176);
+  --speaker-purple: oklch(0.62 0.16 312);
+  --speaker-amber: oklch(0.67 0.16 73);
+  --speaker-cyan: oklch(0.65 0.14 208);
+  --speaker-green: oklch(0.64 0.16 130);
+  --speaker-magenta: oklch(0.63 0.16 345);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -134,6 +143,7 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
+  --source-line-number: oklch(0.65 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
@@ -239,6 +249,104 @@
 
 @utility workspace-surface {
   @apply mt-1 mr-1 mb-1 rounded-xl rounded-br-2xl bg-card shadow-[0_0_8px_var(--tw-shadow-color)] shadow-foreground/8 dark:shadow-none;
+}
+
+@utility source-line-number {
+  @apply shrink-0 text-left text-[0.6875rem] tabular-nums;
+  color: var(--source-line-number);
+}
+
+@utility source-neutral-segment {
+  &:hover,
+  &[data-hovered="true"] {
+    background-color: var(--accent);
+  }
+
+  &[data-selected="true"] {
+    background-color: color-mix(in srgb, var(--foreground) 8%, var(--accent));
+  }
+}
+
+@utility speaker-color {
+  --speaker-color: var(--speaker-blue);
+  &[data-speaker-color="1"] {
+    --speaker-color: var(--speaker-rose);
+  }
+  &[data-speaker-color="2"] {
+    --speaker-color: var(--speaker-teal);
+  }
+  &[data-speaker-color="3"] {
+    --speaker-color: var(--speaker-purple);
+  }
+  &[data-speaker-color="4"] {
+    --speaker-color: var(--speaker-amber);
+  }
+  &[data-speaker-color="5"] {
+    --speaker-color: var(--speaker-cyan);
+  }
+  &[data-speaker-color="6"] {
+    --speaker-color: var(--speaker-green);
+  }
+  &[data-speaker-color="7"] {
+    --speaker-color: var(--speaker-magenta);
+  }
+}
+
+@utility source-speaker {
+  background-color: color-mix(in srgb, var(--speaker-color) 12%, transparent);
+
+  &:hover,
+  &[data-hovered="true"] {
+    background-color: color-mix(in srgb, var(--speaker-color) 22%, transparent);
+  }
+
+  &[data-selected="true"] {
+    background-color: color-mix(in srgb, var(--speaker-color) 34%, transparent);
+  }
+}
+
+@utility audio-clip {
+  --clip-tint: var(--foreground);
+  --clip-fill: 10%;
+  --clip-hover: 16%;
+  --clip-selection: 24%;
+
+  &[data-speaker-color] {
+    --clip-tint: var(--speaker-color);
+    --clip-fill: 16%;
+    --clip-hover: 25%;
+    --clip-selection: 36%;
+  }
+
+  &[data-clip-status="waiting"] {
+    --clip-fill: 3%;
+    --clip-hover: 8%;
+    --clip-selection: 16%;
+  }
+
+  &[data-clip-status="failed"] {
+    --clip-tint: var(--destructive);
+    --clip-fill: 10%;
+    --clip-hover: 17%;
+    --clip-selection: 24%;
+
+    &[data-unit-index]:hover {
+      color: var(--destructive);
+    }
+  }
+
+  /* These states take precedence over the shared ghost-button hover. */
+  &[data-unit-index][data-clip-status] {
+    background-color: color-mix(in srgb, var(--clip-tint) var(--clip-fill), transparent);
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--clip-tint) var(--clip-hover), transparent);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: color-mix(in srgb, var(--clip-tint) var(--clip-selection), transparent);
+    }
+  }
 }
 
 /* Resource lists share their column geometry between the header and each row. */

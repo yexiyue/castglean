@@ -4,6 +4,7 @@ import { PencilIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ export function CharacterTargetDetail({
   selectedRange,
   selection,
   character,
+  speakerColor,
   binding,
   profile,
   suggestion,
@@ -80,6 +82,7 @@ export function CharacterTargetDetail({
   selectedRange: ByteRange | null;
   selection: CenterSelection;
   character: Character | null;
+  speakerColor: number | undefined;
   binding: BindingStateView_Serialize | null;
   profile: ProfileView_Serialize | null;
   suggestion: SuggestionView_Serialize | null;
@@ -739,7 +742,10 @@ export function CharacterTargetDetail({
   return (
     <div className="flex w-full max-w-2xl flex-col gap-2">
       <header className="flex flex-wrap items-center gap-2 pb-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <SpeakerColorDot color={speakerColor} />
+          {title}
+        </h2>
         {character ? (
           <span
             className={cn(

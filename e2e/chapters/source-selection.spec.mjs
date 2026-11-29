@@ -14,11 +14,6 @@ try {
   await page.locator("[data-segment-id]").first().waitFor();
   const fragment = page.locator("[data-segment-id]").nth(1);
   const sourceLine = page.locator('[data-source-line="1"]');
-  const bounds = await sourceLine.boundingBox();
-  const toggle = page.getByRole("button", { name: "显示角色标记", exact: true });
-  await toggle.click();
-  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-  assert.deepEqual(await sourceLine.boundingBox(), bounds, "markers do not change the reading layout");
   await fragment.hover();
   const fragmentActions = page.locator('[data-source-actions="segment"]');
   const repair = fragmentActions.getByRole("button", { name: "修正归属" });
@@ -167,7 +162,7 @@ try {
     fixture.dispose(); return { expected: fixture.text, copied, restored, groups, raw, selectedBytes };
   });
   assert.equal(grouped.groups, 4, "same-line roles remain inline and continued roles retain their identity");
-  assert.notEqual(grouped.raw, grouped.expected, "fixture includes visible role decorations");
+  assert.equal(grouped.raw, grouped.expected, "resolved roles do not insert labels or dots into source text");
   assert.deepEqual(grouped.selectedBytes, { start: 3, end: 6 }, "BOM bytes remain part of the original coordinate system");
   assert.equal(grouped.copied, grouped.expected, "visual role markers do not alter CRLF or Unicode");
   assert.equal(grouped.restored, grouped.expected, "bookmarks restore across same-line role fragments");

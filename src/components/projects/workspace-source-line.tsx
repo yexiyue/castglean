@@ -13,8 +13,12 @@ export function WorkspaceSourceLine({
   evidence,
   analysis,
   characters,
+  speakerColors,
   selectedId,
   showRoles,
+  compact,
+  showLineNumbers,
+  located,
   actions,
   onLineSelect,
   onSegmentSelect,
@@ -26,8 +30,12 @@ export function WorkspaceSourceLine({
   evidence: { chapterId: string; range: ByteRange } | null;
   analysis: Segment[] | null;
   characters: ComponentProps<typeof RoleSourceBlock>["characters"];
+  speakerColors: ReadonlyMap<string, number>;
   selectedId: string | null;
   showRoles: boolean;
+  compact: boolean;
+  showLineNumbers: boolean;
+  located: boolean;
   actions: ReturnType<typeof useSourceActions>;
   onLineSelect: (line: number, anchor: HTMLElement) => void;
   onSegmentSelect: (segment: Segment) => void;
@@ -41,13 +49,16 @@ export function WorkspaceSourceLine({
     <SourceLine
       line={line}
       highlight={highlight}
-      onSelect={(event) => onLineSelect(line.line, event.currentTarget)}
+      showLineNumbers={showLineNumbers}
+      located={located}
+      onSelect={(anchor) => onLineSelect(line.line, anchor)}
     >
       {analysis && (
         <RoleSourceBlock
           line={line}
           segments={analysis}
           characters={characters}
+          speakerColors={speakerColors}
           selectedId={selectedId}
           hoveredId={
             actions.target?.kind === "segment"
@@ -55,6 +66,7 @@ export function WorkspaceSourceLine({
               : null
           }
           showRoles={showRoles}
+          compact={compact}
           onSelect={onSegmentSelect}
           onHover={actions.hover}
           onLeave={actions.leave}
