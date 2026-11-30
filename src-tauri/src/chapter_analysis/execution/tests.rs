@@ -676,7 +676,10 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
         .await
         .unwrap();
     assert_eq!(diagnostic["protocol"], "chapter-attribution/1");
-    assert_eq!(diagnostic["windowVersion"], 7);
+    assert_eq!(
+        diagnostic["windowVersion"],
+        super::super::checkpoint::WINDOW_VERSION
+    );
     assert!(diagnostic.get("traces").is_none());
     assert!(diagnostic.get("analysis").is_none());
     let ai_review = super::super::observation::review(&db, next.run_id())

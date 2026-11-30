@@ -43,7 +43,7 @@ fn plan(units: usize) -> Plan {
                     end: i as u32 * 3 + 3,
                 },
                 line: i as u32,
-                target: BindingTarget::Narrator,
+                target: BindingTarget::Narrator.into(),
                 voice: "zf_001".into(),
                 character_name: None,
                 config: None,
@@ -870,7 +870,7 @@ async fn real_structure_edit_preserves_manual_correction_and_existing_wav() {
                 end: chapter.end,
             },
             line: 0,
-            target: BindingTarget::Narrator,
+            target: BindingTarget::Narrator.into(),
             voice: "zf_001".into(),
             character_name: None,
             config: None,
@@ -1110,7 +1110,8 @@ async fn derived_runs_inherit_identical_units_and_only_redo_changed_ones() {
     changed.units[2].voice = "zf_002".into();
     changed.units[2].target = BindingTarget::Character {
         character_id: "speaker".into(),
-    };
+    }
+    .into();
     db.execute_raw(Statement::from_string(
         DbBackend::Sqlite,
         r#"INSERT INTO voice_bindings VALUES ('speaker-binding','p','character','speaker',1,'{"formatVersion":1,"voice":{"kind":"preset","backend":"kokoro","model":"1.1-zh-g2pw","voice":"zf_002"},"origin":null,"updatedAt":"1"}')"#,
@@ -1494,7 +1495,7 @@ async fn derived_runs_inherit_pauses_that_still_anchor_to_a_boundary() {
         segment_id: segment_id.into(),
         range: ByteRange { start, end },
         line: 0,
-        target: BindingTarget::Narrator,
+        target: BindingTarget::Narrator.into(),
         voice: "zf_001".into(),
         character_name: None,
         config: None,

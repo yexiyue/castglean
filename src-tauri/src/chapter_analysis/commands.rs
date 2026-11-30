@@ -343,3 +343,27 @@ pub(crate) async fn chapter_analysis_result_target(
         .dependencies
         .source)
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_analysis_group_page(
+    app: tauri::AppHandle,
+    project_id: String,
+    version_id: String,
+    selected_id: String,
+    page: Option<u32>,
+) -> Result<query::GroupEditPage, AnalysisError> {
+    let (db, root) = resources(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(query::group_edit_page(
+            &db,
+            &root,
+            &project_id,
+            &version_id,
+            &selected_id,
+            page,
+        ))
+    })
+    .await
+    .map_err(|_| AnalysisError::ReadFailed)?
+}

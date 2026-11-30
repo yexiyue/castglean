@@ -4,10 +4,12 @@ const fixtureParams = new URLSearchParams(location.search);
 // Public synthetic source and fake IPC for browser acceptance only.
 const encoder = new TextEncoder();
 const longChapter = fixtureParams.has("longChapter");
+const groupSpeech = fixtureParams.has("groupSpeech");
+const groupLines = ["少年们沿街走来。\n", "“先走吧。”\n", "风声穿过两人。\n", "“再等等。”\n", "“谁在那儿？”\n", "“快回去。”\n"];
 const speakerDisplay = fixtureParams.has("speakerDisplay");
 const dialogue = ["　　“我们走吧。”", "“再等一下，雨还没停。我们先到屋檐下避一避，等路上的积水退了再出门。你带来的书包先放在这里，免得走过石桥时又被雨水打湿。”"];
-const chapterLines = longChapter ? 301 : 4;
-const lines = Array.from({ length: 3 }, (_, i) => [`第${i + 1}章 山雨\r\n`, ...(longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]).flat();
+const chapterLines = longChapter ? 301 : groupSpeech ? groupLines.length + 1 : 4;
+const lines = Array.from({ length: 3 }, (_, i) => [`第${i + 1}章 山雨\r\n`, ...(longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : groupSpeech ? groupLines : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]).flat();
 let offset = 0;
 export const sourceLines = lines.map((text, line) => { const start = offset; offset += encoder.encode(text).length; return { line, start, end: offset, text }; });
 const chapters = Array.from({ length: 3 }, (_, i) => ({ id: `chapter-${i}`, sourceId: "source", title: `第${i + 1}章 山雨`, heading: i * chapterLines, start: sourceLines[i * chapterLines].start, end: sourceLines[(i + 1) * chapterLines - 1].end, volumeId: null, predecessorIds: [] }));
@@ -16,6 +18,7 @@ const versions = new Map<string, any>();
 const states = new Map<string, any>();
 const candidates = new Map<string, any>();
 const aliases = new Map<string, any[]>();
+const groupVoices = new Map<string, any[]>();
 const manualReceipts = new Map<string, any>();
 const characterReceipts = new Map<string, any>();
 const structureReceipts = new Map<string, any>();
@@ -40,7 +43,7 @@ const castSuggestion = {
   runId: "cast-run", createdAt: "", charactersStale: false, catalogStale: false,
   targets: [
     { target: { kind: "narrator" }, profile: "沉稳男声",
-      voiceCandidates: [
+      voiceCandidates: fixtureParams.get("castingDesign") === "only" ? [] : [
         { voice: { kind: "preset", backend: "kokoro", model: "nano", voice: "weiguo" }, label: "Weiguo", reason: "低沉稳定", validity: "valid" },
         ...(fixtureParams.has("castingPreviewRace")
           ? [{ voice: { kind: "library", id: "voice-lib-1" }, label: "库内少年", reason: "音色接近", validity: "valid" }]
@@ -61,6 +64,17 @@ const binding = (id: string) => { const c = chapters.find(c => c.id === id)!; re
 function makeSegments(id: string) {
   const chapter = binding(id);
   return sourceLines.filter((line) => line.start >= chapter.start && line.end <= chapter.end).flatMap((line) => {
+    if (groupSpeech) {
+      const index = line.line % chapterLines;
+      const range = { start: line.start, end: line.end };
+      const isSpeech = [2, 4, 5, 6].includes(index);
+      return [{
+        id: `segment-${++serial}`, range, kind: isSpeech ? "speech" : "narration",
+        attribution: index === 6 ? { state: "ambiguous", character_ids: ["character-a", "character-b"] }
+          : isSpeech ? { state: "unknown" } : { state: "narrator" },
+        review: "unreviewed", evidence: [{ range, reason: "原文" }], reason: "原文",
+      }];
+    }
     if (speakerDisplay && line.line % 4 === 1) {
       const secondQuote = line.start + encoder.encode(dialogue[0]).length;
       return [
@@ -73,7 +87,13 @@ function makeSegments(id: string) {
 }
 const characters = [{ id: "character-a", projectId: "fixture-project", displayName: "阿岚", status: "candidate", revision: 1, origin: binding("chapter-0"), evidence: [{ range: { start: sourceLines[1].start, end: sourceLines[1].end }, reason: "合成发言证据" }] }];
 if (fixtureParams.has("duplicateCharacters")) characters.push({ ...structuredClone(characters[0]), id: "character-b" });
-if (speakerDisplay) characters.push({ ...structuredClone(characters[0]), id: "character-b", displayName: "小舟" });
+if (speakerDisplay || groupSpeech) characters.push({ ...structuredClone(characters[0]), id: "character-b", displayName: "小舟" });
+if (groupSpeech) {
+  const chapterId = "chapter-0";
+  const versionId = `version-${++serial}`;
+  versions.set(versionId, makeSegments(chapterId));
+  states.set(chapterId, { versionId, revision: 1, humanRevision: 0, previous: null });
+}
 export function analysisMock(command: string, a: any): { handled: boolean; value?: any } {
  let value: any;
  if (command === "agent_start" && (window as any).fixture.delayFailAiStart) {
@@ -148,6 +168,31 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  }
  case "chapter_analysis_issues": if(fixtureParams.has("issues-fail") && !(window as any).fixture.recoveredIssues) throw "analysis_read_failed"; value={issues:[...states.entries()].filter(([id])=>!a.chapterId||id===a.chapterId).flatMap(([chapterId,state])=>versions.get(state.versionId).filter((s:any)=>s.review==="unreviewed").map((segment:any)=>({chapterId,versionId:state.versionId,segment}))),next:null};break;
  case "chapter_analysis_characters": value = characters; break;
+ case "chapter_analysis_group_page": {
+  const speech = (versions.get(a.versionId) ?? []).filter((segment: any) => segment.kind === "speech");
+  const groups = new Map();
+  const rows = speech.map((segment: any) => {
+   if (segment.attribution.state === "group") groups.set(segment.attribution.group.id, {...segment.attribution.group, line: sourceLines.find(l => l.start <= segment.attribution.group.anchor.start && l.end > segment.attribution.group.anchor.start)?.line ?? 0});
+   const work = analysisMock("chapter_analysis_version_excerpt", {range:segment.range}).value;
+   return {...segment, protected:segment.review === "confirmed", line: work.line, text: work.text.trim()};
+  });
+  value = { page: 0, totalPages: 1, rows, groups: [...groups.values()] };
+  break;
+ }
+ case "chapter_group_voices": value = groupVoices.get(a.chapterId) ?? []; break;
+ case "chapter_group_voice_edit": {
+  const state = states.get(a.chapterId);
+  if (state.versionId !== a.edit.versionId) throw "chapter_audio_conflict";
+  const segment = versions.get(state.versionId).find((entry: any) => entry.attribution.group?.id === a.edit.groupId && (!a.edit.segmentId || a.edit.segmentId === entry.id));
+  if (!segment) throw "chapter_audio_not_found";
+  const range = a.edit.segmentId ? segment.range : null;
+  const current = groupVoices.get(a.chapterId) ?? [];
+  const same = (setting: any) => setting.groupId === a.edit.groupId && JSON.stringify(setting.range) === JSON.stringify(range);
+  value = current.filter((setting) => !same(setting));
+  if (a.edit.voice) value.push({groupId:a.edit.groupId, range, voice:a.edit.voice});
+  groupVoices.set(a.chapterId, value);
+  break;
+ }
  case "chapter_analysis_segments": value = {segments:(versions.get(a.versionId) ?? []).filter((s: any) => s.range.start < a.range.end && s.range.end > a.range.start),nextStart:null}; break;
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }
@@ -183,6 +228,31 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
      { id: `${r.input.runId}:question`, role: "user", content: "下一条消息" },
      { id: `${r.input.runId}:reply`, role: "assistant", content: "已收到下一条消息。" },
    );
+   value = history.run;
+   break;
+ }
+ if (r.workspaceContext?.selection) {
+   const user = r.input.messages.at(-1);
+   const toolCallId = `${r.input.runId}:selection-tool`;
+   const replyId = `${r.input.runId}:selection-reply`;
+   history.session.configuration = r.configuration;
+   history.session.sequence++;
+   history.run = { id: r.input.runId, sessionId: r.input.threadId, configuration: r.configuration,
+     status: "succeeded", error: null, retryOf: null, budget: history.session.budget, baseRevision: 1,
+     workspaceContext: r.workspaceContext };
+   history.runs.push(history.run);
+   history.contexts[r.input.runId] = r.workspaceContext;
+   history.messages.push(
+     user,
+     { id: replyId, role: "assistant", content: "", toolCalls: [{
+       id: toolCallId, type: "function", function: { name: "suggest_selection_attribution", arguments: "{}" },
+     }] },
+     { id: `${r.input.runId}:selection-result`, role: "tool", toolCallId, content: JSON.stringify({ output: {
+       target: r.workspaceContext.selection, kind: "speech",
+       speaker: { type: "existing", character_id: "character-a" }, reason: "附近原文明示是阿岚在说话。",
+     } }) },
+   );
+   history.records.push({ id: replyId, runId: r.input.runId, status: "complete", usage: null, results: [], tools: {} });
    value = history.run;
    break;
  }
@@ -463,6 +533,28 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "agent_acknowledge": case "agent_unsubscribe": value = null; break;
  case "chapter_analysis_edit": {
   const edit = a.edit;
+  if (edit.type === "assign_group") {
+   if (manualReceipts.has(a.commandId)) { value = manualReceipts.get(a.commandId); break; }
+   const state = states.get(a.chapterId);
+   if (state?.revision !== a.expectedRevision) throw "analysis_conflict";
+   const original = versions.get(state.versionId);
+   const group = edit.target.type === "existing"
+     ? original.find((segment: any) => segment.attribution.group?.id === edit.target.id)?.attribution.group
+     : {id:`group-${++serial}`, name:edit.target.name, anchor:edit.target.anchor};
+   if (!group || edit.ids.some((id: string) => !original.some((row: any) => row.id === id && row.kind === "speech"))) throw "analysis_conflict";
+   const versionId = `version-${++serial}`;
+   versions.set(versionId, original.map((row: any) => edit.ids.includes(row.id) ? {
+    ...row, attribution:{state:"group", group, mode:edit.mode}, review:"confirmed",
+   } : row));
+   states.set(a.chapterId, {versionId, revision:state.revision + 1, humanRevision:state.humanRevision + 1, previous:original});
+   value = {version:1, projectId:analysisProject.id, revision:state.revision + 1, resultId:versionId};
+   manualReceipts.set(a.commandId, value);
+   if (window.fixture.loseManualReply) {
+    window.fixture.loseManualReply = false;
+    throw new Error("group attribution reply lost");
+   }
+   break;
+  }
   if (edit.type === "assign_range" || edit.type === "fill_narrator") {
    if (manualReceipts.has(a.commandId)) { value = manualReceipts.get(a.commandId); break; }
    const state = states.get(a.chapterId);

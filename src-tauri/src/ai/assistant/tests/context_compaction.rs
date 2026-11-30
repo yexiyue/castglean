@@ -120,6 +120,7 @@ async fn start(
         },
         chapter_id: None,
         analysis_base_revision: None,
+        selection: None,
     });
     request.trigger = trigger;
     ai::start_run(db, request, None).await.unwrap()

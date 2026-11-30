@@ -193,7 +193,7 @@ async fn current_schema_enforces_chapter_audio_constraints() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 14);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
     // 新列在全新库上同样带默认值：既有插入语句不必列全。
     let defaults = db
         .query_one_raw(Statement::from_string(
@@ -250,6 +250,7 @@ async fn current_schema_enforces_chapter_audio_constraints() {
 /// 把当前结构的库退回 v12 的形状，用于验证增量升级。
 async fn strip_v13(db: &DatabaseConnection) {
     for sql in [
+        "DROP TABLE chapter_group_voices",
         "ALTER TABLE chapter_audio_units DROP COLUMN config",
         "ALTER TABLE chapter_audio_runs DROP COLUMN models",
         "DROP INDEX chapter_audio_adopted",
@@ -325,7 +326,7 @@ async fn v12_audio_runs_adopt_the_latest_success_per_chapter_and_mode() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 14);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
     assert!(
         execute(
             &db,
@@ -380,7 +381,7 @@ async fn v11_chat_and_running_checkpoint_survive_the_summary_column_upgrade() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 14);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
 }
 
 #[tokio::test]
@@ -546,4 +547,49 @@ async fn reset_leaves_the_database_in_place_if_version_or_destination_changed() 
         10
     );
     drop(owner);
+}
+
+#[tokio::test]
+async fn v15_group_voice_migration_backfills_only_unambiguous_sources() {
+    let (root, db) = fixture().await;
+    execute(
+        &db,
+        "ALTER TABLE chapter_group_voices DROP COLUMN source_sha256",
+    )
+    .await
+    .unwrap();
+    execute(&db, "PRAGMA user_version = 15").await.unwrap();
+    execute(
+        &db,
+        r#"INSERT INTO analysis_versions (id, project_id, chapter_id, content, created_at)
+           VALUES ('v1', 'p', 'chapter', '{"dependencies":{"source":{"sha256":"old"}},"segments":[{"attribution":{"group":{"id":"a"}}},{"attribution":{"group":{"id":"b"}}}]}', '1'),
+                  ('v2', 'p', 'chapter', '{"dependencies":{"source":{"sha256":"new"}},"segments":[{"attribution":{"group":{"id":"b"}}}]}', '2')"#,
+    )
+    .await
+    .unwrap();
+    execute(
+        &db,
+        r#"INSERT INTO chapter_group_voices
+           (project_id, chapter_id, group_id, range_start, range_end, voice)
+           VALUES ('p', 'chapter', 'a', -1, -1, '{"kind":"library","id":"voice"}'),
+                  ('p', 'chapter', 'b', -1, -1, '{"kind":"library","id":"voice"}'),
+                  ('p', 'chapter', 'c', -1, -1, '{"kind":"library","id":"voice"}')"#,
+    )
+    .await
+    .unwrap();
+    db.close().await.unwrap();
+
+    let db = open(&root.path().join("test.sqlite3")).await.unwrap();
+    let rows = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT source_sha256 FROM chapter_group_voices ORDER BY group_id",
+        ))
+        .await
+        .unwrap();
+    let digests: Vec<String> = rows
+        .iter()
+        .map(|row| row.try_get("", "source_sha256").unwrap())
+        .collect();
+    assert_eq!(digests, ["old", "", ""]);
 }

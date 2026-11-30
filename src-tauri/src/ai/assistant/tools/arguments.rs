@@ -1,4 +1,5 @@
 //! Parameter types own both tool schemas and decoding; no retired tool aliases.
+pub(super) use crate::chapter_analysis::SelectionAttributionReply as SuggestSelectionAttribution;
 use crate::{
     novel_import::splitting::RuleVariant, project::Correction, project::detection::HeadingRule,
 };
@@ -108,6 +109,7 @@ pub(super) enum Command {
     AnalyzeChapter(AnalyzeChapter),
     CheckSplitting(CheckSplitting),
     CastVoices(CastVoices),
+    SuggestSelectionAttribution(SuggestSelectionAttribution),
 }
 impl Command {
     pub(super) fn name(&self) -> &'static str {
@@ -123,6 +125,7 @@ impl Command {
             Self::AnalyzeChapter(_) => AnalyzeChapter::NAME,
             Self::CheckSplitting(_) => CheckSplitting::NAME,
             Self::CastVoices(_) => CastVoices::NAME,
+            Self::SuggestSelectionAttribution(_) => SuggestSelectionAttribution::NAME,
         }
     }
     #[cfg(test)]
@@ -144,6 +147,7 @@ impl Command {
             "analyze_chapter" => parse(args).map(Self::AnalyzeChapter),
             "check_splitting" => parse(args).map(Self::CheckSplitting),
             "cast_voices" => parse(args).map(Self::CastVoices),
+            "suggest_selection_attribution" => parse(args).map(Self::SuggestSelectionAttribution),
             _ => Err(crate::project::ProjectError::InvalidProject),
         }
     }

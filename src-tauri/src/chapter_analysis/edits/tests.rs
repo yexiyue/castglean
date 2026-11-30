@@ -465,3 +465,148 @@ async fn manual_attribution_first_save_atomic_retry_and_undo() {
     assert_eq!(complete.segments[1].attribution, Attribution::Narrator);
     assert_eq!(query::characters(&db, "project").await.unwrap(), characters);
 }
+
+#[tokio::test]
+async fn group_batch_is_atomic_replayable_and_undoable() {
+    let (root, db, project) = crate::project::test_support::fixture().await;
+    crate::project::store::save(&db, root.path(), &project, None)
+        .await
+        .unwrap();
+    let chapter_id = &project.document.project.chapters[0].id;
+    let source = query::binding(&db, "project", chapter_id).await.unwrap();
+    let text = query::read_text(root.path(), &source).unwrap();
+    let mut cuts = text[source.start as usize..source.end as usize]
+        .char_indices()
+        .take(4)
+        .map(|(index, _)| source.start + index as u32)
+        .collect::<Vec<_>>();
+    cuts.push(source.end);
+    let mut start = manual::empty(source.clone());
+    start.segments = cuts
+        .windows(2)
+        .enumerate()
+        .map(|(index, bytes)| {
+            let range = ByteRange {
+                start: bytes[0],
+                end: bytes[1],
+            };
+            let narration = index == 1;
+            Segment {
+                id: index.to_string(),
+                kind: if narration {
+                    SegmentKind::Narration
+                } else {
+                    SegmentKind::Speech
+                },
+                attribution: if narration {
+                    Attribution::Narrator
+                } else {
+                    Attribution::Unknown
+                },
+                review: ReviewStatus::Unreviewed,
+                evidence: vec![Evidence {
+                    range: range.clone(),
+                    reason: "source".into(),
+                }],
+                reason: "source".into(),
+                range,
+            }
+        })
+        .collect();
+    start.update_format();
+    let tx = db.begin().await.unwrap();
+    store::insert_version(&tx, &start, &text).await.unwrap();
+    let revision = store::set_current(&tx, &start, 0, false, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let batch = |ids: &[&str]| Edit::AssignGroup {
+        source: source.clone(),
+        ids: ids.iter().map(|id| (*id).into()).collect(),
+        target: groups::GroupSelection::New {
+            name: "路过的少年".into(),
+            anchor: start.segments[0].range.clone(),
+        },
+        mode: GroupSpeechMode::Anonymous,
+    };
+    let submit = |operation, expected, edit| {
+        apply(
+            &db,
+            root.path(),
+            "project",
+            chapter_id,
+            operation,
+            expected,
+            edit,
+        )
+    };
+    let invalid = uuid::Uuid::new_v4().to_string();
+    assert!(matches!(
+        submit(&invalid, revision, batch(&["0", "1"])).await,
+        Err(AnalysisError::Conflict)
+    ));
+    assert_eq!(
+        store::state(&db, "project", chapter_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .current_version_id,
+        start.id
+    );
+    let command = uuid::Uuid::new_v4().to_string();
+    let next = submit(&command, revision, batch(&["0", "2"]))
+        .await
+        .unwrap();
+    let replay = submit(&command, revision, batch(&["0", "2"]))
+        .await
+        .unwrap();
+    assert_eq!(next.result_id, replay.result_id);
+    let after = query::version(&db, "project", next.result_id.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(after.format_version, 3);
+    let Attribution::Group {
+        group,
+        mode: GroupSpeechMode::Anonymous,
+    } = &after.segments[0].attribution
+    else {
+        panic!("missing group")
+    };
+    assert_eq!(after.segments[0].attribution, after.segments[2].attribution);
+    assert_eq!(after.segments[1], start.segments[1]);
+    assert_eq!(after.segments[3], start.segments[3]);
+    assert_eq!(after.protections.len(), 2);
+    let stale = uuid::Uuid::new_v4().to_string();
+    assert!(matches!(
+        submit(&stale, revision, batch(&["3"])).await,
+        Err(AnalysisError::Conflict)
+    ));
+    let edit = Edit::AssignGroup {
+        source: source.clone(),
+        ids: vec!["2".into()],
+        target: groups::GroupSelection::Existing {
+            id: group.id.clone(),
+        },
+        mode: GroupSpeechMode::Chorus,
+    };
+    let command = uuid::Uuid::new_v4().to_string();
+    let replaced = submit(&command, next.revision, edit).await.unwrap();
+    let modified = query::version(&db, "project", replaced.result_id.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        modified.segments[2].attribution,
+        Attribution::Group {
+            group: group.clone(),
+            mode: GroupSpeechMode::Chorus
+        }
+    );
+    let undo = uuid::Uuid::new_v4().to_string();
+    let restored = submit(&undo, replaced.revision, Edit::Undo).await.unwrap();
+    let version = query::version(&db, "project", restored.result_id.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(version.segments, after.segments);
+    assert_eq!(version.protections, after.protections);
+}

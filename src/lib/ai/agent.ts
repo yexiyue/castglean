@@ -16,6 +16,7 @@ import type {
   AiError,
   Configuration,
   RunInfo,
+  SelectionAttributionTarget,
   WorkspaceContext,
 } from "../bindings";
 import { commands } from "../bindings";
@@ -129,7 +130,9 @@ export class DesktopAgent extends AbstractAgent {
     | undefined;
   private stopRequested = false;
   private cancelling: { id: string; promise: Promise<RunInfo> } | undefined;
-  private intent: "message" | "retry" | "analyze" | "split" = "message";
+  private intent: "message" | "retry" | "analyze" | "split" | "cast" =
+    "message";
+  private selection: SelectionAttributionTarget | undefined;
   private historyAnchor:
     | { message: string | undefined; record: string | undefined }
     | undefined;
@@ -137,8 +140,12 @@ export class DesktopAgent extends AbstractAgent {
   constructor(private readonly options: Options) {
     super({ threadId: options.sessionId });
   }
-  setIntent(intent: "message" | "retry" | "analyze" | "split") {
+  setIntent(
+    intent: "message" | "retry" | "analyze" | "split" | "cast",
+    selection?: SelectionAttributionTarget,
+  ) {
     this.intent = intent;
+    this.selection = selection;
     this.stopRequested = false;
   }
   snapshot() {
@@ -211,11 +218,15 @@ export class DesktopAgent extends AbstractAgent {
           ? { ...binding.workspaceContext }
           : null;
         const intent = this.intent;
+        const selection = this.selection;
         this.intent = "message";
+        this.selection = undefined;
         const forwardedProps: Record<string, string> = {};
         if (intent === "retry" && this.page?.run)
           forwardedProps.retryRunId = this.page.run.id;
         else if (
+          !selection &&
+          intent !== "cast" &&
           this.page?.run &&
           ["waiting_for_input", "interrupted"].includes(this.page.run.status)
         )
@@ -226,8 +237,14 @@ export class DesktopAgent extends AbstractAgent {
           workspaceContext: context
             ? {
                 ...context,
+                ...(selection
+                  ? { chapterId: selection.source.chapterId, selection }
+                  : {}),
+                ...(intent === "cast" ? { chapterId: null } : {}),
                 action:
-                  intent === "analyze" || intent === "split"
+                  intent === "analyze" ||
+                  intent === "split" ||
+                  intent === "cast"
                     ? intent
                     : context.action,
               }

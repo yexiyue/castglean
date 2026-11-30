@@ -424,6 +424,7 @@ async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
         action: WorkspaceAction::Auto,
         chapter_id: Some("a".into()),
         analysis_base_revision: None,
+        selection: None,
     });
     let first = start(&db, req.clone(), None).await.unwrap();
     let mut expected_context = req.workspace_context.clone().unwrap();
@@ -470,6 +471,7 @@ async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
         action: WorkspaceAction::Analyze,
         chapter_id: Some("missing".into()),
         analysis_base_revision: None,
+        selection: None,
     });
     assert!(matches!(
         start(&db, invalid, None).await,

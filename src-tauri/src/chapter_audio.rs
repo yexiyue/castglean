@@ -8,6 +8,8 @@ mod arrangement;
 pub(crate) mod commands;
 mod execution;
 mod export;
+mod group_voices;
+pub(crate) use group_voices::references as group_voice_references;
 pub(crate) mod media;
 pub(crate) mod plan;
 mod playback;

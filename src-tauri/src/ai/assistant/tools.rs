@@ -171,6 +171,17 @@ impl WorkspaceTools {
             Command::CastVoices(CastVoices { requirements }) => {
                 task.cast(requirements.as_deref(), casting_catalog).await?
             }
+            Command::SuggestSelectionAttribution(reply) => {
+                let selection = context
+                    .and_then(|context| context.selection)
+                    .filter(|target| target.source.project_id == session.project_id)
+                    .ok_or(ai::AiError::InvalidRequest)?;
+                let suggestion =
+                    crate::chapter_analysis::suggest_selection_attribution(&tx, selection, reply)
+                        .await
+                        .map_err(ai::AiError::from)?;
+                serde_json::to_value(suggestion).map_err(|_| ai::AiError::StorageFailed)?
+            }
             Command::ReadAnalysis(ReadAnalysis { chapter_id, page }) => {
                 let target = chapter_id
                     .as_deref()
@@ -300,6 +311,7 @@ mod assistant_tests {
             action: ai::WorkspaceAction::Auto,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: Some(1),
+            selection: None,
         };
         crate::database::entity::ai_run::Entity::update_many()
             .col_expr(
@@ -432,6 +444,7 @@ mod assistant_tests {
             action: ai::WorkspaceAction::Auto,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: None,
+            selection: None,
         };
         crate::database::entity::ai_run::Entity::update_many()
             .col_expr(
@@ -527,6 +540,7 @@ mod normalization_tests {
                         action,
                         chapter_id: Some("chapter".into()),
                         analysis_base_revision: None,
+                        selection: None,
                     })
                     .unwrap(),
                 ),

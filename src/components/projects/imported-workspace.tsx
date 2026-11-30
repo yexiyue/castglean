@@ -3,6 +3,7 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  AudioLinesIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisIcon,
@@ -15,6 +16,7 @@ import {
   SlidersHorizontalIcon,
   SparklesIcon,
   UsersRoundIcon,
+  WandSparklesIcon,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -63,12 +65,12 @@ import {
   useWorkspaceReading,
 } from "@/components/projects/use-workspace-reading";
 import { VirtualSourceReader } from "@/components/projects/virtual-source-reader";
+import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import {
-  type WorkspaceFeedbackSurface,
   useWorkspaceReadFailure,
+  type WorkspaceFeedbackSurface,
   WorkspaceReadFailure,
 } from "@/components/projects/workspace-read-failure";
-import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -106,6 +108,7 @@ import {
   type Progress,
   type ResultReference,
   type Segment,
+  type SelectionAttributionTarget,
 } from "@/lib/bindings";
 import { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import {
@@ -119,6 +122,7 @@ import {
   chapterAtByte,
   chapterLineIndex,
 } from "@/lib/projects/chapter-reading";
+import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 import { structureOperations } from "@/lib/structure-operation";
 import { cn } from "@/lib/utils";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
@@ -126,7 +130,10 @@ import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
 import { useWorkspacePaneGeometry } from "./use-workspace-pane-geometry";
 import { useWorkspacePanes } from "./use-workspace-panes";
-import { WorkspaceAssistantComposer } from "./workspace-assistant-composer";
+import {
+  type AssistantReference,
+  WorkspaceAssistantComposer,
+} from "./workspace-assistant-composer";
 import { WorkspaceSourceLine } from "./workspace-source-line";
 
 function IconAction({
@@ -389,9 +396,31 @@ export function ImportedWorkspace({
       null,
     );
   const selectionRequest = useRef(0);
-  async function assignSelection(range: ByteRange): Promise<void> {
-    if (!currentAnalysis || currentAnalysis.stale || reader.readOnly) return;
+  async function assignSelection(
+    range: ByteRange,
+    suggestion?: SelectionAttributionSuggestion,
+  ): Promise<void> {
+    if (!currentAnalysis || currentAnalysis.stale || reader.readOnly) {
+      if (suggestion)
+        report("assistant", { message: t`原文或归属已变化，请重新选择原文。` });
+      return;
+    }
     const { binding: source, revision, versionId } = currentAnalysis;
+    if (suggestion) {
+      const target = suggestion.target;
+      if (
+        target.revision !== revision ||
+        target.source.projectId !== source.projectId ||
+        target.source.chapterId !== source.chapterId ||
+        target.source.sourceId !== source.sourceId ||
+        target.source.sha256 !== source.sha256 ||
+        target.source.start !== source.start ||
+        target.source.end !== source.end
+      ) {
+        report("assistant", { message: t`原文或归属已变化，请重新选择原文。` });
+        return;
+      }
+    }
     if (range.start < source.start || range.end > source.end) return;
     const requestId = ++selectionRequest.current;
     const isCurrent = () =>
@@ -420,6 +449,7 @@ export function ImportedWorkspace({
         if (!current()) return;
         const next: ManualAttributionRequest = {
           kind: "assign",
+          suggestion,
           source,
           revision,
           range,
@@ -508,8 +538,30 @@ export function ImportedWorkspace({
   const currentSession = useRef(ai.sessionId);
   currentSession.current = ai.sessionId;
   const [references, setReferences] = useWorkspaceState<
-    Record<string, { chapterId: string; line: number; text: string }>
+    Record<string, AssistantReference>
   >(project.id, "assistantReferences", {});
+  const [assistantDrafts, setAssistantDrafts] = useWorkspaceState<
+    Record<string, string>
+  >(project.id, "assistantDrafts", {});
+  function changeAssistantDraft(value: string, expected?: string) {
+    const id = ai.sessionId;
+    setAssistantDrafts((current) =>
+      expected !== undefined && current[id] !== expected
+        ? current
+        : { ...current, [id]: value },
+    );
+  }
+  function referenceSelection(
+    line: number,
+    text: string,
+    selection?: SelectionAttributionTarget,
+  ) {
+    setReferences((current) => ({
+      ...current,
+      [ai.sessionId]: { chapterId: chapter.id, line, text, selection },
+    }));
+    openAssistant();
+  }
   const context = references[ai.sessionId];
   const contextTitleForDraft = context
     ? (project.chapters.find((entry) => entry.id === context.chapterId)
@@ -1260,36 +1312,82 @@ export function ImportedWorkspace({
   }
   const analysisLabel = snapshot?.versionId ? t`重新分析` : t`分析本章角色`;
   const splitLabel = t`检查分章`;
-  const chapterCommands = [
-    { id: "analyze", label: analysisLabel, execute: runChapterAnalysis },
-    { id: "split", label: splitLabel, execute: runSplitCheck },
-  ];
-  const chapterSuggestions = (
-    <div data-slot="chapter-suggestions" className="flex flex-wrap gap-2">
-      <Button
-        variant={snapshot?.versionId ? "outline" : "secondary"}
-        size="sm"
-        disabled={analysisUnavailable}
-        data-action="analyze-chapter"
-        title={
-          snapshot?.versionId && snapshot.humanRevision > 0
-            ? t`重新分析可能更新已有人工归属，完成后可撤回。`
-            : undefined
-        }
-        onClick={runChapterAnalysis}
-      >
-        <SparklesIcon />
-        {analysisLabel}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={analysisUnavailable}
-        onClick={runSplitCheck}
-      >
-        <FilterIcon />
-        {splitLabel}
-      </Button>
+  function runCastingRequest(text: string) {
+    if (analysisUnavailable) return;
+    void ai.send(text, "cast").catch(() => {
+      // The assistant renders the scoped request error.
+    });
+  }
+  const assistantCommands = inCharacterCenter
+    ? [
+        {
+          id: "cast",
+          label: t({
+            message: "推荐绑定音色",
+            comment:
+              "Assistant shortcut to suggest existing voices for unbound roles.",
+          }),
+          Icon: AudioLinesIcon,
+          execute: () =>
+            runCastingRequest(
+              t`请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。`,
+            ),
+        },
+        {
+          id: "design-voices",
+          label: t({
+            message: "AI 设计音色",
+            comment:
+              "Assistant shortcut to propose original voices for unbound roles.",
+          }),
+          Icon: WandSparklesIcon,
+          execute: () =>
+            runCastingRequest(
+              t`请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。`,
+            ),
+        },
+      ]
+    : [
+        {
+          id: "analyze",
+          label: analysisLabel,
+          Icon: SparklesIcon,
+          execute: runChapterAnalysis,
+          title:
+            snapshot?.versionId && snapshot.humanRevision > 0
+              ? t`重新分析可能更新已有人工归属，完成后可撤回。`
+              : undefined,
+        },
+        {
+          id: "split",
+          label: splitLabel,
+          Icon: FilterIcon,
+          execute: runSplitCheck,
+        },
+      ];
+  const assistantSuggestions = (
+    <div
+      data-slot={
+        inCharacterCenter ? "casting-suggestions" : "chapter-suggestions"
+      }
+      className="flex flex-wrap gap-2"
+    >
+      {assistantCommands.map(({ id, label, Icon, execute, title }) => (
+        <Button
+          key={id}
+          variant={
+            id === "analyze" && !snapshot?.versionId ? "secondary" : "outline"
+          }
+          size="sm"
+          disabled={analysisUnavailable}
+          data-action={id === "analyze" ? "analyze-chapter" : undefined}
+          title={title}
+          onClick={execute}
+        >
+          <Icon />
+          {label}
+        </Button>
+      ))}
     </div>
   );
   const workspaceHeader = (
@@ -1943,19 +2041,26 @@ export function ImportedWorkspace({
                     ? (range) => void assignSelection(range)
                     : undefined
                 }
-                onReference={(selection) => {
-                  setReferences((current) => ({
-                    ...current,
-                    [ai.sessionId]: {
-                      chapterId: chapter.id,
-                      line: selection.line,
-                      text: selection.text,
-                    },
-                  }));
-                  setPanel("assistant");
-                  setInspectorOpen(true);
-                  if (small) setDirectoryOpen(false);
-                }}
+                onSuggestAttribution={
+                  currentAnalysis && !currentAnalysis.stale
+                    ? (range, selection) => {
+                        const prompt = t`请根据附近原文判断这段选区的归属，并说明依据。`;
+                        const draft = assistantDrafts[ai.sessionId] ?? "";
+                        if (!draft.includes(prompt))
+                          changeAssistantDraft(
+                            [prompt, draft].filter(Boolean).join("\n\n"),
+                          );
+                        referenceSelection(selection.line, selection.text, {
+                          source: currentAnalysis.binding,
+                          revision: currentAnalysis.revision,
+                          range,
+                        });
+                      }
+                    : undefined
+                }
+                onReference={(selection) =>
+                  referenceSelection(selection.line, selection.text)
+                }
               />
             )}
           </section>
@@ -2171,6 +2276,12 @@ export function ImportedWorkspace({
                     }
                     domain={{
                       projectRevision: project.revision,
+                      selectionChapterId: chapter.id,
+                      onReviewSelection: (suggestion) =>
+                        void assignSelection(
+                          suggestion.target.range,
+                          suggestion,
+                        ),
                       onReanalyze: analysisUnavailable
                         ? undefined
                         : reanalyzeChapter,
@@ -2207,16 +2318,18 @@ export function ImportedWorkspace({
                         anchored
                         icon={SparklesIcon}
                         title={<Trans>今天想做什么？</Trans>}
-                        actions={chapterSuggestions}
+                        actions={assistantSuggestions}
                       />
                     }
                     composer={
                       <>
                         {feedback("assistant")}
                         <WorkspaceAssistantComposer
-                          projectId={project.id}
+                          draft={assistantDrafts[ai.sessionId] ?? ""}
+                          onDraftChange={changeAssistantDraft}
                           assistant={assistant}
-                          chapterCommands={chapterCommands}
+                          commands={assistantCommands}
+                          characterCenter={inCharacterCenter}
                           context={context}
                           contextTitleForDraft={contextTitleForDraft}
                           clearReference={clearReference}
@@ -2287,6 +2400,9 @@ export function ImportedWorkspace({
                       void locate(range, "audio");
                     }}
                     onRepairAttribution={(range) =>
+                      closeAudioDialogFor(() => locateAudioSegment(range, true))
+                    }
+                    onRepairGroupVoice={(range) =>
                       closeAudioDialogFor(() => locateAudioSegment(range, true))
                     }
                     onLocateUnassigned={(range) =>

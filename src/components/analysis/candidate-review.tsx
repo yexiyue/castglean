@@ -116,6 +116,8 @@ export function CandidateReview({
     const name = (id: string) =>
       characters.find((c) => c.id === id)?.displayName ?? t`未知`;
     switch (attribution.state) {
+      case "group":
+        return `${attribution.group.name} · ${attribution.mode === "chorus" ? t`齐声` : t`匿名发言`}`;
       case "narrator":
         return t`旁白`;
       case "unknown":

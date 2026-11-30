@@ -100,7 +100,7 @@ pub(crate) async fn version(
         .ok_or(AnalysisError::NotFound)?;
     let v: AnalysisVersion =
         serde_json::from_value(row.content).map_err(|_| AnalysisError::InvalidData)?;
-    if !matches!(v.format_version, 1 | 2)
+    if !matches!(v.format_version, 1..=3)
         || v.id != row.id
         || v.dependencies.source.project_id != project_id
         || v.dependencies.source.chapter_id != row.chapter_id
@@ -914,4 +914,105 @@ mod tests {
             AnalysisError::SourceChanged
         );
     }
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GroupEditRow {
+    pub id: String,
+    pub line: u32,
+    pub range: ByteRange,
+    pub text: String,
+    pub protected: bool,
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GroupEditPage {
+    pub page: u32,
+    pub total_pages: u32,
+    pub rows: Vec<GroupEditRow>,
+    pub groups: Vec<GroupEditOption>,
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GroupEditOption {
+    pub id: String,
+    pub name: String,
+    pub line: u32,
+}
+
+pub(super) async fn group_edit_page(
+    db: &impl ConnectionTrait,
+    root: &Path,
+    project_id: &str,
+    version_id: &str,
+    selected_id: &str,
+    page: Option<u32>,
+) -> Result<GroupEditPage, AnalysisError> {
+    const PAGE_SIZE: usize = 24;
+    let version = version(db, project_id, version_id).await?;
+    let source = &version.dependencies.source;
+    let text = read_text(root, source)?;
+    let lines = crate::project::line_ranges(&text);
+    let line_at = |byte| lines.partition_point(|(_, end)| *end <= byte) as u32;
+    let mut groups = std::collections::BTreeMap::new();
+    let speech: Vec<_> = version
+        .segments
+        .into_iter()
+        .filter(|segment| segment.kind == SegmentKind::Speech)
+        .collect();
+    let selected = speech
+        .iter()
+        .position(|segment| segment.id == selected_id)
+        .ok_or(AnalysisError::NotFound)?;
+    for segment in &speech {
+        if let Attribution::Group { group, .. } = &segment.attribution {
+            groups
+                .entry(group.id.clone())
+                .or_insert_with(|| group.clone());
+        }
+    }
+    let total_pages = speech.len().div_ceil(PAGE_SIZE) as u32;
+    let page = page.unwrap_or((selected / PAGE_SIZE) as u32);
+    if page >= total_pages {
+        return Err(AnalysisError::InvalidData);
+    }
+    let rows = speech
+        .into_iter()
+        .skip(page as usize * PAGE_SIZE)
+        .take(PAGE_SIZE)
+        .map(|segment| {
+            let excerpt = text
+                .get(segment.range.start as usize..segment.range.end as usize)
+                .ok_or(AnalysisError::InvalidData)?;
+            Ok(GroupEditRow {
+                id: segment.id,
+                line: line_at(segment.range.start),
+                text: excerpt.trim().chars().take(160).collect(),
+                protected: version.protections.iter().any(|protection| {
+                    protection.fields.contains(&ProtectedField::Attribution)
+                        && protection.range.start < segment.range.end
+                        && protection.range.end > segment.range.start
+                }),
+                range: segment.range,
+            })
+        })
+        .collect::<Result<_, AnalysisError>>()?;
+    let mut groups: Vec<_> = groups.into_values().collect();
+    groups.sort_by_key(|group| group.anchor.start);
+    Ok(GroupEditPage {
+        page,
+        total_pages,
+        rows,
+        groups: groups
+            .into_iter()
+            .map(|group| GroupEditOption {
+                line: line_at(group.anchor.start),
+                id: group.id,
+                name: group.name,
+            })
+            .collect(),
+    })
 }

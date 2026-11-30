@@ -15,6 +15,8 @@ import subprocess
 import time
 
 BRIDGE = 'chapter_analysis::evaluation::production_agent_bridge'
+GROUP_MODES = {'chorus', 'anonymous'}
+GROUP_LABELS = {'group:' + mode for mode in GROUP_MODES}
 
 
 def digest(path):
@@ -37,6 +39,31 @@ def valid_range(text, start, end):
     return True
 
 
+
+def valid_group(text, group, prior, declared):
+    if not isinstance(group, dict) or group.get('mode') not in GROUP_MODES:
+        return False
+    source = group.get('source')
+    if not isinstance(source, dict):
+        return False
+    if source.get('type') == 'existing':
+        return source.get('id') in prior
+    if source.get('type') != 'new':
+        return False
+    name, reference, anchor = source.get('name'), source.get('reference'), source.get('anchor')
+    if not (isinstance(name, str) and name.strip()
+            and isinstance(reference, str) and reference.startswith('group:')
+            and isinstance(anchor, dict) and valid_range(text, anchor.get('start'), anchor.get('end'))):
+        return False
+    return declared.setdefault(reference, source) == source
+
+
+def segment_speakers(segment):
+    if segment['speaker'] == 'group':
+        return ['group:' + segment['group']['mode']]
+    return segment.get('candidates') or [segment['speaker']]
+
+
 def validate_delivery(case, result):
     """Never score a malformed or partial draft as a delivered chapter."""
     if result.get('ok') is not True:
@@ -44,6 +71,9 @@ def validate_delivery(case, result):
     text = case['source']['text'].encode()
     analysis = result.get('analysis', {})
     roles = {r['id'] for r in analysis.get('characters', [])} | {r['id'] for r in case.get('characters', [])}
+    aliases = case.get('aliases')
+    prior = {group['id'] for group in aliases.get('groups', [])} if isinstance(aliases, dict) else set()
+    declared = {}
     position = 0
     segments = analysis.get('segments', [])
     for segment in segments:
@@ -52,14 +82,20 @@ def validate_delivery(case, result):
             return False
         kind, speaker = segment.get('kind'), segment.get('speaker')
         candidates = segment.get('candidates', [])
-        if kind == 'narration':
+        group = segment.get('group')
+        if speaker == 'group':
+            if kind != 'speech' or candidates or not valid_group(text, group, prior, declared):
+                return False
+        elif group is not None:
+            return False
+        elif kind == 'narration':
             if speaker != 'narrator' or candidates:
                 return False
         elif kind in ('speech', 'thought'):
             if speaker not in roles | {'unknown', 'ambiguous'}:
                 return False
-            if speaker == 'ambiguous':
-                if len(set(candidates)) < 2 or not set(candidates) <= roles:
+            if speaker == 'ambiguous' or (speaker == 'unknown' and candidates):
+                if len(candidates) < 2 or len(set(candidates)) != len(candidates) or not set(candidates) <= roles:
                     return False
             elif candidates:
                 return False
@@ -79,7 +115,7 @@ def score(case, result):
     if delivered:
         for unit in case['gold']:
             for segment in result['analysis']['segments']:
-                speakers = segment.get('candidates') or [segment['speaker']]
+                speakers = segment_speakers(segment)
                 if segment['kind'] == unit['kind'] and set(speakers) == set(unit['speakers']):
                     correct += max(0, min(segment['end'], unit['end']) - max(segment['start'], unit['start']))
     return {'bytesCorrect': correct, 'bytesTotal': total, 'delivered': delivered,
@@ -120,7 +156,7 @@ def preflight(cases):
             raise ValueError('empty_source')
         ids = set()
         for role in case.get('characters', []):
-            if not role['id'] or not role['name'] or role['id'] in ids or role['id'] in {'narrator', 'unknown', 'ambiguous'}:
+            if not role['id'] or not role['name'] or role['id'] in ids or role['id'] in {'narrator', 'unknown', 'ambiguous', 'group'} | GROUP_LABELS:
                 raise ValueError('role_identity')
             ids.add(role['id'])
         position = 0
@@ -135,7 +171,8 @@ def preflight(cases):
                 if speakers != ['narrator']:
                     raise ValueError('gold_identity')
             elif unit['kind'] in ('speech', 'thought'):
-                if not set(speakers) <= ids | {'unknown'}:
+                group = len(speakers) == 1 and speakers[0] in GROUP_LABELS and unit['kind'] == 'speech'
+                if not group and not set(speakers) <= ids | {'unknown'}:
                     raise ValueError('gold_identity')
             else:
                 raise ValueError('gold_kind')

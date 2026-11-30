@@ -73,6 +73,8 @@
 | [章节归属分析正式接入](decisions/chapter-agent-production.md) | 已接入原生Rig Agent、独立只读预审、窗口级恢复、脱敏可观测和正式代码评测；思考按供应商能力默认最低、前端可改；真实两例冒烟/子agent复核，原生桌面另验 |
 | [单一章节工作台与工程助手](decisions/unified-project-assistant.md) | 单一阅读器与工程助手会话、固定运行目标、右栏视图切换与斜杠章节任务；验收边界见融合记录 |
 | [统一章节工作台与工程布局](decisions/unified-chapter-workspace.md) | 上一阶段：双模式与独立助手已由单一工程助手替代；工程侧栏和阅读保护继续适用 |
+| [选区 AI 归属建议](../../openspec/changes/add-selection-attribution-suggestion/design.md) | 原文选区进入工程会话草稿，发送后主助手限于选区及章内附近上下文，授权采用复用原有局部编辑。 |
+| [群体台词归属与配音](../../openspec/changes/add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体齐声、匿名接话和未定归属各自保留。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
 | [正文手动归属](../../openspec/changes/add-manual-speaker-attribution/validation.md) | 原文 UTF-8 选区、原子建角和归属修订。后发分析覆盖时提示，过期分析保留新归属。 |
 | [章节归属工作流决定](decisions/chapter-attribution-workflow.md) | 首次初稿、重分析候选、角色身份与坐标/提示边界；原生和真实模型验收单独记录 |
 | [章节归属分析交付](../desktop-studio/chapter-analysis-validation.md) | 已实现并通过自动化与 macOS 原生公开样本闭环；含实际模型错误、Schema/prompt 修正、撤回/迟到保存修复、用量与未覆盖平台 |
@@ -119,7 +121,7 @@
 
 - 已交付：本地导入/分章、章节角色与归属闭环、统一工程助手。现行要求见主规格，验证入口见本索引；较早 UI 记录保留当时证据，已标明后继方案。
 - 仍有未完成任务：音色中心、TaleChime 集成，以及各界面变更尚未执行的原生窗口验收，保留对应活动变更；不以其他功能验收代为勾选。被后续方案取代的变更（`redesign-visual-system`、`introduce-spacing-system`、`migrate-ai-elements-shadcn`）已于 2026-11-23 标注替代关系后归档，未执行的原生核验不代为勾选。
-- 声音绑定与 AI 选角建议已按 `bind-character-voices`（2026-11-10 归档）交付：schema v4、原子提交工具的选角任务、描述必填与反向引用。其上叠加 `restructure-character-center`：角色中心 master-detail 重构、选角会话入口（自定义要求随消息冻结）、结果卡审阅直达与设计候选预选绑定；macOS 原生与真实模型主链已验；建议撤回与显式忽略尚未实现，原归档勾选已补纠正说明，活动重构变更保留未完成任务。
+- 声音绑定与 AI 选角建议已按 `bind-character-voices`（2026-11-10 归档）交付：schema v4、原子提交工具的选角任务、描述必填与反向引用。其上叠加 `restructure-character-center`：角色中心主从布局、列表绑定状态、选角会话入口（推荐绑定音色、AI 设计音色和自定义要求）、结果卡审阅直达与设计候选预选绑定；macOS 原生与真实模型主链已验；建议撤回与显式忽略尚未实现，原归档勾选已补纠正说明，活动重构变更保留未完成任务。
 - 整章顺序生成与连续播放：宿主和前端已实现；后端处理文本，续跑比较冻结的模型资源和文本算法身份。原生窗口与人工听感尚待验收，见[验证说明](../desktop-studio/chapter-audio-validation.md)。角色分段、底部轨道、停顿与 WAV 导出已按 `chapter-audio-workbench` 实现并通过自动化验证，原生待验。局部重做、重录与版本采用已按 `add-chapter-audio-redo-and-adoption`（2026-11-23）实现并通过宿主、浏览器和 macOS Kokoro 单章验收，取舍见[决定](decisions/chapter-audio-versions.md)。
 - 统一日志与诊断（`host-logging-and-diagnostics`，2026-11-11）：宿主/前端/引擎事件统一进平台日志目录的滚动文件（隐私红线：只记 id 与度量），设置页可导出诊断包；真实应用冒烟实证了落盘、log→tracing 汇入、panic 记录与 `--verbose` 性能事件，界面交互与"生成→导出"闭环待窗口验收。
 - 后续候选：整书批量、读音与演绎；漫画与小模型训练调研不是已启动功能。

@@ -21,7 +21,7 @@ pub(crate) struct SourceBinding {
     pub end: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ByteRange {
     pub start: u32,
@@ -51,10 +51,44 @@ pub(crate) enum ReviewStatus {
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Attribution {
     Narrator,
-    Resolved { character_id: String },
+    Resolved {
+        character_id: String,
+    },
+    Group {
+        group: GroupSpeaker,
+        mode: GroupSpeechMode,
+    },
     Unknown,
     Unassigned,
-    Ambiguous { character_ids: Vec<String> },
+    Ambiguous {
+        character_ids: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GroupSpeaker {
+    pub id: String,
+    pub name: String,
+    pub anchor: ByteRange,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GroupSpeechMode {
+    Chorus,
+    Anonymous,
 }
 
 impl Attribution {
@@ -159,6 +193,12 @@ pub(crate) struct AnalysisVersion {
 impl AnalysisVersion {
     pub(super) fn update_format(&mut self) {
         self.format_version = if self
+            .segments
+            .iter()
+            .any(|segment| matches!(segment.attribution, Attribution::Group { .. }))
+        {
+            3
+        } else if self
             .segments
             .iter()
             .any(|segment| segment.kind == SegmentKind::Unassigned)

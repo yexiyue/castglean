@@ -329,19 +329,56 @@ pub(crate) async fn valid(
     let bindings = crate::voice_binding::project_bindings(db, &row.project_id)
         .await
         .map_err(|_| ChapterAudioError::ReadFailed)?;
-    let voices_match = units.iter().filter(|u| u.status != "empty").all(|u| {
-        let Some(config) = super::plan::UnitConfig::stored(row, u) else {
-            return false;
-        };
-        bindings.iter().any(|b| {
-            b.target.columns() == (u.target_kind.as_str(), u.character_id.as_str())
-                && matches!(&b.voice,
-                    Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice })
-                        if backend == &config.backend && model == &config.model && voice == &u.voice)
+    let Some(version_id) = state
+        .as_ref()
+        .map(|state| state.current_version_id.as_str())
+        .filter(|version_id| row.analysis_version_id.as_deref() == Some(*version_id))
+    else {
+        return Ok(false);
+    };
+    let groups = super::group_voices::read(db, &binding).await?;
+    let segments = if units
+        .iter()
+        .any(|unit| unit.target_kind.starts_with("group_"))
+    {
+        crate::chapter_analysis::analysis_version(db, &row.project_id, version_id)
+            .await?
+            .segments
+    } else {
+        Vec::new()
+    };
+    let groups_by_id: std::collections::HashMap<_, _> = segments
+        .iter()
+        .filter_map(|segment| match &segment.attribution {
+            crate::chapter_analysis::Attribution::Group { group, .. } => {
+                Some((segment.id.as_str(), (group.id.as_str(), &segment.range)))
+            }
+            _ => None,
         })
-    });
-    Ok(voices_match
-        && state.is_some_and(|s| {
-            row.analysis_version_id.as_deref() == Some(s.current_version_id.as_str())
+        .collect();
+    Ok(units
+        .iter()
+        .filter(|unit| unit.status != "empty")
+        .all(|unit| {
+            let Some(config) = super::plan::UnitConfig::stored(row, unit) else {
+                return false;
+            };
+            let voice = if unit.target_kind.starts_with("group_") {
+                groups_by_id
+                    .get(unit.segment_id.as_str())
+                    .and_then(|(group_id, range)| {
+                        super::group_voices::effective(&groups, group_id, range).0
+                    })
+            } else {
+                bindings
+                    .iter()
+                    .find(|binding| {
+                        binding.target.columns()
+                            == (unit.target_kind.as_str(), unit.character_id.as_str())
+                    })
+                    .and_then(|binding| binding.voice.as_ref())
+            };
+            matches!(voice, Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice })
+            if backend == &config.backend && model == &config.model && voice == &unit.voice)
         }))
 }

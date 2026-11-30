@@ -2,7 +2,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { AudioLinesIcon } from "lucide-react";
 import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
 import { AppState } from "@/components/app-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import type {
@@ -45,8 +44,6 @@ function Row({
   title,
   speakerColor,
   binding,
-  suggested,
-  badge,
   onSelect,
   voiceName,
 }: {
@@ -55,8 +52,6 @@ function Row({
   title: string;
   speakerColor?: number;
   binding: BindingStateView_Serialize | null;
-  suggested?: boolean;
-  badge?: string;
   onSelect: (row: CenterSelection) => void;
   voiceName: (voice: VoiceRef) => string;
 }) {
@@ -90,16 +85,6 @@ function Row({
           >
             {title}
           </span>
-          {badge ? (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {badge}
-            </span>
-          ) : null}
-          {suggested ? (
-            <Badge variant="warning" className="shrink-0">
-              <Trans>待审</Trans>
-            </Badge>
-          ) : null}
         </span>
         {row.kind === "target" ? (
           <span
@@ -132,15 +117,10 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * Master list of the character center: narrator pinned first, confirmed
- * characters with their binding summary and pending-suggestion markers, and
- * candidate identities grouped at the end.
- */
+/** Narrator and character directory with their current voice assignments. */
 export function CharacterTargetList({
   characters,
   speakerColors,
-  hasSuggestion,
   bindingFor,
   query,
   onQueryChange,
@@ -150,7 +130,6 @@ export function CharacterTargetList({
 }: {
   characters: Character[];
   speakerColors: ReadonlyMap<string, number>;
-  hasSuggestion: (target: BindingTarget) => boolean;
   bindingFor: (target: BindingTarget) => BindingStateView_Serialize | null;
   query: string;
   onQueryChange: (value: string) => void;
@@ -182,7 +161,6 @@ export function CharacterTargetList({
           row={{ kind: "target", target: narratorTarget }}
           title={t`旁白`}
           binding={bindingFor(narratorTarget)}
-          suggested={hasSuggestion(narratorTarget)}
           onSelect={onSelect}
           voiceName={voiceName}
         />
@@ -207,7 +185,6 @@ export function CharacterTargetList({
               title={c.displayName}
               speakerColor={speakerColors.get(c.id)}
               binding={bindingFor(target)}
-              suggested={hasSuggestion(target)}
               onSelect={onSelect}
               voiceName={voiceName}
             />

@@ -83,7 +83,17 @@ impl BindingTarget {
 
 /// A reference to an actual voice: a library asset by stable id, or a preset
 /// voice resolved by its backend, model and voice name.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    sea_orm::FromJsonQueryResult,
+)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum VoiceRef {
     Library {

@@ -1,6 +1,6 @@
 //! Pure validation over authoritative source bytes and project-scoped identities.
 use super::types::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn range_valid(text: &str, binding: &SourceBinding, range: &ByteRange) -> bool {
     range.start >= binding.start
@@ -16,7 +16,7 @@ pub(crate) fn validate(
 ) -> Result<(), AnalysisError> {
     let invalid = AnalysisError::InvalidData;
     let binding = &version.dependencies.source;
-    if !matches!(version.format_version, 1 | 2)
+    if !matches!(version.format_version, 1..=3)
         || version.id.is_empty()
         || binding.project_id.is_empty()
         || binding.chapter_id.is_empty()
@@ -73,6 +73,7 @@ fn validate_segment_partition(
     let invalid = AnalysisError::InvalidData;
     let binding = &version.dependencies.source;
     let mut ids = HashSet::new();
+    let mut groups = HashMap::new();
     let mut next = binding.start;
     for segment in &version.segments {
         if segment.id.is_empty()
@@ -83,6 +84,18 @@ fn validate_segment_partition(
             return Err(invalid);
         }
         validate_attribution(segment, version.format_version, known)?;
+        if let Attribution::Group { group, .. } = &segment.attribution
+            && (uuid::Uuid::parse_str(&group.id).is_err()
+                || group.name.trim().is_empty()
+                || group.name.chars().count() > 120
+                || group.name.chars().any(char::is_control)
+                || !range_valid(text, binding, &group.anchor)
+                || groups
+                    .insert(&group.id, group)
+                    .is_some_and(|other| other != group))
+        {
+            return Err(invalid);
+        }
         if segment.reason.trim().is_empty()
             || segment.evidence.is_empty()
             || segment
@@ -109,9 +122,11 @@ fn validate_attribution(
     match (&segment.kind, &segment.attribution) {
         (SegmentKind::Narration, Attribution::Narrator) => {}
         (SegmentKind::Unassigned, Attribution::Unassigned)
-            if format_version == 2 && segment.review == ReviewStatus::Unreviewed => {}
+            if format_version >= 2 && segment.review == ReviewStatus::Unreviewed => {}
         (SegmentKind::Unassigned, _) | (_, Attribution::Unassigned) => return Err(invalid),
         (SegmentKind::Narration, _) | (_, Attribution::Narrator) => return Err(invalid),
+        (SegmentKind::Speech, Attribution::Group { .. }) if format_version == 3 => {}
+        (_, Attribution::Group { .. }) => return Err(invalid),
         (_, Attribution::Resolved { character_id }) if !known.contains(character_id.as_str()) => {
             return Err(invalid);
         }
@@ -212,6 +227,49 @@ mod tests {
         v.segments[0].attribution = Attribution::Narrator;
         validate(&v, &text, &characters).unwrap();
     }
+    #[test]
+    fn same_named_scene_groups_are_distinct_and_require_valid_anchors() {
+        let (text, mut version, _) = fixture();
+        let split = text.find('乙').unwrap() as u32;
+        let mut second = version.segments[0].clone();
+        version.segments[0].range.end = split;
+        second.id = "second".into();
+        second.range.start = split;
+        version.segments.push(second);
+        for segment in &mut version.segments {
+            segment.attribution = Attribution::Group {
+                group: GroupSpeaker {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    name: "众人".into(),
+                    anchor: segment.range.clone(),
+                },
+                mode: GroupSpeechMode::Chorus,
+            };
+        }
+        version.update_format();
+        assert_ne!(
+            version.segments[0].attribution,
+            version.segments[1].attribution
+        );
+        validate(&version, &text, &[]).unwrap();
+        let round_trip = serde_json::from_value(serde_json::to_value(&version).unwrap()).unwrap();
+        assert_eq!(version, round_trip);
+        let mut invalid = version.clone();
+        let Attribution::Group { group, .. } = &mut invalid.segments[1].attribution else {
+            unreachable!()
+        };
+        group.anchor.start += 1;
+        assert_eq!(
+            validate(&invalid, &text, &[]),
+            Err(AnalysisError::InvalidData)
+        );
+        version.segments[1].kind = SegmentKind::Thought;
+        assert_eq!(
+            validate(&version, &text, &[]),
+            Err(AnalysisError::InvalidData)
+        );
+    }
+
     #[test]
     fn coverage_unicode_and_evidence_are_not_normalized() {
         let (text, mut v, chars) = fixture();

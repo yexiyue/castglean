@@ -25,6 +25,7 @@ import { AgentQuestionGroup } from "@/components/assistant-ui/tools/agent-questi
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
   AgentToolUI,
+  SelectionAttributionTool,
   SplitProposalTool,
 } from "@/components/assistant-ui/tools/agent-tool-ui";
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
@@ -49,6 +50,11 @@ import type { Invocation } from "@/lib/bindings";
 const toolConfig = AuiConfig({
   tools: Tools({
     toolkit: defineToolkit({
+      suggest_selection_attribution: {
+        type: "backend",
+        render: SelectionAttributionTool,
+        display: "standalone",
+      },
       finish_splitting: {
         type: "backend",
         render: SplitProposalTool,

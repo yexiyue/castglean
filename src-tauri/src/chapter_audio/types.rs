@@ -156,6 +156,7 @@ pub(crate) struct ChapterAudioBlocker {
     pub line: u32,
     pub range: Option<ByteRange>,
     pub segment_id: Option<String>,
+    pub group_id: Option<String>,
     pub character_id: Option<String>,
     pub character_name: Option<String>,
     /// Machine-free context such as the involved combination identity.

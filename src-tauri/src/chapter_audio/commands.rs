@@ -1,9 +1,11 @@
 //! Thin IPC boundary: semantic identities in, views out; no paths cross IPC.
 use super::{
+    group_voices::{GroupVoiceEdit, GroupVoiceSetting},
     store::{self, ChapterAudioState},
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
+use crate::voice_binding::{CatalogView, VoiceValidity};
 use sea_orm::DatabaseConnection;
 use tauri::Manager;
 use tauri_specta::Event;
@@ -513,4 +515,38 @@ pub(crate) async fn chapter_audio_waveforms(
     })
     .await
     .map_err(|_| ChapterAudioError::ReadFailed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_group_voices(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+) -> Result<Vec<GroupVoiceSetting>, ChapterAudioError> {
+    let db = app.state::<DatabaseConnection>();
+    let source =
+        crate::chapter_analysis::analysis_binding(db.inner(), &project_id, &chapter_id).await?;
+    super::group_voices::read(db.inner(), &source).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_group_voice_edit(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    edit: GroupVoiceEdit,
+) -> Result<Vec<GroupVoiceSetting>, ChapterAudioError> {
+    let db = app.state::<DatabaseConnection>();
+    let voices = app.state::<crate::voices::VoiceState>();
+    let _guard = voices.binding_changes.lock().await;
+    if let Some(voice) = &edit.voice {
+        let catalog =
+            CatalogView::from_snapshot(&crate::voice_binding::read_catalog(app.clone()).await?);
+        if catalog.evaluate(voice) != VoiceValidity::Valid {
+            return Err(ChapterAudioError::InvalidData);
+        }
+    }
+    super::group_voices::apply(db.inner(), &project_id, &chapter_id, edit).await
 }

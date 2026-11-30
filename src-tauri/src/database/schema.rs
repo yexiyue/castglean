@@ -2,7 +2,23 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 14;
+const VERSION: i64 = 16;
+
+const GROUP_VOICES: &str = "CREATE TABLE IF NOT EXISTS chapter_group_voices (    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, chapter_id TEXT NOT NULL,     group_id TEXT NOT NULL, range_start INTEGER NOT NULL, range_end INTEGER NOT NULL,     voice JSON NOT NULL, PRIMARY KEY (project_id, chapter_id, group_id, range_start, range_end))";
+
+const UPGRADE_15: [&str; 2] = [GROUP_VOICES, "PRAGMA user_version = 15"];
+
+const UPGRADE_16: [&str; 3] = [
+    "ALTER TABLE chapter_group_voices ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT ''",
+    "UPDATE chapter_group_voices AS voice SET source_sha256 = COALESCE((
+        SELECT MIN(json_extract(version.content, '$.dependencies.source.sha256'))
+        FROM analysis_versions AS version, json_each(version.content, '$.segments') AS segment
+        WHERE version.project_id = voice.project_id AND version.chapter_id = voice.chapter_id
+          AND json_extract(segment.value, '$.attribution.group.id') = voice.group_id
+        HAVING COUNT(DISTINCT json_extract(version.content, '$.dependencies.source.sha256')) = 1
+    ), '')",
+    "PRAGMA user_version = 16",
+];
 
 const UPGRADE_14: [&str; 3] = [
     "ALTER TABLE chapter_audio_units ADD COLUMN config TEXT",
@@ -53,6 +69,8 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
             (11, UPGRADE_12.as_slice()),
             (12, UPGRADE_13.as_slice()),
             (13, UPGRADE_14.as_slice()),
+            (14, UPGRADE_15.as_slice()),
+            (15, UPGRADE_16.as_slice()),
         ] {
             if current != from {
                 continue;
@@ -98,6 +116,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         .register(casting_suggestion::Entity)
         .register(chapter_audio_run::Entity)
         .register(chapter_audio_unit::Entity)
+        .register(chapter_group_voice::Entity)
         .register(chapter_audio_arrangement::Entity)
         .apply(&transaction)
         .await?;
@@ -127,7 +146,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         "CREATE INDEX ai_interrupt_session ON ai_interrupts(session_id, consumed_by)",
         "CREATE INDEX chapter_audio_mode_runs ON chapter_audio_runs(project_id, chapter_id, mode, created_at)",
         "CREATE UNIQUE INDEX chapter_audio_adopted ON chapter_audio_runs(project_id, chapter_id, mode) WHERE adoption = 'adopted'",
-        "PRAGMA user_version = 14",
+        "PRAGMA user_version = 16",
     ] {
         transaction
             .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))

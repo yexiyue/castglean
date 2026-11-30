@@ -24,6 +24,12 @@ mod evaluation;
 mod history;
 mod query;
 mod review;
+mod selection_suggestion;
+pub(crate) use selection_suggestion::{
+    Reply as SelectionAttributionReply, SelectionAttributionTarget,
+    check_current as check_selection_current, read as read_selection_excerpt,
+    suggest as suggest_selection_attribution,
+};
 mod source;
 mod store;
 mod types;
@@ -39,5 +45,7 @@ pub(crate) use query::{
 };
 pub(crate) use source::line_at;
 pub(crate) use store::state as analysis_state;
-pub(crate) use types::{Attribution, ByteRange, Character, Segment, SourceBinding};
+pub(crate) use types::{
+    Attribution, ByteRange, Character, GroupSpeechMode, Segment, SourceBinding,
+};
 pub(crate) use validation::validate as validate_analysis;

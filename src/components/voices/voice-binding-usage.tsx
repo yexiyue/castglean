@@ -27,6 +27,17 @@ export function VoiceBindingUsage({ voiceId }: { voiceId: string }) {
       active = false;
     };
   }, [voiceId]);
+  function targetLabel(target: VoiceReferenceView["target"]): string {
+    switch (target.kind) {
+      case "group":
+        return target.group_name;
+      case "narrator":
+        return t`旁白`;
+      case "character":
+        return t`角色绑定`;
+    }
+  }
+
   if (!isTauri() || references === null) return null;
   return (
     <section className="flex flex-col gap-2">
@@ -48,10 +59,13 @@ export function VoiceBindingUsage({ voiceId }: { voiceId: string }) {
       ) : (
         references.map((reference) => (
           <Link
-            key={`${reference.projectId}:${reference.target.kind === "narrator" ? "narrator" : reference.target.character_id}`}
+            key={JSON.stringify([reference.projectId, reference.target])}
             to="/project/$id"
             params={{ id: reference.projectId }}
-            search={{ section: "characters" }}
+            search={{
+              section:
+                reference.target.kind === "group" ? "chapters" : "characters",
+            }}
             className={buttonVariants({
               size: "sm",
               variant: "ghost",
@@ -60,7 +74,7 @@ export function VoiceBindingUsage({ voiceId }: { voiceId: string }) {
           >
             {reference.projectTitle || reference.projectId}
             {" · "}
-            {reference.target.kind === "narrator" ? t`旁白` : t`角色绑定`}
+            {targetLabel(reference.target)}
           </Link>
         ))
       )}

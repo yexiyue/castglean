@@ -6,6 +6,7 @@ import {
   PlayIcon,
   QuoteIcon,
   ScissorsIcon,
+  SparklesIcon,
   UserRoundCheckIcon,
 } from "lucide-react";
 import {
@@ -235,6 +236,7 @@ export function SourceActions({
   boundary,
   onReference,
   onAssign,
+  onSuggestAttribution,
   onEdit,
 }: {
   actions: ReturnType<typeof useSourceActions>;
@@ -248,6 +250,7 @@ export function SourceActions({
   };
   onReference: (selection: Selection) => void;
   onAssign?: (range: ByteRange) => void;
+  onSuggestAttribution?: (range: ByteRange, selection: Selection) => void;
   onEdit: (segment: Segment) => void;
 }) {
   const { t } = useLingui();
@@ -297,6 +300,8 @@ export function SourceActions({
       unknown: t`未知`,
       ambiguous: t`歧义`,
       unassigned: t`未标注`,
+      chorus: t`齐声`,
+      anonymous: t`匿名发言`,
     });
   const focusPanel =
     target?.kind === "line" || (target?.kind === "segment" && target.pinned);
@@ -455,6 +460,22 @@ export function SourceActions({
                   <UserRoundCheckIcon />
                 </SourceTool>
               )}
+              {target.kind === "selection" &&
+                target.range &&
+                target.selection &&
+                onSuggestAttribution && (
+                  <SourceTool
+                    label={t`AI 建议归属`}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (!target.range || !target.selection) return;
+                      dismiss();
+                      onSuggestAttribution(target.range, target.selection);
+                    }}
+                  >
+                    <SparklesIcon />
+                  </SourceTool>
+                )}
               {target.kind === "selection" && target.selection && (
                 <SourceTool
                   label={t`引用选中的原文`}

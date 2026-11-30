@@ -75,6 +75,7 @@ fn convert(
     base: u32,
     namespace: &str,
     local: &mut BTreeMap<String, Character>,
+    groups: &mut BTreeMap<String, GroupSpeaker>,
 ) -> Result<Vec<Segment>, RunFailure> {
     let mut map = BTreeMap::new();
     for c in &analysis.new_characters {
@@ -117,6 +118,43 @@ fn convert(
                 _ => return Err(RunFailure::InvalidResponse),
             };
             let attribution = match s.speaker.as_str() {
+                "group" => {
+                    use super::agent_core::CoreGroupSource;
+                    let speech = s.group.as_ref().ok_or(RunFailure::InvalidResponse)?;
+                    let group = match &speech.source {
+                        CoreGroupSource::New {
+                            reference,
+                            name,
+                            anchor,
+                        } => {
+                            let digest = crate::project::hash(
+                                format!("{namespace}:group:{reference}").as_bytes(),
+                            );
+                            let id = uuid::Uuid::parse_str(&digest[..32])
+                                .map_err(|_| RunFailure::InvalidResponse)?
+                                .to_string();
+                            let group = GroupSpeaker {
+                                id,
+                                name: name.clone(),
+                                anchor: offset(*anchor, base)?,
+                            };
+                            if groups
+                                .insert(group.id.clone(), group.clone())
+                                .is_some_and(|previous| previous != group)
+                            {
+                                return Err(RunFailure::InvalidResponse);
+                            }
+                            group
+                        }
+                        CoreGroupSource::Existing { id } => {
+                            groups.get(id).cloned().ok_or(RunFailure::InvalidResponse)?
+                        }
+                    };
+                    Attribution::Group {
+                        group,
+                        mode: speech.mode,
+                    }
+                }
                 "narrator" => Attribution::Narrator,
                 "unknown" if s.candidates.is_empty() => Attribution::Unknown,
                 "unknown" => Attribution::Ambiguous {
@@ -162,16 +200,15 @@ pub(super) async fn execute(
     text: &str,
 ) -> Result<(), RunFailure> {
     let binding = &input.dependencies.source;
-    let context = json!({"characters":input.characters,"aliases":input.aliases});
-    let plans = windows::plan(
-        text,
-        binding,
-        context_window,
-        max_output,
-        context.to_string().len(),
-    )
-    .map_err(failure)?;
-    let context_hash = crate::project::hash(context.to_string().as_bytes());
+    let context = json!({
+        "characters": input.characters,
+        "aliases": input.aliases,
+        "groups": input.groups,
+    })
+    .to_string();
+    let plans =
+        windows::plan(text, binding, context_window, max_output, context.len()).map_err(failure)?;
+    let context_hash = crate::project::hash(context.as_bytes());
     let configuration_hash = crate::project::hash(
         &serde_json::to_vec(&(
             &input.configuration,
@@ -233,6 +270,11 @@ pub(super) async fn execute(
         .map_err(|_| RunFailure::StorageFailed)?;
     let mut local = BTreeMap::new();
     let mut segments = vec![];
+    let mut groups: BTreeMap<_, _> = input
+        .groups
+        .iter()
+        .map(|group| (group.id.clone(), group.clone()))
+        .collect();
     for plan in &plans {
         if token.is_cancelled() {
             return Err(RunFailure::Cancelled);
@@ -240,7 +282,7 @@ pub(super) async fn execute(
         let source = text
             .get(plan.owned.start as usize..plan.owned.end as usize)
             .ok_or(RunFailure::InvalidResponse)?;
-        let aliases = json!({"confirmedAliases":input.aliases,"readOnlyBefore":text.get(plan.context.start as usize..plan.owned.start as usize),"readOnlyAfter":text.get(plan.owned.end as usize..plan.context.end as usize)});
+        let aliases = json!({"confirmedAliases":input.aliases,"groups":groups.values().collect::<Vec<_>>(),"readOnlyBefore":text.get(plan.context.start as usize..plan.owned.start as usize),"readOnlyAfter":text.get(plan.owned.end as usize..plan.context.end as usize)});
         let known = roles(input, &local);
         let id = format!("{origin}:{}", plan.id);
         let row = analysis_window::Entity::find_by_id(&id)
@@ -280,6 +322,7 @@ pub(super) async fn execute(
                 plan.owned.start,
                 &id,
                 &mut local,
+                &mut groups,
             )?);
             continue;
         }
@@ -330,6 +373,7 @@ pub(super) async fn execute(
             plan.owned.start,
             &id,
             &mut local,
+            &mut groups,
         )?);
         if let Some(aliases) = analysis.aliases.as_object_mut() {
             aliases.remove("readOnlyBefore");
@@ -406,9 +450,33 @@ mod tests {
         let mut one = BTreeMap::new();
         let mut resumed = BTreeMap::new();
         let mut other = BTreeMap::new();
-        let first = convert(&analysis, &binding, 0, "run1:w0", &mut one).unwrap();
-        let second = convert(&analysis, &binding, 0, "run1:w0", &mut resumed).unwrap();
-        let third = convert(&analysis, &binding, 0, "run2:w0", &mut other).unwrap();
+        let first = convert(
+            &analysis,
+            &binding,
+            0,
+            "run1:w0",
+            &mut one,
+            &mut BTreeMap::new(),
+        )
+        .unwrap();
+        let second = convert(
+            &analysis,
+            &binding,
+            0,
+            "run1:w0",
+            &mut resumed,
+            &mut BTreeMap::new(),
+        )
+        .unwrap();
+        let third = convert(
+            &analysis,
+            &binding,
+            0,
+            "run2:w0",
+            &mut other,
+            &mut BTreeMap::new(),
+        )
+        .unwrap();
         assert_eq!(one, resumed);
         assert_ne!(one, other);
         assert_eq!(first[0].attribution, second[0].attribution);

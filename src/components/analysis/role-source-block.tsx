@@ -24,10 +24,14 @@ export function speakerLabel(
     unknown: string;
     ambiguous: string;
     unassigned: string;
+    chorus: string;
+    anonymous: string;
   },
 ) {
   const attribution = segment.attribution;
   switch (attribution.state) {
+    case "group":
+      return `${attribution.group.name} · ${labels[attribution.mode]}`;
     case "narrator":
       return labels.narrator;
     case "ambiguous":
@@ -128,8 +132,11 @@ export function RoleSourceBlock({
         unknown: t`未知`,
         ambiguous: t`歧义`,
         unassigned: t`未标注`,
+        chorus: t`齐声`,
+        anonymous: t`匿名发言`,
       });
     const pending = !!segment && segmentPending(segment);
+    const group = showRoles && segment?.attribution.state === "group";
     const speakerColor = showRoles
       ? segmentSpeakerColor(segment, speakerColors)
       : undefined;
@@ -223,14 +230,16 @@ export function RoleSourceBlock({
           onOpen(segment, event.currentTarget, line.line);
         }}
       >
-        {pending && start === segment.range.start && (
+        {(pending || group) && start === segment.range.start && (
           <span
             data-slot="speaker-inline"
             aria-hidden="true"
             className="select-none"
           >
             <span className="me-0.5 inline-flex max-w-28 items-center gap-1 ps-1 align-middle text-xs leading-4 font-medium">
-              <CircleHelpIcon className="size-3 shrink-0 text-destructive" />
+              {pending && (
+                <CircleHelpIcon className="size-3 shrink-0 text-destructive" />
+              )}
               <span className="truncate">{name}</span>
             </span>
             {"\u2060"}

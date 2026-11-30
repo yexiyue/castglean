@@ -71,7 +71,7 @@ export function CastingDesign({
             aria-hidden
             className="size-3 group-aria-expanded/casting-design:rotate-90"
           />
-          <Trans>目录中没有合适的，编辑设计草稿</Trans>
+          <Trans>编辑设计草稿</Trans>
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2">
           <CharacterDesignForm

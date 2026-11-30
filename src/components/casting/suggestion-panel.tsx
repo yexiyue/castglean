@@ -401,7 +401,7 @@ export function CastingSuggestionPanel({
                 onDesign?.(target, entry.design ?? { engine: null, prompt: "" })
               }
             >
-              <Trans>目录中没有合适的，编辑设计草稿</Trans>
+              <Trans>编辑设计草稿</Trans>
             </Button>
           ) : null}
         </>

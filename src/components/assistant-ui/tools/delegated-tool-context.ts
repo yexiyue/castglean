@@ -5,6 +5,7 @@ import type {
   ResultReference,
 } from "@/lib/bindings";
 import type { CandidateOperationRegistry } from "@/lib/candidate-operations";
+import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 import type { StructureOperationRegistry } from "@/lib/structure-operation";
 
 export type DelegatedToolContextValue = {
@@ -14,6 +15,8 @@ export type DelegatedToolContextValue = {
   onReview?: (reference: ResultReference, trigger: HTMLElement) => void;
   /** 工程修订：绑定/画像/采用命令的期望修订。 */
   projectRevision?: number;
+  selectionChapterId?: string;
+  onReviewSelection?: (suggestion: SelectionAttributionSuggestion) => void;
   onReanalyze?: (chapterId: string) => void;
   /** 候选分章方案的宿主操作面（整套采用/放弃共用同一未决写）。 */
   structureOperations?: StructureOperationRegistry;

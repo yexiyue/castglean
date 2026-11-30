@@ -120,6 +120,7 @@ async fn delegation(fail_child: bool) {
             action: ai::WorkspaceAction::Auto,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: None,
+            selection: None,
         }),
         trigger: Trigger::Message {
             message: TRIGGER.into(),

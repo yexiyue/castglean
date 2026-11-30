@@ -1,11 +1,13 @@
 //! Host-private chapter attribution draft. Pure in-memory state: no database, transport or request quota.
 //! `result` is a validated phase boundary, never a partially completed tool loop.
 //! Segment evidence is source provenance, not model-generated semantic rationale.
+pub(super) use self::dto::{
+    CoreCharacter, CoreGroupSource, CoreRange, CoreReview, NewCharacter, ValidatedAnalysis,
+};
 use self::dto::{
     CoreCharacter as Character, CoreIssue as Issue, CoreRange as Range, CoreReview as Review,
     CoreSegment as Segment, CoreSuggestion as Suggestion, InputState, candidate_id, hash,
 };
-pub(super) use self::dto::{CoreCharacter, CoreRange, CoreReview, NewCharacter, ValidatedAnalysis};
 mod checkpoint;
 mod dto;
 mod error;
@@ -69,7 +71,7 @@ pub(super) fn prompt() -> &'static str {
 }
 pub(super) const MAX_TOOL_CALLS: usize = 32;
 pub(super) const MAX_REPAIR_ROUNDS: usize = 3;
-pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/1";
+pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/2";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,6 +158,8 @@ fn located(error: anyhow::Error, details: Value) -> anyhow::Error {
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SuggestionArgs {
+    #[serde(rename = "groupMode", default, skip_serializing_if = "Option::is_none")]
+    group_mode: Option<super::types::GroupSpeechMode>,
     #[schemars(with = "super::types::SegmentKind")]
     kind: String,
     speaker: String,
@@ -459,6 +463,7 @@ impl Draft {
                             .map(|id| self.resolve_identity(id))
                             .collect(),
                         evidence: evidence.clone(),
+                        group: None,
                     };
                     self.state
                         .validate_segments(std::slice::from_ref(&segment), range)?;
@@ -605,6 +610,23 @@ impl Draft {
                     .filter(|i| format!("r{i}") == issue.target_id)
                     .and_then(|i| candidate.get(i))
                     .ok_or_else(|| anyhow::anyhow!(Code::UnknownReviewTarget))?;
+                let mut speaker = self.resolve_identity(&issue.suggestion.speaker);
+                let group = if let Some(mode) = issue.suggestion.group_mode {
+                    let source = candidate
+                        .iter()
+                        .find_map(|segment| {
+                            segment
+                                .group
+                                .as_ref()
+                                .filter(|group| group.source.reference() == speaker)
+                                .map(|group| group.source.clone())
+                        })
+                        .ok_or(Code::Identity)?;
+                    speaker = "group".into();
+                    Some(dto::CoreGroupSpeech { source, mode })
+                } else {
+                    None
+                };
                 issues.push(Issue {
                     start: s.start,
                     end: s.end,
@@ -612,7 +634,8 @@ impl Draft {
                     certainty: "uncertain".into(),
                     suggestion: Some(Suggestion {
                         kind: issue.suggestion.kind,
-                        speaker: self.resolve_identity(&issue.suggestion.speaker),
+                        speaker,
+                        group,
                         candidates: issue
                             .suggestion
                             .candidates

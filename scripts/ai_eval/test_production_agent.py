@@ -62,3 +62,23 @@ class ProductionEvalTests(unittest.TestCase):
                   'end': len(case['source']['text'].encode()), 'kind': 'speech',
                   'speaker': 'ambiguous', 'candidates': ['d', 'c']}]}}
         self.assertEqual(runner.score(case, result)['bytesCorrect'], len(case['source']['text'].encode()))
+
+    def test_group_gold_distinguishes_chorus_anonymous_and_unresolved(self):
+        case = self.case()
+        end = len(case['source']['text'].encode())
+        case['gold'][0]['speakers'] = ['group:chorus']
+        runner.preflight([case])
+        group = {'mode': 'chorus', 'source': {'type': 'new', 'reference': 'group:scene',
+                 'name': '众人', 'anchor': {'start': 0, 'end': 3}}}
+        segment = {'start': 0, 'end': end, 'kind': 'speech', 'speaker': 'group', 'group': group}
+        result = {'ok': True, 'analysis': {'segments': [segment]}}
+        self.assertEqual(runner.score(case, result)['bytesCorrect'], end)
+        group['mode'] = 'anonymous'
+        self.assertTrue(runner.score(case, result)['delivered'])
+        self.assertEqual(runner.score(case, result)['bytesCorrect'], 0)
+        group['source']['anchor']['end'] = 4
+        self.assertFalse(runner.score(case, result)['delivered'])
+        del segment['group']
+        segment['speaker'] = 'unknown'
+        self.assertTrue(runner.score(case, result)['delivered'])
+        self.assertEqual(runner.score(case, result)['bytesCorrect'], 0)

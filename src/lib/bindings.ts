@@ -28,6 +28,7 @@ export const commands = {
 	chapterAnalysisDirectory: (projectId: string) => __TAURI_INVOKE<DirectorySummary[]>("chapter_analysis_directory", { projectId }),
 	chapterAnalysisSnapshot: (projectId: string, chapterId: string) => __TAURI_INVOKE<AnalysisSnapshot_Serialize>("chapter_analysis_snapshot", { projectId, chapterId }),
 	chapterAnalysisSegments: (projectId: string, versionId: string, range: ByteRange, after: number | null) => __TAURI_INVOKE<SegmentPage_Serialize>("chapter_analysis_segments", { projectId, versionId, range, after }),
+	chapterAnalysisGroupPage: (projectId: string, versionId: string, selectedId: string, page: number | null) => __TAURI_INVOKE<GroupEditPage>("chapter_analysis_group_page", { projectId, versionId, selectedId, page }),
 	chapterAnalysisCharacters: (projectId: string) => __TAURI_INVOKE<Character[]>("chapter_analysis_characters", { projectId }),
 	/**  停顿编排只修改独立制作设置，不调用语音引擎。 */
 	chapterAudioArrangementEdit: (projectId: string, runId: string, expectedRevision: number, operationId: string, edit: ChapterPauseEdit) => __TAURI_INVOKE<Arrangement>("chapter_audio_arrangement_edit", { projectId, runId, expectedRevision, operationId, edit }),
@@ -41,6 +42,8 @@ export const commands = {
 	chapterAudioSummaries: (projectId: string, runId: string, fromIndex: number, count: number) => __TAURI_INVOKE<UnitSummary[]>("chapter_audio_summaries", { projectId, runId, fromIndex, count }),
 	/**  生成前检查：只读，不产生任务；阻塞带定位信息。给出沿用来源时同时报告重做范围。 */
 	chapterAudioCheck: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, inheritFrom: string | null) => __TAURI_INVOKE<ChapterAudioCheck_Serialize>("chapter_audio_check", { projectId, chapterId, input, inheritFrom }),
+	chapterGroupVoices: (projectId: string, chapterId: string) => __TAURI_INVOKE<GroupVoiceSetting_Serialize[]>("chapter_group_voices", { projectId, chapterId }),
+	chapterGroupVoiceEdit: (projectId: string, chapterId: string, edit: GroupVoiceEdit_Deserialize) => __TAURI_INVOKE<GroupVoiceSetting_Serialize[]>("chapter_group_voice_edit", { projectId, chapterId, edit }),
 	/**  Bounded PCM envelopes for visible, already-issued chapter media. */
 	chapterAudioWaveforms: (mediaIds: string[]) => __TAURI_INVOKE<{ [key in string]: (number | null)[] }>("chapter_audio_waveforms", { mediaIds }),
 	/**  发起生成：全局至多一个活动任务；阻塞时不落任何任务记录。 */
@@ -64,7 +67,7 @@ export const commands = {
 	voiceBindingBindings: (projectId: string) => __TAURI_INVOKE<BindingStateView_Serialize[]>("voice_binding_bindings", { projectId }),
 	voiceBindingEdit: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number, edit: ManualBindingEdit) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_edit", { projectId, target, commandId, expectedProjectRevision, expectedBindingRevision, edit }),
 	voiceBindingUsage: (projectId: string, target: BindingTarget) => __TAURI_INVOKE<TargetUsageView>("voice_binding_usage", { projectId, target }),
-	voiceBindingReferences: (voice: VoiceRef) => __TAURI_INVOKE<VoiceReferenceView[]>("voice_binding_references", { voice }),
+	voiceBindingReferences: (voice: VoiceRef) => __TAURI_INVOKE<VoiceReferenceView_Serialize[]>("voice_binding_references", { voice }),
 	voiceBindingProfiles: (projectId: string) => __TAURI_INVOKE<ProfileView_Serialize[]>("voice_binding_profiles", { projectId }),
 	voiceBindingProfileSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, text: string) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_profile_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, text }),
 	voiceBindingSuggestion: (projectId: string, runId: string | null) => __TAURI_INVOKE<SuggestionView_Serialize | null>("voice_binding_suggestion", { projectId, runId }),
@@ -316,7 +319,7 @@ export type Arrangement = {
 	stale: boolean,
 };
 
-export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
+export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
 
 /**  Domain validation and persistence errors, named for stable IPC classification. */
 export type BindingError = "invalid_target" | "invalid_voice_ref" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
@@ -443,6 +446,7 @@ export type ChapterAudioBlocker_Deserialize = {
 	line: number,
 	range?: ByteRange | null,
 	segmentId?: string | null,
+	groupId?: string | null,
 	characterId?: string | null,
 	characterName?: string | null,
 	/**  Machine-free context such as the involved combination identity. */
@@ -456,6 +460,7 @@ export type ChapterAudioBlocker_Serialize = {
 	line: number,
 	range: ByteRange | null,
 	segmentId: string | null,
+	groupId: string | null,
 	characterId: string | null,
 	characterName: string | null,
 	/**  Machine-free context such as the involved combination identity. */
@@ -856,7 +861,19 @@ export type CudaStatus = { kind: "unsupported" } | { kind: "checking" } | { kind
  *  Typed deletion block: busy work in flight, or projects still referencing the
  *  voice through bindings, with the referencing targets for display.
  */
-export type DeleteLibraryVoiceError = { kind: "busy" } | { kind: "unavailable" } | { kind: "referenced"; references: VoiceReferenceView[] };
+export type DeleteLibraryVoiceError = DeleteLibraryVoiceError_Serialize | DeleteLibraryVoiceError_Deserialize;
+
+/**
+ *  Typed deletion block: busy work in flight, or projects still referencing the
+ *  voice through bindings, with the referencing targets for display.
+ */
+export type DeleteLibraryVoiceError_Deserialize = { kind: "busy" } | { kind: "unavailable" } | { kind: "referenced"; references: VoiceReferenceView_Deserialize[] };
+
+/**
+ *  Typed deletion block: busy work in flight, or projects still referencing the
+ *  voice through bindings, with the referencing targets for display.
+ */
+export type DeleteLibraryVoiceError_Serialize = { kind: "busy" } | { kind: "unavailable" } | { kind: "referenced"; references: VoiceReferenceView_Serialize[] };
 
 /**  A design draft suggested for a target; the engine hint is advisory. */
 export type DesignDraft = DesignDraft_Serialize | DesignDraft_Deserialize;
@@ -962,7 +979,7 @@ export type DirectorySummary = {
 
 export type DownloadTokenChange = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "remove" };
 
-export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
+export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
 
 /**  引擎命令错误：类型化到前端可区分的程度。 */
 export type EngineCommandError =
@@ -1054,6 +1071,75 @@ export type FilePreview = {
 	samples: string[],
 	samplesOverlap: boolean,
 };
+
+export type GroupEditOption = {
+	id: string,
+	name: string,
+	line: number,
+};
+
+export type GroupEditPage = {
+	page: number,
+	totalPages: number,
+	rows: GroupEditRow[],
+	groups: GroupEditOption[],
+};
+
+export type GroupEditRow = {
+	id: string,
+	line: number,
+	range: ByteRange,
+	text: string,
+	protected: boolean,
+};
+
+export type GroupSelection = { type: "existing"; id: string } | { type: "new"; name: string; anchor: ByteRange };
+
+export type GroupSpeaker = {
+	id: string,
+	name: string,
+	anchor: ByteRange,
+};
+
+export type GroupSpeechMode = "chorus" | "anonymous";
+
+export type GroupVoiceEdit = GroupVoiceEdit_Serialize | GroupVoiceEdit_Deserialize;
+
+export type GroupVoiceEdit_Deserialize = {
+	versionId: string,
+	groupId: string,
+	segmentId?: string | null,
+	expected?: VoiceRef | null,
+	voice?: VoiceRef | null,
+};
+
+export type GroupVoiceEdit_Serialize = {
+	versionId: string,
+	groupId: string,
+	segmentId: string | null,
+	expected: VoiceRef | null,
+	voice: VoiceRef | null,
+};
+
+export type GroupVoiceSetting = GroupVoiceSetting_Serialize | GroupVoiceSetting_Deserialize;
+
+export type GroupVoiceSetting_Deserialize = {
+	groupId: string,
+	range?: ByteRange | null,
+	voice: VoiceRef,
+};
+
+export type GroupVoiceSetting_Serialize = {
+	groupId: string,
+	range: ByteRange | null,
+	voice: VoiceRef,
+};
+
+export type GroupVoiceTarget = GroupVoiceTarget_Serialize | GroupVoiceTarget_Deserialize;
+
+export type GroupVoiceTarget_Deserialize = { kind: "group"; chapter_id: string; group_id: string; group_name: string; range?: ByteRange | null };
+
+export type GroupVoiceTarget_Serialize = { kind: "group"; chapter_id: string; group_id: string; group_name: string; range: ByteRange | null };
 
 export type HeadingRule = {
 	name: string,
@@ -1808,6 +1894,12 @@ export type SelectedVoiceFile = {
 	name: string,
 };
 
+export type SelectionAttributionTarget = {
+	source: SourceBinding,
+	revision: number,
+	range: ByteRange,
+};
+
 export type SessionCursor = {
 	createdAt: string,
 	id: string,
@@ -2191,11 +2283,27 @@ export type VoiceItemStatus = "Imported" | "AlreadyPresent" | "Skipped" | "Faile
  */
 export type VoiceRef = { kind: "library"; id: string } | { kind: "preset"; backend: string; model: string; voice: string };
 
+export type VoiceReferenceTarget = VoiceReferenceTarget_Serialize | VoiceReferenceTarget_Deserialize;
+
+export type VoiceReferenceTarget_Deserialize = BindingTarget | GroupVoiceTarget_Deserialize;
+
+export type VoiceReferenceTarget_Serialize = BindingTarget | GroupVoiceTarget_Serialize;
+
 /**  A cross-project reference to one voice, with the project title for display. */
-export type VoiceReferenceView = {
+export type VoiceReferenceView = VoiceReferenceView_Serialize | VoiceReferenceView_Deserialize;
+
+/**  A cross-project reference to one voice, with the project title for display. */
+export type VoiceReferenceView_Deserialize = {
 	projectId: string,
 	projectTitle: string,
-	target: BindingTarget,
+	target: VoiceReferenceTarget_Deserialize,
+};
+
+/**  A cross-project reference to one voice, with the project title for display. */
+export type VoiceReferenceView_Serialize = {
+	projectId: string,
+	projectTitle: string,
+	target: VoiceReferenceTarget_Serialize,
 };
 
 export type VoiceSelection = { kind: "preset"; voice: string } | { kind: "library"; id: string } | { kind: "candidate"; id: string };
@@ -2278,11 +2386,13 @@ export type WorkspaceContext = WorkspaceContext_Serialize | WorkspaceContext_Des
 export type WorkspaceContext_Deserialize = {
 	action: WorkspaceAction,
 	chapterId?: string | null,
+	selection?: SelectionAttributionTarget | null,
 };
 
 export type WorkspaceContext_Serialize = {
 	action: WorkspaceAction,
 	chapterId: string | null,
+	selection?: SelectionAttributionTarget,
 };
 
 /* Tauri Specta runtime */

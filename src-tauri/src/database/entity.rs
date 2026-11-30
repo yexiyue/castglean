@@ -14,6 +14,7 @@ pub(crate) mod casting_suggestion;
 pub(crate) mod chapter;
 pub(crate) mod chapter_audio_run;
 pub(crate) mod chapter_audio_unit;
+pub(crate) mod chapter_group_voice;
 pub(crate) mod character;
 pub(crate) mod character_alias;
 pub(crate) mod character_voice_profile;

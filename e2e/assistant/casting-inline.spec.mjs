@@ -35,9 +35,64 @@ async function openCasting(page, extra) {
   return { input, result, narrator };
 }
 
+for (const locale of ["zh", "en"]) {
+  test(`character center shows binding state and voice shortcuts (${locale})`, async ({ page }, testInfo) => {
+    const english = locale === "en";
+    await page.setViewportSize({ width: english ? 1024 : 1440, height: english ? 680 : 900 });
+    await page.goto(`/project/fixture-project?fixture=desktop&analysis=1&agentScenario=casting-card&castingDesign=${english ? "1" : "only"}&locale=${locale}&theme=${english ? "dark" : "light"}`);
+    await page.evaluate(() => {
+      window.fixture.castBindings = [{
+        target: { kind: "narrator" }, revision: 1, bindingId: "manual-narrator",
+        voice: { kind: "preset", backend: "kokoro", model: "nano", voice: "weiguo" },
+        origin: { origin: "manual" }, validity: "valid", updatedAt: "",
+      }];
+    });
+    await page.getByRole("button", { name: english ? "Project characters" : "工程角色", exact: true }).click();
+    const directory = page.locator('[data-slot="character-directory"]');
+    await expect(directory.getByRole("button", { name: /kokoro \/ nano \/ weiguo/ })).toBeVisible();
+    await expect(directory.getByRole("button", { name: english ? /阿岚.*Not bound/ : /阿岚.*未绑定/ })).toBeVisible();
+    await expect(directory.getByText(english ? "To review" : "待审", { exact: true })).toHaveCount(0);
+    await openRightView(page, "assistant");
+    const welcome = page.locator('[data-slot="casting-suggestions"]');
+    const bind = english ? "Suggest voices to bind" : "推荐绑定音色";
+    const design = english ? "Design voices with AI" : "AI 设计音色";
+    await expect(welcome.getByRole("button", { name: bind, exact: true })).toBeInViewport();
+    await expect(welcome.getByRole("button", { name: design, exact: true })).toBeInViewport();
+    await expect(page.locator('[data-slot="chapter-suggestions"]')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("character-assistant.png"), animations: "disabled" });
+
+    const input = page.getByRole("textbox", { name: english ? "Project question or additional details" : "工程问题或补充说明" });
+    if (english) {
+      await welcome.getByRole("button", { name: bind, exact: true }).click();
+    } else {
+      await input.fill("/design-voices");
+      const tasks = page.getByRole("listbox", { name: "音色任务" });
+      await expect(tasks.getByRole("option")).toHaveCount(1);
+      await expect(tasks.getByRole("option")).toContainText(design);
+      await input.press("Enter");
+    }
+
+    const result = page.getByRole("log").locator("[data-casting-review]");
+    await expect(result).toBeVisible();
+    if (!english) {
+      await result.getByRole("button", { name: /^旁白.*设计草稿/ }).click();
+      await expect(result.getByRole("button", { name: "编辑设计草稿", exact: true })).toBeVisible();
+    }
+    await expect(directory.getByText(english ? "To review" : "待审", { exact: true })).toHaveCount(0);
+    const calls = await page.evaluate(() => window.fixture.calls);
+    const requests = calls.filter(({ command }) => command === "agent_start");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].args.request.workspaceContext).toMatchObject({ action: "cast", chapterId: null });
+    expect(requests[0].args.request.input.messages.at(-1).content).toContain(
+      english ? "existing catalog for the unbound characters and narrator" : "设计新音色，提供设计草稿供我审阅",
+    );
+    expect(calls.some(({ command }) => ["voice_binding_edit", "voice_binding_adopt_binding", "casting_adopt_design"].includes(command))).toBe(false);
+  });
+}
+
 test("manual design generates, auditions, saves and binds beside the original casting result", async ({ page }) => {
   const { input, result, narrator } = await openCasting(page, "voiceAudition=1&designCandidate=1&queuedAuditions=1");
-  const editor = result.getByRole("button", { name: "目录中没有合适的，编辑设计草稿" });
+  const editor = result.getByRole("button", { name: "编辑设计草稿" });
   await editor.press("Enter");
   const form = result.getByRole("form", { name: "为「旁白」设计音色" });
   await expect(form.getByLabel("声音描述")).toHaveValue("沉稳的叙述声");

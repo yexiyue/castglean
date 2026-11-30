@@ -18,6 +18,7 @@ import {
   type SourceBinding,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 
 export type ManualAttributionRequest = {
   source: SourceBinding;
@@ -28,6 +29,7 @@ export type ManualAttributionRequest = {
       range: ByteRange;
       text: string;
       replacesAttribution: boolean;
+      suggestion?: SelectionAttributionSuggestion;
     }
   | { kind: "fill" }
   | { kind: "undo" }
@@ -58,12 +60,30 @@ export function ManualAttributionDialog({
   const { t } = useLingui();
   const searchId = useId();
   const nameId = useId();
+  const suggestion = request.kind === "assign" ? request.suggestion : undefined;
+  const suggestedKind = suggestion?.kind;
+  const suggestedSpeaker = suggestion?.speaker;
   const [kind, setKind] = useState<"speech" | "thought" | "narration">(
-    "speech",
+    suggestedKind === "thought" || suggestedKind === "narration"
+      ? suggestedKind
+      : "speech",
   );
-  const [role, setRole] = useState("");
+  const [role, setRole] = useState(() => {
+    if (suggestedSpeaker?.type === "new") return "new";
+    if (
+      suggestedSpeaker?.type === "existing" &&
+      characters.some(
+        (character) => character.id === suggestedSpeaker.character_id,
+      )
+    ) {
+      return suggestedSpeaker.character_id;
+    }
+    return "";
+  });
   const [search, setSearch] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(
+    suggestedSpeaker?.type === "new" ? suggestedSpeaker.name : "",
+  );
   const [operation, setOperation] = useWorkspaceState<SaveOperation | null>(
     request.source.projectId,
     `manual-attribution-operation:${request.source.chapterId}`,
@@ -200,6 +220,21 @@ export function ManualAttributionDialog({
         </DialogDescription>
         {request.kind === "assign" && (
           <div className="grid gap-3">
+            {suggestion && (
+              <div className="space-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+                <p className="font-medium">
+                  <Trans>AI 建议归属</Trans>
+                </p>
+                <p className="wrap-break-word text-muted-foreground">
+                  {suggestion.reason}
+                </p>
+                {!suggestion.speaker && (
+                  <p className="text-muted-foreground">
+                    <Trans>请手动确认片段类型或说话人。</Trans>
+                  </p>
+                )}
+              </div>
+            )}
             {request.replacesAttribution && (
               <p className="text-sm text-muted-foreground">
                 <Trans>保存后，选区内的已有归属会更新。</Trans>

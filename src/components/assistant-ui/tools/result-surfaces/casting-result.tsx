@@ -208,7 +208,10 @@ export function CastingResultSurface({
                       {name}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {currentVoice} · {t`${candidateCount} 个候选`}
+                      {currentVoice} ·{" "}
+                      {entry.design && candidateCount === 0
+                        ? t`设计草稿`
+                        : t`${candidateCount} 个候选`}
                     </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent className="min-w-0 space-y-2 py-2 ps-3">

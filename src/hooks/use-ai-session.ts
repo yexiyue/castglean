@@ -20,6 +20,7 @@ import {
 import {
   type AgentPage,
   commands,
+  type SelectionAttributionTarget,
   type SessionCursor,
   type SessionInfo,
 } from "@/lib/bindings";
@@ -398,12 +399,17 @@ export function useAiSession({
     (runtimeSession.current === selected.id &&
       !following.current &&
       threadState.isRunning);
-  async function send(text: string, action: boolean | "split" = false) {
+  async function send(
+    text: string,
+    action: boolean | "split" | "cast" = false,
+    selection?: SelectionAttributionTarget,
+  ) {
     if (readOnly) throw new Error("sample_read_only");
     following.current = false;
     setFailure(null);
     agent.setIntent(
-      action === "split" ? "split" : action ? "analyze" : "message",
+      typeof action === "string" ? action : action ? "analyze" : "message",
+      selection,
     );
     try {
       await agent.submit(() =>

@@ -544,6 +544,7 @@ fn saved_review_is_revalidated_against_source_and_registered_identities() {
             suggestion: Some(Suggestion {
                 kind: "speech".into(),
                 speaker: "forged".into(),
+                group: None,
                 candidates: vec![],
             }),
         }],
@@ -551,4 +552,103 @@ fn saved_review_is_revalidated_against_source_and_registered_identities() {
     assert!(Draft::validate_saved_review(SOURCE, analysis.clone(), &review).is_err());
     review.issues.clear();
     assert!(Draft::validate_saved_review(SOURCE, analysis, &review).is_ok());
+}
+
+#[test]
+fn compact_groups_keep_anonymous_turns_chorus_and_uncertainty_distinct() {
+    let text =
+        "少年们齐声说好。\n有人喊先走。\n有人答再等等。\n人群只是听众。\n有人低语。\n甲或乙说话。";
+    let draft = Draft::analysis(
+        text,
+        vec![character("a", "甲"), character("b", "乙")],
+        json!({}),
+    )
+    .unwrap();
+    let mut draft = draft.lock().unwrap();
+    let find = |needle: &str| {
+        draft
+            .pieces
+            .iter()
+            .rposition(|p| p.text.contains(needle))
+            .unwrap()
+    };
+    let ends = ["好", "走", "等等", "听众", "低语", "说话"].map(find);
+    let operation = json!({
+        "operationId": "groups", "expectedRevision": 0,
+        "groups": [{"ref":"group:youth","name":"少年们","anchor":ends[0]}],
+        "runs":[
+            {"end":ends[0],"kind":"s","speaker":"group:youth","groupMode":"chorus"},
+            {"end":ends[1],"kind":"s","speaker":"group:youth","groupMode":"anonymous"},
+            {"end":ends[2],"kind":"s","speaker":"group:youth","groupMode":"anonymous"},
+            {"end":ends[3],"kind":"n","speaker":"narrator"},
+            {"end":ends[4],"kind":"s","speaker":"unknown"},
+            {"end":draft.pieces.len()-1,"kind":"s","speaker":"unknown","candidates":["c0","c1"]},
+        ],
+    });
+    for (index, key, value) in [
+        (0, "kind", json!("t")),
+        (0, "speaker", json!("missing-group")),
+    ] {
+        let mut invalid = operation.clone();
+        invalid["runs"][index][key] = value;
+        assert_eq!(draft.call("finish_analysis", invalid)["ok"], false);
+    }
+    assert_eq!(draft.call("finish_analysis", operation)["ok"], true);
+    let analysis = draft.result().unwrap();
+    let segments = &analysis.segments;
+    let chorus = segments[0].group.as_ref().unwrap();
+    let talker = segments[1].group.as_ref().unwrap();
+    assert_eq!(
+        chorus.mode,
+        crate::chapter_analysis::types::GroupSpeechMode::Chorus
+    );
+    assert_eq!(
+        talker.mode,
+        crate::chapter_analysis::types::GroupSpeechMode::Anonymous
+    );
+    assert_eq!(chorus.source, talker.source);
+    assert_eq!(segments[2].group.as_ref(), Some(talker));
+    assert_eq!(&segments[3].speaker, "narrator");
+    assert!(segments[4].candidates.is_empty());
+    assert_eq!(segments[5].candidates.len(), 2);
+    let review = Draft::review(text, analysis).unwrap();
+    let mut review = review.lock().unwrap();
+    let revision = review.revision;
+    let suggestion = json!({
+        "expectedRevision":revision,
+        "issues":[{"targetId":"r1","suggestion":{"kind":"speech","speaker":"group:youth","groupMode":"chorus"}}]
+    });
+    assert_eq!(review.call("finish_analysis", suggestion)["ok"], true);
+    assert!(
+        review.review_result().unwrap().issues[0]
+            .suggestion
+            .as_ref()
+            .unwrap()
+            .group
+            .is_some()
+    );
+}
+
+#[test]
+fn compact_group_reuse_requires_an_explicit_context_identity() {
+    let group_id = "11111111-1111-4111-8111-111111111111";
+    let text = "另一名少年答道。";
+    let shared = Draft::analysis(
+        text,
+        vec![],
+        json!({"groups":[{"id":group_id,"name":"少年","anchor":{"start":6,"end":12}}]}),
+    )
+    .unwrap();
+    let mut draft = shared.lock().unwrap();
+    let partition = json!({"operationId":"explicit-group","expectedRevision":0,"runs":[
+        {"end":draft.pieces.len()-1,"kind":"s","speaker":group_id,"groupMode":"anonymous"}
+    ]});
+    let mut wrong = partition.clone();
+    wrong["runs"][0]["speaker"] = json!("少年");
+    assert_eq!(draft.call("finish_analysis", wrong)["ok"], false);
+    assert_eq!(draft.call("finish_analysis", partition)["ok"], true);
+    let checkpoint = draft.result().unwrap();
+    let scope = &checkpoint.segments[0].group.as_ref().unwrap().source;
+    assert!(matches!(scope, CoreGroupSource::Existing { id } if id == group_id));
+    Draft::restore_analysis(text, checkpoint).unwrap();
 }

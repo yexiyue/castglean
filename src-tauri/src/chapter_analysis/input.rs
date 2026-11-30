@@ -35,6 +35,8 @@ pub(crate) struct Input {
     pub characters: Vec<Character>,
     #[serde(default)]
     pub aliases: Vec<AliasContext>,
+    #[serde(default)]
+    pub groups: Vec<GroupSpeaker>,
     pub resume_input_id: Option<String>,
 }
 
@@ -93,6 +95,17 @@ pub(crate) async fn freeze(
             evidence: doc.evidence,
         });
     }
+    let mut groups = std::collections::BTreeMap::new();
+    if let Some(state) = &state {
+        let current = query::version(db, project_id, &state.current_version_id).await?;
+        if current.dependencies.source == binding {
+            for segment in current.segments {
+                if let Attribution::Group { group, .. } = segment.attribution {
+                    groups.insert(group.id.clone(), group);
+                }
+            }
+        }
+    }
     let dependencies = Dependencies {
         source: binding,
         analysis_revision: state.as_ref().map_or(0, |s| s.revision as u32),
@@ -130,6 +143,7 @@ pub(crate) async fn freeze(
             configuration,
             characters,
             aliases,
+            groups: groups.into_values().collect(),
             resume_input_id: None,
         }
     };

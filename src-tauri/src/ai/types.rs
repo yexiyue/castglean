@@ -123,6 +123,8 @@ pub(crate) struct WorkspaceContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(skip)]
     pub(crate) analysis_base_revision: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<crate::chapter_analysis::SelectionAttributionTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]

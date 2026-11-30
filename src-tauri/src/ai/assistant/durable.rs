@@ -56,6 +56,7 @@ pub(super) struct Driver<'a> {
     model: DynModel<Completion>,
     policy: AssistantPolicy,
     context_window: Option<u32>,
+    scope: Scope,
     #[cfg(test)]
     probe: Option<crate::ai::efficiency::Probe>,
 }
@@ -67,6 +68,7 @@ impl<'a> Driver<'a> {
         model: DynModel<Completion>,
         policy: AssistantPolicy,
         context_window: Option<u32>,
+        scope: Scope,
     ) -> Self {
         Self {
             tools,
@@ -74,6 +76,7 @@ impl<'a> Driver<'a> {
             model,
             policy,
             context_window,
+            scope,
             #[cfg(test)]
             probe: tools.experiment.as_ref().map(|e| e.hook("assistant")),
         }
@@ -119,7 +122,7 @@ impl<'a> Driver<'a> {
                         .await
                         .map_err(|e| self.policy.storage_failure(e))?;
                 }
-                let spec = spec(preamble, max_output_tokens);
+                let spec = spec(preamble, max_output_tokens, self.scope);
                 self.drive(*run, spec).await
             }
         }
@@ -163,11 +166,16 @@ impl<'a> Driver<'a> {
     }
 
     async fn drive(&self, mut run: AgentRun, spec: RunSpec) -> Result<(), RunFailure> {
-        let server = self.tools.tool_server(Some(Scope::Project));
+        let selection = self.scope == Scope::Selection;
+        let server = self.tools.tool_server(Some(self.scope));
         let toolset = server.toolset();
         let definitions = server.snapshot();
         let preamble = spec.preamble.as_deref().unwrap_or_default();
-        let mut summary = Summary::load(&self.tools.db, &self.tools.lease).await?;
+        let mut summary = if selection {
+            None
+        } else {
+            Summary::load(&self.tools.db, &self.tools.lease).await?
+        };
         let compactor = Compactor {
             db: &self.tools.db,
             lease: &self.tools.lease,
@@ -177,7 +185,7 @@ impl<'a> Driver<'a> {
             #[cfg(test)]
             probe: self.probe.as_ref(),
         };
-        let mut automatic = true;
+        let mut automatic = !selection;
         loop {
             if self.tools.token.is_cancelled() {
                 return Err(RunFailure::Cancelled);
@@ -265,6 +273,9 @@ impl<'a> Driver<'a> {
                         #[cfg(test)]
                         let args = call.arguments();
                         let (value, failed) = self.tool(&toolset, &call, run.turn()).await?;
+                        if selection && failed {
+                            return Err(RunFailure::ToolFailed);
+                        }
                         let stop = self
                             .policy
                             .recorded(Some(&ToolOutcome {
@@ -285,6 +296,7 @@ impl<'a> Driver<'a> {
                         self.save_run(&run, preamble, None).await?;
                     }
                 }
+                AgentRunStep::Done(_) if selection => return Err(RunFailure::InvalidResponse),
                 AgentRunStep::Done(_) => return self.finish().await,
             }
         }
@@ -484,11 +496,16 @@ fn tool_identity(turn: usize, call_id: &str) -> String {
     format!("{turn}:{}", crate::project::hash(call_id.as_bytes()))
 }
 
-pub(super) fn spec(preamble: String, max_output_tokens: Option<u32>) -> RunSpec {
+pub(super) fn spec(preamble: String, max_output_tokens: Option<u32>, scope: Scope) -> RunSpec {
     let mut spec = RunSpec::new();
     spec.preamble = Some(preamble);
     spec.max_tokens = max_output_tokens.map(u64::from);
-    spec.max_turns = Some(usize::MAX);
+    if scope == Scope::Selection {
+        spec.tool_choice = Some(rig_core::message::ToolChoice::Required);
+        spec.max_turns = Some(1);
+    } else {
+        spec.max_turns = Some(usize::MAX);
+    }
     spec
 }
 

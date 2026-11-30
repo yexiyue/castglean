@@ -153,6 +153,8 @@ export function VersionHistory({
   function speaker(segment: Segment) {
     const attribution = segment.attribution;
     switch (attribution.state) {
+      case "group":
+        return `${attribution.group.name} · ${attribution.mode === "chorus" ? t`齐声` : t`匿名发言`}`;
       case "narrator":
         return t`旁白`;
       case "unassigned":

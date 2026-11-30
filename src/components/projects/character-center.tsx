@@ -236,11 +236,6 @@ function ProjectCharacterCenter({
       bindings.find((b) => sameTarget(b.target, target)) ?? null,
     [bindings],
   );
-  const hasSuggestion = useCallback(
-    (target: BindingTarget) =>
-      !!suggestion?.targets.some((entry) => sameTarget(entry.target, target)),
-    [suggestion],
-  );
   const selectedTarget = selection.kind === "target" ? selection.target : null;
   const selectedCharacter = ((): Character | null => {
     if (selectedTarget?.kind === "character")
@@ -398,7 +393,6 @@ function ProjectCharacterCenter({
         <CharacterTargetList
           characters={characters}
           speakerColors={speakerColors}
-          hasSuggestion={hasSuggestion}
           bindingFor={bindingFor}
           voiceName={bindingVoiceLabel}
           query={query}

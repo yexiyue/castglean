@@ -14,7 +14,25 @@ use std::collections::BTreeMap;
 pub(crate) struct VoiceReferenceView {
     pub project_id: String,
     pub project_title: String,
-    pub target: BindingTarget,
+    pub target: VoiceReferenceTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(untagged)]
+pub(crate) enum VoiceReferenceTarget {
+    Binding(BindingTarget),
+    Group(GroupVoiceTarget),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum GroupVoiceTarget {
+    Group {
+        chapter_id: String,
+        group_id: String,
+        group_name: String,
+        range: Option<crate::chapter_analysis::ByteRange>,
+    },
 }
 
 /// Resolve all project titles in one bounded projection rather than one query
@@ -23,13 +41,39 @@ pub(crate) async fn references_with_titles(
     db: &impl ConnectionTrait,
     voice: &VoiceRef,
 ) -> Result<Vec<VoiceReferenceView>, BindingError> {
-    let references = store::references(db, voice).await?;
+    let mut references: Vec<_> = store::references(db, voice)
+        .await?
+        .into_iter()
+        .map(|reference| {
+            (
+                reference.project_id,
+                VoiceReferenceTarget::Binding(reference.target),
+            )
+        })
+        .collect();
+    references.extend(
+        crate::chapter_audio::group_voice_references(db, voice)
+            .await
+            .map_err(|_| BindingError::ReadFailed)?
+            .into_iter()
+            .map(|reference| {
+                (
+                    reference.project_id,
+                    VoiceReferenceTarget::Group(GroupVoiceTarget::Group {
+                        chapter_id: reference.chapter_id,
+                        group_id: reference.group_id,
+                        group_name: reference.group_name,
+                        range: reference.range,
+                    }),
+                )
+            }),
+    );
     if references.is_empty() {
         return Ok(vec![]);
     }
     let project_ids: std::collections::BTreeSet<_> = references
         .iter()
-        .map(|reference| reference.project_id.clone())
+        .map(|(project_id, _)| project_id.clone())
         .collect();
     let titles: BTreeMap<String, String> = project::Entity::find()
         .select_only()
@@ -43,13 +87,10 @@ pub(crate) async fn references_with_titles(
         .collect();
     Ok(references
         .into_iter()
-        .map(|reference| VoiceReferenceView {
-            project_title: titles
-                .get(&reference.project_id)
-                .cloned()
-                .unwrap_or_default(),
-            project_id: reference.project_id,
-            target: reference.target,
+        .map(|(project_id, target)| VoiceReferenceView {
+            project_title: titles.get(&project_id).cloned().unwrap_or_default(),
+            project_id,
+            target,
         })
         .collect())
 }

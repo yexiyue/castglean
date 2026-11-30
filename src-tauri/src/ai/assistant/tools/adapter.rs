@@ -89,7 +89,7 @@ impl Arguments for AnalyzeChapter {
 
 impl Arguments for CastVoices {
     const NAME: &'static str = "cast_voices";
-    const DESCRIPTION: &'static str = "Delegate an explicitly requested casting suggestion run (voice selection for the narrator and confirmed characters) to an isolated task. Relay the user's casting requirements verbatim in requirements; omit it for a default full cast. Accepted is not completed or adopted; the host runs the task right after this turn. Only available to project_assistant sessions.";
+    const DESCRIPTION: &'static str = "Delegate an explicitly requested casting suggestion run (voice selection or new voice design for the narrator and confirmed characters) to an isolated task. Relay the user's casting requirements verbatim in requirements; omit it for a default full cast. Accepted is not completed or adopted; the host runs the task right after this turn. Only available to project_assistant sessions.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::CastVoices(self)
@@ -105,10 +105,20 @@ impl Arguments for CheckSplitting {
     }
 }
 
+impl Arguments for SuggestSelectionAttribution {
+    const NAME: &'static str = "suggest_selection_attribution";
+    const DESCRIPTION: &'static str = "Return a read-only suggestion for the exact selection supplied by the host. kind is narration, speech, thought, or null when mixed or uncertain. name is the evidenced speaker name for speech or thought, and null otherwise. reason briefly explains the local evidence or uncertainty. Never choose coordinates or save changes.";
+    const READ_ONLY: bool = true;
+    fn command(self) -> Command {
+        Command::SuggestSelectionAttribution(self)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ai::assistant) enum Scope {
     Split,
     Project,
+    Selection,
 }
 impl Scope {
     pub(in crate::ai::assistant) fn from_context(
@@ -120,6 +130,8 @@ impl Scope {
             "project_assistant" if context.is_some() => Ok(
                 if context.is_some_and(|c| c.action == ai::WorkspaceAction::Split) {
                     Self::Split
+                } else if context.is_some_and(|c| c.selection.is_some()) {
+                    Self::Selection
                 } else {
                     Self::Project
                 },
@@ -128,6 +140,9 @@ impl Scope {
         }
     }
     pub(super) fn allows(self, name: &str) -> bool {
+        if self == Self::Selection {
+            return name == SuggestSelectionAttribution::NAME;
+        }
         match name {
             "finish_splitting" | "compare_rules" => self == Self::Split,
             "directory" | "search_headings" | "read_context" | "request_input" => true,
@@ -139,7 +154,7 @@ impl Scope {
     }
 }
 pub(in crate::ai::assistant) fn safe_name(name: &str) -> &str {
-    if Scope::Project.allows(name) || Scope::Split.allows(name) {
+    if Scope::Project.allows(name) || Scope::Split.allows(name) || Scope::Selection.allows(name) {
         name
     } else {
         "invalid_tool"
@@ -224,6 +239,13 @@ impl WorkspaceTools {
         scope: Option<Scope>,
     ) -> rig_agent::tool::server::ToolServerHandle {
         use rig_agent::tool::server::ToolServer;
+        if scope == Some(Scope::Selection) {
+            return ToolServer::new()
+                .tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
+                    self.clone(),
+                ))
+                .run();
+        }
         let mut server = ToolServer::new()
             .tool(WorkspaceTool::<RequestInput>::new(self.clone()))
             .tool(WorkspaceTool::<Directory>::new(self.clone()))
@@ -240,6 +262,12 @@ impl WorkspaceTools {
             server = server
                 .tool(WorkspaceTool::<FinishSplitting>::new(self.clone()))
                 .tool(WorkspaceTool::<CompareRules>::new(self.clone()));
+        }
+        #[cfg(test)]
+        if scope.is_none() {
+            server = server.tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
+                self.clone(),
+            ));
         }
         server.run()
     }

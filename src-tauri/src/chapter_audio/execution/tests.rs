@@ -228,7 +228,7 @@ fn fixture_plan() -> Plan {
                 segment_id: format!("s{i}"),
                 range,
                 line: 0,
-                target: match i {
+                target: (match i {
                     2 => BindingTarget::Character {
                         character_id: "x".into(),
                     },
@@ -236,7 +236,8 @@ fn fixture_plan() -> Plan {
                         character_id: "y".into(),
                     },
                     _ => BindingTarget::Narrator,
-                },
+                })
+                .into(),
                 voice: (*voice).into(),
                 character_name: None,
                 config: None,
@@ -910,7 +911,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
                     segment_id: format!("seg-{index}"),
                     range: unit,
                     line: 0,
-                    target: if *voice == "zf_003" {
+                    target: (if *voice == "zf_003" {
                         BindingTarget::Character {
                             character_id: "c-shenqing".into(),
                         }
@@ -920,7 +921,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
                         }
                     } else {
                         BindingTarget::Narrator
-                    },
+                    }).into(),
                     voice: (*voice).to_owned(),
                     character_name: None,
                     config: None,
@@ -1223,11 +1224,11 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                 segment_id: format!("s{index}"),
                 range,
                 line: 0,
-                target: if alternate {
+                target: (if alternate {
                     BindingTarget::Character { character_id: "x".into() }
                 } else {
                     BindingTarget::Narrator
-                },
+                }).into(),
                 character_name: None,
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
                 config: Some(if alternate { other.clone() } else { kokoro.clone() }),

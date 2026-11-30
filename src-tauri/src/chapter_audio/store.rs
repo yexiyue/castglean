@@ -1255,13 +1255,35 @@ pub(crate) async fn status_view(
             .into_iter()
             .map(|c| (c.id, c.display_name))
             .collect();
+    let group_names: HashMap<_, _> = if let Some(id) = &row.analysis_version_id {
+        crate::chapter_analysis::analysis_version(db, &row.project_id, id)
+            .await
+            .ok()
+            .into_iter()
+            .flat_map(|version| version.segments)
+            .filter_map(|segment| match segment.attribution {
+                crate::chapter_analysis::Attribution::Group { group, .. } => {
+                    Some((group.id, group.name))
+                }
+                _ => None,
+            })
+            .collect()
+    } else {
+        HashMap::new()
+    };
     let units = units(db, &row.id)
         .await?
         .into_iter()
         .map(|u| {
             let number =
                 |value: i32| u32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
-            let character_id = (!u.character_id.is_empty()).then(|| u.character_id.clone());
+            let character_id = (u.target_kind == "character" && !u.character_id.is_empty())
+                .then(|| u.character_id.clone());
+            let name = if u.target_kind.starts_with("group_") {
+                group_names.get(&u.character_id).cloned()
+            } else {
+                character_id.as_ref().and_then(|id| names.get(id).cloned())
+            };
             let model = (u.status != "empty")
                 .then(|| super::plan::UnitConfig::stored(row, &u).map(|config| config.model_view()))
                 .flatten();
@@ -1274,7 +1296,7 @@ pub(crate) async fn status_view(
                 line: number(u.line)?,
                 segment_id: u.segment_id,
                 target_kind: u.target_kind,
-                character_name: character_id.as_ref().and_then(|id| names.get(id).cloned()),
+                character_name: name,
                 character_id,
                 voice: u.voice,
                 model,

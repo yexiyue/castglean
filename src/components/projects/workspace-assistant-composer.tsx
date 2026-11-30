@@ -5,23 +5,32 @@ import { ContextUsage } from "@/components/assistant-ui/input/context-usage";
 import { ReasoningPicker } from "@/components/assistant-ui/input/reasoning-picker";
 import { SessionInput } from "@/components/assistant-ui/input/session-input";
 import { Button } from "@/components/ui/button";
-import { useWorkspaceState } from "@/lib/desktop-session";
+import type { SelectionAttributionTarget } from "@/lib/bindings";
 import type { useWorkspaceAssistant } from "./use-workspace-assistant";
 
-type AssistantReference = { chapterId: string; line: number; text: string };
+export type AssistantReference = {
+  chapterId: string;
+  line: number;
+  text: string;
+  selection?: SelectionAttributionTarget;
+};
 
 export function WorkspaceAssistantComposer({
-  projectId,
+  draft,
+  onDraftChange,
   assistant,
-  chapterCommands,
+  commands,
+  characterCenter,
   context,
   contextTitleForDraft,
   clearReference,
   onOpenSettings,
 }: {
-  projectId: string;
+  draft: string;
+  onDraftChange: (value: string, expected?: string) => void;
   assistant: ReturnType<typeof useWorkspaceAssistant>;
-  chapterCommands: readonly Unstable_SlashCommand[];
+  commands: readonly Unstable_SlashCommand[];
+  characterCenter: boolean;
   context: AssistantReference | undefined;
   contextTitleForDraft: string;
   clearReference: (sessionId: string, reference: AssistantReference) => void;
@@ -42,12 +51,6 @@ export function WorkspaceAssistantComposer({
     chooseEffort,
     confirmModel,
   } = assistant;
-  const [drafts, setDrafts] = useWorkspaceState<Record<string, string>>(
-    projectId,
-    "assistantDrafts",
-    {},
-  );
-  const draft = drafts[ai.sessionId] ?? "";
   return (
     <div className="flex flex-col gap-2 pb-3">
       {needsModelConfirmation ? (
@@ -83,15 +86,15 @@ export function WorkspaceAssistantComposer({
         answering={(ai.snapshot?.interrupts.length ?? 0) > 0}
         answerTarget={`agent-answers-${ai.sessionId}`}
         label={t`工程问题或补充说明`}
-        placeholder={t`询问原文，或输入 / 选择章节任务…`}
-        commands={chapterCommands}
-        value={draft}
-        onChange={(value) =>
-          setDrafts((old) => ({
-            ...old,
-            [ai.sessionId]: value,
-          }))
+        placeholder={
+          characterCenter
+            ? t`询问角色音色，或输入 / 选择音色任务…`
+            : t`询问原文，或输入 / 选择章节任务…`
         }
+        commandLabel={characterCenter ? t`音色任务` : t`章节任务`}
+        commands={commands}
+        value={draft}
+        onChange={onDraftChange}
         disabled={requestUnavailable}
         stopping={ai.snapshot?.run?.status === "cancelling"}
         active={ai.active}
@@ -101,15 +104,17 @@ export function WorkspaceAssistantComposer({
           const sentContext = context;
           try {
             await ai.send(
-              context
+              context && !context.selection
                 ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
                 : text,
+              false,
+              context?.selection,
             );
           } catch {
             // useAiSession exposes the failure; keep this draft and reference.
             return;
           }
-          setDrafts((old) => (old[id] === text ? { ...old, [id]: "" } : old));
+          onDraftChange("", text);
           if (sentContext) clearReference(id, sentContext);
         }}
         toolbar={

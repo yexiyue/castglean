@@ -67,6 +67,8 @@ pub(in crate::chapter_analysis) struct CoreRange {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(in crate::chapter_analysis) struct CoreSegment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<CoreGroupSpeech>,
     pub start: usize,
     pub end: usize,
     pub kind: String,
@@ -75,9 +77,41 @@ pub(in crate::chapter_analysis) struct CoreSegment {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub candidates: Vec<String>,
 }
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::chapter_analysis) struct CoreGroupSpeech {
+    pub source: CoreGroupSource,
+    pub mode: crate::chapter_analysis::types::GroupSpeechMode,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub(in crate::chapter_analysis) enum CoreGroupSource {
+    New {
+        reference: String,
+        name: String,
+        anchor: CoreRange,
+    },
+    Existing {
+        id: String,
+    },
+}
+
+impl CoreGroupSource {
+    pub fn reference(&self) -> &str {
+        match self {
+            Self::New { reference, .. } => reference,
+            Self::Existing { id } => id,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(in crate::chapter_analysis) struct CoreSuggestion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub group: Option<CoreGroupSpeech>,
     #[schemars(with = "crate::chapter_analysis::types::SegmentKind")]
     pub kind: String,
     pub speaker: String,
@@ -117,7 +151,7 @@ impl InputState {
         for c in &self.characters {
             ensure!(
                 !c.id.trim().is_empty()
-                    && !["unknown", "narrator", "ambiguous"].contains(&c.id.as_str())
+                    && !["unknown", "narrator", "ambiguous", "group"].contains(&c.id.as_str())
                     && ids.insert(&c.id),
                 Code::CharacterIdentity
             );
@@ -158,6 +192,36 @@ impl InputState {
                     s.kind == "narration" && s.candidates.is_empty(),
                     Code::KindIdentity
                 ),
+                "group" => ensure!(
+                    s.kind == "speech"
+                        && s.candidates.is_empty()
+                        && s.group.as_ref().is_some_and(|group| {
+                            match &group.source {
+                                CoreGroupSource::New {
+                                    reference,
+                                    name,
+                                    anchor,
+                                } => {
+                                    reference.starts_with("group:")
+                                        && reference.len() > 6
+                                        && reference.len() <= 80
+                                        && reference[6..].bytes().all(|b| {
+                                            b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+                                        })
+                                        && !name.trim().is_empty()
+                                        && name.chars().count() <= 120
+                                        && !name.chars().any(char::is_control)
+                                        && self.range(*anchor)
+                                }
+                                CoreGroupSource::Existing { id } => {
+                                    self.aliases["groups"].as_array().is_some_and(|groups| {
+                                        groups.iter().any(|known| known["id"] == *id)
+                                    })
+                                }
+                            }
+                        }),
+                    Code::Identity
+                ),
                 "unknown" if !s.candidates.is_empty() => {
                     let candidates: BTreeSet<_> = s.candidates.iter().collect();
                     ensure!(
@@ -170,6 +234,7 @@ impl InputState {
                 "unknown" => {}
                 id => ensure!(ids.contains(id) && s.candidates.is_empty(), Code::Identity),
             }
+            ensure!(s.speaker == "group" || s.group.is_none(), Code::Identity);
             ensure!(
                 !s.evidence.is_empty() && s.evidence.iter().all(|r| self.range(*r)),
                 Code::Evidence
@@ -199,6 +264,15 @@ impl InputState {
                 Code::ReviewShape
             );
             if let Some(suggestion) = &issue.suggestion {
+                if let Some(group) = &suggestion.group {
+                    ensure!(
+                        segments.iter().any(|segment| segment
+                            .group
+                            .as_ref()
+                            .is_some_and(|registered| registered.source == group.source)),
+                        Code::Identity
+                    );
+                }
                 let segment = CoreSegment {
                     start: issue.start,
                     end: issue.end,
@@ -209,6 +283,7 @@ impl InputState {
                         end: issue.end,
                     }],
                     candidates: suggestion.candidates.clone(),
+                    group: suggestion.group.clone(),
                 };
                 self.validate_segments(
                     &[segment],

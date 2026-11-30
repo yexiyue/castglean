@@ -19,14 +19,6 @@ msgstr "The earlier pause edit in “{failedPrevious}” could not be completed.
 msgid "“{pendingTitle}”的停顿修改结果尚未确认，请重试原操作。"
 msgstr "The pause edit in “{pendingTitle}” has not been confirmed. Retry the original operation."
 
-#: src/components/projects/chapter-playback-bar.tsx
-msgid "可播区间"
-msgstr "Playable range"
-
-#: src/components/projects/chapter-playback-bar.tsx
-msgid "片段试听"
-msgstr "Clip preview"
-
 #. 问题文件在本次选择中的编号，从 1 开始
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "（文件 {fileNumber}）"
@@ -50,6 +42,11 @@ msgstr "{0, plural, one {# generation issue remaining} other {# generation issue
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "{0, plural, one {已标注 # 个片段} other {已标注 # 个片段}}"
 msgstr "{0, plural, one {# segment annotated} other {# segments annotated}}"
+
+#. placeholder {0}: selectedRows.length
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "{0, plural, one {已选 # 条台词} other {已选 # 条台词}}"
+msgstr "{0, plural, one {# line selected} other {# lines selected}}"
 
 #. placeholder {0}: pending.run.redoIndexes.length
 #: src/components/projects/chapter-audio-controls.tsx
@@ -165,8 +162,8 @@ msgid "{blockerCount, plural, one {# 项生成条件待处理} other {# 项生�
 msgstr "{blockerCount, plural, one {# issue before generation} other {# issues before generation}}"
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "{blockerCount, plural, one {处理 # 项生成问题} other {处理 # 项生成问题}}"
-msgstr "{blockerCount, plural, one {Resolve # generation issue} other {Resolve # generation issues}}"
+#~ msgid "{blockerCount, plural, one {处理 # 项生成问题} other {处理 # 项生成问题}}"
+#~ msgstr "{blockerCount, plural, one {Resolve # generation issue} other {Resolve # generation issues}}"
 
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "{candidateCount} 个候选"
@@ -174,8 +171,8 @@ msgstr "{candidateCount} candidates"
 
 #. Completed and total synthesis units, counted by the desktop host
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "{completedUnits}/{unitCount} 个单元"
-msgstr "{completedUnits}/{unitCount} units"
+#~ msgid "{completedUnits}/{unitCount} 个单元"
+#~ msgstr "{completedUnits}/{unitCount} units"
 
 #: src/components/assistant-ui/elements/tool-group.aui.tsx
 msgid "{count, plural, one {# 次工具调用} other {# 次工具调用}}"
@@ -225,6 +222,10 @@ msgstr "{name}’s voice is unavailable"
 msgid "{name} 需要改用预置音色"
 msgstr "{name} needs a preset voice"
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "{protectedCount, plural, one {将替换 # 条人工确认的归属。} other {将替换 # 条人工确认的归属。}}"
+msgstr "{protectedCount, plural, one {This replaces # manually confirmed attribution.} other {This replaces # manually confirmed attributions.}}"
+
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "{seconds} 秒"
 msgstr "{seconds} seconds"
@@ -257,6 +258,11 @@ msgstr "Voice profile for {title}"
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "{who} 绑定的是音色库声音，本阶段仅支持同一模型的预置音色"
 #~ msgstr "{who} is bound to a library voice; only preset voices from a single model are supported for now"
+
+#. placeholder {0}: target.chapterTitle
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "「{0}」有后续片段暂不可播放。"
+msgstr ""
 
 #. placeholder {0}: run.chapterTitle
 #. placeholder {1}: run.completedUnits
@@ -301,6 +307,17 @@ msgstr "AI assistant"
 #: src/components/projects/imported-workspace.tsx
 msgid "AI 助手与检查器"
 msgstr "AI assistant and inspector"
+
+#: src/components/analysis/manual-attribution-dialog.tsx
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+#: src/components/projects/source-actions.tsx
+msgid "AI 建议归属"
+msgstr "Suggest attribution with AI"
+
+#. Assistant shortcut to propose original voices for unbound roles.
+#: src/components/projects/imported-workspace.tsx
+msgid "AI 设计音色"
+msgstr "Design voices with AI"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "AI 预审疑点，仅供人工核对"
@@ -351,6 +368,14 @@ msgstr "NVIDIA CUDA acceleration"
 msgid "TXT 导入方式"
 msgstr "TXT import mode"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "WAV 导出已取消"
+msgstr "WAV export cancelled"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "WAV 导出进度"
+msgstr "WAV export progress"
+
 #: src/routes/new.tsx
 #~ msgid "一个完整 TXT 按标题自动分章，导入后可再手动调整。"
 #~ msgstr "Split a complete TXT into chapters automatically; adjust manually after import."
@@ -372,6 +397,7 @@ msgid "上一章"
 msgstr "Previous chapter"
 
 #. 分页上一页按钮
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/voices/voice-table-pagination.tsx
 msgid "上一页"
@@ -436,6 +462,7 @@ msgid "下一章"
 msgstr "Next chapter"
 
 #. 分页下一页按钮
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/voices/voice-table-pagination.tsx
 msgid "下一页"
@@ -587,6 +614,7 @@ msgstr "Design a voice for “{targetLabel}”"
 msgid "主题"
 msgstr "Theme"
 
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/segment-inspector.tsx
 msgid "人工修改"
 msgstr "Edited manually"
@@ -767,6 +795,10 @@ msgstr "Welcome to today's story. A breeze passes through the pines, and starlig
 msgid "使用 CPU"
 msgstr "Use CPU"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "使用共用音色"
+msgstr "Using shared voice"
+
 #. 设置类别，主流程使用说明
 #: src/components/settings/settings-panel.tsx
 msgid "使用指南"
@@ -878,6 +910,10 @@ msgstr "The save result is unconfirmed. Retry uses the original request; stoppin
 msgid "保存结果尚未确认。重试使用原请求；停止核对不会撤销可能已完成的保存。"
 msgstr "The save result is not confirmed. Retrying uses the original request; stopping the check will not undo a save that may have completed."
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "保存群体归属"
+msgstr "Save group attribution"
+
 #. 保存下载源设置
 #: src/components/settings/engine-storage-settings.tsx
 msgid "保存设置"
@@ -936,6 +972,7 @@ msgid "修改尚未确认保存，草稿已保留。"
 msgstr "Saving could not be confirmed. Your draft is retained."
 
 #: src/components/analysis/boundary-editor.tsx
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/segment-inspector.tsx
 msgid "修改已保存，结果读取失败。"
 msgstr "The edit was saved, but its result could not be loaded."
@@ -1019,7 +1056,6 @@ msgstr "Candidate voice"
 msgid "停止"
 msgstr "Stop"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "停止中"
 msgstr "Stopping"
@@ -1205,7 +1241,7 @@ msgstr "Close project tab: {title}"
 msgid "关闭思考"
 msgstr "Off"
 
-#: src/components/projects/imported-workspace.tsx
+#: src/components/projects/workspace-read-failure.tsx
 msgid "关闭提示"
 msgstr "Dismiss notice"
 
@@ -1244,6 +1280,14 @@ msgstr "Inner thought"
 #: src/lib/models.ts
 msgid "内部错误"
 msgstr "Internal error"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "再次导出"
+msgstr "Export again"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "再次导出 WAV"
+msgstr "Export WAV again"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "再次核对后停止恢复"
@@ -1285,8 +1329,8 @@ msgstr "Minimize window"
 #~ msgstr "Recent projects"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "最近章节生成任务"
-msgstr "Recent chapter generation tasks"
+#~ msgid "最近章节生成任务"
+#~ msgstr "Recent chapter generation tasks"
 
 #. 模型思考强度 max 档
 #: src/lib/reasoning.ts
@@ -1652,6 +1696,11 @@ msgstr "Go to my voices"
 #~ msgid "前往此行"
 #~ msgstr "Go to this line"
 
+#. 窗口顶栏导航历史的前进按钮
+#: src/components/desktop-shell.tsx
+msgid "前进"
+msgstr "Forward"
+
 #. Unused token capacity in the AI model’s context window
 #: src/components/assistant-ui/elements/context-breakdown.tsx
 msgid "剩余容量"
@@ -1672,7 +1721,6 @@ msgstr "Add"
 msgid "加载更早的消息"
 msgstr "Load earlier messages"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "加载模型中"
 msgstr "Loading model"
@@ -1699,10 +1747,28 @@ msgstr "When the assistant input is focused"
 msgid "包内参考文本：{0}"
 msgstr "Package transcript: {0}"
 
+#: src/components/analysis/candidate-review.tsx
+#: src/components/analysis/group-attribution-dialog.tsx
+#: src/components/analysis/role-source-block.tsx
+#: src/components/analysis/segment-inspector.tsx
+#: src/components/analysis/version-history.tsx
+#: src/components/projects/source-actions.tsx
+msgid "匿名发言"
+msgstr "Anonymous speaker"
+
 #. LLM API 协议
 #: src/components/settings/llm-settings.tsx
 msgid "协议"
 msgstr "Protocol"
+
+#. Click an audio clip to locate its original text
+#: src/components/projects/chapter-audio-track.tsx
+msgid "单击定位原文"
+msgstr "Click to locate in the manuscript"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "单句换声"
+msgstr "Change voice for this line"
 
 #: src/components/projects/chapter-audio-settings.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -1768,6 +1834,10 @@ msgstr "Originally created"
 msgid "原始录音"
 msgstr "Original recording"
 
+#: src/components/projects/imported-workspace.tsx
+msgid "原播放章节已不可用。"
+msgstr "The chapter you were playing is no longer available."
+
 #: src/components/voices/library-voice-actions.tsx
 msgid "原操作仍未确认，请重试或读取当前值后决定如何处理。"
 msgstr "The original operation is still unconfirmed. Retry or read the current value before deciding."
@@ -1804,6 +1874,10 @@ msgstr "Reading tools"
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "原文引用"
 msgstr "Source reference"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "原文或归属已变化，请重新选择原文。"
+msgstr "The manuscript or attribution changed. Select the passage again."
 
 #: src/components/projects/structure-actions.tsx
 msgid "原文文件"
@@ -1881,6 +1955,11 @@ msgstr "Reference compatibility is verified by the selected model during validat
 msgid "参考文本"
 msgstr "Reference transcript"
 
+#. Double-click or press Shift+Enter to start playing this audio clip
+#: src/components/projects/chapter-audio-track.tsx
+msgid "双击或 Shift+Enter 播放"
+msgstr "Double-click or press Shift+Enter to play"
+
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "反馈（选填）"
 msgstr "Feedback (optional)"
@@ -1889,6 +1968,11 @@ msgstr "Feedback (optional)"
 #: src/lib/models.ts
 msgid "发布中"
 msgstr "Publishing"
+
+#. Whether a crowd speaks in unison or an unnamed member speaks
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "发言方式"
+msgstr "Speech mode"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/input/session-input.tsx
@@ -1911,6 +1995,7 @@ msgstr "Sends the directory summary and requested excerpts. Changes require your
 #. 取消删除连接
 #. 取消手动添加模型
 #. 取消编辑 LLM 连接
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/models/model-center.tsx
@@ -1921,6 +2006,10 @@ msgstr "Sends the directory summary and requested excerpts. Changes require your
 #: src/components/settings/llm-settings.tsx
 msgid "取消"
 msgstr "Cancel"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "取消 WAV 导出"
+msgstr "Cancel WAV export"
 
 #. 取消任务，已下载的缓存仍保留
 #. 移除暂停任务记录，保留共享缓存
@@ -1958,7 +2047,7 @@ msgstr "Cancel preparation"
 msgid "取消发送"
 msgstr "Cancel sending"
 
-#: src/components/projects/chapter-audio-track.tsx
+#: src/components/voices/voice-export-control.tsx
 msgid "取消导出"
 msgstr "Cancel export"
 
@@ -2004,6 +2093,10 @@ msgstr "Read-only preview"
 msgid "只调整标注范围，不修改原文。拆分或合并后沿用当前片段的类型和归属，再分别检查。"
 msgstr "Only annotations change; source text stays intact. Split or merged segments keep the current type and speaker for review."
 
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "可播区间"
+msgstr "Playable range"
+
 #: src/components/projects/imported-workspace.tsx
 msgid "可检查分章或分析本章；没有问题不代表所有归属已确认。"
 msgstr "Check chapter structure or analyze this chapter. No issues does not mean all attributions are confirmed."
@@ -2038,11 +2131,16 @@ msgstr "Possible duplicate"
 #~ msgstr "Ready to audition"
 
 #: src/components/analysis/candidate-review.tsx
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
 #: src/components/analysis/segment-inspector.tsx
 #: src/components/projects/source-actions.tsx
 msgid "台词"
 msgstr "Dialogue"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "右侧面板"
+msgstr "Right panel"
 
 #. 移除章节起点，合并相邻章
 #: src/components/projects/chapter-splitting-workbench.tsx
@@ -2148,6 +2246,12 @@ msgstr "Place the cursor in the source, or use arrow keys to choose a split posi
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "在当前行建立分卷"
 #~ msgstr "Start a volume at this line"
+
+#: src/components/projects/chapter-wav-export.tsx
+#: src/components/voices/voice-export-control.tsx
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "在文件夹中显示"
+msgstr "Show in folder"
 
 #: src/components/projects/character-target-detail.tsx
 msgid "在本章复用"
@@ -2514,13 +2618,18 @@ msgstr "Import voices"
 msgid "导入音色包"
 msgstr "Import voice bundle"
 
-#: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-wav-export.tsx
 msgid "导出 WAV"
 msgstr "Export WAV"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "导出为 Markdown"
 msgstr "Export as Markdown"
+
+#. 查看未显示在音色导出按钮上的任务
+#: src/components/voices/my-voice-library.tsx
+msgid "导出任务"
+msgstr "Export tasks"
 
 #. 诊断导出说明：包含哪些内容、隐私边界
 #: src/components/settings/about-settings.tsx
@@ -2532,12 +2641,16 @@ msgstr "Export recent logs and app info for troubleshooting; no novel text or se
 msgid "导出失败，请重试或换一个保存位置。"
 msgstr "Export failed. Try again or pick another save location."
 
+#: src/components/voices/voice-export-control.tsx
+msgid "导出已取消"
+msgstr "Export cancelled"
+
 #. 将选中的真实音色保存到一个包
 #: src/components/voices/my-voice-library.tsx
 msgid "导出所选音色"
 msgstr "Export selected voices"
 
-#: src/components/projects/chapter-audio-track.tsx
+#: src/components/projects/chapter-wav-export.tsx
 msgid "导出未完成，请检查目标位置和音频文件。"
 msgstr "Export failed. Check the destination and audio files."
 
@@ -2785,8 +2898,10 @@ msgstr "Saved"
 msgid "已保存，对后续任务生效。"
 msgstr "Saved. Applies to future tasks."
 
+#. 宿主确认已写完的音色包文件名
 #. 音色包已实际发布到用户选择的保存位置
 #. placeholder {0}: task.filename
+#: src/components/voices/voice-export-control.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "已保存：{0}"
 msgstr "Saved: {0}"
@@ -2936,7 +3051,7 @@ msgstr "Imported: {filename}"
 msgid "已导入的音色会保留。重新检查原音色包后，可跳过已存在的音色。"
 msgstr "Imported voices are kept. Check the original package again and skip voices already in your library."
 
-#: src/components/projects/chapter-audio-track.tsx
+#: src/components/projects/chapter-wav-export.tsx
 msgid "已导出"
 msgstr "Exported"
 
@@ -2945,7 +3060,7 @@ msgstr "Exported"
 msgid "已导出到 {0}。"
 msgstr "Exported to {0}."
 
-#: src/components/projects/chapter-audio-track.tsx
+#: src/components/projects/chapter-wav-export.tsx
 msgid "已导出旧版本"
 msgstr "Earlier revision exported"
 
@@ -2985,6 +3100,7 @@ msgstr "You're up to date."
 
 #. 下载已停止，断点保留，可手动继续
 #: src/components/models/model-resource-feedback.tsx
+#: src/components/projects/chapter-audio-track.tsx
 #: src/lib/models.ts
 msgid "已暂停"
 msgstr "Paused"
@@ -3228,6 +3344,11 @@ msgstr "Quote selected text"
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "归属候选已过期，请重新分析。"
 msgstr "This attribution candidate is out of date. Run analysis again."
+
+#. Open the editor to assign one or several lines to a group of speakers
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "归属到群体"
+msgstr "Assign to group"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "归属已保存，读取结果失败。"
@@ -3485,8 +3606,8 @@ msgstr "Resources to prepare"
 #~ msgstr "Pending"
 
 #: src/components/projects/character-target-list.tsx
-msgid "待审"
-msgstr "To review"
+#~ msgid "待审"
+#~ msgstr "To review"
 
 #: src/components/analysis/version-history.tsx
 #: src/components/assistant-ui/tools/agent-result.tsx
@@ -3563,6 +3684,10 @@ msgstr "Reasoning summary"
 #: src/components/assistant-ui/elements/reasoning.tsx
 #~ msgid "思考过程"
 #~ msgstr "Reasoning"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "恢复共用音色"
+msgstr "Restore shared voice"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "恢复本章上次归属修改前的版本。"
@@ -3743,7 +3868,6 @@ msgstr "While dragging a track boundary"
 msgid "拖放 TXT 到窗口任意位置"
 msgstr "Drop TXT files anywhere in the window"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "拼接中"
 msgstr "Joining clips"
@@ -3778,6 +3902,11 @@ msgstr "Queued"
 #: src/components/projects/heading-rules-editor.tsx
 msgid "排除"
 msgstr "Exclude"
+
+#. Assistant shortcut to suggest existing voices for unbound roles.
+#: src/components/projects/imported-workspace.tsx
+msgid "推荐绑定音色"
+msgstr "Suggest voices to bind"
 
 #: src/components/voices/library-voice-editor.tsx
 msgid "描述供选角建议匹配使用，修改不改音色身份与引用它的绑定。"
@@ -4057,8 +4186,8 @@ msgid "操作未完成，已有草案仍保留。请检查文件和存储权限�
 msgstr "Operation failed. Your draft is kept. Check file and storage permissions, then retry."
 
 #: src/components/projects/imported-workspace.tsx
-msgid "操作未完成，请检查原位置；关闭提示不会重试操作。"
-msgstr "The operation did not finish. Check its original location; dismissing this notice will not retry it."
+#~ msgid "操作未完成，请检查原位置；关闭提示不会重试操作。"
+#~ msgstr "The operation did not finish. Check its original location; dismissing this notice will not retry it."
 
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "操作未完成，请检查文件和存储权限后重新操作。"
@@ -4107,6 +4236,10 @@ msgstr "Show fewer steps"
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "收起助手（⌘ / Ctrl + Alt + B）"
 #~ msgstr "Hide assistant (⌘ / Ctrl + Alt + B)"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "收起右侧面板"
+msgstr "Hide right panel"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "收起检查面板"
@@ -4286,6 +4419,10 @@ msgstr "New project"
 msgid "新建工程并选择 TXT；导入后自动分章并保存在本机。"
 msgstr "Create a project and choose a TXT file; chapters are split automatically and kept on this machine."
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "新建群体"
+msgstr "New group"
+
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "新建角色"
 msgstr "Create character"
@@ -4358,8 +4495,8 @@ msgid "无法写入模型目录"
 msgstr "Cannot write to the model folder"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "无法刷新章节生成任务。"
-msgstr "Could not refresh chapter generation tasks."
+#~ msgid "无法刷新章节生成任务。"
+#~ msgstr "Could not refresh chapter generation tasks."
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "无法完成更新操作，请重试。"
@@ -4370,6 +4507,19 @@ msgstr "Couldn't complete the update operation. Try again."
 msgid "无法完成窗口操作。请取消后重试。"
 msgstr "The window operation could not be completed. Cancel and try again."
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "无法定位已保存的 WAV 文件"
+msgstr "Could not locate the saved WAV file"
+
+#: src/components/voices/voice-export-control.tsx
+#: src/components/voices/voice-transfer-tasks.tsx
+msgid "无法定位已保存的音色包"
+msgstr "Could not locate the saved voice bundle"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法定位这段原文。"
+msgstr "Could not locate this passage."
+
 #: src/components/settings/about-settings.tsx
 msgid "无法打开浏览器，请手动访问 {failedUrl}。"
 msgstr "Could not open the browser. Visit {failedUrl} manually."
@@ -4377,6 +4527,10 @@ msgstr "Could not open the browser. Visit {failedUrl} manually."
 #: src/components/models/open-model-cache-button.tsx
 msgid "无法打开缓存目录，请检查目录权限后重试。"
 msgstr "Could not open the cache folder. Check its permissions and try again."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法打开章节分析结果。"
+msgstr "Could not open the chapter analysis result."
 
 #: src/routes/new.tsx
 msgid "无法按所选编码读取，请选择其他编码。"
@@ -4462,6 +4616,10 @@ msgstr "Could not load local project"
 msgid "无法读取本地工程。"
 msgstr "Could not load the local project."
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "无法读取本章台词。"
+msgstr "Could not load the dialogue for this chapter."
+
 #: src/components/analysis/boundary-editor.tsx
 msgid "无法读取片段，请关闭后重试。"
 msgstr "Could not read the segment. Close and try again."
@@ -4474,6 +4632,10 @@ msgstr "Could not read the required state; nothing was submitted. Retry will rea
 #~ msgid "无法读取绑定所需状态，尚未提交。"
 #~ msgstr "Could not read the state required for binding. Nothing was submitted."
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "无法读取群体音色。"
+msgstr "Could not load group voices."
+
 #: src/components/projects/character-target-detail.tsx
 msgid "无法读取角色出现记录与别名。"
 msgstr "Could not read character appearances and aliases."
@@ -4485,6 +4647,10 @@ msgstr "Could not read the preview plan."
 #: src/lib/llm.ts
 msgid "无法读取连接配置，请检查存储权限。"
 msgstr "Cannot read connection settings. Check storage permissions."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法读取选区以编辑角色归属。"
+msgstr "Could not read the selection to edit speaker attribution."
 
 #: src/components/voices/my-voice-library.tsx
 msgid "无法读取音色库"
@@ -4534,6 +4700,10 @@ msgstr "Older turns were compacted. The full chat is still available."
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "显示助手（⌘ / Ctrl + Alt + B）"
 #~ msgstr "Show assistant (⌘ / Ctrl + Alt + B)"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "显示右侧面板"
+msgstr "Show right panel"
 
 #. Description of what the mobile sidebar contains
 #: src/components/ui/sidebar.tsx
@@ -4617,8 +4787,8 @@ msgid "暂停此片段"
 msgstr "Pause this segment"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "暂停试听"
-msgstr "Pause preview"
+#~ msgid "暂停试听"
+#~ msgstr "Pause preview"
 
 #: src/components/casting/design-form.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -4853,6 +5023,7 @@ msgid "未确认可调思考能力，不发送思考参数。"
 msgstr "No confirmed reasoning controls. Reasoning parameters are omitted."
 
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
+#: src/components/projects/chapter-group-voice-panel.tsx
 #: src/components/projects/chapter-voice-panel.tsx
 #: src/components/projects/character-target-list.tsx
 #: src/components/projects/character-voice-assignment.tsx
@@ -4891,6 +5062,10 @@ msgstr "Could not start generation"
 #~ msgid "未能确认停顿修改，输入已保留。请重试原操作。"
 #~ msgstr "The pause change could not be confirmed. Your input is retained. Retry the original operation."
 
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "未能生成选区归属建议。"
+msgstr "Could not suggest an attribution for this selection."
+
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "未能确认声音设置，请重新读取后核对。"
 msgstr "Voice settings could not be confirmed. Reload to check."
@@ -4919,6 +5094,10 @@ msgstr "Unselected ranges keep the current results. Selecting a conflict allows 
 #: src/routes/new.tsx
 msgid "末尾"
 msgstr "End"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "本句音色"
+msgstr "Voice for this line"
 
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
@@ -5127,6 +5306,10 @@ msgstr "Review import"
 msgid "查看已保存的归属"
 msgstr "Read saved attributions"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "查看已导出的 WAV"
+msgstr "View exported WAV"
+
 #: src/components/projects/chapter-recovery-notices.tsx
 msgid "查看并恢复"
 msgstr "Review and recover"
@@ -5172,8 +5355,8 @@ msgid "查看结果与审阅状态"
 msgstr "View result and review status"
 
 #: src/components/projects/chapter-generation-check.tsx
-msgid "查看角色"
-msgstr "View cast"
+#~ msgid "查看角色"
+#~ msgstr "View cast"
 
 #. 打开真实音色资产详情
 #: src/components/voices/voice-library-rows.tsx
@@ -5226,6 +5409,10 @@ msgstr "Check original request"
 #~ msgid "核对角色音色"
 #~ msgstr "Review role voices"
 
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "核对选区归属"
+msgstr "Review selection attribution"
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "检查下载源是否包含此模型，或切换下载源后重试。"
 msgstr "Check that the source provides this model, or switch sources and try again."
@@ -5238,10 +5425,6 @@ msgstr "Check book chapters"
 #: src/components/projects/imported-workspace.tsx
 msgid "检查分章"
 msgstr "Check chapters"
-
-#: src/components/projects/workspace-assistant-composer.tsx
-msgid "询问原文，或输入 / 选择章节任务…"
-msgstr "Ask about the text or type / for chapter tasks…"
 
 #: src/components/assistant-ui/tools/subagent-messages.tsx
 #~ msgid "检查分章规则"
@@ -5566,6 +5749,10 @@ msgstr "The pattern is invalid or exceeds the limit. Lookaround is not supported
 msgid "正在下载更新…"
 msgstr "Downloading the update…"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在保存 WAV"
+msgstr "Saving WAV"
+
 #: src/components/analysis/segment-inspector.tsx
 #: src/components/projects/chapter-pause-editor.tsx
 #: src/components/projects/chapter-voice-panel.tsx
@@ -5589,11 +5776,20 @@ msgstr "Saving description…"
 msgid "正在保存音色…"
 msgstr "Saving voice…"
 
+#: src/components/voices/voice-export-control.tsx
+msgid "正在保存音色包"
+msgstr "Saving voice bundle"
+
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/assistant-ui/tools/casting-plan.tsx
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 msgid "正在停止"
 msgstr "Stopping"
+
+#. Percentage of WAV audio frames already written to the temporary output.
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在写入 WAV {percent}%"
+msgstr "Writing WAV {percent}%"
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "正在准备 CUDA 运行库…"
@@ -5607,6 +5803,10 @@ msgstr "Preparing analysis…"
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在准备回复…"
 msgstr "Preparing a reply…"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在准备导出"
+msgstr "Preparing export"
 
 #: src/components/route-states.tsx
 msgid "正在准备工作区，请稍候。"
@@ -5682,6 +5882,11 @@ msgstr "Cancelling, please wait…"
 msgid "正在取消…"
 msgstr "Cancelling…"
 
+#: src/components/projects/chapter-wav-export.tsx
+#: src/components/voices/voice-export-control.tsx
+msgid "正在取消导出"
+msgstr "Cancelling export"
+
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "正在合成"
 #~ msgstr "Synthesizing"
@@ -5699,6 +5904,14 @@ msgstr "Installing the update…"
 msgid "正在完成下载…"
 msgstr "Finishing download…"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在导出 WAV"
+msgstr "Exporting WAV"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在导出音色包"
+msgstr "Exporting voice bundle"
+
 #. Assistant has started streaming a visible reasoning part.
 #: src/components/assistant-ui/elements/reasoning.tsx
 msgid "正在思考…"
@@ -5707,6 +5920,17 @@ msgstr "Thinking…"
 #: src/components/assistant-ui/tools/agent-question-group.tsx
 msgid "正在恢复回答入口…"
 msgstr "Restoring the answer form…"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在打包"
+msgstr "Packaging"
+
+#. Number of voice assets written in this packaging stage.
+#. placeholder {0}: count.completed
+#. placeholder {1}: count.total
+#: src/components/voices/voice-export-control.tsx
+msgid "正在打包 {0}/{1}"
+msgstr "Packaging {0}/{1}"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "正在执行工具"
@@ -5798,13 +6022,17 @@ msgstr "Checking generation requirements…"
 msgid "正在生成…"
 msgstr "Generating…"
 
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "正在生成归属建议…"
+msgstr "Generating an attribution suggestion…"
+
 #: src/components/assistant-ui/tools/casting-plan.tsx
 msgid "正在生成试听"
 msgstr "Generating previews"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "正在生成章节音频"
-msgstr "Generating chapter audio"
+#~ msgid "正在生成章节音频"
+#~ msgstr "Generating chapter audio"
 
 #: src/components/projects/chapter-audio-track.tsx
 msgid "正在确认“{pendingTitle}”的停顿修改…"
@@ -5855,6 +6083,10 @@ msgstr "Reading split proposal…"
 msgid "正在读取原文…"
 msgstr "Loading source…"
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "正在读取台词…"
+msgstr "Loading dialogue…"
+
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "正在读取声音设置…"
 msgstr "Reading voice settings…"
@@ -5885,6 +6117,10 @@ msgstr "Loading diagnostic history…"
 msgid "正在读取选角建议…"
 msgstr "Reading casting suggestion…"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "正在读取音色…"
+msgstr "Loading voices…"
+
 #: src/components/voices/my-voice-library.tsx
 msgid "正在读取音色库…"
 msgstr "Reading voice library…"
@@ -5900,6 +6136,10 @@ msgstr "Loading chapter audio…"
 #: src/components/voices/voice-library.tsx
 msgid "正在读取预置音色…"
 msgstr "Loading preset voices…"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在重新读取导出进度"
+msgstr "Checking export progress again"
 
 #. 页面失败后的重试进行中
 #: src/components/route-states.tsx
@@ -5931,8 +6171,8 @@ msgid "正文显示"
 msgstr "Manuscript display"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "此任务的音频暂不可试听。"
-msgstr "Audio from this task is unavailable for preview."
+#~ msgid "此任务的音频暂不可试听。"
+#~ msgstr "Audio from this task is unavailable for preview."
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "此回复已中断，内容尚未完成。"
@@ -6024,6 +6264,10 @@ msgstr "Rows per page"
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "比较分章规则"
 msgstr "Compare chapter rules"
+
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "没有匹配的命令"
+msgstr "No matching commands"
 
 #: src/routes/index.tsx
 #~ msgid "没有匹配的工程"
@@ -6314,11 +6558,19 @@ msgstr "Clip properties"
 msgid "片段类型"
 msgstr "Segment type"
 
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "片段试听"
+msgstr "Clip preview"
+
 #. 关于页面中的应用发布版本
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/settings/about-settings.tsx
 msgid "版本"
 msgstr "Version"
+
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "版本历史"
+msgstr "Version history"
 
 #. 在外部浏览器打开该应用版本的 GitHub 发行说明
 #: src/components/settings/desktop-update-settings.tsx
@@ -6365,7 +6617,6 @@ msgstr "Generation check failed"
 #~ msgid "生成前需要处理的问题"
 #~ msgstr "Issues to resolve before generating"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-audio-track.tsx
 #: src/components/projects/chapter-inspector.tsx
@@ -6373,20 +6624,20 @@ msgid "生成失败"
 msgstr "Generation failed"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "生成完成"
-msgstr "Generation complete"
+#~ msgid "生成完成"
+#~ msgstr "Generation complete"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "生成工程选角建议"
 #~ msgstr "Suggest project casting"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "生成已中断"
-msgstr "Generation interrupted"
+#~ msgid "生成已中断"
+#~ msgstr "Generation interrupted"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "生成已停止"
-msgstr "Generation stopped"
+#~ msgid "生成已停止"
+#~ msgstr "Generation stopped"
 
 #. Button to generate a new audio candidate
 #: src/components/workspace/chapter-workspace.tsx
@@ -6440,7 +6691,6 @@ msgstr "Ready to generate."
 msgid "生成试听"
 msgstr "Generate audition"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "生成进度"
 msgstr "Generation progress"
@@ -6519,8 +6769,8 @@ msgstr "Directory"
 
 #: src/components/assistant-ui/tools/casting-design.tsx
 #: src/components/casting/suggestion-panel.tsx
-msgid "目录中没有合适的，编辑设计草稿"
-msgstr "Nothing fits in the catalog? Edit the design draft"
+#~ msgid "目录中没有合适的，编辑设计草稿"
+#~ msgstr "Nothing fits in the catalog? Edit the design draft"
 
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "目录中没有合适音色时，按画像设计一个：生成候选、试听、入库后绑定回此目标。"
@@ -6773,6 +7023,7 @@ msgstr "Clip {0} failed"
 #. placeholder {0}: (change.chapter.heading ?? 0) + 1
 #. placeholder {0}: (chapter.heading ?? 0) + 1
 #. placeholder {0}: (line ?? 0) + 1
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 #: src/components/projects/chapter-directory.tsx
@@ -6828,7 +7079,6 @@ msgstr "Waiting on tool"
 msgid "等待开始"
 msgstr "Waiting to start"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "等待引擎"
 msgstr "Waiting for the engine"
@@ -7095,6 +7345,11 @@ msgstr "Cache error"
 #~ msgid "编辑「{name}」的片段属性"
 #~ msgstr "Edit clip properties for {name}"
 
+#: src/components/assistant-ui/tools/casting-design.tsx
+#: src/components/casting/suggestion-panel.tsx
+msgid "编辑设计草稿"
+msgstr "Edit design draft"
+
 #. 编辑现有文本模型服务连接的表单标题
 #: src/components/settings/llm-settings.tsx
 msgid "编辑连接"
@@ -7126,6 +7381,27 @@ msgstr "On restricted networks, enter a mirror endpoint such as https://hf-mirro
 #: src/lib/models.ts
 msgid "网络失败"
 msgstr "Network error"
+
+#. The scene-local group receiving the dialogue attribution
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "群体"
+msgstr "Group"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "群体共用音色"
+msgstr "Shared group voice"
+
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "群体名称"
+msgstr "Group name"
+
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "群体归属保存失败，已保留选择。"
+msgstr "Could not save the group attribution. Your selection is still available."
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "群体配音"
+msgstr "Group voices"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "耗时记录尚不完整"
@@ -7249,6 +7525,10 @@ msgstr "A character draft or operation needs attention. Closing may lose the dra
 msgid "角色身份在建议生成后有变化，采用前请核对。"
 msgstr "Character identities changed after this suggestion was generated; review before adopting."
 
+#: src/components/projects/imported-workspace.tsx
+msgid "角色身份已保存，无法刷新章节状态。"
+msgstr "The character identity was saved. Could not refresh the chapter."
+
 #: src/components/projects/binding-recovery.tsx
 msgid "角色身份目标：{target}"
 msgstr "Character identity target: {target}"
@@ -7301,6 +7581,10 @@ msgstr "Settings"
 msgid "设置保存结果未确认"
 msgstr "Settings save result unconfirmed"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "设置共用音色"
+msgstr "Set shared voice"
+
 #. 完整设置左侧的分类导航
 #: src/components/settings/settings-panel.tsx
 msgid "设置分类"
@@ -7321,6 +7605,10 @@ msgstr "Settings changed"
 #: src/components/settings/engine-storage-settings.tsx
 msgid "设置已变化，请重新读取并核对草稿后再保存。"
 msgstr "Settings have changed. Read them again and review your draft before saving."
+
+#: src/components/projects/chapter-generation-check.tsx
+msgid "设置群体音色"
+msgstr "Set group voice"
 
 #: src/components/window-close-guard.tsx
 msgid "设置草稿或保存结果尚未确认；关闭后草稿、密钥输入及原请求身份会丢失。"
@@ -7351,6 +7639,10 @@ msgstr "Design engine"
 #: src/components/projects/character-voice-assignment.tsx
 msgid "设计新音色"
 msgstr "Design a new voice"
+
+#: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
+msgid "设计草稿"
+msgstr "Design draft"
 
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "设计音色"
@@ -7513,8 +7805,8 @@ msgstr "Audition voice “{0}”, source: {1}, ID: {2}"
 
 #. Play the audio already produced by this chapter generation task
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "试听音频"
-msgstr "Preview audio"
+#~ msgid "试听音频"
+#~ msgstr "Preview audio"
 
 #: src/components/casting/suggestion-panel.tsx
 msgid "试听音频当前不可用。"
@@ -7528,9 +7820,17 @@ msgstr "Preview audio is unavailable."
 msgid "试音文本"
 msgstr "Audition"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "询问原文，或输入 / 选择章节任务…"
+msgstr "Ask about the text or type / for chapter tasks…"
+
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "询问此行"
 #~ msgstr "Ask about this line"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "询问角色音色，或输入 / 选择音色任务…"
+msgstr "Ask about character voices or type / for voice tasks…"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "询问选中的原文"
@@ -7554,6 +7854,14 @@ msgstr "Speech synthesis"
 #: src/components/analysis/segment-inspector.tsx
 msgid "说话人"
 msgstr "Speaker"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。"
+msgstr "Suggest suitable voices from the existing catalog for the unbound characters and narrator in this project. Show me the suggestions for review."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。"
+msgstr "Design new voices for the unbound characters and narrator in this project. Show me the design drafts for review."
 
 #: src/components/casting/design-form.tsx
 msgid "请先准备所选引擎资源。"
@@ -7606,6 +7914,14 @@ msgstr "Enter a voice description."
 #: src/components/voices/audition-panel.tsx
 msgid "请填写试听文本。"
 msgstr "Enter audition text."
+
+#: src/components/analysis/manual-attribution-dialog.tsx
+msgid "请手动确认片段类型或说话人。"
+msgstr "Confirm the segment type or speaker manually."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "请根据附近原文判断这段选区的归属，并说明依据。"
+msgstr "Use the surrounding text to suggest an attribution for this selection and explain your reasoning."
 
 #: src/components/voices/studio-job-feedback.tsx
 msgid "请检查下载源与存储位置后重试。"
@@ -8061,8 +8377,12 @@ msgstr "Return to task"
 
 #. Navigate to the chapter that owns this audio generation task
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "返回原章"
-msgstr "Return to chapter"
+#~ msgid "返回原章"
+#~ msgstr "Return to chapter"
+
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "返回原章节可核对这条建议。"
+msgstr "Return to the original chapter to review this suggestion."
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "返回回答"
@@ -8261,6 +8581,10 @@ msgstr "Select all available previews"
 msgid "选择参考 WAV"
 msgstr "Choose reference WAV"
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "选择同一场景的台词。"
+msgstr "Select dialogue from the same scene."
+
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "选择声音后可试听，再明确绑定到目标。"
 #~ msgstr "Select a voice to audition, then explicitly bind it to the target."
@@ -8447,7 +8771,7 @@ msgstr "Adopt"
 msgid "采用候选"
 msgstr "Adopt candidate"
 
-#: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-wav-export.tsx
 msgid "采用后可导出 WAV"
 msgstr "Adopt this version to export WAV"
 
@@ -8573,10 +8897,12 @@ msgid "重新确认最新的下载体积和磁盘需求后，再开始准备。"
 msgstr "Review the updated download size and disk requirements before preparing again."
 
 #. 重新读取 LLM 配置
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-group-voice-panel.tsx
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/virtual-source-reader.tsx
@@ -8669,6 +8995,7 @@ msgstr "Reload directory"
 
 #: src/components/analysis/boundary-editor.tsx
 #: src/components/analysis/candidate-review.tsx
+#: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/segment-inspector.tsx
 #: src/components/assistant-ui/tools/agent-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
@@ -8816,6 +9143,20 @@ msgstr "Retry original identity operation"
 msgid "重试原音色修改"
 msgstr "Retry original voice edit"
 
+#. Retry locating the same manuscript passage after a read error.
+#: src/components/projects/workspace-read-failure.tsx
+msgid "重试定位"
+msgstr "Retry locating passage"
+
+#: src/components/voices/voice-export-control.tsx
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "重试导出"
+msgstr "Retry export"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "重试导出 WAV"
+msgstr "Retry WAV export"
+
 #: src/components/assistant-ui/thread/agent-workspace.tsx
 msgid "重试执行"
 msgstr "Retry execution"
@@ -8838,6 +9179,7 @@ msgstr "Retry unfinished previews"
 #: src/components/projects/character-center.tsx
 #: src/components/projects/character-target-detail.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/components/projects/workspace-read-failure.tsx
 #: src/components/voices/audition-recovery.tsx
 #: src/components/voices/candidate-mutation-recovery.tsx
 #: src/components/voices/reference-recovery.tsx
@@ -8934,6 +9276,10 @@ msgstr "The edit to “{label}” is confirmed; the current voice still needs to
 msgid "音色中心"
 msgstr "Voice center"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "音色任务"
+msgstr "Voice tasks"
+
 #: src/components/voices/studio-job-feedback.tsx
 msgid "音色任务未能完成"
 msgstr "Voice task did not complete"
@@ -8969,6 +9315,18 @@ msgstr "Voice pagination"
 #: src/components/voices/voice-studio-page.tsx
 msgid "音色创建需要读取参考录音、加载本机模型并保存结果，请在桌面应用中使用。"
 msgstr "Creating voices needs reference recordings, local models and storage. Use the desktop app."
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包导出失败"
+msgstr "Voice bundle export failed"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包导出进度"
+msgstr "Voice bundle export progress"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包已保存"
+msgstr "Voice bundle saved"
 
 #: src/lib/voice-messages.ts
 msgid "音色包结构或信息无效，请检查文件。"
@@ -9008,6 +9366,10 @@ msgstr "The voice library is empty; import or design voices in the voice center 
 msgid "音色数量"
 msgstr "Voice count"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "音色更新未确认，请重新读取后再试。"
+msgstr "Could not confirm the voice update. Reload and try again."
+
 #: src/components/casting/suggestion-panel.tsx
 msgid "音色目录在建议生成后有变化，缺失条目已标注。"
 msgstr "The voice catalog changed after this suggestion was generated; missing entries are marked."
@@ -9016,6 +9378,10 @@ msgstr "The voice catalog changed after this suggestion was generated; missing e
 #: src/components/voices/voice-library.tsx
 #~ msgid "音色类型"
 #~ msgstr "Voice type"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "音色绑定已保存，无法刷新章节音频状态。"
+msgstr "The voice assignment was saved. Could not refresh chapter audio status."
 
 #. 用于从描述生成声音的模型分类
 #: src/components/models/model-center.tsx
@@ -9124,10 +9490,7 @@ msgid "章节：{0}"
 msgstr "Chapter: {0}"
 
 #: src/components/assistant-ui/input/session-input.tsx
-msgid "没有匹配的命令"
-msgstr "No matching commands"
-
-#: src/components/assistant-ui/input/session-input.tsx
+#: src/components/projects/workspace-assistant-composer.tsx
 msgid "章节任务"
 msgstr "Chapter tasks"
 
@@ -9167,6 +9530,10 @@ msgstr "Chapter production"
 msgid "章节工作台"
 msgstr "Chapter workspace"
 
+#: src/components/analysis/group-attribution-dialog.tsx
+msgid "章节归属已更新，请重新打开后再提交。"
+msgstr "Chapter attribution changed. Reopen the editor before saving."
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "章节或已引用的角色发生变化，请重新分析。"
 #~ msgstr "The chapter or a referenced character has changed. Start a new analysis."
@@ -9194,8 +9561,8 @@ msgstr "Chapter tree"
 
 #. Task Card label for generation of the chapter's audio
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "章节生成"
-msgstr "Chapter generation"
+#~ msgid "章节生成"
+#~ msgstr "Chapter generation"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "章节目录"
@@ -9251,8 +9618,8 @@ msgid "章节阅读视图"
 msgstr "Chapter reading view"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-msgid "章节音频任务"
-msgstr "Chapter audio task"
+#~ msgid "章节音频任务"
+#~ msgstr "Chapter audio task"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "章节音频读取失败"
@@ -9361,175 +9728,11 @@ msgstr "Default thinking"
 #~ msgid "默认模型"
 #~ msgstr "Default model"
 
-#: src/components/projects/imported-workspace.tsx
-msgid "右侧面板"
-msgstr "Right panel"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "收起右侧面板"
-msgstr "Hide right panel"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "显示右侧面板"
-msgstr "Show right panel"
-
-#. 窗口顶栏导航历史的前进按钮
-#: src/components/desktop-shell.tsx
-msgid "前进"
-msgstr "Forward"
-
-#. Click an audio clip to locate its original text
-#: src/components/projects/chapter-audio-track.tsx
-msgid "单击定位原文"
-msgstr "Click to locate in the manuscript"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "再次导出"
-msgstr "Export again"
-
-#: src/components/voices/voice-export-control.tsx
-#: src/components/voices/voice-transfer-feedback.tsx
-msgid "在文件夹中显示"
-msgstr "Show in folder"
-
-#. 查看未显示在音色导出按钮上的任务
-#: src/components/voices/my-voice-library.tsx
-msgid "导出任务"
-msgstr "Export tasks"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "导出已取消"
-msgstr "Export cancelled"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "无法定位已保存的音色包"
-msgstr "Could not locate the saved voice bundle"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "正在保存音色包"
-msgstr "Saving voice bundle"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "正在准备导出"
-msgstr "Preparing export"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "正在取消导出"
-msgstr "Cancelling export"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "正在导出音色包"
-msgstr "Exporting voice bundle"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "正在打包"
-msgstr "Packaging"
-
-#. Number of voice assets written in this packaging stage.
-#. placeholder {0}: count.completed
-#. placeholder {1}: count.total
-#: src/components/voices/voice-export-control.tsx
-msgid "正在打包 {0}/{1}"
-msgstr "Packaging {0}/{1}"
-
-#: src/components/voices/voice-export-control.tsx
-#: src/components/voices/voice-transfer-feedback.tsx
-msgid "重试导出"
-msgstr "Retry export"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "音色包导出失败"
-msgstr "Voice bundle export failed"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "音色包导出进度"
-msgstr "Voice bundle export progress"
-
-#: src/components/voices/voice-export-control.tsx
-msgid "音色包已保存"
-msgstr "Voice bundle saved"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "WAV 导出已取消"
-msgstr "WAV export cancelled"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "WAV 导出进度"
-msgstr "WAV export progress"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "再次导出 WAV"
-msgstr "Export WAV again"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "取消 WAV 导出"
-msgstr "Cancel WAV export"
-
-#. Percentage of WAV audio frames already written to the temporary output.
-#. placeholder {0}: count.completed
-#. placeholder {1}: count.total
-#: src/components/projects/chapter-wav-export.tsx
-msgid "正在写入 WAV {percent}%"
-msgstr "Writing WAV {percent}%"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "无法定位已保存的 WAV 文件"
-msgstr "Could not locate the saved WAV file"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "查看已导出的 WAV"
-msgstr "View exported WAV"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "正在保存 WAV"
-msgstr "Saving WAV"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "正在导出 WAV"
-msgstr "Exporting WAV"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "正在重新读取导出进度"
-msgstr "Checking export progress again"
-
-#: src/components/projects/chapter-wav-export.tsx
-msgid "重试导出 WAV"
-msgstr "Retry WAV export"
-
-#. Double-click or press Shift+Enter to start playing this audio clip
-#: src/components/projects/chapter-audio-track.tsx
-msgid "双击或 Shift+Enter 播放"
-msgstr "Double-click or press Shift+Enter to play"
-
-#: src/components/projects/chapter-audio-controls.tsx
-msgid "版本历史"
-msgstr "Version history"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "无法读取选区以编辑角色归属。"
-msgstr "Could not read the selection to edit speaker attribution."
-
-#: src/components/projects/imported-workspace.tsx
-msgid "无法定位这段原文。"
-msgstr "Could not locate this passage."
-
-#: src/components/projects/imported-workspace.tsx
-msgid "原播放章节已不可用。"
-msgstr "The chapter you were playing is no longer available."
-
-#: src/components/projects/imported-workspace.tsx
-msgid "无法打开章节分析结果。"
-msgstr "Could not open the chapter analysis result."
-
-#: src/components/projects/imported-workspace.tsx
-msgid "角色身份已保存，无法刷新章节状态。"
-msgstr "The character identity was saved. Could not refresh the chapter."
-
-#: src/components/projects/imported-workspace.tsx
-msgid "音色绑定已保存，无法刷新章节音频状态。"
-msgstr "The voice assignment was saved. Could not refresh chapter audio status."
-
-#. Retry locating the same manuscript passage after a read error.
-#: src/components/projects/workspace-read-failure.tsx
-msgid "重试定位"
-msgstr "Retry locating passage"
+#: src/components/analysis/candidate-review.tsx
+#: src/components/analysis/group-attribution-dialog.tsx
+#: src/components/analysis/role-source-block.tsx
+#: src/components/analysis/segment-inspector.tsx
+#: src/components/analysis/version-history.tsx
+#: src/components/projects/source-actions.tsx
+msgid "齐声"
+msgstr "In unison"

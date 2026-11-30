@@ -3,8 +3,13 @@
 //! 单元边界即进度、失败定位与持久化粒度。切分上限按 Kokoro 单次 forward
 //! 预算（512 音素 / 30 s 采样）保守取 120 字符；原文不可变，单元字节范围
 //! 精确分区每个 segment 范围。
-use super::types::*;
-use crate::chapter_analysis::{Attribution, ByteRange, Character, Segment, line_at};
+use super::{
+    group_voices::{self, GroupVoiceSetting},
+    types::*,
+};
+use crate::chapter_analysis::{
+    Attribution, ByteRange, Character, GroupSpeechMode, Segment, line_at,
+};
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -58,13 +63,69 @@ impl UnitConfig {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum PlanTarget {
+    Binding(BindingTarget),
+    Group {
+        id: String,
+        name: String,
+        mode: GroupSpeechMode,
+        override_range: Option<ByteRange>,
+    },
+}
+
+impl From<BindingTarget> for PlanTarget {
+    fn from(target: BindingTarget) -> Self {
+        Self::Binding(target)
+    }
+}
+
+impl PlanTarget {
+    pub(super) fn columns(&self) -> (&str, &str) {
+        match self {
+            Self::Binding(target) => target.columns(),
+            Self::Group { id, mode, .. } => (
+                match mode {
+                    GroupSpeechMode::Chorus => "group_chorus",
+                    GroupSpeechMode::Anonymous => "group_anonymous",
+                },
+                id,
+            ),
+        }
+    }
+
+    fn group_id(&self) -> Option<&str> {
+        match self {
+            Self::Group { id, .. } => Some(id),
+            Self::Binding(_) => None,
+        }
+    }
+
+    fn character_id(&self) -> Option<&str> {
+        match self {
+            Self::Binding(target) => target.character_id(),
+            Self::Group { .. } => None,
+        }
+    }
+
+    fn display_name(&self, names: &HashMap<&str, &str>) -> Option<String> {
+        match self {
+            Self::Group { name, .. } => Some(name.clone()),
+            Self::Binding(target) => target
+                .character_id()
+                .and_then(|id| names.get(id))
+                .map(|name| (*name).to_owned()),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct PlannedUnit {
     pub segment_id: String,
     pub range: ByteRange,
     /// 单元起点的源文件行号（零基），用于定位而不重读原文。
     pub line: u32,
-    pub target: BindingTarget,
+    pub target: PlanTarget,
     pub character_name: Option<String>,
     pub voice: String,
     pub config: Option<UnitConfig>,
@@ -227,6 +288,12 @@ fn names_of(characters: &[Character]) -> HashMap<&str, &str> {
         .collect()
 }
 
+struct Casting<'a> {
+    characters: &'a [Character],
+    bindings: &'a [BindingView],
+    group_settings: &'a [GroupVoiceSetting],
+}
+
 /// 纯核心：segments + 绑定 + 目录事实 → 阻塞或合成单元计划。
 /// 调用方保证 segments 已通过分析校验（覆盖、边界、角色已知）。
 fn assemble_multirole(
@@ -234,16 +301,23 @@ fn assemble_multirole(
     source: &crate::chapter_analysis::SourceBinding,
     version_id: &str,
     segments: &[Segment],
-    characters: &[Character],
-    bindings: &[BindingView],
+    casting: Casting<'_>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
 ) -> Outcome {
+    let Casting {
+        characters,
+        bindings,
+        group_settings,
+    } = casting;
     let spans: Vec<_> = segments
         .iter()
         .map(|segment| Span {
             id: &segment.id,
             range: &segment.range,
             attribution: &segment.attribution,
+            override_voice: matches!(&segment.attribution,
+                Attribution::Group { group, .. } if group_voices::effective(group_settings, &group.id, &segment.range).1),
+
         })
         .collect();
     assemble_spans(
@@ -252,12 +326,18 @@ fn assemble_multirole(
         Some(version_id),
         &spans,
         characters,
-        |target| {
-            bindings
+        |target| match target {
+            PlanTarget::Binding(target) => bindings
                 .iter()
                 .find(|binding| &binding.target == target)?
                 .voice
-                .as_ref()
+                .as_ref(),
+            PlanTarget::Group {
+                id, override_range, ..
+            } => group_settings
+                .iter()
+                .find(|setting| &setting.group_id == id && &setting.range == override_range)
+                .map(|setting| &setting.voice),
         },
         facts_of,
     )
@@ -267,6 +347,28 @@ struct Span<'a> {
     id: &'a str,
     range: &'a ByteRange,
     attribution: &'a Attribution,
+    override_voice: bool,
+}
+
+impl Span<'_> {
+    fn target(&self) -> Option<PlanTarget> {
+        match self.attribution {
+            Attribution::Narrator => Some(BindingTarget::Narrator.into()),
+            Attribution::Resolved { character_id } => Some(
+                BindingTarget::Character {
+                    character_id: character_id.clone(),
+                }
+                .into(),
+            ),
+            Attribution::Group { group, mode } => Some(PlanTarget::Group {
+                id: group.id.clone(),
+                name: group.name.clone(),
+                mode: *mode,
+                override_range: self.override_voice.then(|| self.range.clone()),
+            }),
+            _ => None,
+        }
+    }
 }
 
 fn assemble_spans<'a>(
@@ -275,7 +377,7 @@ fn assemble_spans<'a>(
     version_id: Option<&str>,
     segments: &[Span<'_>],
     characters: &[Character],
-    voice_for: impl Fn(&BindingTarget) -> Option<&'a VoiceRef>,
+    voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
 ) -> Outcome {
     let (used, mut blockers) = collect_occurrences(text, segments);
@@ -291,6 +393,7 @@ fn assemble_spans<'a>(
             line: 0,
             range: None,
             segment_id: None,
+            group_id: None,
             character_id: None,
             character_name: None,
             detail: None,
@@ -310,9 +413,9 @@ fn assemble_spans<'a>(
     })
 }
 
-type TargetOccurrences = Vec<(BindingTarget, Occurrence)>;
+type TargetOccurrences = Vec<(PlanTarget, Occurrence)>;
 
-fn note_target(used: &mut TargetOccurrences, target: BindingTarget, segment: &Span<'_>, line: u32) {
+fn note_target(used: &mut TargetOccurrences, target: PlanTarget, segment: &Span<'_>, line: u32) {
     if let Some((_, occurrence)) = used.iter_mut().find(|(existing, _)| *existing == target) {
         occurrence.count += 1;
     } else {
@@ -337,18 +440,15 @@ fn collect_occurrences(
     let mut unassigned = None;
     let mut ambiguous = None;
     // 依首次出现顺序记录每个用到的目标（旁白/角色）。
-    let mut used: Vec<(BindingTarget, Occurrence)> = Vec::new();
+    let mut used: Vec<(PlanTarget, Occurrence)> = Vec::new();
 
     for segment in segments {
         let line = line_at(text, segment.range.start);
+        if let Some(target) = segment.target() {
+            note_target(&mut used, target, segment, line);
+            continue;
+        }
         match segment.attribution {
-            Attribution::Resolved { character_id } => {
-                let target = BindingTarget::Character {
-                    character_id: character_id.clone(),
-                };
-                note_target(&mut used, target, segment, line);
-            }
-            Attribution::Narrator => note_target(&mut used, BindingTarget::Narrator, segment, line),
             Attribution::Unassigned => {
                 if text[segment.range.start as usize..segment.range.end as usize]
                     .chars()
@@ -359,6 +459,7 @@ fn collect_occurrences(
             }
             Attribution::Unknown => bump(&mut unknown, segment, line),
             Attribution::Ambiguous { .. } => bump(&mut ambiguous, segment, line),
+            _ => unreachable!("resolved targets handled above"),
         }
     }
 
@@ -374,6 +475,7 @@ fn collect_occurrences(
                 line: occ.line,
                 range: Some(occ.range),
                 segment_id: Some(occ.segment_id),
+                group_id: None,
                 character_id: None,
                 character_name: None,
                 detail: None,
@@ -387,13 +489,10 @@ fn collect_occurrences(
 fn resolve_voices<'a>(
     used: &TargetOccurrences,
     names: &HashMap<&str, &str>,
-    voice_for: impl Fn(&BindingTarget) -> Option<&'a VoiceRef>,
+    voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
     blockers: &mut Vec<ChapterAudioBlocker>,
-) -> (
-    HashMap<BindingTarget, UnitConfig>,
-    HashMap<BindingTarget, String>,
-) {
+) -> (HashMap<PlanTarget, UnitConfig>, HashMap<PlanTarget, String>) {
     let mut facts = HashMap::new();
     let mut configs = HashMap::new();
     let mut voices = HashMap::new();
@@ -401,16 +500,14 @@ fn resolve_voices<'a>(
     let mut model_blockers = Vec::new();
     for (target, occ) in used {
         let character_id = target.character_id().map(str::to_owned);
-        let character_name = target
-            .character_id()
-            .and_then(|id| names.get(id))
-            .map(|name| (*name).to_owned());
+        let character_name = target.display_name(names);
         let blocker = |kind, detail| ChapterAudioBlocker {
             kind,
             count: occ.count,
             line: occ.line,
             range: Some(occ.range.clone()),
             segment_id: Some(occ.segment_id.clone()),
+            group_id: target.group_id().map(str::to_owned),
             character_id: character_id.clone(),
             character_name: character_name.clone(),
             detail,
@@ -482,25 +579,15 @@ fn check_model(
 fn build_units(
     text: &str,
     segments: &[Span<'_>],
-    first_target: &BindingTarget,
-    configs: &HashMap<BindingTarget, UnitConfig>,
-    voices: &HashMap<BindingTarget, String>,
+    first_target: &PlanTarget,
+    configs: &HashMap<PlanTarget, UnitConfig>,
+    voices: &HashMap<PlanTarget, String>,
     names: &HashMap<&str, &str>,
 ) -> Vec<PlannedUnit> {
     let mut units = Vec::new();
     for segment in segments {
-        let target = match segment.attribution {
-            Attribution::Resolved { character_id } => BindingTarget::Character {
-                character_id: character_id.clone(),
-            },
-            _ => BindingTarget::Narrator,
-        };
         let unassigned = *segment.attribution == Attribution::Unassigned;
-        let target = if unassigned {
-            first_target.clone()
-        } else {
-            target
-        };
+        let target = segment.target().unwrap_or_else(|| first_target.clone());
         let voice = voices.get(&target).cloned().unwrap_or_default();
         for range in split_range(text, (*segment.range).clone()) {
             let empty = unassigned
@@ -512,10 +599,7 @@ fn build_units(
                 line: line_at(text, range.start),
                 range,
                 target: target.clone(),
-                character_name: target
-                    .character_id()
-                    .and_then(|id| names.get(id))
-                    .map(|name| (*name).to_owned()),
+                character_name: target.display_name(names),
                 voice: voice.clone(),
                 config: (!empty).then(|| configs[&target].clone()),
                 empty,
@@ -543,6 +627,7 @@ fn assemble_narrator(
         id: &id,
         range: &range,
         attribution: &Attribution::Narrator,
+        override_voice: false,
     };
     assemble_spans(
         text,
@@ -662,6 +747,7 @@ pub(crate) async fn build(
             line: 0,
             range: None,
             segment_id: None,
+            group_id: None,
             character_id: None,
             character_name: None,
             detail: None,
@@ -677,6 +763,7 @@ pub(crate) async fn build(
             line: 0,
             range: None,
             segment_id: None,
+            group_id: None,
             character_id: None,
             character_name: None,
             detail: Some("分析版本基于较早的章节范围，请重新分析".into()),
@@ -690,6 +777,7 @@ pub(crate) async fn build(
             line: 0,
             range: None,
             segment_id: None,
+            group_id: None,
             character_id: None,
             character_name: None,
             detail: Some("分析版本未通过覆盖完整性校验".into()),
@@ -705,19 +793,34 @@ pub(crate) async fn build(
             _ => None,
         })
         .collect();
-    let voices = bindings
+    let group_settings = group_voices::read(db, &binding).await?;
+    let mut voices: Vec<_> = bindings
         .iter()
         .filter(|binding| targets.contains(&binding.target.character_id()))
         .filter_map(|binding| binding.voice.as_ref())
         .collect();
+    voices.extend(
+        version
+            .segments
+            .iter()
+            .filter_map(|segment| match &segment.attribution {
+                Attribution::Group { group, .. } => {
+                    group_voices::effective(&group_settings, &group.id, &segment.range).0
+                }
+                _ => None,
+            }),
+    );
     let facts = model_facts(engine, voices).await?;
     Ok(assemble_multirole(
         &text,
         &binding,
         &version.id,
         &version.segments,
-        &characters,
-        &bindings,
+        Casting {
+            characters: &characters,
+            bindings: &bindings,
+            group_settings: &group_settings,
+        },
         facts,
     ))
 }
@@ -786,7 +889,13 @@ impl Plan {
                 continue;
             }
             let character_id = unit.target.character_id().map(str::to_owned);
-            if let Some(existing) = blockers.iter_mut().find(|b| b.character_id == character_id) {
+            if let Some(existing) = blockers.iter_mut().find(|blocker| match &unit.target {
+                PlanTarget::Group { .. } => blocker.segment_id.as_deref() == Some(&unit.segment_id),
+                _ => {
+                    blocker.character_id == character_id
+                        && blocker.character_name == unit.character_name
+                }
+            }) {
                 existing.count += 1;
                 continue;
             }
@@ -796,6 +905,7 @@ impl Plan {
                 line: unit.line,
                 range: Some(unit.range.clone()),
                 segment_id: Some(unit.segment_id.clone()),
+                group_id: unit.target.group_id().map(str::to_owned),
                 character_id,
                 character_name: unit.character_name.clone(),
                 detail: Some(format!("{}/{}", config.backend, config.model)),
@@ -842,7 +952,7 @@ impl Plan {
             narration_units: self
                 .units
                 .iter()
-                .filter(|u| matches!(u.target, BindingTarget::Narrator))
+                .filter(|u| matches!(u.target, PlanTarget::Binding(BindingTarget::Narrator)))
                 .count() as u32,
             character_count: self
                 .units

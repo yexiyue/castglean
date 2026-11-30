@@ -126,6 +126,26 @@ async fn start(
     action: WorkspaceAction,
     trigger: Trigger,
 ) -> Lease {
+    start_with_context(
+        db,
+        session,
+        trigger,
+        WorkspaceContext {
+            action,
+            chapter_id: Some("chapter".into()),
+            analysis_base_revision: None,
+            selection: None,
+        },
+    )
+    .await
+}
+
+async fn start_with_context(
+    db: &DatabaseConnection,
+    session: &str,
+    trigger: Trigger,
+    context: WorkspaceContext,
+) -> Lease {
     let run = ai::start_run(
         db,
         StartRun {
@@ -143,11 +163,7 @@ async fn start(
             confirm_rebind: false,
             expected_project_revision: 1,
             trigger,
-            workspace_context: Some(WorkspaceContext {
-                action,
-                chapter_id: Some("chapter".into()),
-                analysis_base_revision: None,
-            }),
+            workspace_context: Some(context),
         },
         None,
     )
@@ -535,6 +551,113 @@ async fn split_retry_projects_all_same_trigger_attempts_with_complete_tool_pairs
     ] {
         assert!(visible.contains(marker), "UI lost {marker}");
     }
+}
+
+#[tokio::test]
+async fn selection_attribution_uses_only_bounded_source_and_does_not_write() {
+    use crate::chapter_analysis::{self, ByteRange, SelectionAttributionTarget};
+
+    let (root, db, mut project) = fixture().await;
+    let text = project.document.project.sources[0].text.clone();
+    let selected = "正文🙂";
+    let start_byte = text.find(selected).unwrap();
+    let end_byte = start_byte + selected.len();
+    let chapter_end = text.find("第二章").unwrap();
+    let mut following = project.document.project.chapters[0].clone();
+    following.id = "chapter-2".into();
+    following.title = "第二章".into();
+    following.start = chapter_end as u32;
+    project.document.project.chapters[0].end = chapter_end as u32;
+    project.document.project.chapters.push(following);
+    store::save(&db, root.path(), &project, None).await.unwrap();
+    let session = session(&db).await;
+    let older = start(&db, &session, WorkspaceAction::Auto, message(OLD_USER)).await;
+    fact(&db, &older, OLD_ASSISTANT, OLD_FACT, true).await;
+    finish(&db, &older, RunStatus::Succeeded).await;
+    let target = SelectionAttributionTarget {
+        source: chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap(),
+        revision: 0,
+        range: ByteRange {
+            start: start_byte as u32,
+            end: end_byte as u32,
+        },
+    };
+    let prompt = json!({
+        "instruction": "请建议选区归属",
+        "excerpt": { "before": &text[..start_byte], "selection": selected, "after": &text[end_byte..chapter_end] },
+    });
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let server = Fixture::raw(move |index, _, body| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(index, 0);
+        let tools = body["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(
+            tools[0]["function"]["name"],
+            "suggest_selection_attribution"
+        );
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 2);
+        let user = messages
+            .iter()
+            .find(|value| value["role"] == "user")
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(user["content"].as_str().unwrap()).unwrap(),
+            prompt,
+        );
+        (
+            200,
+            "text/event-stream",
+            sse(
+                index,
+                json!({"role":"assistant","tool_calls":[{"index":0,"id":"selection","type":"function","function":{"name":"suggest_selection_attribution","arguments":json!({"kind":"speech","name":"阿岚","reason":"选区上下文"}).to_string()}}]}),
+                true,
+            ),
+        )
+    });
+    let lease = start_with_context(
+        &db,
+        &session,
+        message("请建议选区归属"),
+        WorkspaceContext {
+            action: WorkspaceAction::Auto,
+            chapter_id: Some("chapter".into()),
+            analysis_base_revision: None,
+            selection: Some(target.clone()),
+        },
+    )
+    .await;
+    execute(
+        tool_context(root.path(), &db, &lease),
+        model(&server.endpoint),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(
+        chapter_analysis::analysis_state(&db, "project", "chapter")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        chapter_analysis::analysis_characters(&db, "project")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let page = ai::history_page(&db, &session, None, 20).await.unwrap();
+    assert!(page.invocations.is_empty());
+    assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part| {
+        matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. }
+            if name == "suggest_selection_attribution" && value["target"] == json!(target) && value["speaker"]["name"] == "阿岚")
+    }));
 }
 
 #[tokio::test]

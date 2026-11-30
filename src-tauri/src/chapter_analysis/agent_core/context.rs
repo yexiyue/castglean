@@ -45,6 +45,8 @@ struct Annotation<'a> {
     id: String,
     kind: &'a str,
     speaker: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group: Option<&'a dto::CoreGroupSpeech>,
     text: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     candidates: Vec<String>,
@@ -107,7 +109,11 @@ pub(super) fn input(draft: &Draft) -> Value {
                         "thought" => "t",
                         other => other,
                     },
-                    speaker: identity(draft, &segment.speaker),
+                    speaker: segment.group.as_ref().map_or_else(
+                        || identity(draft, &segment.speaker),
+                        |group| group.source.reference().to_owned(),
+                    ),
+                    group: segment.group.as_ref(),
                     text: draft
                         .state
                         .source

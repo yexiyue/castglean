@@ -9,6 +9,7 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+mod groups;
 mod manual;
 pub(super) use manual::ManualSpeaker;
 
@@ -30,6 +31,12 @@ pub(crate) enum Edit {
         range: ByteRange,
         kind: SegmentKind,
         speaker: ManualSpeaker,
+    },
+    AssignGroup {
+        source: SourceBinding,
+        ids: Vec<String>,
+        target: groups::GroupSelection,
+        mode: GroupSpeechMode,
     },
     FillNarrator {
         source: SourceBinding,
@@ -75,7 +82,9 @@ pub(crate) async fn apply(
     if source != query::binding(&tx, project_id, chapter_id).await? {
         return Err(AnalysisError::SourceChanged);
     }
-    if let Edit::AssignRange { source: frozen, .. } | Edit::FillNarrator { source: frozen } = &edit
+    if let Edit::AssignRange { source: frozen, .. }
+    | Edit::AssignGroup { source: frozen, .. }
+    | Edit::FillNarrator { source: frozen } = &edit
         && *frozen != source
     {
         return Err(AnalysisError::SourceChanged);
@@ -99,8 +108,16 @@ pub(crate) async fn apply(
             kind,
             attribution,
             confirm,
-        } => edit_segment(&mut next, id, *kind, attribution, *confirm)?,
-        Edit::Replace { range, segments } => replace_segments(&mut next, range, segments)?,
+        } => {
+            groups::verify_existing(&current, attribution)?;
+            edit_segment(&mut next, id, *kind, attribution, *confirm)?;
+        }
+        Edit::Replace { range, segments } => {
+            for segment in segments {
+                groups::verify_existing(&current, &segment.attribution)?;
+            }
+            replace_segments(&mut next, range, segments)?;
+        }
         Edit::AssignRange {
             range,
             kind,
@@ -111,6 +128,9 @@ pub(crate) async fn apply(
             let attribution = manual::resolve(&tx, &source, range, *kind, speaker).await?;
             manual::assign(&mut next, range, *kind, attribution);
         }
+        Edit::AssignGroup {
+            ids, target, mode, ..
+        } => groups::assign(&mut next, &text, ids, target, *mode)?,
         Edit::FillNarrator { .. } => manual::fill_narrator(&mut next)?,
         Edit::Undo => {
             next = undo_edit(&tx, state.as_ref(), &current, expected).await?;

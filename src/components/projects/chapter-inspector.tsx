@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ScanTextIcon } from "lucide-react";
 import { CandidateReview } from "@/components/analysis/candidate-review";
+import { GroupAttributionDialog } from "@/components/analysis/group-attribution-dialog";
 import { SegmentInspector } from "@/components/analysis/segment-inspector";
 import { AppState } from "@/components/app-state";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import type {
 import type { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
 import { cn } from "@/lib/utils";
+import { ChapterGroupVoicePanel } from "./chapter-group-voice-panel";
 import { ChapterVoicePanel } from "./chapter-voice-panel";
 
 export function ChapterInspector({
@@ -53,7 +55,7 @@ export function ChapterInspector({
   audio: ChapterAudio;
   player: Pick<ChapterPlayerSession, "start">;
   onCandidateSaved: () => Promise<void>;
-  onSaved: () => Promise<void>;
+  onSaved: (revision?: number) => Promise<void>;
   onEditBoundary: (segment: Segment, snapshot: AnalysisSnapshot) => void;
   onLocate: (range: ByteRange) => void;
 }) {
@@ -162,16 +164,39 @@ export function ChapterInspector({
             onSaved={onSaved}
             onLocate={onLocate}
           />
+          {inspectedSegment.kind === "speech" && (
+            <div>
+              <GroupAttributionDialog
+                key={`${chapter.id}:${inspectedSegment.id}`}
+                snapshot={snapshot}
+                segment={inspectedSegment}
+                onSaved={onSaved}
+              />
+            </div>
+          )}
           <Separator />
-          <ChapterVoicePanel
-            key={projectId}
-            projectId={projectId}
-            chapter={chapter}
-            characters={characters}
-            segment={inspectedSegment}
-            attributionPending={attributionPending}
-            requestedTarget={null}
-          />
+          {inspectedSegment.attribution.state === "group" &&
+          snapshot.versionId ? (
+            <ChapterGroupVoicePanel
+              key={`${chapter.id}:${inspectedSegment.id}:${snapshot.versionId}`}
+              projectId={projectId}
+              chapterId={chapter.id}
+              versionId={snapshot.versionId}
+              segment={inspectedSegment}
+              stale={snapshot.stale}
+              onSaved={audio.refresh}
+            />
+          ) : (
+            <ChapterVoicePanel
+              key={projectId}
+              projectId={projectId}
+              chapter={chapter}
+              characters={characters}
+              segment={inspectedSegment}
+              attributionPending={attributionPending}
+              requestedTarget={null}
+            />
+          )}
         </>
       ) : inspectorEmpty ? (
         <AppState

@@ -45,8 +45,11 @@ function attributionFor(
   current: Attribution,
 ): Attribution {
   if (kind === "narration") return { state: "narrator" };
+  if (speaker === "group" && current.state === "group" && kind === "speech")
+    return current;
   if (speaker === "ambiguous" && current.state === "ambiguous") return current;
   if (
+    speaker === "group" ||
     speaker === "unknown" ||
     speaker === "narrator" ||
     speaker === "unassigned"
@@ -233,6 +236,14 @@ function SegmentProperties({
                       }}
                     >
                       <option value="unknown">{t`未知`}</option>
+                      {segment.attribution.state === "group" && (
+                        <option value="group">
+                          {segment.attribution.group.name} ·{" "}
+                          {segment.attribution.mode === "chorus"
+                            ? t`齐声`
+                            : t`匿名发言`}
+                        </option>
+                      )}
                       {segment.attribution.state === "ambiguous" && (
                         <option value="ambiguous">{t`保留歧义`}</option>
                       )}

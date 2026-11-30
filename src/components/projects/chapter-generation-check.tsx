@@ -17,6 +17,7 @@ export function ChapterGenerationCheck({
   audio,
   onLocate,
   onRepairAttribution,
+  onRepairGroupVoice,
   onLocateUnassigned,
   onFillUnassigned,
   renderVoice,
@@ -28,6 +29,7 @@ export function ChapterGenerationCheck({
   audio: ChapterAudio;
   onLocate: (range: Range) => void;
   onRepairAttribution: (range: Range) => void;
+  onRepairGroupVoice: (range: Range) => void;
   onLocateUnassigned: (range: Range) => void;
   onFillUnassigned: () => void;
   renderVoice: (target: BindingTarget, range: Range | null) => ReactNode;
@@ -124,7 +126,7 @@ export function ChapterGenerationCheck({
             </h3>
             <ul className="mt-1 divide-y divide-border">
               {items.map((blocker) => {
-                const { kind, range, characterId, line } = blocker;
+                const { kind, range, characterId, groupId, line } = blocker;
                 const name = blocker.characterName ?? characterId ?? t`旁白`;
                 const repair = blockerRepair(kind);
                 const detail =
@@ -162,8 +164,10 @@ export function ChapterGenerationCheck({
                 const configureNarrator =
                   repair === "voice" &&
                   audio.mode === "multi_role" &&
-                  !characterId;
-                const editVoice = repair === "voice" && !configureNarrator;
+                  !characterId &&
+                  !groupId;
+                const editVoice =
+                  repair === "voice" && !configureNarrator && !groupId;
                 const key = rowKey(blocker);
                 const expanded = editVoice && editing === key;
                 const target: BindingTarget = characterId
@@ -196,6 +200,16 @@ export function ChapterGenerationCheck({
                           </p>
                         )}
                       </div>
+                      {repair === "voice" && groupId && range && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          data-repair-action
+                          onClick={() => onRepairGroupVoice(range)}
+                        >
+                          <Trans>设置群体音色</Trans>
+                        </Button>
+                      )}
                       {editVoice && !expanded && (
                         <Button
                           variant="outline"

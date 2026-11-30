@@ -84,6 +84,7 @@ impl ProfessionalTask<'_> {
             action: WorkspaceAction::Analyze,
             chapter_id: Some(target.into()),
             analysis_base_revision: None,
+            selection: None,
         })
         .await?;
         Ok(json!({"chapter_id": target, "status": "accepted", "published": false}))
@@ -113,6 +114,7 @@ impl ProfessionalTask<'_> {
             action: WorkspaceAction::Cast,
             chapter_id: None,
             analysis_base_revision: None,
+            selection: None,
         })
         .await?;
         Ok(json!({"status": "accepted", "published": false}))

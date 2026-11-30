@@ -493,6 +493,15 @@ async fn resolve_workspace_context(
         if context.action == WorkspaceAction::Cast && context.chapter_id.is_some() {
             return Err(AiError::InvalidRequest);
         }
+        if let Some(selection) = &context.selection {
+            if context.action != WorkspaceAction::Auto
+                || selection.source.project_id != project.id
+                || context.chapter_id.as_deref() != Some(selection.source.chapter_id.as_str())
+            {
+                return Err(AiError::InvalidRequest);
+            }
+            crate::chapter_analysis::check_selection_current(tx, selection).await?;
+        }
         if let Some(id) = &context.chapter_id {
             let c = chapter::Entity::find_by_id(id)
                 .one(tx)

@@ -50,7 +50,7 @@ pub(super) async fn publish(
     let current = store::state(&tx, &b.project_id, &b.chapter_id)
         .await
         .map_err(failure)?;
-    let version = AnalysisVersion {
+    let mut version = AnalysisVersion {
         format_version: 1,
         id: uuid::Uuid::new_v4().to_string(),
         parent_id: current.as_ref().map(|s| s.current_version_id.clone()),
@@ -59,6 +59,7 @@ pub(super) async fn publish(
         segments,
         protections: vec![],
     };
+    version.update_format();
     store::insert_version(&tx, &version, text)
         .await
         .map_err(failure)?;
@@ -98,7 +99,18 @@ pub(super) async fn publish(
             })
             .map(|group| group.id.clone())
             .collect();
-        if same_source && (based_on_current || !selected.is_empty() || differences.is_empty()) {
+        let protected_group_conflict = differences.iter().any(|difference| {
+            difference.conflict
+                && difference
+                    .current
+                    .iter()
+                    .chain(&difference.suggested)
+                    .any(|segment| matches!(segment.attribution, Attribution::Group { .. }))
+        });
+        if same_source
+            && !protected_group_conflict
+            && (based_on_current || !selected.is_empty() || differences.is_empty())
+        {
             let allow_conflicts: Vec<_> = differences
                 .iter()
                 .filter(|group| based_on_current && group.conflict)
