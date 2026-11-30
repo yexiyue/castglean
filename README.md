@@ -112,9 +112,10 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [ ] 首个原型：正文阅读区、检查面板与播放器已在 macOS 单章工作流同屏使用；公开长章的持续后台负载、阅读与播放流畅性待专项验收。[验收范围](docs/desktop-studio/technology-choice.md#首个原型验收)
 - [x] 整章顺序生成、真实进度、持久音频与连续播放已实现。2026-11-24 在 macOS Apple Silicon 调试窗口以 Kokoro CPU 跑通单章生成、播放与重启读回。生成中断、资源互斥等较广的原生验收仍由[章节音频任务](openspec/changes/chapter-audio-generation/tasks.md)跟踪。见[单章原生复验](docs/desktop-studio/chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验)。
 - [x] Apple Silicon 可在章节音频设置选择 Metal 或 CPU。2026-11-27 的本地安装包在 Apple M4 Pro 上以 Kokoro 验证 Metal 整章生成、播放和 WAV 导出，并在同一章切回 CPU 生成新版本。见[安装包验收](openspec/changes/release-desktop-app/validation.md#2026-11-27-apple-silicon-安装包章节合成)。
-- [x] 章节音频工作台：可直接用单音色朗读整章，也可在完成角色归属和音色绑定后生成多角色音频。正文与右侧面板下方的常驻播放栏支持单章 WAV 导出，片段轨道默认收起并随宽度适配，见[章节音频工作台变更](openspec/changes/refine-chapter-audio-workbench/tasks.md)。
+- [x] 多角色章节可混用不同模型的预置音色。一个角色跨模型换绑后，局部重做沿用其他配置一致且可读的片段。数据库 v14。[实现与验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。
+- [x] 章节音频工作台：可直接用单音色朗读整章，也可在完成角色归属和音色绑定后生成多角色音频。常驻播放栏支持单章 WAV 导出，原按钮显示按帧更新的进度，可取消、重试并定位成品。片段轨道默认收起并随宽度适配。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
-- [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。数据库 v13。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
+- [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
 - [ ] 首个桌面安装包与自动更新。RC 11 已通过 Apple Silicon DMG 与统一 Windows x64 NSIS 的构建和 Tauri 签名草稿汇总。Windows 默认使用 CPU，模型中心可为受支持的 Kokoro 模型按需启用 CUDA。RTX 5070 已用调试包验证 CUDA 生成、播放与 WAV 导出。RC 11 签名包的装包、更新和运行库复用，以及稳定平台签名仍待验收。[构建](https://github.com/yexiyue/castglean/actions/runs/45861689290) · [验收记录](openspec/changes/release-desktop-app/validation.md)
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
@@ -129,6 +130,6 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 
 模型下载任务、分片策略与验收边界见[下载任务设计](docs/desktop-studio/download-task-design.md)。
 
-音色中心新增七类语音后端与四类设计适配的真实目录，macOS 编译 CPU＋Metal；编译覆盖不等于各模型实测通过。候选生成、确认入库、原始参考与模型试听的边界及验收见[音色中心验证](docs/desktop-studio/voice-center-validation.md)。
+音色中心新增七类语音后端与四类设计适配的真实目录，macOS 编译 CPU＋Metal；编译覆盖不等于各模型实测通过。音色包导出在原按钮位置显示进度，成品可在文件夹中定位。候选生成、确认入库、原始参考与模型试听的边界及验收见[音色中心验证](docs/desktop-studio/voice-center-validation.md)。
 
 2026-11-05 原生成品准备工作区验证：三类模型及 Kokoro 两变体的 8 个 CPU/Metal 组合均生成有效 WAV，Kokoro 的桌面确认→准备→就绪→波形试听已验证。人工听感、CosyVoice3 旧数值门禁差异与 `complete-voice-center` 剩余验收仍单独保留，见[验收记录](docs/desktop-studio/voice-center-validation.md)。本轮未发布 SDK/应用版本。

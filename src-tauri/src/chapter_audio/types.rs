@@ -141,7 +141,6 @@ pub(crate) enum ChapterAudioBlockerKind {
     AmbiguousAttribution,
     MissingBinding,
     VoiceNotPreset,
-    MixedCombos,
     VoiceMissing,
     ResourceNotReady,
     MetalUnavailable,
@@ -163,11 +162,20 @@ pub(crate) struct ChapterAudioBlocker {
     pub detail: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChapterAudioModel {
+    pub backend: String,
+    pub model: String,
+    pub device: String,
+}
+
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChapterAudioPlanSummary {
     pub backend: String,
     pub model: String,
+    pub models: Vec<ChapterAudioModel>,
     pub unit_count: u32,
     pub narration_units: u32,
     pub character_count: u32,
@@ -247,6 +255,7 @@ pub(crate) struct ChapterAudioRunView {
     pub backend: String,
     pub model: String,
     pub device: String,
+    pub models: Vec<ChapterAudioModel>,
     pub mode: ChapterAudioMode,
     pub analysis_version_id: Option<String>,
     pub unit_count: u32,
@@ -287,6 +296,7 @@ pub(crate) struct ChapterAudioUnitView {
     pub character_id: Option<String>,
     pub character_name: Option<String>,
     pub voice: String,
+    pub model: Option<ChapterAudioModel>,
     pub status: ChapterAudioUnitStatus,
     pub media_id: Option<String>,
     pub duration_ms: Option<f64>,

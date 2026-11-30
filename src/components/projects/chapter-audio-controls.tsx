@@ -1,10 +1,8 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
-  DownloadIcon,
   HeadphonesIcon,
   HistoryIcon,
   LocateFixedIcon,
@@ -45,6 +43,7 @@ import type {
   ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
 } from "@/lib/bindings";
 import {
+  chapterAudioModelList,
   chapterAudioActive,
   derivedProgress,
   hasCompleteAudio,
@@ -463,18 +462,27 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
   const { i18n, t } = useLingui();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t`版本`}
-            data-slot="chapter-audio-versions"
-          />
-        }
-      >
-        <HistoryIcon />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t`版本`}
+                  data-slot="chapter-audio-versions"
+                />
+              }
+            />
+          }
+        >
+          <HistoryIcon />
+        </TooltipTrigger>
+        <TooltipContent>
+          <Trans>版本历史</Trans>
+        </TooltipContent>
+      </Tooltip>
       <DropdownMenuContent className="data-[slot=dropdown-menu-content]:min-w-48">
         {audio.versions?.map((run) => {
           const time = versionTime(run.createdAt, i18n.locale);
@@ -485,9 +493,16 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
               aria-current={versionRole(run) === "current" ? "true" : undefined}
               onClick={() => audio.viewVersion(run.id)}
             >
-              <VersionDescription run={run} />
+              <div className="min-w-0">
+                <VersionDescription run={run} />
+                {!!run.models?.length && (
+                  <p className="text-xs wrap-anywhere text-muted-foreground">
+                    {chapterAudioModelList(run.models)}
+                  </p>
+                )}
+              </div>
               {time && (
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
                   {time}
                 </span>
               )}
@@ -687,8 +702,7 @@ export function ChapterAudioControls({
   open,
   narratorSelected,
   analysisReady,
-  exportable,
-  exportFeedback,
+  exportControl,
   onOptions,
   onStart,
   onCheck,
@@ -697,7 +711,6 @@ export function ChapterAudioControls({
   analyzeDisabled,
   modeLabel,
   onLocate,
-  onExport,
   onReturn,
 }: {
   audio: ChapterAudio;
@@ -708,8 +721,7 @@ export function ChapterAudioControls({
   open: boolean;
   narratorSelected: boolean;
   analysisReady: boolean;
-  exportable: boolean;
-  exportFeedback?: string;
+  exportControl: React.ReactNode;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: () => void;
@@ -718,7 +730,6 @@ export function ChapterAudioControls({
   analyzeDisabled?: boolean;
   modeLabel?: string;
   onLocate: (range: { start: number; end: number }) => void;
-  onExport: () => void;
   onReturn: () => void;
 }) {
   const { t } = useLingui();
@@ -800,13 +811,6 @@ export function ChapterAudioControls({
       other="# 项生成条件待处理"
     />
   );
-  // 只有「已完成但未被采用」的版本才提示先采用；生成中或未完成的版本不谈采用。
-  const awaitingAdoption =
-    !!status &&
-    status.run.status === "succeeded" &&
-    status.run.adoption !== "adopted" &&
-    (!pending || viewing);
-  const exportLabel = awaitingAdoption ? t`采用后可导出 WAV` : t`导出 WAV`;
   const showVersions =
     audio.desktop &&
     !!status &&
@@ -975,15 +979,7 @@ export function ChapterAudioControls({
         {status && (
           <>
             {showVersions && <VersionMenu audio={audio} />}
-            <AudioIconButton
-              icon={exportFeedback ? CheckIcon : DownloadIcon}
-              label={exportLabel}
-              disabled={!exportable}
-              onClick={onExport}
-            />
-            <span role="status" className="sr-only">
-              {exportFeedback}
-            </span>
+            {exportControl}
             <Tooltip>
               <TooltipTrigger
                 render={

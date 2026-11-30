@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AppState } from "@/components/app-state";
+import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { DetailHero } from "@/components/detail-hero";
 import type { ListView } from "@/components/list-view-menu";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,8 @@ import { useDesktopSession } from "@/lib/desktop-session";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 import { voiceFailureMessages } from "@/lib/voice-messages";
 import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";
+import { VoiceExportControl } from "./voice-export-control";
+import { VoiceTransferTasks } from "./voice-transfer-tasks";
 import { LibraryVoiceActions } from "./library-voice-actions";
 import { VoiceLibraryRows } from "./voice-library-rows";
 
@@ -87,6 +90,14 @@ export function MyVoiceLibrary({
     .filter((voice) => selected.has(voice.id))
     .map((voice) => voice.id);
   const voice = library.voices.find((item) => item.id === detail);
+  const batchExport = transfers.exportAttempt?.scope === null;
+  const attachedExport =
+    batchExport || (voice && transfers.exportAttempt?.scope === voice.id)
+      ? transfers.exportAttempt?.taskId
+      : null;
+  const hasDetachedExport = transfers.tasks.some(
+    (task) => task.kind === "Export" && task.id !== attachedExport,
+  );
   const importedDate = (seconds: number | null) => {
     if (seconds === null || !Number.isFinite(seconds)) return null;
     const value = new Date(seconds * 1000);
@@ -162,7 +173,7 @@ export function MyVoiceLibrary({
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <SearchInput
           ref={searchInput}
           className="max-w-sm"
@@ -175,9 +186,9 @@ export function MyVoiceLibrary({
           onValueChange={setQuery}
         />
         {library.voices.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-start gap-2">
             {selectedIds.length > 0 ? (
-              <span className="text-xs text-muted-foreground">
+              <span className="flex min-h-7 items-center text-xs text-muted-foreground">
                 <Plural value={selectedIds.length} other="已选择 # 个音色" />
               </span>
             ) : null}
@@ -206,22 +217,16 @@ export function MyVoiceLibrary({
                 <Trans comment="清空真实音色库导出选择">取消全选</Trans>
               </Button>
             ) : null}
-            {selectedIds.length > 0 && (
-              <Button
-                size="sm"
-                disabled={
-                  !library.desktop || transfers.busy || selectedIds.length === 0
-                }
-                onClick={() =>
-                  void transfers.run(() =>
-                    commands.exportVoiceEntries(selectedIds),
-                  )
-                }
-              >
-                <Trans comment="将选中的真实音色保存到一个包">
-                  导出所选音色
-                </Trans>
-              </Button>
+            {(selectedIds.length > 0 || batchExport) && (
+              <VoiceExportControl
+                transfers={transfers}
+                scope={null}
+                ids={selectedIds}
+                label={t({
+                  message: "导出所选音色",
+                  comment: "将选中的真实音色保存到一个包",
+                })}
+              />
             )}
           </div>
         ) : null}
@@ -289,6 +294,21 @@ export function MyVoiceLibrary({
         );
       })}
       {content}
+      {hasDetachedExport && (
+        <div className="flex">
+          <AuxiliaryDialog
+            title={
+              <Trans comment="查看未显示在音色导出按钮上的任务">导出任务</Trans>
+            }
+          >
+            <VoiceTransferTasks
+              transfers={transfers}
+              exportOnly
+              excludeId={attachedExport}
+            />
+          </AuxiliaryDialog>
+        </div>
+      )}
       {library.desktop && library.voices.length > 0 && visible.length === 0 && (
         <AppState
           kind="search"
@@ -357,20 +377,16 @@ export function MyVoiceLibrary({
                 operations.setDraft(voice.id, field, value, expected)
               }
               exportAction={
-                <Button
-                  size="sm"
+                <VoiceExportControl
+                  transfers={transfers}
+                  scope={voice.id}
+                  ids={[voice.id]}
                   variant="outline"
-                  disabled={transfers.busy}
-                  onClick={() =>
-                    void transfers.run(() =>
-                      commands.exportVoiceEntries([voice.id]),
-                    )
-                  }
-                >
-                  <Trans comment="真实详情单音色导出，复用批量 API">
-                    导出音色包
-                  </Trans>
-                </Button>
+                  label={t({
+                    message: "导出音色包",
+                    comment: "真实详情单音色导出，复用批量 API",
+                  })}
+                />
               }
               onChanged={() => library.refresh(true)}
               onReconciled={(inventory) => {

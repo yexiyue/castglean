@@ -2,7 +2,13 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 13;
+const VERSION: i64 = 14;
+
+const UPGRADE_14: [&str; 3] = [
+    "ALTER TABLE chapter_audio_units ADD COLUMN config TEXT",
+    "ALTER TABLE chapter_audio_runs ADD COLUMN models TEXT",
+    "PRAGMA user_version = 14",
+];
 
 /// v11 → v12：会话摘要列。
 const UPGRADE_12: [&str; 2] = [
@@ -43,7 +49,11 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     if version != 0 {
         // 逐级增量升级，任一步失败都在同一事务内整体回滚。
         let mut current = version;
-        for (from, statements) in [(11, UPGRADE_12.as_slice()), (12, UPGRADE_13.as_slice())] {
+        for (from, statements) in [
+            (11, UPGRADE_12.as_slice()),
+            (12, UPGRADE_13.as_slice()),
+            (13, UPGRADE_14.as_slice()),
+        ] {
             if current != from {
                 continue;
             }
@@ -117,7 +127,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         "CREATE INDEX ai_interrupt_session ON ai_interrupts(session_id, consumed_by)",
         "CREATE INDEX chapter_audio_mode_runs ON chapter_audio_runs(project_id, chapter_id, mode, created_at)",
         "CREATE UNIQUE INDEX chapter_audio_adopted ON chapter_audio_runs(project_id, chapter_id, mode) WHERE adoption = 'adopted'",
-        "PRAGMA user_version = 13",
+        "PRAGMA user_version = 14",
     ] {
         transaction
             .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))

@@ -1,5 +1,6 @@
 import type {
   ChapterAudioBlocker_Serialize as ChapterAudioBlocker,
+  ChapterAudioModel,
   ChapterAudioRunView_Serialize as ChapterAudioRunView,
   ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
   Segment,
@@ -80,4 +81,13 @@ export function blockersOf(cause: unknown): ChapterAudioBlocker[] | null {
   return Array.isArray(blocked?.blockers)
     ? (blocked.blockers as ChapterAudioBlocker[])
     : null;
+}
+
+export function chapterAudioModelList(models: ChapterAudioModel[]): string {
+  return models
+    .map(
+      ({ backend, model, device }) =>
+        `${backend}/${model} · ${device.toUpperCase()}`,
+    )
+    .join(" / ");
 }

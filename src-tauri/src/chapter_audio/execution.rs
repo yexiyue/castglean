@@ -1,7 +1,7 @@
 //! 章节顺序合成。推理对象不离开引擎专用线程；循环对合成接口泛型，
 //! 失败、取消与拼接顺序可在不加载模型的情况下验证。
 use super::{
-    plan::SynthesisDevice,
+    plan::{SynthesisDevice, UnitConfig},
     store::{self, ChapterAudioState, Finish},
     types::*,
 };
@@ -26,7 +26,6 @@ pub(super) mod code {
     pub const SOURCE: &str = "source_unavailable";
     pub const ENGINE: &str = "engine_load_failed";
     pub const SYNTHESIS: &str = "unit_synthesis_failed";
-    pub const FORMAT: &str = "audio_format_changed";
     pub const WRITE: &str = "audio_write_failed";
     pub const CONCAT: &str = "concat_failed";
     pub const NO_AUDIO: &str = "no_speakable_text";
@@ -38,6 +37,14 @@ fn brief(detail: &str) -> String {
 }
 
 pub(super) trait UnitSynth {
+    fn needs_load(&self, _config: &UnitConfig) -> bool {
+        false
+    }
+
+    async fn load(&mut self, _config: UnitConfig) -> Result<(), String> {
+        Ok(())
+    }
+
     async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String>;
 }
 
@@ -52,6 +59,7 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
     }
 }
 
+#[cfg(test)]
 struct EngineSynth<'a>(&'a Engine);
 
 #[cfg(windows)]
@@ -74,14 +82,106 @@ impl UnitSynth for CudaSynth<'_> {
     }
 }
 
+#[cfg(test)]
 impl UnitSynth for EngineSynth<'_> {
     async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
-        let stream = self
-            .0
-            .synthesize(text.to_owned(), voice, None)
+        synthesize_preset(self.0, text, voice).await
+    }
+}
+
+async fn synthesize_preset(engine: &Engine, text: &str, voice: &str) -> Result<Pcm, String> {
+    let stream = engine
+        .synthesize(text.to_owned(), voice, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    collect(stream).await
+}
+
+enum LoadedModel {
+    Local(Engine),
+    #[cfg(windows)]
+    Cuda(crate::engine::cuda::Client),
+}
+
+struct ChapterSynth {
+    #[cfg(windows)]
+    app: tauri::AppHandle,
+    registry: talechime::Registry,
+    #[cfg(windows)]
+    cancel: watch::Receiver<bool>,
+    loaded: Option<(UnitConfig, LoadedModel)>,
+}
+
+impl ChapterSynth {
+    async fn close(&mut self) -> Result<(), String> {
+        match self.loaded.take() {
+            Some((_, LoadedModel::Local(mut engine))) => {
+                engine.close().await.map_err(|e| e.to_string())
+            }
+            #[cfg(windows)]
+            Some((_, LoadedModel::Cuda(mut client))) => {
+                client.terminate().await.map_err(|e| e.to_string())
+            }
+            None => Ok(()),
+        }
+    }
+
+    async fn open(&mut self, config: &UnitConfig) -> Result<LoadedModel, String> {
+        if UnitConfig::current(&self.registry, &config.backend, &config.model).as_deref()
+            != Some(&config.text_semantics)
+        {
+            return Err("frozen model resources or text processing have changed".into());
+        }
+        #[cfg(windows)]
+        if config.device == SynthesisDevice::Cuda {
+            return tokio::select! {
+                loaded = crate::engine::cuda::load(&self.app, &config.model) =>
+                    loaded.map(LoadedModel::Cuda).map_err(|e| e.to_string()),
+                _ = cancelled(&mut self.cancel) => Err("cancelled".into()),
+            };
+        }
+        let mut options = ModelOptions::new(&config.backend, self.registry.root());
+        options.model = Some(config.model.clone());
+        options.device = match config.device {
+            SynthesisDevice::Cpu => talechime::Device::Cpu,
+            SynthesisDevice::Metal => talechime::Device::Metal,
+            SynthesisDevice::Cuda => return Err("CUDA runtime unavailable".into()),
+        };
+        Engine::load(&self.registry, options, |_| {})
             .await
-            .map_err(|e| e.to_string())?;
-        collect(stream).await
+            .map(LoadedModel::Local)
+            .map_err(|e| e.to_string())
+    }
+}
+
+impl UnitSynth for ChapterSynth {
+    fn needs_load(&self, config: &UnitConfig) -> bool {
+        self.loaded
+            .as_ref()
+            .is_none_or(|(current, _)| current != config)
+    }
+
+    async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
+        self.close().await?;
+        let model = self.open(&config).await?;
+        self.loaded = Some((config, model));
+        Ok(())
+    }
+
+    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
+        match self.loaded.as_mut().map(|(_, model)| model) {
+            Some(LoadedModel::Local(engine)) => synthesize_preset(engine, text, voice).await,
+            #[cfg(windows)]
+            Some(LoadedModel::Cuda(client)) => {
+                CudaSynth {
+                    client,
+                    cancel: self.cancel.clone(),
+                }
+                .synthesize(text, voice)
+                .await
+            }
+            None => Err("no model loaded".into()),
+        }
     }
 }
 
@@ -155,42 +255,6 @@ fn publish(staged: &Path, path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// 按序流式拼接单元音频；格式必须一致，不把整章载入内存。
-fn concat(units: &[PathBuf], path: &Path) -> Result<f64, String> {
-    let mut writer = None;
-    let mut spec = None;
-    let mut samples = 0u64;
-    let staged = temporary(path);
-    for unit in units {
-        let mut reader = hound::WavReader::open(unit).map_err(|e| e.to_string())?;
-        let current = reader.spec();
-        match spec {
-            None => {
-                spec = Some(current);
-                writer =
-                    Some(hound::WavWriter::create(&staged, current).map_err(|e| e.to_string())?);
-            }
-            Some(first) if first != current => {
-                return Err("unit audio formats differ".to_owned());
-            }
-            Some(_) => {}
-        }
-        let writer = writer.as_mut().expect("writer follows the first spec");
-        for sample in reader.samples::<i16>() {
-            writer
-                .write_sample(sample.map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-            samples += 1;
-        }
-    }
-    let (Some(writer), Some(spec)) = (writer, spec) else {
-        return Err("no unit audio".to_owned());
-    };
-    writer.finalize().map_err(|e| e.to_string())?;
-    publish(&staged, path)?;
-    Ok(samples as f64 / f64::from(spec.channels) / f64::from(spec.sample_rate) * 1000.0)
-}
-
 /// 逐单元合成并持久化，返回前写入终态。已完成单元在失败/取消后保留；
 /// 续跑时已完成与空白占位单元直接跳过，只补失败/未做的部分。
 pub(super) async fn drive<S: UnitSynth>(
@@ -205,8 +269,10 @@ pub(super) async fn drive<S: UnitSynth>(
     tokio::fs::create_dir_all(state.run_dir(run_id))
         .await
         .map_err(|_| ChapterAudioError::WriteFailed)?;
-    notify(store::set_stage(db, run_id, ChapterAudioStatus::Running, "generating").await?);
-    let mut format = None;
+    let run = store::find(db, run_id).await?;
+    if run.status == "queued" {
+        notify(store::set_stage(db, run_id, ChapterAudioStatus::Running, "loading").await?);
+    }
     for unit in store::units(db, run_id).await? {
         if *cancel.borrow() {
             notify(
@@ -241,11 +307,50 @@ pub(super) async fn drive<S: UnitSynth>(
             notify(store::finish(db, run_id, fail(code::SOURCE, None).await).await?);
             return Ok(());
         };
-        let executing = store::begin_unit(db, run_id, index).await?;
+        let Some(config) = UnitConfig::stored(&run, &unit) else {
+            notify(
+                store::finish(
+                    db,
+                    run_id,
+                    fail(
+                        code::ENGINE,
+                        Some("invalid frozen model configuration".into()),
+                    )
+                    .await,
+                )
+                .await?,
+            );
+            return Ok(());
+        };
+        let stage = if synth.needs_load(&config) {
+            "loading"
+        } else {
+            "generating"
+        };
+        let executing = store::begin_unit(db, run_id, index, stage).await?;
         let cancelling = executing.status == "cancelling";
         notify(executing);
         if cancelling {
             continue;
+        }
+        if stage == "loading" {
+            let loaded = synth.load(config).await;
+            if *cancel.borrow() {
+                continue;
+            }
+            if let Err(detail) = loaded {
+                notify(
+                    store::finish(db, run_id, fail(code::ENGINE, Some(brief(&detail))).await)
+                        .await?,
+                );
+                return Ok(());
+            }
+            let executing = store::begin_unit(db, run_id, index, "generating").await?;
+            let cancelling = executing.status == "cancelling";
+            notify(executing);
+            if cancelling {
+                continue;
+            }
         }
         let unit_started = std::time::Instant::now();
         let result = synth.synthesize(slice, &unit.voice).await;
@@ -272,20 +377,6 @@ pub(super) async fn drive<S: UnitSynth>(
                 return Ok(());
             }
         };
-        if *format.get_or_insert((pcm.sample_rate, pcm.channels)) != (pcm.sample_rate, pcm.channels)
-        {
-            tracing::debug!(target: "perf", event = "unit_failed", run_id, unit = index,
-                elapsed_ms = unit_started.elapsed().as_millis() as u64);
-            notify(
-                store::finish(
-                    db,
-                    run_id,
-                    fail(code::FORMAT, Some("pcm format changed".into())).await,
-                )
-                .await?,
-            );
-            return Ok(());
-        }
         let path = state.unit_path(run_id, index);
         let destination = path.clone();
         let written = tokio::task::spawn_blocking(move || write_wav(&destination, &pcm)).await;
@@ -369,11 +460,22 @@ pub(super) async fn drive<S: UnitSynth>(
     let path = state.final_path(run_id);
     let settled = None;
     let destination = path.clone();
-    let concatenated = tokio::task::spawn_blocking(move || concat(&produced, &destination))
-        .await
-        .map_err(|error| error.to_string())
-        .and_then(|result| result);
+    let compose_cancel = cancel.clone();
+    let concatenated = tokio::task::spawn_blocking(move || {
+        super::export::materialize(&produced, &destination, || *compose_cancel.borrow())
+    })
+    .await
+    .map_err(|error| error.to_string())
+    .and_then(|result| result.map_err(|error| format!("{error:?}")));
     let finish = match concatenated {
+        _ if *cancel.borrow() => {
+            store::finish(
+                db,
+                run_id,
+                terminal(ChapterAudioStatus::Cancelled, None, None, None),
+            )
+            .await?
+        }
         Ok(duration_ms) => {
             let media = store::media_id();
             state.publish_media(&media, path.clone());
@@ -481,87 +583,32 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             notify(store::finish(&db, &run_id, failed(code::SOURCE, None)).await?);
             return Ok(());
         };
-        let device = SynthesisDevice::parse(&row.device);
-        #[cfg(windows)]
-        if device == Some(SynthesisDevice::Cuda) {
-            let loaded = tokio::select! {
-                result = crate::engine::cuda::load(&app, &row.model) => Some(result),
-                _ = cancelled(&mut cancel) => None,
-            };
-            let mut client = match loaded {
-                Some(Ok(client)) => client,
-                Some(Err(error)) => {
-                    tracing::warn!(event = "chapter_cuda_load_failed", %error, run_id);
-                    notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
-                    return Ok(());
-                }
-                None => {
-                    let finish = terminal(ChapterAudioStatus::Cancelled, None, None, None);
-                    notify(store::finish(&db, &run_id, finish).await?);
-                    return Ok(());
-                }
-            };
-            let driven = drive(
-                &db,
-                &state,
-                &run_id,
-                &text,
-                &mut CudaSynth {
-                    client: &mut client,
-                    cancel: cancel.clone(),
-                },
-                &mut cancel,
-                &notify,
-            )
-            .await;
-            let _ = client.terminate().await;
-            return driven;
-        }
-        let device = match device {
-            Some(SynthesisDevice::Cpu) => talechime::Device::Cpu,
-            Some(SynthesisDevice::Metal) => talechime::Device::Metal,
-            _ => {
-                notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
-                return Ok(());
-            }
-        };
         let Ok(registry) = engine_state.registry() else {
             notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
             return Ok(());
         };
-        let mut options = ModelOptions::new(&row.backend, registry.root());
-        options.model = Some(row.model.clone());
-        options.device = device;
-        let loaded = Engine::load(&registry, options, |_| {}).await;
-        let mut engine = match loaded {
-            Ok(engine) => engine,
-            Err(error) => {
-                let detail = "engine load failed";
-                tracing::error!(
-                    event = "unit_failed",
-                    run_id,
-                    error_code = code::ENGINE,
-                    device = %row.device,
-                    %error,
-                );
-                notify(
-                    store::finish(&db, &run_id, failed(code::ENGINE, Some(detail.into()))).await?,
-                );
-                return Ok(());
-            }
+        let mut synth = ChapterSynth {
+            #[cfg(windows)]
+            app: app.clone(),
+            registry,
+            #[cfg(windows)]
+            cancel: cancel.clone(),
+            loaded: None,
         };
         let driven = drive(
             &db,
             &state,
             &run_id,
             &text,
-            &mut EngineSynth(&engine),
+            &mut synth,
             &mut cancel,
             &notify,
         )
         .await;
-        // 取消或失败都先完成后端 teardown，闸门与在途登记保持到此之后。
-        let _ = engine.close().await;
+        // Keep the gate until the engine or sidecar has finished shutting down.
+        if let Err(error) = synth.close().await {
+            tracing::warn!(event = "chapter_engine_close_failed", %error, run_id);
+        }
         driven
     }
     .await;

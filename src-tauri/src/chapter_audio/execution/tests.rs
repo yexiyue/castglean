@@ -90,7 +90,7 @@ pub(crate) async fn exercise_real_plan(
             &target,
             None,
             &std::sync::atomic::AtomicBool::new(false),
-            |_| {},
+            |_, _| {},
         )?;
         anyhow::ensure!(
             (duration - run.final_duration_ms.expect("final duration") - 750.0).abs() < 2.0,
@@ -238,6 +238,8 @@ fn fixture_plan() -> Plan {
                     _ => BindingTarget::Narrator,
                 },
                 voice: (*voice).into(),
+                character_name: None,
+                config: None,
                 empty: text.trim().is_empty(),
             }
         })
@@ -256,6 +258,132 @@ fn fixture_plan() -> Plan {
 
 fn idle() -> (watch::Sender<bool>, watch::Receiver<bool>) {
     watch::channel(false)
+}
+
+#[tokio::test]
+async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
+    struct Switching {
+        loaded: Option<UnitConfig>,
+        loads: Vec<String>,
+        fail_moss: bool,
+        fake: Fake,
+    }
+
+    impl UnitSynth for Switching {
+        fn needs_load(&self, config: &UnitConfig) -> bool {
+            self.loaded.as_ref() != Some(config)
+        }
+
+        async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
+            self.loads.push(config.model.clone());
+            if self.fail_moss && config.backend == "moss" {
+                return Err("test model load failed".into());
+            }
+            self.loaded = Some(config);
+            Ok(())
+        }
+
+        async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
+            self.fake.synthesize(text, voice).await
+        }
+    }
+
+    let fx = fixture().await;
+    let mut mixed = fixture_plan();
+    for unit in mixed.units.iter_mut().filter(|unit| !unit.empty) {
+        unit.config = Some(UnitConfig {
+            backend: mixed.backend.clone(),
+            model: mixed.model.clone(),
+            device: mixed.device,
+            text_semantics: mixed.text_semantics.clone(),
+        });
+    }
+    let moss = mixed.units[2].config.as_mut().unwrap();
+    moss.backend = "moss".into();
+    moss.model = "nano-candle".into();
+
+    store::finish(
+        &fx.db,
+        "r1",
+        terminal(ChapterAudioStatus::Cancelled, None, None, None),
+    )
+    .await
+    .unwrap();
+    store::insert(&fx.db, "mixed", "p", "c", &mixed)
+        .await
+        .unwrap();
+    let mut synth = Switching {
+        loaded: None,
+        loads: vec![],
+        fail_moss: true,
+        fake: Fake::default(),
+    };
+    let (_signal, mut cancel) = idle();
+    drive(
+        &fx.db,
+        &fx.state,
+        "mixed",
+        TEXT,
+        &mut synth,
+        &mut cancel,
+        &|row| {
+            fx.seen.borrow_mut().push(row);
+        },
+    )
+    .await
+    .unwrap();
+    let failed = store::find(&fx.db, "mixed").await.unwrap();
+    assert_eq!(failed.failed_index, Some(2));
+    assert_eq!(failed.error.as_deref(), Some(code::ENGINE));
+    assert!(
+        fx.seen
+            .borrow()
+            .iter()
+            .any(|row| row.stage == "loading" && row.current_index == Some(2))
+    );
+    let units = store::units(&fx.db, "mixed").await.unwrap();
+    assert_eq!(units[0].status, "done");
+    let mut changed = mixed.clone();
+    changed.units[2].config.as_mut().unwrap().text_semantics = "changed-resource".into();
+    assert!(!store::resumable(&failed, &changed, &units));
+    assert!(store::resumable(&failed, &mixed, &units));
+
+    store::resume(&fx.db, "mixed").await.unwrap();
+    let mut synth = Switching {
+        loaded: None,
+        loads: vec![],
+        fail_moss: false,
+        fake: Fake::default(),
+    };
+    drive(
+        &fx.db,
+        &fx.state,
+        "mixed",
+        TEXT,
+        &mut synth,
+        &mut cancel,
+        &|_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(synth.loads, ["nano-candle", "1.1-zh-g2pw"]);
+    assert_eq!(
+        synth
+            .fake
+            .calls
+            .iter()
+            .map(|call| call.0.as_str())
+            .collect::<Vec<_>>(),
+        ["第二句。", "第三句。"]
+    );
+    assert_eq!(
+        store::units(&fx.db, "mixed").await.unwrap()[0].media_id,
+        units[0].media_id
+    );
+    assert_eq!(
+        store::find(&fx.db, "mixed").await.unwrap().status,
+        "succeeded"
+    );
 }
 
 #[tokio::test]
@@ -405,7 +533,7 @@ async fn failure_before_whitespace_does_not_count_future_units() {
 }
 
 #[tokio::test]
-async fn format_drift_between_units_fails_instead_of_corrupting_the_chapter() {
+async fn different_unit_formats_are_combined_without_rewriting_unit_media() {
     let fx = fixture().await;
     let mut fake = Fake {
         drift_at: Some(1),
@@ -414,10 +542,17 @@ async fn format_drift_between_units_fails_instead_of_corrupting_the_chapter() {
     let (_cancel, mut receiver) = idle();
     fx.drive(&mut fake, &mut receiver).await;
     let run = fx.run().await;
-    assert_eq!(run.status, "failed");
-    assert_eq!(run.error.as_deref(), Some(code::FORMAT));
-    assert_eq!(run.failed_index, Some(2));
-    assert!(run.final_media_id.is_none());
+    assert_eq!(run.status, "succeeded");
+    let combined = fx
+        .state
+        .media_path(run.final_media_id.as_deref().unwrap())
+        .unwrap();
+    assert_eq!(
+        hound::WavReader::open(combined).unwrap().spec().sample_rate,
+        48_000
+    );
+    let drifted = hound::WavReader::open(fx.state.unit_path("r1", 2)).unwrap();
+    assert_ne!(drifted.spec().sample_rate, 48_000);
 }
 
 #[tokio::test]
@@ -541,7 +676,7 @@ async fn derived_runs_synthesize_only_changed_units_and_adopt_on_success() {
         .unwrap();
     let base_units = store::units(&fx.db, "r1").await.unwrap();
     assert!(!store::resumable(&base, &plan, &base_units));
-    let scope = store::redo_scope(&base_units, &plan, |row: &unit::Model| {
+    let scope = store::redo_scope(&base, &base_units, &plan, |row: &unit::Model| {
         row.media_id
             .as_deref()
             .and_then(|id| fx.state.media_path(id))
@@ -679,7 +814,6 @@ async fn resume_refuses_when_frozen_inputs_changed() {
     for device in [SynthesisDevice::Cuda, SynthesisDevice::Metal] {
         rebuilt.device = device;
         assert!(!super::store::resumable(&current, &rebuilt, &units));
-        assert!(!super::store::same_inputs(&current, &rebuilt));
     }
     rebuilt.device = SynthesisDevice::parse(&current.device).unwrap();
     assert!(super::store::resumable(&current, &rebuilt, &units));
@@ -788,6 +922,8 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
                         BindingTarget::Narrator
                     },
                     voice: (*voice).to_owned(),
+                    character_name: None,
+                    config: None,
                     empty,
                 });
             }
@@ -891,7 +1027,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         assert_eq!(playback.entries.iter().filter(|entry| entry.pause_after == Some(pause_after)).count(), 1);
         let inputs: Vec<_> = playback.entries.iter().map(|entry| state.media_path(&entry.media_id).unwrap()).collect();
         let export_path = dir.path().join("chapter-export.wav");
-        let duration = crate::chapter_audio::export::write(&inputs, &export_path, None, &std::sync::atomic::AtomicBool::new(false), |_| {})?;
+        let duration = crate::chapter_audio::export::write(&inputs, &export_path, None, &std::sync::atomic::AtomicBool::new(false), |_, _| {})?;
         assert!((duration - final_ms - 750.0).abs() < 2.0);
         let exported = hound::WavReader::open(export_path)?;
         assert_eq!(exported.spec().sample_rate, 24000);
@@ -912,4 +1048,109 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         anyhow::Ok(())
     })
     .await
+}
+
+#[cfg(not(windows))]
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "explicit Kokoro and MOSS synthesis using prepared weights"]
+async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result<()> {
+    talechime::run_local(async {
+        let fx = fixture().await;
+        let root = fx._root.path().join("engine-data");
+        let registry = talechime::Registry::with_storage_paths(
+            root,
+            fx._root.path().join("engine-cache"),
+            &talechime::DownloadConfig {
+                cache_dir: std::env::var_os("CASTGLEAN_HUB_CACHE")
+                    .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_HUB_CACHE"))?
+                    .into(),
+                endpoint: None,
+                token: None,
+            },
+            Default::default(),
+        )?;
+        let config = |backend: &str, model: &str| UnitConfig {
+            backend: backend.into(),
+            model: model.into(),
+            device: SynthesisDevice::Cpu,
+            text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
+        };
+        let kokoro = config("kokoro", "1.1-zh-g2pw");
+        let moss = config("moss", "nano-candle");
+        for config in [&kokoro, &moss] {
+            anyhow::ensure!(
+                registry.resource_status(&config.backend, Some(&config.model)).await?
+                    == talechime::ResourceStatus::Ready,
+                "model resources are unavailable: {}/{}", config.backend, config.model
+            );
+        }
+        let mut plan = fixture_plan();
+        plan.text_semantics = kokoro.text_semantics.clone();
+        // Keep the original task fixture for the regular tests. This run stores
+        // the same legacy chapter-wide configuration as a pre-upgrade task.
+        store::finish(
+            &fx.db, "r1",
+            terminal(ChapterAudioStatus::Cancelled, None, None, None),
+        ).await?;
+        store::insert(&fx.db, "legacy", "p", "c", &plan).await?;
+        let mut synth = ChapterSynth { registry, loaded: None };
+        let (_signal, mut cancel) = idle();
+        let start = std::time::Instant::now();
+        drive(&fx.db, &fx.state, "legacy", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
+        synth.close().await.map_err(anyhow::Error::msg)?;
+        let base = store::find(&fx.db, "legacy").await?;
+        anyhow::ensure!(base.adoption == "adopted", "original synthesis failed: {:?}", base.error_detail);
+        let base_units = store::units(&fx.db, "legacy").await?;
+
+        fx.db.execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "UPDATE voice_bindings SET content = replace(replace(replace(content, 'kokoro', 'moss'), '1.1-zh-g2pw', 'nano-candle'), 'zm_009', 'Weiguo') WHERE id = 'b2'",
+        )).await?;
+        for unit in plan.units.iter_mut().filter(|unit| !unit.empty) {
+            unit.config = Some(kokoro.clone());
+        }
+        plan.units[2].config = Some(moss);
+        plan.units[2].voice = "Weiguo".into();
+        let scope = store::redo_scope(&base, &base_units, &plan, |unit| fx.state.readable_unit(unit));
+        assert_eq!(scope.redo_indexes, [2]);
+        store::derive(&fx.db, &fx.state, store::Derivation {
+            run_id: "mixed",
+            project_id: "p",
+            chapter_id: "c",
+            plan: &plan,
+            parent: &base,
+            kind: ChapterAudioKind::Redo,
+        }, &scope).await?;
+        drive(&fx.db, &fx.state, "mixed", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
+        synth.close().await.map_err(anyhow::Error::msg)?;
+        let mixed = store::find(&fx.db, "mixed").await?;
+        anyhow::ensure!(mixed.adoption == "adopted", "mixed synthesis failed: {:?}", mixed.error_detail);
+        for index in [0, 3] {
+            assert_eq!(
+                std::fs::read(fx.state.unit_path("legacy", index))?,
+                std::fs::read(fx.state.unit_path("mixed", index))?,
+            );
+        }
+        assert_eq!(hound::WavReader::open(fx.state.unit_path("mixed", 0))?.spec().sample_rate, 24_000);
+        let moss_spec = hound::WavReader::open(fx.state.unit_path("mixed", 2))?.spec();
+        assert_eq!((moss_spec.sample_rate, moss_spec.channels), (48_000, 2));
+        assert_eq!(
+            hound::WavReader::open(fx.state.final_path("mixed"))?.spec(),
+            moss_spec
+        );
+
+        super::super::arrangement::edit(
+            &fx.db, "p", "mixed", 0, "keep-a-pause",
+            super::super::arrangement::ChapterPauseEdit::Set { after_index: 0, duration_ms: 750 },
+        ).await?;
+        let playback = super::super::playback::prepare(&fx.db, &fx.state, "p", "mixed", 0, false).await?;
+        assert_eq!(playback.entries.iter().map(|entry| entry.unit_index).collect::<Vec<_>>(), [0, 0, 2, 3]);
+        let inputs = playback.entries.iter().map(|entry| fx.state.media_path(&entry.media_id).unwrap()).collect::<Vec<_>>();
+        let output = fx._root.path().join("export.wav");
+        let duration = super::super::export::materialize(&inputs, &output, || false)?;
+        let timeline = playback.entries.iter().map(|entry| entry.duration_ms).sum::<f64>();
+        assert!((duration - timeline).abs() < 0.03);
+        eprintln!("Kokoro CPU → mixed MOSS CPU redo: {:?}, export {duration:.0} ms", start.elapsed());
+        Ok(())
+    }).await
 }

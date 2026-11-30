@@ -371,7 +371,7 @@ fn assemble_blocks_missing_and_unbound_targets_without_fallback() {
 }
 
 #[test]
-fn assemble_blocks_library_voices_and_mixed_combinations() {
+fn assemble_blocks_library_voices_and_checks_each_preset_model() {
     let (text, segments, characters) = three_speakers();
     let narrator = binding(
         BindingTarget::Narrator,
@@ -397,6 +397,7 @@ fn assemble_blocks_library_voices_and_mixed_combinations() {
     ));
     assert_eq!(blockers.len(), 1);
     assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::VoiceNotPreset);
+    assert_eq!(blockers[0].detail.as_deref(), Some("voice-a"));
     assert_eq!(blockers[0].character_name.as_deref(), Some("甲"));
 
     let mixed = vec![
@@ -413,9 +414,39 @@ fn assemble_blocks_library_voices_and_mixed_combinations() {
         kokoro(&["zf_001", "zm_008"]),
     ));
     assert_eq!(blockers.len(), 1);
-    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::MixedCombos);
-    let detail = blockers[0].detail.as_deref().unwrap();
-    assert!(detail.contains("kokoro/1.1-zh-g2pw") && detail.contains("moss/nano-candle"));
+    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::ResourceNotReady);
+    assert_eq!(blockers[0].detail.as_deref(), Some("moss/nano-candle"));
+    assert_eq!(blockers[0].character_id.as_deref(), Some("c2"));
+
+    for (backend, model) in [("moss", "nano-candle"), ("kokoro", "1.1-zh")] {
+        let mut mixed = mixed.clone();
+        mixed[2].voice = Some(preset(backend, model, "Weiguo"));
+        let mut plan = ready(assemble(
+            &text,
+            "v1",
+            &segments,
+            &characters,
+            &mixed,
+            |b, m| {
+                if (b, m) == (backend, model) {
+                    kokoro(&["Weiguo"])("kokoro", "1.1-zh-g2pw")
+                } else {
+                    kokoro(&["zf_001", "zm_008"])(b, m)
+                }
+            },
+        ));
+        assert_eq!(plan.models().len(), 2);
+        assert!(
+            plan.units
+                .iter()
+                .any(|unit| { unit.voice == "Weiguo" && plan.config(unit).model == model })
+        );
+        let blockers = plan
+            .configure_devices(|config| (config.model != model).then_some(SynthesisDevice::Metal));
+        assert_eq!(blockers.len(), 1);
+        assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::MetalUnavailable);
+        assert_eq!(blockers[0].character_id.as_deref(), Some("c2"));
+    }
 }
 
 #[test]

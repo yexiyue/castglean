@@ -67,6 +67,8 @@ export function VoiceTransferFeedback({
   onCancel,
   onDismiss,
   onPreview,
+  onReveal,
+  onRetry,
   filenames,
 }: {
   task: VoiceTaskSnapshot;
@@ -74,6 +76,8 @@ export function VoiceTransferFeedback({
   onCancel?: () => void;
   onDismiss?: () => void;
   onPreview?: () => void;
+  onReveal?: () => void;
+  onRetry?: () => void;
   filenames?: string[];
 }) {
   const { t } = useLingui();
@@ -172,6 +176,7 @@ export function VoiceTransferFeedback({
           </p>
         )}
       {task.kind === "Export" &&
+        !onRetry &&
         (task.state === "Failed" || task.state === "Cancelled") && (
           <p className="text-sm text-muted-foreground">
             <Trans>请在我的音色中重新选择音色与保存位置，再次导出。</Trans>
@@ -225,15 +230,41 @@ export function VoiceTransferFeedback({
                 <Trans comment="打开已检查音色包的选择列表">查看导入预览</Trans>
               </Button>
             )}
+            {task.kind === "Export" &&
+              task.state === "Completed" &&
+              onReveal && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={onReveal}
+                >
+                  <Trans>在文件夹中显示</Trans>
+                </Button>
+              )}
             {(task.state === "Failed" || task.state === "Cancelled") &&
               (task.kind === "Export" ? (
-                <Link
-                  to="/voices"
-                  search={{ library: "mine" }}
-                  className={buttonVariants({ size: "sm", variant: "outline" })}
-                >
-                  <Trans comment="重新选择要导出的音色">前往我的音色</Trans>
-                </Link>
+                onRetry ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={onRetry}
+                  >
+                    <Trans>重试导出</Trans>
+                  </Button>
+                ) : (
+                  <Link
+                    to="/voices"
+                    search={{ library: "mine" }}
+                    className={buttonVariants({
+                      size: "sm",
+                      variant: "outline",
+                    })}
+                  >
+                    <Trans comment="重新选择要导出的音色">前往我的音色</Trans>
+                  </Link>
+                )
               ) : (
                 <Button
                   size="sm"

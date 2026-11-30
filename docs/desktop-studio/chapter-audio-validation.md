@@ -96,3 +96,27 @@ CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
 ## 2026-11-24 局部重做与版本采用的原生复验
 
 在 macOS Apple Silicon 隔离工程中用真实 Kokoro `1.1-zh-g2pw` CPU 合成。原生窗口完成生成、手动改归属、重做、同段新旧试听、放弃、采用、退出重开和系统对话框导出。5 段中只重新合成改动的那段，四段 WAV 字节一致。导出与采用版本逐采样对齐，首段后包含精确的 0.5 秒停顿。停顿面板的失效反馈、待采用入口重复、历史视图播放目标与试听串播均已修正。主观听感与其它模型、平台单列。见[原生证据与对照](../../openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)。
+
+## 2026-11-30 同章混用预置音色模型
+
+在 macOS Apple Silicon 的隔离 Tauri 调试实例中，从公开样文的 schema v13 工程副本升级到 v14。已有音频、采用版本与 0.5 秒停顿可读。测试使用 Kokoro `1.1-zh-g2pw` CPU（24 kHz 单声道）和 MOSS `nano-candle` CPU（48 kHz 双声道）。
+
+| 操作 | 验证结果 |
+| --- | --- |
+| 单角色跨模型换绑 | 通过宿主绑定命令将角色换绑到 MOSS。多角色预检显示可沿用 3 段、重做 2 段。在桌面点击「重做 2 段」，只有索引 1 和 3 进入合成。其余 3 个 WAV 与来源版本逐字节一致，来源版本与其媒体仍可读。本次局部重做约 27 秒。 |
+| 连续播放、片段跳转、导出 | WKWebView 成功从整章及指定片段起播，片段跳转从索引 3 继续到索引 4，媒体时间推进。通过系统保存对话框导出 15.37 秒、48 kHz、16-bit 双声道 WAV，等于 14.87 秒音频加 0.5 秒继承停顿。 |
+| 中断恢复 | 同一混合计划重新生成时，在首段写入且第二段在途时退出进程。重启显示同一任务已中断，保留 1 段。点击「继续生成」后处理剩余 4 段，按索引 1–4 依次切换 MOSS、Kokoro、MOSS、Kokoro。首段 WAV 的 SHA-256 前后一致。恢复期间采样到桌面进程峰值 RSS 约 2.06 GiB。 |
+| 同输入重录 | 同一混合版本重录索引 1，沿用其余 4 段，真实合成完成后为待采用版本。 |
+| 其他设备 | Metal 预检通过并为两个模型显示 Metal。真实混合合成和媒体验收使用 CPU。CUDA 与 Metal 的混合执行仍待对应设备验收。 |
+
+同一短章全量 CPU 混合生成另一次用时约 50 秒。独立采样的一次任务中，Kokoro 首次加载约 3.24 秒，第一次切换至 MOSS 的加载阶段约 2.55 秒，后续切换未单独采样。未做人工听感判断。宿主显式真实模型测试也通过，独立核对不同格式、按单元沿用和带停顿导出的时长。
+
+验证命令包括 `cargo fmt --check`、`cargo test --locked --lib`（478 项通过、13 项显式忽略）、`cargo clippy --locked --all-targets -- -D warnings`、`RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps`、Specta 绑定导出、`pnpm build`、`pnpm lint`、`pnpm test`（104 项通过）、Lingui 严格编译和章节预检及重做的 Chromium 回归（15 项通过）。`openspec validate support-mixed-chapter-models --strict` 通过，归档前已按前置变更顺序归并 `chapter-audio` 主规格。[实施任务](../../openspec/changes/archive/2026-11-30-support-mixed-chapter-models/tasks.md)
+
+## 2026-11-30 章节 WAV 原位导出
+
+在 macOS Apple Silicon 隔离调试窗口中，通过系统保存对话框导出五段混合格式的真实 PCM。为观察长片段内进度，仅在隔离副本中延长素材。第一段尚未完成时圆环已从 3% 更新至 7%。取消后约 0.2 秒恢复「重试导出 WAV」，目标目录没有残留文件。导出按钮保持 28 × 28 px，播放栏保持 44 px。
+
+重试后输出 895.12 秒、48 kHz、16 位双声道 WAV，与修改进度前同一素材的导出 SHA-256 一致。点击「在文件夹中显示」后，读取到 Finder 的单个选中项，完整路径与本轮新导出的 `chapter.wav` 一致。另用新文件名复验，Finder 切到前台并选中本次文件。原生窗口悬停确认「版本历史」和「导出 WAV」提示。其他平台的文件定位与完整原生中英亮暗矩阵未验。
+
+宿主测试核对片段内进度和定位任务状态。浏览器回归覆盖悬停与键盘提示、固定按钮尺寸、同一片段内更新、切换制作方式后恢复导出、保存阶段、取消重试、成功操作和关闭系统保存选择器时保留原结果。见[实施规格](../../openspec/changes/archive/2026-11-30-inline-chapter-wav-export/tasks.md)。

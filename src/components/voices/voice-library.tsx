@@ -157,6 +157,7 @@ export function VoiceLibrary() {
           )}
           <VoiceTransferTasks
             transfers={transfers}
+            nonExportOnly={library === "mine"}
             onPreview={() => setImportOpen(true)}
           />
           {library === "mine" ? (

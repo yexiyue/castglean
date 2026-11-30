@@ -1,6 +1,6 @@
 //! 存储测试：单活动任务约束、单元计数、取消意图与启动恢复。
 use super::*;
-use crate::chapter_audio::plan::PlannedUnit;
+use crate::chapter_audio::plan::{PlannedUnit, SynthesisDevice};
 use crate::voice_binding::BindingTarget;
 use sea_orm::{DbBackend, Statement};
 
@@ -45,6 +45,8 @@ fn plan(units: usize) -> Plan {
                 line: i as u32,
                 target: BindingTarget::Narrator,
                 voice: "zf_001".into(),
+                character_name: None,
+                config: None,
                 empty: i == 0,
             })
             .collect(),
@@ -361,11 +363,11 @@ async fn execution_position_is_explicit_and_revision_survives_resume() {
     let done = complete_unit(&db, "r1", &units[3].id, Some(("m", 100.0)))
         .await
         .unwrap();
-    let executing = begin_unit(&db, "r1", 1).await.unwrap();
+    let executing = begin_unit(&db, "r1", 1, "generating").await.unwrap();
     assert_eq!(executing.current_index, Some(1));
     assert!(executing.revision > done.revision);
     let cancelled = request_cancel(&db, "r1").await.unwrap();
-    let late = begin_unit(&db, "r1", 2).await.unwrap();
+    let late = begin_unit(&db, "r1", 2, "generating").await.unwrap();
     assert_eq!(late.current_index, Some(1));
     assert_eq!(late.revision, cancelled.revision);
     recover(&db, &ChapterAudioState::new(std::env::temp_dir()))
@@ -870,6 +872,8 @@ async fn real_structure_edit_preserves_manual_correction_and_existing_wav() {
             line: 0,
             target: BindingTarget::Narrator,
             voice: "zf_001".into(),
+            character_name: None,
+            config: None,
             empty: false,
         }],
     };
@@ -1113,7 +1117,22 @@ async fn derived_runs_inherit_identical_units_and_only_redo_changed_ones() {
     ))
     .await
     .unwrap();
-    let scope = redo_scope(&base_units, &changed, has_audio_in(&state));
+    let mut model_changed_with_same_voice = plan(4);
+    model_changed_with_same_voice.units[2].config = Some(crate::chapter_audio::plan::UnitConfig {
+        backend: "moss".into(),
+        model: "nano-candle".into(),
+        device: SynthesisDevice::Cpu,
+        text_semantics: base.text_semantics.clone(),
+    });
+    let same_name = redo_scope(
+        &base,
+        &base_units,
+        &model_changed_with_same_voice,
+        has_audio_in(&state),
+    );
+    assert_eq!(same_name.redo_indexes, vec![2]);
+    assert_eq!(same_name.summary().inheritable_units, 2);
+    let scope = redo_scope(&base, &base_units, &changed, has_audio_in(&state));
     assert_eq!(scope.summary().inheritable_units, 2);
     assert_eq!(scope.summary().redo_indexes, vec![2]);
     let derived = derive(
@@ -1231,11 +1250,15 @@ async fn units_without_readable_audio_or_with_other_inputs_are_redone() {
             ..base.clone()
         },
     ] {
-        assert!(!same_inputs(&mutated, &plan(4)));
+        assert!(!plan_matches(&mutated, &plan(4), &base_units));
+        assert_eq!(
+            redo_scope(&mutated, &base_units, &plan(4), has_audio_in(&state)).redo_indexes,
+            vec![1, 2, 3]
+        );
     }
     // 产物文件已不存在的单元不沿用，回到重做。
     std::fs::remove_file(state.unit_path("base", 1)).unwrap();
-    let scope = redo_scope(&base_units, &plan(4), has_audio_in(&state));
+    let scope = redo_scope(&base, &base_units, &plan(4), has_audio_in(&state));
     assert_eq!(scope.summary().inheritable_units, 2);
     assert_eq!(scope.summary().redo_indexes, vec![1]);
     let derived = derive(
@@ -1473,6 +1496,8 @@ async fn derived_runs_inherit_pauses_that_still_anchor_to_a_boundary() {
         line: 0,
         target: BindingTarget::Narrator,
         voice: "zf_001".into(),
+        character_name: None,
+        config: None,
         empty: false,
     };
     let merged = Plan {
@@ -1489,6 +1514,7 @@ async fn derived_runs_inherit_pauses_that_still_anchor_to_a_boundary() {
         ..plan(5)
     };
     let scope = redo_scope(
+        &base,
         &units(&db, "base").await.unwrap(),
         &merged,
         has_audio_in(&state),
@@ -1573,8 +1599,10 @@ async fn redo_preview_is_read_only_and_only_reports_compatible_sources() {
     assert_eq!(
         redo_preview(&db, &state, &other_model, "p", "c", "base")
             .await
-            .unwrap(),
-        None
+            .unwrap()
+            .unwrap()
+            .redo_indexes,
+        vec![1, 2, 3]
     );
     // 预检只读：没有新任务，也没有为沿用准备任何副本。
     assert_eq!(run::Entity::find().count(&db).await.unwrap(), 1);

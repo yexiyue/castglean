@@ -1,6 +1,6 @@
 //! Choose and persist the run to dispatch after the host admits chapter synthesis.
 use super::{
-    plan::{Plan, SynthesisDevice},
+    plan::{Plan, SynthesisDevice, UnitConfig},
     store::{self, ChapterAudioState},
     types::*,
 };
@@ -25,26 +25,45 @@ async fn chapter_source(
     Ok(row)
 }
 
-fn available_frozen_device(
+fn use_frozen_devices(
     app: &tauri::AppHandle,
     source: &run::Model,
-) -> Result<SynthesisDevice, ChapterAudioError> {
-    let device = SynthesisDevice::parse(&source.device).ok_or(ChapterAudioError::InvalidData)?;
-    if device == SynthesisDevice::Cuda && !crate::engine::cuda::ready(app) {
+    units: &[crate::database::entity::chapter_audio_unit::Model],
+    plan: &mut Plan,
+) -> Result<(), ChapterAudioError> {
+    if units.len() != plan.units.len() {
         return Err(ChapterAudioError::Conflict);
     }
-    if device == SynthesisDevice::Metal
-        && !SynthesisDevice::metal_available(
-            &app.state::<crate::engine::EngineState>(),
-            &source.backend,
-            &source.model,
-        )
+    let engine = app.state::<crate::engine::EngineState>();
+    let mut devices = std::collections::HashMap::new();
+    for (planned, unit) in plan
+        .units
+        .iter_mut()
+        .zip(units)
+        .filter(|(planned, _)| !planned.empty)
     {
-        return Err(ChapterAudioError::Blocked {
-            blockers: vec![SynthesisDevice::metal_unavailable()],
-        });
+        let frozen = UnitConfig::stored(source, unit).ok_or(ChapterAudioError::Conflict)?;
+        let config = planned
+            .config
+            .as_mut()
+            .ok_or(ChapterAudioError::InvalidData)?;
+        if frozen.backend != config.backend || frozen.model != config.model {
+            return Err(ChapterAudioError::Conflict);
+        }
+        let available = devices
+            .entry((frozen.backend, frozen.model, frozen.device.as_str()))
+            .or_insert_with_key(|(backend, model, _)| match frozen.device {
+                SynthesisDevice::Cpu => true,
+                SynthesisDevice::Cuda => crate::engine::cuda::ready(app),
+                SynthesisDevice::Metal => SynthesisDevice::metal_available(&engine, backend, model),
+            });
+        if !*available {
+            return Err(ChapterAudioError::Conflict);
+        }
+        config.device = frozen.device;
     }
-    Ok(device)
+    plan.update_summary_config();
+    Ok(())
 }
 
 pub(super) async fn persist(
@@ -87,8 +106,8 @@ pub(super) async fn persist(
     let row = match request {
         ChapterAudioStart::Resume { run_id } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
-            plan.device = available_frozen_device(app, &source)?;
             let units = store::units(db, &source.id).await?;
+            use_frozen_devices(app, &source, &units, &mut plan)?;
             if !store::resumable(&source, &plan, &units) {
                 return Err(ChapterAudioError::Conflict);
             }
@@ -102,16 +121,8 @@ pub(super) async fn persist(
             let derived = match source {
                 Some(source) if store::same_inputs(&source, &plan) => {
                     let units = store::units(db, &source.id).await?;
-                    let scope = store::redo_scope(
-                        &units,
-                        &plan,
-                        |unit: &crate::database::entity::chapter_audio_unit::Model| {
-                            unit.media_id
-                                .as_deref()
-                                .and_then(|id| state.media_path(id))
-                                .is_some()
-                        },
-                    );
+                    let scope =
+                        store::redo_scope(&source, &units, &plan, |unit| state.readable_unit(unit));
                     // 与来源完全一致且来源已完整时没有可做的工作，不建立空任务。
                     if scope.redo_indexes.is_empty()
                         && source.status == "succeeded"
@@ -140,16 +151,14 @@ pub(super) async fn persist(
                 chapter_id,
                 units = plan.units.len(),
                 inherited = row.inherited_units,
-                backend = %plan.backend,
-                model = %plan.model,
-                device = %row.device,
+                models = ?plan.models(),
             );
             row
         }
         ChapterAudioStart::Retake { run_id, units } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
-            plan.device = available_frozen_device(app, &source)?;
             let source_units = store::units(db, &source.id).await?;
+            use_frozen_devices(app, &source, &source_units, &mut plan)?;
             // 重录只针对完整、与当前计划一致的当前采用版本。
             if source.status != "succeeded"
                 || source.adoption != ChapterAudioAdoption::Adopted.as_str()

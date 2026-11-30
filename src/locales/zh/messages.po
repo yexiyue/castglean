@@ -207,6 +207,16 @@ msgstr "{duration} 秒"
 msgid "{elapsed} 秒"
 msgstr "{elapsed} 秒"
 
+#. Name of the character whose speech synthesis model cannot run on Metal.
+#: src/components/projects/chapter-generation-check.tsx
+msgid "{name} 的模型无法使用 Metal"
+msgstr "{name} 的模型无法使用 Metal"
+
+#. Name of the character whose speech synthesis model is unavailable.
+#: src/components/projects/chapter-generation-check.tsx
+msgid "{name} 的模型资源未就绪"
+msgstr "{name} 的模型资源未就绪"
+
 #: src/components/projects/chapter-generation-check.tsx
 msgid "{name} 的音色不可用"
 msgstr "{name} 的音色不可用"
@@ -8409,9 +8419,8 @@ msgstr "配置已变化，请重新读取后再操作。"
 msgid "配音"
 msgstr "配音"
 
-#: src/components/projects/chapter-generation-check.tsx
-msgid "配音对象需要使用同一模型"
-msgstr "配音对象需要使用同一模型"
+#~ msgid "配音对象需要使用同一模型"
+#~ msgstr "配音对象需要使用同一模型"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "采用"
@@ -9357,7 +9366,124 @@ msgstr "前进"
 msgid "单击定位原文"
 msgstr "单击定位原文"
 
+#: src/components/voices/voice-export-control.tsx
+msgid "再次导出"
+msgstr "再次导出"
+
+#: src/components/voices/voice-export-control.tsx
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "在文件夹中显示"
+msgstr "在文件夹中显示"
+
+#. 查看未显示在音色导出按钮上的任务
+#: src/components/voices/my-voice-library.tsx
+msgid "导出任务"
+msgstr "导出任务"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "导出已取消"
+msgstr "导出已取消"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "无法定位已保存的音色包"
+msgstr "无法定位已保存的音色包"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在保存音色包"
+msgstr "正在保存音色包"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在准备导出"
+msgstr "正在准备导出"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在取消导出"
+msgstr "正在取消导出"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在导出音色包"
+msgstr "正在导出音色包"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "正在打包"
+msgstr "正在打包"
+
+#. Number of voice assets written in this packaging stage.
+#. placeholder {0}: count.completed
+#. placeholder {1}: count.total
+#: src/components/voices/voice-export-control.tsx
+msgid "正在打包 {0}/{1}"
+msgstr "正在打包 {0}/{1}"
+
+#: src/components/voices/voice-export-control.tsx
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "重试导出"
+msgstr "重试导出"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包导出失败"
+msgstr "音色包导出失败"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包导出进度"
+msgstr "音色包导出进度"
+
+#: src/components/voices/voice-export-control.tsx
+msgid "音色包已保存"
+msgstr "音色包已保存"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "WAV 导出已取消"
+msgstr "WAV 导出已取消"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "WAV 导出进度"
+msgstr "WAV 导出进度"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "再次导出 WAV"
+msgstr "再次导出 WAV"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "取消 WAV 导出"
+msgstr "取消 WAV 导出"
+
+#. Percentage of WAV audio frames already written to the temporary output.
+#. placeholder {0}: count.completed
+#. placeholder {1}: count.total
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在写入 WAV {percent}%"
+msgstr "正在写入 WAV {percent}%"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "无法定位已保存的 WAV 文件"
+msgstr "无法定位已保存的 WAV 文件"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "查看已导出的 WAV"
+msgstr "查看已导出的 WAV"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在保存 WAV"
+msgstr "正在保存 WAV"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在导出 WAV"
+msgstr "正在导出 WAV"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在重新读取导出进度"
+msgstr "正在重新读取导出进度"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "重试导出 WAV"
+msgstr "重试导出 WAV"
+
 #. Double-click or press Shift+Enter to start playing this audio clip
 #: src/components/projects/chapter-audio-track.tsx
 msgid "双击或 Shift+Enter 播放"
 msgstr "双击或 Shift+Enter 播放"
+
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "版本历史"
+msgstr "版本历史"

@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
 import { ChapterAudioControls } from "./chapter-audio-controls";
 import { ChapterPauseEditor } from "./chapter-pause-editor";
 import { ChapterPlaybackNotice } from "./chapter-playback-bar";
-import { useChapterAudioExport } from "./use-chapter-audio-export";
+import { ChapterWavExport } from "./chapter-wav-export";
 import { useChapterTrackMedia } from "./use-chapter-track-media";
 
 interface PauseOperation {
@@ -440,14 +440,6 @@ export function ChapterAudioTrack({
       window.removeEventListener("pointerup", up);
     };
   }, [drag, cancelDrag]);
-  const {
-    exported,
-    exportStatus,
-    exportable,
-    exportFailed,
-    startExport,
-    cancelExport,
-  } = useChapterAudioExport(audio);
   const pendingTitle = pauseOperation.current?.chapterTitle ?? "";
   const pendingRecovery = (error || busy) && pauseOperation.current && (
     <div
@@ -502,13 +494,7 @@ export function ChapterAudioTrack({
       open={open}
       narratorSelected={narratorSelected}
       analysisReady={analysisReady}
-      exportable={exportable}
-      exportFeedback={
-        exported?.status === "succeeded" &&
-        exported.runId === exportStatus?.run.id
-          ? `${exported.filename} · ${exported.revision === exportStatus.arrangement.revision ? t`已导出` : t`已导出旧版本`}`
-          : undefined
-      }
+      exportControl={<ChapterWavExport audio={audio} />}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
@@ -517,7 +503,6 @@ export function ChapterAudioTrack({
       modeLabel={modeLabel}
       checkOpen={checkOpen}
       onLocate={onLocate}
-      onExport={() => void startExport()}
       onReturn={onReturn}
     />
   );
@@ -904,21 +889,6 @@ export function ChapterAudioTrack({
           )}
         </CollapsibleContent>
       </Collapsible>
-      {exported?.status === "running" && (
-        <>
-          <span role="status">
-            {exported.completed} / {exported.total}
-          </span>
-          <Button size="xs" variant="ghost" onClick={() => void cancelExport()}>
-            <Trans>取消导出</Trans>
-          </Button>
-        </>
-      )}
-      {exportFailed || exported?.status === "failed" ? (
-        <p role="alert" className="px-3 text-xs text-destructive">
-          <Trans>导出未完成，请检查目标位置和音频文件。</Trans>
-        </p>
-      ) : null}
     </section>
   );
   const target = editorTarget.current?.status;

@@ -16,6 +16,7 @@ pub struct Model {
     pub backend: String,
     pub model: String,
     pub device: String,
+    pub models: Option<String>,
     /// 文本处理与引擎语义版本，续跑时必须一致。
     pub text_semantics: String,
     /// queued | running | cancelling | cancelled | failed | interrupted | succeeded

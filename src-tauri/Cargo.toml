@@ -81,6 +81,8 @@ rig-cassette = { version = "=0.47.0", default-features = false, features = ["age
 rig-core = { version = "=0.47.0", default-features = false, features = ["test-utils"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSString"] }
 # sha2 0.10 otherwise uses the software backend on Apple Silicon; the asm
 # feature selects runtime-detected SHA instructions with a software fallback.
 sha2 = { version = "0.10", features = ["asm"] }

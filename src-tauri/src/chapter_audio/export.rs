@@ -22,12 +22,14 @@ pub(crate) struct ChapterExportView {
     pub status: String,
     pub completed: u32,
     pub total: u32,
+    pub progress: Option<f64>,
     pub duration_ms: Option<f64>,
     pub filename: String,
 }
 struct Job {
     view: ChapterExportView,
     cancel: Arc<AtomicBool>,
+    target: PathBuf,
 }
 #[derive(Default)]
 pub(crate) struct ExportState(Mutex<HashMap<String, Job>>);
@@ -51,6 +53,15 @@ impl ExportState {
             .map(|j| j.view.clone())
             .ok_or(ChapterAudioError::NotFound)
     }
+    pub(crate) fn output_path(&self, id: &str) -> Result<PathBuf, ChapterAudioError> {
+        let jobs = self.0.lock().map_err(|_| ChapterAudioError::ReadFailed)?;
+        let job = jobs.get(id).ok_or(ChapterAudioError::NotFound)?;
+        if job.view.status != "succeeded" {
+            return Err(ChapterAudioError::Conflict);
+        }
+        Ok(job.target.clone())
+    }
+
     pub(crate) fn cancel(&self, id: &str) -> Result<(), ChapterAudioError> {
         let jobs = self.0.lock().map_err(|_| ChapterAudioError::ReadFailed)?;
         jobs.get(id)
@@ -83,16 +94,43 @@ pub(super) fn write(
     target: &Path,
     expected: Option<(u64, std::time::SystemTime)>,
     cancel: &AtomicBool,
-    progress: impl Fn(u32),
+    progress: impl FnMut(u32, f64),
+) -> Result<f64, ChapterAudioError> {
+    write_file(
+        inputs,
+        target,
+        expected,
+        &|| cancel.load(Ordering::Relaxed),
+        progress,
+    )
+}
+
+pub(super) fn materialize(
+    inputs: &[PathBuf],
+    target: &Path,
+    cancelled: impl Fn() -> bool,
+) -> Result<f64, ChapterAudioError> {
+    let expected = fingerprint(target).map_err(|_| ChapterAudioError::WriteFailed)?;
+    write_file(inputs, target, expected, &cancelled, |_, _| {})
+}
+
+fn write_file(
+    inputs: &[PathBuf],
+    target: &Path,
+    expected: Option<(u64, std::time::SystemTime)>,
+    cancelled: &impl Fn() -> bool,
+    progress: impl FnMut(u32, f64),
 ) -> Result<f64, ChapterAudioError> {
     let parent = target.parent().ok_or(ChapterAudioError::InvalidData)?;
     let temp =
         tempfile::NamedTempFile::new_in(parent).map_err(|_| ChapterAudioError::WriteFailed)?;
-    let duration = compose(inputs, temp.as_file(), cancel, progress)?;
+    // Buffer PCM samples before they reach the filesystem; hound writes samples individually.
+    let sink = std::io::BufWriter::new(temp.as_file());
+    let duration = compose(inputs, sink, cancelled, progress)?;
     temp.as_file()
         .sync_all()
         .map_err(|_| ChapterAudioError::WriteFailed)?;
-    if cancel.load(Ordering::Relaxed) {
+    if cancelled() {
         return Err(ChapterAudioError::Busy);
     }
     if fingerprint(target).map_err(|_| ChapterAudioError::WriteFailed)? != expected {
@@ -108,65 +146,187 @@ pub(super) fn write(
     Ok(duration)
 }
 
+pub(super) fn read_spec(path: &Path) -> Result<(hound::WavSpec, f64), ChapterAudioError> {
+    use std::io::Seek;
+    let mut file = std::fs::File::open(path).map_err(|_| ChapterAudioError::ReadFailed)?;
+    let length = file
+        .metadata()
+        .map_err(|_| ChapterAudioError::ReadFailed)?
+        .len();
+    let reader = hound::WavReader::new(&mut file).map_err(|_| ChapterAudioError::ReadFailed)?;
+    let spec = reader.spec();
+    if spec.bits_per_sample != 16
+        || spec.sample_format != hound::SampleFormat::Int
+        || !matches!(spec.channels, 1 | 2)
+        || spec.sample_rate == 0
+        || reader.len() == 0
+        || !reader.len().is_multiple_of(u32::from(spec.channels))
+    {
+        return Err(ChapterAudioError::InvalidData);
+    }
+    let payload_bytes = u64::from(reader.len()) * 2;
+    let duration = f64::from(reader.duration()) / f64::from(spec.sample_rate);
+    let data_offset = file
+        .stream_position()
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
+    if payload_bytes > length.saturating_sub(data_offset) {
+        return Err(ChapterAudioError::InvalidData);
+    }
+    Ok((spec, duration))
+}
+
 fn compose<W: std::io::Write + std::io::Seek>(
     inputs: &[PathBuf],
     sink: W,
-    cancel: &AtomicBool,
-    progress: impl Fn(u32),
+    cancelled: &impl Fn() -> bool,
+    mut progress: impl FnMut(u32, f64),
 ) -> Result<f64, ChapterAudioError> {
-    let mut writer: Option<hound::WavWriter<W>> = None;
-    let mut sink = Some(sink);
-    let mut spec = None;
-    let mut samples = 0u64;
+    let mut specs = inputs.iter().map(|path| {
+        if cancelled() {
+            return Err(ChapterAudioError::Busy);
+        }
+        read_spec(path)
+    });
+    let (first, mut total_seconds) = specs.next().ok_or(ChapterAudioError::InvalidData)??;
+    let mut output = first;
+    let mut mixed = false;
+    for input in specs {
+        let (spec, seconds) = input?;
+        mixed |= spec != first;
+        output.channels = output.channels.max(spec.channels);
+        total_seconds += seconds;
+    }
+    if mixed {
+        output.sample_rate = 48_000;
+    }
+    let total_frames = (total_seconds * f64::from(output.sample_rate))
+        .round()
+        .max(1.0);
+    let mut report =
+        |completed, frames: u64| progress(completed, (frames as f64 / total_frames).min(1.0));
+    report(0, 0);
+    let mut writer =
+        hound::WavWriter::new(sink, output).map_err(|_| ChapterAudioError::WriteFailed)?;
+    let mut frames = 0u64;
+    let mut exact_frames = 0.0;
     for (index, input) in inputs.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
+        if cancelled() {
             return Err(ChapterAudioError::Busy);
         }
         let mut reader =
             hound::WavReader::open(input).map_err(|_| ChapterAudioError::ReadFailed)?;
-        let current = reader.spec();
-        if current.bits_per_sample != 16
-            || current.sample_format != hound::SampleFormat::Int
-            || current.channels == 0
-            || current.sample_rate == 0
-        {
-            return Err(ChapterAudioError::InvalidData);
-        }
-        if spec.is_some_and(|s| s != current) {
-            return Err(ChapterAudioError::InvalidData);
-        }
-        if writer.is_none() {
-            writer = Some(
-                hound::WavWriter::new(sink.take().ok_or(ChapterAudioError::InvalidData)?, current)
-                    .map_err(|_| ChapterAudioError::WriteFailed)?,
-            );
-            spec = Some(current);
-        }
-        let declared = reader.len();
-        let mut count = 0;
-        for sample in reader.samples::<i16>() {
-            if count % 8192 == 0 && cancel.load(Ordering::Relaxed) {
-                return Err(ChapterAudioError::Busy);
+        let source = reader.spec();
+        let source_frames = u64::from(reader.duration());
+        let exact_start = exact_frames;
+        exact_frames +=
+            source_frames as f64 * f64::from(output.sample_rate) / f64::from(source.sample_rate);
+        let end = exact_frames.round() as u64;
+        if source == output && end - frames == source_frames {
+            let declared = reader.len();
+            let mut count = 0;
+            for sample in reader.samples::<i16>() {
+                if count % 8192 == 0 {
+                    if cancelled() {
+                        return Err(ChapterAudioError::Busy);
+                    }
+                    report(
+                        index as u32,
+                        frames + u64::from(count / u32::from(output.channels)),
+                    );
+                }
+                writer
+                    .write_sample(sample.map_err(|_| ChapterAudioError::ReadFailed)?)
+                    .map_err(|_| ChapterAudioError::WriteFailed)?;
+                count += 1;
             }
-            writer
-                .as_mut()
-                .unwrap()
-                .write_sample(sample.map_err(|_| ChapterAudioError::ReadFailed)?)
-                .map_err(|_| ChapterAudioError::WriteFailed)?;
-            count += 1;
-            samples += 1;
+            if count != declared {
+                return Err(ChapterAudioError::InvalidData);
+            }
+        } else {
+            convert_unit(
+                &mut reader,
+                output,
+                frames..end,
+                exact_start,
+                cancelled,
+                &mut writer,
+                |frame| report(index as u32, frame),
+            )?;
         }
-        if count != declared {
-            return Err(ChapterAudioError::InvalidData);
-        }
-        progress(index as u32 + 1);
+        frames = end;
+        report(index as u32 + 1, frames);
     }
-    let spec = spec.ok_or(ChapterAudioError::InvalidData)?;
     writer
-        .ok_or(ChapterAudioError::InvalidData)?
         .finalize()
         .map_err(|_| ChapterAudioError::WriteFailed)?;
-    Ok(samples as f64 / f64::from(spec.channels) / f64::from(spec.sample_rate) * 1000.0)
+    Ok(frames as f64 / f64::from(output.sample_rate) * 1000.0)
+}
+
+fn convert_unit<R: std::io::Read, W: std::io::Write + std::io::Seek>(
+    reader: &mut hound::WavReader<R>,
+    output: hound::WavSpec,
+    frames: std::ops::Range<u64>,
+    exact_start: f64,
+    cancelled: &impl Fn() -> bool,
+    writer: &mut hound::WavWriter<W>,
+    mut report: impl FnMut(u64),
+) -> Result<(), ChapterAudioError> {
+    let source = reader.spec();
+    let source_frames = reader.duration() as usize;
+    let channels = usize::from(source.channels);
+    let mut decoded = reader.samples::<i16>();
+    let mut next_frame = || -> Result<[i16; 2], ChapterAudioError> {
+        let mut sample = || {
+            decoded
+                .next()
+                .ok_or(ChapterAudioError::InvalidData)?
+                .map_err(|_| ChapterAudioError::ReadFailed)
+        };
+        let left = sample()?;
+        let right = if channels == 2 { sample()? } else { left };
+        Ok([left, right])
+    };
+    // Linear interpolation with two native frames of lookahead. Round cumulative
+    // output positions so per-unit fractional samples cannot accumulate as drift.
+    let mut left = next_frame()?;
+    let mut right = if source_frames > 1 {
+        next_frame()?
+    } else {
+        left
+    };
+    let mut offset = 0;
+    let ratio = f64::from(source.sample_rate) / f64::from(output.sample_rate);
+    for frame in frames {
+        if frame % 4096 == 0 {
+            if cancelled() {
+                return Err(ChapterAudioError::Busy);
+            }
+            report(frame);
+        }
+        let position =
+            ((frame as f64 - exact_start) * ratio).clamp(0.0, (source_frames - 1) as f64);
+        let start = position as usize;
+        while offset < start {
+            offset += 1;
+            left = right;
+            if offset + 1 < source_frames {
+                right = next_frame()?;
+            }
+        }
+        let fraction = position - start as f64;
+        for channel in 0..usize::from(output.channels) {
+            let a = f64::from(left[channel]);
+            let b = f64::from(right[channel]);
+            writer
+                .write_sample((a + (b - a) * fraction).round() as i16)
+                .map_err(|_| ChapterAudioError::WriteFailed)?;
+        }
+    }
+    // Validate unread samples too, including the last native frame when downsampling.
+    for sample in decoded {
+        sample.map_err(|_| ChapterAudioError::ReadFailed)?;
+    }
+    Ok(())
 }
 
 /// 只有当前采用版本可以导出；历史版本与待采用版本须先采用，采用前不写出文件。
@@ -268,6 +428,7 @@ pub(crate) fn start(
         status: "running".into(),
         completed: 0,
         total: inputs.len() as u32,
+        progress: None,
         duration_ms: None,
         filename: target.file_name().unwrap().to_string_lossy().into_owned(),
     };
@@ -289,18 +450,23 @@ pub(crate) fn start(
             Job {
                 view: view.clone(),
                 cancel: cancel.clone(),
+                target: target.clone(),
             },
         );
     }
     let id = view.id.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let exports = app.state::<ExportState>();
-        let outcome = write(&inputs, &target, before, &cancel, |n| {
-            exports.update(&id, |v| v.completed = n)
+        let outcome = write(&inputs, &target, before, &cancel, |completed, progress| {
+            exports.update(&id, |view| {
+                view.completed = completed;
+                view.progress = Some(progress);
+            });
         });
         exports.update(&id, |v| match outcome {
             Ok(ms) => {
                 v.status = "succeeded".into();
+                v.progress = Some(1.0);
                 v.duration_ms = Some(ms);
             }
             Err(_) => {
@@ -319,6 +485,37 @@ pub(crate) fn start(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn export_path_requires_a_successful_job() {
+        let exports = ExportState::default();
+        let id = "export";
+        let target = PathBuf::from("/chosen/chapter.wav");
+        assert_eq!(exports.output_path(id), Err(ChapterAudioError::NotFound));
+        exports.0.lock().unwrap().insert(
+            id.into(),
+            Job {
+                view: ChapterExportView {
+                    id: id.into(),
+                    run_id: "run".into(),
+                    revision: 0,
+                    status: "running".into(),
+                    completed: 0,
+                    total: 1,
+                    progress: None,
+                    duration_ms: None,
+                    filename: "chapter.wav".into(),
+                },
+                cancel: Arc::new(AtomicBool::new(false)),
+                target: target.clone(),
+            },
+        );
+        assert_eq!(exports.output_path(id), Err(ChapterAudioError::Conflict));
+        exports.update(id, |view| view.status = "cancelled".into());
+        assert_eq!(exports.output_path(id), Err(ChapterAudioError::Conflict));
+        exports.update(id, |view| view.status = "succeeded".into());
+        assert_eq!(exports.output_path(id).unwrap(), target);
+    }
+
     fn wav(path: &Path, rate: u32, sample: i16) {
         let mut w = hound::WavWriter::create(
             path,
@@ -336,6 +533,46 @@ mod tests {
         w.finalize().unwrap();
     }
     #[test]
+    fn read_spec_rejects_truncated_pcm_payload() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("truncated.wav");
+        wav(&input, 24_000, 1);
+        assert!(read_spec(&input).is_ok());
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&input)
+            .unwrap();
+        file.set_len(file.metadata().unwrap().len() - 2).unwrap();
+        assert_eq!(read_spec(&input), Err(ChapterAudioError::InvalidData));
+    }
+
+    #[test]
+    fn export_reports_progress_before_the_first_clip_finishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.wav");
+        let b = dir.path().join("b.wav");
+        for (index, rates) in [[96_000, 96_000], [24_000, 22_050]].into_iter().enumerate() {
+            wav(&a, rates[0], 1);
+            wav(&b, rates[1], 2);
+            let mut seen = Vec::new();
+            write(
+                &[a.clone(), b.clone()],
+                &dir.path().join(format!("out-{index}.wav")),
+                None,
+                &AtomicBool::new(false),
+                |completed, fraction| seen.push((completed, fraction)),
+            )
+            .unwrap();
+            assert!(
+                seen.iter()
+                    .any(|(completed, fraction)| *completed == 0 && *fraction > 0.0)
+            );
+            assert!(seen.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+            assert_eq!(seen.last().copied(), Some((2, 1.0)));
+        }
+    }
+
+    #[test]
     fn export_is_ordered_and_failure_keeps_existing_target() {
         let dir = tempfile::tempdir().unwrap();
         let a = dir.path().join("a.wav");
@@ -349,20 +586,20 @@ mod tests {
                 &out,
                 None,
                 &AtomicBool::new(false),
-                |_| {}
+                |_, _| {}
             )
             .unwrap(),
             200.0
         );
         let bytes = std::fs::read(&out).unwrap();
-        wav(&b, 22050, 2);
+        std::fs::write(&b, b"invalid WAV").unwrap();
         assert!(
             write(
                 &[a.clone(), b],
                 &out,
                 fingerprint(&out).unwrap(),
                 &AtomicBool::new(false),
-                |_| {}
+                |_, _| {}
             )
             .is_err()
         );
@@ -373,7 +610,7 @@ mod tests {
                 &out,
                 fingerprint(&out).unwrap(),
                 &AtomicBool::new(true),
-                |_| {}
+                |_, _| {}
             )
             .is_err()
         );
@@ -422,8 +659,8 @@ mod faults {
             compose(
                 std::slice::from_ref(&source),
                 FullDisk(Cursor::new(vec![])),
-                &AtomicBool::new(false),
-                |_| {}
+                &|| false,
+                |_, _| {}
             )
             .unwrap_err(),
             ChapterAudioError::WriteFailed
@@ -435,7 +672,7 @@ mod faults {
             &target,
             before,
             &AtomicBool::new(false),
-            |_| {
+            |_, _| {
                 std::fs::write(&target, b"changed by another process").unwrap();
             },
         );
@@ -451,7 +688,7 @@ mod faults {
                 &target,
                 fingerprint(&target).unwrap(),
                 &AtomicBool::new(false),
-                |_| {}
+                |_, _| {}
             )
             .is_err()
         );
@@ -488,7 +725,7 @@ mod composition_tests {
         let (silence, ms) = playback::silence(&state, "run", 810, spec).unwrap();
         inputs.insert(1, state.media_path(&silence).unwrap());
         let target = root.path().join("out.wav");
-        let duration = write(&inputs, &target, None, &AtomicBool::new(false), |_| {}).unwrap();
+        let duration = write(&inputs, &target, None, &AtomicBool::new(false), |_, _| {}).unwrap();
         assert!((duration - (200.0 + ms)).abs() < 0.001);
         let samples = hound::WavReader::open(&target)
             .unwrap()
@@ -506,7 +743,7 @@ mod composition_tests {
                 &non_directory.join("out.wav"),
                 None,
                 &AtomicBool::new(false),
-                |_| {}
+                |_, _| {}
             )
             .is_err()
         );

@@ -107,6 +107,20 @@ pub(crate) async fn export_voice_entries(
 }
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn reveal_voice_export(app: tauri::AppHandle, id: u32) -> Result<(), VoiceError> {
+    let path = app
+        .state::<VoiceState>()
+        .transfers
+        .lock()
+        .map_err(|_| unavailable())?
+        .export_path(id)?;
+    crate::desktop_window::reveal_file(&app, path)
+        .await
+        .map_err(|_| unavailable())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn voice_transfer_tasks(
     state: tauri::State<'_, VoiceState>,
 ) -> Result<Vec<VoiceTaskSnapshot>, VoiceError> {

@@ -19,6 +19,7 @@ struct PreviewSlot {
 struct TaskSlot {
     snapshot: VoiceTaskSnapshot,
     control: Option<TransferControl>,
+    export_path: Option<PathBuf>,
     filenames: Vec<String>,
 }
 impl Transfers {
@@ -200,6 +201,7 @@ impl Transfers {
                     filename: None,
                 },
                 control: Some(control.clone()),
+                export_path: None,
                 filenames: Vec::new(),
             },
         );
@@ -214,6 +216,17 @@ impl Transfers {
                 )
             })
     }
+    pub(super) fn export_path(&self, id: u32) -> Result<PathBuf, VoiceError> {
+        self.tasks
+            .get(&id)
+            .filter(|task| {
+                matches!(task.snapshot.kind, VoiceTaskKind::Export)
+                    && task.snapshot.state == VoiceTaskState::Completed
+            })
+            .and_then(|task| task.export_path.clone())
+            .ok_or_else(|| VoiceError::new(VoiceFailure::Unavailable))
+    }
+
     pub(super) fn snapshots(&self) -> Vec<VoiceTaskSnapshot> {
         let mut snapshots: Vec<_> = self.tasks.values().map(|t| t.snapshot.clone()).collect();
         snapshots.sort_by_key(|t| t.id);
@@ -387,11 +400,6 @@ impl VoiceState {
             .map(|id| id.parse())
             .collect::<Result<Vec<talechime::VoiceId>, _>>()
             .map_err(VoiceError::from)?;
-        let filename = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
         let (id, control) = self.transfers.lock().map_err(|_| unavailable())?.begin(
             VoiceTaskKind::Export,
             ids.len() as u32,
@@ -415,7 +423,7 @@ impl VoiceState {
             Ok(JobResult::Export {
                 voices: report.voices as u32,
                 bytes: report.bytes as f64,
-                filename,
+                path,
             })
         });
         Ok(id)
@@ -427,7 +435,7 @@ enum JobResult {
     Export {
         voices: u32,
         bytes: f64,
-        filename: String,
+        path: PathBuf,
     },
 }
 fn run(
@@ -537,11 +545,14 @@ impl Transfers {
                 Ok(JobResult::Export {
                     voices,
                     bytes,
-                    filename,
+                    path,
                 }) => {
                     task.snapshot.completed = voices;
                     task.snapshot.bytes = bytes;
-                    task.snapshot.filename = Some(filename);
+                    task.snapshot.filename = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned());
+                    task.export_path = Some(path);
                     task.snapshot.state = VoiceTaskState::Completed;
                 }
                 Err(error) => {
@@ -818,6 +829,7 @@ mod tests {
                 filename: None,
             },
             control: Some(TransferControl::default()),
+            export_path: None,
             filenames: Vec::new(),
         }
     }
@@ -942,19 +954,27 @@ mod tests {
     #[test]
     fn a_late_cancel_request_does_not_reverse_published_export() {
         let mut registry = Transfers::default();
-        registry.tasks.insert(1, slot(1));
+        let mut export = slot(1);
+        export.snapshot.kind = VoiceTaskKind::Export;
+        registry.tasks.insert(1, export);
         registry.cancel(1).unwrap();
+        assert!(registry.export_path(1).is_err());
+        assert!(registry.export_path(2).is_err());
         registry
             .finish(
                 1,
                 Ok(JobResult::Export {
                     voices: 2,
                     bytes: 300.0,
-                    filename: "voices.voice".into(),
+                    path: "/chosen/voices.voice".into(),
                 }),
             )
             .unwrap();
         assert_eq!(registry.cancel(1).unwrap().state, VoiceTaskState::Completed);
+        assert_eq!(
+            registry.export_path(1).unwrap(),
+            PathBuf::from("/chosen/voices.voice")
+        );
         assert_eq!(
             registry.snapshots()[0].filename.as_deref(),
             Some("voices.voice")

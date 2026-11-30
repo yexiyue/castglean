@@ -218,7 +218,7 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
       { ...item, kind: "missing_binding" },
       { ...item, kind: "missing_binding", characterId: "character-a", characterName: "A Lan" },
       { ...item, kind: "unknown_attribution", count: 2 },
-      { ...item, kind: "resource_not_ready", range: null },
+      { ...item, kind: "resource_not_ready", characterId: "character-a", characterName: "A Lan", detail: "moss/nano-candle（Missing）" },
     ];
   });
   await (await chapterTask(page, "Analyze chapter characters")).click();
@@ -239,6 +239,8 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   await expect(inspector.getByRole("heading", { name: "Speaker attribution 1" })).toBeVisible();
   await expect(inspector.getByRole("button", { name: "Locate and fix" })).toBeVisible();
   await expect(inspector.getByRole("link", { name: "Model Center" })).toHaveAttribute("href", "/models");
+  await expect(inspector.getByText("A Lan’s model resources are not ready")).toBeVisible();
+  await expect(inspector.getByText("moss/nano-candle", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(900);
   expect(await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "chapter_audio_start"))).toEqual([]);
   await page.mouse.move(0, 0);
@@ -427,3 +429,30 @@ for (const [locale, theme, rolesLabel] of [
     expect(await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "agent_start"))).toEqual([]);
   });
 }
+
+test("mixed-model preflight identifies the incompatible role and shows the CPU plan after repair", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  await page.evaluate(() => {
+    window.fixture.generationBlockers = [{
+      kind: "metal_unavailable", count: 1, line: 1,
+      characterId: "character-a", characterName: "阿岚", segmentId: "segment-1",
+      range: { start: 0, end: 1 }, detail: "moss/nano-candle",
+    }];
+    window.fixture.generationPlan = {
+      backend: "", model: "", unitCount: 4, narrationUnits: 2, characterCount: 1,
+      models: [
+        { backend: "kokoro", model: "1.1-zh-g2pw", device: "cpu" },
+        { backend: "moss", model: "nano-candle", device: "cpu" },
+      ],
+    };
+  });
+  await (await chapterTask(page, "分析本章角色")).click();
+  const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
+  await bar.getByRole("button", { name: "处理 1 项生成问题" }).click();
+  const check = page.getByRole("dialog", { name: "生成前检查" });
+  await expect(check.getByText("阿岚 的模型无法使用 Metal")).toBeVisible();
+  await check.getByRole("button", { name: "切换到 CPU" }).click();
+  await expect(check.getByText("kokoro/1.1-zh-g2pw · CPU / moss/nano-candle · CPU")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+});

@@ -21,6 +21,8 @@ pub struct Model {
     pub character_id: String,
     /// Resolved preset voice id at plan time.
     pub voice: String,
+    /// Frozen per-unit execution configuration; NULL for legacy runs or empty units.
+    pub config: Option<String>,
     /// pending | running | done | failed | empty
     pub status: String,
     pub media_id: Option<String>,

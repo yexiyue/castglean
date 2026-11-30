@@ -1,68 +1,89 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import { type ChapterExportView, commands } from "@/lib/bindings";
 import { exportableVersion } from "@/lib/chapter-audio";
+import { useWorkspaceState } from "@/lib/desktop-session";
 
 /** Export follows the chosen version and samples the ongoing export by job id. */
 export function useChapterAudioExport(audio: ChapterAudio) {
-  const [exported, setExported] = useState<ChapterExportView | null>(null);
+  const [exported, setExported] = useWorkspaceState<ChapterExportView | null>(
+    audio.projectId,
+    "chapterWavExport",
+    null,
+  );
   const [exportStarting, setExportStarting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
-  useEffect(() => {
-    if (exported?.status !== "succeeded") return;
-    const timer = window.setTimeout(() => {
-      setExported((current) => (current === exported ? null : current));
-    }, 3000);
-    return () => window.clearTimeout(timer);
-  }, [exported]);
-
+  const [cancelling, setCancelling] = useState(false);
+  const startInFlight = useRef(false);
+  const cancelInFlight = useRef(false);
   const exportId = exported?.status === "running" ? exported.id : null;
   useEffect(() => {
     if (!exportId) return;
     let alive = true;
-    const poll = window.setInterval(() => {
-      void commands
-        .chapterAudioExportStatus(exportId)
-        .then((value) => {
-          if (alive) setExported(value);
-        })
-        .catch(() => {
-          if (alive) setExportFailed(true);
-        });
-    }, 500);
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const view = await commands.chapterAudioExportStatus(exportId);
+        if (!alive) return;
+        setExported(view);
+        setExportFailed(false);
+        if (view.status !== "running") {
+          cancelInFlight.current = false;
+          setCancelling(false);
+          return;
+        }
+      } catch {
+        if (!alive) return;
+        setExportFailed(true);
+      }
+      timer = window.setTimeout(() => void poll(), 200);
+    };
+    void poll();
     return () => {
       alive = false;
-      clearInterval(poll);
+      window.clearTimeout(timer);
     };
-  }, [exportId]);
+  }, [exportId, setExported]);
   const exportStatus =
     audio.pending && !audio.viewing ? audio.priorComplete : audio.status;
-  const startExport = async () => {
-    if (!exportStatus || exportStarting) return;
-    setExportStarting(true);
-    setExportFailed(false);
-    try {
-      setExported(
-        await commands.chapterAudioExport(audio.projectId, exportStatus.run.id),
-      );
-    } catch {
-      setExportFailed(true);
-    } finally {
-      setExportStarting(false);
-    }
-  };
   const exportable =
     !!exportStatus &&
     exportableVersion(exportStatus) &&
     !exportStatus.arrangement.stale &&
     !exportStarting &&
-    exported?.status !== "running";
+    !exportId;
+
+  const startExport = async () => {
+    if (!exportStatus || !exportable || startInFlight.current) return;
+    startInFlight.current = true;
+    setExportStarting(true);
+    const previousFailure = exportFailed;
+    setExportFailed(false);
+    try {
+      const next = await commands.chapterAudioExport(
+        audio.projectId,
+        exportStatus.run.id,
+      );
+      if (next) setExported(next);
+      else setExportFailed(previousFailure);
+    } catch {
+      setExported(null);
+      setExportFailed(true);
+    } finally {
+      startInFlight.current = false;
+      setExportStarting(false);
+    }
+  };
 
   async function cancelExport() {
-    if (exported?.status !== "running") return;
+    if (!exportId || cancelInFlight.current) return;
+    cancelInFlight.current = true;
+    setCancelling(true);
     try {
-      await commands.chapterAudioExportCancel(exported.id);
+      await commands.chapterAudioExportCancel(exportId);
     } catch {
+      cancelInFlight.current = false;
+      setCancelling(false);
       setExportFailed(true);
     }
   }
@@ -72,6 +93,8 @@ export function useChapterAudioExport(audio: ChapterAudio) {
     exportStatus,
     exportable,
     exportFailed,
+    exportStarting,
+    cancelling,
     startExport,
     cancelExport,
   };

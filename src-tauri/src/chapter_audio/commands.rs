@@ -29,20 +29,27 @@ fn select_device(
     let Outcome::Ready(mut plan) = outcome else {
         return outcome;
     };
-    plan.device = match choice {
-        Some(ChapterAudioDeviceChoice::Cpu) => SynthesisDevice::Cpu,
-        Some(ChapterAudioDeviceChoice::Metal) => {
-            let engine = app.state::<crate::engine::EngineState>();
-            if !SynthesisDevice::metal_available(&engine, &plan.backend, &plan.model) {
-                return Outcome::Blocked(vec![SynthesisDevice::metal_unavailable()]);
-            }
-            SynthesisDevice::Metal
-        }
-        None if crate::engine::cuda::preferred(app, &plan.backend, &plan.model) => {
-            SynthesisDevice::Cuda
-        }
-        None => SynthesisDevice::Cpu,
-    };
+    let engine = app.state::<crate::engine::EngineState>();
+    let mut devices = std::collections::HashMap::new();
+    let blockers = plan.configure_devices(|config| {
+        let device = devices
+            .entry((config.backend.clone(), config.model.clone()))
+            .or_insert_with(|| match choice {
+                Some(ChapterAudioDeviceChoice::Cpu) => Some(SynthesisDevice::Cpu),
+                Some(ChapterAudioDeviceChoice::Metal) => {
+                    SynthesisDevice::metal_available(&engine, &config.backend, &config.model)
+                        .then_some(SynthesisDevice::Metal)
+                }
+                None if crate::engine::cuda::preferred(app, &config.backend, &config.model) => {
+                    Some(SynthesisDevice::Cuda)
+                }
+                None => Some(SynthesisDevice::Cpu),
+            });
+        *device
+    });
+    if !blockers.is_empty() {
+        return Outcome::Blocked(blockers);
+    }
     Outcome::Ready(plan)
 }
 
@@ -465,6 +472,22 @@ pub(crate) async fn chapter_audio_export_cancel(
     id: String,
 ) -> Result<(), ChapterAudioError> {
     app.state::<super::export::ExportState>().cancel(&id)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_audio_export_reveal(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), ChapterAudioError> {
+    let path = app.state::<super::export::ExportState>().output_path(&id)?;
+    crate::desktop_window::reveal_file(&app, path)
+        .await
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => ChapterAudioError::NotFound,
+            std::io::ErrorKind::InvalidInput => ChapterAudioError::InvalidData,
+            _ => ChapterAudioError::ReadFailed,
+        })
 }
 
 /// Bounded PCM envelopes for visible, already-issued chapter media.

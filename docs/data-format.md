@@ -2,7 +2,7 @@
 
 ## 本地数据库
 
-应用私有目录中的 `castglean.sqlite3` 使用 SQLite `user_version` 标识当前结构。当前版本为 **13**。空库以事务创建当前结构；v11 起在同一事务内逐级增量升级（v11 增加会话摘要列，v12 增加章节音频任务的沿用与采用字段），更早的版本拒绝打开并保留原库。工程、来源、分析、助手任务、音色绑定和章节音频均由宿主持久化；队列由 Apalis 独立初始化。原始小说和解码正文保存在受控文件中。
+应用私有目录中的 `castglean.sqlite3` 使用 SQLite `user_version` 标识当前结构。当前版本为 **14**。空库以事务创建当前结构；v11 起在同一事务内逐级增量升级（v12 增加会话摘要列，v13 增加章节音频任务的沿用与采用字段，v14 增加逐单元合成配置和任务模型摘要），更早的版本拒绝打开并保留原库。工程、来源、分析、助手任务、音色绑定和章节音频均由宿主持久化；队列由 Apalis 独立初始化。原始小说和解码正文保存在受控文件中。
 
 不兼容版本的原生启动提示支持「备份并重置」。应用先取得当前数据目录的运行锁，用户确认后检查版本、归并 SQLite 日志并关闭连接，把原库移入同一数据目录下的 `database-backups/schema-v<版本>-<随机后缀>/`。重启后按当前结构创建空库。仅移动数据库，保留工程源文件、音色、音频、应用设置和模型目录。其他启动错误继续使用退出提示。
 
@@ -133,16 +133,17 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 
 ## 章节音频
 
-数据库以当前实体一次创建章节音频任务及单元表。任务记录冻结模型资源 revision 和文本算法身份，续跑只复用身份及单元计划一致的音频。实现见 `src-tauri/src/chapter_audio/`。
+数据库以当前实体一次创建章节音频任务及单元表。v14 将模型资源与文本算法身份冻结到有声单元。续跑要求逐单元计划一致。实现见 `src-tauri/src/chapter_audio/`。
 
-- `chapter_audio_runs` 每次生成一行：工程与章节、冻结的 `analysis_version_id` 与 `source_sha256`、实际 `backend` / `model` / `device`、`status`（`queued` / `running` / `cancelling` / `cancelled` / `failed` / `interrupted` / `succeeded`）、`stage`（`queued` / `loading` / `generating` / `concatenating` / `finished`）、`unit_count` 与 `completed_units`、可空的 `failed_index`、`error`、`final_media_id`、`final_duration_ms` 及起止时间。`error` 是宿主的稳定失败码（如 `unit_synthesis_failed`）；`error_detail` 保存引擎/IO 原始信息截断（500 字符），仅用于诊断，不进入界面。部分唯一索引 `chapter_audio_single_active` 保证全局至多一个 `queued` / `running` / `cancelling` 任务。
+- `chapter_audio_runs` 每次生成一行：工程与章节、冻结的 `analysis_version_id` 与 `source_sha256`、旧配置列 `backend` / `model` / `device` / `text_semantics`、任务模型摘要 `models`（去重后的后端、模型、设备 JSON 数组）、`status`（`queued` / `running` / `cancelling` / `cancelled` / `failed` / `interrupted` / `succeeded`）、`stage`（`queued` / `loading` / `generating` / `concatenating` / `finished`）、`unit_count` 与 `completed_units`、可空的 `failed_index`、`error`、`final_media_id`、`final_duration_ms` 及起止时间。`error` 是宿主的稳定失败码（如 `unit_synthesis_failed`）；`error_detail` 保存引擎/IO 原始信息截断（500 字符），仅用于诊断，不进入界面。部分唯一索引 `chapter_audio_single_active` 保证全局至多一个 `queued` / `running` / `cancelling` 任务。
 - `mode`（`narrator` / `multi_role`）和 `source_id` 都是必填。旁白任务的 `analysis_version_id` 为空，身份仍由来源及章范围、实际声音、执行配置与单元计划确定。按方式读取任务，续跑与播放通过具体 run id 核对。
-- `chapter_audio_units` 每个合成单元一行，`(run_id, index)` 唯一：所属分析片段 `segment_id`、源文件内的绝对 UTF-8 字节范围 `range_start` / `range_end`、起点行号 `line`、目标 `target_kind`（`narrator` / `character`）与 `character_id`（旁白为空串）、计划时解析出的预置音色 `voice`、`status`（`pending` / `done` / `failed` / `empty`）、可空的 `media_id`、`duration_ms`、`error` 与 `error_detail`（同上，仅诊断）。同一任务的单元范围首尾相接并恰好覆盖章节；不保存正文，文本始终按范围从不可变来源读取。`empty` 表示该范围只有空白，不合成但保留覆盖。
+- `chapter_audio_units` 每个合成单元一行，`(run_id, index)` 唯一：所属分析片段 `segment_id`、源文件内的绝对 UTF-8 字节范围 `range_start` / `range_end`、起点行号 `line`、目标 `target_kind`（`narrator` / `character`）与 `character_id`（旁白为空串）、计划时解析出的预置音色 `voice`、冻结配置 `config`（后端、具体模型、设备与模型资源/文本语义身份的 JSON 对象）、`status`（`pending` / `done` / `failed` / `empty`）、可空的 `media_id`、`duration_ms`、`error` 与 `error_detail`（同上，仅诊断）。同一任务的单元范围首尾相接并恰好覆盖章节；不保存正文，文本始终按范围从不可变来源读取。`empty` 表示该范围只有空白，不合成但保留覆盖。
 - 产物位于应用数据目录 `chapter-audio/<run_id>/`：单元 `unit-<四位序号>.wav`，全部必要单元成功后拼接的 `chapter.wav`。均为 16-bit PCM WAV，采样率与声道取自模型输出（Kokoro 为 24 kHz 单声道）。文件先写入 `.wav.tmp`，同步后改名发布；记录只在文件发布后更新。
 - 媒体身份是宿主签发的 32 位十六进制串，随单元或任务持久保存。`chapter-audio` 协议只解析已签发且文件仍存在的身份；映射在启动时从数据库重建，文件缺失时查询结果不返回该身份。
 - 启动时把上次进程遗留的活动任务标为 `interrupted`，保留各单元状态。用户显式继续时，宿主按任务 ID 核对制作方式、来源与范围、适用的分析版本、后端与模型、资源和文本语义版本及逐单元计划；一致时复用已完成单元。不一致时提示用户生成新版本，每次新生成使用独立任务。现有任务和文件保留。
+- v14 增量迁移追加两个可空字段，旧音频、版本和编排原样保留。旧任务的有声单元通过任务级列解读配置，仍需与当前资源和文本语义身份一致才可续跑或沿用。新任务由单元的 `config` 提供权威执行输入，任务级旧配置列用于兼容存储。原生单元音频可具有不同采样率和声道，整章物化与导出按正文顺序使用同一格式转换规则。
 - 任务种类与版本采用（schema v13）：`chapter_audio_runs` 另有 `parent_run_id`（沿用来源，可空）、`inherited_units`（直接沿用音频的单元数，不含空白）、`dropped_pauses`（派生时因锚定边界消失而未继承的停顿数）、`redo_indexes`（实际重新合成的单元下标，JSON 数组）、`kind`（`generation` 整章生成 / `redo` 按当前计划局部重做 / `retake` 同输入重录）与 `adoption`（`none` / `adopted` / `pending` / `rejected`）。部分唯一索引 `chapter_audio_adopted` 保证每章每种制作方式至多一个 `adopted`。迁移时把每章每种方式最近一个成功任务标为 `adopted`，更早的成功任务保留为历史版本。同秒成功的任务以 v12 原有的任务 ID 排序决定采用版本。
-- 发起命令 `chapter_audio_start` 按意图区分：`resume`（续跑同一计划）、`fresh`（按当前计划新建，可带沿用来源 `inherit_from`）与 `retake`（对完整且与当前计划一致的当前采用版本重录指定单元）。沿用判定：来源任务与当前计划的后端、模型、合成文本语义和制作方式一致，且单元的原文范围、实际声音与空白标记完全相同、来源音频文件存在。沿用的音频先落为派生任务目录内的独立副本（同卷硬链接，失败回退复制）并签发新的媒体身份，再与任务、单元同事务提交；来源任务及其音频不变。
+- 发起命令 `chapter_audio_start` 按意图区分：`resume`（续跑同一计划）、`fresh`（按当前计划新建，可带沿用来源 `inherit_from`）与 `retake`（对完整且与当前计划一致的当前采用版本重录指定单元）。沿用要求同章、同制作方式及同一不可变来源。有声单元逐一比较原文范围、实际音色与完整冻结配置，来源音频可打开时才沿用。沿用的音频先落为派生任务目录内的独立副本（同卷硬链接，失败回退复制）并签发新的媒体身份，再与任务、单元同事务提交；来源任务及其音频不变。
 - 整章生成与局部重做成功时在事务内复核归属与声音，一致才成为当前采用版本，原当前采用版本回到 `none`；重录成功时为 `pending`，等待用户决定。`chapter_audio_adopt` / `chapter_audio_reject` 是幂等命令（`command_receipts` 的 `chapter_audio_adopt` / `chapter_audio_reject` 保存请求指纹与结果）：采用要求版本完整且与当前归属、声音一致，并在同一事务内让原当前采用版本让位；放弃只作用于待采用版本。任何决定都不删除音频。WAV 导出只接受当前采用且与当前计划一致的版本。
 - 章节状态是最近一个未放弃的任务；重新采用更早的版本时回到该版本。`chapter_audio_versions` 返回某种制作方式的版本列表（不含已放弃版本）；`chapter_audio_check` 在给出沿用来源时返回可沿用与需重做的单元数及重做位置，只读，不建立任务。
 
@@ -218,7 +219,7 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 编排 `content` / `previous_content` 为 `{ "version": 1, "pauses": [{ "afterIndex": 1, "durationMs": 500 }] }`。停顿列表按边界排序且唯一；未知版本、非法范围/时长和重复边界拒绝。任务 id 引用不可变来源、分析版本与精确单元计划，因此未经沿用建立的新任务不会继承旧停顿。以已有任务为沿用来源派生时，锚定单元的结束字节在新计划中仍然存在且仍是安全边界的停顿写入派生任务的修订 1（不可撤销，因为它不是用户的编辑），其余停顿舍弃并计入 `dropped_pauses`；来源编排不变。`command_receipts` 的 `chapter_audio_edit` 保存请求指纹及编排结果，重放命令不重复推进修订；撤销恢复最近编辑前的内容并推进新修订。
 
-播放计划由宿主输出有序 audio/silence 条目及缺口位置，静音是受控媒体身份对应的真实 PCM WAV；播放和导出的有效停顿时长均按采样帧取整。静音缓存位于所属任务目录，不覆盖单元或旧整章文件。WAV 导出任务保存本进程可查询的状态与冻结编排修订，最多保留最近 32 项终态；不自动重启或跨进程续写文件。只有完整同步并原子发布才报告成功，输出文件与内部音频分离。
+播放计划由宿主输出有序 audio/silence 条目及缺口位置，静音是受控媒体身份对应的真实 PCM WAV；播放和导出的有效停顿时长均按采样帧取整。静音缓存位于所属任务目录，不覆盖单元或旧整章文件。WAV 导出任务保存本进程可查询的状态与冻结编排修订，最多保留 32 项，达到上限后在下一次导出前清理终态任务；不自动重启或跨进程续写文件。进度以写入临时输出的 PCM 帧计算，完整同步并原子发布后报告成功。文件定位接受成功的导出任务 ID，由宿主解析实际输出路径。
 
 ## 直接章节编辑（2026-11-13）
 

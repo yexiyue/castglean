@@ -162,9 +162,9 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await pending.getByRole("button", { name: "放弃", exact: true }).click();
   await expect(pending).toHaveCount(0);
   expect(await decisions(page)).toEqual([["chapter_audio_reject", "retake-1"]]);
-  // 放弃正在试听的重录版本后停止播放，回到当前版本。
+  // 放弃正在试听的重录版本后停止播放，回到当前版本及其导出结果。
   await expect(bar.getByRole("button", { name: "播放整章", exact: true })).toBeEnabled();
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "查看已导出的 WAV", exact: true })).toBeEnabled();
   await expect(track).toHaveAttribute("data-run-id", "narrator-run");
 
   // 再次重录并采用：播放与导出切换到新版本。
@@ -197,6 +197,7 @@ test("the version list opens earlier versions and returns to the current one", a
   const track = page.getByRole("region", { name: "章节音频轨道" });
   await openRightView(page, "inspector");
   await track.locator("[data-unit-index]").nth(2).click();
+  await expect(page.getByText(/kokoro\/kokoro · .*音频已生成/)).toBeVisible();
   await page.getByRole("button", { name: "重录此段", exact: true }).click();
   await expect.poll(() => lastStart(page)).toEqual({ kind: "retake", run_id: "narrator-run", units: [2] });
   await finish(page);
@@ -207,11 +208,14 @@ test("the version list opens earlier versions and returns to the current one", a
   // 两个版本：当前采用的重录版本与先前的整章版本。
   const versions = bar.getByRole("button", { name: "版本", exact: true });
   await expect(versions).toBeVisible();
+  await versions.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]').filter({ hasText: "版本历史" })).toBeVisible();
   await bar.getByRole("button", { name: "播放整章", exact: true }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await versions.click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: /当前版本/ })).toHaveAttribute("aria-current", "true");
+  await expect(menu.getByRole("menuitem", { name: /当前版本.*kokoro\/kokoro · CPU/ })).toBeVisible();
   const earlier = menu.getByRole("menuitem").filter({ hasNotText: "当前版本" });
   await expect(earlier).toHaveCount(1);
   await earlier.click();

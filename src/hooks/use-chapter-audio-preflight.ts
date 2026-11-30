@@ -8,6 +8,7 @@ import {
 import {
   type ChapterAudioBlocker_Serialize as ChapterAudioBlocker,
   type ChapterAudioInput,
+  type ChapterAudioPlanSummary,
   type ChapterAudioRedo,
   commands,
 } from "@/lib/bindings";
@@ -40,6 +41,7 @@ export function useChapterAudioPreflight({
     state: "checking" | "ready" | "blocked" | "failed";
     blockers?: ChapterAudioBlocker[];
     redo?: ChapterAudioRedo | null;
+    plan?: ChapterAudioPlanSummary | null;
   } | null>(null);
   const checkSerial = useRef(0);
   const validationScope = useRef(validationKey);
@@ -75,6 +77,7 @@ export function useChapterAudioPreflight({
           state: next.ready ? "ready" : "blocked",
           blockers: next.blockers.length ? next.blockers : undefined,
           redo: next.redo ?? null,
+          plan: next.plan ?? null,
         });
       }
     } catch (error) {

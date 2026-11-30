@@ -487,6 +487,7 @@ export function useChapterAudio(
     check,
     active,
     blockers: preflight?.blockers ?? null,
+    plan: preflight?.plan ?? null,
     applyArrangement,
     failure,
     starting,

@@ -101,6 +101,8 @@ export function ChapterInspector({
               {inspectedUnit.characterName ?? t`旁白`}
             </h3>
             <p className="text-xs wrap-anywhere text-muted-foreground">
+              {inspectedUnit.model &&
+                `${inspectedUnit.model.backend}/${inspectedUnit.model.model} · `}
               {inspectedUnit.voice} ·{" "}
               {inspectedUnit.mediaId
                 ? t`音频已生成`

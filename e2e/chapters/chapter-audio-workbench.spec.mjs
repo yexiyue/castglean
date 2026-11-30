@@ -92,7 +92,7 @@ try {
  await track.getByRole("button", { name: "导出 WAV", exact: true }).click();
  const exported = track.getByRole("status").filter({ hasText: "chapter.wav" });
  await exported.waitFor({ state: "attached" });
- await exported.waitFor({ state: "detached", timeout: 6000 });
+ await track.getByRole("button", { name: "查看已导出的 WAV", exact: true }).waitFor();
  const dir = "src-tauri/target/workbench-acceptance/audio-track";
  await mkdir(dir, { recursive: true });
  await page.screenshot({ path: `${dir}/zh-light.png` });

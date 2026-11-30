@@ -106,6 +106,12 @@ impl ChapterAudioState {
             .filter(|path| path.is_file())
             .cloned()
     }
+    pub(super) fn readable_unit(&self, unit: &unit::Model) -> bool {
+        unit.media_id
+            .as_deref()
+            .and_then(|id| self.media_path(id))
+            .is_some_and(|path| super::export::read_spec(&path).is_ok())
+    }
 }
 
 fn write_failed(_: sea_orm::DbErr) -> ChapterAudioError {
@@ -394,19 +400,14 @@ pub(crate) async fn redo_preview(
     };
     if source.project_id != project_id
         || source.chapter_id != chapter_id
+        || ChapterAudioStatus::parse(&source.status).is_some_and(ChapterAudioStatus::active)
         || !same_inputs(&source, plan)
     {
         return Ok(None);
     }
     let units = units(db, &source.id).await?;
     Ok(Some(
-        redo_scope(&units, plan, |unit: &unit::Model| {
-            unit.media_id
-                .as_deref()
-                .and_then(|id| state.media_path(id))
-                .is_some()
-        })
-        .summary(),
+        redo_scope(&source, &units, plan, |unit| state.readable_unit(unit)).summary(),
     ))
 }
 
@@ -569,6 +570,7 @@ async fn write_run(
     let count = |value: usize| i32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
     let inherited = count(staged.len())?;
     let transaction = db.begin().await.map_err(write_failed)?;
+    let models = plan.models();
     let row = run::ActiveModel {
         id: Set(run_id.to_owned()),
         project_id: Set(project_id.to_owned()),
@@ -580,6 +582,13 @@ async fn write_run(
         backend: Set(plan.backend.clone()),
         model: Set(plan.model.clone()),
         device: Set(plan.device.as_str().into()),
+        models: Set(plan
+            .units
+            .iter()
+            .any(|unit| unit.config.is_some())
+            .then(|| serde_json::to_string(&models))
+            .transpose()
+            .map_err(|_| ChapterAudioError::InvalidData)?),
         text_semantics: Set(plan.text_semantics.clone()),
         status: Set("queued".into()),
         stage: Set("queued".into()),
@@ -622,6 +631,12 @@ async fn write_run(
             target_kind: Set(target_kind.to_owned()),
             character_id: Set(character_id.to_owned()),
             voice: Set(planned.voice.clone()),
+            config: Set(planned
+                .config
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|_| ChapterAudioError::InvalidData)?),
             status: Set(if inherited.is_some() {
                 "done"
             } else if planned.empty {
@@ -683,46 +698,43 @@ impl RedoScope {
     }
 }
 
-/// 来源任务与当前计划的执行配置一致，才有单元可以沿用。
+/// Only audio from the same immutable source and production mode can be reused.
 pub(crate) fn same_inputs(source: &run::Model, plan: &Plan) -> bool {
     source.mode == plan.mode().as_str()
-        && source.backend == plan.backend
-        && source.model == plan.model
-        && source.device == plan.device.as_str()
-        && source.text_semantics == plan.text_semantics
+        && source.source_id == plan.source_id
+        && source.source_sha256 == plan.source_sha256
 }
 
-/// 沿用判定：原文范围、实际声音与空白标记完全相同，且来源音频确实可读。
-fn inheritable(
-    source: &unit::Model,
-    planned: &super::plan::PlannedUnit,
-    has_audio: &impl Fn(&unit::Model) -> bool,
-) -> bool {
-    source.range_start == planned.range.start as i32
-        && source.range_end == planned.range.end as i32
-        && source.voice == planned.voice
-        && if planned.empty {
-            source.status == "empty"
-        } else {
-            source.status == "done" && has_audio(source)
-        }
-}
-
-/// 按当前计划计算沿用范围。原文不可变且切分确定，未修改的范围必然得到相同的单元范围。
 pub(crate) fn redo_scope(
+    source: &run::Model,
     source_units: &[unit::Model],
     plan: &Plan,
     has_audio: impl Fn(&unit::Model) -> bool,
 ) -> RedoScope {
+    let by_range: HashMap<_, _> = source_units
+        .iter()
+        .map(|unit| ((unit.range_start, unit.range_end), unit))
+        .collect();
     let mut scope = RedoScope::default();
-    for (index, planned) in plan.units.iter().enumerate() {
-        match source_units
-            .iter()
-            .find(|unit| inheritable(unit, planned, &has_audio))
-        {
-            Some(unit) => scope.inherited.push((index, unit.clone())),
-            None if !planned.empty => scope.redo_indexes.push(index as u32),
-            None => {}
+    for (index, planned) in plan
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| !unit.empty)
+    {
+        let previous = by_range.get(&(planned.range.start as i32, planned.range.end as i32));
+        match previous.copied() {
+            Some(unit)
+                if same_inputs(source, plan)
+                    && unit.status == "done"
+                    && unit.voice == planned.voice
+                    && super::plan::UnitConfig::stored(source, unit).as_ref()
+                        == Some(&plan.config(planned))
+                    && has_audio(unit) =>
+            {
+                scope.inherited.push((index, unit.clone()));
+            }
+            _ => scope.redo_indexes.push(index as u32),
         }
     }
     scope
@@ -1087,18 +1099,17 @@ pub(crate) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model])
         && row.analysis_version_id == plan.version_id
         && row.source_id == plan.source_id
         && row.source_sha256 == plan.source_sha256
-        && row.backend == plan.backend
-        && row.model == plan.model
-        && row.device == plan.device.as_str()
-        && row.text_semantics == plan.text_semantics
         && units.len() == plan.units.len()
-        && units.iter().zip(&plan.units).all(|(row, planned)| {
-            row.range_start == planned.range.start as i32
-                && row.range_end == planned.range.end as i32
-                && row.voice == planned.voice
-                && row.target_kind == planned.target.columns().0
-                && row.character_id == planned.target.columns().1
-                && (row.status == "empty") == planned.empty
+        && units.iter().zip(&plan.units).all(|(unit, planned)| {
+            unit.range_start == planned.range.start as i32
+                && unit.range_end == planned.range.end as i32
+                && unit.voice == planned.voice
+                && unit.target_kind == planned.target.columns().0
+                && unit.character_id == planned.target.columns().1
+                && (unit.status == "empty") == planned.empty
+                && (planned.empty
+                    || super::plan::UnitConfig::stored(row, unit).as_ref()
+                        == Some(&plan.config(planned)))
         })
 }
 
@@ -1182,6 +1193,18 @@ pub(crate) async fn run_view(
         .map(|c| c.title)
         .unwrap_or_default();
     let count = |value: i32| u32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
+    let models: Vec<ChapterAudioModel> = match &row.models {
+        Some(value) => serde_json::from_str(value).map_err(|_| ChapterAudioError::InvalidData)?,
+        None => vec![ChapterAudioModel {
+            backend: row.backend.clone(),
+            model: row.model.clone(),
+            device: row.device.clone(),
+        }],
+    };
+    let single = models.first().filter(|_| models.len() == 1);
+    let device = models
+        .first()
+        .filter(|first| models.iter().all(|model| model.device == first.device));
     Ok(ChapterAudioRunView {
         id: row.id.clone(),
         project_id: row.project_id.clone(),
@@ -1189,9 +1212,12 @@ pub(crate) async fn run_view(
         chapter_title,
         status: ChapterAudioStatus::parse(&row.status).ok_or(ChapterAudioError::InvalidData)?,
         stage: row.stage.clone(),
-        backend: row.backend.clone(),
-        model: row.model.clone(),
-        device: row.device.clone(),
+        backend: single
+            .map(|model| model.backend.clone())
+            .unwrap_or_default(),
+        model: single.map(|model| model.model.clone()).unwrap_or_default(),
+        device: device.map(|model| model.device.clone()).unwrap_or_default(),
+        models,
         mode: ChapterAudioMode::parse(&row.mode)?,
         analysis_version_id: row.analysis_version_id.clone(),
         unit_count: count(row.unit_count)?,
@@ -1236,6 +1262,9 @@ pub(crate) async fn status_view(
             let number =
                 |value: i32| u32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
             let character_id = (!u.character_id.is_empty()).then(|| u.character_id.clone());
+            let model = (u.status != "empty")
+                .then(|| super::plan::UnitConfig::stored(row, &u).map(|config| config.model_view()))
+                .flatten();
             Ok(ChapterAudioUnitView {
                 index: number(u.index)?,
                 range: ByteRange {
@@ -1248,6 +1277,7 @@ pub(crate) async fn status_view(
                 character_name: character_id.as_ref().and_then(|id| names.get(id).cloned()),
                 character_id,
                 voice: u.voice,
+                model,
                 status: ChapterAudioUnitStatus::parse(&u.status),
                 media_id: u.media_id.filter(|id| state.media_path(id).is_some()),
                 duration_ms: u.duration_ms,
@@ -1273,9 +1303,10 @@ pub(crate) async fn begin_unit(
     db: &impl ConnectionTrait,
     run_id: &str,
     index: u32,
+    stage: &str,
 ) -> Result<run::Model, ChapterAudioError> {
     db.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite,
-        "UPDATE chapter_audio_runs SET current_index = ?, revision = revision + 1 WHERE id = ? AND status = 'running'",
-        [(index as i32).into(), run_id.into()])).await.map_err(write_failed)?;
+        "UPDATE chapter_audio_runs SET current_index = ?, stage = ?, revision = revision + 1 WHERE id = ? AND status = 'running'",
+        [(index as i32).into(), stage.into(), run_id.into()])).await.map_err(write_failed)?;
     find(db, run_id).await
 }

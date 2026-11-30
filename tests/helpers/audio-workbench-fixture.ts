@@ -71,12 +71,12 @@ function register(entry: Entry) {
 export function audioMock(command: string, args: any): { handled: boolean; value?: any } {
   const fixture = (window as any).fixture;
   if (command === "chapter_audio_check") {
-    const blockers = args.input.mode === "multi_role" ? fixture.generationBlockers ?? [] : [];
+    const blockers = args.input.mode === "multi_role" ? (fixture.generationBlockers ?? []).filter((blocker: any) => !(args.input.device === "cpu" && blocker.kind === "metal_unavailable")) : [];
     // 用例通过 fixture.redo 声明可沿用的范围；没有声明时宿主不报告重做范围。
     const redo = args.inheritFrom && fixture.redo
       ? { inheritableUnits: fixture.redo.inheritable ?? 2, redoUnits: fixture.redo.units.length, redoIndexes: fixture.redo.units }
       : null;
-    return { handled: true, value: { ready: blockers.length === 0, blockers, plan: null, redo } };
+    return { handled: true, value: { ready: blockers.length === 0, blockers, plan: fixture.generationPlan ?? null, redo } };
   }
   if (command === "chapter_audio_start") {
     const request = args.request;
@@ -95,9 +95,10 @@ export function audioMock(command: string, args: any): { handled: boolean; value
     }
     const snapshot0 = analysisMock("chapter_analysis_snapshot", args).value;
     const segments = mode === "narrator" ? [] : analysisMock("chapter_analysis_segments", { versionId: snapshot0.versionId, range: snapshot0.binding }).value.segments;
+    const model = { backend: args.input.voice?.backend ?? "kokoro", model: args.input.voice?.model ?? "1.1-zh", device: args.input.device ?? "cpu" };
     const fresh: Entry = {
-      run: { id: mode === "narrator" ? "narrator-run" : "audio-run", mode, projectId: "fixture-project", chapterId: args.chapterId, chapterTitle: "山雨", status: "running", stage: "generating", backend: args.input.voice?.backend ?? "kokoro", model: args.input.voice?.model ?? "1.1-zh", device: args.input.device ?? "cpu", analysisVersionId: mode === "narrator" ? null : snapshot0.versionId, unitCount: 4, completedUnits: 2, currentIndex: 2, revision: 3, failedIndex: null, error: null, finalMediaId: null, finalDurationMs: null, createdAt: String(Math.floor(Date.now() / 1000)), finishedAt: null },
-      units: sourceLines.slice(0, 4).map((line, index) => ({ index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice: args.input.voice?.voice ?? "zf_001", status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null })),
+      run: { id: mode === "narrator" ? "narrator-run" : "audio-run", mode, projectId: "fixture-project", chapterId: args.chapterId, chapterTitle: "山雨", status: "running", stage: "generating", ...model, models: [model], analysisVersionId: mode === "narrator" ? null : snapshot0.versionId, unitCount: 4, completedUnits: 2, currentIndex: 2, revision: 3, failedIndex: null, error: null, finalMediaId: null, finalDurationMs: null, createdAt: String(Math.floor(Date.now() / 1000)), finishedAt: null },
+      units: sourceLines.slice(0, 4).map((line, index) => ({ index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice: args.input.voice?.voice ?? "zf_001", model, status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null })),
       arrangement: { runId: mode === "narrator" ? "narrator-run" : "audio-run", revision: 0, pauses: [], canUndo: false, stale: false },
     };
     let entry = fresh;
@@ -194,8 +195,8 @@ export function audioMock(command: string, args: any): { handled: boolean; value
     };
   }
   if (command === "chapter_audio_export") {
-    const target = state as Entry;
-    if (snapshot(target).run.adoption !== "adopted" || target.arrangement.stale) throw "conflict";
+    const target = versions.get(args.runId);
+    if (!target || snapshot(target).run.adoption !== "adopted" || target.arrangement.stale) throw "conflict";
     return { handled: true, value: { id: "export-1", runId: target.run.id, revision: target.arrangement.revision, status: "succeeded", completed: 4, total: 4, durationMs: 4500, filename: "chapter.wav" } };
   }
   return { handled: false };

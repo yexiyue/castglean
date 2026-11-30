@@ -30,6 +30,7 @@
 | [tauri-mcp 验证的连接前提与截图伪影](lessons/tauri-mcp-bridge-verification.md) | 已验证（Windows）：桥接需 `withGlobalTauri` 与 `mcp-bridge:default` 同时配置，缺一则 webview 侧命令全超时；html2canvas 对 input 占位文字失真，像素判断用 PrintWindow 对照 |
 | [设置浮层的浏览器验证与 Playwright 定位器](lessons/settings-panel-browser-verification.md) | 已验证（Windows）：隐藏分区常驻挂载使宽定位器严格模式歧义，优先 `getByLabel`/`:visible` 限定；`isTauri()` 查 `window.isTauri`；`?theme=`/`?locale=` 仅 fixture 服务器生效；tailwind-rules 测试在 Windows 平台性失败 |
 | [静阅青设计系统方案](../desktop-studio/design-system-proposal.md) | 视觉部分为历史方案，2026-11-18 被官方基线取代；表单接线、共享控件封装与恢复动作等工程交付仍在生效。2026-11-23 对账：剩余文档回写、`manual-attribution-dialog` 统一接线与真实窗口验收，见[对账说明](../../openspec/changes/unify-forms-theme-and-interactions/tasks.md)；[Tailwind 纪律调研](../research/tailwind-design-system-governance.md)含 Biome 本机探针，[表单调研](../research/form-components-and-state.md)记录选型依据 |
+| [音色包导出原位反馈](../desktop-studio/voice-center-validation.md#2026-11-30-音色包导出原位反馈) | 导出控件绑定真实任务，打包计数与保存阶段分别呈现。脱离触发位置后通过任务入口回看。 |
 | [声音任务会话身份与去重](decisions/voice-task-identities.md) | 已实现：移除任务后仍拒绝同身份重复启动，导入校验失败保留预览；会话上限、重启边界及验证范围见记录 |
 | [产品上下文](../../PRODUCT.md) | 2026-11-13 用户确认：个人收听与首章制作优先；记录设计需遵守的产品事实、组件一致性和 UI/UX 问题清单，供 impeccable 使用 |
 | [全产品制作体验设计](../desktop-studio/production-experience-design.md) | 2026-11-23 对账：功能任务多数已由后续具体变更交付并按证据勾选；仍开放的是真实工程与真实桌面审计、按官方基线的规范实测和集成证据，留待统一原生窗口验收，见[对账说明](../../openspec/changes/redesign-production-experience/tasks.md) |
@@ -43,8 +44,8 @@
 | [开发构建的模型盘点哈希耗时](lessons/dev-model-inventory-hashing.md) | 原生采样定位未优化 SHA-256；宿主补齐依赖 profile 与盘点耗时日志，缓存完整性和窗口生成分别验收 |
 | [角色分段正文与音频轨道](decisions/chapter-audio-workbench.md) | 已实现、中文原生样本已验（完整矩阵与听感待验）：原生样本使用旧角色列，现改为原稿内标记和浮条。另有底部逐单元进度与章节时间、独立停顿及 WAV 导出；自动化与原生听感分别记录 |
 | [整章生成优先](decisions/chapter-generation-first.md) | 用户已确定：复用已有分析/绑定，先整章顺序生成与播放，再重做/采用/WAV 导出，随后助手工具卡；交互习惯待真实任务验证 |
+| [章节音频混用模型](../../openspec/changes/archive/2026-11-30-support-mixed-chapter-models/design.md) | 已归档。逐单元冻结、同章顺序切换预置模型、跨模型换绑后按单元沿用及混合格式导出。实测范围见[章节音频验收](../desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。 |
 | [章节音频的局部重做与版本采用](decisions/chapter-audio-versions.md) | 已实现，2026-11-24 macOS/Kokoro 单章已验，主观听感单列。派生任务只沿用原文范围与实际声音一致的单元，其余重做；采用是版本级，重录先待采用；停顿按锚定边界继承。含 SeaORM 未标记字段不写库、同秒版本按插入顺序排序等非直观约束 |
-| [同章混用预置音色模型](../../openspec/changes/support-mixed-chapter-models/proposal.md) | 提案。按合成单元冻结模型和设备，支持跨模型换绑后局部重做。 |
 | [Hub 缓存与应用数据分离](decisions/hub-cache-separation.md) | 固定资源直接读取 Hub，持久数据与应用缓存独立配置并在重启后切换；本次不删除共享模型，记录 macOS 原生检查与平台边界 |
 | [章节音频第一阶段](../../openspec/changes/chapter-audio-generation/proposal.md) | 已实现、未完成验收：合成单元与生成前检查、顺序生成、持久化与中断恢复、整章播放；设计取舍见同目录 design.md，任务状态见 tasks.md |
 | [章节音频工作台](../../openspec/changes/refine-chapter-audio-workbench/design.md) | 单音色与多角色共用合成和播放机制，任务、停顿与续跑身份按方式独立。底部常驻工具栏持有同一播放会话。 |
@@ -84,6 +85,7 @@
 | [本地存储重构的 Windows 验证](lessons/local-storage-windows-validation.md) | 已验证（Windows）：本地工程、不可变来源、共享会话/Worker/订阅与真实桌面闭环；含临时音频锁、测试 manifest 和初始化失败修复；其他平台及真实模型质量未覆盖 |
 | [分章工作台界面边界与验证](lessons/chapter-splitting-workbench.md) | 历史记录：旧独立工作台及夹具已移除；当前路由由 ImportedWorkspace 承担，适用回归已迁入 Playwright；隔离 IPC 不证明真实桌面交互 |
 | [分析修订与工程修订不可互传](lessons/analysis-vs-project-revision.md) | 已修复：角色中心绑定/画像/采用曾误传分析修订致宿主 Conflict；分析域与工程域命令的期望修订来源不同，传参前核对宿主命令锁哪张表 |
+| [章节 WAV 原位导出](../desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出) | 2026-11-30：按条目计数会在长片段内停滞，改按 PCM 帧报告并缓冲写入；macOS 使用 AppKit 选中导出文件。已验证原位进度、取消重试和 Finder 选择 |
 | [展开与折叠的布局稳定分流原则](decisions/layout-disclosure-patterns.md) | 已定案：参考型→Popover、编辑型→就地替换、长文→accordion 带动画、异步→滚动流追加、状态→顶部横幅；角色中心已落地，含全站扫描结论与调研依据 |
 | [分章原文连续虚拟阅读](decisions/continuous-source-reading.md) | 已实现：章内前后自动补读、章末显式切章、可变高度块与有界缓存，保留跨块复制/引用和精确定位；11 项窗口测试与浏览器回归通过，原生另验 |
 | [目录、问题定位与稳定检查器](decisions/directory-and-inspectors.md) | 已实现：虚拟分卷树、柔和选中/对称留白/居中空状态、加宽目录与单行图标标签/常驻范围搜索（独立查询与滚动）、统一序号定位、紧凑章末、单行图标阅读工具/Info 元信息/正文显示选项集中在菜单与完整本地检查空状态、固定本地问题入口与全应用附加浮层；大目录及实际路由浏览器验证，原生另验 |

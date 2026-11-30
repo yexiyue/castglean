@@ -26,8 +26,6 @@ export function blockerRepair(kind: Blocker["kind"]) {
     case "no_analysis":
     case "analysis_invalid":
       return "analysis";
-    case "mixed_combos":
-      return "voices";
     case "resource_not_ready":
       return "models";
   }

@@ -8,6 +8,7 @@ import type {
   ChapterAudioBlocker_Serialize as ChapterAudioBlocker,
 } from "@/lib/bindings";
 
+import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { blockerRepair } from "@/lib/chapter-workflow";
 
 type Range = { start: number; end: number };
@@ -96,9 +97,16 @@ export function ChapterGenerationCheck({
         </div>
       )}
       {audio.preflight === "ready" && (
-        <p className="p-4 text-sm text-muted-foreground">
-          <Trans>生成条件已满足。</Trans>
-        </p>
+        <div className="space-y-1 p-4 text-sm text-muted-foreground">
+          <p>
+            <Trans>生成条件已满足。</Trans>
+          </p>
+          {!!audio.plan?.models?.length && (
+            <p className="wrap-anywhere">
+              {chapterAudioModelList(audio.plan.models)}
+            </p>
+          )}
+        </div>
       )}
       {audio.preflight === "checking" && (
         <p role="status" className="p-4 text-sm text-muted-foreground">
@@ -134,9 +142,20 @@ export function ChapterGenerationCheck({
                   analysis_invalid: t`当前分析需要更新`,
                   voice_not_preset: t`${name} 需要改用预置音色`,
                   voice_missing: t`${name} 的音色不可用`,
-                  mixed_combos: t`配音对象需要使用同一模型`,
-                  resource_not_ready: t`模型资源未就绪`,
-                  metal_unavailable: t`当前模型无法使用 Metal`,
+                  resource_not_ready: characterId
+                    ? t({
+                        message: `${name} 的模型资源未就绪`,
+                        comment:
+                          "Name of the character whose speech synthesis model is unavailable.",
+                      })
+                    : t`模型资源未就绪`,
+                  metal_unavailable: characterId
+                    ? t({
+                        message: `${name} 的模型无法使用 Metal`,
+                        comment:
+                          "Name of the character whose speech synthesis model cannot run on Metal.",
+                      })
+                    : t`当前模型无法使用 Metal`,
                 };
                 const location = t`第 ${line + 1} 行`;
                 const repairAttribution = repair === "attribution";
@@ -219,14 +238,14 @@ export function ChapterGenerationCheck({
                           <Trans>分析本章角色</Trans>
                         </Button>
                       )}
-                      {(repair === "voices" || configureNarrator) && (
+                      {configureNarrator && (
                         <Button
                           variant="outline"
                           size="sm"
                           data-repair-action
                           onClick={onCast}
                         >
-                          {configureNarrator ? t`工程角色` : t`查看角色`}
+                          <Trans>工程角色</Trans>
                         </Button>
                       )}
                       {kind === "metal_unavailable" && (

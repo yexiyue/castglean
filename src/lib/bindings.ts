@@ -36,6 +36,7 @@ export const commands = {
 	chapterAudioExport: (projectId: string, runId: string) => __TAURI_INVOKE<ChapterExportView_Serialize | null>("chapter_audio_export", { projectId, runId }),
 	chapterAudioExportStatus: (id: string) => __TAURI_INVOKE<ChapterExportView_Serialize>("chapter_audio_export_status", { id }),
 	chapterAudioExportCancel: (id: string) => __TAURI_INVOKE<null>("chapter_audio_export_cancel", { id }),
+	chapterAudioExportReveal: (id: string) => __TAURI_INVOKE<null>("chapter_audio_export_reveal", { id }),
 	/**  Only the visible bounded window is returned; full source stays in the host. */
 	chapterAudioSummaries: (projectId: string, runId: string, fromIndex: number, count: number) => __TAURI_INVOKE<UnitSummary[]>("chapter_audio_summaries", { projectId, runId, fromIndex, count }),
 	/**  生成前检查：只读，不产生任务；阻塞带定位信息。给出沿用来源时同时报告重做范围。 */
@@ -122,6 +123,7 @@ export const commands = {
 	inspectVoicePackages: (selection: number, indices: number[]) => __TAURI_INVOKE<number>("inspect_voice_packages", { selection, indices }),
 	importVoiceEntries: (preview: number, decisions: VoiceImportDecision_Deserialize[]) => __TAURI_INVOKE<number>("import_voice_entries", { preview, decisions }),
 	exportVoiceEntries: (ids: string[]) => __TAURI_INVOKE<number | null>("export_voice_entries", { ids }),
+	revealVoiceExport: (id: number) => __TAURI_INVOKE<null>("reveal_voice_export", { id }),
 	voiceTransferTasks: () => __TAURI_INVOKE<VoiceTaskSnapshot_Serialize[]>("voice_transfer_tasks"),
 	cancelVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("cancel_voice_transfer", { id }),
 	dismissVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_transfer", { id }),
@@ -432,7 +434,7 @@ export type ChapterAudioAdoption = "none" | "adopted" | "pending" | "rejected";
 
 export type ChapterAudioBlocker = ChapterAudioBlocker_Serialize | ChapterAudioBlocker_Deserialize;
 
-export type ChapterAudioBlockerKind = "no_analysis" | "unknown_attribution" | "unassigned_attribution" | "ambiguous_attribution" | "missing_binding" | "voice_not_preset" | "mixed_combos" | "voice_missing" | "resource_not_ready" | "metal_unavailable" | "analysis_invalid";
+export type ChapterAudioBlockerKind = "no_analysis" | "unknown_attribution" | "unassigned_attribution" | "ambiguous_attribution" | "missing_binding" | "voice_not_preset" | "voice_missing" | "resource_not_ready" | "metal_unavailable" | "analysis_invalid";
 
 export type ChapterAudioBlocker_Deserialize = {
 	kind: ChapterAudioBlockerKind,
@@ -508,9 +510,16 @@ export type ChapterAudioKind = "generation" | "redo" | "retake";
  */
 export type ChapterAudioMode = "narrator" | "multi_role";
 
+export type ChapterAudioModel = {
+	backend: string,
+	model: string,
+	device: string,
+};
+
 export type ChapterAudioPlanSummary = {
 	backend: string,
 	model: string,
+	models: ChapterAudioModel[],
 	unitCount: number,
 	narrationUnits: number,
 	characterCount: number,
@@ -536,6 +545,7 @@ export type ChapterAudioRunView_Deserialize = {
 	backend: string,
 	model: string,
 	device: string,
+	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
 	analysisVersionId?: string | null,
 	unitCount: number,
@@ -568,6 +578,7 @@ export type ChapterAudioRunView_Serialize = {
 	backend: string,
 	model: string,
 	device: string,
+	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
 	analysisVersionId: string | null,
 	unitCount: number,
@@ -640,6 +651,7 @@ export type ChapterAudioUnitView_Deserialize = {
 	characterId?: string | null,
 	characterName?: string | null,
 	voice: string,
+	model?: ChapterAudioModel | null,
 	status: ChapterAudioUnitStatus,
 	mediaId?: string | null,
 	durationMs?: number | null,
@@ -655,6 +667,7 @@ export type ChapterAudioUnitView_Serialize = {
 	characterId: string | null,
 	characterName: string | null,
 	voice: string,
+	model: ChapterAudioModel | null,
 	status: ChapterAudioUnitStatus,
 	mediaId: string | null,
 	durationMs: number | null,
@@ -675,6 +688,7 @@ export type ChapterExportView_Deserialize = {
 	status: string,
 	completed: number,
 	total: number,
+	progress?: number | null,
 	durationMs?: number | null,
 	filename: string,
 };
@@ -686,6 +700,7 @@ export type ChapterExportView_Serialize = {
 	status: string,
 	completed: number,
 	total: number,
+	progress: number | null,
 	durationMs: number | null,
 	filename: string,
 };

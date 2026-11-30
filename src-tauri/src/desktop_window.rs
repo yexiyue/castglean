@@ -1,5 +1,6 @@
 //! 窗口平台信息与统一关闭边界；工程和任务事实仍由各自领域持有。
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -234,4 +235,59 @@ pub(crate) fn restart_after_update(app: &tauri::AppHandle) -> ! {
         .closing
         .store(true, Ordering::Release);
     app.restart()
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) async fn reveal_file(app: &tauri::AppHandle, path: PathBuf) -> std::io::Result<()> {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+    use objc2_foundation::NSString;
+
+    let (reply, result) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let outcome = (|| {
+            if !path.is_file() {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+            let folder = path
+                .parent()
+                .and_then(|parent| parent.to_str())
+                .ok_or(std::io::ErrorKind::InvalidInput)?;
+            let file = path.to_str().ok_or(std::io::ErrorKind::InvalidInput)?;
+            // Ask Finder to select the file in its parent and activate the app.
+            // The generic URL reveal can return without opening a Finder window.
+            let selected = NSWorkspace::sharedWorkspace().selectFile_inFileViewerRootedAtPath(
+                Some(&NSString::from_str(file)),
+                &NSString::from_str(folder),
+            );
+            if !selected {
+                return Err(std::io::Error::other(
+                    "Finder did not select the output file",
+                ));
+            }
+            let finder = NSRunningApplication::runningApplicationsWithBundleIdentifier(
+                &NSString::from_str("com.apple.finder"),
+            );
+            if !finder.firstObject().is_some_and(|finder| {
+                finder.activateWithOptions(NSApplicationActivationOptions::empty())
+            }) {
+                return Err(std::io::Error::other("Finder did not activate"));
+            }
+            Ok(())
+        })();
+        let _ = reply.send(outcome);
+    })
+    .map_err(std::io::Error::other)?;
+    result.await.map_err(std::io::Error::other)?
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) async fn reveal_file(_: &tauri::AppHandle, path: PathBuf) -> std::io::Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !path.is_file() {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+        tauri_plugin_opener::reveal_item_in_dir(path).map_err(std::io::Error::other)
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }

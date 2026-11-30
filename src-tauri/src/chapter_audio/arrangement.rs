@@ -329,10 +329,17 @@ pub(crate) async fn valid(
     let bindings = crate::voice_binding::project_bindings(db, &row.project_id)
         .await
         .map_err(|_| ChapterAudioError::ReadFailed)?;
-    let voices_match = units.iter().filter(|u| u.status != "empty").all(|u| bindings.iter().any(|b| {
-        b.target.columns() == (u.target_kind.as_str(), u.character_id.as_str()) && matches!(&b.voice,
-            Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice }) if backend == &row.backend && model == &row.model && voice == &u.voice)
-    }));
+    let voices_match = units.iter().filter(|u| u.status != "empty").all(|u| {
+        let Some(config) = super::plan::UnitConfig::stored(row, u) else {
+            return false;
+        };
+        bindings.iter().any(|b| {
+            b.target.columns() == (u.target_kind.as_str(), u.character_id.as_str())
+                && matches!(&b.voice,
+                    Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice })
+                        if backend == &config.backend && model == &config.model && voice == &u.voice)
+        })
+    });
     Ok(voices_match
         && state.is_some_and(|s| {
             row.analysis_version_id.as_deref() == Some(s.current_version_id.as_str())

@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, events } from "@/lib/bindings";
+import { useWorkspaceState } from "@/lib/desktop-session";
 import type { VoiceError, VoiceTaskSnapshot } from "@/lib/voices";
 
 export function activeVoiceTask(task: VoiceTaskSnapshot) {
@@ -23,9 +24,25 @@ function mergeTasks(
   }
   return [...tasks.values()].sort((a, b) => a.id - b.id);
 }
+export type VoiceExportAttempt = {
+  scope: string | null;
+  ids: string[];
+  taskId: number | null;
+  error: VoiceError | null;
+};
+
 export function useVoiceTransfers() {
   const [tasks, setTasks] = useState<VoiceTaskSnapshot[]>([]);
   const [error, setError] = useState<VoiceError | null>(null);
+  const [exportAttempt, setExportAttempt] =
+    useWorkspaceState<VoiceExportAttempt | null>(
+      "voices",
+      "exportAttempt",
+      null,
+    );
+  const [exportSelections, setExportSelections] = useWorkspaceState<
+    Partial<Record<number, Pick<VoiceExportAttempt, "scope" | "ids">>>
+  >("voices", "exportSelections", {});
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const dismissed = useRef(new Set<number>());
@@ -84,21 +101,70 @@ export function useVoiceTransfers() {
     },
     [desktop, refresh],
   );
+  const startExport = (scope: string | null, ids: string[]) =>
+    run(async () => {
+      const attempt: VoiceExportAttempt = {
+        scope,
+        ids: [...ids],
+        taskId: null,
+        error: null,
+      };
+      setExportAttempt(attempt);
+      try {
+        const taskId = await commands.exportVoiceEntries(attempt.ids);
+        if (taskId == null) {
+          setExportAttempt(exportAttempt);
+        } else {
+          setExportSelections((current) => ({
+            ...current,
+            [taskId]: { scope, ids: attempt.ids },
+          }));
+          setExportAttempt({ ...attempt, taskId });
+        }
+      } catch (cause) {
+        setExportAttempt({ ...attempt, error: cause as VoiceError });
+      }
+    });
+  const exportTask = tasks.find((task) => task.id === exportAttempt?.taskId);
+  const watchExport =
+    exportAttempt?.taskId != null &&
+    (!exportTask || activeVoiceTask(exportTask));
+  useEffect(() => {
+    if (!watchExport) return;
+    const timer = window.setInterval(
+      () => void refresh().catch(() => {}),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [watchExport, refresh]);
   const cancel = useCallback(
     (id: number) => run(() => commands.cancelVoiceTransfer(id)),
     [run],
   );
-  const dismiss = useCallback(async (id: number) => {
-    await commands.dismissVoiceTransfer(id);
-    dismissed.current.add(id);
-    setTasks((previous) => previous.filter((task) => task.id !== id));
-  }, []);
+  const dismiss = useCallback(
+    async (id: number) => {
+      await commands.dismissVoiceTransfer(id);
+      dismissed.current.add(id);
+      setTasks((previous) => previous.filter((task) => task.id !== id));
+      setExportAttempt((current) => (current?.taskId === id ? null : current));
+      setExportSelections((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    },
+    [setExportAttempt, setExportSelections],
+  );
   const revision = tasks
     .filter((task) => !activeVoiceTask(task) && task.kind === "Import")
     .map((task) => `${task.id}:${task.sequence}`)
     .join(",");
   return {
     tasks,
+    exportAttempt,
+    exportTask,
+    exportSelections,
+    startExport,
     error,
     pending,
     desktop,

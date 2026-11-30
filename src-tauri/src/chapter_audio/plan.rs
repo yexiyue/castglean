@@ -6,10 +6,57 @@
 use super::types::*;
 use crate::chapter_analysis::{Attribution, ByteRange, Character, Segment, line_at};
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// 单元文本上限（字符，含标点）。约 26 s @ 4.6 字/秒，留出预算余量。
 pub(crate) const MAX_UNIT_CHARS: usize = 120;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct UnitConfig {
+    pub backend: String,
+    pub model: String,
+    pub device: SynthesisDevice,
+    pub text_semantics: String,
+}
+
+impl UnitConfig {
+    pub(super) fn stored(
+        run: &crate::database::entity::chapter_audio_run::Model,
+        unit: &crate::database::entity::chapter_audio_unit::Model,
+    ) -> Option<Self> {
+        match &unit.config {
+            Some(value) => serde_json::from_str(value).ok(),
+            None if run.models.is_none() => Some(Self {
+                backend: run.backend.clone(),
+                model: run.model.clone(),
+                device: SynthesisDevice::parse(&run.device)?,
+                text_semantics: run.text_semantics.clone(),
+            }),
+            None => None,
+        }
+    }
+
+    pub(super) fn model_view(&self) -> ChapterAudioModel {
+        ChapterAudioModel {
+            backend: self.backend.clone(),
+            model: self.model.clone(),
+            device: self.device.as_str().into(),
+        }
+    }
+
+    pub(super) fn current(
+        registry: &talechime::Registry,
+        backend: &str,
+        model: &str,
+    ) -> Option<String> {
+        let resolved = registry.resolve(backend, Some(model)).ok()?;
+        Some(format!(
+            "backend-owned-text-v2:{}:{}",
+            resolved.revision(),
+            resolved.text_semantics_revision()
+        ))
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct PlannedUnit {
@@ -18,7 +65,9 @@ pub(crate) struct PlannedUnit {
     /// 单元起点的源文件行号（零基），用于定位而不重读原文。
     pub line: u32,
     pub target: BindingTarget,
+    pub character_name: Option<String>,
     pub voice: String,
+    pub config: Option<UnitConfig>,
     pub empty: bool,
 }
 
@@ -231,11 +280,11 @@ fn assemble_spans<'a>(
 ) -> Outcome {
     let (used, mut blockers) = collect_occurrences(text, segments);
     let names = names_of(characters);
-    let combos = check_voice_bindings(&used, &names, &voice_for, &mut blockers);
+    let (configs, voices) = resolve_voices(&used, &names, &voice_for, facts_of, &mut blockers);
     if !blockers.is_empty() {
         return Outcome::Blocked(blockers);
     }
-    if used.is_empty() {
+    let Some((first_target, _)) = used.first() else {
         return Outcome::Blocked(vec![ChapterAudioBlocker {
             kind: ChapterAudioBlockerKind::NoAnalysis,
             count: 1,
@@ -246,59 +295,16 @@ fn assemble_spans<'a>(
             character_name: None,
             detail: None,
         }]);
-    }
-    if combos.len() > 1 {
-        // 组合不一致是工程级条件：列出涉及的组合，不指向单个目标。
-        return Outcome::Blocked(vec![ChapterAudioBlocker {
-            kind: ChapterAudioBlockerKind::MixedCombos,
-            count: used.len() as u32,
-            line: 0,
-            range: None,
-            segment_id: None,
-            character_id: None,
-            character_name: None,
-            detail: Some(
-                combos
-                    .iter()
-                    .map(|(backend, model)| format!("{backend}/{model}"))
-                    .collect::<Vec<_>>()
-                    .join("、"),
-            ),
-        }]);
-    }
-
-    let (backend, model) = combos
-        .into_iter()
-        .next()
-        .expect("used targets have a model");
-    let combo = format!("{backend}/{model}");
-    let facts = match check_model(&backend, &model, facts_of) {
-        Ok(facts) => facts,
-        Err(detail) => {
-            return Outcome::Blocked(vec![ChapterAudioBlocker {
-                kind: ChapterAudioBlockerKind::ResourceNotReady,
-                count: 1,
-                line: 0,
-                range: None,
-                segment_id: None,
-                character_id: None,
-                character_name: None,
-                detail: Some(detail),
-            }]);
-        }
     };
-    let blockers = check_preset_voices(&used, &names, &voice_for, &combo, &facts);
-    if !blockers.is_empty() {
-        return Outcome::Blocked(blockers);
-    }
-    let units = build_units(text, segments, &used[0].0, &voice_for);
+    let first = &configs[first_target];
+    let units = build_units(text, segments, first_target, &configs, &voices, &names);
     Outcome::Ready(Plan {
         version_id: version_id.map(str::to_owned),
         source_id: source.source_id.clone(),
         source_sha256: source.sha256.clone(),
-        text_semantics: facts.text_semantics,
-        backend,
-        model,
+        text_semantics: first.text_semantics.clone(),
+        backend: first.backend.clone(),
+        model: first.model.clone(),
         device: SynthesisDevice::Cpu,
         units,
     })
@@ -378,19 +384,28 @@ fn collect_occurrences(
     (used, blockers)
 }
 
-fn check_voice_bindings<'a>(
-    used: &[(BindingTarget, Occurrence)],
+fn resolve_voices<'a>(
+    used: &TargetOccurrences,
     names: &HashMap<&str, &str>,
     voice_for: impl Fn(&BindingTarget) -> Option<&'a VoiceRef>,
+    facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
     blockers: &mut Vec<ChapterAudioBlocker>,
-) -> BTreeSet<(String, String)> {
-    let mut combos: BTreeSet<(String, String)> = BTreeSet::new();
+) -> (
+    HashMap<BindingTarget, UnitConfig>,
+    HashMap<BindingTarget, String>,
+) {
+    let mut facts = HashMap::new();
+    let mut configs = HashMap::new();
+    let mut voices = HashMap::new();
+    // Keep attribution/binding issues ahead of model issues in the same preflight.
+    let mut model_blockers = Vec::new();
     for (target, occ) in used {
         let character_id = target.character_id().map(str::to_owned);
-        let character_name = character_id
-            .as_deref()
-            .and_then(|id| names.get(id).map(|n| n.to_string()));
-        let base = |kind| ChapterAudioBlocker {
+        let character_name = target
+            .character_id()
+            .and_then(|id| names.get(id))
+            .map(|name| (*name).to_owned());
+        let blocker = |kind, detail| ChapterAudioBlocker {
             kind,
             count: occ.count,
             line: occ.line,
@@ -398,20 +413,51 @@ fn check_voice_bindings<'a>(
             segment_id: Some(occ.segment_id.clone()),
             character_id: character_id.clone(),
             character_name: character_name.clone(),
-            detail: None,
+            detail,
         };
         match voice_for(target) {
-            None => blockers.push(base(ChapterAudioBlockerKind::MissingBinding)),
-            Some(VoiceRef::Library { .. }) => {
-                blockers.push(base(ChapterAudioBlockerKind::VoiceNotPreset))
+            None => blockers.push(blocker(ChapterAudioBlockerKind::MissingBinding, None)),
+            Some(VoiceRef::Library { id }) => {
+                blockers.push(blocker(
+                    ChapterAudioBlockerKind::VoiceNotPreset,
+                    Some(id.clone()),
+                ));
             }
-            Some(VoiceRef::Preset { backend, model, .. }) => {
-                combos.insert((backend.clone(), model.clone()));
+            Some(VoiceRef::Preset {
+                backend,
+                model,
+                voice,
+            }) => {
+                match facts
+                    .entry((backend, model))
+                    .or_insert_with(|| check_model(backend, model, &facts_of))
+                {
+                    Err(detail) => model_blockers.push(blocker(
+                        ChapterAudioBlockerKind::ResourceNotReady,
+                        Some(detail.clone()),
+                    )),
+                    Ok(fact) if !fact.voices.contains(voice) => model_blockers.push(blocker(
+                        ChapterAudioBlockerKind::VoiceMissing,
+                        Some(format!("{backend}/{model}/{voice}")),
+                    )),
+                    Ok(fact) => {
+                        configs.insert(
+                            target.clone(),
+                            UnitConfig {
+                                backend: backend.clone(),
+                                model: model.clone(),
+                                device: SynthesisDevice::Cpu,
+                                text_semantics: fact.text_semantics.clone(),
+                            },
+                        );
+                        voices.insert(target.clone(), voice.clone());
+                    }
+                }
             }
         }
     }
-
-    combos
+    blockers.extend(model_blockers);
+    (configs, voices)
 }
 
 fn check_model(
@@ -433,48 +479,14 @@ fn check_model(
     Ok(facts)
 }
 
-fn check_preset_voices<'a>(
-    used: &[(BindingTarget, Occurrence)],
-    names: &HashMap<&str, &str>,
-    voice_for: impl Fn(&BindingTarget) -> Option<&'a VoiceRef>,
-    combo: &str,
-    facts: &ModelFacts,
-) -> Vec<ChapterAudioBlocker> {
-    let mut blockers = Vec::new();
-    for (target, occ) in used {
-        let Some(VoiceRef::Preset { voice, .. }) = voice_for(target) else {
-            continue;
-        };
-        if !facts.voices.iter().any(|v| v == voice) {
-            blockers.push(ChapterAudioBlocker {
-                kind: ChapterAudioBlockerKind::VoiceMissing,
-                count: occ.count,
-                line: occ.line,
-                range: Some(occ.range.clone()),
-                segment_id: Some(occ.segment_id.clone()),
-                character_id: target.character_id().map(str::to_owned),
-                character_name: target
-                    .character_id()
-                    .and_then(|id| names.get(id).map(|n| n.to_string())),
-                detail: Some(format!("{combo}/{voice}")),
-            });
-        }
-    }
-    blockers
-}
-
-fn build_units<'a>(
+fn build_units(
     text: &str,
     segments: &[Span<'_>],
     first_target: &BindingTarget,
-    voice_for: impl Fn(&BindingTarget) -> Option<&'a VoiceRef>,
+    configs: &HashMap<BindingTarget, UnitConfig>,
+    voices: &HashMap<BindingTarget, String>,
+    names: &HashMap<&str, &str>,
 ) -> Vec<PlannedUnit> {
-    let voice_of = |target: &BindingTarget| -> String {
-        let Some(VoiceRef::Preset { voice, .. }) = voice_for(target) else {
-            unreachable!("blocked paths cover unbound and non-preset targets")
-        };
-        voice.clone()
-    };
     let mut units = Vec::new();
     for segment in segments {
         let target = match segment.attribution {
@@ -489,7 +501,7 @@ fn build_units<'a>(
         } else {
             target
         };
-        let voice = voice_of(&target);
+        let voice = voices.get(&target).cloned().unwrap_or_default();
         for range in split_range(text, (*segment.range).clone()) {
             let empty = unassigned
                 || text
@@ -500,7 +512,12 @@ fn build_units<'a>(
                 line: line_at(text, range.start),
                 range,
                 target: target.clone(),
+                character_name: target
+                    .character_id()
+                    .and_then(|id| names.get(id))
+                    .map(|name| (*name).to_owned()),
                 voice: voice.clone(),
+                config: (!empty).then(|| configs[&target].clone()),
                 empty,
             });
         }
@@ -600,13 +617,9 @@ async fn model_facts(
         let entry = entries
             .iter()
             .find(|e| e.backend == backend && e.model == model)?;
-        let resolved = registry.resolve(backend, Some(model)).ok()?;
+        let text_semantics = UnitConfig::current(&registry, backend, model)?;
         Some(ModelFacts {
-            text_semantics: format!(
-                "backend-owned-text-v2:{}:{}",
-                resolved.revision(),
-                resolved.text_semantics_revision()
-            ),
+            text_semantics,
             ready: matches!(entry.resource, crate::engine::ResourceState::Ready),
             preset: entry.capabilities.preset,
             cpu: entry
@@ -709,7 +722,8 @@ pub(crate) async fn build(
     ))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum SynthesisDevice {
     Cpu,
     Cuda,
@@ -728,19 +742,6 @@ impl SynthesisDevice {
                     .available_devices_for(backend, Some(model))
                     .contains(&talechime::Device::Metal)
             })
-    }
-
-    pub(super) fn metal_unavailable() -> ChapterAudioBlocker {
-        ChapterAudioBlocker {
-            kind: ChapterAudioBlockerKind::MetalUnavailable,
-            count: 1,
-            line: 0,
-            range: None,
-            segment_id: None,
-            character_id: None,
-            character_name: None,
-            detail: None,
-        }
     }
 
     pub(crate) fn parse(device: &str) -> Option<Self> {
@@ -762,6 +763,54 @@ impl SynthesisDevice {
 }
 
 impl Plan {
+    pub(super) fn config(&self, unit: &PlannedUnit) -> UnitConfig {
+        unit.config.clone().unwrap_or_else(|| UnitConfig {
+            backend: self.backend.clone(),
+            model: self.model.clone(),
+            device: self.device,
+            text_semantics: self.text_semantics.clone(),
+        })
+    }
+
+    pub(super) fn configure_devices(
+        &mut self,
+        mut choose: impl FnMut(&UnitConfig) -> Option<SynthesisDevice>,
+    ) -> Vec<ChapterAudioBlocker> {
+        let mut blockers: Vec<ChapterAudioBlocker> = Vec::new();
+        for unit in self.units.iter_mut().filter(|unit| !unit.empty) {
+            let Some(config) = &mut unit.config else {
+                continue;
+            };
+            if let Some(device) = choose(config) {
+                config.device = device;
+                continue;
+            }
+            let character_id = unit.target.character_id().map(str::to_owned);
+            if let Some(existing) = blockers.iter_mut().find(|b| b.character_id == character_id) {
+                existing.count += 1;
+                continue;
+            }
+            blockers.push(ChapterAudioBlocker {
+                kind: ChapterAudioBlockerKind::MetalUnavailable,
+                count: 1,
+                line: unit.line,
+                range: Some(unit.range.clone()),
+                segment_id: Some(unit.segment_id.clone()),
+                character_id,
+                character_name: unit.character_name.clone(),
+                detail: Some(format!("{}/{}", config.backend, config.model)),
+            });
+        }
+        self.update_summary_config();
+        blockers
+    }
+
+    pub(super) fn update_summary_config(&mut self) {
+        if let Some(config) = self.units.iter().find_map(|unit| unit.config.as_ref()) {
+            self.device = config.device;
+        }
+    }
+
     pub(crate) fn mode(&self) -> ChapterAudioMode {
         if self.version_id.is_some() {
             ChapterAudioMode::MultiRole
@@ -770,10 +819,25 @@ impl Plan {
         }
     }
 
+    pub(super) fn models(&self) -> Vec<ChapterAudioModel> {
+        let mut seen = HashSet::new();
+        self.units
+            .iter()
+            .filter(|unit| !unit.empty)
+            .map(|unit| self.config(unit).model_view())
+            .filter(|model| seen.insert(model.clone()))
+            .collect()
+    }
+
     pub(crate) fn summary(&self) -> ChapterAudioPlanSummary {
+        let models = self.models();
+        let single = models.first().filter(|_| models.len() == 1);
         ChapterAudioPlanSummary {
-            backend: self.backend.clone(),
-            model: self.model.clone(),
+            backend: single
+                .map(|model| model.backend.clone())
+                .unwrap_or_default(),
+            model: single.map(|model| model.model.clone()).unwrap_or_default(),
+            models,
             unit_count: self.units.len() as u32,
             narration_units: self
                 .units
