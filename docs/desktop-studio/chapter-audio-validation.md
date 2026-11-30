@@ -120,3 +120,7 @@ CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
 重试后输出 895.12 秒、48 kHz、16 位双声道 WAV，与修改进度前同一素材的导出 SHA-256 一致。点击「在文件夹中显示」后，读取到 Finder 的单个选中项，完整路径与本轮新导出的 `chapter.wav` 一致。另用新文件名复验，Finder 切到前台并选中本次文件。原生窗口悬停确认「版本历史」和「导出 WAV」提示。其他平台的文件定位与完整原生中英亮暗矩阵未验。
 
 宿主测试核对片段内进度和定位任务状态。浏览器回归覆盖悬停与键盘提示、固定按钮尺寸、同一片段内更新、切换制作方式后恢复导出、保存阶段、取消重试、成功操作和关闭系统保存选择器时保留原结果。见[实施规格](../../openspec/changes/archive/2026-11-30-inline-chapter-wav-export/tasks.md)。
+
+## 2026-11-30 章内 CPU 模型缓存
+
+同一章节任务按需驻留两个 CPU 模型，内存不足时回退单实例。使用公开合成文本，在 Apple M4 Pro 上对照 Kokoro＋MOSS 和 Kokoro＋VoxCPM 的加载次数、首段可播时间、整章耗时及峰值 RSS。见[性能对照与复现方法](../../openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md)。

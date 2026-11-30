@@ -113,6 +113,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] 整章顺序生成、真实进度、持久音频与连续播放已实现。2026-11-24 在 macOS Apple Silicon 调试窗口以 Kokoro CPU 跑通单章生成、播放与重启读回。生成中断、资源互斥等较广的原生验收仍由[章节音频任务](openspec/changes/chapter-audio-generation/tasks.md)跟踪。见[单章原生复验](docs/desktop-studio/chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验)。
 - [x] Apple Silicon 可在章节音频设置选择 Metal 或 CPU。2026-11-27 的本地安装包在 Apple M4 Pro 上以 Kokoro 验证 Metal 整章生成、播放和 WAV 导出，并在同一章切回 CPU 生成新版本。见[安装包验收](openspec/changes/release-desktop-app/validation.md#2026-11-27-apple-silicon-安装包章节合成)。
 - [x] 多角色章节可混用不同模型的预置音色。一个角色跨模型换绑后，局部重做沿用其他配置一致且可读的片段。数据库 v14。[实现与验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。
+- [x] 同章混用预置模型时，CPU 按需保留至多两个已加载实例。内存余量不足时退回单实例，继续沿正文顺序合成。基准与设备边界见[章内缓存验收](openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md)。
 - [x] 章节音频工作台：可直接用单音色朗读整章，也可在完成角色归属和音色绑定后生成多角色音频。常驻播放栏支持单章 WAV 导出，原按钮显示按帧更新的进度，可取消、重试并定位成品。片段轨道默认收起并随宽度适配。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)

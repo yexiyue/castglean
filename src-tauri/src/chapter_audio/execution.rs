@@ -16,6 +16,8 @@ use tauri::Manager;
 use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
+mod memory;
+
 /// 单元级收集上限：远高于 120 字符单元的正常时长，仅用于拒绝失控输出。
 const MAX_UNIT_SECONDS: u64 = 180;
 const MAX_UNIT_SAMPLES: usize = 64 * 1024 * 1024 / size_of::<f32>();
@@ -42,6 +44,10 @@ pub(super) trait UnitSynth {
     }
 
     async fn load(&mut self, _config: UnitConfig) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn select_loaded(&mut self, _config: &UnitConfig) -> Result<(), String> {
         Ok(())
     }
 
@@ -103,18 +109,63 @@ enum LoadedModel {
     Cuda(crate::engine::cuda::Client),
 }
 
+// A second CPU model is optional. Preserve headroom for loading and synthesis.
+const CPU_CACHE_ADMISSION: u64 = 8 << 30;
+const CPU_CACHE_RESERVE: u64 = 4 << 30;
+
 struct ChapterSynth {
     #[cfg(windows)]
     app: tauri::AppHandle,
     registry: talechime::Registry,
-    #[cfg(windows)]
     cancel: watch::Receiver<bool>,
     loaded: Option<(UnitConfig, LoadedModel)>,
+    standby: Option<(UnitConfig, LoadedModel)>,
+    cpu_cache_enabled: bool,
+    #[cfg(test)]
+    memory_override: Option<Box<dyn Fn() -> u64>>,
+    #[cfg(test)]
+    load_count: usize,
+    #[cfg(test)]
+    benchmark_seed: Option<u64>,
 }
 
 impl ChapterSynth {
+    fn new(
+        registry: talechime::Registry,
+        #[cfg(windows)] app: tauri::AppHandle,
+        cancel: watch::Receiver<bool>,
+    ) -> Self {
+        Self {
+            registry,
+            #[cfg(windows)]
+            app,
+            cancel,
+            loaded: None,
+            standby: None,
+            cpu_cache_enabled: true,
+            #[cfg(test)]
+            memory_override: None,
+            #[cfg(test)]
+            load_count: 0,
+            #[cfg(test)]
+            benchmark_seed: None,
+        }
+    }
+
+    fn fall_back_to_single(&mut self, reason: &'static str) {
+        if std::mem::take(&mut self.cpu_cache_enabled) {
+            tracing::info!(event = "chapter_cpu_model_cache_fallback", reason);
+        }
+    }
+
     async fn close(&mut self) -> Result<(), String> {
-        match self.loaded.take() {
+        let active = Self::close_model(self.loaded.take()).await;
+        let standby = Self::close_model(self.standby.take()).await;
+        active.and(standby)
+    }
+
+    async fn close_model(model: Option<(UnitConfig, LoadedModel)>) -> Result<(), String> {
+        match model {
             Some((_, LoadedModel::Local(mut engine))) => {
                 engine.close().await.map_err(|e| e.to_string())
             }
@@ -126,7 +177,29 @@ impl ChapterSynth {
         }
     }
 
+    fn has_headroom(&self, minimum: u64) -> bool {
+        if !self.cpu_cache_enabled {
+            return false;
+        }
+        #[cfg(test)]
+        if let Some(probe) = &self.memory_override {
+            return probe() >= minimum;
+        }
+        memory::available_bytes().is_some_and(|bytes| bytes >= minimum)
+    }
+
+    async fn release_standby_under_pressure(&mut self) -> Result<(), String> {
+        if self.standby.is_some() && !self.has_headroom(CPU_CACHE_RESERVE) {
+            self.fall_back_to_single("low_reserve");
+            Self::close_model(self.standby.take()).await?;
+        }
+        Ok(())
+    }
+
     async fn open(&mut self, config: &UnitConfig) -> Result<LoadedModel, String> {
+        if *self.cancel.borrow() {
+            return Err("cancelled".into());
+        }
         if UnitConfig::current(&self.registry, &config.backend, &config.model).as_deref()
             != Some(&config.text_semantics)
         {
@@ -147,6 +220,10 @@ impl ChapterSynth {
             SynthesisDevice::Metal => talechime::Device::Metal,
             SynthesisDevice::Cuda => return Err("CUDA runtime unavailable".into()),
         };
+        #[cfg(test)]
+        {
+            self.load_count += 1;
+        }
         Engine::load(&self.registry, options, |_| {})
             .await
             .map(LoadedModel::Local)
@@ -156,21 +233,65 @@ impl ChapterSynth {
 
 impl UnitSynth for ChapterSynth {
     fn needs_load(&self, config: &UnitConfig) -> bool {
-        self.loaded
-            .as_ref()
-            .is_none_or(|(current, _)| current != config)
+        !self
+            .loaded
+            .iter()
+            .chain(self.standby.iter())
+            .any(|(key, _)| key == config)
+    }
+
+    async fn select_loaded(&mut self, config: &UnitConfig) -> Result<(), String> {
+        if self.standby.as_ref().is_some_and(|(key, _)| key == config) {
+            std::mem::swap(&mut self.loaded, &mut self.standby);
+            tracing::debug!(event = "chapter_cpu_model_cache_hit", backend = %config.backend, model = %config.model);
+        }
+        self.release_standby_under_pressure().await
     }
 
     async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
-        self.close().await?;
-        let model = self.open(&config).await?;
-        self.loaded = Some((config, model));
-        Ok(())
+        self.release_standby_under_pressure().await?;
+        Self::close_model(self.standby.take()).await?;
+        let cpu_pair = config.device == SynthesisDevice::Cpu
+            && self
+                .loaded
+                .as_ref()
+                .is_some_and(|(key, _)| key.device == SynthesisDevice::Cpu);
+        let retain = cpu_pair && self.has_headroom(CPU_CACHE_ADMISSION);
+        if !retain {
+            if cpu_pair {
+                self.fall_back_to_single("insufficient_headroom");
+            }
+            Self::close_model(self.loaded.take()).await?;
+        }
+        let model = match self.open(&config).await {
+            Err(_) if retain && !*self.cancel.borrow() => {
+                self.fall_back_to_single("load_failed");
+                Self::close_model(self.loaded.take()).await?;
+                self.open(&config).await?
+            }
+            result => result?,
+        };
+        self.standby = self.loaded.replace((config, model));
+        self.release_standby_under_pressure().await
     }
 
     async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
         match self.loaded.as_mut().map(|(_, model)| model) {
-            Some(LoadedModel::Local(engine)) => synthesize_preset(engine, text, voice).await,
+            Some(LoadedModel::Local(engine)) => {
+                #[cfg(test)]
+                if let Some(seed) = self.benchmark_seed {
+                    let options = talechime::SynthesisOptions {
+                        seed: talechime::SeedPolicy::Pinned(seed),
+                        ..Default::default()
+                    };
+                    let stream = engine
+                        .synthesize_with_options(text.to_owned(), voice, None, options)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    return collect(stream).await;
+                }
+                synthesize_preset(engine, text, voice).await
+            }
             #[cfg(windows)]
             Some(LoadedModel::Cuda(client)) => {
                 CudaSynth {
@@ -322,29 +443,29 @@ pub(super) async fn drive<S: UnitSynth>(
             );
             return Ok(());
         };
-        let stage = if synth.needs_load(&config) {
-            "loading"
-        } else {
-            "generating"
-        };
+        let needs_load = synth.needs_load(&config);
+        let stage = if needs_load { "loading" } else { "generating" };
         let executing = store::begin_unit(db, run_id, index, stage).await?;
         let cancelling = executing.status == "cancelling";
         notify(executing);
         if cancelling {
             continue;
         }
-        if stage == "loading" {
-            let loaded = synth.load(config).await;
-            if *cancel.borrow() {
-                continue;
-            }
-            if let Err(detail) = loaded {
-                notify(
-                    store::finish(db, run_id, fail(code::ENGINE, Some(brief(&detail))).await)
-                        .await?,
-                );
-                return Ok(());
-            }
+        let selected = if needs_load {
+            synth.load(config).await
+        } else {
+            synth.select_loaded(&config).await
+        };
+        if *cancel.borrow() {
+            continue;
+        }
+        if let Err(detail) = selected {
+            notify(
+                store::finish(db, run_id, fail(code::ENGINE, Some(brief(&detail))).await).await?,
+            );
+            return Ok(());
+        }
+        if needs_load {
             let executing = store::begin_unit(db, run_id, index, "generating").await?;
             let cancelling = executing.status == "cancelling";
             notify(executing);
@@ -587,14 +708,12 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
             return Ok(());
         };
-        let mut synth = ChapterSynth {
-            #[cfg(windows)]
-            app: app.clone(),
+        let mut synth = ChapterSynth::new(
             registry,
             #[cfg(windows)]
-            cancel: cancel.clone(),
-            loaded: None,
-        };
+            app.clone(),
+            cancel.clone(),
+        );
         let driven = drive(
             &db,
             &state,

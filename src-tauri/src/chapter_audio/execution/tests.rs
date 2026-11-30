@@ -1093,8 +1093,8 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
             terminal(ChapterAudioStatus::Cancelled, None, None, None),
         ).await?;
         store::insert(&fx.db, "legacy", "p", "c", &plan).await?;
-        let mut synth = ChapterSynth { registry, loaded: None };
         let (_signal, mut cancel) = idle();
+        let mut synth = ChapterSynth::new(registry, cancel.clone());
         let start = std::time::Instant::now();
         drive(&fx.db, &fx.state, "legacy", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
@@ -1153,4 +1153,244 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
         eprintln!("Kokoro CPU → mixed MOSS CPU redo: {:?}, export {duration:.0} ms", start.elapsed());
         Ok(())
     }).await
+}
+
+#[cfg(not(windows))]
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "explicit CPU cache benchmark using prepared Kokoro, MOSS or VoxCPM weights"]
+async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
+    talechime::run_local(async {
+        let pair = std::env::var("CASTGLEAN_CPU_CACHE_PAIR")?;
+        let mode = std::env::var("CASTGLEAN_CPU_CACHE_MODE")?;
+        let (backend, model, other_voice) = match pair.as_str() {
+            "moss" => ("moss", "nano-candle", "Weiguo"),
+            "voxcpm" => ("voxcpm", "2b-q8_0", "narrator"),
+            _ => anyhow::bail!("set CASTGLEAN_CPU_CACHE_PAIR to moss or voxcpm"),
+        };
+        let memory_override: Option<Box<dyn Fn() -> u64>> = match mode.as_str() {
+            // Exercise the production pressure branch on the first CPU switch.
+            "single" => Some(Box::new(|| 0)),
+            "cached" => None,
+            "lifecycle" if pair == "moss" => None,
+            _ => anyhow::bail!("set CASTGLEAN_CPU_CACHE_MODE to single, cached, or lifecycle with moss"),
+        };
+        let fx = fixture().await;
+        let registry = talechime::Registry::with_storage_paths(
+            fx._root.path().join("engine-data"),
+            fx._root.path().join("engine-cache"),
+            &talechime::DownloadConfig {
+                cache_dir: std::env::var_os("CASTGLEAN_HUB_CACHE")
+                    .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_HUB_CACHE"))?
+                    .into(),
+                endpoint: None,
+                token: None,
+            },
+            Default::default(),
+        )?;
+        let config = |backend: &str, model: &str| UnitConfig {
+            backend: backend.into(),
+            model: model.into(),
+            device: SynthesisDevice::Cpu,
+            text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
+        };
+        let kokoro = config("kokoro", "1.1-zh-g2pw");
+        let other = config(backend, model);
+        for config in [&kokoro, &other] {
+            anyhow::ensure!(
+                registry.resource_status(&config.backend, Some(&config.model)).await?
+                    == talechime::ResourceStatus::Ready,
+                "model resources are unavailable: {}/{}", config.backend, config.model
+            );
+        }
+
+        let sentences = ["晨光照进小屋。", "我们沿着河边走。", "树叶在风中摇动。", "远处传来一阵钟声。"];
+        let text = sentences.concat();
+        store::finish(&fx.db, "r1", terminal(ChapterAudioStatus::Cancelled, None, None, None)).await?;
+        fx.db.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "UPDATE chapters SET \"end\" = ? WHERE id = 'c'",
+            [(text.len() as i32).into()],
+        )).await?;
+        let mut plan = fixture_plan();
+        plan.text_semantics = kokoro.text_semantics.clone();
+        let mut start = 0;
+        plan.units = sentences.into_iter().enumerate().map(|(index, sentence)| {
+            let end = start + sentence.len() as u32;
+            let range = ByteRange { start, end };
+            start = end;
+            let alternate = index % 2 != 0;
+            PlannedUnit {
+                segment_id: format!("s{index}"),
+                range,
+                line: 0,
+                target: if alternate {
+                    BindingTarget::Character { character_id: "x".into() }
+                } else {
+                    BindingTarget::Narrator
+                },
+                character_name: None,
+                voice: if alternate { other_voice } else { "zf_001" }.into(),
+                config: Some(if alternate { other.clone() } else { kokoro.clone() }),
+                empty: false,
+            }
+        }).collect();
+        store::insert(&fx.db, "cpu-cache-bench", "p", "c", &plan).await?;
+        if mode == "lifecycle" {
+            return exercise_cpu_cache_lifecycle(&fx, registry, &text, kokoro, other).await;
+        }
+
+        let (_sender, mut cancel) = idle();
+        let mut synth = ChapterSynth::new(registry, cancel.clone());
+        synth.memory_override = memory_override;
+        synth.benchmark_seed = Some(42);
+        let first = std::cell::Cell::new(None);
+        let started = std::time::Instant::now();
+        let result = drive(&fx.db, &fx.state, "cpu-cache-bench", &text, &mut synth, &mut cancel, &|row| {
+            if first.get().is_none() && row.completed_units > 0 {
+                first.set(Some(started.elapsed()));
+            }
+            fx.seen.borrow_mut().push(row);
+        }).await;
+        let cleanup = synth.close().await;
+        let elapsed = started.elapsed();
+        result?;
+        cleanup.map_err(anyhow::Error::msg)?;
+        assert!(synth.loaded.is_none() && synth.standby.is_none());
+        let row = store::find(&fx.db, "cpu-cache-bench").await?;
+        anyhow::ensure!(row.status == "succeeded", "benchmark failed: {:?}", row.error_detail);
+        let units = store::units(&fx.db, "cpu-cache-bench").await?;
+        assert_eq!(units.len(), sentences.len());
+        for unit in &units {
+            assert!(fx.state.readable_unit(unit));
+        }
+        let loading: Vec<_> = fx.seen.borrow().iter()
+            .filter(|row| row.stage == "loading")
+            .filter_map(|row| row.current_index)
+            .collect();
+        assert!(loading.len() <= synth.load_count);
+        let mut generating: Vec<_> = fx.seen.borrow().iter()
+            .filter(|row| row.stage == "generating")
+            .filter_map(|row| row.current_index)
+            .collect();
+        generating.dedup();
+        assert_eq!(generating, [0, 1, 2, 3]);
+        let first = first.get().expect("first unit was published");
+        use sha2::Digest;
+        let audio = std::fs::read(fx.state.final_path("cpu-cache-bench"))?;
+        let audio_sha = sha2::Sha256::digest(audio);
+        println!("CPU_CACHE_BENCH pair={pair} mode={mode} loads={} first_ms={} total_ms={} audio_ms={:.0} sha256={audio_sha:x}",
+            synth.load_count, first.as_millis(), elapsed.as_millis(), row.final_duration_ms.unwrap());
+        if mode == "single" {
+            assert_eq!(synth.load_count, 4);
+            assert!(!synth.cpu_cache_enabled, "the pressure branch must disable the extra slot");
+        } else if synth.cpu_cache_enabled {
+            assert_eq!(synth.load_count, 2);
+        }
+        Ok(())
+    }).await
+}
+
+#[cfg(not(windows))]
+async fn exercise_cpu_cache_lifecycle(
+    fx: &Fixture,
+    registry: talechime::Registry,
+    text: &str,
+    first_config: UnitConfig,
+    second_config: UnitConfig,
+) -> anyhow::Result<()> {
+    const RUN: &str = "cpu-cache-bench";
+    let make_synth = |cancel| {
+        let mut synth = ChapterSynth::new(registry.clone(), cancel);
+        synth.memory_override = Some(Box::new(|| 16 << 30));
+        synth.benchmark_seed = Some(42);
+        synth
+    };
+    let (sender, mut cancel) = idle();
+    let mut synth = make_synth(cancel.clone());
+    let result = drive(
+        &fx.db,
+        &fx.state,
+        RUN,
+        text,
+        &mut synth,
+        &mut cancel,
+        &|row| {
+            if row.completed_units == 2 {
+                sender.send_replace(true);
+            }
+        },
+    )
+    .await;
+    let had_standby = synth.standby.is_some();
+    let cleanup = synth.close().await;
+    result?;
+    cleanup.map_err(anyhow::Error::msg)?;
+    assert!(had_standby);
+    assert!(synth.loaded.is_none() && synth.standby.is_none());
+    assert_eq!(synth.load_count, 2);
+    assert_eq!(store::find(&fx.db, RUN).await?.status, "cancelled");
+    let before = store::units(&fx.db, RUN).await?;
+    assert_eq!(
+        before
+            .iter()
+            .map(|unit| unit.status.as_str())
+            .collect::<Vec<_>>(),
+        ["done", "done", "pending", "pending"]
+    );
+
+    store::resume(&fx.db, RUN).await?;
+    let (_sender, mut cancel) = idle();
+    let mut synth = make_synth(cancel.clone());
+    let remaining = RefCell::new(Vec::new());
+    drive(
+        &fx.db,
+        &fx.state,
+        RUN,
+        text,
+        &mut synth,
+        &mut cancel,
+        &|row| {
+            if row.stage == "generating"
+                && let Some(index) = row.current_index
+            {
+                remaining.borrow_mut().push(index);
+            }
+        },
+    )
+    .await?;
+    assert_eq!(*remaining.borrow(), [2, 3]);
+    assert_eq!(synth.load_count, 2);
+    let after = store::units(&fx.db, RUN).await?;
+    for (old, resumed) in before[..2].iter().zip(&after) {
+        assert_eq!(old.media_id, resumed.media_id);
+        assert!(fx.state.readable_unit(resumed));
+    }
+    assert_eq!(store::find(&fx.db, RUN).await?.status, "succeeded");
+
+    // Pressure must be observed before eviction. Subsequent reads report ample memory.
+    assert!(synth.standby.is_some());
+    let first_probe = std::cell::Cell::new(true);
+    synth.memory_override = Some(Box::new(move || {
+        if first_probe.replace(false) {
+            0
+        } else {
+            16 << 30
+        }
+    }));
+    let mut third_config = first_config.clone();
+    third_config.model = "missing-test-model".into();
+    assert!(synth.load(third_config).await.is_err());
+    assert!(!synth.cpu_cache_enabled);
+    assert!(synth.standby.is_none());
+    synth.load(first_config).await.map_err(anyhow::Error::msg)?;
+    synth
+        .load(second_config)
+        .await
+        .map_err(anyhow::Error::msg)?;
+    assert!(
+        synth.standby.is_none(),
+        "memory recovery cannot re-enable the cache"
+    );
+    synth.close().await.map_err(anyhow::Error::msg)?;
+    Ok(())
 }

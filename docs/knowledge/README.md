@@ -45,6 +45,7 @@
 | [角色分段正文与音频轨道](decisions/chapter-audio-workbench.md) | 已实现、中文原生样本已验（完整矩阵与听感待验）：原生样本使用旧角色列，现改为原稿内标记和浮条。另有底部逐单元进度与章节时间、独立停顿及 WAV 导出；自动化与原生听感分别记录 |
 | [整章生成优先](decisions/chapter-generation-first.md) | 用户已确定：复用已有分析/绑定，先整章顺序生成与播放，再重做/采用/WAV 导出，随后助手工具卡；交互习惯待真实任务验证 |
 | [章节音频混用模型](../../openspec/changes/archive/2026-11-30-support-mixed-chapter-models/design.md) | 已归档。逐单元冻结、同章顺序切换预置模型、跨模型换绑后按单元沿用及混合格式导出。实测范围见[章节音频验收](../desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。 |
+| [章内 CPU 模型缓存](../../openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md) | 2026-11-30：相同冻结配置复用当前任务内的实例，备用槽位随内存压力释放。固定种子对照记录加载次数、首段、整章耗时和峰值 RSS。 |
 | [章节音频的局部重做与版本采用](decisions/chapter-audio-versions.md) | 已实现，2026-11-24 macOS/Kokoro 单章已验，主观听感单列。派生任务只沿用原文范围与实际声音一致的单元，其余重做；采用是版本级，重录先待采用；停顿按锚定边界继承。含 SeaORM 未标记字段不写库、同秒版本按插入顺序排序等非直观约束 |
 | [Hub 缓存与应用数据分离](decisions/hub-cache-separation.md) | 固定资源直接读取 Hub，持久数据与应用缓存独立配置并在重启后切换；本次不删除共享模型，记录 macOS 原生检查与平台边界 |
 | [章节音频第一阶段](../../openspec/changes/chapter-audio-generation/proposal.md) | 已实现、未完成验收：合成单元与生成前检查、顺序生成、持久化与中断恢复、整章播放；设计取舍见同目录 design.md，任务状态见 tasks.md |
