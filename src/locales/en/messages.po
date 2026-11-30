@@ -4266,6 +4266,10 @@ msgstr "Collapse track"
 #~ msgid "收起音色选择"
 #~ msgstr "Collapse voice picker"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "改用旁白音色"
+msgstr "Use narrator voice"
+
 #: src/components/projects/design-candidates.tsx
 msgid "改选绑定目标"
 msgstr "Change bind target"
@@ -9379,6 +9383,7 @@ msgstr "The voice catalog changed after this suggestion was generated; missing e
 #~ msgid "音色类型"
 #~ msgstr "Voice type"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "音色绑定已保存，无法刷新章节音频状态。"
 msgstr "The voice assignment was saved. Could not refresh chapter audio status."
@@ -9714,6 +9719,10 @@ msgstr "Advanced options"
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "默认"
 msgstr "Default"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "默认使用旁白音色"
+msgstr "Uses the narrator voice by default"
 
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "默认官方端点；网络受限时可填写镜像（如 https://hf-mirror.com）。仅对后续下载生效。"

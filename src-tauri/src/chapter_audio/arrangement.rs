@@ -337,6 +337,7 @@ pub(crate) async fn valid(
         return Ok(false);
     };
     let groups = super::group_voices::read(db, &binding).await?;
+    let narrator_voice = super::plan::narrator_binding(&bindings);
     let segments = if units
         .iter()
         .any(|unit| unit.target_kind.starts_with("group_"))
@@ -367,7 +368,13 @@ pub(crate) async fn valid(
                 groups_by_id
                     .get(unit.segment_id.as_str())
                     .and_then(|(group_id, range)| {
-                        super::group_voices::effective(&groups, group_id, range).0
+                        super::group_voices::effective(
+                            &groups,
+                            group_id,
+                            Some(range),
+                            narrator_voice,
+                        )
+                        .0
                     })
             } else {
                 bindings

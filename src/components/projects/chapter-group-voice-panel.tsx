@@ -68,8 +68,7 @@ export function ChapterGroupVoicePanel({
       ({ range }) =>
         range?.start === segment.range.start && range.end === segment.range.end,
     )?.voice ?? null;
-  const labelFor = (voice: VoiceRef | null) => {
-    if (!voice) return t`未绑定`;
+  const labelFor = (voice: VoiceRef) => {
     if (voice.kind === "library") return voice.id;
     const model = resources.entries.find(
       (entry) => entry.backend === voice.backend && entry.model === voice.model,
@@ -147,17 +146,29 @@ export function ChapterGroupVoicePanel({
             <div className="min-w-0 text-sm wrap-anywhere">
               <p>{sharedLabel}</p>
               <p className="text-xs text-muted-foreground">
-                {labelFor(shared)}
+                {shared ? labelFor(shared) : t`默认使用旁白音色`}
               </p>
             </div>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={!canEdit}
-              onClick={() => setPicker(picker === "shared" ? null : "shared")}
-            >
-              <Trans>设置共用音色</Trans>
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!canEdit}
+                onClick={() => setPicker(picker === "shared" ? null : "shared")}
+              >
+                <Trans>设置共用音色</Trans>
+              </Button>
+              {shared && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={!canEdit}
+                  onClick={() => void save("shared", null)}
+                >
+                  <Trans>改用旁白音色</Trans>
+                </Button>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-sm wrap-anywhere">

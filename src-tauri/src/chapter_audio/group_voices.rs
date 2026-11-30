@@ -32,15 +32,16 @@ pub(crate) struct GroupVoiceEdit {
 pub(super) fn effective<'a>(
     settings: &'a [GroupVoiceSetting],
     group_id: &str,
-    range: &ByteRange,
+    range: Option<&ByteRange>,
+    narrator: Option<&'a VoiceRef>,
 ) -> (Option<&'a VoiceRef>, bool) {
-    let mut shared = None;
+    let mut shared = narrator;
     for setting in settings
         .iter()
         .filter(|setting| setting.group_id == group_id)
     {
         match &setting.range {
-            Some(candidate) if candidate == range => return (Some(&setting.voice), true),
+            Some(candidate) if Some(candidate) == range => return (Some(&setting.voice), true),
             None => shared = Some(&setting.voice),
             _ => {}
         }

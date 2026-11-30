@@ -74,7 +74,7 @@
 | [单一章节工作台与工程助手](decisions/unified-project-assistant.md) | 单一阅读器与工程助手会话、固定运行目标、右栏视图切换与斜杠章节任务；验收边界见融合记录 |
 | [统一章节工作台与工程布局](decisions/unified-chapter-workspace.md) | 上一阶段：双模式与独立助手已由单一工程助手替代；工程侧栏和阅读保护继续适用 |
 | [选区 AI 归属建议](../../openspec/changes/add-selection-attribution-suggestion/design.md) | 原文选区进入工程会话草稿，发送后主助手限于选区及章内附近上下文，授权采用复用原有局部编辑。 |
-| [群体台词归属与配音](../../openspec/changes/add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体齐声、匿名接话和未定归属各自保留。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
+| [群体台词归属与配音](../../openspec/changes/add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体默认沿用工程旁白，可以显式覆盖。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
 | [正文手动归属](../../openspec/changes/add-manual-speaker-attribution/validation.md) | 原文 UTF-8 选区、原子建角和归属修订。后发分析覆盖时提示，过期分析保留新归属。 |
 | [章节归属工作流决定](decisions/chapter-attribution-workflow.md) | 首次初稿、重分析候选、角色身份与坐标/提示边界；原生和真实模型验收单独记录 |
 | [章节归属分析交付](../desktop-studio/chapter-analysis-validation.md) | 已实现并通过自动化与 macOS 原生公开样本闭环；含实际模型错误、Schema/prompt 修正、撤回/迟到保存修复、用量与未覆盖平台 |

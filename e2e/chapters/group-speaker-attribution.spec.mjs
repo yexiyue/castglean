@@ -46,6 +46,7 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
       await query.fill(voice);
       await page.getByRole("option").and(page.locator('[data-slot="combobox-item"]')).first().click();
     };
+    await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();
     await pick("设置共用音色", "voice-147");
     await page.getByText("公开音色 147", { exact: true }).waitFor();
     await inspectSegment(page, line("再等等。"));
@@ -59,12 +60,16 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
     await inspectSegment(page, line("再等等。"));
     await page.getByRole("button", { name: "恢复共用音色" }).click();
     await expect(page.getByText("使用共用音色", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "改用旁白音色" }).click();
+    await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();
     const edits = await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "chapter_group_voice_edit").map(({ args }) => args.edit));
     assert.equal(edits[0].segmentId, null);
     assert.equal(edits[0].voice.voice, "voice-147");
     assert.equal(edits[1].voice.voice, "voice-148");
     assert.equal(edits[2].segmentId, edits[1].segmentId);
     assert.equal(edits[2].voice, null);
+    assert.equal(edits[3].segmentId, null);
+    assert.equal(edits[3].voice, null);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   } finally {
     await page.close();

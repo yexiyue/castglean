@@ -288,6 +288,13 @@ fn names_of(characters: &[Character]) -> HashMap<&str, &str> {
         .collect()
 }
 
+pub(super) fn narrator_binding(bindings: &[BindingView]) -> Option<&VoiceRef> {
+    bindings
+        .iter()
+        .find(|binding| binding.target == BindingTarget::Narrator)
+        .and_then(|binding| binding.voice.as_ref())
+}
+
 struct Casting<'a> {
     characters: &'a [Character],
     bindings: &'a [BindingView],
@@ -309,6 +316,7 @@ fn assemble_multirole(
         bindings,
         group_settings,
     } = casting;
+    let narrator_voice = narrator_binding(bindings);
     let spans: Vec<_> = segments
         .iter()
         .map(|segment| Span {
@@ -316,8 +324,9 @@ fn assemble_multirole(
             range: &segment.range,
             attribution: &segment.attribution,
             override_voice: matches!(&segment.attribution,
-                Attribution::Group { group, .. } if group_voices::effective(group_settings, &group.id, &segment.range).1),
-
+                Attribution::Group { group, .. } if group_voices::effective(
+                    group_settings, &group.id, Some(&segment.range), narrator_voice
+                ).1),
         })
         .collect();
     assemble_spans(
@@ -334,10 +343,10 @@ fn assemble_multirole(
                 .as_ref(),
             PlanTarget::Group {
                 id, override_range, ..
-            } => group_settings
-                .iter()
-                .find(|setting| &setting.group_id == id && &setting.range == override_range)
-                .map(|setting| &setting.voice),
+            } => {
+                group_voices::effective(group_settings, id, override_range.as_ref(), narrator_voice)
+                    .0
+            }
         },
         facts_of,
     )
@@ -794,22 +803,26 @@ pub(crate) async fn build(
         })
         .collect();
     let group_settings = group_voices::read(db, &binding).await?;
+    let narrator_voice = narrator_binding(&bindings);
     let mut voices: Vec<_> = bindings
         .iter()
         .filter(|binding| targets.contains(&binding.target.character_id()))
         .filter_map(|binding| binding.voice.as_ref())
         .collect();
-    voices.extend(
-        version
-            .segments
-            .iter()
-            .filter_map(|segment| match &segment.attribution {
-                Attribution::Group { group, .. } => {
-                    group_voices::effective(&group_settings, &group.id, &segment.range).0
-                }
-                _ => None,
-            }),
-    );
+    voices.extend(version.segments.iter().filter_map(|segment| {
+        match &segment.attribution {
+            Attribution::Group { group, .. } => {
+                group_voices::effective(
+                    &group_settings,
+                    &group.id,
+                    Some(&segment.range),
+                    narrator_voice,
+                )
+                .0
+            }
+            _ => None,
+        }
+    }));
     let facts = model_facts(engine, voices).await?;
     Ok(assemble_multirole(
         &text,

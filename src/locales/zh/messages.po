@@ -4266,6 +4266,10 @@ msgstr "收起轨道"
 #~ msgid "收起音色选择"
 #~ msgstr "收起音色选择"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "改用旁白音色"
+msgstr "改用旁白音色"
+
 #: src/components/projects/design-candidates.tsx
 msgid "改选绑定目标"
 msgstr "改选绑定目标"
@@ -9379,6 +9383,7 @@ msgstr "音色目录在建议生成后有变化，缺失条目已标注。"
 #~ msgid "音色类型"
 #~ msgstr "音色类型"
 
+#: src/components/projects/chapter-group-voice-panel.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "音色绑定已保存，无法刷新章节音频状态。"
 msgstr "音色绑定已保存，无法刷新章节音频状态。"
@@ -9714,6 +9719,10 @@ msgstr "高级选项"
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "默认"
 msgstr "默认"
+
+#: src/components/projects/chapter-group-voice-panel.tsx
+msgid "默认使用旁白音色"
+msgstr "默认使用旁白音色"
 
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "默认官方端点；网络受限时可填写镜像（如 https://hf-mirror.com）。仅对后续下载生效。"

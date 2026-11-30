@@ -659,7 +659,10 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             voice: preset("kokoro", "1.1-zh-g2pw", "b"),
         },
     ];
-    let assemble = |text: &str, segments: &[Segment], settings: &[GroupVoiceSetting]| {
+    let assemble_with = |text: &str,
+                         segments: &[Segment],
+                         settings: &[GroupVoiceSetting],
+                         bindings: &[BindingView]| {
         assemble_multirole(
             text,
             &source(text),
@@ -667,11 +670,14 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             segments,
             Casting {
                 characters: &[],
-                bindings: &[],
+                bindings,
                 group_settings: settings,
             },
             kokoro(&["a", "b"]),
         )
+    };
+    let assemble = |text: &str, segments: &[Segment], settings: &[GroupVoiceSetting]| {
+        assemble_with(text, segments, settings, &[])
     };
     let issues = blocked(assemble(text, &segments, &settings));
     assert_eq!(
@@ -715,4 +721,50 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
         .collect::<Vec<_>>();
     let override_only = ready(assemble(prefix, &segments[..3], &overrides));
     assert!(override_only.units.iter().all(|unit| unit.voice == "b"));
+
+    let narrator = [binding(
+        BindingTarget::Narrator,
+        Some(preset("kokoro", "1.1-zh-g2pw", "a")),
+    )];
+    let inherited = ready(assemble_with(
+        prefix,
+        &segments[..3],
+        &settings[1..],
+        &narrator,
+    ));
+    assert_eq!(
+        inherited
+            .units
+            .iter()
+            .map(|unit| (unit.target.columns().0, unit.voice.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("group_chorus", "a"),
+            ("group_anonymous", "a"),
+            ("group_anonymous", "b")
+        ]
+    );
+    let explicitly_unavailable = [GroupVoiceSetting {
+        group_id: group_info.id.clone(),
+        range: None,
+        voice: preset("kokoro", "1.1-zh-g2pw", "missing"),
+    }];
+    assert!(
+        blocked(assemble_with(
+            prefix,
+            &segments[..3],
+            &explicitly_unavailable,
+            &narrator
+        ))
+        .iter()
+        .all(|issue| issue.kind == ChapterAudioBlockerKind::VoiceMissing)
+    );
+    let pending = blocked(assemble_with(text, &segments, &[], &narrator));
+    assert_eq!(
+        pending.iter().map(|issue| issue.kind).collect::<Vec<_>>(),
+        vec![
+            ChapterAudioBlockerKind::UnknownAttribution,
+            ChapterAudioBlockerKind::AmbiguousAttribution
+        ]
+    );
 }

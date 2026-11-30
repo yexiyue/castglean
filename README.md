@@ -10,7 +10,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 正文支持框选原文，为选区选择已有角色或新建角色并保存，可在未配置 AI 时独立使用。多角色生成前检查会列出尚未标注的原文，也可在确认后将本章剩余未标注段设为旁白。分析以发起时的归属修订为基准，后发分析更新人工归属时会在结果中提示，用户可撤回。
 
-章节检查器支持把同一场景的多条台词归到群体，分别标记齐声和匿名发言。章内可设置共用音色、单句换声和恢复共用音色。真正未知和歧义继续进入归属检查。[群体台词验证](openspec/changes/add-group-speaker-attribution/validation.md)
+章节检查器支持把同一场景的多条台词归到群体，分别标记齐声和匿名发言。群体默认沿用工程旁白音色，可另设群体音色或单句覆盖。真正未知和歧义继续进入归属检查。[群体台词验证](openspec/changes/add-group-speaker-attribution/validation.md)
 
 2026-11-26：主助手与分章、归属、预审和选角共用 AG-UI 回复与 assistant-ui 渲染。可见思考用行内状态显示，章节归属结果可从回复直达原文片段。验证范围见[统一助手会话](openspec/changes/unify-assistant-conversations/validation.md)。
 
