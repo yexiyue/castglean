@@ -40,14 +40,16 @@ function ProjectPage() {
     upsertProject,
     projects,
   } = useLocalProjects();
-  const revision = projects.find((project) => project.id === id)?.revision;
+  const sourceCount = projects.find(
+    (project) => project.id === id,
+  )?.sourceCount;
   const [loaded, setLoaded] = useState<LocalProjectSnapshot_Serialize | null>(
     null,
   );
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const project = loaded?.id === id ? loaded : undefined;
   useEffect(() => {
-    void revision;
+    void sourceCount;
     if (id === "sample") return;
     let active = true;
     setState("loading");
@@ -65,7 +67,7 @@ function ProjectPage() {
     return () => {
       active = false;
     };
-  }, [id, revision, upsertProject]);
+  }, [id, sourceCount, upsertProject]);
   if (id === "sample") return <SampleWorkspace section={section} />;
   if (project?.sources.length)
     return (

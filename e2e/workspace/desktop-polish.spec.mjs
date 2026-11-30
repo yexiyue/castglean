@@ -42,10 +42,10 @@ async function clearSearch(page, name) {
 }
 try {
   let page = await open("/");
-  const homeMain = page.getByRole("main", { name: "工程", exact: true });
+  const homeMain = page.getByRole("main", { name: "书架", exact: true });
   assert.equal(await page.getByRole("searchbox", { name: "搜索工程", exact: true }).count(), 0);
   await homeMain.getByRole("link", { name: "山海之间 12 章", exact: true }).waitFor();
-  await homeMain.getByRole("link", { name: "新建工程 导入 TXT 小说", exact: true }).waitFor();
+  await homeMain.getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true }).waitFor();
   assert.equal(await page.getByText("示例工程", { exact: true }).count(), 0);
   await finish(page);
   page = await open("/?manyProjects=1");
@@ -58,18 +58,18 @@ try {
   await finish(page);
   page = await open("/?empty=1");
   await page.getByRole("region", { name: "首次使用引导" }).waitFor();
-  await page.getByText("导入原文 → 检查章节 → 绑定声音 → 生成音频", { exact: true }).waitFor();
+  await page.getByRole("region", { name: "首次使用引导" }).getByText("导入 TXT 小说，打开第一章开始听。", { exact: true }).waitFor();
   await page
-    .getByRole("main", { name: "工程", exact: true })
-    .getByRole("link", { name: "新建工程 导入 TXT 小说", exact: true })
+    .getByRole("main", { name: "书架", exact: true })
+    .getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true })
     .waitFor();
   await finish(page);
   page = await open("/?empty=1&onboardingCompleted=1");
   await page.getByText("还没有工程", { exact: true }).waitFor();
-  await page.getByText("导入原文 → 检查章节 → 绑定声音 → 生成音频", { exact: true }).waitFor();
+  await page.getByText("导入小说 → 打开章节 → 开始听", { exact: true }).waitFor();
   await page
-    .getByRole("main", { name: "工程", exact: true })
-    .getByRole("link", { name: "新建工程 导入 TXT 小说", exact: true })
+    .getByRole("main", { name: "书架", exact: true })
+    .getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true })
     .waitFor();
   await finish(page);
   page = await open("/models");
@@ -135,7 +135,7 @@ try {
   console.log("PASS searches, detail overlays, batch selection, creation drafts, validation and settings Escape");
   let count = 0;
   for (const mode of ["browser", "desktop"]) for (const locale of ["zh", "en"]) for (const theme of ["light", "dark"]) {
-    for (const path of ["/", "/new", "/models", "/voices", "/voices/new", "/project/sample", "/project/sample?section=characters", "/project/sample?section=results", ...["general", "models", "storage", "language", "shortcuts", "guide", "about"].map(section => `/settings?section=${section}`), "/missing"]) {
+    for (const path of ["/", "/models", "/voices", "/voices/new", "/project/sample", "/project/sample?section=characters", "/project/sample?section=results", ...["general", "models", "storage", "language", "shortcuts", "guide", "about"].map(section => `/settings?section=${section}`), "/missing"]) {
       console.log(`Checking ${mode} ${locale} ${theme} ${path}`);
       const page = await open(path, { mode, locale, theme });
       if (path.startsWith("/settings")) await page.locator('[data-slot="settings-page"]').waitFor();

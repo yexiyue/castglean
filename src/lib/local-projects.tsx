@@ -50,17 +50,24 @@ type Draft = {
 };
 export type ImportSession = {
   files: FilePreview[];
-  split: boolean;
-  separateBooks: boolean;
+  mode: "book" | "chapters" | "separate";
   bookDrafts: Record<string, string>;
   commandIds: Map<string, string>;
   completed: { id: string; filename: string }[];
   errors: Record<string, string>;
   operations: Record<string, ImportSource>;
 };
+export function importModeLocked(session: ImportSession) {
+  return (
+    session.completed.length > 0 ||
+    Object.keys(session.operations).length > 0 ||
+    Object.keys(session.bookDrafts).length > 0
+  );
+}
+
 export type ImportRequest =
-  | { kind: "choose" | "format"; draft?: string }
-  | { kind: "drop"; paths: string[] };
+  | { kind: "choose" | "format"; draft?: string; mode?: ImportSession["mode"] }
+  | { kind: "drop"; paths: string[]; draft?: string };
 
 type ProjectsState = {
   importRequest: ImportRequest | null;
@@ -76,6 +83,7 @@ type ProjectsState = {
     session: ImportSession,
     update: (session: ImportSession) => void,
   ) => void;
+  setImportMode: (session: ImportSession, mode: string) => void;
   bindImportSession: (session: ImportSession, projectId: string) => void;
   prepareImportSelections: () => Promise<void>;
   loading: boolean;
@@ -85,15 +93,14 @@ const Context = createContext<ProjectsState | null>(null);
 
 /** Host-owned metadata projections. Source text and project edits remain in Rust. */
 export function LocalProjectsProvider({ children }: { children: ReactNode }) {
-  const [importRequest, setImportRequest] = useState<ImportRequest | null>(
-    null,
-  );
+  const [importRequest, showImport] = useState<ImportRequest | null>(null);
   const [projects, setProjects] = useState<LocalProjectListItem[]>([]);
   const [draft, setDraft] = useState<Draft>({
     title: "",
     description: "",
   });
   const sessions = useRef(new Map<string, ImportSession>());
+  const pendingNewBook = useRef<string | undefined>(undefined);
   const deleted = useRef(new Set<string>());
   const pendingRef = useRef(0);
   const [, refreshSessions] = useState(0);
@@ -103,8 +110,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     if (!session) {
       session = {
         files: [],
-        split: true,
-        separateBooks: false,
+        mode: "book",
         bookDrafts: {},
         commandIds: new Map(),
         completed: [],
@@ -118,6 +124,9 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
   const updateImportSession = useCallback(
     (session: ImportSession, update: (session: ImportSession) => void) => {
       update(session);
+      const id = pendingNewBook.current;
+      if (id && sessions.current.get(id) === session && !session.files.length)
+        pendingNewBook.current = undefined;
       const ids = Array.from(sessions.current.values()).flatMap((item) =>
         item.files.map((file) => file.id),
       );
@@ -128,15 +137,42 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+  function setImportMode(session: ImportSession, mode: string) {
+    if (mode !== "book" && mode !== "chapters" && mode !== "separate") return;
+    updateImportSession(session, (draft) => {
+      draft.mode = mode;
+    });
+  }
   const bindImportSession = useCallback(
     (session: ImportSession, projectId: string) => {
-      for (const [key, value] of sessions.current) {
-        if (value === session && key !== projectId)
-          sessions.current.delete(key);
+      if (sessions.current.get("") === session) {
+        sessions.current.delete("");
+        pendingNewBook.current = projectId;
       }
       sessions.current.set(projectId, session);
     },
     [],
+  );
+  const setImportRequest = useCallback(
+    (request: ImportRequest | null) => {
+      if (request?.draft) {
+        const session = importSession(request.draft);
+        if (!session.files.length && session.mode === "separate")
+          session.mode = "book";
+      } else if (request) {
+        const id = pendingNewBook.current;
+        if (id && sessions.current.get(id)?.files.length) {
+          showImport({ ...request, draft: id });
+          return;
+        }
+        pendingNewBook.current = undefined;
+        const session = importSession();
+        if (request.kind !== "drop" && request.mode && !session.files.length)
+          session.mode = request.mode;
+      }
+      showImport(request);
+    },
+    [importSession],
   );
   const pendingSources = Array.from(sessions.current.values()).reduce(
     (count, session) => count + session.files.length,
@@ -206,7 +242,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     for (const pending of sessions.current.values()) {
       if (
         pending.files.some((file) => pending.bookDrafts[file.id] === id) ||
-        (pending === session && Object.keys(pending.operations).length)
+        (pending === session && importModeLocked(pending))
       )
         throw "busy";
     }
@@ -239,6 +275,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
         importSession,
         updateImportSession,
         bindImportSession,
+        setImportMode,
         prepareImportSelections,
       }}
     >

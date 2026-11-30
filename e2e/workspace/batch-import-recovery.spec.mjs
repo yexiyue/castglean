@@ -4,13 +4,13 @@ import { test } from "../managed-browser.mjs";
 test("batch-import-recovery", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage(); page.setDefaultTimeout(15000);
 try {
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
  await page.evaluate(() => {
    window.fixture.selectedFiles = ['first', 'second'].map(id => ({id,filename:`${id}.txt`,encoding:'utf-8',bytes:100,samples:['公开样本']}));
    window.fixture.failImportSelection = 'second';
  });
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
  await page.getByRole('button',{name:'导入小说',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'导入小说',exact:true}).click();
  await page.getByRole('alert').first().waitFor();
  assert.equal(await page.getByText('second.txt',{exact:true}).isVisible(), true);
  assert.equal(await page.getByText('first.txt',{exact:true}).count(), 0);
@@ -26,14 +26,14 @@ try {
  const imports = await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_import').map(c=>c.args.request.selectionId));
  assert.deepEqual(imports, ['first','second','second']);
  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_create').length),1);
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
  await page.evaluate(() => {
    window.fixture.selectedFiles = ['first', 'second'].map(id => ({id,filename:`${id}.txt`,encoding:'utf-8',bytes:100,samples:['公开样本']}));
    window.fixture.loseImportReceipt = 'second';
    window.fixture.loseImportError = 'write_failed';
  });
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
  await page.getByRole('button',{name:'导入小说',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'导入小说',exact:true}).click();
  await page.getByText('请重试以确认上次导入结果；确认前不能更改编码或移除文件。').waitFor();
  assert.equal(await page.getByRole('button',{name:'移除 second.txt'}).isDisabled(), true);
  await page.getByRole('button',{name:'返回章节',exact:true}).click();
@@ -45,14 +45,14 @@ try {
  const retries = await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_import' && c.args.request.selectionId === 'second').map(c => c.args.request));
  assert.equal(retries.length, 2);
  assert.deepEqual(retries[1], retries[0]);
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
  await page.evaluate(() => {
    window.fixture.selectedFiles = ['first', 'second'].map(id => ({id,filename:`${id}.txt`,encoding:'utf-8',bytes:100,samples:['公开样本']}));
    window.fixture.failImportSelection = 'second';
    window.fixture.failImportCode = 'conflict';
  });
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
  await page.getByRole('button',{name:'导入小说',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'导入小说',exact:true}).click();
  await page.getByRole('button',{name:'重新读取工程',exact:true}).waitFor();
  await page.evaluate(() => { window.fixture.failImportSelection = null; window.fixture.advanceImportRevision(); });
  await page.getByRole('button',{name:'重新读取工程',exact:true}).click();
@@ -61,14 +61,14 @@ try {
  const conflicts = await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_import' && c.args.request.selectionId === 'second').map(c => c.args.request));
  assert.equal(conflicts[1].revision, conflicts[0].revision + 1);
  assert.notEqual(conflicts[1].commandId, conflicts[0].commandId);
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1&persistImport=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1&persistImport=1');
  await page.evaluate(() => {
    window.fixture.selectedFiles = ['first', 'duplicate'].map(id => ({id,filename:`${id}.txt`,encoding:'utf-8',bytes:100,samples:['公开样本']}));
    window.fixture.failImportSelection = 'duplicate';
    window.fixture.failImportCode = 'duplicate_source';
  });
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
- assert.equal(await page.getByRole('combobox',{name:'duplicate.txt 的 TXT 字符编码'}).isVisible(), true);
+ await page.getByRole('button',{name:'导入小说',exact:true}).click();
+ await page.getByRole('combobox',{name:'duplicate.txt 的 TXT 字符编码'}).waitFor();
  await page.getByRole('combobox',{name:'duplicate.txt 的 TXT 字符编码'}).selectOption('gbk');
  await page.evaluate(() => { window.fixture.failPreviewSelection = 'first'; });
  await page.getByRole('combobox',{name:'first.txt 的 TXT 字符编码'}).selectOption('gb18030');
@@ -87,12 +87,10 @@ try {
  await page.getByTitle("章节更多操作", { exact: true }).waitFor();
  assert.equal(new URL(page.url()).pathname, '/project/created-project');
  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_import').length), 0);
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
  await page.evaluate(() => { window.fixture.selectedFiles = [{id:'abandoned',filename:'abandoned.txt',encoding:'gbk',bytes:100,samples:['公开样本']}]; });
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
+ await page.getByRole('button',{name:'导入小说',exact:true}).click();
  await page.getByText('abandoned.txt',{exact:true}).waitFor();
- // The importer now overlays the shelf. Preserve the simulated desktop host on reload.
- await page.evaluate(() => history.replaceState(null, '', '/?fixture=desktop&empty=1'));
  let unloadPrompt = false;
  page.once('dialog', async dialog => { unloadPrompt = dialog.type() === 'beforeunload'; await dialog.accept(); });
  await page.reload();
@@ -100,9 +98,9 @@ try {
  assert.equal(unloadPrompt, true);
  assert.equal(await page.evaluate(() => sessionStorage.getItem('castglean.pending-source-selections')), null);
  await page.evaluate(() => sessionStorage.setItem('castglean.pending-source-selections', JSON.stringify(['stale'])));
- await page.goto('http://localhost:1437/new?fixture=desktop&empty=1&failRelease=1');
+ await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1&failRelease=1');
  await page.waitForFunction(() => window.fixture.calls.some(c => c.command === 'local_source_release'));
- await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
+ await page.getByRole('button',{name:'导入小说',exact:true}).click();
  await page.getByRole('alert').first().waitFor();
  assert.equal(await page.evaluate(() => window.fixture.calls.some(c => c.command === 'local_source_select')), false);
  await page.evaluate(() => { window.fixture.failRelease = false; window.fixture.selectionResult = 'file'; });
@@ -116,16 +114,16 @@ try {
 test("separate books keep their own project through a retry", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage();
   try {
-    await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
+    await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
     await page.evaluate(() => {
       window.fixture.selectedFiles = ['first', 'second'].map(id => ({
         id, filename: id + '.txt', encoding: 'utf-8', bytes: 100, samples: ['公开样本']
       }));
       window.fixture.failImportSelection = 'second';
     });
-    await page.getByRole('button', {name:'选择 TXT 文件'}).click();
+    await page.getByRole('button', {name:'导入小说',exact:true}).click();
     await page.getByLabel('TXT 导入方式').selectOption('separate');
-    const submit = page.getByRole('button', {name:'导入小说', exact:true});
+    const submit = page.getByRole('dialog').getByRole('button', {name:'导入小说', exact:true});
     await submit.click();
     await page.getByRole('alert').first().waitFor();
     await page.evaluate(() => { window.fixture.failImportSelection = null; });

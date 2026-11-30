@@ -18,16 +18,18 @@ async function close(page) {
 const calls = (page, command) => page.evaluate(command => window.fixture.calls.filter(c => c.command === command).length, command);
 try {
  for (const fail of [false, true]) {
-  const page = await open("/new?empty=1");
+  const page = await open("/?empty=1&onboardingCompleted=1");
   await page.evaluate(fail => { window.fixture.failSelect = fail; }, fail);
   const choose = page.getByRole("button", { name: "选择 TXT 文件", exact: true });
-  await choose.click();
+  const shelfImport = page.getByRole("button", { name: "导入小说", exact: true });
+  await shelfImport.click();
   await page.waitForFunction(() => window.fixture.calls.some(c => c.command === "local_source_select"));
   assert.equal(await calls(page, "local_project_create"), 0);
   assert.equal(await calls(page, "local_project_import"), 0);
   if (fail) await page.getByRole("alert").waitFor();
+  else await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.evaluate(() => { window.fixture.failSelect = false; window.fixture.selectedFiles = [{ id:"selected", filename:"公开样本.txt", encoding:"gbk", bytes:100, samples:["第一章"] }]; });
-  await choose.click();
+  await (fail ? choose : shelfImport).click();
   await page.getByText("公开样本.txt", { exact: true }).waitFor();
   await page.getByRole("button", { name: "导入小说", exact: true }).waitFor();
   assert.equal(await page.getByRole("textbox", { name: "工程名称", exact: true }).inputValue(), "公开样本");

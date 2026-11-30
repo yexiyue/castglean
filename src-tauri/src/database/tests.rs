@@ -43,6 +43,22 @@ async fn run(
 }
 
 #[tokio::test]
+async fn v16_upgrade_adds_an_empty_deletion_journal_and_preserves_books() {
+    let (root, db) = fixture().await;
+    execute(&db, "DROP TABLE project_deletion_cleanup")
+        .await
+        .unwrap();
+    execute(&db, "PRAGMA user_version = 16").await.unwrap();
+    db.close().await.unwrap();
+    let reopened = open(&root.path().join("test.sqlite3")).await.unwrap();
+    let row = reopened.query_one_raw(Statement::from_string(DbBackend::Sqlite,
+        "SELECT (SELECT count(*) FROM projects) AS books, (SELECT count(*) FROM project_deletion_cleanup) AS pending"))
+        .await.unwrap().unwrap();
+    assert_eq!(row.try_get::<i64>("", "books").unwrap(), 2);
+    assert_eq!(row.try_get::<i64>("", "pending").unwrap(), 0);
+}
+
+#[tokio::test]
 async fn initialization_is_idempotent_and_persistent() {
     let (root, db) = fixture().await;
     schema::initialize(&db).await.unwrap();
@@ -193,7 +209,7 @@ async fn current_schema_enforces_chapter_audio_constraints() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 17);
     // 新列在全新库上同样带默认值：既有插入语句不必列全。
     let defaults = db
         .query_one_raw(Statement::from_string(
@@ -326,7 +342,7 @@ async fn v12_audio_runs_adopt_the_latest_success_per_chapter_and_mode() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 17);
     assert!(
         execute(
             &db,
@@ -381,7 +397,7 @@ async fn v11_chat_and_running_checkpoint_survive_the_summary_column_upgrade() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 16);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 17);
 }
 
 #[tokio::test]

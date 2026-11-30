@@ -276,6 +276,9 @@ pub fn run() {
             stage("engine", || engine::init(app.handle()))?;
             stage("voices", || voices::init(app.handle()))?;
             stage("chapter_audio", || chapter_audio::init(app.handle()))?;
+            stage("deletion_cleanup", || {
+                project::recover_deletions(app.handle())
+            })?;
             stage("jobs", || jobs::init(app.handle(), owner))?;
             stage("desktop_window", || desktop_window::init(app.handle()))?;
             desktop_updates::start(app.handle());

@@ -34,7 +34,7 @@ export function DeleteBookDialog({
       await removeProject(book.id);
       if (player.state.target?.projectId === book.id) player.stop();
       closeTab(book.id);
-      if (location.pathname === "/project/" + book.id)
+      if (location.pathname === `/project/${book.id}`)
         await navigate({ to: "/", replace: true });
       onClose();
     } catch (cause) {

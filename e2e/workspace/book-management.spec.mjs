@@ -57,3 +57,65 @@ test("append from the chapter directory refreshes the same open book", async ({p
   expect(imports.map(req=>[req.projectId,req.split])).toEqual([["created-project",true],["created-project",false]]);
   await expect(page.getByRole("button",{name:"下一章",exact:true})).toBeEnabled();
 });
+
+for (const [mode, label] of [
+  ["chapters", "每个文件作为一章"],
+  ["separate", "每个文件单独成书"],
+]) {
+  test(`chapter menu imports in ${mode} mode and resumes the same batch`, async ({
+    page,
+  }) => {
+    await page.goto(
+      "/project/fixture-project?fixture=desktop&onboardingCompleted=1",
+    );
+    const menu = page.getByTitle("章节更多操作", { exact: true });
+    const form = page.getByRole("dialog", { name: "导入小说" });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "小说格式", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: label }).click();
+    await page.evaluate(() => {
+      window.fixture.selectedFiles = ["a", "b"].map((id) => ({
+        id,
+        filename: id + ".txt",
+        encoding: "utf-8",
+        bytes: 80,
+        samples: ["第一章"],
+      }));
+      window.fixture.failImportSelection = "b";
+    });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "导入小说", exact: true }).click();
+    await expect(form.getByLabel("TXT 导入方式")).toHaveValue(mode);
+    await form.getByRole("button", { name: "导入小说", exact: true }).click();
+    await expect(form.getByRole("alert").first()).toBeVisible();
+    await form.getByRole("button", { name: "返回章节", exact: true }).click();
+    if (mode === "separate") {
+      await menu.click();
+      await page.getByRole("menuitem", { name: "删除小说", exact: true }).click();
+      const deletion = page.getByRole("dialog", { name: /删除《/ });
+      await deletion.getByRole("button", { name: "删除小说", exact: true }).click();
+      await expect(deletion.getByRole("alert")).toContainText("任务");
+      await deletion.getByRole("button", { name: "取消", exact: true }).click();
+    }
+    await menu.click();
+    await page.getByRole("menuitem", { name: "导入小说", exact: true }).click();
+    await expect(form.getByLabel("TXT 导入方式")).toHaveValue(mode);
+    await page.evaluate(() => {
+      window.fixture.failImportSelection = null;
+    });
+    await form.getByRole("button", { name: "导入小说", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    const imports = await page.evaluate(() =>
+      window.fixture.calls
+        .filter((c) => c.command === "local_project_import")
+        .map((c) => c.args.request),
+    );
+    expect(imports.map((r) => r.selectionId)).toEqual(["a", "b", "b"]);
+    expect(imports.map((r) => r.split)).toEqual(
+      Array(3).fill(mode === "separate"),
+    );
+    expect(new Set(imports.map((r) => r.projectId)).size).toBe(
+      mode === "separate" ? 2 : 1,
+    );
+  });
+}

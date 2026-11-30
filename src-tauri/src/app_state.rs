@@ -76,14 +76,26 @@ impl AppState {
     pub(crate) fn forget_book(&self, id: &str) -> Result<(), AppStateError> {
         let mut state = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         state.deleted_books.insert(id.to_owned());
-        if state
+        // Startup tolerates unreadable state. A cleanup receipt, however, must
+        // not be acknowledged until we can verify the persisted bookmark.
+        let mut stored = if state
             .bookmark
             .as_ref()
             .is_some_and(|mark| mark.project_id == id)
         {
-            state.bookmark = None;
-            crate::atomic_json::save(&self.path, &*state, None)
+            state.clone()
+        } else {
+            read(&self.path).map_err(|_| AppStateError::Unavailable)?
+        };
+        if stored
+            .bookmark
+            .as_ref()
+            .is_some_and(|mark| mark.project_id == id)
+        {
+            stored.bookmark = None;
+            crate::atomic_json::save(&self.path, &stored, None)
                 .map_err(|_| AppStateError::WriteFailed)?;
+            state.bookmark = None;
         }
         Ok(())
     }
@@ -109,17 +121,23 @@ impl AppState {
 }
 
 /// 缺失或损坏的状态文件都按未完成处理：引导标记不值得阻断应用启动。
-fn read(path: &Path) -> Option<StoredState> {
-    let raw = std::fs::read_to_string(path).ok()?;
+fn read(path: &Path) -> std::io::Result<StoredState> {
+    let raw = match std::fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(StoredState::default());
+        }
+        Err(error) => return Err(error),
+    };
     match serde_json::from_str::<StoredState>(&raw) {
-        Ok(state) if state.version == STATE_VERSION => Some(state),
+        Ok(state) if state.version == STATE_VERSION => Ok(state),
         _ => {
             tracing::warn!(
                 target: "app_state",
                 event = "app_state_unreadable",
                 "resetting unreadable app state"
             );
-            None
+            Ok(StoredState::default())
         }
     }
 }
@@ -195,6 +213,29 @@ mod tests {
         assert!(state.complete_onboarding().unwrap().onboarding_completed);
         let reopened = AppState::open(path);
         assert!(reopened.snapshot().unwrap().onboarding_completed);
+    }
+
+    #[test]
+    fn failed_bookmark_cleanup_retries_persistence() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        let bookmark = serde_json::json!({"projectId":"book","chapterId":"c","chapterTitle":"chapter","runId":"r","unitIndex":0,"offsetMs":10});
+        let initial =
+            serde_json::json!({"version":1,"onboardingCompleted":true,"bookmark":bookmark});
+        crate::atomic_json::save(&path, &initial, None).unwrap();
+        let state = AppState::open(path.clone());
+        state.forget_book("other").unwrap();
+        let backup = path.with_extension("bak");
+        std::fs::rename(&path, &backup).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert_eq!(state.forget_book("book"), Err(AppStateError::WriteFailed));
+        assert!(state.snapshot().unwrap().bookmark.is_some());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(backup, &path).unwrap();
+        state.forget_book("book").unwrap();
+        let reopened = AppState::open(path).snapshot().unwrap();
+        assert!(reopened.bookmark.is_none());
+        assert!(reopened.onboarding_completed);
     }
 
     #[test]

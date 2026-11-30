@@ -21,19 +21,16 @@ import { useWorkspaceReader } from "@/lib/workspace/reader";
 export function ProjectWorkspace({
   project: initial,
   section = "chapters",
-  onAddSources,
-  onChange,
 }: {
   project: LocalProjectSnapshot_Serialize;
   section?: WorkspaceSection;
-  onAddSources?: () => void;
-  onChange?: (next: LocalProjectSnapshot_Serialize) => void;
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
   const { setImportRequest: openImport, upsertProject } = useLocalProjects();
   const reader = useWorkspaceReader();
   const [project, setProject] = useState(initial);
+  const addSources = () => openImport({ kind: "format", draft: project.id });
   const latestProject = useRef(project);
   latestProject.current = project;
   const [location, setLocation] = useWorkspaceState<ReadingLocation | null>(
@@ -45,7 +42,11 @@ export function ProjectWorkspace({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => setProject(initial), [initial]);
+  useEffect(() => {
+    setProject((current) =>
+      initial.revision >= current.revision ? initial : current,
+    );
+  }, [initial]);
   // Refresh the host revision before editing a restored workspace.
   useEffect(() => {
     let live = true;
@@ -105,7 +106,6 @@ export function ProjectWorkspace({
     latestProject.current = next;
     setProject(next);
     upsertProject(next);
-    onChange?.(next);
   }
   return (
     <SidebarProvider
@@ -176,26 +176,14 @@ export function ProjectWorkspace({
               <ImportedWorkspace
                 project={project}
                 onChange={changed}
-                onAddSources={
-                  onAddSources ??
-                  (() => {
-                    openImport({ kind: "format", draft: project.id });
-                  })
-                }
+                onAddSources={addSources}
               />
             ) : (
               <AppState
                 title={t`暂无章节`}
                 description={t`导入原文后，在这里检查分章和人物归属。`}
                 actions={
-                  <Button
-                    onClick={
-                      onAddSources ??
-                      (() => {
-                        openImport({ kind: "format", draft: project.id });
-                      })
-                    }
-                  >
+                  <Button onClick={addSources}>
                     <Trans>追加原文文件</Trans>
                   </Button>
                 }

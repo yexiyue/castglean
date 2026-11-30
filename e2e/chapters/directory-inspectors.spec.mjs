@@ -14,9 +14,9 @@ const top = locator => locator.evaluate(el => el.getBoundingClientRect().top);
 try {
  let page;
  for (const locale of ["zh", "en"]) for (const theme of ["light", "dark"]) {
-  page = await open(`/new?fixture=desktop&empty=1&locale=${locale}&theme=${theme}`, 1024);
-  const trigger = page.getByRole("button", { name: locale === "zh" ? "选择 TXT 文件" : "Choose TXT files", exact: true });
-  await page.evaluate(() => { window.fixture.selectionResult = "file"; });
+  page = await open(`/?fixture=desktop&empty=1&onboardingCompleted=1&locale=${locale}&theme=${theme}`, 1024);
+  const trigger = page.getByRole("button", { name: locale === "zh" ? "导入小说" : "Import novel", exact: true });
+  await page.evaluate(() => { window.fixture.selectedFiles = [{ id: "selected-source", filename: "公开样本.txt", encoding: "gbk", bytes: 100, samples: ["第一章"] }]; });
   await trigger.click();
   const title = page.getByRole("textbox", { name: locale === "zh" ? "工程名称" : "Project name", exact: true });
   await title.fill("Shared draft");

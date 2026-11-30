@@ -25,6 +25,7 @@ import type {
 import { commands } from "@/lib/bindings";
 import {
   desktop,
+  importModeLocked,
   useLocalProjects,
   type ImportRequest,
 } from "@/lib/local-projects";
@@ -37,12 +38,13 @@ const importSchema = z.object({
 });
 
 export function NovelImportDialog({ request }: { request: ImportRequest }) {
-  const requestedDraft = "draft" in request ? request.draft : undefined;
+  const requestedDraft = request.draft;
   const handled = useRef(false);
   const { t } = useLingui();
   const formId = useId();
   const {
     setImportRequest,
+    setImportMode,
     upsertProject,
     draft,
     setDraft,
@@ -71,16 +73,10 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
       })),
     },
   });
-  const split = session.split;
+  const split = session.mode !== "chapters";
   function setPending(update: (files: FilePreview[]) => FilePreview[]) {
     updateImportSession(session, (value) => {
       value.files = update(value.files);
-    });
-  }
-  function setImportMode(mode: string) {
-    updateImportSession(session, (current) => {
-      current.split = mode !== "chapters";
-      current.separateBooks = mode === "separate";
     });
   }
   const [busy, setBusy] = useState(false);
@@ -231,11 +227,19 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
     }
   }
 
+  function finishBatchIfEmpty(value: typeof session) {
+    if (value.files.length) return;
+    value.completed = [];
+    value.bookDrafts = {};
+    value.commandIds.clear();
+    if (value.mode === "separate") value.mode = "book";
+  }
+
   async function importFiles(title: string, files: FilePreview[]) {
     let project = current;
     let firstId = current?.id;
     for (const file of files) {
-      if (session.separateBooks) {
+      if (session.mode === "separate") {
         const existing = session.bookDrafts[file.id];
         project = existing
           ? await commands.localProjectSnapshot(existing)
@@ -271,15 +275,11 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
         });
         delete value.errors[file.id];
         delete value.operations[file.id];
+        finishBatchIfEmpty(value);
       });
       if (!mounted.current) return;
     }
     if (!firstId) return;
-    updateImportSession(session, (value) => {
-      value.completed = [];
-      value.bookDrafts = {};
-      value.separateBooks = false;
-    });
     setDraft({ title: "", description: "" });
     setImportRequest(null);
     await navigate({
@@ -301,12 +301,11 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
     if (
       !current &&
       !requestedDraft &&
-      !session.separateBooks &&
+      session.mode === "book" &&
       !pending.length &&
       selected.length === 1 &&
       file.encoding.toLowerCase() === "utf-8" &&
-      file.samples.every((sample) => !sample.includes("�")) &&
-      split
+      file.samples.every((sample) => !sample.includes("�"))
     ) {
       const title =
         draft.title.trim() ||
@@ -380,18 +379,13 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
         <NativeSelect
           id={`${formId}-mode`}
           className="max-w-full"
-          value={
-            session.separateBooks ? "separate" : split ? "book" : "chapters"
-          }
+          value={session.mode}
           disabled={
-            busy ||
-            projectState !== "ready" ||
-            Object.keys(session.operations).length > 0 ||
-            Object.keys(session.bookDrafts).length > 0
+            busy || projectState !== "ready" || importModeLocked(session)
           }
-          onChange={(e) => setImportMode(e.target.value)}
+          onChange={(e) => setImportMode(session, e.target.value)}
         >
-          {(!current || session.separateBooks) && (
+          {(!current || session.mode === "separate") && (
             <option value="separate">{t`每个文件单独成书`}</option>
           )}
           <option value="book">{t`整本小说，自动分章`}</option>
@@ -444,7 +438,7 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
                   });
                 })}
               >
-                {!current && !session.separateBooks ? (
+                {!current && session.mode !== "separate" ? (
                   <FieldGroup>
                     <Controller
                       control={form.control}
@@ -583,6 +577,8 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
                                 (f) => f.id !== file.id,
                               );
                               delete value.errors[file.id];
+                              delete value.bookDrafts[file.id];
+                              finishBatchIfEmpty(value);
                             });
                           })
                         }

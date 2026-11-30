@@ -2,7 +2,11 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 16;
+const VERSION: i64 = 17;
+
+const DELETION_CLEANUP: &str = "CREATE TABLE IF NOT EXISTS project_deletion_cleanup (
+    project_id TEXT PRIMARY KEY NOT NULL, run_ids TEXT NOT NULL)";
+const UPGRADE_17: [&str; 2] = [DELETION_CLEANUP, "PRAGMA user_version = 17"];
 
 const GROUP_VOICES: &str = "CREATE TABLE IF NOT EXISTS chapter_group_voices (    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, chapter_id TEXT NOT NULL,     group_id TEXT NOT NULL, range_start INTEGER NOT NULL, range_end INTEGER NOT NULL,     voice JSON NOT NULL, PRIMARY KEY (project_id, chapter_id, group_id, range_start, range_end))";
 
@@ -71,6 +75,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
             (13, UPGRADE_14.as_slice()),
             (14, UPGRADE_15.as_slice()),
             (15, UPGRADE_16.as_slice()),
+            (16, UPGRADE_17.as_slice()),
         ] {
             if current != from {
                 continue;
@@ -146,7 +151,8 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         "CREATE INDEX ai_interrupt_session ON ai_interrupts(session_id, consumed_by)",
         "CREATE INDEX chapter_audio_mode_runs ON chapter_audio_runs(project_id, chapter_id, mode, created_at)",
         "CREATE UNIQUE INDEX chapter_audio_adopted ON chapter_audio_runs(project_id, chapter_id, mode) WHERE adoption = 'adopted'",
-        "PRAGMA user_version = 16",
+        DELETION_CLEANUP,
+        "PRAGMA user_version = 17",
     ] {
         transaction
             .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))

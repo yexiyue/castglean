@@ -103,9 +103,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   }, [onSettings, restoreSettingsFocus]);
   const currentId = location.pathname.startsWith("/project/")
     ? decodeURIComponent(location.pathname.slice(9))
-    : location.pathname === "/new" && typeof location.search.draft === "string"
-      ? location.search.draft
-      : undefined;
+    : undefined;
   const known =
     currentId === "sample" || projects.some((p) => p.id === currentId);
   useEffect(() => {

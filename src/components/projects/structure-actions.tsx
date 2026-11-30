@@ -26,7 +26,7 @@ import {
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
-import { useLocalProjects } from "@/lib/local-projects";
+import { importModeLocked, useLocalProjects } from "@/lib/local-projects";
 import { HeadingRulesEditor } from "@/components/projects/heading-rules-editor";
 import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
@@ -114,8 +114,7 @@ export function StructureActions({
 }) {
   const { t } = useLingui();
   const { workspace } = useDesktopSession();
-  const { importSession, updateImportSession, setImportRequest } =
-    useLocalProjects();
+  const { importSession, setImportMode, setImportRequest } = useLocalProjects();
   const session = importSession(project.id);
   const [deleting, setDeleting] = useState(false);
   const operations = useMemo(
@@ -361,22 +360,15 @@ export function StructureActions({
                 <DropdownMenuGroup>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger
-                      disabled={
-                        Object.keys(session.operations).length > 0 ||
-                        Object.keys(session.bookDrafts).length > 0
-                      }
+                      disabled={importModeLocked(session)}
                     >
                       <FileTextIcon />
                       <Trans>小说格式</Trans>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                       <DropdownMenuRadioGroup
-                        value={session.split ? "book" : "chapters"}
-                        onValueChange={(value) =>
-                          updateImportSession(session, (draft) => {
-                            draft.split = value === "book";
-                          })
-                        }
+                        value={session.mode}
+                        onValueChange={(value) => setImportMode(session, value)}
                       >
                         <DropdownMenuRadioItem closeOnClick value="book">
                           <Trans>整本小说，自动分章</Trans>
@@ -384,11 +376,16 @@ export function StructureActions({
                         <DropdownMenuRadioItem closeOnClick value="chapters">
                           <Trans>每个文件作为一章</Trans>
                         </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem closeOnClick value="separate">
+                          <Trans>每个文件单独成书</Trans>
+                        </DropdownMenuRadioItem>
                       </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                   <DropdownMenuItem
-                    onClick={() => setImportRequest({ kind: "choose" })}
+                    onClick={() =>
+                      setImportRequest({ kind: "choose", mode: session.mode })
+                    }
                   >
                     <BookPlusIcon />
                     <Trans>导入小说</Trans>

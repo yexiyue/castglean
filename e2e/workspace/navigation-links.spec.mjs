@@ -8,7 +8,7 @@ try {
   const sidebar = page.locator('[data-slot="library-sidebar"]');
   assert.equal(await sidebar.getByRole("link", { name: "快速上手" }).count(), 0);
 
-  await page.goto("http://localhost:1437/new?fixture=browser");
+  await page.goto("http://localhost:1437/?fixture=browser");
   const guide = page.getByRole("region", { name: "浏览器预览说明" });
   assert.equal(await guide.getByRole("link", { name: "快速上手" }).count(), 0);
   const guideLink = guide.getByRole("link", { name: "打开示例工程" });

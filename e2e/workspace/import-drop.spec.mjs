@@ -8,24 +8,23 @@ page.setDefaultTimeout(10000);
 page.on("pageerror", (error) => errors.push(error.message));
 const calls = (command) => page.evaluate((command) => window.fixture.calls.filter((call) => call.command === command).length, command);
 try {
-  await page.goto("http://localhost:1437/new?empty=1&fixture=desktop");
+  await page.goto("http://localhost:1437/?empty=1&fixture=desktop&onboardingCompleted=1");
   const importer = page.getByRole("dialog", { name: "导入小说" });
   const mode = importer.getByRole("combobox", { name: "TXT 导入方式", exact: true });
-  const pick = importer.getByRole("button", { name: "选择 TXT 文件", exact: true });
-  await pick.waitFor();
-  assert.equal(await mode.inputValue(), "book");
+  await page.getByRole("button", { name: "导入小说", exact: true }).waitFor();
 
   // 拖入 → 全窗口提示；离开 → 提示消失。
   await page.evaluate(() => window.fixture.fireDragEvent("enter", ["/tmp/公开样本.txt"]));
-  await page.getByText("松开以导入 TXT", { exact: true }).waitFor();
+  await page.getByText("松开以导入小说", { exact: true }).waitFor();
   await page.evaluate(() => window.fixture.fireDragEvent("over", []));
-  await page.getByText("松开以导入 TXT", { exact: true }).waitFor();
+  await page.getByText("松开以导入小说", { exact: true }).waitFor();
   await page.evaluate(() => window.fixture.fireDragEvent("leave", []));
-  assert.equal(await page.getByText("松开以导入 TXT", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("松开以导入小说", { exact: true }).count(), 0);
   assert.equal(await calls("local_source_accept"), 0);
 
   await page.evaluate(() => window.fixture.fireDragEvent("drop", ["/tmp/小册子.pdf"]));
   await page.getByText("仅支持 TXT 文件，请检查拖入或选择的文件。", { exact: true }).waitFor();
+  assert.equal(await mode.inputValue(), "book");
   assert.equal(await calls("local_project_import"), 0);
   await page.evaluate(() => window.fixture.fireDragEvent("drop", ["/tmp/公开样本.txt"]));
   await page.waitForURL("**/project/created-project**");

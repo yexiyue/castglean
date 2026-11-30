@@ -13,7 +13,7 @@
 | 位置 | 已实现 |
 | --- | --- |
 | 生成前检查 | 问题行一次点击打开搜索，选择后在同一行处理试听和绑定。多角色保留工程级绑定影响提示及修复后的重新检查。[生成前检查](../../src/components/projects/chapter-generation-check.tsx) |
-| 小说导入 | 导入方式与选文件同组，自动识别编码说明在导入卡显示一次。整本自动分章与每文件一章均可在选文件前切换。[小说导入](../../src/routes/new.tsx) |
+| 小说导入 | 导入方式与选文件同组，自动识别编码说明在导入卡显示一次。整本自动分章与每文件一章均可在选文件前切换。[小说导入](../../src/components/projects/novel-import-dialog.tsx) |
 | 预置音色详情 | 所属模型与音色类型集中在标题区。试听表单突出文本与生成操作，固定模型直接生效；有多个可用设备或已选设备待修复时提供设备选择。[预置音色详情](../../src/components/voices/voice-library.tsx) · [试听表单](../../src/components/voices/audition-panel.tsx) |
 | 章节分析 | 章节任务、制作底栏、音频设置和生成前检查统一使用“分析本章角色”。重新分析依然提示人工归属可能被更新。[章节操作](../../src/components/projects/imported-workspace.tsx) |
 | 资源目录 | 音色中心和模型中心使用统一的“视图”菜单，保留卡片、表格和已有视图偏好。[视图菜单](../../src/components/list-view-menu.tsx) |
@@ -25,7 +25,7 @@
 | P1-01 | **章节模型配置入口失效。** 未配置文本模型时，选择模型菜单中的“服务连接”经点击和键盘激活均只关闭菜单；右上角设置正常。Base UI 菜单项的激活事件已从 `onSelect` 改为 `onClick`。 | 已在合成宿主的分析与助手入口验证鼠标、Enter、Space、设置分区及返回焦点；真实原生窗口仍待验收。源码：[model-picker.tsx](../../src/components/assistant-ui/input/model-picker.tsx)，证据：[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-02 | **切章曾停止当前播放。** 原审计中，隔离样本播放约 4 秒的音频时切章，媒体在约 0.15 秒处暂停，第二章没有原播放会话的控制入口。 | 已按用户决定改为继续播放原章节，并提供唯一控制条与返回位置；macOS 隔离宿主已复验，人工听感及其他平台未验证。证据见[本次验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-03 | **分析失败与读取重试混淆。** 隔离服务不可达时，顶部提示“重试读取”，助手另提供“继续分析”；点击前者只移除顶部提示，任务仍未完成，恢复服务后通过后者才成功。 | 已实现：读取重试、任务重试与配置入口分别提供，不用清除提示冒充重试；合成浏览器回归见 `e2e/chapters/recovery-actions.spec.mjs`、`analysis-read-race.spec.mjs`，本机 TCP 断连恢复有宿主测试（`src-tauri/src/llm/tests/transport.rs`）。真实桌面断连复验未做。 |
-| P1-04 | **部分导入后返回章节的地址不稳定。** 两个文件成功、第三个重复文件失败；移除失败项并“返回章节”后显示工程，但地址仍为 `/new`，刷新回到空导入页。已提交工程仍可从最近工程打开。 | 已使用稳定工程地址，保留待处理文件并支持原身份重试；合成路由刷新和 SQLite 关闭重开验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。原生窗口重开仍待验收。源码：[new.tsx](../../src/routes/new.tsx)。 |
+| P1-04 | **部分导入后返回章节的地址不稳定。** 两个文件成功、第三个重复文件失败；移除失败项并“返回章节”后显示工程，但地址仍为 `/new`，刷新回到空导入页。已提交工程仍可从最近工程打开。 | 已使用稳定工程地址，保留待处理文件并支持原身份重试；合成路由刷新和 SQLite 关闭重开验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。原生窗口重开仍待验收。源码：[小说导入对话框](../../src/components/projects/novel-import-dialog.tsx)。 |
 | P1-05 | **制作结果页否认已存在能力。** 真实工程结果页曾称声音绑定、生成和导出尚未接入，而章节工作台已有这些入口。 | 已改为说明章节内能力及尚未提供的跨章节结果列表（工程入口后于 2026-11-17 改为纯图标栏，名称由悬停提示提供，见 P2-18）；合成路由验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)，原生窗口闭环仍待验收。源码：[project-workspace.tsx](../../src/components/projects/project-workspace.tsx)。 |
 | P1-06 | **静态示例与真实工作台曾分叉。** 原示例使用独立组件与静态状态，部分确认操作已过时。 | 已复用真实工作台和隔离只读数据，明确不支持的操作；合成桌面验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)，原生窗口仍待验收。 |
 
