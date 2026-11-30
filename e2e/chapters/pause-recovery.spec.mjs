@@ -40,7 +40,7 @@ try {
  const seconds=page.getByRole('spinbutton',{name:'额外停顿（秒）'});
  await seconds.fill('0.65');
  const beforeClose=await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==='chapter_audio_arrangement_edit').length);
- await page.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.locator('form').filter({has: seconds}).getByRole('button',{name:'关闭',exact:true}).click();
  await seconds.waitFor({state:'hidden',timeout:5000});
  assert.equal(await page.evaluate(()=>window.fixture.audio.arrangement.pauses.find(p=>p.afterIndex===2)?.durationMs),650);
  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==='chapter_audio_arrangement_edit').length),beforeClose+1);
@@ -69,10 +69,10 @@ try {
  assert.equal(await page.getByRole('main',{name:'章节工作台'}).getAttribute('data-chapter-id'),'chapter-0');
  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==='chapter_audio_arrangement_edit').length),before);
  await page.evaluate(()=>{window.fixture.audio.run.status='succeeded'; window.fixture.audio.run.currentIndex=null; window.fixture.audio.run.revision++;});
- const audioSettings = page.getByRole("button", { name: "本章音频设置", exact: true });
+ const audioSettings = page.getByRole("button", { name: "本书音频设置", exact: true });
  const starts=await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==='chapter_audio_start').length);
  await audioSettings.click();
- assert.equal(await page.getByRole("heading", { name: "本章音频设置", exact: true }).count(), 0);
+ assert.equal(await page.getByRole("heading", { name: "本书音频设置", exact: true }).count(), 0);
  assert.equal(await seconds.inputValue(),'11');
  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==='chapter_audio_start').length),starts);
  await page.locator('[aria-label="工程首页"]').click();

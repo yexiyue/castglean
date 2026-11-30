@@ -8,6 +8,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_snapshot"),
+	bookAudioSettings: (projectId: string, change: BookAudioChange | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -369,6 +370,36 @@ export type BindingStateView_Serialize = {
  *  Narrator is a binding-side concept only; attribution keeps it a segment state.
  */
 export type BindingTarget = { kind: "narrator" } | { kind: "character"; character_id: string };
+
+export type BookAudioChange = { kind: "mode"; value: ChapterAudioMode } | { kind: "device"; value: ChapterAudioDeviceChoice } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" } | { kind: "dismiss_track_guide" };
+
+export type BookAudioPreferences = BookAudioPreferences_Serialize | BookAudioPreferences_Deserialize;
+
+export type BookAudioPreferences_Deserialize = {
+	mode?: ChapterAudioMode | null,
+	device?: ChapterAudioDeviceChoice | null,
+	voice?: VoiceRef | null,
+};
+
+export type BookAudioPreferences_Serialize = {
+	mode: ChapterAudioMode | null,
+	device: ChapterAudioDeviceChoice | null,
+	voice: VoiceRef | null,
+};
+
+export type BookAudioSettings = BookAudioSettings_Serialize | BookAudioSettings_Deserialize;
+
+export type BookAudioSettings_Deserialize = {
+	preferences: BookAudioPreferences_Deserialize,
+	guideSeen: boolean,
+	trackGuideSeen: boolean,
+};
+
+export type BookAudioSettings_Serialize = {
+	preferences: BookAudioPreferences_Serialize,
+	guideSeen: boolean,
+	trackGuideSeen: boolean,
+};
 
 export type Budget = {
 	requests: number,

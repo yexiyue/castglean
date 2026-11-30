@@ -10,7 +10,7 @@ import {
   type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
-import { useWorkspaceState } from "@/lib/desktop-session";
+import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterPlayback } from "./chapter-playback-provider";
 import { useSegmentPlayback } from "./use-segment-playback";
 
@@ -34,18 +34,30 @@ export function useWorkspaceChapterAudio({
   afterPauseExit: (action: () => void | Promise<void>) => Promise<boolean>;
   isCurrentChapter: () => boolean;
 }) {
-  const [selectedAudioMode, setAudioMode] =
-    useWorkspaceState<ChapterAudioMode | null>(
-      project.id,
-      `chapterAudioMode:${chapterId}`,
-      null,
-    );
-  const [audioDevice, setAudioDevice] =
-    useWorkspaceState<ChapterAudioDeviceChoice | null>(
-      project.id,
-      `chapterAudioDevice:${chapterId}`,
-      null,
-    );
+  const settings = useBookAudioSettings(project.id, !readOnly && isTauri());
+  const preferences = settings.snapshot?.preferences;
+  const [viewMode, setViewMode] = useState<{
+    chapterId: string;
+    mode: ChapterAudioMode;
+  } | null>(null);
+  useEffect(() => {
+    setViewMode((target) => (target?.chapterId === chapterId ? target : null));
+  }, [chapterId]);
+  const selectedAudioMode = preferences?.mode;
+  const audioMode = selectedAudioMode ?? "narrator";
+  const displayedMode =
+    viewMode?.chapterId === chapterId ? viewMode.mode : audioMode;
+  const inspectingOtherMode = displayedMode !== audioMode;
+  const audioDevice = preferences?.device ?? null;
+  const selectedNarrator = preferences?.voice ?? null;
+  const setAudioMode = (value: ChapterAudioMode) => {
+    setViewMode(null);
+    settings.request({ kind: "mode", value });
+  };
+  const setAudioDevice = (value: ChapterAudioDeviceChoice) =>
+    settings.request({ kind: "device", value });
+  const setNarratorVoice = (value: VoiceRef) =>
+    settings.request({ kind: "voice", value });
   const [isMac, setIsMac] = useState(false);
   useEffect(() => {
     if (!isTauri() || readOnly) return;
@@ -60,27 +72,6 @@ export function useWorkspaceChapterAudio({
       current = false;
     };
   }, [readOnly]);
-  const audioMode = selectedAudioMode ?? "narrator";
-  useEffect(() => {
-    if (selectedAudioMode || readOnly || !isTauri()) return;
-    let current = true;
-    void commands
-      .chapterAudioStatus(project.id, chapterId, null, null, false)
-      .then((result) => {
-        if (current && result)
-          setAudioMode((value) => value ?? result.run.mode);
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [selectedAudioMode, readOnly, project.id, chapterId, setAudioMode]);
-  const [selectedNarrator, setNarratorVoice] =
-    useWorkspaceState<VoiceRef | null>(
-      project.id,
-      `chapterNarrator:${chapterId}`,
-      null,
-    );
   const narratorVoice = useDefaultNarrator(
     !readOnly && audioMode === "narrator",
   );
@@ -93,15 +84,13 @@ export function useWorkspaceChapterAudio({
   );
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
+    displayedMode,
+    generationEnabled:
+      !!settings.snapshot && !settings.failed && !settings.saving,
     analysisVersion,
     defaultNarrator: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
   });
-  const currentDevice = audio.viewing ? null : audio.status?.run.device;
-  useEffect(() => {
-    if (isMac && currentDevice === "metal")
-      setAudioDevice((value) => value ?? "metal");
-  }, [isMac, currentDevice, setAudioDevice]);
   const currentNarrator =
     selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
   const {
@@ -112,7 +101,7 @@ export function useWorkspaceChapterAudio({
     requestReturn,
     clearReturn,
   } = useChapterPlayback();
-  const inlineAudio = visible && !readOnly && audio.desktop;
+  const inlineAudio = visible && audio.desktop && !!settings.snapshot;
   useEffect(() => {
     if (!inlineAudio) return;
     setInlineControls(true);
@@ -157,7 +146,12 @@ export function useWorkspaceChapterAudio({
   }
 
   function openChapterAudioSettings() {
-    void afterPauseExit(() => showAudioDialog("settings"));
+    void afterPauseExit(() => {
+      setViewMode(null);
+      if (settings.snapshot && !settings.snapshot.guideSeen)
+        settings.request({ kind: "dismiss_guide" });
+      showAudioDialog("settings");
+    });
   }
 
   function closeAudioDialogFor(action: () => void) {
@@ -192,7 +186,14 @@ export function useWorkspaceChapterAudio({
     }
   }, [listenRequest, visible, audio.status, player.start]);
   function startChapterAudio(restart?: boolean) {
-    if (!visible || readOnly) return;
+    if (
+      !visible ||
+      readOnly ||
+      !settings.snapshot ||
+      settings.failed ||
+      settings.saving
+    )
+      return;
     void afterPauseExit(async () => {
       const intent = chapterPlaybackIntent();
       const result = await audio.start(restart);
@@ -205,9 +206,12 @@ export function useWorkspaceChapterAudio({
 
   return {
     audio,
+    inspectingOtherMode,
     audioMode,
+    settings,
     selectedAudioMode,
     setAudioMode,
+    setViewMode,
     audioDevice,
     isMac,
     setAudioDevice,

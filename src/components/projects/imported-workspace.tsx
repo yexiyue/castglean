@@ -43,6 +43,7 @@ import { BindingRecovery } from "@/components/projects/binding-recovery";
 import { ChapterAudioSettings } from "@/components/projects/chapter-audio-settings";
 import { ChapterAudioTrack } from "@/components/projects/chapter-audio-track";
 import { ChapterDirectory } from "@/components/projects/chapter-directory";
+import { ChapterPlaybackHint } from "@/components/projects/chapter-playback-hint";
 import { ChapterGenerationCheck } from "@/components/projects/chapter-generation-check";
 import {
   type ChapterBoundaryRequest,
@@ -470,8 +471,11 @@ export function ImportedWorkspace({
   const {
     audio,
     audioMode,
+    settings: bookSettings,
+    inspectingOtherMode,
     selectedAudioMode,
     setAudioMode,
+    setViewMode,
     audioDevice,
     isMac,
     setAudioDevice,
@@ -625,7 +629,7 @@ export function ImportedWorkspace({
   const [showRoles, setShowRoles] = useWorkspaceState(
     project.id,
     "showSourceRoles",
-    false,
+    true,
   );
   const activeAnalysisVersion = snapshot?.stale
     ? null
@@ -1259,7 +1263,7 @@ export function ImportedWorkspace({
             </Trans>
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
-            checked={!!activeAnalysisVersion && showRoles}
+            checked={showRoles}
             disabled={!activeAnalysisVersion}
             onCheckedChange={setShowRoles}
           >
@@ -1521,7 +1525,7 @@ export function ImportedWorkspace({
     );
   const activeAudio = audio.active;
   const elsewhere = (target: AudioTaskTarget) =>
-    target.chapterId !== chapter.id || target.mode !== audioMode;
+    target.chapterId !== chapter.id || target.mode !== audio.mode;
   const audioKeepTarget = !!activeAudio && elsewhere(activeAudio);
   const audioClearTarget =
     !!audioReturn &&
@@ -1573,11 +1577,8 @@ export function ImportedWorkspace({
     )
       return;
     void afterPauseExit(() => {
-      if (run.chapterId === chapter.id) setAudioMode(run.mode);
-      else {
-        workspace(project.id)[`chapterAudioMode:${run.chapterId}`] = run.mode;
-        setChapterIdValue(run.chapterId);
-      }
+      setViewMode({ chapterId: run.chapterId, mode: run.mode });
+      if (run.chapterId !== chapter.id) setChapterIdValue(run.chapterId);
       if (inCharacterCenter) void mode?.navigateSection("chapters");
     });
   }
@@ -1598,9 +1599,15 @@ export function ImportedWorkspace({
     else runChapterAnalysis();
   }
 
+  const preferences = bookSettings.snapshot;
+  const playbackHint =
+    preferences &&
+    !bookSettings.failed &&
+    (audio.status && !preferences.trackGuideSeen
+      ? "track"
+      : !preferences.guideSeen && "settings");
   const audioSettingsProps = {
     projectId: project.id,
-    chapterId: chapter.id,
     mode: audioMode,
     device: audioDevice,
     showDevice: isMac,
@@ -1680,6 +1687,18 @@ export function ImportedWorkspace({
   const identityRefreshFailure = t`角色身份已保存，无法刷新章节状态。`;
   const bindingRefreshFailure = t`音色绑定已保存，无法刷新章节音频状态。`;
   const trackFeedback = feedback("audio");
+  const bookSettingsError = bookSettings.failed && (
+    <div role="alert" className="flex items-center gap-2 px-3 py-1 text-xs">
+      <Trans>无法读取或保存本书的音频设置。</Trans>
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() => bookSettings.request(null)}
+      >
+        <Trans>重新读取</Trans>
+      </Button>
+    </div>
+  );
   const audioSettingsFeedback = feedback("audio-settings");
   const chapterNotices = (
     <>
@@ -2380,13 +2399,16 @@ export function ImportedWorkspace({
               <div className="shrink-0 border-b px-4 py-3.5 pr-12">
                 <DialogTitle ref={audioDialogHeading} tabIndex={-1}>
                   {activeAudioDialog === "settings"
-                    ? t`本章音频设置`
+                    ? t`本书音频设置`
                     : t`生成前检查`}
                 </DialogTitle>
                 <DialogDescription className="mt-1 truncate text-xs">
-                  {chapter.title}
+                  {activeAudioDialog === "settings"
+                    ? project.title
+                    : chapter.title}
                 </DialogDescription>
               </div>
+              {activeAudioDialog && bookSettingsError}
               {activeAudioDialog && audioSettingsFeedback}
               {activeAudioDialog === "check" && (
                 <>
@@ -2489,64 +2511,88 @@ export function ImportedWorkspace({
                   {!activeAudioDialog && audioSettingsFeedback}
                 </div>
               )}
-              <ChapterAudioTrack
-                chapterId={chapter.id}
-                nextAction={
-                  audio.desktop && workflow && renderWorkflowAction(workflow)
-                }
-                onViewRun={showAudioRun}
-                audio={audio}
-                narratorSelected={!!currentNarrator}
-                analysisReady={!!analysisVersion}
-                onOptions={openChapterAudioSettings}
-                onReturn={() => {
-                  const target = player.state.target;
-                  if (!target || !player.state.unit) return;
-                  requestReturn({
-                    projectId: target.projectId,
-                    chapterId: target.chapterId,
-                    range: player.state.unit.range,
-                  });
-                  if (target.projectId !== project.id) {
-                    void navigate({
-                      to: "/project/$id",
-                      params: { id: target.projectId },
-                      search: { section: "chapters" },
-                    });
+              {!activeAudioDialog && bookSettingsError}
+              {inspectingOtherMode && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void afterPauseExit(() => setViewMode(null))}
+                >
+                  <Trans>返回章节状态</Trans>
+                </Button>
+              )}
+              {visible &&
+                !inCharacterCenter &&
+                !activeAudioDialog &&
+                playbackHint && (
+                  <ChapterPlaybackHint
+                    footer={chapterAudioFooter}
+                    kind={playbackHint}
+                    save={bookSettings.request}
+                  />
+                )}
+              {(!audio.desktop || bookSettings.snapshot) && (
+                <ChapterAudioTrack
+                  chapterId={chapter.id}
+                  nextAction={
+                    audio.desktop && workflow && renderWorkflowAction(workflow)
                   }
-                }}
-                onStart={startChapterAudio}
-                checkOpen={activeAudioDialog === "check"}
-                onCheck={(trigger) =>
-                  void afterPauseExit(() => showAudioDialog("check", trigger))
-                }
-                onAnalyze={
-                  selectedAudioMode
-                    ? () => void afterPauseExit(analyzeForProduction)
-                    : undefined
-                }
-                analyzeDisabled={
-                  !!selectedAudioMode &&
-                  analysisUnavailable &&
-                  !!selectedModel &&
-                  !needsModelConfirmation
-                }
-                modeLabel={audioMode === "narrator" ? t`单音色旁白` : t`多角色`}
-                player={player}
-                selectedSegmentId={selected?.id ?? null}
-                speakerColors={speakerColors}
-                requestedPause={pauseObject}
-                pauseContainer={pauseContainer}
-                onPauseSelect={choosePause}
-                onPauseCommitted={setPauseObject}
-                pauseExitGuard={pauseExitGuard}
-                pauseOperationGuard={pauseOperationGuard}
-                pauseDirtyGuard={pauseDirtyGuard}
-                onLocate={(range) => {
-                  if (!audio.status?.arrangement.stale)
-                    locateAudioSegment(range);
-                }}
-              />
+                  onViewRun={showAudioRun}
+                  audio={audio}
+                  narratorSelected={!!currentNarrator}
+                  analysisReady={!!analysisVersion}
+                  onOptions={openChapterAudioSettings}
+                  onReturn={() => {
+                    const target = player.state.target;
+                    if (!target || !player.state.unit) return;
+                    requestReturn({
+                      projectId: target.projectId,
+                      chapterId: target.chapterId,
+                      range: player.state.unit.range,
+                    });
+                    if (target.projectId !== project.id) {
+                      void navigate({
+                        to: "/project/$id",
+                        params: { id: target.projectId },
+                        search: { section: "chapters" },
+                      });
+                    }
+                  }}
+                  onStart={startChapterAudio}
+                  checkOpen={activeAudioDialog === "check"}
+                  onCheck={(trigger) =>
+                    void afterPauseExit(() => showAudioDialog("check", trigger))
+                  }
+                  onAnalyze={
+                    selectedAudioMode
+                      ? () => void afterPauseExit(analyzeForProduction)
+                      : undefined
+                  }
+                  analyzeDisabled={
+                    !!selectedAudioMode &&
+                    analysisUnavailable &&
+                    !!selectedModel &&
+                    !needsModelConfirmation
+                  }
+                  modeLabel={
+                    audio.mode === "narrator" ? t`单音色旁白` : t`多角色`
+                  }
+                  player={player}
+                  selectedSegmentId={selected?.id ?? null}
+                  speakerColors={speakerColors}
+                  requestedPause={pauseObject}
+                  pauseContainer={pauseContainer}
+                  onPauseSelect={choosePause}
+                  onPauseCommitted={setPauseObject}
+                  pauseExitGuard={pauseExitGuard}
+                  pauseOperationGuard={pauseOperationGuard}
+                  pauseDirtyGuard={pauseDirtyGuard}
+                  onLocate={(range) => {
+                    if (!audio.status?.arrangement.stale)
+                      locateAudioSegment(range);
+                  }}
+                />
+              )}
             </div>
           </div>
         )}

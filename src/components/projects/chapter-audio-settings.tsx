@@ -14,7 +14,6 @@ import { CharacterVoicePicker } from "./character-voice-picker";
 
 export function ChapterAudioSettings({
   projectId,
-  chapterId,
   mode,
   device,
   showDevice,
@@ -31,7 +30,6 @@ export function ChapterAudioSettings({
   onRegenerate,
 }: {
   projectId: string;
-  chapterId: string;
   mode: ChapterAudioMode;
   device: ChapterAudioDeviceChoice | null;
   showDevice: boolean;
@@ -137,27 +135,34 @@ export function ChapterAudioSettings({
         </>
       )}
       {mode === "narrator" ? (
-        <CharacterVoicePicker
-          production
-          selectImmediately
-          defaultOpen={narratorOnly}
-          workspaceId={projectId}
-          targetKey={`chapter-narrator:${chapterId}`}
-          libraryVoices={[]}
-          models={models.entries.filter(
-            (entry) =>
-              entry.capabilities.preset &&
-              entry.available_devices.includes("Cpu"),
+        <>
+          {!narratorOnly && (
+            <p className="text-xs text-muted-foreground">
+              <Trans>旁白音色按语音模型分组，可在模型中心准备其他模型。</Trans>
+            </p>
           )}
-          busy={busy}
-          studio={studio}
-          current={narrator}
-          targetLabel={t`旁白`}
-          modelsLoading={models.loading}
-          modelsError={!!models.error}
-          onModelsRetry={() => void models.refresh()}
-          onPick={onNarrator}
-        />
+          <CharacterVoicePicker
+            production
+            selectImmediately
+            defaultOpen={narratorOnly}
+            workspaceId={projectId}
+            targetKey="book-narrator"
+            libraryVoices={[]}
+            models={models.entries.filter(
+              (entry) =>
+                entry.capabilities.preset &&
+                entry.available_devices.includes("Cpu"),
+            )}
+            busy={busy}
+            studio={studio}
+            current={narrator}
+            targetLabel={t`旁白`}
+            modelsLoading={models.loading}
+            modelsError={!!models.error}
+            onModelsRetry={() => void models.refresh()}
+            onPick={onNarrator}
+          />
+        </>
       ) : !analysisReady ? (
         <Button
           className="self-start"

@@ -28,15 +28,6 @@ export function pendingVersion(
     : null;
 }
 
-/** 只有当前采用且完整可播的版本可以导出。 */
-export function exportableVersion(
-  status: ChapterAudioStatusView | null,
-): boolean {
-  return (
-    !!status && status.run.adoption === "adopted" && hasCompleteAudio(status)
-  );
-}
-
 /**
  * 派生任务只统计实际需要处理的单元：沿用的音频在建立时即为已定，
  * 不进入进度，否则任务一开始就显示接近完成。

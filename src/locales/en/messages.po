@@ -2322,8 +2322,8 @@ msgid "在角色中心打开"
 msgstr "Open in the character center"
 
 #: src/components/projects/project-workspace.tsx
-msgid "在章节制作中选择声音、生成和试听音频，并导出 WAV。跨章节结果列表尚未提供。"
-msgstr "Choose voices, generate and preview audio, and export WAV in Chapter Studio. A cross-chapter results list is not available yet."
+msgid "在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。"
+msgstr "Choose voices, generate audio and preview it in Chapter Studio. A cross-chapter results list is not available yet."
 
 #. 使用指南第四步说明
 #: src/components/settings/guide-settings.tsx
@@ -3540,8 +3540,8 @@ msgstr "The candidate is no longer in the list; the original operation may remai
 #~ msgstr "You can review chapter structure and character attribution. Voice binding, audio generation and export will be available later."
 
 #: src/components/projects/chapter-audio-track.tsx
-msgid "当前声音或分析已变化，旧音频保留；重做后可编辑和导出。"
-msgstr "Voices or analysis have changed. The previous audio is kept; edit and export are available after redoing."
+msgid "当前声音或分析已变化，旧音频保留；重做后可编辑。"
+msgstr "Voices or analysis have changed. The previous audio is kept; redo the audio to edit it."
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "当前声音或分析已变化，旧音频保留；重新生成后可编辑和导出。"
@@ -5310,8 +5310,8 @@ msgstr "This chapter needs analysis"
 
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/imported-workspace.tsx
-msgid "本章音频设置"
-msgstr "Chapter audio settings"
+msgid "本书音频设置"
+msgstr "Book audio settings"
 
 #. 声音的来源引擎或用户录音
 #. 声音的来源引擎或用户录音
@@ -7031,8 +7031,8 @@ msgid "磁盘空间不足，已完成的音色和原有文件会保留。"
 msgstr "The disk is full. Imported voices and existing files are preserved."
 
 #: src/components/projects/project-workspace.tsx
-msgid "示例不含音频；请在真实工程中生成、试听并导出。"
-msgstr "This sample has no audio. Generate, listen and export in a real project."
+msgid "示例不含音频。导入小说后即可生成音频并试听。"
+msgstr "This sample has no audio. Import a novel to generate audio and start listening."
 
 #. 与用户真实工程分开的演示入口
 #. 用于了解工作台的示例小说
@@ -9882,3 +9882,24 @@ msgstr "Default thinking"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "In unison"
+
+msgid "知道了"
+msgstr "Got it"
+
+msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
+msgstr "Choose a narrator voice and speech model for this book, or switch to multiple characters."
+
+msgid "选择朗读方式"
+msgstr "Choose narration"
+
+msgid "无法读取或保存本书的音频设置。"
+msgstr "Could not read or save the audio settings for this book."
+
+msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
+msgstr "Narrator voices are grouped by speech model. Prepare additional models in the Model Center."
+
+msgid "查看片段轨道"
+msgstr "Explore the clip track"
+
+msgid "展开这里可以看到每段的生成进度，点已生成的片段可定位到正文。"
+msgstr "Expand the track to see each clip’s progress. Select a generated clip to find its text."

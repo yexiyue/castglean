@@ -109,8 +109,8 @@ test("locating an audio clip retries in the playback area without moving the rea
   expect(await reader.boundingBox()).toEqual(before);
   await page.screenshot({ path: testInfo.outputPath("locate-failure.png"), animations: "disabled" });
 
-  await bar.getByRole("button", { name: "本章音频设置", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "本章音频设置" });
+  await bar.getByRole("button", { name: "本书音频设置", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await expect(settings.locator('[data-slot="workspace-read-failure"]')).toHaveCount(0);
   await expect(feedback).toHaveCount(1);
   await page.keyboard.press("Escape");

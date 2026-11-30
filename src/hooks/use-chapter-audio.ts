@@ -50,17 +50,22 @@ export function useChapterAudio(
   input: ChapterAudioInput,
   {
     visible = true,
+    displayedMode = input.mode,
+    generationEnabled = true,
     defaultNarrator,
     analysisVersion,
     workflowRevision,
   }: {
     visible?: boolean;
+    displayedMode?: ChapterAudioInput["mode"];
+    generationEnabled?: boolean;
     defaultNarrator?: VoiceRef | null;
     analysisVersion?: string | null;
     workflowRevision?: string;
   } = {},
 ) {
-  const mode = input.mode;
+  const mode = displayedMode;
+  const canGenerate = generationEnabled && mode === input.mode;
   const key = JSON.stringify([projectId, chapterId, mode]);
   const inputKey = JSON.stringify([key, input, analysisVersion]);
   const { readOnly } = useWorkspaceReader();
@@ -242,7 +247,7 @@ export function useChapterAudio(
   }, [inputKey]);
 
   const frozenSource =
-    settledScope === key && input.mode === "narrator" ? status : null;
+    settledScope === key && mode === "narrator" ? status : null;
   const unit = frozenSource?.units.find((item) => item.status !== "empty");
   const frozenNarrator: VoiceRef | null =
     frozenSource && unit
@@ -281,13 +286,14 @@ export function useChapterAudio(
   const redoKey = restartRequired && !viewing ? inheritFrom : null;
   const validationKey = JSON.stringify([
     inputKey,
+    canGenerate,
     planInput,
     workflowRevision,
     redoKey,
   ]);
   const { validationScope, check, checking, preflight, block } =
     useChapterAudioPreflight({
-      desktop,
+      desktop: desktop && canGenerate,
       visible,
       active: !!active,
       projectId,
@@ -302,6 +308,7 @@ export function useChapterAudio(
     async (request: ChapterAudioStart) => {
       if (
         !desktop ||
+        !canGenerate ||
         pendingStart.current ||
         validationScope.current !== validationKey
       )
@@ -355,6 +362,7 @@ export function useChapterAudio(
     },
     [
       desktop,
+      canGenerate,
       projectId,
       chapterId,
       key,
@@ -494,7 +502,7 @@ export function useChapterAudio(
     plan: preflight?.plan ?? null,
     applyArrangement,
     failure,
-    starting,
+    starting: starting || !canGenerate,
     checking,
     preflight: preflight?.state ?? "unchecked",
     start,

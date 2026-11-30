@@ -23,6 +23,9 @@ import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
 import { cn } from "@/lib/utils";
 
+const bookActionClass =
+  "flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+
 function HomePage() {
   const { t } = useLingui();
   const [deleting, setDeleting] = useState<{
@@ -144,12 +147,12 @@ function HomePage() {
               {projects.map((project) => (
                 <div
                   key={project.id}
-                  className="flex min-w-0 items-center rounded-xl border border-border bg-card pr-2"
+                  className="relative flex min-w-0 items-center rounded-xl border border-border bg-card pr-2 transition-colors hover:border-ring/50 hover:bg-accent/40"
                 >
                   {project.sourceCount === 0 ? (
                     <button
                       type="button"
-                      className="flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-md p-4 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                      className={bookActionClass}
                       onClick={() =>
                         openImport({ kind: "format", draft: project.id })
                       }
@@ -163,7 +166,7 @@ function HomePage() {
                     <Link
                       to="/project/$id"
                       params={{ id: project.id }}
-                      className="flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-md p-4 hover:bg-accent"
+                      className={bookActionClass}
                     >
                       <ProjectCardContent
                         project={project}
@@ -176,6 +179,7 @@ function HomePage() {
                   <Button
                     variant="ghost"
                     size="icon-sm"
+                    className="relative text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     aria-label={t`删除《${project.title}》`}
                     onClick={() => setDeleting(project)}
                   >

@@ -19,7 +19,7 @@ try {
       assert.ok((await action.innerText()).trim().length > 0, `${label} has visible text`);
     }
     const produce = page.locator('[data-slot="chapter-playback-bar"]').getByRole(
-      "button", { name: en ? "Chapter audio settings" : "本章音频设置", exact: true },
+      "button", { name: en ? "Book audio settings" : "本书音频设置", exact: true },
     );
     await produce.waitFor();
     await (await chapterTask(page, en ? "Analyze chapter characters" : "分析本章角色")).click();

@@ -4,7 +4,7 @@ import {
   blockersOf,
   chapterAudioActive,
   derivedProgress,
-  exportableVersion,
+  hasCompleteAudio,
   pendingVersion,
   segmentPending,
   versionRole,
@@ -164,17 +164,14 @@ test("only a finished retake is a pending decision", () => {
   );
 });
 
-test("export requires the adopted and complete version", () => {
-  assert.equal(exportableVersion(version()), true);
-  assert.equal(exportableVersion(version({ adoption: "pending" })), false);
-  assert.equal(exportableVersion(version({ adoption: "none" })), false);
-  assert.equal(exportableVersion(null), false);
+test("complete audio requires every playable unit", () => {
+  assert.equal(hasCompleteAudio(version()), true);
   const gapped = version();
   gapped.units = [
     { index: 0, status: "done", mediaId: "a" },
     { index: 1, status: "pending", mediaId: null },
   ];
-  assert.equal(exportableVersion(gapped), false, "有缺口不能导出");
+  assert.equal(hasCompleteAudio(gapped), false);
 });
 
 test("derived progress excludes inherited audio", () => {

@@ -21,7 +21,7 @@ try {
     await page.locator('[data-slot="tooltip-content"]', { hasText: names[0] }).waitFor();
     await nav.getByRole("button", { name: names[2], exact: true }).click();
     assert.equal(await nav.getByRole("button", { name: names[2], exact: true }).getAttribute("aria-current"), "page");
-    await page.getByText(locale === "zh" ? "在章节制作中选择声音、生成和试听音频，并导出 WAV。跨章节结果列表尚未提供。" : "Choose voices, generate and preview audio, and export WAV in Chapter Studio. A cross-chapter results list is not available yet.", { exact: true }).waitFor();
+    await page.getByText(locale === "zh" ? "在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。" : "Choose voices, generate audio and preview it in Chapter Studio. A cross-chapter results list is not available yet.", { exact: true }).waitFor();
     assert.equal(await page.getByText(locale === "zh" ? "音频制作尚未接入" : "Audio production is not available yet", { exact: true }).count(), 0);
     await page.getByRole("button", { name: locale === "zh" ? "返回章节制作" : "Back to chapters", exact: true }).click();
     await page.locator('main[data-chapter-id="chapter-0"]').waitFor();

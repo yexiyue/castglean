@@ -1,0 +1,37 @@
+.driver-hint.chapter-feature-beacon {
+  --driver-hint-color: var(--primary);
+  --driver-hint-size: 16px;
+}
+.chapter-feature-beacon:focus-visible,
+.chapter-feature-popover button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.driver-popover.chapter-feature-popover {
+  font-family: inherit;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.chapter-feature-popover .driver-popover-title {
+  font-size: 0.875rem;
+}
+.chapter-feature-popover .driver-popover-description {
+  font-size: 0.8125rem;
+}
+.chapter-feature-popover .driver-popover-footer-btn {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border-color: var(--border);
+}
+.chapter-feature-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+.chapter-feature-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}
+body:has([data-slot="dialog-content"])
+  :is(.chapter-feature-beacon, .chapter-feature-popover) {
+  visibility: hidden;
+}

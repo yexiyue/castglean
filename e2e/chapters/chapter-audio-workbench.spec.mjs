@@ -38,7 +38,12 @@ try {
  assert.equal(await track.locator('[data-unit-index]').count(), 4);
  assert.equal(await track.getByText("正在生成…", { exact: true }).count(), 1);
  assert.equal(await track.getByText("等待生成", { exact: true }).count(), 1);
- assert.equal(await track.getByRole("button", { name: "导出 WAV", exact: true }).isDisabled(), true);
+ assert.equal(await track.getByRole("button", { name: "导出 WAV", exact: true }).count(), 0);
+ await page.waitForFunction(() => {
+   const bar = document.querySelector('[data-slot="chapter-playback-bar"]');
+   const rail = document.querySelector('[data-slot="audio-track-scroll"]');
+   return rail && bar && rail.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom - 1;
+ });
  await track.locator('[data-unit-index="0"]').click();
  await track.getByRole("button", { name: "片段 1 后的停顿", exact: true }).click();
  const seconds = page.getByRole("spinbutton", { name: "额外停顿（秒）" });
@@ -86,13 +91,8 @@ try {
  await page.waitForFunction(() => window.fixture.audio.arrangement.pauses.length === 2);
 
  await page.evaluate(() => { const s = window.fixture.audio; for (const u of s.units) { u.status = "done"; u.mediaId = `unit-${u.index}`; u.durationMs = 1000; } s.run.status = "succeeded"; s.run.currentIndex = null; s.run.completedUnits = 4; s.run.revision++; });
- await page.waitForFunction(() => !document.querySelector('button[aria-label="导出 WAV"]')?.disabled);
  assert.equal(await track.getByRole("separator", { name: "调整音频轨道高度" }).count(), 0);
  assert.equal(await track.getByRole("button", { name: "从所选片段播放" }).count(), 0);
- await track.getByRole("button", { name: "导出 WAV", exact: true }).click();
- const exported = track.getByRole("status").filter({ hasText: "chapter.wav" });
- await exported.waitFor({ state: "attached" });
- await track.getByRole("button", { name: "查看已导出的 WAV", exact: true }).waitFor();
  const dir = "src-tauri/target/workbench-acceptance/audio-track";
  await mkdir(dir, { recursive: true });
  await page.screenshot({ path: `${dir}/zh-light.png` });
@@ -148,7 +148,7 @@ try {
      node.scrollWidth > node.clientWidth;
  }, anchorIndex, { timeout: 15000 });
  assert.deepEqual(errors, []);
- console.log("PASS role source, generation placeholders, pause edit/drag/keyboard/undo/failure, export and small window");
+ console.log("PASS role source, generation placeholders, pause edit/drag/keyboard/undo/failure and small window");
 } catch (e) { console.log("FAIL STATE", page.url(), await page.evaluate(() => ({ keys: Object.keys(window.fixture ?? {}), last: window.fixture?.calls?.slice(-4) }))); await page.screenshot({ path: "src-tauri/target/workbench-acceptance/audio-track/failure.png" }); throw e; } finally { await browser.close(); }
 });
 
@@ -169,6 +169,7 @@ for (const theme of ["light", "dark"]) {
     });
     await page.goto(`/project/fixture-project?fixture=desktop&analysis=1&audio=1&speakerDisplay=1&theme=${theme}`);
     await (await chapterTask(page, "分析本章角色")).click();
+    await page.locator('[data-source-row="1"] [data-segment-id]').nth(1).waitFor();
     const speakers = page.locator('[data-source-row="1"] .source-speaker');
     await speakers.nth(1).waitFor();
     await (await chapterTask(page, "生成本章音频")).click();

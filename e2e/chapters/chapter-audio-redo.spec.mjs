@@ -47,7 +47,6 @@ test("a changed plan offers a partial redo that keeps the unchanged units", asyn
   const bar = await startNarration(page);
   await finish(page);
   await expandChapterTrack(page);
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "片段 1 后的停顿", exact: true }).click();
   await page.getByRole("button", { name: "添加停顿", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.fixture.audio.arrangement.revision)).toBe(1);
@@ -74,7 +73,6 @@ test("a changed plan offers a partial redo that keeps the unchanged units", asyn
       kept: units.filter((unit) => unit.mediaId).map((unit) => unit.index),
     };
   })).toEqual({ id: "redo-1", kind: "redo", parent: "narrator-run", inherited: 3, redone: [2], kept: [0, 1, 3] });
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeDisabled();
 
   // 重做失败：失败位置可定位，重试沿用同一任务；当前版本保持可播、不会被采用提示打断。
   await page.evaluate(() => {
@@ -96,7 +94,6 @@ test("a changed plan offers a partial redo that keeps the unchanged units", asyn
   await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
   await finish(page);
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeEnabled();
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
   await expect(bar.getByRole("button", { name: /重做 \d+ 段/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "agent_start"))).toEqual([]);
 });
@@ -132,14 +129,12 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
   await finish(page);
 
-  // 重录完成后就地等待决定：当前版本保持可播、可导出，新版本不可导出。
+  // 重录完成后就地等待决定：当前版本保持可播。
   const pending = page.locator('[data-slot="chapter-audio-pending"]');
   await expect(bar.getByRole("button", { name: "待采用", exact: true })).toBeVisible();
   await expect(pending).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1)?.args.runId)).toBe("narrator-run");
-  await bar.getByRole("button", { name: "导出 WAV", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_export").at(-1)?.args.runId)).toBe("narrator-run");
   await bar.getByRole("button", { name: "版本", exact: true }).click();
   await page.getByRole("menuitem", { name: /待采用/ }).click();
   await bar.getByRole("button", { name: "待采用", exact: true }).click();
@@ -158,12 +153,11 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await pending.getByRole("button", { name: "放弃", exact: true }).click();
   await expect(pending).toHaveCount(0);
   expect(await decisions(page)).toEqual([["chapter_audio_reject", "retake-1"]]);
-  // 放弃正在试听的重录版本后停止播放，回到当前版本及其导出结果。
+  // 放弃正在试听的重录版本后停止播放，回到当前版本。
   await expect(bar.getByRole("button", { name: "播放整章", exact: true })).toBeEnabled();
-  await expect(bar.getByRole("button", { name: "查看已导出的 WAV", exact: true })).toBeEnabled();
   await expect(track).toHaveAttribute("data-run-id", "narrator-run");
 
-  // 再次重录并采用：播放与导出切换到新版本。
+  // 再次重录并采用：播放切换到新版本。
   await track.locator("[data-unit-index]").nth(2).click();
   await retake.click();
   await expect.poll(() => lastStart(page)).toEqual({ kind: "retake", run_id: "narrator-run", units: [2] });
@@ -176,7 +170,6 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
     ["chapter_audio_adopt", "retake-2"],
   ]);
   await expect(bar.getByRole("button", { name: "播放整章", exact: true })).toBeEnabled();
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
   await expect(track).toHaveAttribute("data-run-id", "retake-2");
   expect(await page.evaluate(() => window.fixture.audio.run.adoption)).toBe("adopted");
   await page.getByRole("button", {name:"撤销上次重读"}).click();
@@ -225,10 +218,9 @@ test("the version list opens earlier versions and returns to the current one", a
   if (await playEarlier.isVisible()) await playEarlier.click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1)?.args.runId)).toBe("narrator-run");
   await bar.getByRole("button", { name: "暂停", exact: true }).click();
-  await expect(bar.getByRole("button", { name: "采用后可导出 WAV", exact: true })).toBeDisabled();
   await expect(track).toHaveAttribute("data-run-id", "narrator-run");
 
-  // 重新采用先前版本：当前版本让位，章节状态与导出都回到它。
+  // 重新采用先前版本：当前版本让位，章节状态回到该版本。
   await historyTrigger.click();
   await history.getByRole("button", { name: "采用此版本", exact: true }).click();
   await expect(history).toHaveCount(0);
@@ -236,7 +228,6 @@ test("the version list opens earlier versions and returns to the current one", a
     ["chapter_audio_adopt", "retake-1"],
     ["chapter_audio_adopt", "narrator-run"],
   ]);
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
   await expect(track).toHaveAttribute("data-run-id", "narrator-run");
   await versions.click();
   await earlier.click();
@@ -244,7 +235,6 @@ test("the version list opens earlier versions and returns to the current one", a
   await history.getByRole("button", { name: "返回当前版本", exact: true }).click();
   await expect(history).toHaveCount(0);
   await expect(track).toHaveAttribute("data-run-id", "narrator-run");
-  await expect(bar.getByRole("button", { name: "导出 WAV", exact: true })).toBeEnabled();
 });
 
 test("the playback bar stays fixed and its review popover works at 1024×680", async ({ page }, testInfo) => {
@@ -286,7 +276,6 @@ test("the playback bar stays fixed and its review popover works at 1024×680", a
   await expect(trigger).toBeVisible();
   await expect(pending).toHaveCount(0);
   expect(await measure()).toEqual(base);
-  await expect(bar.getByRole("button", { name: "Export WAV", exact: true })).toBeEnabled();
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect(pending.getByText("Redid 1 unit, awaiting your decision", { exact: true })).toBeVisible();
@@ -303,7 +292,6 @@ test("the playback bar stays fixed and its review popover works at 1024×680", a
   await page.keyboard.press("Enter");
   await expect(pending).toHaveCount(0);
   expect(await decisions(page)).toEqual([["chapter_audio_adopt", "retake-1"]]);
-  await expect(bar.getByRole("button", { name: "Export WAV", exact: true })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Version", exact: true })).toBeVisible();
   expect(await measure()).toEqual(base);
   const sidebar = rightPanelToggle(page);

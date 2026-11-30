@@ -33,6 +33,7 @@ for (const theme of ["light", "dark"]) {
     assert.equal(await row.evaluate((element) => getComputedStyle(element).backgroundColor), await row.evaluate((element) => getComputedStyle(element).getPropertyValue("--accent").trim()));
     await display.click();
     assert.equal(await option("显示行号").getAttribute("aria-checked"), "false");
+    assert.equal(await option("显示角色标记").getAttribute("aria-checked"), "true");
     assert.equal(await option("显示角色标记").getAttribute("aria-disabled"), "true");
     await page.keyboard.press("Escape");
 
@@ -40,8 +41,7 @@ for (const theme of ["light", "dark"]) {
     await first.waitFor();
     await second.waitFor();
     await display.click();
-    assert.equal(await option("显示角色标记").getAttribute("aria-checked"),"false");
-    await option("显示角色标记").click();
+    assert.equal(await option("显示角色标记").getAttribute("aria-checked"), "true");
     await page.keyboard.press("Escape");
     await row.hover({ position: { x: 1, y: 1 } });
     assert.equal(await row.evaluate((element) => getComputedStyle(element).backgroundColor), await row.evaluate((element) => getComputedStyle(element).getPropertyValue("--accent").trim()));

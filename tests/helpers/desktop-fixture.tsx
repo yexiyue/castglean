@@ -139,6 +139,16 @@ if (params.get("fixture") === "desktop") {
   window.fixture.changeEngineEndpoint = value => { engineSettings.download_endpoint = value; engineRevision++; };
   mockIPC((command, args) => {
     window.fixture.calls.push({ command, args });
+    if (command === "book_audio_settings") {
+      const key = "fixture-book-audio-" + args.projectId;
+      const preferences = JSON.parse(sessionStorage.getItem(key) || '{"mode":null,"voice":null,"device":null}');
+      if (args.change) {
+        if ("value" in args.change) preferences[args.change.kind] = args.change.value;
+        sessionStorage.setItem(key, JSON.stringify(preferences));
+        sessionStorage.setItem(args.change.kind === "dismiss_track_guide" ? "fixture-track-guide" : "fixture-audio-guide", "seen");
+      }
+      return { preferences, guideSeen: !!sessionStorage.getItem("fixture-audio-guide"), trackGuideSeen: !!sessionStorage.getItem("fixture-track-guide") };
+    }
     if (readerFixture && command === "local_project_snapshot") return structuredClone(readerFixture.project);
     if (readerFixture && params.has("chapteredReader") && command === "local_project_edit") {
       if (readerEditReceipts.has(args.commandId)) return structuredClone(readerEditReceipts.get(args.commandId));

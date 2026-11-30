@@ -1,4 +1,5 @@
-//! 应用级界面状态：首次使用引导的完成标记由宿主持久化，前端只读。
+//! 宿主持久化引导状态、书籍朗读设置及续听书签。
+pub(crate) mod book_audio;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -41,8 +42,12 @@ pub(crate) enum AppStateError {
 struct StoredState {
     version: u32,
     onboarding_completed: bool,
-    #[serde(skip)]
-    deleted_books: std::collections::HashSet<String>,
+    #[serde(default)]
+    book_audio: std::collections::BTreeMap<String, book_audio::BookAudioPreferences>,
+    #[serde(default)]
+    audio_guide_seen: bool,
+    #[serde(default)]
+    track_guide_seen: bool,
     #[serde(default)]
     bookmark: Option<ListeningBookmark>,
 }
@@ -51,7 +56,9 @@ impl Default for StoredState {
     fn default() -> Self {
         Self {
             version: STATE_VERSION,
-            deleted_books: Default::default(),
+            book_audio: Default::default(),
+            audio_guide_seen: false,
+            track_guide_seen: false,
             onboarding_completed: false,
             bookmark: None,
         }
@@ -61,47 +68,59 @@ impl Default for StoredState {
 /// 宿主持有的应用级状态；写入通过同目录临时文件原子替换。
 pub(crate) struct AppState {
     path: PathBuf,
-    inner: Mutex<StoredState>,
+    inner: Mutex<RuntimeState>,
+}
+
+struct RuntimeState {
+    stored: Option<StoredState>,
+    deleted_books: std::collections::HashSet<String>,
+}
+
+impl RuntimeState {
+    fn load(&mut self, path: &Path) -> Result<&mut StoredState, AppStateError> {
+        match self.stored {
+            Some(ref mut state) => Ok(state),
+            None => Ok(self.stored.insert(read(path)?)),
+        }
+    }
 }
 
 impl AppState {
     pub(crate) fn open(path: PathBuf) -> Self {
-        let stored = read(&path).unwrap_or_default();
+        let stored = read(&path).ok();
         Self {
             path,
-            inner: Mutex::new(stored),
+            inner: Mutex::new(RuntimeState {
+                stored,
+                deleted_books: Default::default(),
+            }),
         }
     }
 
     pub(crate) fn forget_book(&self, id: &str) -> Result<(), AppStateError> {
         let mut state = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         state.deleted_books.insert(id.to_owned());
-        // Startup tolerates unreadable state. A cleanup receipt, however, must
-        // not be acknowledged until we can verify the persisted bookmark.
-        let mut stored = if state
+        let state = state.load(&self.path)?;
+        let mut stored = state.clone();
+        let removed = stored.book_audio.remove(id).is_some();
+        let clear_bookmark = stored
             .bookmark
             .as_ref()
-            .is_some_and(|mark| mark.project_id == id)
-        {
-            state.clone()
-        } else {
-            read(&self.path).map_err(|_| AppStateError::Unavailable)?
-        };
-        if stored
-            .bookmark
-            .as_ref()
-            .is_some_and(|mark| mark.project_id == id)
-        {
+            .is_some_and(|mark| mark.project_id == id);
+        if clear_bookmark {
             stored.bookmark = None;
+        }
+        if removed || clear_bookmark {
             crate::atomic_json::save(&self.path, &stored, None)
                 .map_err(|_| AppStateError::WriteFailed)?;
-            state.bookmark = None;
+            *state = stored;
         }
         Ok(())
     }
 
     fn snapshot(&self) -> Result<AppStateSnapshot, AppStateError> {
-        let inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
         Ok(AppStateSnapshot {
             onboarding_completed: inner.onboarding_completed,
             bookmark: inner.bookmark.clone(),
@@ -110,9 +129,12 @@ impl AppState {
 
     fn complete_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
-        inner.onboarding_completed = true;
-        crate::atomic_json::save(&self.path, &*inner, None)
+        let inner = inner.load(&self.path)?;
+        let mut next = inner.clone();
+        next.onboarding_completed = true;
+        crate::atomic_json::save(&self.path, &next, None)
             .map_err(|_| AppStateError::WriteFailed)?;
+        *inner = next;
         Ok(AppStateSnapshot {
             onboarding_completed: true,
             bookmark: inner.bookmark.clone(),
@@ -120,14 +142,14 @@ impl AppState {
     }
 }
 
-/// 缺失或损坏的状态文件都按未完成处理：引导标记不值得阻断应用启动。
-fn read(path: &Path) -> std::io::Result<StoredState> {
+/// 只有缺失状态文件时才创建默认值，读取或版本错误留待重试。
+fn read(path: &Path) -> Result<StoredState, AppStateError> {
     let raw = match std::fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(StoredState::default());
         }
-        Err(error) => return Err(error),
+        Err(_) => return Err(AppStateError::Unavailable),
     };
     match serde_json::from_str::<StoredState>(&raw) {
         Ok(state) if state.version == STATE_VERSION => Ok(state),
@@ -135,9 +157,9 @@ fn read(path: &Path) -> std::io::Result<StoredState> {
             tracing::warn!(
                 target: "app_state",
                 event = "app_state_unreadable",
-                "resetting unreadable app state"
+                "invalid or unsupported app state"
             );
-            Ok(StoredState::default())
+            Err(AppStateError::Unavailable)
         }
     }
 }
@@ -182,6 +204,7 @@ pub(crate) async fn save_listening_bookmark(
         if inner.deleted_books.contains(&bookmark.project_id) {
             return Ok(());
         }
+        let inner = inner.load(&state.path)?;
         let mut next = inner.clone();
         next.bookmark = Some(bookmark);
         next.onboarding_completed = true;
@@ -239,11 +262,19 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_file_resets_to_uncompleted() {
+    fn invalid_state_is_preserved_until_it_can_be_read() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app-state.json");
-        std::fs::write(&path, "{not json").unwrap();
-        let state = AppState::open(path);
-        assert!(!state.snapshot().unwrap().onboarding_completed);
+        for invalid in ["{not json", r#"{"version":2,"onboardingCompleted":true}"#] {
+            std::fs::write(&path, invalid).unwrap();
+            let state = AppState::open(path.clone());
+            assert!(matches!(state.snapshot(), Err(AppStateError::Unavailable)));
+            assert!(matches!(
+                state.complete_onboarding(),
+                Err(AppStateError::Unavailable)
+            ));
+            assert_eq!(state.forget_book("book"), Err(AppStateError::Unavailable));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), invalid);
+        }
     }
 }

@@ -17,10 +17,10 @@ export async function chapterTask(page, name) {
     if (await start.isVisible()) return start;
     const primary = bar.getByRole("button", { name: /^(生成新版本|Generate a new version)$/ });
     if (await primary.isVisible()) return primary;
-    if (await bar.getByRole("button", { name: /^(本章音频设置|Chapter audio settings)$/ }).isVisible()) {
-      const heading = page.getByRole("heading", { name: /^(本章音频设置|Chapter audio settings)$/ });
+    if (await bar.getByRole("button", { name: /^(本书音频设置|Book audio settings)$/ }).isVisible()) {
+      const heading = page.getByRole("heading", { name: /^(本书音频设置|Book audio settings)$/ });
       if (!(await heading.isVisible())) {
-        await bar.getByRole("button", { name: /^(本章音频设置|Chapter audio settings)$/ }).click();
+        await bar.getByRole("button", { name: /^(本书音频设置|Book audio settings)$/ }).click();
       }
       const multi = page.getByRole("radio", { name: /^(多角色|Multiple characters)$/ });
       if (await multi.isVisible() && !(await multi.isChecked())) {

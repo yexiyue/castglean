@@ -2322,8 +2322,8 @@ msgid "在角色中心打开"
 msgstr "在角色中心打开"
 
 #: src/components/projects/project-workspace.tsx
-msgid "在章节制作中选择声音、生成和试听音频，并导出 WAV。跨章节结果列表尚未提供。"
-msgstr "在章节制作中选择声音、生成和试听音频，并导出 WAV。跨章节结果列表尚未提供。"
+msgid "在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。"
+msgstr "在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。"
 
 #. 使用指南第四步说明
 #: src/components/settings/guide-settings.tsx
@@ -3540,8 +3540,8 @@ msgstr "当前列表中没有此候选；原操作结果可能无法确认。"
 #~ msgstr "当前可检查分章和人物归属。声音绑定、音频生成与导出将在后续提供。"
 
 #: src/components/projects/chapter-audio-track.tsx
-msgid "当前声音或分析已变化，旧音频保留；重做后可编辑和导出。"
-msgstr "当前声音或分析已变化，旧音频保留；重做后可编辑和导出。"
+msgid "当前声音或分析已变化，旧音频保留；重做后可编辑。"
+msgstr "当前声音或分析已变化，旧音频保留；重做后可编辑。"
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "当前声音或分析已变化，旧音频保留；重新生成后可编辑和导出。"
@@ -5310,8 +5310,8 @@ msgstr "本章尚未分析"
 
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/imported-workspace.tsx
-msgid "本章音频设置"
-msgstr "本章音频设置"
+msgid "本书音频设置"
+msgstr "本书音频设置"
 
 #. 声音的来源引擎或用户录音
 #. 声音的来源引擎或用户录音
@@ -7031,8 +7031,8 @@ msgid "磁盘空间不足，已完成的音色和原有文件会保留。"
 msgstr "磁盘空间不足，已完成的音色和原有文件会保留。"
 
 #: src/components/projects/project-workspace.tsx
-msgid "示例不含音频；请在真实工程中生成、试听并导出。"
-msgstr "示例不含音频；请在真实工程中生成、试听并导出。"
+msgid "示例不含音频。导入小说后即可生成音频并试听。"
+msgstr "示例不含音频。导入小说后即可生成音频并试听。"
 
 #. 与用户真实工程分开的演示入口
 #. 用于了解工作台的示例小说
@@ -9882,3 +9882,24 @@ msgstr "默认思考"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "齐声"
+
+msgid "知道了"
+msgstr "知道了"
+
+msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
+msgstr "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
+
+msgid "选择朗读方式"
+msgstr "选择朗读方式"
+
+msgid "无法读取或保存本书的音频设置。"
+msgstr "无法读取或保存本书的音频设置。"
+
+msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
+msgstr "旁白音色按语音模型分组，可在模型中心准备其他模型。"
+
+msgid "查看片段轨道"
+msgstr "查看片段轨道"
+
+msgid "展开这里可以看到每段的生成进度，点已生成的片段可定位到正文。"
+msgstr "展开这里可以看到每段的生成进度，点已生成的片段可定位到正文。"

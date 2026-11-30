@@ -41,7 +41,6 @@ import { cn } from "@/lib/utils";
 import { ChapterAudioControls } from "./chapter-audio-controls";
 import { ChapterPauseEditor } from "./chapter-pause-editor";
 import { ChapterPlaybackNotice } from "./chapter-playback-bar";
-import { ChapterWavExport } from "./chapter-wav-export";
 import { useChapterTrackMedia } from "./use-chapter-track-media";
 
 interface PauseOperation {
@@ -507,7 +506,6 @@ export function ChapterAudioTrack({
       open={open}
       narratorSelected={narratorSelected}
       analysisReady={analysisReady}
-      exportControl={<ChapterWavExport audio={audio} />}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
@@ -538,6 +536,7 @@ export function ChapterAudioTrack({
             );
         }}
       >
+        {controls}
         <CollapsibleContent>
           {drag ? (
             <HotkeysProvider scope="audio-drag" exclusive>
@@ -547,7 +546,7 @@ export function ChapterAudioTrack({
           {status.arrangement.stale && (
             <p role="status" className="px-3 text-xs">
               <Trans>
-                当前声音或分析已变化，旧音频保留；重做后可编辑和导出。
+                当前声音或分析已变化，旧音频保留；重做后可编辑。
               </Trans>
             </p>
           )}
@@ -909,7 +908,6 @@ export function ChapterAudioTrack({
             </div>
           )}
         </CollapsibleContent>
-        {controls}
       </Collapsible>
     </section>
   );

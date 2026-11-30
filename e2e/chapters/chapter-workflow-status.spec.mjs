@@ -33,9 +33,9 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
       { ...blocker, kind: "unknown_attribution", characterId: null, characterName: null },
     ];
   }, { start, end });
-  await status.getByRole("button", { name: "本章音频设置", exact: true }).click();
+  await status.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await page.getByRole("radio", {name:"多角色", exact:true}).check();
-  await page.getByRole("dialog", { name: "本章音频设置" }).getByRole("button", { name: "分析本章角色" }).click();
+  await page.getByRole("dialog", { name: "本书音频设置" }).getByRole("button", { name: "分析本章角色" }).click();
   await expect(page.locator('[data-slot="workspace-notices"]')).toHaveCount(0);
   await expect(page.getByText("需要可用的角色归属", { exact: true })).toHaveCount(0);
   await expect(status.getByRole("button", { name: "生成本章音频", exact: true })).toBeHidden();
@@ -98,9 +98,9 @@ test("returning to assistant analysis opens the original task in a narrow worksp
   await page.setViewportSize({ width: 900, height: 680 });
   await page.goto(workspace + "&agentScenario=running&locale=en&theme=dark");
   const status = page.getByRole("region", { name: "Chapter playback controls" });
-  await status.getByRole("button", { name: "Chapter audio settings" }).click();
+  await status.getByRole("button", { name: "Book audio settings" }).click();
   await page.getByRole("radio", {name:"Multiple characters"}).check();
-  await page.getByRole("dialog", { name: "Chapter audio settings" }).getByRole("button", { name: "Analyze chapter characters" }).click();
+  await page.getByRole("dialog", { name: "Book audio settings" }).getByRole("button", { name: "Analyze chapter characters" }).click();
   await expect(status.getByRole("button", { name: "View assistant task" })).toBeVisible();
   const toggle = rightPanelToggle(page);
   await toggle.click();

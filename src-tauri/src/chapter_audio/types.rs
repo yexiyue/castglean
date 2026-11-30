@@ -40,7 +40,7 @@ pub(crate) enum ChapterAudioInput {
     },
 }
 
-#[derive(Clone, Copy, serde::Deserialize, specta::Type)]
+#[derive(Clone, Copy, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ChapterAudioDeviceChoice {
     Cpu,

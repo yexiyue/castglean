@@ -49,6 +49,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             app_state::app_state_snapshot,
+            app_state::book_audio::book_audio_settings,
             app_state::app_state_complete_onboarding,
             app_state::save_listening_bookmark,
             chapter_analysis::commands::chapter_analysis_result_target,

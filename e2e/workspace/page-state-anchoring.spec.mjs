@@ -75,8 +75,10 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await page.goto(projectRoute);
     await (await chapterTask(page, "分析本章角色")).click();
     await page.locator("[data-segment-id]").first().waitFor();
-    await page.getByRole("button", { name: "本章音频设置", exact: true }).click();
-    const audioSettings = page.getByRole("dialog", { name: "本章音频设置" });
+    await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
+    const audioSettings = page.getByRole("dialog", { name: "本书音频设置" });
+    await audioSettings.getByRole("radio", { name: "多角色" }).check();
+    await expect(audioSettings.getByRole("radio", { name: "多角色" })).toBeChecked();
     assert.equal(await audioSettings.locator('[data-slot="separator"]').count(), 0);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "工程角色", exact: true }).click();

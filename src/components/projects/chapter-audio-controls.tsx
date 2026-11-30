@@ -174,7 +174,9 @@ function AudioIconButton({
   disabled,
   primary,
   buttonRef,
+  action,
 }: {
+  action?: string;
   icon: LucideIcon;
   label: string;
   onClick: () => void;
@@ -188,6 +190,7 @@ function AudioIconButton({
         render={
           <Button
             ref={buttonRef}
+            data-action={action}
             size={primary ? "icon" : "icon-sm"}
             variant={primary ? "default" : "ghost"}
             className={primary ? "rounded-full" : undefined}
@@ -824,7 +827,6 @@ export function ChapterAudioControls({
   open,
   narratorSelected,
   analysisReady,
-  exportControl,
   onOptions,
   onStart,
   onCheck,
@@ -843,7 +845,6 @@ export function ChapterAudioControls({
   open: boolean;
   narratorSelected: boolean;
   analysisReady: boolean;
-  exportControl: React.ReactNode;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
@@ -1089,18 +1090,14 @@ export function ChapterAudioControls({
             onClick={onReturn}
           />
         )}
-        {audio.desktop &&
-          !(
-            showStart &&
-            !active &&
-            (needsNarrator || (needsAnalysis && !onAnalyze))
-          ) && (
-            <AudioIconButton
-              icon={HeadphonesIcon}
-              label={t`本章音频设置`}
-              onClick={onOptions}
-            />
-          )}
+        {audio.desktop && (
+          <AudioIconButton
+            icon={HeadphonesIcon}
+            action="book-audio-settings"
+            label={t`本书音频设置`}
+            onClick={onOptions}
+          />
+        )}
         {!activeHere && !showCheck && !viewing && !pending && recovery.action}
         {showStart && (
           <Button
@@ -1130,6 +1127,7 @@ export function ChapterAudioControls({
             onClick={() => void audio.refresh().catch(() => {})}
           >{t`重新读取`}</Button>
         )}
+        {open && showVersions && <VersionMenu audio={audio} />}
         {status && (
           <Tooltip>
             <TooltipTrigger
@@ -1139,6 +1137,7 @@ export function ChapterAudioControls({
                     <Button
                       size="icon-sm"
                       variant="ghost"
+                      data-action="toggle-clip-track"
                       aria-label={toggleLabel}
                     />
                   }
@@ -1151,12 +1150,6 @@ export function ChapterAudioControls({
           </Tooltip>
         )}
       </div>
-      {status && open && (
-        <div className="col-span-3 flex items-center justify-start gap-1 border-t py-1">
-          {exportControl}
-          {showVersions && <VersionMenu audio={audio} />}
-        </div>
-      )}
     </section>
   );
 }

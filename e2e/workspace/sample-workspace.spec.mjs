@@ -20,7 +20,7 @@ try {
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   await page.getByText("示例工程仅供阅读；在真实工程中可管理角色与声音。").waitFor();
   await page.getByRole("button", { name: "制作结果", exact: true }).click();
-  await page.getByText("示例不含音频；请在真实工程中生成、试听并导出。").waitFor();
+  await page.getByText("示例不含音频。导入小说后即可生成音频并试听。").waitFor();
   assert.equal(await page.getByRole("main").filter({ hasText: "示例不含音频" }).isVisible(), true);
   await page.getByRole("button", { name: "返回章节制作" }).click();
   await workspace.waitFor();
@@ -33,7 +33,7 @@ try {
     await direct.goto(`http://localhost:1437/project/sample?fixture=desktop&section=${section}`);
     if (section === "chapters") await direct.getByText("只读预览", { exact: true }).waitFor();
     if (section === "characters") await direct.getByText("示例工程仅供阅读；在真实工程中可管理角色与声音。").waitFor();
-    if (section === "results") await direct.getByText("示例不含音频；请在真实工程中生成、试听并导出。").waitFor();
+    if (section === "results") await direct.getByText("示例不含音频。导入小说后即可生成音频并试听。").waitFor();
     assert.deepEqual(await direct.evaluate(() => window.fixture.calls.filter((call) => JSON.stringify(call.args ?? {}).includes("sample"))), []);
     await direct.close();
   }

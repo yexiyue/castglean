@@ -146,8 +146,8 @@ export function ProjectWorkspace({
               title={t`音频制作`}
               description={
                 reader.readOnly
-                  ? t`示例不含音频；请在真实工程中生成、试听并导出。`
-                  : t`在章节制作中选择声音、生成和试听音频，并导出 WAV。跨章节结果列表尚未提供。`
+                  ? t`示例不含音频。导入小说后即可生成音频并试听。`
+                  : t`在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。`
               }
               actions={
                 <Button
