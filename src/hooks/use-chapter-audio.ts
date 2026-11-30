@@ -50,10 +50,12 @@ export function useChapterAudio(
   input: ChapterAudioInput,
   {
     visible = true,
+    defaultNarrator,
     analysisVersion,
     workflowRevision,
   }: {
     visible?: boolean;
+    defaultNarrator?: VoiceRef | null;
     analysisVersion?: string | null;
     workflowRevision?: string;
   } = {},
@@ -252,8 +254,10 @@ export function useChapterAudio(
         }
       : null;
   const planInput: ChapterAudioInput =
-    input.mode === "narrator" && !input.voice && frozenNarrator
-      ? { ...input, voice: frozenNarrator }
+    input.mode === "narrator" &&
+    !input.voice &&
+    (frozenNarrator || defaultNarrator)
+      ? { ...input, voice: frozenNarrator ?? defaultNarrator ?? null }
       : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
   const restartRequired =
@@ -328,7 +332,7 @@ export function useChapterAudio(
         const known = observed.current.get(next.run.id);
         const latest = known ? aheadRun(known, next.run) : next.run;
         setActive(chapterAudioActive(latest.status) ? latest : null);
-        return "started" as const;
+        return { runId: next.run.id };
       } catch (cause) {
         if (validationScope.current !== validationKey) return undefined;
         const blocked = blockersOf(cause);

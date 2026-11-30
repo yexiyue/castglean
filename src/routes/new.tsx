@@ -23,6 +23,7 @@ import type {
   LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
+import { takeImport } from "@/lib/import-intent";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
 
 const importSchema = z.object({
@@ -91,9 +92,10 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
       value.files = update(value.files);
     });
   }
-  function setSplit(value: boolean) {
+  function setImportMode(mode: string) {
     updateImportSession(session, (current) => {
-      current.split = value;
+      current.split = mode !== "chapters";
+      current.separateBooks = mode === "separate";
     });
   }
   const [busy, setBusy] = useState(false);
@@ -226,7 +228,7 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
     )
       return;
     void run(async () => {
-      acceptSelected(await commands.localSourceAccept(paths));
+      await acceptSelected(await commands.localSourceAccept(paths));
     });
   });
   async function run(action: () => Promise<void>) {
@@ -244,14 +246,84 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
     }
   }
 
+  async function importFiles(title: string, files: FilePreview[]) {
+    let project = current;
+    let firstId = current?.id;
+    for (const file of files) {
+      if (session.separateBooks) {
+        const existing = session.bookDrafts[file.id];
+        project = existing
+          ? await commands.localProjectSnapshot(existing)
+          : await commands.localProjectCreate(
+              file.filename
+                .replace(/\.txt$/i, "")
+                .slice(0, 80)
+                .trim() || title,
+              "",
+            );
+        session.bookDrafts[file.id] = project.id;
+      } else {
+        project ??= await commands.localProjectCreate(title, draft.description);
+      }
+      if (!firstId) firstId = project.id;
+      if (project.id === firstId) accept(project);
+      else upsertProject(project);
+      try {
+        project = await importSource(project, file);
+      } catch (cause) {
+        updateImportSession(session, (value) => {
+          value.errors[file.id] = typeof cause === "string" ? cause : "unknown";
+        });
+        throw cause;
+      }
+      if (project.id === firstId) accept(project);
+      else upsertProject(project);
+      updateImportSession(session, (value) => {
+        value.files = value.files.filter((f) => f.id !== file.id);
+        value.completed.push({
+          id: file.id,
+          filename: file.filename,
+        });
+        delete value.errors[file.id];
+        delete value.operations[file.id];
+      });
+      if (!mounted.current) return;
+    }
+    if (!firstId) return;
+    setDraft({ title: "", description: "" });
+    await navigate({
+      to: "/project/$id",
+      params: { id: firstId },
+      search: { section: "chapters" },
+    });
+  }
+
   /** 对话框与拖放共用的接收路径：追加待确认文件并按首个文件名自动填工程名。 */
-  function acceptSelected(selected: FilePreview[]) {
+  async function acceptSelected(selected: FilePreview[]) {
     setPending((files) => [...files, ...selected]);
     if (!current && !draft.title.trim() && selected[0])
       setDraft((d) => ({
         ...d,
         title: selected[0].filename.replace(/\.txt$/i, "").slice(0, 80),
       }));
+    const [file] = selected;
+    if (
+      !current &&
+      !requestedDraft &&
+      !pending.length &&
+      selected.length === 1 &&
+      file.encoding.toLowerCase() === "utf-8" &&
+      file.samples.every((sample) => !sample.includes("�")) &&
+      split
+    ) {
+      const title =
+        draft.title.trim() ||
+        file.filename
+          .replace(/\.txt$/i, "")
+          .slice(0, 80)
+          .trim();
+      if (title) await importFiles(title, selected);
+    }
   }
 
   async function selectSources() {
@@ -265,8 +337,21 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
       );
       return;
     }
-    acceptSelected(selected);
+    await acceptSelected(selected);
   }
+
+  useEffect(() => {
+    if (requestedDraft) return;
+    const intent = takeImport();
+    if (!intent) return;
+    void run(async () => {
+      if (intent.kind === "choose") await selectSources();
+      else {
+        await prepareImportSelections();
+        await acceptSelected(await commands.localSourceAccept(intent.paths));
+      }
+    });
+  });
 
   async function reloadProject() {
     const id = current?.id ?? requestedDraft;
@@ -284,7 +369,7 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
   if (!desktop)
     return (
       <PageShell
-        title={t({ comment: "新建工程并导入章节", message: "新建工程" })}
+        title={t({ comment: "新建工程并导入章节", message: "导入小说" })}
         description={t`整本 TXT 与章节文件`}
       >
         <div className="mx-auto w-full max-w-6xl px-6 py-12">
@@ -308,31 +393,39 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
       >
         <Trans>选择 TXT 文件</Trans>
       </Button>
-      <Field className="w-auto max-w-full gap-1">
-        <FieldLabel htmlFor={`${formId}-mode`}>
-          <Trans comment="模式下拉的可见标签">TXT 导入方式</Trans>
-        </FieldLabel>
-        <NativeSelect
-          id={`${formId}-mode`}
-          className="max-w-full"
-          value={split ? "book" : "chapters"}
-          disabled={
-            busy ||
-            projectState !== "ready" ||
-            Object.keys(session.operations).length > 0
-          }
-          onChange={(e) => setSplit(e.target.value === "book")}
-        >
-          <option value="book">{t`整本小说，自动分章`}</option>
-          <option value="chapters">{t`每个文件作为一章`}</option>
-        </NativeSelect>
-      </Field>
+      {(pending.length > 1 || !!current) && (
+        <Field className="w-auto max-w-full gap-1">
+          <FieldLabel htmlFor={`${formId}-mode`}>
+            <Trans comment="模式下拉的可见标签">TXT 导入方式</Trans>
+          </FieldLabel>
+          <NativeSelect
+            id={`${formId}-mode`}
+            className="max-w-full"
+            value={
+              session.separateBooks ? "separate" : split ? "book" : "chapters"
+            }
+            disabled={
+              busy ||
+              projectState !== "ready" ||
+              Object.keys(session.operations).length > 0 ||
+              Object.keys(session.bookDrafts).length > 0
+            }
+            onChange={(e) => setImportMode(e.target.value)}
+          >
+            {(!current || session.separateBooks) && (
+              <option value="separate">{t`每个文件单独成书`}</option>
+            )}
+            <option value="book">{t`整本小说，自动分章`}</option>
+            <option value="chapters">{t`每个文件作为一章`}</option>
+          </NativeSelect>
+        </Field>
+      )}
     </div>
   );
 
   return (
     <PageShell
-      title={t({ comment: "新建工程并导入章节", message: "新建工程" })}
+      title={t({ comment: "新建工程并导入章节", message: "导入小说" })}
       description={t`整本 TXT 与章节文件`}
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-5 p-5">
@@ -376,7 +469,7 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     <Trans comment="初始导入卡说明">
-                      自动检测编码，导入前逐文件确认。
+                      单个 UTF-8 文件会自动导入。
                     </Trans>
                   </p>
                 </div>
@@ -427,45 +520,11 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
             className="flex flex-col gap-5"
             onSubmit={form.handleSubmit(({ title }) => {
               void run(async () => {
-                let project =
-                  current ??
-                  (await commands.localProjectCreate(title, draft.description));
-                accept(project);
-                if (!current) setDraft({ title: "", description: "" });
-                // Commit each selected file using the new authoritative revision. A failed file
-                // stays pending; already committed files are removed and never imported twice.
-                for (const file of pending) {
-                  try {
-                    project = await importSource(project, file);
-                  } catch (cause) {
-                    updateImportSession(session, (value) => {
-                      value.errors[file.id] =
-                        typeof cause === "string" ? cause : "unknown";
-                    });
-                    throw cause;
-                  }
-                  accept(project);
-                  updateImportSession(session, (value) => {
-                    value.files = value.files.filter((f) => f.id !== file.id);
-                    value.completed.push({
-                      id: file.id,
-                      filename: file.filename,
-                    });
-                    delete value.errors[file.id];
-                    delete value.operations[file.id];
-                  });
-                  if (!mounted.current) return;
-                }
-                setDraft({ title: "", description: "" });
-                await navigate({
-                  to: "/project/$id",
-                  params: { id: project.id },
-                  search: { section: "chapters" },
-                });
+                await importFiles(title, pending);
               });
             })}
           >
-            {!current ? (
+            {!current && !session.separateBooks ? (
               <FieldGroup>
                 <Controller
                   control={form.control}
@@ -501,7 +560,7 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
                 />
               </FieldGroup>
             ) : (
-              <p className="text-sm font-medium">{current.title}</p>
+              current && <p className="text-sm font-medium">{current.title}</p>
             )}
             {session.completed.map(({ id, filename }) => (
               <p key={id} className="text-sm text-muted-foreground">
@@ -641,7 +700,7 @@ function NovelImportEditor({ requestedDraft }: { requestedDraft?: string }) {
                   busy || projectState !== "ready" || pending.length === 0
                 }
               >
-                <Trans>导入并开始制作</Trans>
+                <Trans>导入小说</Trans>
               </Button>
               {current?.sources.length ? (
                 <Button

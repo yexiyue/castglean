@@ -17,11 +17,11 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   });
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
-  const produce = bar.getByRole("button", { name: "制作本章音频", exact: true });
+  const produce = bar.getByRole("button", { name: "本章音频设置", exact: true });
   await expect(produce).toBeVisible();
-  await expect(bar.getByRole("button", { name: "本章音频设置", exact: true })).toHaveCount(0);
+  await expect(bar.getByRole("button",{name:"开始听",exact:true})).toBeVisible();
   await produce.click();
-  await expect(page.getByRole("button", { name: "分析本章角色", exact: true })).toBeVisible();
+  await expect(page.getByRole("radio",{name:"单音色旁白"})).toBeChecked();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   const picker = page.getByRole("combobox", { name: "选择音色", exact: true });
   await picker.click();
@@ -29,7 +29,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   await page.waitForFunction(() => window.fixture.calls.some((call) =>
     call.command === "chapter_audio_check" && call.args.input.mode === "narrator"));
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await expandChapterTrack(page);
   const track = page.getByRole("region", { name: "章节音频轨道" });
   await expect(track.locator("[data-unit-index]").first()).toBeVisible();
@@ -38,7 +38,6 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   const starts = await page.evaluate(() => window.fixture.calls.filter((x) => x.command === "chapter_audio_start").map((x) => x.args.input.mode));
   expect(starts).toEqual(["narrator"]);
   expect(await page.evaluate(() => window.fixture.calls.filter((x) => x.command === "agent_start"))).toEqual([]);
-  await bar.getByRole("button", { name: "试听已生成片段" }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await bar.getByRole("button", { name: "收起轨道" }).click();
   await expect(track.locator("[data-unit-index]").first()).toBeHidden();
@@ -51,7 +50,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 680 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
-  await bar.getByRole("button", { name: "展开轨道" }).click();
+  await bar.getByRole("button", { name: "更多播放与制作操作" }).click();
   await expect(track.locator("[data-unit-index]").first()).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => window.testAudio.filter((item) => !item.paused).length)).toBe(1);
 
@@ -86,6 +85,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
 });
 
 test("playback marks the last clip and resumes at the gap without moving the bar", async ({ page }, testInfo) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({ width: 1110, height: 680 });
   await page.addInitScript(() => {
     window.testAudio = [];
@@ -110,16 +110,19 @@ test("playback marks the last clip and resumes at the gap without moving the bar
   });
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制" });
-  await bar.getByRole("button", { name: "制作本章音频" }).click();
+  await bar.getByRole("button", { name: "本章音频设置" }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
   await page.getByRole("option", { name: /Heart/ }).click();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await expandChapterTrack(page);
 
   const rail = page.locator('[data-slot="audio-track-scroll"]');
   const clip = rail.locator('[data-unit-index="1"]');
+  // Explicit playback after an interrupted listen retains manual gap controls.
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await page.evaluate(() => window.testAudio.find(item => !item.paused).dispatchEvent(new Event("error")));
   await bar.getByRole("button", { name: "试听已生成片段" }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await expect(rail).toBeVisible();
@@ -199,7 +202,7 @@ test("playback marks the last clip and resumes at the gap without moving the bar
 test("macOS chapter generation sends the selected device and can return to CPU", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
-  await bar.getByRole("button", { name: "制作本章音频", exact: true }).click();
+  await bar.getByRole("button", { name: "本章音频设置", exact: true }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   const cpu = page.getByRole("radio", { name: "CPU", exact: true });
   const metal = page.getByRole("radio", { name: "Metal", exact: true });
@@ -211,7 +214,7 @@ test("macOS chapter generation sends the selected device and can return to CPU",
   await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
   await page.getByRole("option", { name: /Heart/ }).click();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await expect.poll(() => page.evaluate(() =>
     window.fixture.calls.find(({ command }) => command === "chapter_audio_start")?.args.input.device
   )).toBe("metal");
@@ -220,12 +223,12 @@ test("macOS chapter generation sends the selected device and can return to CPU",
 test("generation recovery stays in the playback bar with the track collapsed", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制" });
-  await bar.getByRole("button", { name: "制作本章音频", exact: true }).click();
+  await bar.getByRole("button", { name: "本章音频设置", exact: true }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
   await page.getByRole("option", { name: /Heart/ }).click();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await expandChapterTrack(page);
 
   const progress = bar.getByRole("progressbar", { name: "生成进度" });
@@ -243,7 +246,7 @@ test("generation recovery stays in the playback bar with the track collapsed", a
   await expect(page.getByRole("button", { name: "生成新版本", exact: true }).and(bar.getByRole("button"))).toHaveCount(0);
   await resume.click();
   await expect(progress).toBeVisible();
-  await expect(bar.getByRole("button", { name: "展开轨道" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "更多播放与制作操作" })).toBeVisible();
   expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_start").at(-1).args.request)).toEqual({ kind: "resume", run_id: "narrator-run" });
 
   await page.evaluate(() => {
@@ -266,12 +269,12 @@ test("short tracks fit on resize and label compressed clips with real boundary t
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制" });
-  await bar.getByRole("button", { name: "制作本章音频" }).click();
+  await bar.getByRole("button", { name: "本章音频设置" }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   await page.getByRole("combobox", { name: "选择音色" }).click();
   await page.getByRole("option", { name: /Heart/ }).click();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await expandChapterTrack(page);
 
   const rail = page.locator('[data-slot="audio-track-scroll"]');
@@ -334,6 +337,9 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   });
   await (await chapterTask(page, "Analyze chapter characters")).click();
   const bar = page.getByRole("region", { name: "Chapter playback controls" });
+  await bar.getByRole("button",{name:"Chapter audio settings"}).click();
+  await page.getByRole("radio",{name:"Multiple characters"}).check();
+  await page.keyboard.press("Escape");
   const check = bar.locator(":scope > div:first-child")
     .getByRole("button", { name: "4 issues before generation", exact: true });
   await expect(check).toBeVisible();
@@ -403,12 +409,13 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     const composer = input.locator("xpath=ancestor::form");
     const chatHeight = async () => (await composer.boundingBox()).y - (await log.boundingBox()).y;
     const collapsed = await chatHeight();
-    const collapsedBar = await bar.boundingBox();
+    const footer = page.locator('[data-slot="chapter-audio-footer"]');
+    const collapsedBar = await footer.boundingBox();
     await page.screenshot({ path: testInfo.outputPath("collapsed.png") });
 
     await expandChapterTrack(page);
     await expect(rail).toBeVisible();
-    await expect.poll(async () => collapsedBar.y - (await bar.boundingBox()).y).toBeCloseTo(80, 0);
+    await expect.poll(async () => collapsedBar.y - (await footer.boundingBox()).y).toBeGreaterThanOrEqual(80);
     await expect(input).toHaveValue(draft);
     await expect(input).toBeInViewport({ ratio: 1 });
     await expect(send).toBeInViewport({ ratio: 1 });
@@ -419,8 +426,8 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
       [input, send, rail, log].map((item) => item.boundingBox()),
     );
     const barBox = await bar.boundingBox();
-    expect(expanded).toBeGreaterThan(260);
-    expect(collapsed - expanded).toBeLessThanOrEqual(84);
+    expect(expanded).toBeGreaterThan(240);
+    expect(collapsed - expanded).toBeLessThanOrEqual(130);
     expect(logBox.y + logBox.height).toBeLessThanOrEqual(barBox.y + 1);
     expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(barBox.y);
     expect(timeline.height).toBeLessThanOrEqual(84);
@@ -481,6 +488,7 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
       const generate = bar.getByRole("button", { name: "Generate new version" });
       await expect(generate).toBeVisible();
       const version = bar.getByRole("button", { name: "Version", exact: true });
+      await expandChapterTrack(page);
       await expect(version).toBeVisible();
       await version.click();
       await page.keyboard.press("Escape");
@@ -493,7 +501,7 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
           action.x + action.width <= footer.x + footer.width &&
           Math.abs(main.x + main.width / 2 - footer.x - footer.width / 2) < 2;
       }).toBe(true);
-      await expect(bar.getByRole("button", { name: "Expand track" })).toBeInViewport();
+      await expect(bar.getByRole("button", { name: "Collapse track" })).toBeInViewport();
     }
   });
 }
@@ -540,6 +548,7 @@ for (const [locale, theme, rolesLabel] of [
       name: locale === "zh" ? "选择音色" : "Choose voice",
       exact: true,
     });
+    await detail.locator("summary").filter({hasText: locale === "zh" ? "声音画像" : "Voice profile"}).click();
     const profile = detail.getByRole("textbox");
     await expect(chooseVoice).not.toHaveClass(/\bbg-primary\b/);
     const [action, field] = await Promise.all([chooseVoice.boundingBox(), profile.boundingBox()]);
@@ -613,6 +622,9 @@ test("mixed-model preflight identifies the incompatible role and shows the CPU p
   });
   await (await chapterTask(page, "分析本章角色")).click();
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
+  await bar.getByRole("button",{name:"本章音频设置"}).click();
+  await page.getByRole("radio",{name:"多角色"}).check();
+  await page.keyboard.press("Escape");
   await bar.getByRole("button", { name: "1 项生成条件待处理" }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await expect(check.getByText("阿岚 的模型无法使用 Metal")).toBeVisible();

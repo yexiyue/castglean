@@ -50,6 +50,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
         .commands(collect_commands![
             app_state::app_state_snapshot,
             app_state::app_state_complete_onboarding,
+            app_state::save_listening_bookmark,
             chapter_analysis::commands::chapter_analysis_result_target,
             chapter_analysis::commands::chapter_analysis_versions,
             chapter_analysis::commands::chapter_analysis_version_excerpt,

@@ -21,6 +21,8 @@ export interface ChapterPlayerState {
   /** 播放会话存在；false 表示空闲（无 audio 源）。 */
   active: boolean;
   playing: boolean;
+  bufferIntent?: number;
+  offsetMs?: number;
   /** 会话时间轴上的当前位置与总时长（秒）。 */
   time: number;
   duration: number;
@@ -54,6 +56,7 @@ const IDLE: ChapterPlayerState = {
 };
 
 interface Session {
+  follow: boolean;
   runId: string;
   projectId: string;
   chapterId: string;
@@ -112,6 +115,7 @@ export function useChapterPlayer(
     setState((current) => ({
       ...current,
       time,
+      offsetMs: Math.round((time - entry.start) * 1000),
       unit,
       pauseAfter: unit.pauseAfter,
     }));
@@ -197,6 +201,7 @@ export function useChapterPlayer(
       stop();
       if (session.gapIndex != null && current)
         patch({
+          bufferIntent: session.follow ? chapterPlaybackIntent() : undefined,
           gapIndex: session.gapIndex,
           stoppedAfterIndex: current.unit.index,
           target: session.target,
@@ -208,6 +213,7 @@ export function useChapterPlayer(
     setState((current) => ({
       ...current,
       time: next.start,
+      offsetMs: 0,
       unit: next.unit,
       pauseAfter: next.unit.pauseAfter,
     }));
@@ -250,7 +256,19 @@ export function useChapterPlayer(
     async (
       unitIndex: number,
       alternate?: typeof statusRef.current,
-      { clipOnly = false, resume }: { clipOnly?: boolean; resume?: GapResume } = {},
+      {
+        follow = false,
+        clipOnly = false,
+        resume,
+        offsetMs = 0,
+        projectTitle,
+      }: {
+        follow?: boolean;
+        clipOnly?: boolean;
+        resume?: GapResume;
+        offsetMs?: number;
+        projectTitle?: string;
+      } = {},
     ) => {
       const original = statusRef.current;
       const status = alternate ?? original;
@@ -278,8 +296,7 @@ export function useChapterPlayer(
           clipOnly,
         );
       } catch {
-        if (isCurrentRequest() && !sessionRef.current)
-          patch({ failed: true });
+        if (isCurrentRequest() && !sessionRef.current) patch({ failed: true });
         return false;
       }
       if (!isCurrentRequest()) return false;
@@ -317,12 +334,14 @@ export function useChapterPlayer(
       claimChapterPlayback(audio);
       const target = {
         projectId: status.run.projectId,
-        projectTitle: options.projectTitle ?? status.run.projectId,
+        projectTitle:
+          projectTitle ?? options.projectTitle ?? status.run.projectId,
         chapterId: status.run.chapterId,
         chapterTitle: status.run.chapterTitle,
         runId: status.run.id,
       };
       sessionRef.current = {
+        follow,
         runId: status.run.id,
         projectId: status.run.projectId,
         chapterId: status.run.chapterId,
@@ -337,7 +356,7 @@ export function useChapterPlayer(
       setState({
         ...IDLE,
         active: true,
-        time: entry.start,
+        time: entry.start + Math.min(offsetMs / 1000, entry.end - entry.start),
         duration,
         clock,
         unit: entry.unit,
@@ -349,7 +368,12 @@ export function useChapterPlayer(
         toIndex: units[units.length - 1]?.index,
         target,
       });
-      load(audio, mediaId, 0, true);
+      load(
+        audio,
+        mediaId,
+        Math.min(offsetMs / 1000, entry.end - entry.start),
+        true,
+      );
       return true;
     },
     [ensureAudio, load, patch, options.projectTitle],

@@ -8,10 +8,12 @@ import {
   useState,
 } from "react";
 import { useVoicePlayer } from "@/components/voices/voice-player";
+import { useBufferedPlayback } from "@/hooks/use-buffered-playback";
 import {
   type ChapterPlayerSession,
   useChapterPlayer,
 } from "@/hooks/use-chapter-player";
+import { useListeningBookmark } from "@/hooks/use-listening-bookmark";
 import type { ChapterAudioStatusView_Serialize } from "@/lib/bindings";
 
 type Source = {
@@ -58,6 +60,8 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
     projectTitle: source?.projectTitle,
     monitor: true,
   });
+  useListeningBookmark(player.state);
+  useBufferedPlayback(player);
   const value = useMemo(
     () => ({
       player,

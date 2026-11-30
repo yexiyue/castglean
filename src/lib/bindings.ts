@@ -7,8 +7,9 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot>("app_state_snapshot"),
-	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot>("app_state_complete_onboarding"),
+	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_snapshot"),
+	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
+	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
 	chapterAnalysisResultTarget: (projectId: string, resultId: string) => __TAURI_INVOKE<SourceBinding>("chapter_analysis_result_target", { projectId, resultId }),
 	chapterAnalysisVersions: (projectId: string, after: VersionCursor | null) => __TAURI_INVOKE<VersionPage_Serialize>("chapter_analysis_versions", { projectId, after }),
@@ -131,7 +132,7 @@ export const commands = {
 	cancelVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("cancel_voice_transfer", { id }),
 	dismissVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_transfer", { id }),
 	releaseVoiceSelection: (id: number) => __TAURI_INVOKE<null>("release_voice_selection", { id }),
-	listModels: () => __TAURI_INVOKE<ModelEntry_Serialize[]>("list_models"),
+	listModels: (backend: string | null, model: string | null) => __TAURI_INVOKE<ModelEntry_Serialize[]>("list_models", { backend, model }),
 	listDesignEngines: () => __TAURI_INVOKE<DesignEngineEntry_Serialize[]>("list_design_engines"),
 	voiceStudioSnapshot: () => __TAURI_INVOKE<StudioSnapshot_Serialize>("voice_studio_snapshot"),
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
@@ -307,8 +308,18 @@ export type AnalysisSnapshot_Serialize = {
 export type AppStateError = "unavailable" | "write_failed";
 
 /**  前端可见的应用状态快照。 */
-export type AppStateSnapshot = {
+export type AppStateSnapshot = AppStateSnapshot_Serialize | AppStateSnapshot_Deserialize;
+
+/**  前端可见的应用状态快照。 */
+export type AppStateSnapshot_Deserialize = {
 	onboardingCompleted: boolean,
+	bookmark?: ListeningBookmark | null,
+};
+
+/**  前端可见的应用状态快照。 */
+export type AppStateSnapshot_Serialize = {
+	onboardingCompleted: boolean,
+	bookmark: ListeningBookmark | null,
 };
 
 export type Arrangement = {
@@ -1275,6 +1286,15 @@ export type ListedModel_Deserialize = {
 export type ListedModel_Serialize = {
 	model: LlmModel_Serialize,
 	outputLimit: number | null,
+};
+
+export type ListeningBookmark = {
+	projectId: string,
+	chapterId: string,
+	chapterTitle: string,
+	runId: string,
+	unitIndex: number,
+	offsetMs: number,
 };
 
 export type LlmConnection = LlmConnection_Serialize | LlmConnection_Deserialize;

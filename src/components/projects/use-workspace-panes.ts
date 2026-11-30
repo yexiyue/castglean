@@ -24,7 +24,7 @@ export function useWorkspacePanes(
   const [inspectorOpen, setInspectorOpen] = useWorkspaceState(
     projectId,
     "analysisInspectorOpen",
-    true,
+    false,
   );
   const [directoryWidth, setDirectoryWidth] = useWorkspaceState(
     projectId,

@@ -91,7 +91,7 @@ export function CastingApproval({
     setFailed(false);
     try {
       const [models, designers] = await Promise.all([
-        commands.listModels(),
+        commands.listModels(null, null),
         commands.listDesignEngines(),
       ]);
       setReadyItems(

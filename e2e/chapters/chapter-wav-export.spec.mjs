@@ -4,12 +4,7 @@ test("chapter WAV export uses one fixed slot for progress, cancellation and resu
   await page.setViewportSize({ width: 1024, height: 680 });
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
-  await bar.getByRole("button", { name: "制作本章音频", exact: true }).click();
-  await page.getByRole("radio", { name: "单音色旁白" }).check();
-  await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
-  await page.getByRole("option", { name: /Heart/ }).click();
-  await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   await page.evaluate(() => {
     const { run, units } = window.fixture.audio;
     for (const unit of units)
@@ -38,6 +33,7 @@ test("chapter WAV export uses one fixed slot for progress, cancellation and resu
       return invoke(command, args, options);
     };
   });
+  await bar.getByRole("button",{name:"更多播放与制作操作"}).click();
   const slot = bar.locator('[data-slot="chapter-wav-export"]');
   await expect(slot).toHaveAccessibleName("导出 WAV");
   await expect(slot).toBeEnabled();

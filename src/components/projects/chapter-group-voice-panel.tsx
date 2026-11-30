@@ -78,6 +78,7 @@ export function ChapterGroupVoicePanel({
       voice.voice
     );
   };
+  const effectiveVoice = override ?? shared;
   const sharedLabel = t`群体共用音色`;
   const overrideLabel = t`本句音色`;
   const canEdit = settings !== null && !loadError && !stale && !busy;
@@ -142,88 +143,64 @@ export function ChapterGroupVoicePanel({
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 text-sm wrap-anywhere">
-              <p>{sharedLabel}</p>
-              <p className="text-xs text-muted-foreground">
-                {shared ? labelFor(shared) : t`默认使用旁白音色`}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canEdit}
-                onClick={() => setPicker(picker === "shared" ? null : "shared")}
-              >
-                <Trans>设置共用音色</Trans>
-              </Button>
-              {shared && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={!canEdit}
-                  onClick={() => void save("shared", null)}
-                >
-                  <Trans>改用旁白音色</Trans>
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 text-sm wrap-anywhere">
-              <p>{overrideLabel}</p>
-              <p className="text-xs text-muted-foreground">
-                {override ? labelFor(override) : t`使用共用音色`}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canEdit}
-                onClick={() =>
-                  setPicker(picker === "override" ? null : "override")
-                }
-              >
-                <Trans>单句换声</Trans>
-              </Button>
-              {override && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={!canEdit}
-                  onClick={() => void save("override", null)}
-                >
-                  <Trans>恢复共用音色</Trans>
-                </Button>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>
+              {effectiveVoice ? labelFor(effectiveVoice) : t`默认使用旁白音色`}
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!canEdit}
+              onClick={() => setPicker(picker ? null : "override")}
+            >
+              <Trans>换个声音</Trans>
+            </Button>
           </div>
           {picker && (
-            <CharacterVoicePicker
-              key={picker}
-              libraryVoices={[]}
-              models={resources.entries}
-              busy={busy || resources.loading || !!resources.error}
-              studio={studio}
-              current={picker === "shared" ? shared : override}
-              targetLabel={picker === "shared" ? sharedLabel : overrideLabel}
-              workspaceId={projectId}
-              targetKey={JSON.stringify([
-                chapterId,
-                group.id,
-                picker,
-                picker === "override" ? segment.id : null,
-              ])}
-              modelsLoading={resources.loading}
-              modelsError={!!resources.error}
-              onModelsRetry={() => void resources.refresh()}
-              production
-              selectImmediately
-              defaultOpen
-              onPick={(voice) => void save(picker, voice)}
-            />
+            <>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={picker === "shared"}
+                  disabled={!canEdit}
+                  onChange={(event) =>
+                    setPicker(event.target.checked ? "shared" : "override")
+                  }
+                />
+                <Trans>应用到这组台词</Trans>
+              </label>
+              {(picker === "shared" ? shared : override) && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={!canEdit}
+                  onClick={() => void save(picker, null)}
+                >
+                  {picker === "shared" ? t`改用旁白音色` : t`恢复共用音色`}
+                </Button>
+              )}
+              <CharacterVoicePicker
+                key={picker}
+                libraryVoices={[]}
+                models={resources.entries}
+                busy={busy || resources.loading || !!resources.error}
+                studio={studio}
+                current={picker === "shared" ? shared : override}
+                targetLabel={picker === "shared" ? sharedLabel : overrideLabel}
+                workspaceId={projectId}
+                targetKey={JSON.stringify([
+                  chapterId,
+                  group.id,
+                  picker,
+                  picker === "override" ? segment.id : null,
+                ])}
+                modelsLoading={resources.loading}
+                modelsError={!!resources.error}
+                onModelsRetry={() => void resources.refresh()}
+                production
+                onPick={(voice) => void save(picker, voice)}
+              />
+            </>
           )}
         </>
       )}

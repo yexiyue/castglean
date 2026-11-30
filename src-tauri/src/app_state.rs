@@ -7,10 +7,22 @@ use tauri::Manager;
 const STATE_VERSION: u32 = 1;
 
 /// 前端可见的应用状态快照。
-#[derive(Clone, Copy, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppStateSnapshot {
     pub onboarding_completed: bool,
+    pub bookmark: Option<ListeningBookmark>,
+}
+
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListeningBookmark {
+    project_id: String,
+    chapter_id: String,
+    chapter_title: String,
+    run_id: String,
+    unit_index: u32,
+    offset_ms: u32,
 }
 
 #[derive(
@@ -29,6 +41,8 @@ pub(crate) enum AppStateError {
 struct StoredState {
     version: u32,
     onboarding_completed: bool,
+    #[serde(default)]
+    bookmark: Option<ListeningBookmark>,
 }
 
 impl Default for StoredState {
@@ -36,6 +50,7 @@ impl Default for StoredState {
         Self {
             version: STATE_VERSION,
             onboarding_completed: false,
+            bookmark: None,
         }
     }
 }
@@ -59,6 +74,7 @@ impl AppState {
         let inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         Ok(AppStateSnapshot {
             onboarding_completed: inner.onboarding_completed,
+            bookmark: inner.bookmark.clone(),
         })
     }
 
@@ -69,6 +85,7 @@ impl AppState {
             .map_err(|_| AppStateError::WriteFailed)?;
         Ok(AppStateSnapshot {
             onboarding_completed: true,
+            bookmark: inner.bookmark.clone(),
         })
     }
 }
@@ -115,6 +132,27 @@ pub(crate) async fn app_state_complete_onboarding(
     tauri::async_runtime::spawn_blocking(move || state.complete_onboarding())
         .await
         .map_err(|_| AppStateError::Unavailable)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_listening_bookmark(
+    state: tauri::State<'_, Arc<AppState>>,
+    bookmark: ListeningBookmark,
+) -> Result<(), AppStateError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut inner = state.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let mut next = inner.clone();
+        next.bookmark = Some(bookmark);
+        next.onboarding_completed = true;
+        crate::atomic_json::save(&state.path, &next, None)
+            .map_err(|_| AppStateError::WriteFailed)?;
+        *inner = next;
+        Ok(())
+    })
+    .await
+    .map_err(|_| AppStateError::Unavailable)?
 }
 
 #[cfg(test)]

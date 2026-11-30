@@ -7,7 +7,7 @@ test("a host blocker discovered during generation returns focus to the lone chec
   await page.goto(workspace);
   await (await chapterTask(page, "分析本章角色")).click();
   const bar = page.getByRole("region", { name: "章节播放控制" });
-  const generate = bar.getByRole("button", { name: "生成本章音频", exact: true });
+  const generate = await chapterTask(page, "生成本章音频");
   await expect(generate).toBeEnabled();
   await page.evaluate(() => { window.fixture.missingVoice = true; });
   await generate.click();
@@ -33,7 +33,8 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
       { ...blocker, kind: "unknown_attribution", characterId: null, characterName: null },
     ];
   }, { start, end });
-  await status.getByRole("button", { name: "制作本章音频", exact: true }).click();
+  await status.getByRole("button", { name: "本章音频设置", exact: true }).click();
+  await page.getByRole("radio", {name:"多角色", exact:true}).check();
   await page.getByRole("dialog", { name: "本章音频设置" }).getByRole("button", { name: "分析本章角色" }).click();
   await expect(page.locator('[data-slot="workspace-notices"]')).toHaveCount(0);
   await expect(page.getByText("需要可用的角色归属", { exact: true })).toHaveCount(0);
@@ -97,7 +98,8 @@ test("returning to assistant analysis opens the original task in a narrow worksp
   await page.setViewportSize({ width: 900, height: 680 });
   await page.goto(workspace + "&agentScenario=running&locale=en&theme=dark");
   const status = page.getByRole("region", { name: "Chapter playback controls" });
-  await status.getByRole("button", { name: "Produce chapter audio" }).click();
+  await status.getByRole("button", { name: "Chapter audio settings" }).click();
+  await page.getByRole("radio", {name:"Multiple characters"}).check();
   await page.getByRole("dialog", { name: "Chapter audio settings" }).getByRole("button", { name: "Analyze chapter characters" }).click();
   await expect(status.getByRole("button", { name: "View assistant task" })).toBeVisible();
   const toggle = rightPanelToggle(page);

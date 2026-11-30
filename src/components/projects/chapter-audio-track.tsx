@@ -538,7 +538,6 @@ export function ChapterAudioTrack({
             );
         }}
       >
-        {controls}
         <CollapsibleContent>
           {drag ? (
             <HotkeysProvider scope="audio-drag" exclusive>
@@ -910,6 +909,7 @@ export function ChapterAudioTrack({
             </div>
           )}
         </CollapsibleContent>
+        {controls}
       </Collapsible>
     </section>
   );

@@ -51,6 +51,8 @@ type Draft = {
 export type ImportSession = {
   files: FilePreview[];
   split: boolean;
+  separateBooks: boolean;
+  bookDrafts: Record<string, string>;
   commandIds: Map<string, string>;
   completed: { id: string; filename: string }[];
   errors: Record<string, string>;
@@ -91,6 +93,8 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
       session = {
         files: [],
         split: true,
+        separateBooks: false,
+        bookDrafts: {},
         commandIds: new Map(),
         completed: [],
         errors: {},

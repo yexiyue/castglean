@@ -230,7 +230,7 @@ export function RoleSourceBlock({
           onOpen(segment, event.currentTarget, line.line);
         }}
       >
-        {(pending || group) && start === segment.range.start && (
+        {showRoles && (pending || group) && start === segment.range.start && (
           <span
             data-slot="speaker-inline"
             aria-hidden="true"

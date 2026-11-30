@@ -632,17 +632,46 @@ fn assemble_narrator(
         start: source.start,
         end: source.end,
     };
-    let span = Span {
-        id: &id,
-        range: &range,
-        attribution: &Attribution::Narrator,
-        override_voice: false,
-    };
+    // Keep the opening sentence short enough to hear while later units synthesize.
+    // The regular splitter still enforces its safe boundaries on both ranges.
+    let mut ranges = vec![range.clone()];
+    if let Some(chapter) = text.get(range.start as usize..range.end as usize) {
+        let mut seen = 0;
+        for (offset, c) in chapter.char_indices() {
+            if !c.is_whitespace() {
+                seen += 1;
+            }
+            if seen < 4 || !is_sentence_end(c) {
+                continue;
+            }
+            let after = offset + c.len_utf8();
+            let tail = &chapter[after..];
+            let remaining = tail.trim_start_matches(|c: char| is_closer(c) || c.is_whitespace());
+            if !remaining.is_empty() {
+                let cut = range.end - remaining.len() as u32;
+                ranges[0].end = cut;
+                ranges.push(ByteRange {
+                    start: cut,
+                    end: range.end,
+                });
+            }
+            break;
+        }
+    }
+    let spans = ranges
+        .iter()
+        .map(|range| Span {
+            id: &id,
+            range,
+            attribution: &Attribution::Narrator,
+            override_voice: false,
+        })
+        .collect::<Vec<_>>();
     assemble_spans(
         text,
         source,
         None,
-        &[span],
+        &spans,
         &[],
         |_| voice.as_ref(),
         facts_of,

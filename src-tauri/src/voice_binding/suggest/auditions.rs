@@ -580,7 +580,7 @@ pub(crate) async fn read_inventory(
 ) -> Result<ApprovalInventory, crate::ai::AiError> {
     use crate::ai::AiError;
     let (models, designers, catalog) = tokio::join!(
-        crate::engine::commands::list_models(app.clone()),
+        crate::engine::commands::list_models(app.clone(), None, None),
         crate::engine::designs::list_design_engines(app.clone()),
         super::super::catalog::read(app.clone()),
     );

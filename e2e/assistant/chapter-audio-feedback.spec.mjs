@@ -4,12 +4,7 @@ import { expect, test } from "@playwright/test";
 async function startNarration(page) {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制" });
-  await bar.getByRole("button", { name: "制作本章音频" }).click();
-  await page.getByRole("radio", { name: "单音色旁白" }).check();
-  await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
-  await page.getByRole("option", { name: /Heart/ }).click();
-  await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await bar.getByRole("button", { name: "开始听" }).click();
   return bar;
 }
 
@@ -59,14 +54,13 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
       currentIndex: null, finalDurationMs: 4000, revision: run.revision + 1,
     });
   });
-  const play = bar.getByRole("button", { name: "播放整章", exact: true });
+  const play = bar.getByRole("button", { name: "暂停", exact: true });
   await expect(play).toBeEnabled();
   await newSession.click();
   await expect(log.getByText("今天想做什么？")).toBeVisible();
   await expect(log.getByRole("region", { name: "最近章节生成任务" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("new-conversation.png"), animations: "disabled" });
-  await play.click();
-  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await expect(play).toBeVisible();
 
   const calls = await page.evaluate(() => window.fixture.calls);
   expect(calls.filter(({ command }) => command === "chapter_audio_recent_tasks")).toHaveLength(0);
@@ -79,7 +73,7 @@ test("locating an audio clip retries in the playback area without moving the rea
   await page.setViewportSize({ width: 1024, height: 680 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const bar = await startNarration(page);
-  await bar.getByRole("button", { name: "展开轨道", exact: true }).click();
+  await bar.getByRole("button", { name: "更多播放与制作操作", exact: true }).click();
   const clip = page.locator('[data-slot="audio-track-scroll"] [data-unit-index="0"]');
   await expect(clip).toBeVisible();
   await page.evaluate(() => {

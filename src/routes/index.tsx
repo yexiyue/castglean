@@ -1,21 +1,31 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon, BookOpenIcon, PlusIcon } from "lucide-react";
-import { useEffect } from "react";
+
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import { FirstRunGuide } from "@/components/onboarding/first-run-guide";
 import { PageShell } from "@/components/page-shell";
+import { ContinueListening } from "@/components/projects/continue-listening";
 import { ProjectCardContent } from "@/components/projects/project-card";
 import { ProjectFlowHint } from "@/components/projects/project-flow-hint";
 import { buttonVariants } from "@/components/ui/button";
+import { useDragImport } from "@/hooks/use-drag-import";
 import { firstRunStep } from "@/lib/first-run-step";
+import { openImport } from "@/lib/import-intent";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
 import { cn } from "@/lib/utils";
 
 function HomePage() {
   const { t } = useLingui();
+  const navigate = useNavigate();
+  const dragging = useDragImport((paths) => {
+    if (paths.length) {
+      openImport({ kind: "drop", paths });
+      void navigate({ to: "/new" });
+    }
+  });
   const { projects, draft, loadError, loading } = useLocalProjects();
   const {
     loading: appStateLoading,
@@ -36,23 +46,21 @@ function HomePage() {
   const guideDraftId =
     unfinished[0]?.id ??
     projects.find((project) => project.chapterCount === 0)?.id;
-  // 出现章节即判定引导完成：宿主记录后不再自动呈现。
-  const guideDone = step === "done" && onboardingCompleted === false;
-
-  useEffect(() => {
-    if (guideDone) void completeOnboarding();
-  }, [guideDone, completeOnboarding]);
-
   return (
     <PageShell
       active="projects"
       fill="scroll"
-      title={t({ comment: "工程列表标题", message: "工程" })}
+      title={t({ comment: "首页书籍列表", message: "书架" })}
       description={
-        desktop ? t`继续本地工程或导入小说章节。` : t`浏览器仅提供示例预览。`
+        desktop ? t`继续听书或导入小说。` : t`浏览器仅提供示例预览。`
       }
     >
       <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-5 p-5">
+        {dragging && (
+          <p role="status">
+            <Trans>松开以导入小说</Trans>
+          </p>
+        )}
         {loading ? (
           <p role="status" className="text-sm text-muted-foreground">
             <Trans>正在读取本地工程…</Trans>
@@ -86,6 +94,7 @@ function HomePage() {
           </div>
         ) : (
           <>
+            <ContinueListening projects={completed} />
             {/* 新建入口常驻网格第一格；工程少时它就是引导，多时与卡片同层可达。 */}
             <section
               aria-label={t({
@@ -96,6 +105,7 @@ function HomePage() {
             >
               <Link
                 to="/new"
+                onClick={() => openImport({ kind: "choose" })}
                 className={cn(
                   "flex min-h-20 items-center gap-3 rounded-xl border border-dashed border-border bg-card p-4 transition-colors outline-none hover:border-ring/50",
                   "focus-visible:ring-2 focus-visible:ring-ring",
@@ -109,10 +119,7 @@ function HomePage() {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">
-                    <Trans comment="新建工程并导入小说">新建工程</Trans>
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    <Trans comment="新建卡说明文字">导入 TXT 小说</Trans>
+                    <Trans>导入小说</Trans>
                   </span>
                 </span>
               </Link>

@@ -26,13 +26,13 @@ try {
   assert.equal(await calls(page, "local_project_create"), 0);
   assert.equal(await calls(page, "local_project_import"), 0);
   if (fail) await page.getByRole("alert").waitFor();
-  await page.evaluate(() => { window.fixture.failSelect = false; window.fixture.selectionResult = "file"; });
+  await page.evaluate(() => { window.fixture.failSelect = false; window.fixture.selectedFiles = [{ id:"selected", filename:"公开样本.txt", encoding:"gbk", bytes:100, samples:["第一章"] }]; });
   await choose.click();
   await page.getByText("公开样本.txt", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "导入并开始制作", exact: true }).waitFor();
+  await page.getByRole("button", { name: "导入小说", exact: true }).waitFor();
   assert.equal(await page.getByRole("textbox", { name: "工程名称", exact: true }).inputValue(), "公开样本");
   await page.getByRole("textbox", { name: "工程名称", exact: true }).fill(" ");
-  await page.getByRole("button", { name: "导入并开始制作", exact: true }).click();
+  await page.getByRole("button", { name: "导入小说", exact: true }).click();
   await page.getByText("请输入工程名称。", { exact: true }).waitFor();
   assert.equal(await page.getByRole("textbox", { name: "工程名称", exact: true }).evaluate(el => el === document.activeElement), true);
   await page.getByRole("textbox", { name: "工程名称", exact: true }).fill("公开样本");

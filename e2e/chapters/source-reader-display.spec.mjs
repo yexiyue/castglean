@@ -39,6 +39,10 @@ for (const theme of ["light", "dark"]) {
     await (await chapterTask(page, "分析本章角色")).click();
     await first.waitFor();
     await second.waitFor();
+    await display.click();
+    assert.equal(await option("显示角色标记").getAttribute("aria-checked"),"false");
+    await option("显示角色标记").click();
+    await page.keyboard.press("Escape");
     await row.hover({ position: { x: 1, y: 1 } });
     assert.equal(await row.evaluate((element) => getComputedStyle(element).backgroundColor), await row.evaluate((element) => getComputedStyle(element).getPropertyValue("--accent").trim()));
     assert.equal(await row.locator('[data-slot="speaker-inline"]').count(), 0);
@@ -143,7 +147,7 @@ for (const theme of ["light", "dark"]) {
     assert.equal(await option("显示角色标记").getAttribute("aria-checked"), "true");
     await option("显示角色标记").click();
     await page.keyboard.press("Escape");
-    assert.equal(await reader.locator('[data-slot="speaker-inline"]').filter({ hasText: "未知" }).count(), 1);
+    assert.equal(await reader.locator('[data-slot="speaker-inline"]').filter({ hasText: "未知" }).count(), 0);
     assert.equal(await row.locator(".source-speaker").count(), 0);
 
     await page.getByRole("button", { name: "下一章", exact: true }).click();

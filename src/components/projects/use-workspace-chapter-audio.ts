@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
+import { useDefaultNarrator } from "@/hooks/use-default-narrator";
 import {
   type ChapterAudioDeviceChoice,
   type ChapterAudioInput,
@@ -8,6 +9,7 @@ import {
   commands,
   type VoiceRef,
 } from "@/lib/bindings";
+import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { useChapterPlayback } from "./chapter-playback-provider";
 import { useSegmentPlayback } from "./use-segment-playback";
@@ -58,7 +60,7 @@ export function useWorkspaceChapterAudio({
       current = false;
     };
   }, [readOnly]);
-  const audioMode = selectedAudioMode ?? "multi_role";
+  const audioMode = selectedAudioMode ?? "narrator";
   useEffect(() => {
     if (selectedAudioMode || readOnly || !isTauri()) return;
     let current = true;
@@ -73,21 +75,26 @@ export function useWorkspaceChapterAudio({
       current = false;
     };
   }, [selectedAudioMode, readOnly, project.id, chapterId, setAudioMode]);
-  const [narratorVoice, setNarratorVoice] = useWorkspaceState<VoiceRef | null>(
-    project.id,
-    `chapterNarrator:${chapterId}`,
-    null,
+  const [selectedNarrator, setNarratorVoice] =
+    useWorkspaceState<VoiceRef | null>(
+      project.id,
+      `chapterNarrator:${chapterId}`,
+      null,
+    );
+  const narratorVoice = useDefaultNarrator(
+    !readOnly && audioMode === "narrator",
   );
   const audioInput = useMemo<ChapterAudioInput>(
     () =>
       audioMode === "narrator"
-        ? { mode: "narrator", voice: narratorVoice, device: audioDevice }
+        ? { mode: "narrator", voice: selectedNarrator, device: audioDevice }
         : { mode: "multi_role", device: audioDevice },
-    [audioMode, narratorVoice, audioDevice],
+    [audioMode, selectedNarrator, audioDevice],
   );
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
     analysisVersion,
+    defaultNarrator: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
   });
   const currentDevice = audio.viewing ? null : audio.status?.run.device;
@@ -95,7 +102,8 @@ export function useWorkspaceChapterAudio({
     if (isMac && currentDevice === "metal")
       setAudioDevice((value) => value ?? "metal");
   }, [isMac, currentDevice, setAudioDevice]);
-  const currentNarrator = narratorVoice ?? audio.frozenNarrator;
+  const currentNarrator =
+    selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
   const {
     player,
     setInlineControls,
@@ -158,9 +166,38 @@ export function useWorkspaceChapterAudio({
     action();
   }
 
+  const [listenRequest, setListenRequest] = useState<{
+    runId: string;
+    intent: number;
+  } | null>(null);
+  useEffect(() => {
+    const status = audio.status;
+    if (!listenRequest) return;
+    if (
+      !visible ||
+      !status ||
+      status.run.id !== listenRequest.runId ||
+      chapterPlaybackIntent() !== listenRequest.intent ||
+      ["failed", "cancelled", "cancelling", "interrupted"].includes(
+        status.run.status,
+      )
+    ) {
+      setListenRequest(null);
+      return;
+    }
+    const first = unitTimeline(status.units)[0];
+    if (first) {
+      setListenRequest(null);
+      void player.start(first.unit.index, status, { follow: true });
+    }
+  }, [listenRequest, visible, audio.status, player.start]);
   function startChapterAudio(restart?: boolean) {
+    if (!visible || readOnly) return;
     void afterPauseExit(async () => {
+      const intent = chapterPlaybackIntent();
       const result = await audio.start(restart);
+      if (!restart && typeof result === "object" && isCurrentChapter())
+        setListenRequest({ runId: result.runId, intent });
       if (result === "blocked" && isCurrentChapter())
         showAudioDialog("check", null);
     });

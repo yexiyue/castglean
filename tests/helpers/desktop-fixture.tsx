@@ -61,7 +61,7 @@ if (params.get("fixture") === "desktop") {
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
   const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
-  if (params.has("modelSpaceFailure")) {
+  if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
   window.fixture.failModelRead = params.has("modelListFailure");
@@ -80,6 +80,8 @@ if (params.get("fixture") === "desktop") {
   window.fixture.setDesignDeviceAvailable = (available) => { if (otherDesign) otherDesign.devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.notifyDesignChange?.(); };
   if (params.has("unready")) { engines[0].ready = false; engines[0].resource = { Missing: { missing_bytes: 1000 } }; engines[0].missing_bytes = 1000; }
   let created = params.has("persistImport") ? JSON.parse(sessionStorage.getItem("fixture-created-project") || "null") : null;
+  const createdBooks = new Map();
+  let bookmark = null;
   const persistCreated = () => { if (params.has("persistImport")) sessionStorage.setItem("fixture-created-project", JSON.stringify(created)); };
   window.fixture.advanceImportRevision = () => { created.revision++; persistCreated(); };
   const importReceipts = new Map();
@@ -264,9 +266,11 @@ if (params.get("fixture") === "desktop") {
     }
     if (params.has("analysis")) { const result = analysisMock(command, args); if (result.handled) return result.value; }
     if (command === "local_project_list") { if (params.has("guideLoading")) return new Promise(() => {}); if (params.has("projectListFailure")) throw "read_failed"; if (params.has("empty")) return []; if (params.has("manyProjects")) return ["山海之间", "雨夜航班", "松林信使", "北境霜河", "南屏晚钟", "远山淡影"].map((title, index) => ({ id: `fixture-project-${index}`, title, description: "", revision: 1, sourceCount: 1, chapterCount: 3 + index * 7 })); return [{ id: "fixture-project", title: "山海之间", description: "", revision: 1, sourceCount: params.has("unfinishedProject") ? 0 : 1, chapterCount: params.has("unfinishedProject") ? 0 : 12 }]; }
-    if (command === "app_state_snapshot") return { onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
+    if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
+    if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
     if (command === "app_state_complete_onboarding") { writeFixtureOnboarding(); return { onboardingCompleted: true }; }
-    if (command === "local_project_create") { created = { id: "created-project", title: args.title, description: args.description, revision: 1, sources: [], chapters: [], volumes: [], corrections: [], rules: [], issues: [], canUndo: false }; persistCreated(); return structuredClone(created); }
+    if (command === "local_project_create") { created = { id: createdBooks.size ? `created-project-${createdBooks.size + 1}` : "created-project", title: args.title, description: args.description, revision: 1, sources: [], chapters: [], volumes: [], corrections: [], rules: [], issues: [], canUndo: false }; createdBooks.set(created.id, created); persistCreated(); return structuredClone(created); }
+    if (command === "local_project_snapshot" && createdBooks.has(args.id)) return structuredClone(createdBooks.get(args.id));
     if (command === "local_project_snapshot" && created?.id === args.id) return structuredClone(created);
     if (command === "local_source_select") {
       if (window.fixture.failSelect) throw "read_failed";
@@ -339,7 +343,7 @@ if (params.get("fixture") === "desktop") {
     if (command === "plugin:event|unlisten") return null;
     if (command === "plugin:window|is_focused") return true;
     if (["plugin:window|is_maximized", "plugin:window|is_fullscreen"].includes(command)) return false;
-    if (command === "subscribe_model_resources") { if (params.has("guideLoading")) return new Promise(() => {}); if (window.fixture.failModelRead) throw "read_failed"; window.fixture.modelChannel = args.onEvent; args.onEvent.onmessage({ type: "snapshot", entries, updates: [] }); return 1; }
+    if (command === "subscribe_model_resources") { if (params.has("guideLoading")) return new Promise(() => {}); if (window.fixture.failModelRead) throw "read_failed"; window.fixture.modelChannel = args.onEvent; args.onEvent.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); return 1; }
     if (command === "unsubscribe_model_resources") return null;
     if (command === "list_models") return entries;
     if (command === "list_design_engines") { if (window.fixture.failDesignRead) throw "read_failed"; return structuredClone(engines); }
@@ -441,6 +445,10 @@ if (params.get("fixture") === "desktop") {
     if (command === "clear_application_cache" && params.has("storageFixture")) return 2;
     if (command === "plugin:dialog|open" && params.has("storageFixture")) return window.fixture.cancelDirectory ? null : "/synthetic/new-data";
     if (command === "get_storage_status") return { cache_dir: "/synthetic/cache", available_bytes: 10000000000 };
+    if (command === "prepare_model" && params.has("listenDownload")) {
+      entries[0].resource = "Ready";
+      return "Started";
+    }
     if (command === "prepare_model" && params.has("modelSpaceFailure")) return { InsufficientSpace: { available: 500, required: 1000 } };
     if (command === "model_preparation_plan") return { fingerprint: "fixture", download_bytes: 0, cache_dir: "/synthetic/cache", available_bytes: 10000000000, peak_additional_bytes: 0 };
     window.fixture.unexpected.push(command);

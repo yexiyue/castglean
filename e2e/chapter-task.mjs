@@ -22,6 +22,13 @@ export async function chapterTask(page, name) {
       if (!(await heading.isVisible())) {
         await bar.getByRole("button", { name: /^(本章音频设置|Chapter audio settings)$/ }).click();
       }
+      const multi = page.getByRole("radio", { name: /^(多角色|Multiple characters)$/ });
+      if (await multi.isVisible() && !(await multi.isChecked())) {
+        await multi.check();
+        await page.keyboard.press("Escape");
+        await start.waitFor();
+        return start;
+      }
       const regenerate = page.getByRole("button", { name: /^(生成新版本|Generate a new version)$/ });
       if (await regenerate.isVisible()) return regenerate;
       await page.keyboard.press("Escape");
@@ -48,7 +55,7 @@ export async function chapterTask(page, name) {
 
 export function expandChapterTrack(page) {
   return page.locator('[data-slot="chapter-playback-bar"]').getByRole("button", {
-    name: /^(展开轨道|Expand track)$/,
+    name: /^(更多播放与制作操作|More playback and production options)$/,
   }).click();
 }
 

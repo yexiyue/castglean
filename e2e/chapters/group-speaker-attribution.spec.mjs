@@ -41,25 +41,31 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
     await expect(line("先走吧。")).toHaveAttribute("aria-description", /路过的少年 · 齐声/);
 
     const pick = async (action, voice) => {
-      await page.getByRole("button", { name: action, exact: true }).click();
+      await page.getByRole("button", { name: "换个声音", exact: true }).click();
+      if (action === "设置共用音色") await page.getByRole("checkbox",{name:"应用到这组台词"}).check();
+      await page.getByRole("combobox",{name:"选择音色",exact:true}).click();
       const query = page.getByRole("combobox", { name: "搜索音色" });
       await query.fill(voice);
       await page.getByRole("option").and(page.locator('[data-slot="combobox-item"]')).first().click();
+      await page.getByRole('button', {name:/^将「.*」绑定给/}).click();
     };
     await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();
     await pick("设置共用音色", "voice-147");
     await page.getByText("公开音色 147", { exact: true }).waitFor();
     await inspectSegment(page, line("再等等。"));
     await page.getByText("公开音色 147", { exact: true }).waitFor();
-    await expect(page.getByText("使用共用音色", { exact: true })).toBeVisible();
+    await expect(page.getByText("公开音色 147", { exact: true })).toBeVisible();
     await pick("单句换声", "voice-148");
     await page.getByText("公开音色 148", { exact: true }).waitFor();
     await inspectSegment(page, line("先走吧。"));
-    await expect(page.getByText("使用共用音色", { exact: true })).toBeVisible();
+    await expect(page.getByText("公开音色 147", { exact: true })).toBeVisible();
     await expect(page.getByText("公开音色 148", { exact: true })).toHaveCount(0);
     await inspectSegment(page, line("再等等。"));
+    await page.getByRole("button",{name:"换个声音"}).click();
     await page.getByRole("button", { name: "恢复共用音色" }).click();
-    await expect(page.getByText("使用共用音色", { exact: true })).toBeVisible();
+    await expect(page.getByText("公开音色 147", { exact: true })).toBeVisible();
+    await page.getByRole("button",{name:"换个声音"}).click();
+    await page.getByRole("checkbox",{name:"应用到这组台词"}).check();
     await page.getByRole("button", { name: "改用旁白音色" }).click();
     await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();
     const edits = await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "chapter_group_voice_edit").map(({ args }) => args.edit));

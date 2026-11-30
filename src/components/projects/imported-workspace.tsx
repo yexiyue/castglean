@@ -625,7 +625,7 @@ export function ImportedWorkspace({
   const [showRoles, setShowRoles] = useWorkspaceState(
     project.id,
     "showSourceRoles",
-    true,
+    false,
   );
   const activeAnalysisVersion = snapshot?.stale
     ? null
@@ -1875,6 +1875,7 @@ export function ImportedWorkspace({
                   }
                   const issue = localIssues.find((i) => i.segment.id === id);
                   if (!issue) return;
+                  setShowRoles(true);
                   if (issue.chapterId !== chapter.id) {
                     pendingIssue.current = {
                       chapterId: issue.chapterId,

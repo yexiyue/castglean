@@ -79,12 +79,16 @@ export function ChapterInspector({
           units: audio.status.units
             .filter(
               (unit) =>
-                unit.segmentId === inspectedUnit.segmentId &&
+                (audio.mode === "narrator"
+                  ? unit.index === inspectedUnit.index
+                  : unit.segmentId === inspectedUnit.segmentId) &&
                 unit.status === "done",
             )
             .map((unit) => unit.index),
         }
       : null;
+  const parentRun =
+    retake?.run.kind === "retake" ? retake.run.parentRunId : null;
   const candidateReviewId = snapshot ? candidateId : null;
   const showSegment = !!(inspectedSegment && snapshot?.versionId);
   const inspectorEmpty = !candidateReviewId && !showSegment && !inspectedUnit;
@@ -133,6 +137,21 @@ export function ChapterInspector({
                 >
                   <Trans>重录此段</Trans>
                 </Button>
+              )}
+              {parentRun && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={audio.deciding || !!audio.active}
+                  onClick={() => void audio.decide(parentRun, "adopt")}
+                >
+                  <Trans>撤销上次重读</Trans>
+                </Button>
+              )}
+              {parentRun && audio.decision && (
+                <span role="alert">
+                  <Trans>无法恢复原版，请检查版本历史。</Trans>
+                </span>
               )}
             </div>
           </section>

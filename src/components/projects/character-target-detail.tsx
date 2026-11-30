@@ -322,89 +322,94 @@ export function CharacterTargetDetail({
           onDesign={onDesign}
         />
       )}
-      <Section title={t`声音画像`}>
-        <Textarea
-          className="min-h-16 min-w-0 flex-1 resize-none text-sm"
-          aria-label={t`${title} 的声音画像`}
-          placeholder={t`声音特征，如：中年男声、语速偏慢、沉稳`}
-          value={profileText}
-          ref={profileForm.register("text").ref}
-          aria-invalid={!!profileForm.formState.errors.text}
-          aria-describedby={
-            profileForm.formState.errors.text ? "profile-text-error" : undefined
-          }
-          onChange={(e) => {
-            const text = e.target.value;
-            profileForm.setValue("text", text, {
-              shouldDirty: true,
-              shouldValidate: profileForm.formState.isSubmitted,
-            });
-            setProfileDraft((previous) => ({ ...previous, text }));
-            bindingOperations.setDraftDirty(
-              profileDraftKey,
-              text !== (profile?.text ?? ""),
-            );
-          }}
-        />
-        <FieldError id="profile-text-error">
-          {profileForm.formState.errors.text && (
-            <Trans>声音画像最多 2000 个字符。</Trans>
-          )}
-        </FieldError>
-        {profileConflict && (
-          <p role="status" className="text-xs text-warning-foreground">
-            <Trans>
-              已保存的画像发生变化，草稿仍保留；请先核对或采用当前画像。
-            </Trans>
-          </p>
-        )}
-        <div className="flex justify-end">
+      <details className="py-2">
+        <summary className="cursor-pointer text-sm font-medium">{t`声音画像`}</summary>
+        <div className="grid gap-3 py-2">
+          <Textarea
+            className="min-h-16 min-w-0 flex-1 resize-none text-sm"
+            aria-label={t`${title} 的声音画像`}
+            placeholder={t`声音特征，如：中年男声、语速偏慢、沉稳`}
+            value={profileText}
+            ref={profileForm.register("text").ref}
+            aria-invalid={!!profileForm.formState.errors.text}
+            aria-describedby={
+              profileForm.formState.errors.text
+                ? "profile-text-error"
+                : undefined
+            }
+            onChange={(e) => {
+              const text = e.target.value;
+              profileForm.setValue("text", text, {
+                shouldDirty: true,
+                shouldValidate: profileForm.formState.isSubmitted,
+              });
+              setProfileDraft((previous) => ({ ...previous, text }));
+              bindingOperations.setDraftDirty(
+                profileDraftKey,
+                text !== (profile?.text ?? ""),
+              );
+            }}
+          />
+          <FieldError id="profile-text-error">
+            {profileForm.formState.errors.text && (
+              <Trans>声音画像最多 2000 个字符。</Trans>
+            )}
+          </FieldError>
           {profileConflict && (
+            <p role="status" className="text-xs text-warning-foreground">
+              <Trans>
+                已保存的画像发生变化，草稿仍保留；请先核对或采用当前画像。
+              </Trans>
+            </p>
+          )}
+          <div className="flex justify-end">
+            {profileConflict && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  setProfileDraft((previous) => ({
+                    ...previous,
+                    baseline: profile?.text ?? "",
+                  }))
+                }
+              >
+                <Trans>保留草稿并基于当前版本编辑</Trans>
+              </Button>
+            )}
+            {profileDraft.text !== (profile?.text ?? "") && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  const text = profile?.text ?? "";
+                  setProfileDraft({ text, baseline: text });
+                  profileForm.reset({ text });
+                  bindingOperations.setDraftDirty(profileDraftKey, false);
+                }}
+              >
+                <Trans>采用当前画像</Trans>
+              </Button>
+            )}
             <Button
               size="sm"
-              variant="ghost"
-              disabled={busy}
+              variant="outline"
+              disabled={
+                busy || profileConflict || profileText === (profile?.text ?? "")
+              }
               onClick={() =>
-                setProfileDraft((previous) => ({
-                  ...previous,
-                  baseline: profile?.text ?? "",
-                }))
+                void profileForm.handleSubmit(({ text }) =>
+                  onProfileSave(target, text, profile?.revision ?? 0),
+                )()
               }
             >
-              <Trans>保留草稿并基于当前版本编辑</Trans>
+              <Trans>保存画像</Trans>
             </Button>
-          )}
-          {profileDraft.text !== (profile?.text ?? "") && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                const text = profile?.text ?? "";
-                setProfileDraft({ text, baseline: text });
-                profileForm.reset({ text });
-                bindingOperations.setDraftDirty(profileDraftKey, false);
-              }}
-            >
-              <Trans>采用当前画像</Trans>
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={
-              busy || profileConflict || profileText === (profile?.text ?? "")
-            }
-            onClick={() =>
-              void profileForm.handleSubmit(({ text }) =>
-                onProfileSave(target, text, profile?.revision ?? 0),
-              )()
-            }
-          >
-            <Trans>保存画像</Trans>
-          </Button>
+          </div>
         </div>
-      </Section>
+      </details>
       {suggestion?.rejected.length ? (
         <details className="py-2 text-xs text-muted-foreground">
           <summary className="cursor-pointer">

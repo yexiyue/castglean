@@ -1,4 +1,5 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { cn } from "cn";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -15,7 +16,6 @@ import {
   StepBackIcon,
   StepForwardIcon,
 } from "lucide-react";
-import { cn } from "cn";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -39,19 +39,20 @@ import {
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import {
-  commands,
   type ChapterAudioRedo,
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
   type ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
+  commands,
 } from "@/lib/bindings";
 import {
-  chapterAudioModelList,
   chapterAudioActive,
+  chapterAudioModelList,
   derivedProgress,
   hasCompleteAudio,
   versionRole,
 } from "@/lib/chapter-audio";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
+import { PrepareNarrator } from "./prepare-narrator";
 
 function ChapterPlaybackGap({
   player,
@@ -90,7 +91,8 @@ function ChapterPlaybackGap({
       (plan) =>
         finish(
           plan.entries.some(
-            (entry) => entry.unitIndex === gapIndex && entry.mediaId === mediaId,
+            (entry) =>
+              entry.unitIndex === gapIndex && entry.mediaId === mediaId,
           ),
         ),
       () => finish(false),
@@ -156,7 +158,9 @@ function ChapterPlaybackGap({
             <Trans comment="Start chapter audio at the first newly playable clip after a previous playback gap.">
               从这里继续
             </Trans>
-          ) : t`重试`}
+          ) : (
+            t`重试`
+          )}
         </span>
       </Button>
     </div>
@@ -875,7 +879,7 @@ export function ChapterAudioControls({
     target?.projectId === audio.projectId ? target.chapterTitle : fullTitle;
   const controlsActive =
     state.active && (!viewing || target?.runId === current?.run.id);
-  const toggleLabel = open ? t`收起轨道` : t`展开轨道`;
+  const toggleLabel = open ? t`收起轨道` : t`更多播放与制作操作`;
   let idleLabel = t`暂无音频`;
   if (!audio.desktop) idleLabel = t`请在桌面应用中制作音频`;
   else if (audio.readState === "loading") idleLabel = t`正在读取章节音频…`;
@@ -898,7 +902,7 @@ export function ChapterAudioControls({
   if (needsNarrator) startLabel = t`选择旁白音色`;
   else if (needsAnalysis)
     startLabel = onAnalyze ? t`分析本章角色` : t`制作本章音频`;
-  else if (audio.mode === "narrator") startLabel = t`生成旁白音频`;
+  else if (audio.mode === "narrator") startLabel = t`开始听`;
   const needsPreparation = needsNarrator || needsAnalysis;
   const activeHere =
     active?.chapterId === chapterId && active.mode === audio.mode;
@@ -949,8 +953,7 @@ export function ChapterAudioControls({
     />
   );
   let summary: React.ReactNode = progress || nextAction;
-  if (!summary && !showCheck && !viewing && !pending)
-    summary = recovery.status;
+  if (!summary && !showCheck && !viewing && !pending) summary = recovery.status;
   if (!summary && !showCheck && elsewhere && state.active && fullTitle)
     summary = (
       <span className="truncate" title={fullTitle}>
@@ -995,6 +998,17 @@ export function ChapterAudioControls({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
       <div className="mr-2 flex h-7 min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
+        {audio.desktop && audio.mode === "narrator" && !status && (
+          <PrepareNarrator
+            key={chapterId}
+            ready={audio.preflight === "ready"}
+            blocked={
+              audio.preflight === "blocked" || audio.preflight === "failed"
+            }
+            hasVoice={narratorSelected}
+            onListen={() => onStart()}
+          />
+        )}
         {showCheck && (
           <Button
             size="xs"
@@ -1020,14 +1034,22 @@ export function ChapterAudioControls({
           nextAction={nextAction}
           summary={summary}
         />
-        {gapRun && state.gapIndex != null && state.stoppedAfterIndex != null ? (
+        {state.bufferIntent != null ? (
+          <Button size="xs" variant="ghost" onClick={player.stop}>
+            <Trans>正在缓冲 · 停止</Trans>
+          </Button>
+        ) : gapRun &&
+          state.gapIndex != null &&
+          state.stoppedAfterIndex != null ? (
           <ChapterPlaybackGap
             key={`${gapRun.run.id}:${state.gapIndex}`}
             player={player}
             run={gapRun}
             gapIndex={state.gapIndex}
             stoppedAfter={state.stoppedAfterIndex + 1}
-            onStarted={() => primaryButton.current?.focus({ preventScroll: true })}
+            onStarted={() =>
+              primaryButton.current?.focus({ preventScroll: true })
+            }
           />
         ) : state.gapIndex != null && target ? (
           <span
@@ -1079,11 +1101,7 @@ export function ChapterAudioControls({
               onClick={onOptions}
             />
           )}
-        {!activeHere &&
-          !showCheck &&
-          !viewing &&
-          !pending &&
-          recovery.action}
+        {!activeHere && !showCheck && !viewing && !pending && recovery.action}
         {showStart && (
           <Button
             size="sm"
@@ -1113,30 +1131,32 @@ export function ChapterAudioControls({
           >{t`重新读取`}</Button>
         )}
         {status && (
-          <>
-            {showVersions && <VersionMenu audio={audio} />}
-            {exportControl}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <CollapsibleTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={toggleLabel}
-                      />
-                    }
-                  />
-                }
-              >
-                {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
-              </TooltipTrigger>
-              <TooltipContent>{toggleLabel}</TooltipContent>
-            </Tooltip>
-          </>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <CollapsibleTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={toggleLabel}
+                    />
+                  }
+                />
+              }
+            >
+              {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
+            </TooltipTrigger>
+            <TooltipContent>{toggleLabel}</TooltipContent>
+          </Tooltip>
         )}
       </div>
+      {status && open && (
+        <div className="col-span-3 flex items-center justify-start gap-1 border-t py-1">
+          {exportControl}
+          {showVersions && <VersionMenu audio={audio} />}
+        </div>
+      )}
     </section>
   );
 }

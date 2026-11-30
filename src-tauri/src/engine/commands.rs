@@ -31,10 +31,15 @@ impl From<anyhow::Error> for EngineCommandError {
 #[specta::specta]
 pub(crate) async fn list_models(
     app: tauri::AppHandle,
+    backend: Option<String>,
+    model: Option<String>,
 ) -> Result<Vec<ModelEntry>, EngineCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
-        tauri::async_runtime::block_on(catalog::list_models(&state))
+        tauri::async_runtime::block_on(catalog::list_matching_models(&state, |b, m| {
+            backend.as_deref().is_none_or(|value| value == b)
+                && model.as_deref().is_none_or(|value| value == m)
+        }))
     })
     .await
     .map_err(|_| EngineCommandError::Internal)?

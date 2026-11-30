@@ -5,7 +5,7 @@ export function ProjectFlowHint() {
   return (
     <span className="mt-2 block text-xs text-muted-foreground/80">
       <Trans comment="空态与首启引导共用的流程提示">
-        导入原文 → 检查章节 → 绑定声音 → 生成音频
+        导入小说 → 打开章节 → 开始听
       </Trans>
     </span>
   );

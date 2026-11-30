@@ -1,9 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, BookOpenIcon } from "lucide-react";
-import { ProjectFlowHint } from "@/components/projects/project-flow-hint";
+
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { FirstRunStep } from "@/lib/first-run-step";
+import { openImport } from "@/lib/import-intent";
 
 /**
  * 首次使用引导层：只把用户带到「看到章节列表」这一步。
@@ -39,28 +40,29 @@ export function FirstRunGuide({
           <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
             {step === "draft" ? (
               <Trans comment="首次使用引导：已有未完成草案">
-                继续完成导入，章节列表出现后就可以绑定声音并生成音频。
+                继续导入后，打开第一章即可开始听。
               </Trans>
             ) : (
               <Trans comment="首次使用引导：还没有工程">
-                导入 TXT 小说，CastGlean
-                自动分章并保存在本机。模型可以稍后准备，不影响整理原文。
+                导入 TXT 小说，打开第一章开始听。
               </Trans>
             )}
           </p>
-          <ProjectFlowHint />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Link
           to="/new"
+          onClick={() => {
+            if (!continueDraft) openImport({ kind: "choose" });
+          }}
           search={continueDraft ? { draft: continueDraft } : {}}
           className={buttonVariants()}
         >
           {continueDraft ? (
             <Trans comment="首次使用引导：继续未完成的导入">继续导入</Trans>
           ) : (
-            <Trans comment="首次使用引导：创建第一个工程">新建工程</Trans>
+            <Trans comment="首次使用引导：创建第一个工程">导入小说</Trans>
           )}
           <ArrowRightIcon data-icon="inline-end" />
         </Link>

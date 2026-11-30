@@ -1,4 +1,4 @@
-import { inspectSegment, chapterTask, expandChapterTrack } from "../chapter-task.mjs";
+import { inspectSegment, openRightView, chapterTask, expandChapterTrack } from "../chapter-task.mjs";
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { test } from "../managed-browser.mjs";
@@ -25,7 +25,7 @@ try {
   await voices.getByText('Bella · Kokoro', { exact: true }).waitFor();
   assert.equal(await page.locator('[data-segment-id]').count(), 4);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'subscribe_model_resources').length), 1);
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'list_models').length), 0);
+  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'list_models' && !c.args.backend).length), 0);
   // Failed autosave retains the selected draft, then explicit recovery saves it.
   await page.evaluate(() => { window.fixture.failAnalysisSave = true; });
   await page.getByLabel('类型', { exact: true }).selectOption('thought');
@@ -94,6 +94,7 @@ try {
   // Small-window dark/English route has no horizontal page overflow.
   await page.setViewportSize({ width: 1000, height: 760 });
   await page.goto('http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1&locale=en&theme=dark');
+  await openRightView(page, "inspector");
   await page.getByText('Select a passage', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.screenshot({ path: 'src-tauri/target/workflow-simplification/small-en-dark.png' });
@@ -101,9 +102,6 @@ try {
   await page.goto('http://localhost:1437/new?fixture=desktop&empty=1');
   await page.evaluate(() => { window.fixture.selectionResult = 'file'; });
   await page.getByRole('button', { name: '选择 TXT 文件', exact: true }).click();
-  assert.equal(await page.getByLabel('工程名称').inputValue(), '公开样本');
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_create').length), 0);
-  await page.getByRole('button', { name: '导入并开始制作', exact: true }).click();
   await page.waitForURL('**/project/created-project**');
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_create').length), 1);
   assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);

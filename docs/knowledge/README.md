@@ -2,6 +2,8 @@
 
 保存开发过程中可以复用的规划、决策和踩坑经验。当前功能状态以[根 README](../../README.md)为准，现行功能契约以 [OpenSpec 主规格](../../openspec/specs/) 为准；[活动变更](../../openspec/changes/)记录待完成工作，工程规范以 [AGENTS.md](../../AGENTS.md) 与[工程约定](../engineering.md)为准。
 
+[个人听书流程与职责](../../openspec/changes/simplify-personal-listening/design.md)记录导入、后台生成、缓冲和持久书签的边界。
+
 ## 内容索引
 
 | 记录 | 状态与用途 |
