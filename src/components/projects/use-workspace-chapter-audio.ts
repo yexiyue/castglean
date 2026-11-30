@@ -159,11 +159,10 @@ export function useWorkspaceChapterAudio({
   }
 
   function startChapterAudio(restart?: boolean) {
-    const trigger = document.activeElement;
     void afterPauseExit(async () => {
       const result = await audio.start(restart);
       if (result === "blocked" && isCurrentChapter())
-        showAudioDialog("check", trigger);
+        showAudioDialog("check", null);
     });
   }
 

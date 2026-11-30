@@ -102,7 +102,6 @@ type Props = {
   chapterTitle?: (chapterId: string) => string | undefined;
   /** Empty-thread content (guidance, quick actions) replacing the default welcome. */
   welcome?: ReactNode;
-  afterMessages?: ReactNode;
   composer?: ReactNode;
 };
 
@@ -121,7 +120,6 @@ export function AgentWorkspace({
   domain,
   chapterTitle,
   welcome,
-  afterMessages,
   composer,
 }: Props) {
   const plans = useMemo(() => castingPlans(ai.snapshot), [ai.snapshot]);
@@ -146,7 +144,6 @@ export function AgentWorkspace({
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <Thread
               autoFocus={false}
-              afterMessages={afterMessages}
               composer={composer}
               components={{
                 ToolFallback: AgentToolUI,

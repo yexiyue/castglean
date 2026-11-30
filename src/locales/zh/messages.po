@@ -9504,3 +9504,32 @@ msgstr "双击或 Shift+Enter 播放"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "版本历史"
 msgstr "版本历史"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法读取选区以编辑角色归属。"
+msgstr "无法读取选区以编辑角色归属。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法定位这段原文。"
+msgstr "无法定位这段原文。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "原播放章节已不可用。"
+msgstr "原播放章节已不可用。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法打开章节分析结果。"
+msgstr "无法打开章节分析结果。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "角色身份已保存，无法刷新章节状态。"
+msgstr "角色身份已保存，无法刷新章节状态。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "音色绑定已保存，无法刷新章节音频状态。"
+msgstr "音色绑定已保存，无法刷新章节音频状态。"
+
+#. Retry locating the same manuscript passage after a read error.
+#: src/components/projects/workspace-read-failure.tsx
+msgid "重试定位"
+msgstr "重试定位"

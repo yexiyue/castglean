@@ -334,12 +334,17 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   });
   await (await chapterTask(page, "Analyze chapter characters")).click();
   const bar = page.getByRole("region", { name: "Chapter playback controls" });
-  const check = bar.getByRole("button", { name: "Resolve 4 generation issues" });
+  const check = bar.locator(":scope > div:first-child")
+    .getByRole("button", { name: "4 issues before generation", exact: true });
   await expect(check).toBeVisible();
-  await expect(bar.locator('[role="status"]').filter({ hasText: "4 issues before generation" })).toHaveCount(1);
+  await expect(bar.getByText("4 issues before generation", { exact: true })).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: "Resolve 4 generation issues" })).toHaveCount(0);
+  await expect(check).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(check).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("heading", { name: "Generation check" })).toBeHidden();
-  await check.click();
+  await check.press("Enter");
   const inspector = page.getByRole("dialog", { name: "Generation check" });
+  await expect(page.locator('[data-slot="chapter-playback-bar"] [aria-haspopup="dialog"][data-action="chapter-audio-primary"]')).toHaveAttribute("aria-expanded", "true");
   await expect.poll(async () => {
     const box = await inspector.boundingBox();
     return box ? Math.max(Math.abs(box.x + box.width / 2 - 450), Math.abs(box.y + box.height / 2 - 340)) : Infinity;
@@ -357,6 +362,10 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   await page.mouse.move(0, 0);
   await mkdir("src-tauri/target/workflow-simplification", { recursive: true });
   await page.screenshot({ path: "src-tauri/target/workflow-simplification/generation-check-small-en-dark.png" });
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeHidden();
+  await expect(check).toBeFocused();
+  await check.click();
   await inspector.getByRole("button", { name: "Project characters", exact: true }).click();
   await expect(inspector).toBeHidden();
   await expect(page.locator("[data-character-directory-row]").first()).toHaveAttribute("aria-current", "true");
@@ -604,7 +613,7 @@ test("mixed-model preflight identifies the incompatible role and shows the CPU p
   });
   await (await chapterTask(page, "分析本章角色")).click();
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
-  await bar.getByRole("button", { name: "处理 1 项生成问题" }).click();
+  await bar.getByRole("button", { name: "1 项生成条件待处理" }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await expect(check.getByText("阿岚 的模型无法使用 Metal")).toBeVisible();
   await check.getByRole("button", { name: "切换到 CPU" }).click();

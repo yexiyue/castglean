@@ -54,11 +54,11 @@ try {
   const preflightHeading = dialog.getByRole('heading', { name: '生成前检查', exact: true });
   await preflightHeading.waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '生成前检查');
-  const preflightButton = page.getByRole('button', { name: '处理 1 项生成问题', exact: true });
+  const preflightButton = page.getByRole('button', { name: '1 个配音对象缺少音色', exact: true });
   assert.equal(await page.locator('[data-action=chapter-audio-primary][aria-expanded=true]').count(), 1);
   await page.keyboard.press('Escape');
   await preflightHeading.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '处理 1 项生成问题');
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '1 个配音对象缺少音色');
   assert.equal(await preflightButton.getAttribute('aria-expanded'), 'false');
   await preflightButton.press('Enter');
   await page.getByRole('heading', { name: /缺少音色/ }).waitFor();

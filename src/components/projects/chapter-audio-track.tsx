@@ -109,7 +109,7 @@ export function ChapterAudioTrack({
   pauseOperationGuard?: React.RefObject<(() => boolean) | null>;
   pauseDirtyGuard?: React.RefObject<(() => boolean) | null>;
   onStart: (restart?: boolean) => void;
-  onCheck?: () => void;
+  onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
   onAnalyze?: () => void;
   analyzeDisabled?: boolean;

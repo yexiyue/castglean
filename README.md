@@ -36,7 +36,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 已实现（2026-11-21）：章节下一步整合进底部播放栏，根据归属、声音绑定和宿主预检给出可点的操作。切章后可回到原任务。[局部反馈设计](docs/knowledge/decisions/localized-feedback.md)
 
-已实现（2026-11-21）：[对话内章节生成任务卡](openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/proposal.md) 使用 assistant-ui Task Card 显示工程的近期宿主任务、阶段和单元进度，可试听已有音频并返回原章。助手重新打开时按原任务身份读回。
+2026-11-30：工程助手的消息流只显示当前会话内容。章节音频的生成进度和跨章查看入口位于播放栏，既有音频在所属章节播放，早期版本通过版本历史查看。定位与刷新失败在操作区域提供只读重试。[反馈与生成状态归属](openspec/changes/scope-workspace-feedback/design.md)
 
 已实现（2026-11-17）：[redesign-agent-workspace](openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) 已将两个现有助手入口切到共享任务流、整组回答与单一主要输入模式，停止/重试归根任务、结果状态按领域查询；旧逐题表单和重复操作已移除。整章目标推进、通用领域决定与对话内发起生成由 assistant-guided-production 跟踪。选角试听审批和确认采用已接入，macOS 隔离工程通过审批重启、部分批准、目录与设计试听及确认绑定实测。专项故障回归见[选角试听验收记录](openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md)。中英亮暗/小窗口自动化与 macOS 隔离公开工程的真实模型、停止、重开回答和审阅往返已验；其他平台、屏幕阅读器和真实 IME 候选窗仍未验，见[验证记录](openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)。
 

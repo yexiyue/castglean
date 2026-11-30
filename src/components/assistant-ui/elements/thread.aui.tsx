@@ -151,7 +151,6 @@ const taskAwareGroupBy = (
 export type ThreadProps = {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
-  afterMessages?: ReactNode;
   composer?: ReactNode;
 };
 
@@ -200,7 +199,6 @@ const ThreadHistorySkeleton: FC = () => {
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
-  afterMessages,
   composer,
 }) => {
   const isEmpty = useAuiState(isNewChatView);
@@ -210,7 +208,6 @@ export const Thread: FC<ThreadProps> = ({
       <ThreadRoot
         isEmpty={isEmpty}
         autoFocus={autoFocus}
-        afterMessages={afterMessages}
         composer={composer}
       />
     </ThreadComponentsContext.Provider>
@@ -220,9 +217,8 @@ export const Thread: FC<ThreadProps> = ({
 const ThreadRoot: FC<{
   isEmpty: boolean;
   autoFocus: boolean;
-  afterMessages?: ReactNode;
   composer?: ReactNode;
-}> = ({ isEmpty, autoFocus, afterMessages, composer }) => {
+}> = ({ isEmpty, autoFocus, composer }) => {
   const {
     Welcome = ThreadWelcome,
     EarlierLoader,
@@ -325,7 +321,6 @@ const ThreadRoot: FC<{
               </ThreadPrimitive.Messages>
             </div>
 
-            {afterMessages}
             {Trailing ? <Trailing /> : null}
 
             <ThreadPrimitive.ViewportFooter

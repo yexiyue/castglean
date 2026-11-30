@@ -35,7 +35,6 @@ import {
 import { VersionHistory } from "@/components/analysis/version-history";
 import { AppState } from "@/components/app-state";
 import { AgentWorkspace } from "@/components/assistant-ui/thread/agent-workspace";
-import { ChapterAudioTaskCards } from "@/components/assistant-ui/thread/chapter-audio-task-cards";
 import { SessionPalette } from "@/components/assistant-ui/thread/session-palette";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
@@ -64,6 +63,11 @@ import {
   useWorkspaceReading,
 } from "@/components/projects/use-workspace-reading";
 import { VirtualSourceReader } from "@/components/projects/virtual-source-reader";
+import {
+  type WorkspaceFeedbackSurface,
+  useWorkspaceReadFailure,
+  WorkspaceReadFailure,
+} from "@/components/projects/workspace-read-failure";
 import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
 import {
@@ -272,6 +276,8 @@ export function ImportedWorkspace({
   const [splitReference, setSplitReference] = useState<ResultReference | null>(
     null,
   );
+  const currentSplitReference = useRef(splitReference);
+  currentSplitReference.current = splitReference;
   const [boundary, setBoundary] = useState<ChapterBoundaryRequest | null>(null);
   const boundaryProject = useRef(project);
   boundaryProject.current = project;
@@ -339,7 +345,11 @@ export function ImportedWorkspace({
     chapterId: string;
     range: { start: number; end: number };
   } | null>(null);
-  const [operationFailed, setOperationFailed] = useState(false);
+  const { read, report, failure } = useWorkspaceReadFailure(
+    project.id,
+    chapter.id,
+  );
+  const locateFailure = t`无法定位这段原文。`;
   const analysisStarting = useRef(false);
   const pendingReanalysis = useRef<string | null>(null);
   const {
@@ -389,38 +399,42 @@ export function ImportedWorkspace({
       currentChapter.current === chapter.id &&
       selectionRequest.current === requestId;
 
-    try {
-      const excerpt = await commands.chapterAnalysisExcerpt(
-        project.id,
-        chapter.id,
-        range,
-      );
-      if (!isCurrent() || !excerpt.text.trim()) return;
-      const existing = versionId
-        ? await commands.chapterAnalysisSegments(
-            project.id,
-            versionId,
-            range,
-            null,
-          )
-        : null;
-      if (!isCurrent()) return;
-      const next: ManualAttributionRequest = {
-        kind: "assign",
-        source,
-        revision,
-        range,
-        text: excerpt.text,
-        replacesAttribution:
-          existing?.segments.some((segment) => segment.kind !== "unassigned") ??
-          false,
-      };
-      setManualAttribution((open) =>
-        open?.source.chapterId === chapter.id ? open : next,
-      );
-    } catch {
-      if (isCurrent()) setOperationFailed(true);
-    }
+    await read(
+      "source",
+      t`无法读取选区以编辑角色归属。`,
+      async (current) => {
+        const excerpt = await commands.chapterAnalysisExcerpt(
+          project.id,
+          chapter.id,
+          range,
+        );
+        if (!current() || !excerpt.text.trim()) return;
+        const existing = versionId
+          ? await commands.chapterAnalysisSegments(
+              project.id,
+              versionId,
+              range,
+              null,
+            )
+          : null;
+        if (!current()) return;
+        const next: ManualAttributionRequest = {
+          kind: "assign",
+          source,
+          revision,
+          range,
+          text: excerpt.text,
+          replacesAttribution:
+            existing?.segments.some(
+              (segment) => segment.kind !== "unassigned",
+            ) ?? false,
+        };
+        setManualAttribution((open) =>
+          open?.source.chapterId === chapter.id ? open : next,
+        );
+      },
+      { relevant: isCurrent },
+    );
   }
 
   const {
@@ -456,6 +470,15 @@ export function ImportedWorkspace({
     isCurrentChapter: () =>
       workspaceMounted.current && currentChapter.current === chapter.id,
   });
+  const audioScope = useMemo(() => ({ mode: audio.mode }), [audio.mode]);
+  const audioReads = {
+    scope: audioScope,
+    check: audio.check,
+    refresh: audio.refresh,
+  };
+  const currentAudio = useRef(audioReads);
+  currentAudio.current = audioReads;
+  const sameAudioMode = () => currentAudio.current.scope === audioScope;
   const characters = analysis.data?.characters ?? [];
   const speakerColors = useMemo(
     () =>
@@ -482,6 +505,8 @@ export function ImportedWorkspace({
   });
   const { ai, selectedModel, needsModelConfirmation, requestUnavailable } =
     assistant;
+  const currentSession = useRef(ai.sessionId);
+  currentSession.current = ai.sessionId;
   const [references, setReferences] = useWorkspaceState<
     Record<string, { chapterId: string; line: number; text: string }>
   >(project.id, "assistantReferences", {});
@@ -529,9 +554,11 @@ export function ImportedWorkspace({
     snapshot?.revision ?? 0,
     "",
   );
-  const pendingIssue = useRef<{ chapterId: string; segment: Segment } | null>(
-    null,
-  );
+  const pendingIssue = useRef<{
+    chapterId: string;
+    segment: Segment;
+    surface?: "directory";
+  } | null>(null);
   const pendingResult = useRef<{
     chapterId: string;
     candidateId: string | null;
@@ -561,6 +588,32 @@ export function ImportedWorkspace({
       issues.reload();
     }
   }, [resultId, analysis.reload, issues.reload]);
+  const jumpToExcerpt = useCallback(
+    async (range: ByteRange, isCurrent: () => boolean) => {
+      const excerpt = await commands.chapterAnalysisExcerpt(
+        project.id,
+        chapter.id,
+        range,
+      );
+      if (!isCurrent()) return;
+      setEvidence({ chapterId: chapter.id, range });
+      jumpToLine(excerpt.line);
+    },
+    [project.id, chapter.id, jumpToLine],
+  );
+  const locate = useCallback(
+    (
+      range: ByteRange,
+      surface: "inspector" | "audio" | "directory" = "inspector",
+    ) =>
+      read(
+        surface,
+        locateFailure,
+        (isCurrent) => jumpToExcerpt(range, isCurrent),
+        { locating: true },
+      ),
+    [read, locateFailure, jumpToExcerpt],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reading position resets on chapter identity even when two sources share the same first line.
   useEffect(() => {
     const pending =
@@ -579,14 +632,7 @@ export function ImportedWorkspace({
     jumpToLine(reading.startLine, 44);
     if (pending) {
       pendingIssue.current = null;
-      void commands
-        .chapterAnalysisExcerpt(project.id, chapter.id, pending.segment.range)
-        .then((e) => {
-          if (currentChapter.current === chapter.id) {
-            jumpToLine(e.line);
-          }
-        })
-        .catch(() => setOperationFailed(true));
+      void locate(pending.segment.range, pending.surface);
     }
   }, [chapter.id, reading.startLine]);
   const rememberLocation = useReadingHandoff({
@@ -618,27 +664,11 @@ export function ImportedWorkspace({
     },
     [analysis.reload, audio.refresh, chapter.id],
   );
-  const locate = useCallback(
-    async (range: { start: number; end: number }) => {
-      try {
-        const excerpt = await commands.chapterAnalysisExcerpt(
-          project.id,
-          chapter.id,
-          range,
-        );
-        if (currentChapter.current !== chapter.id) return;
-        setEvidence({ chapterId: chapter.id, range });
-        jumpToLine(excerpt.line);
-      } catch {
-        setOperationFailed(true);
-      }
-    },
-    [project.id, chapter.id, jumpToLine],
-  );
+  const playbackChapterMissing = t`原播放章节已不可用。`;
   useEffect(() => {
     if (!returnTarget || returnTarget.projectId !== project.id) return;
     if (!project.chapters.some((item) => item.id === returnTarget.chapterId)) {
-      setOperationFailed(true);
+      report("audio", { message: playbackChapterMissing });
       clearReturn(returnTarget.id);
       return;
     }
@@ -646,7 +676,9 @@ export function ImportedWorkspace({
       void afterPauseExit(() => setChapterIdValue(returnTarget.chapterId));
       return;
     }
-    void locate(returnTarget.range).then(() => clearReturn(returnTarget.id));
+    void locate(returnTarget.range, "audio").then(() =>
+      clearReturn(returnTarget.id),
+    );
   }, [
     returnTarget,
     project.id,
@@ -656,9 +688,12 @@ export function ImportedWorkspace({
     setChapterIdValue,
     locate,
     clearReturn,
+    playbackChapterMissing,
+    report,
   ]);
-  const choose = (s: Segment, edit = true) => {
-    void afterPauseExit(() => {
+  const choose = (s: Segment, edit = true, isCurrent?: () => boolean) =>
+    afterPauseExit(() => {
+      if (isCurrent?.() === false) return;
       setPauseObject(null);
       setEvidence(null);
       setSelected(s);
@@ -668,7 +703,6 @@ export function ImportedWorkspace({
       setInspectorOpen(true);
       if (small) setDirectoryOpen(false);
     });
-  };
   const headerTarget = chrome?.leading;
   const {
     paneLayout,
@@ -695,25 +729,36 @@ export function ImportedWorkspace({
   ) {
     void afterPauseExit(() => {
       setPauseObject(null);
-      void (async () => {
-        const containsStart = (segment: Segment) =>
-          segment.range.start <= range.start && range.start < segment.range.end;
-        let segment = analysis.segments.find(containsStart);
-        if (!segment && snapshot?.versionId) {
-          const page = await commands.chapterAnalysisSegments(
-            project.id,
-            snapshot.versionId,
-            range,
-            null,
-          );
-          segment = page.segments.find(containsStart);
-        }
-        if (currentChapter.current !== chapter.id) return;
-        if (segment) choose(segment);
-        await locate(range);
-        if (focusInspector && currentChapter.current === chapter.id)
-          inspectorTab.current?.focus({ preventScroll: true });
-      })().catch(() => setOperationFailed(true));
+      void read(
+        "audio",
+        locateFailure,
+        async (isCurrent) => {
+          const containsStart = (segment: Segment) =>
+            segment.range.start <= range.start &&
+            range.start < segment.range.end;
+          let segment = analysis.segments.find(containsStart);
+          if (!segment && snapshot?.versionId) {
+            const page = await commands.chapterAnalysisSegments(
+              project.id,
+              snapshot.versionId,
+              range,
+              null,
+            );
+            segment = page.segments.find(containsStart);
+          }
+          if (
+            !isCurrent() ||
+            (segment && !(await choose(segment, true, isCurrent)))
+          )
+            return;
+          if (!isCurrent()) return;
+          await jumpToExcerpt(range, isCurrent);
+          if (!isCurrent()) return;
+          if (focusInspector)
+            inspectorTab.current?.focus({ preventScroll: true });
+        },
+        { locating: true, relevant: sameAudioMode },
+      );
     });
   }
 
@@ -796,14 +841,26 @@ export function ImportedWorkspace({
     setCandidateId(null);
     setEvidence(null);
   }
-  function locateSource(sourceId: string, line: number) {
-    void reader
-      .localProjectText(project.id, sourceId, line, 1)
-      .then((page) => {
+  function locateSource(
+    sourceId: string,
+    line: number,
+    surface: "directory" | "source" | "split" = "directory",
+  ) {
+    void read(
+      surface,
+      locateFailure,
+      async (isCurrent) => {
+        const page = await reader.localProjectText(
+          project.id,
+          sourceId,
+          line,
+          1,
+        );
+        if (!isCurrent()) return;
         const row = page.lines[0];
-        if (!row) return;
-        const target = chapterAtByte(project.chapters, sourceId, row.start);
-        if (!target) return;
+        const target =
+          row && chapterAtByte(project.chapters, sourceId, row.start);
+        if (!target) throw new Error("source_location_unavailable");
         if (target.id !== chapter.id) {
           rememberLocation({
             sourceId,
@@ -817,8 +874,15 @@ export function ImportedWorkspace({
           jumpToLine(line);
         }
         setLocatedLine(line);
-      })
-      .catch(() => setOperationFailed(true));
+      },
+      {
+        locating: true,
+        relevant:
+          surface === "split"
+            ? () => currentSplitReference.current === splitReference
+            : undefined,
+      },
+    );
   }
   const [reviewReturn, setReviewReturn] = useState<{
     sessionId: string;
@@ -913,86 +977,89 @@ export function ImportedWorkspace({
     }
     if (reference.kind !== "chapter_analysis") return;
     const bookmark = captureReviewBookmark(trigger, "chapters");
-    try {
-      const target = await commands.chapterAnalysisResultTarget(
-        project.id,
-        reference.id,
-      );
-      if (!project.chapters.some((c) => c.id === target.chapterId)) {
-        setVersionHistoryOpen(true);
-        return;
-      }
-      const candidate = await commands
-        .chapterAnalysisCandidate(project.id, reference.id)
-        .catch((error: unknown) => {
-          if (error !== "not_found") throw error;
-          return null;
-        });
-      let segment: Segment | undefined;
-      if (!candidate) {
-        const current = await commands.chapterAnalysisSnapshot(
+    const sessionId = ai.sessionId;
+    await read(
+      "assistant",
+      t`无法打开章节分析结果。`,
+      async (isCurrent) => {
+        const target = await commands.chapterAnalysisResultTarget(
           project.id,
-          target.chapterId,
+          reference.id,
         );
-        if (!workspaceMounted.current || currentChapter.current !== chapter.id)
-          return;
-        if (current.versionId !== reference.id || current.stale) {
+        if (!isCurrent()) return;
+        if (!project.chapters.some((c) => c.id === target.chapterId)) {
           setVersionHistoryOpen(true);
           return;
         }
-        if (current.pendingCount > 0) {
-          const page = await commands.chapterAnalysisIssues(
+        const candidate = await commands
+          .chapterAnalysisCandidate(project.id, reference.id)
+          .catch((error: unknown) => {
+            if (error !== "not_found") throw error;
+            return null;
+          });
+        let segment: Segment | undefined;
+        if (!candidate) {
+          const current = await commands.chapterAnalysisSnapshot(
             project.id,
             target.chapterId,
-            null,
-            "",
           );
-          segment = page.issues.find(
-            (issue) => issue.versionId === reference.id,
-          )?.segment;
+          if (!isCurrent()) return;
+          if (current.versionId !== reference.id || current.stale) {
+            setVersionHistoryOpen(true);
+            return;
+          }
+          if (current.pendingCount > 0) {
+            const page = await commands.chapterAnalysisIssues(
+              project.id,
+              target.chapterId,
+              null,
+              "",
+            );
+            segment = page.issues.find(
+              (issue) => issue.versionId === reference.id,
+            )?.segment;
+          }
+          if (!segment) {
+            const page = await commands.chapterAnalysisSegments(
+              project.id,
+              reference.id,
+              current.binding,
+              null,
+            );
+            segment =
+              page.segments.find((item) => item.kind === "speech") ??
+              page.segments[0];
+          }
         }
-        if (!segment) {
-          const page = await commands.chapterAnalysisSegments(
-            project.id,
-            reference.id,
-            current.binding,
-            null,
-          );
-          segment =
-            page.segments.find((item) => item.kind === "speech") ??
-            page.segments[0];
+        if (!isCurrent()) return;
+        if (target.chapterId !== chapter.id) {
+          pendingResult.current = {
+            chapterId: target.chapterId,
+            candidateId: candidate?.id ?? null,
+          };
+          pendingIssue.current = segment
+            ? { chapterId: target.chapterId, segment }
+            : null;
+          setChapterId(target.chapterId);
+        } else {
+          pendingResult.current = null;
+          await analysis.reload();
+          if (!isCurrent()) return;
+          if (segment) await jumpToExcerpt(segment.range, isCurrent);
+          if (!isCurrent()) return;
         }
-      }
-      if (!workspaceMounted.current || currentChapter.current !== chapter.id)
-        return;
-      if (target.chapterId !== chapter.id) {
-        pendingResult.current = {
-          chapterId: target.chapterId,
-          candidateId: candidate?.id ?? null,
-        };
-        pendingIssue.current = segment
-          ? { chapterId: target.chapterId, segment }
-          : null;
-        setChapterId(target.chapterId);
-      } else {
-        pendingResult.current = null;
-        await analysis.reload();
-        if (!workspaceMounted.current || currentChapter.current !== chapter.id)
-          return;
-        if (segment) await locate(segment.range);
-        if (!workspaceMounted.current || currentChapter.current !== chapter.id)
-          return;
-      }
-      setReviewReturn(bookmark);
-      setCandidateId(candidate?.id ?? null);
-      setSelected(segment ?? null);
-      setPanel("inspector");
-      setInspectorOpen(true);
-      if (small) setDirectoryOpen(false);
-      if (inCharacterCenter) await mode?.navigateSection("chapters");
-    } catch {
-      setOperationFailed(true);
-    }
+        setReviewReturn(bookmark);
+        setCandidateId(candidate?.id ?? null);
+        setSelected(segment ?? null);
+        setPanel("inspector");
+        setInspectorOpen(true);
+        if (small) setDirectoryOpen(false);
+        if (inCharacterCenter) await mode?.navigateSection("chapters");
+      },
+      {
+        relevant: () => currentSession.current === sessionId,
+      },
+    );
   }
   const inspectedRange =
     evidence?.chapterId === chapter.id ? evidence.range : selected?.range;
@@ -1058,7 +1125,7 @@ export function ImportedWorkspace({
       active={ai.active}
       readOnly={reader.readOnly}
       onChange={changed}
-      onLocate={locateSource}
+      onLocate={(sourceId, line) => locateSource(sourceId, line, "source")}
       onAddSources={onAddSources}
       editRequest={editRequest}
       onUndoAttribution={
@@ -1157,10 +1224,11 @@ export function ImportedWorkspace({
     if (analysisUnavailable || analysisStarting.current) return;
     analysisStarting.current = true;
     openAssistant();
-    setOperationFailed(false);
     void ai
       .send(t`分析本章`, true)
-      .catch(() => setOperationFailed(true))
+      .catch(() => {
+        // The assistant renders the scoped request error.
+      })
       .finally(() => {
         analysisStarting.current = false;
       });
@@ -1186,7 +1254,9 @@ export function ImportedWorkspace({
     if (analysisUnavailable) return;
     void ai
       .send(t`请检查全书分章结构，提出可审阅的修复方案。`, "split")
-      .catch(() => setOperationFailed(true));
+      .catch(() => {
+        // The assistant renders the scoped request error.
+      });
   }
   const analysisLabel = snapshot?.versionId ? t`重新分析` : t`分析本章角色`;
   const splitLabel = t`检查分章`;
@@ -1398,7 +1468,7 @@ export function ImportedWorkspace({
         : null,
   });
 
-  function showAudioRun(run: AudioTaskTarget, fromAssistant = false) {
+  function showAudioRun(run: AudioTaskTarget) {
     if (
       run.projectId !== project.id ||
       !project.chapters.some(({ id }) => id === run.chapterId)
@@ -1410,15 +1480,7 @@ export function ImportedWorkspace({
         workspace(project.id)[`chapterAudioMode:${run.chapterId}`] = run.mode;
         setChapterIdValue(run.chapterId);
       }
-      if (fromAssistant) {
-        if (inCharacterCenter) {
-          setPanel("inspector");
-          setCharacterAssistantOpen(false);
-          void mode?.navigateSection("chapters");
-        }
-        setInspectorOpen(false);
-        requestAnimationFrame(() => rightPanelButton.current?.focus());
-      }
+      if (inCharacterCenter) void mode?.navigateSection("chapters");
     });
   }
 
@@ -1505,6 +1567,22 @@ export function ImportedWorkspace({
     if (small) setDirectoryOpen(false);
   }
 
+  function feedback(surface: WorkspaceFeedbackSurface, className?: string) {
+    const notice = failure(surface);
+    if (!notice) return null;
+    return (
+      <WorkspaceReadFailure
+        key={`${surface}:${surface === "assistant" ? ai.sessionId : chapter.id}`}
+        failure={notice}
+        onDismiss={() => report(surface)}
+        className={className}
+      />
+    );
+  }
+  const identityRefreshFailure = t`角色身份已保存，无法刷新章节状态。`;
+  const bindingRefreshFailure = t`音色绑定已保存，无法刷新章节音频状态。`;
+  const trackFeedback = feedback("audio");
+  const audioSettingsFeedback = feedback("audio-settings");
   const chapterNotices = (
     <>
       {visible && !reader.readOnly && (
@@ -1513,7 +1591,9 @@ export function ImportedWorkspace({
           characters={characters}
           display={activeAudioDialog !== "check"}
           onIdentityReconciled={() =>
-            void saved().catch(() => setOperationFailed(true))
+            void read("inspector", identityRefreshFailure, () => saved(), {
+              relevant: sameAudioMode,
+            })
           }
           onReconciled={(snapshot) => {
             if (
@@ -1524,18 +1604,21 @@ export function ImportedWorkspace({
               setProject(snapshot.project);
               onChange?.(snapshot.project);
             }
-            const capturedChapter = chapter.id;
-            void (async () => {
-              if (
-                audio.blockers ||
-                (audio.mode === "multi_role" &&
-                  analysisVersion &&
-                  !audio.active)
-              )
-                await audio.check();
-              if (currentChapter.current === capturedChapter)
-                await audio.refresh();
-            })().catch(() => setOperationFailed(true));
+            void read(
+              "audio-settings",
+              bindingRefreshFailure,
+              async (isCurrent) => {
+                if (
+                  audio.blockers ||
+                  (audio.mode === "multi_role" &&
+                    analysisVersion &&
+                    !audio.active)
+                )
+                  await currentAudio.current.check();
+                if (isCurrent()) await currentAudio.current.refresh();
+              },
+              { relevant: sameAudioMode },
+            );
           }}
         />
       )}
@@ -1562,56 +1645,6 @@ export function ImportedWorkspace({
           </Button>
         </div>
       ) : null}
-      {operationFailed && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 border-b px-3 py-2 text-xs text-destructive"
-        >
-          <span className="flex-1">
-            <Trans>操作未完成，请检查原位置；关闭提示不会重试操作。</Trans>
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setOperationFailed(false)}
-          >
-            <Trans>关闭提示</Trans>
-          </Button>
-        </div>
-      )}
-      {ai.failure && panel === "inspector" && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 border-b px-3 py-2 text-xs text-destructive"
-        >
-          <span className="flex-1">
-            <Trans>
-              助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。
-            </Trans>
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setPanel("assistant");
-              setInspectorOpen(true);
-              if (small) setDirectoryOpen(false);
-            }}
-          >
-            <Trans>查看助手</Trans>
-          </Button>
-          {(ai.failure.detail === "configuration_changed" ||
-            ai.failure.detail === "configuration_unavailable") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => openSettings("models")}
-            >
-              <Trans>服务连接</Trans>
-            </Button>
-          )}
-        </div>
-      )}
       <ChapterRecoveryNotices
         chapters={project.chapters}
         candidateIds={snapshot?.candidateIds}
@@ -1682,6 +1715,7 @@ export function ImportedWorkspace({
               selectedId={chapter.id}
               onSelect={(c) => setChapterId(c.id)}
               onLocate={locateSource}
+              feedback={feedback("directory", "border-b")}
               onEdit={
                 reader.readOnly
                   ? undefined
@@ -1747,6 +1781,7 @@ export function ImportedWorkspace({
                     pendingIssue.current = {
                       chapterId: issue.chapterId,
                       segment: issue.segment,
+                      surface: "directory",
                     };
                     setChapterId(issue.chapterId);
                     setPanel("inspector");
@@ -1754,7 +1789,7 @@ export function ImportedWorkspace({
                     if (small) setDirectoryOpen(false);
                   } else {
                     choose(issue.segment);
-                    void locate(issue.segment.range);
+                    void locate(issue.segment.range, "directory");
                   }
                 },
               }}
@@ -1838,7 +1873,7 @@ export function ImportedWorkspace({
           ) : null}
           <section
             className={cn(
-              "flex min-h-0 min-w-0 flex-1 flex-col",
+              "relative flex min-h-0 min-w-0 flex-1 flex-col",
               inCharacterCenter ? "hidden" : "flex",
             )}
           >
@@ -1886,6 +1921,15 @@ export function ImportedWorkspace({
                 />
               )}
             />
+            {feedback(
+              "source",
+              "absolute end-3 bottom-3 z-10 max-w-[calc(100%_-_1.5rem)] rounded-lg border bg-popover shadow-sm",
+            )}
+            {!directoryColumnOpen &&
+              feedback(
+                "directory",
+                "absolute start-3 top-3 z-10 max-w-[calc(100%_-_1.5rem)] rounded-lg border bg-popover shadow-sm",
+              )}
             {!reader.readOnly && (
               <SourceActions
                 actions={sourceActions}
@@ -2026,6 +2070,39 @@ export function ImportedWorkspace({
                   render={<div />}
                   className="flex min-h-0 flex-col overflow-hidden text-base"
                 >
+                  {ai.failure && panel === "inspector" && (
+                    <div
+                      role="alert"
+                      className="flex items-center gap-2 border-b px-3 py-2 text-xs text-destructive"
+                    >
+                      <span className="flex-1">
+                        <Trans>
+                          助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。
+                        </Trans>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setPanel("assistant");
+                          setInspectorOpen(true);
+                          if (small) setDirectoryOpen(false);
+                        }}
+                      >
+                        <Trans>查看助手</Trans>
+                      </Button>
+                      {(ai.failure.detail === "configuration_changed" ||
+                        ai.failure.detail === "configuration_unavailable") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openSettings("models")}
+                        >
+                          <Trans>服务连接</Trans>
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {progress?.analyze && ai.active && (
                     <div role="status" className="border-b px-3 py-2 text-xs">
                       <p>{t`正在分析 ${project.chapters.find((c) => c.id === ai.snapshot?.run?.workspaceContext?.chapterId)?.title ?? t`章节`}`}</p>
@@ -2043,6 +2120,7 @@ export function ImportedWorkspace({
                       ref={setPauseContainer}
                       className={pauseObject == null ? "hidden" : "p-3"}
                     />
+                    {feedback("inspector", "shrink-0 border-b")}
                     <ChapterInspector
                       projectId={project.id}
                       chapter={chapter}
@@ -2085,21 +2163,6 @@ export function ImportedWorkspace({
                     ai={ai}
                     projectId={project.id}
                     retryDisabled={!selectedModel || needsModelConfirmation}
-                    afterMessages={
-                      audio.desktop ? (
-                        <ChapterAudioTaskCards
-                          key={project.id}
-                          projectId={project.id}
-                          player={player}
-                          visible={
-                            visible &&
-                            assistantColumnOpen &&
-                            rightView === "assistant"
-                          }
-                          onReturn={(run) => showAudioRun(run, true)}
-                        />
-                      ) : null
-                    }
                     chapterTitle={(id) =>
                       project.chapters.find((item) => item.id === id)?.title
                     }
@@ -2148,17 +2211,20 @@ export function ImportedWorkspace({
                       />
                     }
                     composer={
-                      <WorkspaceAssistantComposer
-                        projectId={project.id}
-                        assistant={assistant}
-                        chapterCommands={chapterCommands}
-                        context={context}
-                        contextTitleForDraft={contextTitleForDraft}
-                        clearReference={clearReference}
-                        onOpenSettings={(returnFocusTo) =>
-                          openSettings("models", returnFocusTo)
-                        }
-                      />
+                      <>
+                        {feedback("assistant")}
+                        <WorkspaceAssistantComposer
+                          projectId={project.id}
+                          assistant={assistant}
+                          chapterCommands={chapterCommands}
+                          context={context}
+                          contextTitleForDraft={contextTitleForDraft}
+                          clearReference={clearReference}
+                          onOpenSettings={(returnFocusTo) =>
+                            openSettings("models", returnFocusTo)
+                          }
+                        />
+                      </>
                     }
                   />
                 </TabsContent>
@@ -2207,6 +2273,7 @@ export function ImportedWorkspace({
                   {chapter.title}
                 </DialogDescription>
               </div>
+              {activeAudioDialog && audioSettingsFeedback}
               {activeAudioDialog === "check" && (
                 <>
                   <BindingRecovery
@@ -2217,16 +2284,17 @@ export function ImportedWorkspace({
                     audio={audio}
                     onLocate={(range) => {
                       setAudioDialog(null);
-                      void locate(range);
+                      void locate(range, "audio");
                     }}
                     onRepairAttribution={(range) =>
                       closeAudioDialogFor(() => locateAudioSegment(range, true))
                     }
                     onLocateUnassigned={(range) =>
                       closeAudioDialogFor(() => {
-                        void locate(range).then(() =>
-                          viewport.current?.focus({ preventScroll: true }),
-                        );
+                        void locate(range, "audio").then((located) => {
+                          if (located)
+                            viewport.current?.focus({ preventScroll: true });
+                        });
                       })
                     }
                     onFillUnassigned={() =>
@@ -2295,8 +2363,15 @@ export function ImportedWorkspace({
             <div
               ref={chapterAudioFooter}
               data-slot="chapter-audio-footer"
-              className="min-w-0 flex-1"
+              className="relative min-w-0 flex-1"
             >
+              {(trackFeedback ||
+                (!activeAudioDialog && audioSettingsFeedback)) && (
+                <div className="absolute inset-x-2 bottom-full z-10 w-fit max-w-full divide-y rounded-lg border bg-popover shadow-sm">
+                  {trackFeedback}
+                  {!activeAudioDialog && audioSettingsFeedback}
+                </div>
+              )}
               <ChapterAudioTrack
                 chapterId={chapter.id}
                 nextAction={
@@ -2325,8 +2400,8 @@ export function ImportedWorkspace({
                 }}
                 onStart={startChapterAudio}
                 checkOpen={activeAudioDialog === "check"}
-                onCheck={() =>
-                  void afterPauseExit(() => showAudioDialog("check"))
+                onCheck={(trigger) =>
+                  void afterPauseExit(() => showAudioDialog("check", trigger))
                 }
                 onAnalyze={
                   selectedAudioMode
@@ -2415,7 +2490,10 @@ export function ImportedWorkspace({
       <Dialog
         open={visible && !!splitReference}
         onOpenChange={(open) => {
-          if (!open) setSplitReference(null);
+          if (!open) {
+            report("split");
+            setSplitReference(null);
+          }
         }}
       >
         <DialogContent className="sm:max-w-4xl">
@@ -2423,14 +2501,19 @@ export function ImportedWorkspace({
             <Trans>分章方案</Trans>
           </DialogTitle>
           {splitReference ? (
-            <SplitProposal
-              reference={splitReference}
-              project={project}
-              disabled={ai.active || !!structureOperation}
-              operations={structure}
-              onChange={changed}
-              onLocate={locateSource}
-            />
+            <>
+              {feedback("split")}
+              <SplitProposal
+                reference={splitReference}
+                project={project}
+                disabled={ai.active || !!structureOperation}
+                operations={structure}
+                onChange={changed}
+                onLocate={(sourceId, line) =>
+                  locateSource(sourceId, line, "split")
+                }
+              />
+            </>
           ) : null}
         </DialogContent>
       </Dialog>

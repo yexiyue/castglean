@@ -9504,3 +9504,32 @@ msgstr "Double-click or press Shift+Enter to play"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "版本历史"
 msgstr "Version history"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法读取选区以编辑角色归属。"
+msgstr "Could not read the selection to edit speaker attribution."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法定位这段原文。"
+msgstr "Could not locate this passage."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "原播放章节已不可用。"
+msgstr "The chapter you were playing is no longer available."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法打开章节分析结果。"
+msgstr "Could not open the chapter analysis result."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "角色身份已保存，无法刷新章节状态。"
+msgstr "The character identity was saved. Could not refresh the chapter."
+
+#: src/components/projects/imported-workspace.tsx
+msgid "音色绑定已保存，无法刷新章节音频状态。"
+msgstr "The voice assignment was saved. Could not refresh chapter audio status."
+
+#. Retry locating the same manuscript passage after a read error.
+#: src/components/projects/workspace-read-failure.tsx
+msgid "重试定位"
+msgstr "Retry locating passage"

@@ -1,7 +1,25 @@
-import { rightPanelToggle } from "../chapter-task.mjs";
+import { chapterTask, rightPanelToggle } from "../chapter-task.mjs";
 import { expect, test } from "@playwright/test";
 
 const workspace = "/project/fixture-project?fixture=desktop&analysis=1&audio=1";
+
+test("a host blocker discovered during generation returns focus to the lone check entry", async ({ page }) => {
+  await page.goto(workspace);
+  await (await chapterTask(page, "分析本章角色")).click();
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  const generate = bar.getByRole("button", { name: "生成本章音频", exact: true });
+  await expect(generate).toBeEnabled();
+  await page.evaluate(() => { window.fixture.missingVoice = true; });
+  await generate.click();
+  const check = page.getByRole("dialog", { name: "生成前检查" });
+  await expect(check).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(check).toBeHidden();
+  const notice = bar.getByRole("button", { name: "1 个配音对象缺少音色", exact: true });
+  await expect(notice).toBeFocused();
+  await notice.press("Enter");
+  await expect(check).toBeVisible();
+});
 
 test("chapter workflow prioritizes attribution and binding, then returns to active generation", async ({ page }) => {
   await page.goto(workspace);
@@ -21,7 +39,7 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
   await expect(page.getByText("需要可用的角色归属", { exact: true })).toHaveCount(0);
   await expect(status.getByRole("button", { name: "生成本章音频", exact: true })).toBeHidden();
 
-  await status.getByRole("button", { name: "处理 2 项生成问题" }).click();
+  await status.getByRole("button", { name: "2 项生成条件待处理" }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await check.getByRole("button", { name: "定位并修正" }).click();
   await expect(check).toBeHidden();
@@ -35,7 +53,7 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
   });
   await page.getByLabel("说话人", { exact: true }).selectOption("character-a");
   await expect(page.getByRole("status").filter({ hasText: /^已保存$/ })).toBeVisible();
-  await status.getByRole("button", { name: "处理 1 项生成问题" }).click();
+  await status.getByRole("button", { name: "1 个配音对象缺少音色" }).click();
   const repair = check.getByRole("button", { name: "为「阿岚」选择音色" });
   await repair.focus();
   await repair.press("Enter");

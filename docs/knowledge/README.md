@@ -57,7 +57,7 @@
 | [工程助手上下文压缩](../../openspec/changes/archive/2026-11-23-compact-assistant-context/design.md) | 2026-11-21，Rig 0.47 手动及自动压缩，原聊天保留，摘要提交后可重启续跑 |
 | [工程助手 AgentRun 持久化](../../openspec/changes/archive/2026-11-23-persist-assistant-agent-run/design.md) | 2026-11-21，主运行通过同一 run 和工具回执续跑。写入和回执原子提交，Rig 应答可在重启后从回执补齐 |
 | [Rig 0.47 升级及 AgentRun 恢复边界](../../openspec/changes/archive/2026-11-23-upgrade-rig-agent-runtime/design.md) | 2026-11-21，模型轮由 Rig 驱动，领域阶段和会话由宿主保存。跨步骤工作流仍属助手驱动制作方案 |
-| [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-21：Task Card 只读投影宿主任务，复用原运行 ID、全局播放器和章节导航 |
+| [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
 | [助手驱动制作方案](../../openspec/changes/assistant-guided-production/proposal.md) | 逐步实施，单章状态和音频任务读回已拆出，完整目标推进及领域决定继续跟踪；复用选角域审批和绑定状态 |
 | [选角 Todo List](../../openspec/changes/show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |

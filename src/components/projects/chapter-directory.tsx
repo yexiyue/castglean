@@ -58,6 +58,7 @@ export function ChapterDirectory({
   onSelect,
   onEdit,
   editDisabled,
+  feedback,
   selectedId,
   review,
 }: {
@@ -66,6 +67,7 @@ export function ChapterDirectory({
   onSelect: (chapter: Chapter_Serialize) => void;
   onEdit?: (chapter: Chapter_Serialize) => void;
   editDisabled?: boolean;
+  feedback?: React.ReactNode;
   selectedId?: string;
   review?: {
     issues: {
@@ -420,6 +422,7 @@ export function ChapterDirectory({
           </DialogContent>
         </Dialog>
       </header>
+      {feedback}
       <div
         ref={viewport}
         data-slot="chapter-directory-scroll"

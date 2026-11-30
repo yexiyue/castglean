@@ -842,7 +842,7 @@ export function ChapterAudioControls({
   exportControl: React.ReactNode;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
-  onCheck?: () => void;
+  onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
   onAnalyze?: () => void;
   analyzeDisabled?: boolean;
@@ -903,8 +903,9 @@ export function ChapterAudioControls({
   const activeHere =
     active?.chapterId === chapterId && active.mode === audio.mode;
   const blockerCount = audio.blockers?.length ?? 0;
-  const showCheck = !!onCheck && blockerCount > 0 && !activeHere;
-  const checkFailed = !!onCheck && audio.preflight === "failed" && !activeHere;
+  const checkFailed = audio.preflight === "failed";
+  const showCheck =
+    !!onCheck && !activeHere && (blockerCount > 0 || checkFailed);
   const showNewVersion =
     !viewing &&
     !pending &&
@@ -913,7 +914,6 @@ export function ChapterAudioControls({
   const showStart =
     audio.desktop &&
     !showCheck &&
-    !checkFailed &&
     !activeHere &&
     !viewing &&
     !pending &&
@@ -949,21 +949,9 @@ export function ChapterAudioControls({
     />
   );
   let summary: React.ReactNode = progress || nextAction;
-  if (!summary && !showCheck && !checkFailed && !viewing && !pending)
+  if (!summary && !showCheck && !viewing && !pending)
     summary = recovery.status;
-  if (!summary && showCheck)
-    summary = (
-      <span className="flex min-w-0 items-center gap-1">
-        <CircleAlertIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-destructive"
-        />
-        <span role="status" className="truncate">
-          {checkSummary}
-        </span>
-      </span>
-    );
-  if (!summary && elsewhere && state.active && fullTitle)
+  if (!summary && !showCheck && elsewhere && state.active && fullTitle)
     summary = (
       <span className="truncate" title={fullTitle}>
         {playbackTitle}
@@ -971,6 +959,7 @@ export function ChapterAudioControls({
     );
   if (
     !summary &&
+    !showCheck &&
     !state.active &&
     current &&
     hasCompleteAudio(current) &&
@@ -983,7 +972,13 @@ export function ChapterAudioControls({
         {modeLabel}
       </span>
     );
-  if (!summary && (!showStart || audio.checking) && !status && !audio.failure)
+  if (
+    !summary &&
+    !showCheck &&
+    (!showStart || audio.checking) &&
+    !status &&
+    !audio.failure
+  )
     summary = (
       <span
         role={audio.readState === "failed" ? "alert" : "status"}
@@ -1000,6 +995,22 @@ export function ChapterAudioControls({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
       <div className="mr-2 flex h-7 min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
+        {showCheck && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="min-w-7 shrink"
+            data-action="chapter-audio-primary"
+            aria-haspopup="dialog"
+            aria-expanded={checkOpen}
+            onClick={(event) => onCheck?.(event.currentTarget)}
+          >
+            <CircleAlertIcon aria-hidden="true" className="text-destructive" />
+            <span className="truncate">
+              {checkFailed ? t`重新检查生成条件` : checkSummary}
+            </span>
+          </Button>
+        )}
         <VersionDetails
           audio={audio}
           chapterId={chapterId}
@@ -1070,30 +1081,9 @@ export function ChapterAudioControls({
           )}
         {!activeHere &&
           !showCheck &&
-          !checkFailed &&
           !viewing &&
           !pending &&
           recovery.action}
-        {(showCheck || checkFailed) && (
-          <Button
-            size="sm"
-            variant="outline"
-            data-action="chapter-audio-primary"
-            aria-haspopup="dialog"
-            aria-expanded={checkOpen}
-            onClick={onCheck}
-          >
-            {checkFailed ? (
-              t`重新检查生成条件`
-            ) : (
-              <Plural
-                value={blockerCount}
-                one="处理 # 项生成问题"
-                other="处理 # 项生成问题"
-              />
-            )}
-          </Button>
-        )}
         {showStart && (
           <Button
             size="sm"
