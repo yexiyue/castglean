@@ -16,14 +16,13 @@ pub(crate) async fn request(
     if message.trim().is_empty() || message.len() > 8192 {
         return Err(AiError::InvalidRequest);
     }
-    let interrupt = serde_json::from_value(json!({
-        "id": uuid::Uuid::new_v4().to_string(),
-        "reason": "human_input",
-        "message": message,
-        "toolCallId": tool,
-        "responseSchema": {"type": "string"}
-    }))
-    .map_err(|_| AiError::InvalidRequest)?;
+    let interrupt = ag_ui::Interrupt::new(uuid::Uuid::new_v4().to_string(), "human_input")
+        .with_message(message)
+        .with_tool_call_id(tool)
+        .with_response_schema(ag_ui::JsonObject::from_iter([(
+            "type".into(),
+            "string".into(),
+        )]));
     persist(tx, lease, interrupt).await
 }
 

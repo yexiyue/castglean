@@ -719,7 +719,9 @@ async fn pauses_are_revisioned_idempotent_and_undoable_after_reopen() {
 async fn playback_stops_at_gaps_and_summaries_are_bounded() {
     let (root, db) = db().await;
     let state = ChapterAudioState::new(root.path().join("audio"));
-    insert(&db, "r1", "p", "c", &plan(4)).await.unwrap();
+    let mut playback_plan = plan(4);
+    playback_plan.units[0].empty = false;
+    insert(&db, "r1", "p", "c", &playback_plan).await.unwrap();
     std::fs::create_dir_all(state.run_dir("r1")).unwrap();
     let spec = hound::WavSpec {
         channels: 1,
@@ -741,13 +743,45 @@ async fn playback_stops_at_gaps_and_summaries_are_bounded() {
             .await
             .unwrap();
     }
-    let result = crate::chapter_audio::playback::prepare(&db, &state, "p", "r1", 1)
+    let result = crate::chapter_audio::playback::prepare(&db, &state, "p", "r1", 1, false)
         .await
         .unwrap();
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.gap_index, Some(2));
+    assert!(!result.chapter_clock);
+    let first_path = state.unit_path("r1", 0);
+    std::fs::copy(state.unit_path("r1", 1), &first_path).unwrap();
+    let first_media = format!("{:032x}", 0);
+    assert!(state.publish_media(&first_media, first_path));
+    complete_unit(&db, "r1", &rows[0].id, Some((&first_media, 100.0)))
+        .await
+        .unwrap();
+    let result = crate::chapter_audio::playback::prepare(&db, &state, "p", "r1", 1, false)
+        .await
+        .unwrap();
+    assert!(result.chapter_clock);
+    assert_eq!(
+        result
+            .entries
+            .iter()
+            .map(|e| e.unit_index)
+            .collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+    assert_eq!(result.gap_index, Some(2));
+    std::fs::write(state.unit_path("r1", 1), b"broken wav header").unwrap();
+    let result = crate::chapter_audio::playback::prepare(&db, &state, "p", "r1", 0, false)
+        .await
+        .unwrap();
+    assert_eq!(result.entries.len(), 1);
+    assert_eq!(result.gap_index, Some(1));
+    let clip = crate::chapter_audio::playback::prepare(&db, &state, "p", "r1", 0, true)
+        .await
+        .unwrap();
+    assert_eq!(clip.entries.len(), 1);
+    assert_eq!(clip.gap_index, None);
     assert!(
-        crate::chapter_audio::playback::prepare(&db, &state, "other", "r1", 0)
+        crate::chapter_audio::playback::prepare(&db, &state, "other", "r1", 0, false)
             .await
             .is_err()
     );

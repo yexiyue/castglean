@@ -11,7 +11,7 @@
 1. 桌面 agent 前后端统一采用 AG-UI；前端使用 assistant-ui 的 AG-UI runtime。
 2. 替换旧 `StreamEvent`、`ChatTransport`、AI SDK 消息转换和会话 UI 接线，不维护双栈与旧 agent 兼容 adapter。
 3. 桌面继续使用 Tauri Channel，由 `AbstractAgent` 实现 IPC 传输；不为换协议新增 Axum/SSE 服务。以后有独立服务需求时再评估 HTTP。
-4. Rust 类型先实跑 typify；原样生成失败后，按用户补充要求验证 `ag-ui = 0.5.0-alpha.3`。**当前设计优先复用该 crate 的协议类型，不自建整套协议类型库**，按用户最终决定，不增加通用 schema 拦截，不修正库的命名差异；宿主保证实际输出合法。
+4. Rust 复用 `ag-ui` 的协议类型，由宿主保证输出合法。最初验证 `0.5.0-alpha.3`，2026-11-30 升级到 [`1.0.0`](#2026-11-30-升级到-ag-ui-100)。
 5. 新 agent 使用独立记录版本，不续跑或转换旧 agent 任务。无兼容要求不代表可以清空数据库或删改用户工程。
 
 ## 协议解决什么
@@ -99,12 +99,16 @@ flowchart LR
 
 ## 下一步与验收边界
 
-1. 已接入精确 `ag-ui = 0.5.0-alpha.3`（关闭默认特性），实际输出使用标准运行、消息/状态快照和子任务生命周期事件。
+1. Rust 锁定 `ag-ui = 1.0.0` 并关闭默认特性，实际输出使用标准运行、消息和状态快照、子任务生命周期事件。
 2. 已切换 Tauri `agent_*` IPC 与 assistant-ui AG-UI runtime，删除 AI SDK transport/stream 与依赖；SQLite v9 保留领域数据，将旧 agent 记录隔离为协议版本 0。
 3. 实际验收与未验边界持续记录在 [validation](../../openspec/changes/rewrite-agent-ag-ui/validation.md)，不把类型实验当成全协议 conformance。
 4. 更新正式评测身份并分别记录自动化、真实模型和原生桌面证据；亮暗、小窗口、中英文仍须实际验收。
 
-本次已完成调研、类型实验与重写规格；未执行应用前后端切换、真实模型任务或原生桌面验收。
+## 2026-11-30 升级到 ag-ui 1.0.0
+
+Rust 宿主以 AG-UI 类型构造推理、助手和工具消息，历史页与流式投影共用这些值，送出 Tauri IPC 时再序列化历史页。人工输入与选角试听审批使用 `Interrupt` 构造方法。SQLite 仍提供权威的任务、审批和消息事实，恢复从宿主快照重建。
+
+升级前使用发布包重跑原 [schema fixtures](spikes/ag-ui-typify/README.md)。233 次合法探针均通过解码和往返校验，`subagents` 字段也完整保留。直接 Serde 仍接受 139 次非法探针中的 33 次。 [上游发布说明](https://github.com/KimSoungRyoul/ag-ui-rust/releases/tag/v1.0.0)
 
 ## 2026-11-17 工作区交互实施
 

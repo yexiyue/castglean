@@ -32,7 +32,7 @@ export const commands = {
 	/**  停顿编排只修改独立制作设置，不调用语音引擎。 */
 	chapterAudioArrangementEdit: (projectId: string, runId: string, expectedRevision: number, operationId: string, edit: ChapterPauseEdit) => __TAURI_INVOKE<Arrangement>("chapter_audio_arrangement_edit", { projectId, runId, expectedRevision, operationId, edit }),
 	/**  冻结可播连续区间与停顿修订，缺口不被过滤或跨过。 */
-	chapterAudioPlayback: (projectId: string, runId: string, fromIndex: number) => __TAURI_INVOKE<Playback_Serialize>("chapter_audio_playback", { projectId, runId, fromIndex }),
+	chapterAudioPlayback: (projectId: string, runId: string, fromIndex: number, clipOnly: boolean) => __TAURI_INVOKE<Playback_Serialize>("chapter_audio_playback", { projectId, runId, fromIndex, clipOnly }),
 	chapterAudioExport: (projectId: string, runId: string) => __TAURI_INVOKE<ChapterExportView_Serialize | null>("chapter_audio_export", { projectId, runId }),
 	chapterAudioExportStatus: (id: string) => __TAURI_INVOKE<ChapterExportView_Serialize>("chapter_audio_export_status", { id }),
 	chapterAudioExportCancel: (id: string) => __TAURI_INVOKE<null>("chapter_audio_export_cancel", { id }),
@@ -1397,6 +1397,8 @@ export type Playback = Playback_Serialize | Playback_Deserialize;
 export type Playback_Deserialize = {
 	runId: string,
 	revision: number,
+	/**  False when an earlier gap prevents measuring the start on the chapter clock. */
+	chapterClock: boolean,
 	entries: Entry_Deserialize[],
 	gapIndex?: number | null,
 };
@@ -1404,6 +1406,8 @@ export type Playback_Deserialize = {
 export type Playback_Serialize = {
 	runId: string,
 	revision: number,
+	/**  False when an earlier gap prevents measuring the start on the chapter clock. */
+	chapterClock: boolean,
 	entries: Entry_Serialize[],
 	gapIndex: number | null,
 };

@@ -196,7 +196,7 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 | --- | --- |
 | [SeaORM Entity-first](https://www.sea-ql.org/SeaORM/docs/generate-entity/entity-first/) | `database/entity/*.rs` 定义实体，`database/schema.rs` 显式注册应用实体并创建初始结构；SQLite 不支持事后自动补外键，因此未知版本停止，不以 schema-sync 代替数据升级。查询在 `project/query.rs`、事务在实际用例中，不复制 Axum server 或独立 migration workspace。 |
 | [Apalis handler / Data / Worker](https://github.com/apalis-dev/apalis/blob/main/apalis/README.md) | `RunJob` 仅带 run_id，`jobs/runtime.rs` 用普通 async handler 和 `Data<Arc<Runtime>>` 注入依赖，集中构造 WorkerBuilder，复用 Tauri runtime。应用执行状态由 CAS/owner/generation 保护；队列 ack 不证明业务成功，已开始的模型执行不应用自动整轮重试。锁定 1.0.0 源码和真实 SQLite Worker 测试为版本证据。 |
-| [AG-UI](https://docs.ag-ui.com/introduction) | `lib/ai/agent.ts` 实现 Tauri AbstractAgent，直接向 assistant-ui AG-UI runtime 交付标准事件；宿主 `ai/protocol` 复用精确 `ag-ui = 0.5.0-alpha.3` 类型并关闭默认特性。runtime teardown 仅解绑，显式停止调用取消。恢复从 SQLite 重建完整边界，不重新请求模型。 |
+| [AG-UI](https://docs.ag-ui.com/introduction) | `lib/ai/agent.ts` 实现 Tauri AbstractAgent，直接向 assistant-ui AG-UI runtime 交付标准事件；宿主 `ai/protocol` 复用精确 `ag-ui = 1.0.0` 类型并关闭默认特性。runtime teardown 仅解绑，显式停止调用取消。恢复从 SQLite 重建完整边界，不重新请求模型。 |
 
 这三项分别复用框架提供的实体、队列和前端传输扩展点，没有为每张表增加 repository trait，也没有复制一套分章专用 AI 历史。当前版本的行为仍由事务、恢复、协议和桌面验收测试证明，不能只凭示例结构判断完成。
 

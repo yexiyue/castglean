@@ -17,3 +17,7 @@
 负责行为的[规格与设计](../../../openspec/changes/chapter-audio-workbench/)和[任务](../../../openspec/changes/chapter-audio-workbench/tasks.md)为实施依据，不将浏览器合成 IPC 当作真实模型或原生 WebView 验收。
 
 2026-11-13 原生补充：中文小说导入、真实归属分析、角色绑定、逐单元生成、取消/续跑、失败定位、切章后台生成、停顿编辑和整章 WAV 导出已取得窗口证据；导出逐采样核对通过。Kokoro 全角百分号失败与 AI worker 停止心跳后重启恢复仍作为独立问题保留，完整界面矩阵及人工听感仍待验。详见[验证记录](../../desktop-studio/chapter-audio-validation.md)。
+
+## 2026-11-30 片段起播与章节时间
+
+宿主从所选单元所在连续区间冻结 WAV 和已保存停顿。该区间从章首可达时，起播时钟、前后跳转和轨道使用同一章节坐标；章首到区间之间有缺口时，时钟标记为可播区间。新旧片段单独试听使用片段时间。生成进度和播放时钟可以同时显示，未播放时已完成章节的总时长同样计入停顿。跟踪入口见[章节工作台规格](../../../openspec/changes/refine-chapter-audio-workbench/specs/chapter-production-workspace/spec.md)。

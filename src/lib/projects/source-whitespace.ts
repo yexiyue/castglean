@@ -15,15 +15,3 @@ export function blankRuns(lines: TextLine[]): BlankRun[] {
   }
   return result;
 }
-export function mergeBlankRuns(runs: BlankRun[]): BlankRun[] {
-  const result: BlankRun[] = [];
-  for (const run of runs) {
-    const last = result[result.length - 1];
-    if (last?.to === run.from) last.to = run.to;
-    else result.push({ ...run });
-  }
-  return result;
-}
-export function blankRunHeight(run: BlankRun) {
-  return run.to - run.from === 1 ? 12 : 24;
-}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { chapterTrackMarks, layoutChapterTrack } from "../../src/lib/chapter-track-layout";
+import { chapterTrackMarks, formatTrackTime, layoutChapterTrack } from "../../src/lib/chapter-track-layout";
 
 const units = (durations) => durations.map((durationMs, index) => ({
   index,
@@ -29,4 +29,9 @@ test("unclamped tracks show evenly spaced seconds across real pause spans", () =
     { left: 100, label: "1s" },
     { left: 200, label: "2s" },
   ]);
+});
+
+test("PCM durations with fractional milliseconds produce clean track labels", () => {
+  expect(formatTrackTime(12583.333333333334)).toBe("0:12.583");
+  expect(formatTrackTime(59999.8)).toBe("1:00");
 });

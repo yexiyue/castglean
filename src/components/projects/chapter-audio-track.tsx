@@ -255,7 +255,14 @@ export function ChapterAudioTrack({
       item.left + item.width + item.gap >= view.left - 180 &&
       item.left <= view.left + view.width + 180,
   );
-  const ticks = chapterTrackMarks(geometry, visible, view);
+  const playbackUsesPreviousPauses =
+    playingHere &&
+    player.state.clock !== "clip" &&
+    player.state.revision !== status?.arrangement.revision;
+  const ticks =
+    playbackUsesPreviousPauses || (playingHere && preview)
+      ? []
+      : chapterTrackMarks(geometry, visible, view);
   const { summaries, waveforms } = useChapterTrackMedia(
     audio.projectId,
     runId,
@@ -555,13 +562,11 @@ export function ChapterAudioTrack({
           {pendingRecovery}
           {previousNotice}
           {previousFailure}
-          {playingHere &&
-            player.state.revision != null &&
-            player.state.revision !== status.arrangement.revision && (
-              <p role="status" className="px-3 text-xs">
-                <Trans>停顿已更新，重新播放后生效。</Trans>
-              </p>
-            )}
+          {playbackUsesPreviousPauses && (
+            <p role="status" className="px-3 text-xs">
+              <Trans>停顿已更新，重新播放后生效。</Trans>
+            </p>
+          )}
           {open && (
             <div
               ref={viewport}
@@ -586,6 +591,7 @@ export function ChapterAudioTrack({
               >
                 <div
                   aria-hidden="true"
+                  data-slot="chapter-track-ticks"
                   className="pointer-events-none absolute inset-x-0 top-0 h-5 overflow-hidden"
                 >
                   {ticks.map(({ label, left }) => (
@@ -629,7 +635,7 @@ export function ChapterAudioTrack({
                     label = t`正在生成…`;
                     StateIcon = LoaderCircleIcon;
                   }
-                  const canPlay = canLocate && clipState === "ready";
+                  const canPlay = clipState === "ready";
                   const speakerColor =
                     clipState === "ready" && unit.characterId
                       ? speakerColors.get(unit.characterId)
@@ -683,7 +689,7 @@ export function ChapterAudioTrack({
                                 lastSelectedSegment.current = unit.segmentId;
                                 setSelected(unit.index);
                                 setPause(null);
-                                onLocate(unit.range);
+                                if (canLocate) onLocate(unit.range);
                               }}
                               aria-keyshortcuts={
                                 canPlay ? "Shift+Enter" : undefined

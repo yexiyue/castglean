@@ -19,6 +19,14 @@ msgstr "The earlier pause edit in “{failedPrevious}” could not be completed.
 msgid "“{pendingTitle}”的停顿修改结果尚未确认，请重试原操作。"
 msgstr "The pause edit in “{pendingTitle}” has not been confirmed. Retry the original operation."
 
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "可播区间"
+msgstr "Playable range"
+
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "片段试听"
+msgstr "Clip preview"
+
 #. 问题文件在本次选择中的编号，从 1 开始
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "（文件 {fileNumber}）"
@@ -258,8 +266,8 @@ msgid "「{0}」的生成进度"
 msgstr "Generation progress for {0}"
 
 #: src/components/projects/chapter-playback-bar.tsx
-msgid "「{chapterTitle}」的后续片段尚未生成。"
-msgstr "Later clips for “{chapterTitle}” have not been generated."
+msgid "「{chapterTitle}」有后续片段暂不可播放。"
+msgstr "Some later clips in “{chapterTitle}” are unavailable for playback."
 
 #: src/components/assistant-ui/input/session-input.tsx
 #~ msgid "⌘ / Ctrl + Enter 发送"
@@ -1501,14 +1509,6 @@ msgstr "Chapter diagnostics conversation"
 #: src/components/projects/chapter-diagnostics.tsx
 msgid "分章问题或补充说明"
 msgstr "Chapter issue or additional details"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "切换为原样显示"
-msgstr "Show original spacing"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "切换为紧凑显示"
-msgstr "Show compact spacing"
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
@@ -5898,7 +5898,7 @@ msgstr "Verifying…"
 msgid "正文已导入，请移除此文件。"
 msgstr "This text has already been imported. Remove this file."
 
-#. Menu for manuscript display options such as line numbers and speaker colors
+#. Menu for manuscript spacing, line numbers, and speaker colors
 #: src/components/projects/imported-workspace.tsx
 msgid "正文显示"
 msgstr "Manuscript display"
@@ -6724,15 +6724,6 @@ msgstr "Remove rule {0}"
 msgid "移除这个候选？"
 msgstr "Remove this candidate?"
 
-#: src/components/projects/source-reader-blocks.tsx
-msgid "空行"
-msgstr "Blank line"
-
-#. placeholder {0}: run.to - run.from
-#: src/components/projects/source-reader-blocks.tsx
-msgid "空行 × {0}"
-msgstr "Blank lines \\u00d7 {0}"
-
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "窗口容量未知，可在模型设置中填写。应用默认不设置输出上限。"
 msgstr "Window capacity is unknown. Set it in model settings. The application sets no output limit by default."
@@ -6780,13 +6771,6 @@ msgstr "Item {0}: conflict with a manual edit"
 #: src/components/analysis/candidate-review.tsx
 msgid "第 {0} 项：归属或边界变化"
 msgstr "Item {0}: attribution or boundary change"
-
-#. placeholder {0}: run.from + 1
-#. placeholder {1}: run.to
-#. placeholder {2}: run.to - run.from
-#: src/components/projects/source-reader-blocks.tsx
-msgid "第 {0}–{1} 行，共 {2} 行空白"
-msgstr "Lines {0}\\u2013{1}: {2} blank lines"
 
 #. 当前页范围与过滤后总数
 #: src/components/voices/voice-table-pagination.tsx
@@ -6895,6 +6879,11 @@ msgstr "About {hours} hr {extraMinutes} min"
 #: src/components/models/model-resource-feedback.tsx
 msgid "约 {minutes} 分钟"
 msgstr "About {minutes} min"
+
+#. Show the manuscript without blank-line spacing when checked
+#: src/components/projects/imported-workspace.tsx
+msgid "紧凑显示"
+msgstr "Compact spacing"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "紧凑校对"

@@ -152,12 +152,12 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await expect(page.locator('[data-slot="chapter-audio-history"]')).toHaveCount(0);
   await pending.getByRole("button", { name: "试听当前片段", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1)?.args))
-    .toMatchObject({ runId: "narrator-run", fromIndex: 2 });
+    .toMatchObject({ runId: "narrator-run", fromIndex: 2, clipOnly: true });
   await page.evaluate(() => window.testAudio.find((audio) => !audio.paused)?.dispatchEvent(new Event("ended")));
   await expect(bar.getByRole("button", { name: "播放此版本", exact: true })).toBeVisible();
   await pending.getByRole("button", { name: "试听重录片段", exact: true }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1).args)).toMatchObject({ runId: "retake-1", fromIndex: 2 });
+  expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1).args)).toMatchObject({ runId: "retake-1", fromIndex: 2, clipOnly: true });
 
   await pending.getByRole("button", { name: "放弃", exact: true }).click();
   await expect(pending).toHaveCount(0);
@@ -265,13 +265,14 @@ test("the playback bar stays fixed and its review popover works at 1024×680", a
   await expect(retake).toBeEnabled();
   const measure = () => bar.evaluate((node) => {
     const box = node.getBoundingClientRect();
+    const reader = document.querySelector('[data-slot="chapter-reader"]').getBoundingClientRect();
     const play = node.querySelector("button.rounded-full").getBoundingClientRect();
     return {
       height: box.height,
       top: box.top,
       playX: play.x,
       playY: play.y,
-      centerOffset: Math.abs(play.x + play.width / 2 - box.x - box.width / 2),
+      centerOffset: Math.abs(play.x + play.width / 2 - reader.x - reader.width / 2),
     };
   });
   const base = await measure();

@@ -82,7 +82,7 @@ test("chapter audio Task Card follows the host run across chapter changes and as
   expect(calls.filter(({ command }) => command === "chapter_audio_start")).toHaveLength(1);
   expect(calls.filter(({ command }) => command === "agent_start")).toHaveLength(1);
   expect(calls.filter(({ command }) => command === "chapter_audio_playback").map(({ args }) => args))
-    .toEqual([{ projectId: "fixture-project", runId: "audio-run", fromIndex: 0 }]);
+    .toEqual([{ projectId: "fixture-project", runId: "audio-run", fromIndex: 0, clipOnly: false }]);
   expect(calls.some(({ command, args }) => command === "chapter_audio_status" &&
     args.chapterId === "chapter-0" && args.runId === "audio-run")).toBe(true);
 });

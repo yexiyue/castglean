@@ -1,6 +1,7 @@
 use super::*;
 use crate::ai::{
     self,
+    dispatch::ToolDispatch,
     output::Output,
     runs,
     test_support::{fixture, request},
@@ -41,7 +42,8 @@ async fn snapshot_subscribe_race_restores_a_complete_native_boundary_without_sta
     assert!(*restore);
     assert_eq!(events[0]["type"], "RUN_STARTED");
     assert_eq!(events[0]["runId"], run.id);
-    assert_eq!(page.messages[0]["role"], "user");
+    let wire_page = serde_json::to_value(page).unwrap();
+    assert_eq!(wire_page["messages"][0]["role"], "user");
     assert_eq!(page.run.as_ref().unwrap().budget.requests, 0);
     // Rejoining creates no new run and does not issue an LLM request.
     let id = uuid::Uuid::new_v4().to_string();
@@ -105,6 +107,65 @@ async fn committed_unicode_content_and_tool_results_are_native_messages_not_sdk_
         .unwrap();
     hub.publish(&session.id).await.unwrap();
     assert!(subscription.queue.try_recv().is_err());
+    let dispatch = ToolDispatch::new(db.clone(), lease.clone());
+    let message_id = output.id().await.unwrap();
+    let input = serde_json::json!({"page": 0});
+    dispatch
+        .begin(&message_id, "wire-test", "directory", input.clone())
+        .await
+        .unwrap();
+    let frame = received(&mut subscription).await;
+    let AgentFrame::Events { events, .. } = frame.as_ref() else {
+        panic!("expected tool start");
+    };
+    let start = events
+        .iter()
+        .find(|e| e["type"] == "TOOL_CALL_START")
+        .unwrap();
+    assert_eq!(start["parentMessageId"], message_id);
+    let call_id = start["toolCallId"].as_str().unwrap().to_owned();
+    hub.acknowledge(&session.id, &id, frame.cursor())
+        .await
+        .unwrap();
+    dispatch
+        .complete(
+            "wire-test",
+            "directory",
+            &input,
+            serde_json::json!({"count": 1}),
+            false,
+        )
+        .await
+        .unwrap();
+    let frame = received(&mut subscription).await;
+    let AgentFrame::Events { events, .. } = frame.as_ref() else {
+        panic!("expected tool result");
+    };
+    let result = events
+        .iter()
+        .find(|e| e["type"] == "TOOL_CALL_RESULT")
+        .unwrap();
+    let snapshot = events
+        .iter()
+        .find(|e| e["type"] == "MESSAGES_SNAPSHOT")
+        .unwrap();
+    let tool = snapshot["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .unwrap();
+    assert_eq!(result["toolCallId"], call_id);
+    assert_eq!(tool["toolCallId"], call_id);
+    assert_eq!(result["messageId"], tool["id"]);
+    assert_eq!(result["content"], tool["content"]);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(result["content"].as_str().unwrap()).unwrap()["output"],
+        serde_json::json!({"count": 1})
+    );
+    hub.acknowledge(&session.id, &id, frame.cursor())
+        .await
+        .unwrap();
     output.complete().await.unwrap();
     let frame = received(&mut subscription).await;
     hub.acknowledge(&session.id, &id, frame.cursor())
@@ -201,8 +262,10 @@ async fn professional_lifecycle_and_attribution_survive_an_unsubscribed_completi
         panic!("expected restore")
     };
     assert_eq!(page.invocations.len(), 1);
-    let message = page
-        .messages
+    let page = serde_json::to_value(page).unwrap();
+    let message = page["messages"]
+        .as_array()
+        .unwrap()
         .iter()
         .find(|message| message["content"] == "专业任务结果")
         .unwrap();

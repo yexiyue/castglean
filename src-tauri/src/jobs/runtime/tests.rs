@@ -923,7 +923,7 @@ async fn chapter_analysis_dispatches_through_sqlite_worker_once_without_a_subscr
             .iter()
             .any(|p| matches!(p, ai::messages::MessagePart::Result { .. }))
     }));
-    let messages = ai::protocol::messages(&history).unwrap();
+    let messages = ai::protocol::messages(&history);
     assert_eq!(
         messages
             .iter()

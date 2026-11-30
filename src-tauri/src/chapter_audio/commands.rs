@@ -370,6 +370,7 @@ pub(crate) async fn chapter_audio_playback(
     project_id: String,
     run_id: String,
     from_index: u32,
+    clip_only: bool,
 ) -> Result<super::playback::Playback, ChapterAudioError> {
     tauri::async_runtime::spawn_blocking(move || {
         let database = db(&app)?;
@@ -380,6 +381,7 @@ pub(crate) async fn chapter_audio_playback(
             &project_id,
             &run_id,
             from_index,
+            clip_only,
         ))
     })
     .await

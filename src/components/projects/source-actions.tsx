@@ -86,8 +86,8 @@ export function useSourceActions(
       if (dragging.current) return;
       const selection = sourceSelection(viewport.current);
       const bytes = sourceByteSelection(viewport.current);
-      const range =
-        selection || bytes ? window.getSelection()?.getRangeAt(0) : null;
+      const hasContent = selection ? !!selection.text.trim() : !!bytes;
+      const range = hasContent ? window.getSelection()?.getRangeAt(0) : null;
       if (range) {
         if (timer.current != null) clearTimeout(timer.current);
         setCurrent({
@@ -328,6 +328,12 @@ export function SourceActions({
   });
   const dismissOnEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.isComposing || !popup.current) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="menu"]') &&
+      !popup.current.contains(event.target)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (popup.current.contains(document.activeElement)) {

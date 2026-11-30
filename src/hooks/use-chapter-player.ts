@@ -23,6 +23,7 @@ export interface ChapterPlayerState {
   /** 会话时间轴上的当前位置与总时长（秒）。 */
   time: number;
   duration: number;
+  clock: "chapter" | "range" | "clip";
   /** 正在播放的单元（跟读高亮与控制条信息源）；会话空闲为 null。 */
   unit: Unit | null;
   failed: boolean;
@@ -45,6 +46,7 @@ const IDLE: ChapterPlayerState = {
   playing: false,
   time: 0,
   duration: 0,
+  clock: "chapter",
   unit: null,
   failed: false,
 };
@@ -54,7 +56,7 @@ interface Session {
   projectId: string;
   chapterId: string;
   target: NonNullable<ChapterPlayerState["target"]>;
-  /** 起播时冻结的队列；串播从所选单元开始，时间轴从零计。 */
+  /** 起播时冻结的连续队列，可能包含所选单元之前的音频。 */
   timeline: TimelineEntry<Unit>[];
   duration: number;
   gapIndex: number | null;
@@ -94,14 +96,15 @@ export function useChapterPlayer(
   const reportTime = useCallback(() => {
     const audio = audioRef.current;
     const session = sessionRef.current;
-    if (!audio || !session) return;
-    const time = (entryRef.current?.start ?? 0) + audio.currentTime;
-    const unit = entryRef.current?.unit;
+    const entry = entryRef.current;
+    if (!audio || !session || !entry || pendingSeekRef.current !== null) return;
+    const time = Math.min(entry.end, entry.start + audio.currentTime);
+    const { unit } = entry;
     setState((current) => ({
       ...current,
       time,
-      unit: unit ?? current.unit,
-      pauseAfter: unit?.pauseAfter,
+      unit,
+      pauseAfter: unit.pauseAfter,
     }));
   }, []);
 
@@ -178,6 +181,7 @@ export function useChapterPlayer(
     entryRef.current = next;
     setState((current) => ({
       ...current,
+      time: next.start,
       unit: next.unit,
       pauseAfter: next.unit.pauseAfter,
     }));
@@ -211,6 +215,7 @@ export function useChapterPlayer(
           // 元数据不足时放弃本次定位，从单元头播放。
         }
         pendingSeekRef.current = null;
+        reportTime();
       }
     });
     audioRef.current = element;
@@ -235,9 +240,11 @@ export function useChapterPlayer(
           status.run.projectId,
           status.run.id,
           unitIndex,
+          clipOnly,
         );
       } catch {
-        if (!sessionRef.current) patch({ failed: true });
+        if (request === playRequestRef.current && !sessionRef.current)
+          patch({ failed: true });
         return false;
       }
       if (
@@ -245,25 +252,35 @@ export function useChapterPlayer(
         statusRef.current?.run.id !== original?.run.id
       )
         return false;
-      const entries = clipOnly ? plan.entries.slice(0, 1) : plan.entries;
-      const units: Unit[] = entries.flatMap((entry) => {
-        const unit = status.units.find((u) => u.index === entry.unitIndex);
+      const unitsByIndex = new Map(
+        status.units.map((unit) => [unit.index, unit]),
+      );
+      const units: Unit[] = plan.entries.flatMap((entry) => {
+        const unit = unitsByIndex.get(entry.unitIndex);
         return unit
           ? [
               {
                 ...unit,
                 mediaId: entry.mediaId,
                 durationMs: entry.durationMs,
-                pauseAfter: clipOnly ? null : entry.pauseAfter,
+                pauseAfter: entry.pauseAfter,
               },
             ]
           : [];
       });
       const timeline = unitTimeline(units);
-      const entry = timeline[0];
+      const entry = timeline.find(
+        ({ unit }) => unit.index === unitIndex && unit.pauseAfter == null,
+      );
       const mediaId = entry?.unit.mediaId;
-      if (!entry || !mediaId) return false;
+      if (!entry || !mediaId) {
+        if (!sessionRef.current) patch({ failed: true });
+        return false;
+      }
       const duration = timelineTotal(timeline);
+      let clock: ChapterPlayerState["clock"] = "chapter";
+      if (clipOnly) clock = "clip";
+      else if (!plan.chapterClock) clock = "range";
       stopOthersRef.current?.();
       const audio = ensureAudio();
       claimChapterPlayback(audio);
@@ -289,6 +306,7 @@ export function useChapterPlayer(
         active: true,
         time: entry.start,
         duration,
+        clock,
         unit: entry.unit,
         pauseAfter: entry.unit.pauseAfter,
         gapIndex: null,

@@ -2,7 +2,7 @@
 
 日期：2026-11-17；macOS arm64。应用前后端已切到 AG-UI；以下分别记录类型实验、自动化与真实执行，不代表完整 AG-UI conformance 或所有平台验收。
 
-## 采用边界
+## 2026-11-17 采用边界
 
 - Rust 精确 `ag-ui = 0.5.0-alpha.3`，关闭默认特性。`cargo tree -e features -p ag-ui` 核验仅类型依赖，没有开启其 client/server/http/sse runtime；宿主继续复用 Rig/Tokio。
 - TS 精确 `@ag-ui/client/core 1.0.4`、`@assistant-ui/react 0.15.36`、`@assistant-ui/react-ag-ui 0.1.10`，RxJS 7.8.1 与 client 统一。
@@ -56,3 +56,10 @@ typify 0.10.1 对固定官方原 schema 生成预期失败（101，not-null pani
 上述首次验收中“停止按钮未取得原生点击证据”的子项，现由 [redesign-agent-workspace 原生记录](../redesign-agent-workspace/validation.md#原生与真实模型)补充替代：隔离公开工程、visible 窗口实际点击普通 composer 与任务区段的停止按钮，并回读 cancelled；停止中仍禁用操作。此处只补该子项，不自动勾选本变更的整组原生验收任务。
 
 新 UI 验收另暴露工具-only 根问题恢复缺少工具生命周期的问题，修复仍归本协议生产端 `ai/protocol.rs`；标准工具事件由现有事实派生，不新增协议 reducer/持久事件日志。Rust、真实捕获帧的官方 runtime 回归与最终原生边界以[工作区验证](../redesign-agent-workspace/validation.md)为准。
+
+## 2026-11-30 升级到 ag-ui 1.0.0
+
+- 使用发布包复跑[类型探针](../../../docs/research/ag-ui-adoption.md#2026-11-30-升级到-ag-ui-100)。`cargo tree --locked -e features -i ag-ui` 确认宿主关闭默认特性，锁文件仅更新 `ag-ui`。
+- macOS arm64 上，宿主库 477 通过、12 按原配置忽略，助手前端单测 22 通过。会话消息、恢复回归和会话内选角的 Playwright 夹具测试 25 通过。
+- Rust 格式检查、`cargo clippy --locked --lib --tests -- -D warnings` 和 OpenSpec 严格校验通过。
+- 本次未复跑原生窗口或真实模型验收。

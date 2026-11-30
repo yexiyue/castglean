@@ -69,7 +69,8 @@ pub(crate) async fn exercise_real_plan(
         )
         .await?;
         let playback =
-            super::super::playback::prepare(db, &state, "project", "integrated-run", 0).await?;
+            super::super::playback::prepare(db, &state, "project", "integrated-run", 0, false)
+                .await?;
         anyhow::ensure!(
             playback.gap_index.is_none()
                 && playback
@@ -885,7 +886,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         let pause_after = rows.iter().find(|unit| unit.status == "done").unwrap().index as u32;
         let arrangement = crate::chapter_audio::arrangement::edit(&db, "p", "r-real", 0, &uuid::Uuid::new_v4().to_string(), crate::chapter_audio::arrangement::ChapterPauseEdit::Set { after_index: pause_after, duration_ms: 750 }).await?;
         assert_eq!(arrangement.revision, 1);
-        let playback = crate::chapter_audio::playback::prepare(&db, &state, "p", "r-real", 0).await?;
+        let playback = crate::chapter_audio::playback::prepare(&db, &state, "p", "r-real", 0, false).await?;
         assert_eq!(playback.gap_index, None);
         assert_eq!(playback.entries.iter().filter(|entry| entry.pause_after == Some(pause_after)).count(), 1);
         let inputs: Vec<_> = playback.entries.iter().map(|entry| state.media_path(&entry.media_id).unwrap()).collect();

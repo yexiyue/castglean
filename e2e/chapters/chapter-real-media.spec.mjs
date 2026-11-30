@@ -10,8 +10,14 @@ try {
    window.realPlayer = mountPlayer(true);
    window.realStatus = { run: { id: "real", projectId: "p", chapterId: "c1", chapterTitle: "Chapter 1" }, arrangement: { revision: 1, pauses: [{ afterIndex: 0, durationMs: 500 }] }, units: [0, 1].map((index) => ({ index, mediaId: `unit-${index}`, durationMs: 1200, status: "done", segmentId: `s-${index}` })) };
    window.realPlayer.render(window.realStatus);
-   await window.realPlayer.call("start", 0);
+   await window.realPlayer.call("start", 1);
  });
+ await page.waitForFunction(() => window.realPlayer.snapshot().playing);
+ const laterStart = await page.evaluate(() => window.realPlayer.snapshot());
+ assert.equal(laterStart.unit.index, 1);
+ assert.ok(laterStart.time >= 1.7, "real unit playback reports its chapter start including earlier silence");
+ assert.ok(laterStart.currentTime < 1, "the media itself starts near the beginning of the selected unit");
+ await page.evaluate(() => window.realPlayer.call("start", 0));
  await page.waitForFunction(() => window.realPlayer.snapshot().playing);
  const before = await page.evaluate(() => window.realPlayer.snapshot());
  await page.evaluate(() => window.realPlayer.render({ run: { id: "other", projectId: "p", chapterId: "c2", chapterTitle: "Chapter 2" }, arrangement: { revision: 0, pauses: [] }, units: [] }));

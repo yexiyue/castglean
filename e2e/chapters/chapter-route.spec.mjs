@@ -66,7 +66,7 @@ try {
  page = await open("&shortpages=1");
  await jump(page, 40);
  await page.getByRole("heading", { name: "第一章 山雨", exact: true }).waitFor();
- await page.locator('[data-source-row="40"]').getByRole("button").click();
+ await page.locator('[data-source-row="40"]').press("Shift+F10");
  await page.getByRole("button", { name: "从此行分章" }).click();
  let dialog = page.getByRole("dialog", { name: "从此行分章" });
  await dialog.getByRole("button", { name: "确认调整" }).click();
@@ -77,7 +77,7 @@ try {
  await page.getByRole("heading", { name: "人工新章", exact: true }).waitFor();
  await page.locator('[data-source-line="40"]').waitFor();
  assert.equal(await page.locator('[data-source-line="39"]').count(), 0);
- await page.locator('[data-source-row="40"]').getByRole("button").click();
+ await page.locator('[data-source-row="40"]').press("Shift+F10");
  await page.getByRole("button", { name: "合并此章" }).click();
  dialog = page.getByRole("dialog", { name: "合并此章" });
  await dialog.getByRole("button", { name: "确认调整" }).click();

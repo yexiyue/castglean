@@ -7,6 +7,32 @@ import { formatClock } from "@/lib/chapter-playback";
 import { cn } from "@/lib/utils";
 import { useChapterPlayback } from "./chapter-playback-provider";
 
+export function ChapterPlaybackClock({
+  time,
+  duration,
+  clock,
+}: Pick<ChapterPlayerSession["state"], "time" | "duration" | "clock">) {
+  return (
+    <>
+      {clock === "range" && (
+        <>
+          <Trans>可播区间</Trans>
+          {" · "}
+        </>
+      )}
+      {clock === "clip" && (
+        <>
+          <Trans>片段试听</Trans>
+          {" · "}
+        </>
+      )}
+      <span className="font-medium text-foreground">{formatClock(time)}</span>
+      {" / "}
+      {formatClock(duration)}
+    </>
+  );
+}
+
 /** The single control surface for the frozen chapter playback session. */
 export function ChapterPlaybackBar() {
   const { player, requestReturn } = useChapterPlayback();
@@ -53,7 +79,7 @@ export function ChapterPlaybackNotice({
         {failed ? (
           <Trans>音频无法播放，请重新选择片段。</Trans>
         ) : (
-          <Trans>「{chapterTitle}」的后续片段尚未生成。</Trans>
+          <Trans>「{chapterTitle}」有后续片段暂不可播放。</Trans>
         )}
       </span>
       <Button size="xs" variant="ghost" onClick={player.stop}>
@@ -94,7 +120,11 @@ export function ChapterPlaybackControls({
         <span className="whitespace-nowrap text-muted-foreground">{t`片段 ${state.unit.index + 1}`}</span>
       )}
       <span className="text-muted-foreground tabular-nums">
-        {formatClock(state.time)} / {formatClock(state.duration)}
+        <ChapterPlaybackClock
+          time={state.time}
+          duration={state.duration}
+          clock={state.clock}
+        />
       </span>
       <Slider
         className="max-w-56 min-w-24 flex-1"

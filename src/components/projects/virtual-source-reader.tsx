@@ -15,9 +15,7 @@ import type { TextLine } from "@/lib/bindings";
 import type { ChapterReadingRange } from "@/lib/projects/chapter-reading";
 import { restoreSourceSelection } from "@/lib/projects/source-selection";
 import {
-  blankRunHeight,
   isBlankSourceLine,
-  mergeBlankRuns,
   type SourceDisplay,
 } from "@/lib/projects/source-whitespace";
 import { SourceWindow } from "@/lib/projects/source-window";
@@ -42,13 +40,11 @@ export function VirtualSourceReader({
   reloadKey,
   viewportRef,
   renderLine,
-  renderBlock,
   layoutKey = "lines",
   range,
   heading,
   display = "compact",
   showLineNumbers,
-  onBlankSelect,
   onLoadedRange,
 }: {
   projectId: string;
@@ -60,14 +56,12 @@ export function VirtualSourceReader({
   visible: boolean;
   reloadKey: number;
   viewportRef: RefObject<HTMLDivElement | null>;
-  renderLine: (line: TextLine, lastLine: number) => ReactNode;
-  renderBlock?: (lines: TextLine[]) => ReactNode;
+  renderLine: (line: TextLine) => ReactNode;
   layoutKey?: string;
   range?: ChapterReadingRange;
   heading?: ReactNode;
   display?: SourceDisplay;
   showLineNumbers: boolean;
-  onBlankSelect?: (line: number, anchor: HTMLElement) => void;
   onLoadedRange?: (range: { start: number; end: number }) => void;
 }) {
   const { t } = useLingui();
@@ -122,45 +116,24 @@ export function VirtualSourceReader({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Measurements belong to this source/range window and must reset when its store changes.
   const measurements = useMemo(() => new Map<string, number>(), [store]);
   const [measurementVersion, setMeasurementVersion] = useState(0);
-  const blanks = useMemo(
-    () => mergeBlankRuns(state.blocks.flatMap((block) => block.blanks)),
-    [state.blocks],
-  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: The mutable height map is invalidated by measurementVersion.
   const positions = useMemo(() => {
     let top = 0;
     return state.blocks.map((block) => {
-      const owned = blanks.filter(
-        (run) => block.from <= run.from && run.from < block.to,
-      );
       const blankCount = block.blanks.reduce(
         (sum, run) => sum + run.to - run.from,
         0,
       );
-      const key = `${displayKey}:${block.from}:${block.to}:${owned.map((run) => `${run.from}:${run.to - run.from === 1}`).join(",")}`;
+      const key = `${displayKey}:${block.from}:${block.to}`;
+      const lineCount = block.to - block.from;
       const estimated =
-        display === "original"
-          ? (block.to - block.from) * 44
-          : (block.to - block.from - blankCount) * 36 +
-            owned.reduce((sum, run) => sum + blankRunHeight(run), 0);
-      const height =
-        display === "compact" &&
-        blankCount === block.to - block.from &&
-        !owned.length
-          ? 0
-          : (measurements.get(key) ?? estimated);
+        (lineCount - (display === "compact" ? blankCount : 0)) * 36;
+      const height = measurements.get(key) ?? estimated;
       const position = { ...block, top, height, key };
       top += height;
       return position;
     });
-  }, [
-    state.blocks,
-    blanks,
-    display,
-    displayKey,
-    measurements,
-    measurementVersion,
-  ]);
+  }, [state.blocks, display, displayKey, measurements, measurementVersion]);
   const currentPositions = useRef(positions);
   currentPositions.current = positions;
   const total = positions.length
@@ -182,12 +155,13 @@ export function VirtualSourceReader({
   const retained = new Set(
     positive.slice(first, last + 1).map((block) => block.from),
   );
-  const targetIsBlank = blanks.some(
-    (run) => run.from <= targetLine && targetLine < run.to,
-  );
+  if (previousDisplay.current !== displayKey && anchor.current)
+    retained.add(anchor.current.from);
   for (const block of positions) {
     if (
-      (targetIsBlank && block.from <= targetLine && targetLine < block.to) ||
+      block.blanks.some(
+        (run) => run.from <= targetLine && targetLine < run.to,
+      ) ||
       focused === block.from ||
       (selection && block.to > selection.from && block.from <= selection.to) ||
       (pendingTarget.current !== null &&
@@ -203,39 +177,27 @@ export function VirtualSourceReader({
       currentPositions.current.find(
         (item) => item.top + item.height > node.scrollTop,
       ) ?? currentPositions.current[currentPositions.current.length - 1];
-    const viewportTop = node.getBoundingClientRect().top;
-    const selectedBlank = Array.from(
-      node.querySelectorAll<HTMLElement>("[data-source-blank-from]"),
-    ).find(
-      (item) =>
-        Number(item.dataset.sourceBlankFrom) <= target.current &&
-        target.current < Number(item.dataset.sourceBlankTo) &&
-        item.getBoundingClientRect().bottom > viewportTop &&
-        item.getBoundingClientRect().top < node.getBoundingClientRect().bottom,
-    );
+    const viewport = node.getBoundingClientRect();
+    const viewportTop = viewport.top;
     const exactTarget = node.querySelector<HTMLElement>(
       `[data-source-row="${target.current}"]`,
     );
     const exactSource = node.querySelector<HTMLElement>(
       `[data-source-line="${target.current}"]`,
     );
-    const selectedBlankVisible =
-      selectedBlank ||
-      (exactTarget &&
-        exactSource &&
-        isBlankSourceLine(exactSource.textContent ?? "") &&
-        exactTarget.getBoundingClientRect().bottom > viewportTop &&
-        exactTarget.getBoundingClientRect().top <
-          node.getBoundingClientRect().bottom);
+    const targetRect = exactTarget?.getBoundingClientRect();
+    const blankTargetInView =
+      targetRect &&
+      exactSource &&
+      isBlankSourceLine(exactSource.textContent ?? "") &&
+      targetRect.bottom >= viewportTop &&
+      targetRect.top < viewport.bottom;
     // A line jump places its target below the top of the viewport. Preserve
     // that line through reflow while it is still at the jump offset.
     const atJumpOffset =
-      exactTarget &&
-      Math.abs(
-        exactTarget.getBoundingClientRect().top - viewportTop - targetOffset,
-      ) < 2;
+      targetRect && Math.abs(targetRect.top - viewportTop - targetOffset) < 2;
     const row =
-      exactTarget && (selectedBlankVisible || atJumpOffset)
+      exactTarget && (blankTargetInView || atJumpOffset)
         ? exactTarget
         : Array.from(
             node.querySelectorAll<HTMLElement>("[data-source-row]"),
@@ -408,13 +370,8 @@ export function VirtualSourceReader({
           retained={retained}
           store={store}
           display={display}
-          showLineNumbers={showLineNumbers}
-          targetLine={targetLine}
-          blanks={blanks}
           renderLine={renderLine}
-          renderBlock={renderBlock}
           onMeasure={measure}
-          onBlankSelect={onBlankSelect}
         />
         {positions.length > 0 &&
         positions[positions.length - 1].next === null &&

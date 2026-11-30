@@ -28,7 +28,7 @@
 
 ### D1：复用 ag-ui 的类型，不自持整套类型定义
 
-精确依赖 `ag-ui = { version = "=0.5.0-alpha.3", default-features = false }`。在 `src-tauri` 单一宿主 crate 内通过私有 `ai/protocol.rs` 门面暴露应用实际需要的协议类型，不新建公共 SDK crate。Rig 和声音引擎类型不跨 IPC。
+精确依赖 `ag-ui = { version = "=1.0.0", default-features = false }`，升级记录见[类型调研](../../../docs/research/ag-ui-adoption.md#2026-11-30-升级到-ag-ui-100)。在 `src-tauri` 单一宿主 crate 内通过私有 `ai/protocol.rs` 门面使用协议类型。历史页和流事件由同一份类型化消息投影构造。Rig 和声音引擎类型不跨 IPC。
 
 typify 0.10.1 原样生成在 not-null 约束 panic；结构投影虽能生成并保留此次合法 fixtures 的 schema 有效性，但需要自持 schema 降级与补充验证。已实跑的 `ag-ui` 包有全部 31 种事件及 7 类消息的字段表面，合法 fixtures 往返均有效，优先复用现成类型。放弃原 vendor/补齐整套类型路线；typify 只保留为可复现实验，不进入应用 build。
 

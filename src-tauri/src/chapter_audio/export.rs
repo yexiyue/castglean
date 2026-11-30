@@ -197,8 +197,14 @@ pub(crate) fn start(
         &row.source_sha256,
     )
     .map_err(|_| ChapterAudioError::ReadFailed)?;
-    let plan =
-        tauri::async_runtime::block_on(playback::prepare(&db, &state, &project_id, &run_id, 0))?;
+    let plan = tauri::async_runtime::block_on(playback::prepare(
+        &db,
+        &state,
+        &project_id,
+        &run_id,
+        0,
+        false,
+    ))?;
     if plan.gap_index.is_some() || plan.entries.is_empty() {
         return Err(ChapterAudioError::InvalidData);
     }

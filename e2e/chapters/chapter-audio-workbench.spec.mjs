@@ -175,7 +175,7 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("progressbar", { name: "生成进度" }).waitFor();
 
     await speakers.evaluateAll(([first, second]) => {
-      const { units, run } = window.fixture.audio;
+      const { units, run, arrangement } = window.fixture.audio;
       const end = units[1].range.end;
       Object.assign(units[1], {
         targetKind: "character", characterId: "character-a", characterName: "阿岚",
@@ -189,6 +189,7 @@ for (const theme of ["light", "dark"]) {
         status: "done", mediaId: "unit-2", durationMs: 1000,
       });
       units.push({ ...units[3], index: 4, status: "failed" });
+      arrangement.pauses = [{ afterIndex: 0, durationMs: 1000 }];
       Object.assign(run, { unitCount: 5, completedUnits: 3, currentIndex: 3, revision: run.revision + 1 });
     });
     await expandChapterTrack(page);
@@ -260,8 +261,18 @@ for (const theme of ["light", "dark"]) {
     await first.focus();
     assert.equal(await first.evaluate(el => el.matches(":focus-visible")), true);
     assert.notEqual(await first.evaluate(el => getComputedStyle(el).boxShadow), "none");
-    await first.press("Shift+Enter");
     const bar = page.getByRole("region", { name: "章节播放控制" });
+    const laterTime = bar.getByText("0:02 / 0:04", { exact: true });
+    await play.click();
+    await laterTime.waitFor();
+    await bar.getByRole("button", { name: "上一片段", exact: true }).click();
+    await bar.getByText("0:00 / 0:04", { exact: true }).waitFor();
+    await speakers.first().press("Enter");
+    await page.getByRole("button", { name: "播放此片段", exact: true }).click();
+    await laterTime.waitFor();
+    await page.keyboard.press("Escape");
+    await first.press("Shift+Enter");
+    await laterTime.waitFor();
     const pause = bar.getByRole("button", { name: "暂停", exact: true });
     await pause.waitFor();
     await second.click();
@@ -283,5 +294,17 @@ for (const theme of ["light", "dark"]) {
     assert.equal(await second.getAttribute("aria-pressed"), "true");
     await page.mouse.move(8, 5);
     await page.screenshot({ path: `src-tauri/target/workbench-acceptance/audio-track/paused-and-selected-${theme}-1024.png` });
+    await page.evaluate(() => {
+      const { arrangement, run } = window.fixture.audio;
+      arrangement.pauses[0].durationMs = 2000;
+      arrangement.revision++;
+      arrangement.stale = true;
+      run.revision++;
+    });
+    await page.getByText("停顿已更新，重新播放后生效。", { exact: true }).waitFor();
+    assert.equal(await rail.locator('[data-slot="chapter-track-ticks"] span').count(), 0);
+    await first.press("Shift+Enter");
+    await bar.getByText("0:03 / 0:05", { exact: true }).waitFor();
+    await rail.locator('[data-slot="chapter-track-ticks"] span').first().waitFor();
   });
 }

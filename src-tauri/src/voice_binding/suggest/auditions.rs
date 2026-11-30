@@ -134,14 +134,18 @@ pub(super) fn interrupt(
     tool_call: &str,
     plan: &Plan,
 ) -> Result<ag_ui::Interrupt, crate::ai::AiError> {
-    serde_json::from_value(serde_json::json!({
-        "id": id,
-        "reason": APPROVAL_REASON,
-        "toolCallId": tool_call,
-        "responseSchema": schemars::schema_for!(Decision),
-        "metadata": {"castingAuditionPlan": plan},
-    }))
-    .map_err(|_| crate::ai::AiError::StorageFailed)
+    let serde_json::Value::Object(schema) = schemars::schema_for!(Decision).to_value() else {
+        return Err(crate::ai::AiError::StorageFailed);
+    };
+    let plan = serde_json::to_value(plan).map_err(|_| crate::ai::AiError::StorageFailed)?;
+    let mut interrupt = ag_ui::Interrupt::new(id, APPROVAL_REASON)
+        .with_tool_call_id(tool_call)
+        .with_response_schema(schema);
+    interrupt.metadata = Some(ag_ui::JsonObject::from_iter([(
+        "castingAuditionPlan".into(),
+        plan,
+    )]));
+    Ok(interrupt)
 }
 
 impl Proposal {

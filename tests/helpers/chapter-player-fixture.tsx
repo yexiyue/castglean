@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { commands, type ChapterAudioStatusView_Serialize as StatusView } from "../../src/lib/bindings";
 import { useChapterPlayer } from "../../src/hooks/use-chapter-player";
+import { chapterPlaybackPlan } from "./chapter-playback-plan";
 
 /** Media load resets paused synchronously, as browsers do when switching sources. */
 class TestAudio extends EventTarget {
@@ -34,18 +35,8 @@ export function mountPlayer(real = false) {
   const originalAudio = window.Audio;
   const originalPrepare = commands.chapterAudioPlayback;
   let current: StatusView | null = null;
-  commands.chapterAudioPlayback = async (_project, runId, fromIndex) => {
-    const entries = [];
-    let gapIndex = null;
-    for (const unit of current?.units.filter((u) => u.index >= fromIndex) ?? []) {
-      if (unit.status === "empty") continue;
-      if (!unit.mediaId) { gapIndex = unit.index; break; }
-      entries.push({ unitIndex: unit.index, pauseAfter: null, mediaId: unit.mediaId, durationMs: unit.durationMs ?? 0 });
-      const pause = current?.arrangement?.pauses.find((p) => p.afterIndex === unit.index);
-      if (pause) entries.push({ unitIndex: unit.index, pauseAfter: unit.index, mediaId: `silence-${unit.index}`, durationMs: pause.durationMs });
-    }
-    return { runId, revision: current?.arrangement?.revision ?? 0, entries, gapIndex };
-  };
+  commands.chapterAudioPlayback = async (_project, runId, fromIndex, clipOnly) =>
+    chapterPlaybackPlan(current, runId, fromIndex, clipOnly);
   const internals = window.__TAURI_INTERNALS__;
   window.__TAURI_INTERNALS__ = {
     ...internals,
@@ -80,9 +71,13 @@ export function mountPlayer(real = false) {
       current = status;
       flushSync(() => root.render(createElement(StrictMode, null, createElement(Harness, { status }))));
     },
-    async call(method: "start" | "seek" | "toggle" | "stop", value?: number) {
+    async call(method: "start" | "seek" | "toggle" | "stop", value?: number, clipOnly = false) {
       let result: unknown;
-      flushSync(() => { result = player[method](value!); });
+      flushSync(() => {
+        result = method === "start"
+          ? player.start(value!, undefined, { clipOnly })
+          : player[method](value!);
+      });
       await result;
       flushSync(() => {});
     },

@@ -2,14 +2,12 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AlignJustifyIcon,
   ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisIcon,
   FilterIcon,
   HistoryIcon,
-  ListCollapseIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
@@ -1115,7 +1113,7 @@ export function ImportedWorkspace({
           render={<Button variant="ghost" size="icon-sm" />}
           aria-label={t({
             comment:
-              "Menu for manuscript display options such as line numbers and speaker colors",
+              "Menu for manuscript spacing, line numbers, and speaker colors",
             message: "正文显示",
           })}
           title={t`正文显示`}
@@ -1123,6 +1121,16 @@ export function ImportedWorkspace({
           <SlidersHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max">
+          <DropdownMenuCheckboxItem
+            checked={display === "compact"}
+            onCheckedChange={(checked) =>
+              setDisplay(checked ? "compact" : "original")
+            }
+          >
+            <Trans comment="Show the manuscript without blank-line spacing when checked">
+              紧凑显示
+            </Trans>
+          </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
             checked={showLineNumbers}
             onCheckedChange={setShowLineNumbers}
@@ -1142,17 +1150,6 @@ export function ImportedWorkspace({
           </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {
-        <IconAction
-          label={display === "compact" ? t`切换为原样显示` : t`切换为紧凑显示`}
-          pressed={display === "compact"}
-          onClick={() =>
-            setDisplay(display === "compact" ? "original" : "compact")
-          }
-        >
-          {display === "compact" ? <ListCollapseIcon /> : <AlignJustifyIcon />}
-        </IconAction>
-      }
     </div>
   );
   const analysisUnavailable = ai.active || requestUnavailable;
@@ -1859,7 +1856,6 @@ export function ImportedWorkspace({
               display={display}
               showLineNumbers={showLineNumbers}
               onLoadedRange={analysis.loadedRange}
-              onBlankSelect={openSourceLine}
               layoutKey={
                 activeAnalysisVersion
                   ? `roles:${activeAnalysisVersion}:${showRoles}`

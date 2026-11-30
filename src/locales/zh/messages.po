@@ -19,6 +19,14 @@ msgstr "“{failedPrevious}”之前的停顿修改未能完成，请返回原�
 msgid "“{pendingTitle}”的停顿修改结果尚未确认，请重试原操作。"
 msgstr "“{pendingTitle}”的停顿修改结果尚未确认，请重试原操作。"
 
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "可播区间"
+msgstr "可播区间"
+
+#: src/components/projects/chapter-playback-bar.tsx
+msgid "片段试听"
+msgstr "片段试听"
+
 #. 问题文件在本次选择中的编号，从 1 开始
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "（文件 {fileNumber}）"
@@ -258,8 +266,8 @@ msgid "「{0}」的生成进度"
 msgstr "「{0}」的生成进度"
 
 #: src/components/projects/chapter-playback-bar.tsx
-msgid "「{chapterTitle}」的后续片段尚未生成。"
-msgstr "「{chapterTitle}」的后续片段尚未生成。"
+msgid "「{chapterTitle}」有后续片段暂不可播放。"
+msgstr "「{chapterTitle}」有后续片段暂不可播放。"
 
 #: src/components/assistant-ui/input/session-input.tsx
 #~ msgid "⌘ / Ctrl + Enter 发送"
@@ -1501,14 +1509,6 @@ msgstr "分章诊断对话"
 #: src/components/projects/chapter-diagnostics.tsx
 msgid "分章问题或补充说明"
 msgstr "分章问题或补充说明"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "切换为原样显示"
-msgstr "切换为原样显示"
-
-#: src/components/projects/imported-workspace.tsx
-msgid "切换为紧凑显示"
-msgstr "切换为紧凑显示"
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
@@ -5898,7 +5898,7 @@ msgstr "正在验证…"
 msgid "正文已导入，请移除此文件。"
 msgstr "正文已导入，请移除此文件。"
 
-#. Menu for manuscript display options such as line numbers and speaker colors
+#. Menu for manuscript spacing, line numbers, and speaker colors
 #: src/components/projects/imported-workspace.tsx
 msgid "正文显示"
 msgstr "正文显示"
@@ -6724,15 +6724,6 @@ msgstr "移除规则 {0}"
 msgid "移除这个候选？"
 msgstr "移除这个候选？"
 
-#: src/components/projects/source-reader-blocks.tsx
-msgid "空行"
-msgstr "空行"
-
-#. placeholder {0}: run.to - run.from
-#: src/components/projects/source-reader-blocks.tsx
-msgid "空行 × {0}"
-msgstr "空行 × {0}"
-
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "窗口容量未知，可在模型设置中填写。应用默认不设置输出上限。"
 msgstr "窗口容量未知，可在模型设置中填写。应用默认不设置输出上限。"
@@ -6780,13 +6771,6 @@ msgstr "第 {0} 项：人工修改冲突"
 #: src/components/analysis/candidate-review.tsx
 msgid "第 {0} 项：归属或边界变化"
 msgstr "第 {0} 项：归属或边界变化"
-
-#. placeholder {0}: run.from + 1
-#. placeholder {1}: run.to
-#. placeholder {2}: run.to - run.from
-#: src/components/projects/source-reader-blocks.tsx
-msgid "第 {0}–{1} 行，共 {2} 行空白"
-msgstr "第 {0}–{1} 行，共 {2} 行空白"
 
 #. 当前页范围与过滤后总数
 #: src/components/voices/voice-table-pagination.tsx
@@ -6895,6 +6879,11 @@ msgstr "约 {hours} 小时 {extraMinutes} 分钟"
 #: src/components/models/model-resource-feedback.tsx
 msgid "约 {minutes} 分钟"
 msgstr "约 {minutes} 分钟"
+
+#. Show the manuscript without blank-line spacing when checked
+#: src/components/projects/imported-workspace.tsx
+msgid "紧凑显示"
+msgstr "紧凑显示"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "紧凑校对"

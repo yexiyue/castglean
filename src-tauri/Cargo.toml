@@ -27,7 +27,7 @@ cuda-worker = ["talechime/kokoro-cuda"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-ag-ui = { version = "=0.5.0-alpha.3", default-features = false }
+ag-ui = { version = "=1.0.0", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"

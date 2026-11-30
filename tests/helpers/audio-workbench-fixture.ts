@@ -1,5 +1,6 @@
 // Public synthetic IPC for the actual chapter production route.
 import { analysisMock, sourceLines } from "./analysis-fixture";
+import { chapterPlaybackPlan } from "./chapter-playback-plan";
 
 interface Entry {
   run: any;
@@ -187,14 +188,10 @@ export function audioMock(command: string, args: any): { handled: boolean; value
   if (command === "chapter_audio_playback") {
     const run = versions.get(args.runId);
     if (!run) throw "not_found";
-    const entries = []; let gapIndex = null;
-    for (const u of run.units.filter((u) => u.index >= args.fromIndex)) {
-      if (!u.mediaId) { gapIndex = u.index; break; }
-      entries.push({ unitIndex: u.index, pauseAfter: null, mediaId: u.mediaId, durationMs: u.durationMs });
-      const pause = run.arrangement.pauses.find((p) => p.afterIndex === u.index);
-      if (pause) entries.push({ unitIndex: u.index, pauseAfter: u.index, mediaId: "silence", durationMs: pause.durationMs });
-    }
-    return { handled: true, value: { runId: run.run.id, revision: run.arrangement.revision, entries, gapIndex } };
+    return {
+      handled: true,
+      value: chapterPlaybackPlan(run, args.runId, args.fromIndex, args.clipOnly),
+    };
   }
   if (command === "chapter_audio_export") {
     const target = state as Entry;

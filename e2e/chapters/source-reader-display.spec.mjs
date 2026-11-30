@@ -55,9 +55,13 @@ for (const theme of ["light", "dark"]) {
       assert.equal(start.firstChar, "“");
     }
     assert.equal((await inlineStart(first)).prefixWidth, 0, "compact view removes the visible paragraph indent");
-    await page.getByRole("button", { name: "切换为原样显示", exact: true }).click();
+    await display.click();
+    await option("紧凑显示").click();
+    await page.keyboard.press("Escape");
     assert.ok((await inlineStart(first)).prefixWidth > 12, "original view restores the source indent");
-    await page.getByRole("button", { name: "切换为紧凑显示", exact: true }).click();
+    await display.click();
+    await option("紧凑显示").click();
+    await page.keyboard.press("Escape");
     const copied = await row.evaluate(async (element) => {
       const { sourceSelection } = await import("/src/lib/projects/source-selection.ts");
       const leaf = element.querySelector("[data-source-line]");

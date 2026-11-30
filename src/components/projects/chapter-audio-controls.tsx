@@ -50,7 +50,7 @@ import {
   hasCompleteAudio,
   versionRole,
 } from "@/lib/chapter-audio";
-import { formatClock } from "@/lib/chapter-playback";
+import { ChapterPlaybackClock } from "./chapter-playback-bar";
 
 function AudioIconButton({
   icon: Icon,
@@ -131,7 +131,7 @@ function ChapterTransport({
       <AudioIconButton
         icon={StepBackIcon}
         label={t`上一片段`}
-        disabled={!controlsActive}
+        disabled={!controlsActive || state.unit?.index === state.fromIndex}
         onClick={() => player.jump("previous")}
       />
       <AudioIconButton
@@ -147,7 +147,7 @@ function ChapterTransport({
       <AudioIconButton
         icon={StepForwardIcon}
         label={t`下一片段`}
-        disabled={!controlsActive}
+        disabled={!controlsActive || state.unit?.index === state.toIndex}
         onClick={() => player.jump("next")}
       />
       <AudioIconButton
@@ -750,7 +750,14 @@ export function ChapterAudioControls({
   const needsAnalysis = audio.mode === "multi_role" && !analysisReady;
   const duration = controlsActive
     ? state.duration
-    : (current?.run.finalDurationMs ?? 0) / 1000;
+    : current?.run.finalDurationMs == null
+      ? 0
+      : (current.run.finalDurationMs +
+          current.arrangement.pauses.reduce(
+            (ms, pause) => ms + pause.durationMs,
+            0,
+          )) /
+        1000;
   let startLabel = t`生成本章音频`;
   if (needsNarrator) startLabel = t`选择旁白音色`;
   else if (needsAnalysis)
@@ -873,13 +880,13 @@ export function ChapterAudioControls({
           nextAction={nextAction}
           summary={summary}
         />
-        {!active && duration > 0 && (
+        {(!active || controlsActive) && duration > 0 && (
           <span className="ml-auto max-w-full min-w-0 shrink-0 truncate whitespace-nowrap">
-            <span className="font-medium text-foreground">
-              {formatClock(controlsActive ? state.time : 0)}
-            </span>
-            {" / "}
-            {formatClock(duration)}
+            <ChapterPlaybackClock
+              time={controlsActive ? state.time : 0}
+              duration={duration}
+              clock={controlsActive ? state.clock : "chapter"}
+            />
           </span>
         )}
       </div>

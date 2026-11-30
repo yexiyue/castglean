@@ -3,7 +3,10 @@ use super::messages::{MessagePart, ResultReference, ToolState};
 use super::{
     AiError, Configuration, HistoryPage, RunInfo, RunStatus, SessionInfo, WorkspaceContext,
 };
-use ag_ui::{Event, Message as WireMessage, RunAgentInput};
+use ag_ui::{
+    AssistantMessage, Event, Message as WireMessage, ReasoningMessage, RunAgentInput, ToolCall,
+    ToolCallStartEvent, ToolMessage,
+};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -30,9 +33,7 @@ impl AgentRequest {
             .iter()
             .rev()
             .find_map(|message| match message {
-                WireMessage::User(user) => serde_json::to_value(&user.content)
-                    .ok()
-                    .and_then(|value| value.as_str().map(str::to_owned)),
+                WireMessage::User(user) => user.content.as_text().map(str::to_owned),
                 _ => None,
             })
             .unwrap_or_default();
@@ -134,7 +135,7 @@ pub(crate) struct AgentPage {
     pub contexts: BTreeMap<String, WorkspaceContext>,
     pub session: SessionInfo,
     #[specta(type = Vec<specta_typescript::Unknown>)]
-    pub messages: Vec<Value>,
+    pub messages: Vec<WireMessage>,
     pub records: Vec<Record>,
     pub invocations: Vec<Invocation>,
     pub runs: Vec<RunInfo>,
@@ -142,7 +143,7 @@ pub(crate) struct AgentPage {
     pub before: Option<u32>,
 }
 
-pub(crate) fn messages(page: &HistoryPage) -> Result<Vec<WireMessage>, AiError> {
+pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
     let mut messages = Vec::new();
     for message in &page.messages {
         let text = message
@@ -169,20 +170,21 @@ pub(crate) fn messages(page: &HistoryPage) -> Result<Vec<WireMessage>, AiError> 
             })
             .collect::<Vec<_>>()
             .join("\n\n");
+        let owner = message
+            .subagent_run_id
+            .as_deref()
+            .map(ag_ui::SubagentRunId::from);
         if !reasoning.is_empty() {
-            let mut value = json!({"id":format!("{}:reasoning",message.id),"role":"reasoning","content":reasoning});
-            if let Some(id) = &message.subagent_run_id {
-                value["subagentRunId"] = json!(id);
-            }
-            messages.push(serde_json::from_value(value).map_err(|_| AiError::StorageFailed)?);
+            messages.push(WireMessage::Reasoning(ReasoningMessage {
+                id: format!("{}:reasoning", message.id).into(),
+                content: reasoning,
+                subagent_run_id: owner.clone(),
+                ..Default::default()
+            }));
         }
-        let mut assistant = json!({ "id": message.id, "role": "assistant", "content": text });
-        if let Some(id) = &message.subagent_run_id {
-            assistant["subagentRunId"] = json!(id);
-        }
-        assistant["metadata"] = json!({"castglean": {
+        let metadata = json!({
             "runId": message.run_id, "status": message.status, "usage": message.usage
-        }});
+        });
         let calls: Vec<_> = message
             .parts
             .parts()
@@ -190,18 +192,21 @@ pub(crate) fn messages(page: &HistoryPage) -> Result<Vec<WireMessage>, AiError> 
             .filter_map(|part| match part {
                 MessagePart::Tool {
                     id, name, input, ..
-                } => Some(json!({
-                    "id": id, "type": "function", "function": {
-                        "name": name, "arguments": input.to_string()
-                    }
-                })),
+                } => Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string())),
                 _ => None,
             })
             .collect();
-        if !calls.is_empty() {
-            assistant["toolCalls"] = json!(calls);
-        }
-        messages.push(serde_json::from_value(assistant).map_err(|_| AiError::StorageFailed)?);
+        messages.push(WireMessage::Assistant(AssistantMessage {
+            id: message.id.as_str().into(),
+            content: Some(text),
+            tool_calls: (!calls.is_empty()).then_some(calls),
+            subagent_run_id: owner.clone(),
+            metadata: Some(ag_ui::JsonObject::from_iter([(
+                "castglean".into(),
+                metadata,
+            )])),
+            ..Default::default()
+        }));
         for part in message.parts.parts() {
             if let MessagePart::Tool {
                 id,
@@ -212,21 +217,20 @@ pub(crate) fn messages(page: &HistoryPage) -> Result<Vec<WireMessage>, AiError> 
             } = part
                 && *state != ToolState::Running
             {
-                let mut tool = json!({
-                    "id": format!("{}:tool:{id}", message.id), "role": "tool", "toolCallId": id,
-                    "content": json!({"output": output, "reference": result}).to_string()
-                });
-                if let Some(owner) = &message.subagent_run_id {
-                    tool["subagentRunId"] = json!(owner);
-                }
-                if *state != ToolState::Completed {
-                    tool["error"] = json!("tool_failed");
-                }
-                messages.push(serde_json::from_value(tool).map_err(|_| AiError::StorageFailed)?);
+                messages.push(WireMessage::Tool(ToolMessage {
+                    id: format!("{}:tool:{id}", message.id).into(),
+                    tool_call_id: id.as_str().into(),
+                    content: json!({"output": output, "reference": result})
+                        .to_string()
+                        .into(),
+                    subagent_run_id: owner.clone(),
+                    error: (*state != ToolState::Completed).then(|| "tool_failed".into()),
+                    ..Default::default()
+                }));
             }
         }
     }
-    Ok(messages)
+    messages
 }
 
 pub(crate) async fn page(
@@ -266,11 +270,7 @@ pub(crate) async fn page(
         })
         .collect();
     Ok(AgentPage {
-        messages: messages(&history)?
-            .into_iter()
-            .map(serde_json::to_value)
-            .collect::<Result<_, _>>()
-            .map_err(|_| AiError::StorageFailed)?,
+        messages: messages(&history),
         interrupts: history.interrupts,
         records,
         invocations,
@@ -377,7 +377,7 @@ pub(crate) fn restore(page: &AgentPage) -> Result<Vec<Value>, AiError> {
         );
     }
     append_stream(&mut events, None, page);
-    append_snapshot(&mut events, page)?;
+    append_snapshot(&mut events, page);
     for invocation in &page.invocations {
         events.extend(invocation_events(invocation, false, &page.interrupts));
     }
@@ -408,7 +408,7 @@ pub(crate) fn update(previous: &AgentPage, page: &AgentPage) -> Result<Vec<Value
         }
     }
     append_stream(&mut events, Some(previous), page);
-    append_snapshot(&mut events, page)?;
+    append_snapshot(&mut events, page);
     for invocation in &page.invocations {
         if previous
             .invocations
@@ -428,20 +428,12 @@ pub(crate) fn update(previous: &AgentPage, page: &AgentPage) -> Result<Vec<Value
     encode_events(events)
 }
 
-fn append_snapshot(events: &mut Vec<Event>, page: &AgentPage) -> Result<(), AiError> {
-    let messages = page
-        .messages
-        .iter()
-        .cloned()
-        .map(serde_json::from_value)
-        .collect::<Result<Vec<WireMessage>, _>>()
-        .map_err(|_| AiError::StorageFailed)?;
-    events.push(Event::messages_snapshot(messages));
+fn append_snapshot(events: &mut Vec<Event>, page: &AgentPage) {
+    events.push(Event::messages_snapshot(page.messages.clone()));
     events.push(Event::state_snapshot(json!({
         "tasks": page.invocations,
         "interrupts": page.interrupts,
     })));
-    Ok(())
 }
 
 // Only runs reachable through spawning tools are nested in the SDK. An
@@ -465,14 +457,10 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
         if record.run_id.as_deref() != page.run.as_ref().map(|run| run.id.as_str()) {
             continue;
         }
-        let Some(message) = page
-            .messages
-            .iter()
-            .find(|message| message["id"] == record.id && message["role"] == "assistant")
-        else {
+        let Some(message) = assistant_message(page, &record.id) else {
             continue;
         };
-        let old = previous.and_then(|old| old.messages.iter().find(|item| item["id"] == record.id));
+        let old = previous.and_then(|page| assistant_message(page, &record.id));
         let old_record =
             previous.and_then(|old| old.records.iter().find(|item| item.id == record.id));
         let closed =
@@ -487,13 +475,17 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
         // Bind the assistant ID before reasoning or tools can create content
         // in the runtime's current reply.
         append_reasoning(&mut owned, previous, page, &record.id, closed);
-        if let Some(delta) = content_delta(old, message) {
+        if let Some(delta) = message
+            .content
+            .as_deref()
+            .and_then(|text| content_delta(old.and_then(|old| old.content.as_deref()), text))
+        {
             owned.push(Event::text_message_content(record.id.clone(), delta));
         }
         if closed {
             owned.push(Event::text_message_end(record.id.clone()));
         }
-        append_tools(&mut owned, previous, page, &record.id, message);
+        append_tools(&mut owned, previous, page, message);
         let owner = stream_owner(page, record);
         events.extend(owned.into_iter().map(|event| match owner {
             Some(id) => event.with_subagent_run_id(id),
@@ -502,14 +494,25 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
     }
 }
 
-fn content_delta<'a>(old: Option<&Value>, message: &'a Value) -> Option<&'a str> {
-    let old_text = old
-        .and_then(|item| item["content"].as_str())
-        .unwrap_or_default();
-    message["content"]
-        .as_str()?
-        .strip_prefix(old_text)
+fn assistant_message<'a>(page: &'a AgentPage, id: &str) -> Option<&'a AssistantMessage> {
+    page.messages.iter().find_map(|message| match message {
+        WireMessage::Assistant(message) if message.id.as_str() == id => Some(message),
+        _ => None,
+    })
+}
+
+fn content_delta<'a>(old: Option<&str>, text: &'a str) -> Option<&'a str> {
+    text.strip_prefix(old.unwrap_or_default())
         .filter(|delta| !delta.is_empty())
+}
+
+fn reasoning_text<'a>(page: &'a AgentPage, id: &str) -> Option<&'a str> {
+    page.messages.iter().find_map(|message| match message {
+        WireMessage::Reasoning(message) if message.id.as_str() == id => {
+            Some(message.content.as_str())
+        }
+        _ => None,
+    })
 }
 
 fn append_reasoning(
@@ -520,17 +523,17 @@ fn append_reasoning(
     closed: bool,
 ) {
     let id = format!("{message_id}:reasoning");
-    let Some(message) = page.messages.iter().find(|message| message["id"] == id) else {
+    let Some(text) = reasoning_text(page, &id) else {
         return;
     };
-    let old = previous.and_then(|page| page.messages.iter().find(|message| message["id"] == id));
+    let old = previous.and_then(|page| reasoning_text(page, &id));
     if old.is_none() {
         events.extend([
             Event::reasoning_start(id.clone()),
             Event::reasoning_message_start(id.clone()),
         ]);
     }
-    if let Some(delta) = content_delta(old, message) {
+    if let Some(delta) = content_delta(old, text) {
         events.push(Event::reasoning_message_content(id.clone(), delta));
     }
     if closed {
@@ -547,49 +550,42 @@ fn append_tools(
     events: &mut Vec<Event>,
     previous: Option<&AgentPage>,
     page: &AgentPage,
-    message_id: &str,
-    message: &Value,
+    message: &AssistantMessage,
 ) {
-    let Some(calls) = message["toolCalls"].as_array() else {
-        return;
-    };
-    for call in calls {
-        let (Some(id), Some(name), Some(arguments)) = (
-            call["id"].as_str(),
-            call["function"]["name"].as_str(),
-            call["function"]["arguments"].as_str(),
-        ) else {
-            continue;
-        };
+    for call in message.tool_calls.iter().flatten() {
+        let id = call.id.as_str();
         let known = previous.is_some_and(|old| {
-            old.messages.iter().any(|message| {
-                message["toolCalls"]
-                    .as_array()
-                    .is_some_and(|calls| calls.iter().any(|call| call["id"] == id))
+            old.messages.iter().any(|message| match message {
+                WireMessage::Assistant(message) => message
+                    .tool_calls
+                    .iter()
+                    .flatten()
+                    .any(|old| old.id == call.id),
+                _ => false,
             })
         });
         if !known {
-            let mut start = ag_ui::ToolCallStartEvent::new(id, name);
-            start.parent_message_id = Some(message_id.into());
+            let start = ToolCallStartEvent::new(id, call.function.name.as_str())
+                .with_parent_message_id(message.id.as_str());
             events.extend([
                 Event::ToolCallStart(start),
-                Event::tool_call_args(id, arguments),
+                Event::tool_call_args(id, call.function.arguments.as_str()),
                 Event::tool_call_end(id),
             ]);
         }
-        if let Some(result) = page
-            .messages
-            .iter()
-            .find(|message| message["role"] == "tool" && message["toolCallId"] == id)
-            && !previous.is_some_and(|old| {
-                old.messages
-                    .iter()
-                    .any(|message| message["id"] == result["id"])
-            })
-            && let (Some(message_id), Some(content)) =
-                (result["id"].as_str(), result["content"].as_str())
-        {
-            events.push(Event::tool_call_result(message_id, id, content));
+        if let Some(result) = page.messages.iter().find_map(|message| match message {
+            WireMessage::Tool(tool) if tool.tool_call_id == call.id => Some(tool),
+            _ => None,
+        }) && !previous.is_some_and(|old| {
+            old.messages
+                .iter()
+                .any(|message| message.id() == &result.id)
+        }) {
+            events.push(Event::tool_call_result(
+                result.id.as_str(),
+                id,
+                result.content.clone(),
+            ));
         }
     }
 }

@@ -128,7 +128,11 @@ export function chapterTrackMarks(
 }
 
 export function formatTrackTime(ms: number) {
-  const clock = formatClock(ms / 1000);
-  const fraction = (ms % 1000).toString().padStart(3, "0").replace(/0+$/, "");
+  const rounded = Math.round(ms);
+  const clock = formatClock(rounded / 1000);
+  const fraction = (rounded % 1000)
+    .toString()
+    .padStart(3, "0")
+    .replace(/0+$/, "");
   return fraction ? `${clock}.${fraction}` : clock;
 }
