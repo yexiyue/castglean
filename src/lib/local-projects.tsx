@@ -58,11 +58,18 @@ export type ImportSession = {
   errors: Record<string, string>;
   operations: Record<string, ImportSource>;
 };
+export type ImportRequest =
+  | { kind: "choose" | "format"; draft?: string }
+  | { kind: "drop"; paths: string[] };
+
 type ProjectsState = {
+  importRequest: ImportRequest | null;
+  setImportRequest: (request: ImportRequest | null) => void;
   projects: LocalProjectListItem[];
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
   upsertProject: (project: LocalProjectSnapshot_Serialize) => void;
+  removeProject: (id: string) => Promise<void>;
   pendingSources: number;
   importSession: (projectId?: string) => ImportSession;
   updateImportSession: (
@@ -78,12 +85,16 @@ const Context = createContext<ProjectsState | null>(null);
 
 /** Host-owned metadata projections. Source text and project edits remain in Rust. */
 export function LocalProjectsProvider({ children }: { children: ReactNode }) {
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(
+    null,
+  );
   const [projects, setProjects] = useState<LocalProjectListItem[]>([]);
   const [draft, setDraft] = useState<Draft>({
     title: "",
     description: "",
   });
   const sessions = useRef(new Map<string, ImportSession>());
+  const deleted = useRef(new Set<string>());
   const pendingRef = useRef(0);
   const [, refreshSessions] = useState(0);
   const importSession = useCallback((projectId?: string) => {
@@ -154,7 +165,11 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
         if (active)
           setProjects((current) => [
             ...current,
-            ...items.filter((item) => !current.some((p) => p.id === item.id)),
+            ...items.filter(
+              (item) =>
+                !deleted.current.has(item.id) &&
+                !current.some((p) => p.id === item.id),
+            ),
           ]);
       })
       .catch(() => {
@@ -169,6 +184,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
   }, []);
   const upsertProject = useCallback(
     (project: LocalProjectSnapshot_Serialize) => {
+      if (deleted.current.has(project.id)) return;
       const item = {
         id: project.id,
         title: project.title,
@@ -185,13 +201,38 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+  async function removeProject(id: string) {
+    const session = sessions.current.get(id);
+    for (const pending of sessions.current.values()) {
+      if (
+        pending.files.some((file) => pending.bookDrafts[file.id] === id) ||
+        (pending === session && Object.keys(pending.operations).length)
+      )
+        throw "busy";
+    }
+    await commands.localProjectDelete(id);
+    deleted.current.add(id);
+    if (session) {
+      sessions.current.delete(id);
+      updateImportSession(session, () => {});
+      await Promise.all(
+        session.files.map((file) =>
+          commands.localSourceRelease(file.id).catch(() => {}),
+        ),
+      );
+    }
+    setProjects((items) => items.filter((item) => item.id !== id));
+  }
   return (
     <Context.Provider
       value={{
+        importRequest,
+        setImportRequest,
         projects,
         draft,
         setDraft,
         upsertProject,
+        removeProject,
         loading,
         loadError,
         pendingSources,

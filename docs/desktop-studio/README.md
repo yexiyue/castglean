@@ -1,5 +1,7 @@
 # CastGlean 桌面有声书工作台企划
 
+正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，单本删除需确认书名。[个人听书规格](../../openspec/changes/simplify-personal-listening/specs/personal-listening/spec.md)
+
 正文选区浮条提供手动归属。已有角色和新建角色在同一对话框处理，保存后正文继续可读。多角色生成的未标注问题在居中的生成前检查中处理。
 
 2026-11-30 从任一台词的片段属性打开「归属到群体」，可多选同场景台词。群体默认用工程旁白音色朗读，可在该片段的检查器中另选群体音色或单句换声。多角色生成分别提示未定归属和群体音色条件。[群体台词方案](../../openspec/changes/add-group-speaker-attribution/design.md)

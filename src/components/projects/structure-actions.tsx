@@ -5,6 +5,9 @@ import {
   BookOpenIcon,
   ChevronDownIcon,
   FilePlusIcon,
+  FileTextIcon,
+  BookPlusIcon,
+  Trash2Icon,
   FilesIcon,
   FolderTreeIcon,
   ListFilterIcon,
@@ -22,6 +25,8 @@ import {
 } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
+import { useLocalProjects } from "@/lib/local-projects";
 import { HeadingRulesEditor } from "@/components/projects/heading-rules-editor";
 import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
@@ -33,6 +38,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -107,6 +114,10 @@ export function StructureActions({
 }) {
   const { t } = useLingui();
   const { workspace } = useDesktopSession();
+  const { importSession, updateImportSession, setImportRequest } =
+    useLocalProjects();
+  const session = importSession(project.id);
+  const [deleting, setDeleting] = useState(false);
   const operations = useMemo(
     () => structureOperations(workspace(project.id)),
     [project.id, workspace],
@@ -348,9 +359,53 @@ export function StructureActions({
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator className="mx-0 my-2" />
                 <DropdownMenuGroup>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger
+                      disabled={
+                        Object.keys(session.operations).length > 0 ||
+                        Object.keys(session.bookDrafts).length > 0
+                      }
+                    >
+                      <FileTextIcon />
+                      <Trans>小说格式</Trans>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup
+                        value={session.split ? "book" : "chapters"}
+                        onValueChange={(value) =>
+                          updateImportSession(session, (draft) => {
+                            draft.split = value === "book";
+                          })
+                        }
+                      >
+                        <DropdownMenuRadioItem closeOnClick value="book">
+                          <Trans>整本小说，自动分章</Trans>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem closeOnClick value="chapters">
+                          <Trans>每个文件作为一章</Trans>
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <DropdownMenuItem
+                    onClick={() => setImportRequest({ kind: "choose" })}
+                  >
+                    <BookPlusIcon />
+                    <Trans>导入小说</Trans>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={onAddSources}>
                     <FilePlusIcon />
                     <Trans>追加原文文件</Trans>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2Icon />
+                    <Trans>删除小说</Trans>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </>
@@ -358,6 +413,9 @@ export function StructureActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </h1>
+      {deleting && (
+        <DeleteBookDialog book={project} onClose={() => setDeleting(false)} />
+      )}
       <Dialog
         open={visible && !!open}
         onOpenChange={(next) => {

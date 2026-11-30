@@ -1,3 +1,4 @@
+import { useLocalProjects } from "@/lib/local-projects";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,6 +12,7 @@ export function GuideSettings({
 }: {
   onSectionChange: (section: string) => void;
 }) {
+  const { setImportRequest: openImport } = useLocalProjects();
   const { t } = useLingui();
   const steps = [
     {
@@ -21,12 +23,13 @@ export function GuideSettings({
         message: "新建工程并选择 TXT；导入后自动分章并保存在本机。",
       }),
       action: (
-        <Link
-          to="/new"
+        <button
+          type="button"
+          onClick={() => openImport({ kind: "format" })}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           <Trans comment="使用指南：进入新建工程">新建工程</Trans>
-        </Link>
+        </button>
       ),
     },
     {

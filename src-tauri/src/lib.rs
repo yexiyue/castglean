@@ -116,6 +116,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             novel_import::splitting::commands::split_adopt,
             novel_import::splitting::commands::split_discard,
             project::local::local_project_create,
+            project::local::local_project_delete,
             project::local::local_project_snapshot,
             project::local::local_project_list,
             project::local::local_project_edit,

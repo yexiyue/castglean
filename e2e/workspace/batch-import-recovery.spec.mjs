@@ -91,6 +91,8 @@ try {
  await page.evaluate(() => { window.fixture.selectedFiles = [{id:'abandoned',filename:'abandoned.txt',encoding:'gbk',bytes:100,samples:['公开样本']}]; });
  await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
  await page.getByText('abandoned.txt',{exact:true}).waitFor();
+ // The importer now overlays the shelf. Preserve the simulated desktop host on reload.
+ await page.evaluate(() => history.replaceState(null, '', '/?fixture=desktop&empty=1'));
  let unloadPrompt = false;
  page.once('dialog', async dialog => { unloadPrompt = dialog.type() === 'beforeunload'; await dialog.accept(); });
  await page.reload();

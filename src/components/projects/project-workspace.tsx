@@ -31,7 +31,7 @@ export function ProjectWorkspace({
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const { upsertProject } = useLocalProjects();
+  const { setImportRequest: openImport, upsertProject } = useLocalProjects();
   const reader = useWorkspaceReader();
   const [project, setProject] = useState(initial);
   const latestProject = useRef(project);
@@ -179,10 +179,7 @@ export function ProjectWorkspace({
                 onAddSources={
                   onAddSources ??
                   (() => {
-                    void navigate({
-                      to: "/new",
-                      search: { draft: project.id, append: true },
-                    });
+                    openImport({ kind: "format", draft: project.id });
                   })
                 }
               />
@@ -195,10 +192,7 @@ export function ProjectWorkspace({
                     onClick={
                       onAddSources ??
                       (() => {
-                        void navigate({
-                          to: "/new",
-                          search: { draft: project.id, append: true },
-                        });
+                        openImport({ kind: "format", draft: project.id });
                       })
                     }
                   >

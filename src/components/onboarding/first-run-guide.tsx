@@ -1,10 +1,9 @@
+import { useLocalProjects } from "@/lib/local-projects";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, BookOpenIcon } from "lucide-react";
 
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { FirstRunStep } from "@/lib/first-run-step";
-import { openImport } from "@/lib/import-intent";
 
 /**
  * 首次使用引导层：只把用户带到「看到章节列表」这一步。
@@ -19,6 +18,7 @@ export function FirstRunGuide({
   draftId?: string;
   onSkip: () => void;
 }) {
+  const { setImportRequest: openImport } = useLocalProjects();
   const { t } = useLingui();
   const continueDraft = step === "draft" ? draftId : undefined;
   return (
@@ -51,13 +51,14 @@ export function FirstRunGuide({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to="/new"
-          onClick={() => {
-            if (!continueDraft) openImport({ kind: "choose" });
-          }}
-          search={continueDraft ? { draft: continueDraft } : {}}
-          className={buttonVariants()}
+        <Button
+          onClick={() =>
+            openImport(
+              continueDraft
+                ? { kind: "format", draft: continueDraft }
+                : { kind: "choose" },
+            )
+          }
         >
           {continueDraft ? (
             <Trans comment="首次使用引导：继续未完成的导入">继续导入</Trans>
@@ -65,7 +66,7 @@ export function FirstRunGuide({
             <Trans comment="首次使用引导：创建第一个工程">导入小说</Trans>
           )}
           <ArrowRightIcon data-icon="inline-end" />
-        </Link>
+        </Button>
         <Button variant="ghost" onClick={onSkip}>
           <Trans comment="首次使用引导：跳过引导">跳过</Trans>
         </Button>

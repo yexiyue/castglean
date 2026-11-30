@@ -89,6 +89,7 @@ export const commands = {
 	splitAdopt: (proposalId: string, commandId: string) => __TAURI_INVOKE<CommandResult_Serialize>("split_adopt", { proposalId, commandId }),
 	splitDiscard: (proposalId: string, commandId: string) => __TAURI_INVOKE<CommandResult_Serialize>("split_discard", { proposalId, commandId }),
 	localProjectCreate: (title: string, description: string) => __TAURI_INVOKE<LocalProjectSnapshot_Serialize>("local_project_create", { title, description }),
+	localProjectDelete: (id: string) => __TAURI_INVOKE<null>("local_project_delete", { id }),
 	localProjectSnapshot: (id: string) => __TAURI_INVOKE<LocalProjectSnapshot_Serialize>("local_project_snapshot", { id }),
 	localProjectList: () => __TAURI_INVOKE<LocalProjectListItem[]>("local_project_list"),
 	localProjectEdit: (id: string, revision: number, commandId: string, edit: ProjectEdit_Deserialize) => __TAURI_INVOKE<CommandResult_Serialize>("local_project_edit", { id, revision, commandId, edit }),

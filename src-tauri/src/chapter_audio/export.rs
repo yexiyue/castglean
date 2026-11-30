@@ -27,6 +27,7 @@ pub(crate) struct ChapterExportView {
     pub filename: String,
 }
 struct Job {
+    project_id: String,
     view: ChapterExportView,
     cancel: Arc<AtomicBool>,
     target: PathBuf,
@@ -34,6 +35,12 @@ struct Job {
 #[derive(Default)]
 pub(crate) struct ExportState(Mutex<HashMap<String, Job>>);
 impl ExportState {
+    pub(super) fn active_for(&self, project_id: &str) -> bool {
+        self.0.lock().map_or(true, |jobs| {
+            jobs.values()
+                .any(|job| job.project_id == project_id && job.view.status == "running")
+        })
+    }
     pub(crate) fn active_count(&self) -> Result<u32, ChapterAudioError> {
         self.0
             .lock()
@@ -421,6 +428,9 @@ pub(crate) fn start(
     {
         return Ok(None);
     }
+    // A book may be deleted while the native destination picker is open.
+    let _admission = state.starting.blocking_lock();
+    tauri::async_runtime::block_on(store::find(&*db, &run_id))?;
     let view = ChapterExportView {
         id: uuid::Uuid::new_v4().to_string(),
         run_id,
@@ -448,12 +458,14 @@ pub(crate) fn start(
         jobs.insert(
             view.id.clone(),
             Job {
+                project_id,
                 view: view.clone(),
                 cancel: cancel.clone(),
                 target: target.clone(),
             },
         );
     }
+    drop(_admission);
     let id = view.id.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let exports = app.state::<ExportState>();
@@ -494,6 +506,7 @@ mod tests {
         exports.0.lock().unwrap().insert(
             id.into(),
             Job {
+                project_id: "p".into(),
                 view: ChapterExportView {
                     id: id.into(),
                     run_id: "run".into(),

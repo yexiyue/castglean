@@ -9,12 +9,12 @@ page.on("pageerror", (error) => errors.push(error.message));
 const calls = (command) => page.evaluate((command) => window.fixture.calls.filter((call) => call.command === command).length, command);
 try {
   await page.goto("http://localhost:1437/new?empty=1&fixture=desktop");
-  const importer = page.getByRole("region", { name: "导入小说" });
+  const importer = page.getByRole("dialog", { name: "导入小说" });
   const mode = importer.getByRole("combobox", { name: "TXT 导入方式", exact: true });
   const pick = importer.getByRole("button", { name: "选择 TXT 文件", exact: true });
   await pick.waitFor();
-  assert.equal(await mode.count(), 0);
-  await importer.getByText("单个 UTF-8 文件会自动导入。", { exact: true }).waitFor();
+  assert.equal(await mode.inputValue(), "book");
+
   // 拖入 → 全窗口提示；离开 → 提示消失。
   await page.evaluate(() => window.fixture.fireDragEvent("enter", ["/tmp/公开样本.txt"]));
   await page.getByText("松开以导入 TXT", { exact: true }).waitFor();

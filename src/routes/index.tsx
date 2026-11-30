@@ -1,6 +1,13 @@
+import { useState } from "react";
+import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRightIcon, BookOpenIcon, PlusIcon } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  ArrowRightIcon,
+  BookOpenIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
@@ -9,24 +16,32 @@ import { PageShell } from "@/components/page-shell";
 import { ContinueListening } from "@/components/projects/continue-listening";
 import { ProjectCardContent } from "@/components/projects/project-card";
 import { ProjectFlowHint } from "@/components/projects/project-flow-hint";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useDragImport } from "@/hooks/use-drag-import";
 import { firstRunStep } from "@/lib/first-run-step";
-import { openImport } from "@/lib/import-intent";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
 import { cn } from "@/lib/utils";
 
 function HomePage() {
   const { t } = useLingui();
-  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const dragging = useDragImport((paths) => {
-    if (paths.length) {
+    if (!importing && paths.length) {
       openImport({ kind: "drop", paths });
-      void navigate({ to: "/new" });
     }
   });
-  const { projects, draft, loadError, loading } = useLocalProjects();
+  const {
+    importRequest: importing,
+    setImportRequest: openImport,
+    projects,
+    draft,
+    loadError,
+    loading,
+  } = useLocalProjects();
   const {
     loading: appStateLoading,
     onboardingCompleted,
@@ -56,6 +71,9 @@ function HomePage() {
       }
     >
       <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-5 p-5">
+        {deleting && (
+          <DeleteBookDialog book={deleting} onClose={() => setDeleting(null)} />
+        )}
         {dragging && (
           <p role="status">
             <Trans>松开以导入小说</Trans>
@@ -103,8 +121,8 @@ function HomePage() {
               })}
               className="grid project-card-columns gap-4"
             >
-              <Link
-                to="/new"
+              <button
+                type="button"
                 onClick={() => openImport({ kind: "choose" })}
                 className={cn(
                   "flex min-h-20 items-center gap-3 rounded-xl border border-dashed border-border bg-card p-4 transition-colors outline-none hover:border-ring/50",
@@ -122,51 +140,48 @@ function HomePage() {
                     <Trans>导入小说</Trans>
                   </span>
                 </span>
-              </Link>
-              {unfinished.map((project) => (
-                <Link
+              </button>
+              {projects.map((project) => (
+                <div
                   key={project.id}
-                  to="/new"
-                  search={{ draft: project.id }}
-                  className={cn(
-                    "flex min-h-20 items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors outline-none hover:border-ring/50",
-                    "focus-visible:ring-2 focus-visible:ring-ring",
-                  )}
+                  className="flex min-w-0 items-center rounded-xl border border-border bg-card pr-2"
                 >
-                  <ProjectCardContent
-                    project={project}
-                    hint={
-                      <>
-                        <Trans comment="重新打开未另存的导入草案">
-                          继续导入
-                        </Trans>
-                        <ArrowRightIcon className="ml-1 inline size-3.5" />
-                      </>
-                    }
-                  />
-                </Link>
-              ))}
-              {completed.map((project) => (
-                <Link
-                  key={project.id}
-                  to="/project/$id"
-                  params={{ id: project.id }}
-                  className={cn(
-                    "flex min-h-20 items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors outline-none hover:border-ring/50",
-                    "focus-visible:ring-2 focus-visible:ring-ring",
-                  )}
-                >
-                  <ProjectCardContent
-                    project={project}
-                    hint={
-                      <Plural
-                        value={project.chapterCount}
-                        other="# 章"
-                        comment="工程中的章节数量"
+                  {project.sourceCount === 0 ? (
+                    <button
+                      type="button"
+                      className="flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-md p-4 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() =>
+                        openImport({ kind: "format", draft: project.id })
+                      }
+                    >
+                      <ProjectCardContent
+                        project={project}
+                        hint={<Trans>继续导入</Trans>}
                       />
-                    }
-                  />
-                </Link>
+                    </button>
+                  ) : (
+                    <Link
+                      to="/project/$id"
+                      params={{ id: project.id }}
+                      className="flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-md p-4 hover:bg-accent"
+                    >
+                      <ProjectCardContent
+                        project={project}
+                        hint={
+                          <Plural value={project.chapterCount} other="# 章" />
+                        }
+                      />
+                    </Link>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t`删除《${project.title}》`}
+                    onClick={() => setDeleting(project)}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
               ))}
             </section>
             {!loading && !loadError && projects.length === 0 && !showGuide ? (
@@ -186,12 +201,16 @@ function HomePage() {
                 actions={
                   draft.title || draft.description ? (
                     // 恢复草稿是独立入口：网格里的新建卡不会带出未提交的标题。
-                    <Link to="/new" className={buttonVariants()}>
+                    <button
+                      type="button"
+                      onClick={() => openImport({ kind: "format" })}
+                      className={buttonVariants()}
+                    >
                       <Trans comment="继续尚未完成的章节导入">
                         继续导入草稿
                       </Trans>
                       <ArrowRightIcon data-icon="inline-end" />
-                    </Link>
+                    </button>
                   ) : null
                 }
               />

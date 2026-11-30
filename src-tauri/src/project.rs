@@ -1,5 +1,6 @@
 //! Local project domain, immutable sources, and database-owned editing use cases.
 mod assets;
+mod delete;
 pub(crate) mod detection;
 pub(crate) mod edits;
 pub(crate) mod encoding;

@@ -27,13 +27,14 @@ try {
   await page.waitForURL(url => url.pathname === "/");
 
   await page.goto("http://localhost:1437/?fixture=desktop&unfinishedProject=1");
-  const unfinished = page.getByRole("link", { name: /山海之间.*继续导入/ });
+  const unfinished = page.getByRole("button", { name: /山海之间.*继续导入/ });
   await unfinished.waitFor();
   await page.keyboard.press("Tab");
   await unfinished.focus();
   assert.equal(await unfinished.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none"), true);
   await page.keyboard.press("Enter");
-  await page.waitForURL(url => url.pathname === "/new" && url.searchParams.get("draft") === "fixture-project");
+  await page.getByRole("dialog", {name:"导入小说"}).waitFor();
+  assert.equal(new URL(page.url()).pathname,"/");
   console.log("PASS guide navigation retains native link semantics and keyboard behavior");
 } finally {
   await browser.close();

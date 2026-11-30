@@ -1,3 +1,4 @@
+import { NovelImportDialog } from "@/components/projects/novel-import-dialog";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Link,
@@ -10,7 +11,6 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  PlusIcon,
   XIcon,
 } from "lucide-react";
 // 设置入口固定在最左侧栏底部（app-header-actions 的 RailFooter）；模型中心在首页侧栏顶部导航区。
@@ -20,7 +20,7 @@ import { LibrarySidebar } from "@/components/library-sidebar";
 import { ChapterPlaybackBar } from "@/components/projects/chapter-playback-bar";
 import { useChapterPlayback } from "@/components/projects/chapter-playback-provider";
 import { SettingsPanel } from "@/components/settings/settings-panel";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -50,7 +50,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   const window = useDesktopWindow();
   const location = useLocation();
   const navigate = useNavigate();
-  const { projects } = useLocalProjects();
+  const { importRequest: request, projects } = useLocalProjects();
   const { player, inlineControls } = useChapterPlayback();
   const showChapterBar =
     (!inlineControls || location.pathname === "/settings") &&
@@ -218,17 +218,6 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <Link
-          to="/new"
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "justify-start",
-          )}
-          onClick={() => setSwitcherOpen(false)}
-        >
-          <PlusIcon />
-          <Trans comment="创建新的制作工程">新建工程</Trans>
-        </Link>
       </PopoverContent>
     </Popover>
   );
@@ -306,6 +295,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <WindowCloseGuard />
+        {request && <NovelImportDialog request={request} />}
         <AuditionRecovery />
         <CandidateMutationRecovery />
         <StudioRecovery />

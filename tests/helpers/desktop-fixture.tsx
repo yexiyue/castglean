@@ -269,6 +269,7 @@ if (params.get("fixture") === "desktop") {
     if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
     if (command === "app_state_complete_onboarding") { writeFixtureOnboarding(); return { onboardingCompleted: true }; }
+    if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }
     if (command === "local_project_create") { created = { id: createdBooks.size ? `created-project-${createdBooks.size + 1}` : "created-project", title: args.title, description: args.description, revision: 1, sources: [], chapters: [], volumes: [], corrections: [], rules: [], issues: [], canUndo: false }; createdBooks.set(created.id, created); persistCreated(); return structuredClone(created); }
     if (command === "local_project_snapshot" && createdBooks.has(args.id)) return structuredClone(createdBooks.get(args.id));
     if (command === "local_project_snapshot" && created?.id === args.id) return structuredClone(created);

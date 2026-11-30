@@ -28,7 +28,7 @@ export function ProjectSearch({
   onChapter?: (chapter: Chapter_Serialize) => void;
 }) {
   const { t } = useLingui();
-  const { projects } = useLocalProjects();
+  const { setImportRequest: openImport, projects } = useLocalProjects();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -59,7 +59,7 @@ export function ProjectSearch({
     icon: BookOpenIcon,
     select: () => {
       if (project.sourceCount === 0)
-        void navigate({ to: "/new", search: { draft: project.id } });
+        openImport({ kind: "format", draft: project.id });
       else void navigate({ to: "/project/$id", params: { id: project.id } });
     },
   }));

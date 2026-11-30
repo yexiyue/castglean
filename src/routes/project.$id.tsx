@@ -35,13 +35,19 @@ function ProjectPage() {
   useEffect(() => {
     workspace(id).section = section;
   }, [workspace, id, section]);
-  const { upsertProject } = useLocalProjects();
+  const {
+    setImportRequest: openImport,
+    upsertProject,
+    projects,
+  } = useLocalProjects();
+  const revision = projects.find((project) => project.id === id)?.revision;
   const [loaded, setLoaded] = useState<LocalProjectSnapshot_Serialize | null>(
     null,
   );
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const project = loaded?.id === id ? loaded : undefined;
   useEffect(() => {
+    void revision;
     if (id === "sample") return;
     let active = true;
     setState("loading");
@@ -59,7 +65,7 @@ function ProjectPage() {
     return () => {
       active = false;
     };
-  }, [id, upsertProject]);
+  }, [id, revision, upsertProject]);
   if (id === "sample") return <SampleWorkspace section={section} />;
   if (project?.sources.length)
     return (
@@ -92,13 +98,13 @@ function ProjectPage() {
             <Link to="/" className={buttonVariants()}>
               <Trans>返回工程列表</Trans>
             </Link>
-            <Link
-              to="/new"
-              search={{ draft: project?.id }}
+            <button
+              type="button"
+              onClick={() => openImport({ kind: "format", draft: project?.id })}
               className={buttonVariants({ variant: "ghost" })}
             >
               <Trans comment="重新开始新建工程与章节导入">重新导入</Trans>
-            </Link>
+            </button>
           </>
         }
       />

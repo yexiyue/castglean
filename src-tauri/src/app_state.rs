@@ -41,6 +41,8 @@ pub(crate) enum AppStateError {
 struct StoredState {
     version: u32,
     onboarding_completed: bool,
+    #[serde(skip)]
+    deleted_books: std::collections::HashSet<String>,
     #[serde(default)]
     bookmark: Option<ListeningBookmark>,
 }
@@ -49,6 +51,7 @@ impl Default for StoredState {
     fn default() -> Self {
         Self {
             version: STATE_VERSION,
+            deleted_books: Default::default(),
             onboarding_completed: false,
             bookmark: None,
         }
@@ -68,6 +71,21 @@ impl AppState {
             path,
             inner: Mutex::new(stored),
         }
+    }
+
+    pub(crate) fn forget_book(&self, id: &str) -> Result<(), AppStateError> {
+        let mut state = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        state.deleted_books.insert(id.to_owned());
+        if state
+            .bookmark
+            .as_ref()
+            .is_some_and(|mark| mark.project_id == id)
+        {
+            state.bookmark = None;
+            crate::atomic_json::save(&self.path, &*state, None)
+                .map_err(|_| AppStateError::WriteFailed)?;
+        }
+        Ok(())
     }
 
     fn snapshot(&self) -> Result<AppStateSnapshot, AppStateError> {
@@ -143,6 +161,9 @@ pub(crate) async fn save_listening_bookmark(
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut inner = state.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        if inner.deleted_books.contains(&bookmark.project_id) {
+            return Ok(());
+        }
         let mut next = inner.clone();
         next.bookmark = Some(bookmark);
         next.onboarding_completed = true;

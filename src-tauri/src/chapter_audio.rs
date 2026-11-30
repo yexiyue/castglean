@@ -38,6 +38,10 @@ pub(crate) async fn active_tasks(app: &tauri::AppHandle) -> Result<u32, String> 
     Ok(u32::from(active) + exports)
 }
 
+pub(crate) fn exporting_book(app: &tauri::AppHandle, project_id: &str) -> bool {
+    app.state::<export::ExportState>().active_for(project_id)
+}
+
 /// 启动恢复后注册域状态：上次在途任务标为中断，不自动重新生成。
 pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     let root = crate::storage::data(app).join("chapter-audio");

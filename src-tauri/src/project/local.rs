@@ -110,3 +110,39 @@ pub(crate) async fn local_project_text(
     .await
     .map_err(|_| ProjectError::ReadFailed)?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn local_project_delete(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), ProjectError> {
+    let (db, _) = resources(&app)?;
+    let audio = app.state::<crate::chapter_audio::ChapterAudioState>();
+    let runs = {
+        let _admission = audio.starting.lock().await;
+        if crate::chapter_audio::exporting_book(&app, &id) {
+            return Err(ProjectError::Busy);
+        }
+        super::delete::remove(&db, &id).await?
+    };
+    let app_state = app
+        .state::<std::sync::Arc<crate::app_state::AppState>>()
+        .inner()
+        .clone();
+    if !matches!(
+        tauri::async_runtime::spawn_blocking(move || app_state.forget_book(&id)).await,
+        Ok(Ok(()))
+    ) {
+        tracing::warn!(target:"project", "could not clear deleted book bookmark");
+    }
+    for run in runs {
+        if uuid::Uuid::parse_str(&run).is_ok()
+            && let Err(err) = tokio::fs::remove_dir_all(audio.run_dir(&run)).await
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(target:"project", "could not clean deleted book's audio cache");
+        }
+    }
+    Ok(())
+}
