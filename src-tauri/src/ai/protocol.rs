@@ -7,7 +7,7 @@ use ag_ui::{
     AssistantMessage, Event, Message as WireMessage, ReasoningMessage, RunAgentInput, ToolCall,
     ToolCallStartEvent, ToolMessage,
 };
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -97,26 +97,10 @@ impl AgentRequest {
 pub(crate) struct Record {
     pub id: String,
     pub run_id: Option<String>,
-    pub subagent_run_id: Option<String>,
     pub status: String,
     pub usage: Option<super::types::TokenUsage>,
     pub results: Vec<ResultReference>,
     pub tools: BTreeMap<String, ResultReference>,
-}
-
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Invocation {
-    pub id: String,
-    pub run_id: String,
-    pub name: String,
-    pub parent_id: Option<String>,
-    pub tool_call_id: Option<String>,
-    pub message_id: Option<String>,
-    pub status: String,
-    pub error: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub casting_progress: Option<CastingProgress>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -137,7 +121,7 @@ pub(crate) struct AgentPage {
     #[specta(type = Vec<specta_typescript::Unknown>)]
     pub messages: Vec<WireMessage>,
     pub records: Vec<Record>,
-    pub invocations: Vec<Invocation>,
+    pub casting_progress: BTreeMap<String, CastingProgress>,
     pub runs: Vec<RunInfo>,
     pub run: Option<RunInfo>,
     pub before: Option<u32>,
@@ -170,15 +154,11 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             })
             .collect::<Vec<_>>()
             .join("\n\n");
-        let owner = message
-            .subagent_run_id
-            .as_deref()
-            .map(ag_ui::SubagentRunId::from);
         if !reasoning.is_empty() {
             messages.push(WireMessage::Reasoning(ReasoningMessage {
                 id: format!("{}:reasoning", message.id).into(),
                 content: reasoning,
-                subagent_run_id: owner.clone(),
+
                 ..Default::default()
             }));
         }
@@ -200,7 +180,7 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             id: message.id.as_str().into(),
             content: Some(text),
             tool_calls: (!calls.is_empty()).then_some(calls),
-            subagent_run_id: owner.clone(),
+
             metadata: Some(ag_ui::JsonObject::from_iter([(
                 "castglean".into(),
                 metadata,
@@ -223,7 +203,7 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
                     content: json!({"output": output, "reference": result})
                         .to_string()
                         .into(),
-                    subagent_run_id: owner.clone(),
+
                     error: (*state != ToolState::Completed).then(|| "tool_failed".into()),
                     ..Default::default()
                 }));
@@ -237,8 +217,7 @@ pub(crate) async fn page(
     db: &DatabaseConnection,
     history: HistoryPage,
 ) -> Result<AgentPage, AiError> {
-    let mut invocations = history.invocations.clone();
-    load_casting_progress(db, &history.session.id, &mut invocations).await?;
+    let casting_progress = load_casting_progress(db, &history).await?;
     let records = history
         .messages
         .iter()
@@ -261,7 +240,7 @@ pub(crate) async fn page(
             Record {
                 id: message.id.clone(),
                 run_id: message.run_id.clone(),
-                subagent_run_id: message.subagent_run_id.clone(),
+
                 status: message.status.clone(),
                 usage: message.usage.clone(),
                 results,
@@ -273,7 +252,7 @@ pub(crate) async fn page(
         messages: messages(&history),
         interrupts: history.interrupts,
         records,
-        invocations,
+        casting_progress,
         contexts: history.contexts,
         session: history.session,
         runs: history.runs,
@@ -284,46 +263,32 @@ pub(crate) async fn page(
 
 async fn load_casting_progress(
     db: &DatabaseConnection,
-    session_id: &str,
-    invocations: &mut [Invocation],
-) -> Result<(), AiError> {
-    use crate::database::entity::{ai_interrupt, ai_run};
-    use crate::voice_binding::suggest::auditions::APPROVAL_REASON;
-
-    let mut casting: BTreeMap<_, _> = invocations
-        .iter_mut()
-        .filter(|task| task.name == "casting")
-        .map(|task| (task.id.clone(), task))
-        .collect();
-    if casting.is_empty() {
-        return Ok(());
+    history: &HistoryPage,
+) -> Result<BTreeMap<String, CastingProgress>, AiError> {
+    use crate::database::entity::ai_interrupt;
+    let mut progress = BTreeMap::new();
+    let ids = history
+        .contexts
+        .iter()
+        .filter(|(_, c)| c.action == super::WorkspaceAction::Cast)
+        .map(|(id, _)| id.clone())
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return Ok(progress);
     }
-    // An invocation can request another audition batch after a partial failure.
-    // Apply approved batches in originating run order so the newest batch wins.
-    let receipts = ai_interrupt::Entity::find()
-        .inner_join(ai_run::Entity)
-        .filter(ai_interrupt::Column::SessionId.eq(session_id))
-        .filter(ai_interrupt::Column::InvocationId.is_in(casting.keys().cloned()))
-        .filter(ai_interrupt::Column::ConsumedBy.is_not_null())
-        .order_by_asc(ai_run::Column::CreatedAt)
-        .order_by_asc(ai_run::Column::Id)
+    let rows = ai_interrupt::Entity::find()
+        .filter(ai_interrupt::Column::SessionId.eq(&history.session.id))
+        .filter(ai_interrupt::Column::ConsumedBy.is_in(ids))
         .all(db)
         .await?;
-    for row in receipts {
-        if row.request["reason"] != APPROVAL_REASON {
-            continue;
-        }
-        if let Some(task) = row
-            .invocation_id
-            .as_ref()
-            .and_then(|id| casting.get_mut(id))
-            && let Some(response) = row.response
+    for row in rows {
+        if let (Some(id), Some(response)) = (row.consumed_by, row.response)
             && response["castingReceipt"]["decision"] == "approved"
         {
-            task.casting_progress = Some(casting_progress(&response)?);
+            progress.insert(id, casting_progress(&response)?);
         }
     }
-    Ok(())
+    Ok(progress)
 }
 
 fn casting_progress(response: &Value) -> Result<CastingProgress, AiError> {
@@ -369,18 +334,8 @@ pub(crate) fn restore(page: &AgentPage) -> Result<Vec<Value>, AiError> {
     if let Some(run) = &page.run {
         events.push(Event::run_started(page.session.id.clone(), run.id.clone()));
     }
-    for invocation in &page.invocations {
-        events.extend(
-            invocation_events(invocation, true, &page.interrupts)
-                .into_iter()
-                .take(1),
-        );
-    }
     append_stream(&mut events, None, page);
     append_snapshot(&mut events, page);
-    for invocation in &page.invocations {
-        events.extend(invocation_events(invocation, false, &page.interrupts));
-    }
     if let Some(run) = &page.run
         && !active(run)
     {
@@ -394,31 +349,8 @@ pub(crate) fn update(previous: &AgentPage, page: &AgentPage) -> Result<Vec<Value
         return restore(page);
     }
     let mut events = Vec::new();
-    for invocation in &page.invocations {
-        if !previous
-            .invocations
-            .iter()
-            .any(|old| old.id == invocation.id)
-        {
-            events.extend(
-                invocation_events(invocation, true, &page.interrupts)
-                    .into_iter()
-                    .take(1),
-            );
-        }
-    }
     append_stream(&mut events, Some(previous), page);
     append_snapshot(&mut events, page);
-    for invocation in &page.invocations {
-        if previous
-            .invocations
-            .iter()
-            .find(|old| old.id == invocation.id)
-            .is_none_or(|old| old.status != invocation.status)
-        {
-            events.extend(invocation_events(invocation, false, &page.interrupts));
-        }
-    }
     if let Some(run) = &page.run
         && !active(run)
         && previous.run.as_ref().is_some_and(active)
@@ -431,25 +363,9 @@ pub(crate) fn update(previous: &AgentPage, page: &AgentPage) -> Result<Vec<Value
 fn append_snapshot(events: &mut Vec<Event>, page: &AgentPage) {
     events.push(Event::messages_snapshot(page.messages.clone()));
     events.push(Event::state_snapshot(json!({
-        "tasks": page.invocations,
+        "castingProgress": page.casting_progress,
         "interrupts": page.interrupts,
     })));
-}
-
-// Only runs reachable through spawning tools are nested in the SDK. An
-// unanchored stream otherwise creates a root reply without the snapshot's ID.
-fn stream_owner<'a>(page: &AgentPage, record: &'a Record) -> Option<&'a str> {
-    let owner = record.subagent_run_id.as_deref()?;
-    let mut current = owner;
-    for _ in &page.invocations {
-        let invocation = page.invocations.iter().find(|item| item.id == current)?;
-        invocation.tool_call_id.as_ref()?;
-        match invocation.parent_id.as_deref() {
-            Some(parent) => current = parent,
-            None => return Some(owner),
-        }
-    }
-    None
 }
 
 fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &AgentPage) {
@@ -486,11 +402,7 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
             owned.push(Event::text_message_end(record.id.clone()));
         }
         append_tools(&mut owned, previous, page, message);
-        let owner = stream_owner(page, record);
-        events.extend(owned.into_iter().map(|event| match owner {
-            Some(id) => event.with_subagent_run_id(id),
-            None => event,
-        }));
+        events.extend(owned);
     }
 }
 
@@ -588,38 +500,6 @@ fn append_tools(
             ));
         }
     }
-}
-
-fn invocation_events(invocation: &Invocation, start: bool, interrupts: &[Value]) -> Vec<Event> {
-    let mut events = Vec::new();
-    if start {
-        let mut event =
-            ag_ui::SubagentStartedEvent::new(invocation.id.clone(), invocation.name.clone());
-        event.parent_subagent_run_id = invocation.parent_id.clone().map(Into::into);
-        event.parent_tool_call_id = invocation.tool_call_id.clone().map(Into::into);
-        event.parent_message_id = invocation.message_id.clone().map(Into::into);
-        events.push(Event::SubagentStarted(event));
-    }
-    match invocation.status.as_str() {
-        "suspended" => events.push(Event::subagent_finished_suspended(
-            invocation.id.clone(),
-            interrupts
-                .iter()
-                .filter(|value| value["subagentRunId"].as_str() == Some(&invocation.id))
-                .filter_map(|value| value["id"].as_str().map(str::to_owned))
-                .collect::<Vec<_>>(),
-        )),
-        "succeeded" => events.push(Event::subagent_finished_success(invocation.id.clone())),
-        "failed" | "cancelled" | "interrupted" => events.push(Event::subagent_error(
-            invocation.id.clone(),
-            invocation
-                .error
-                .clone()
-                .unwrap_or_else(|| "task_failed".into()),
-        )),
-        _ => {}
-    }
-    events
 }
 
 fn terminal(page: &AgentPage, run: &RunInfo) -> Event {

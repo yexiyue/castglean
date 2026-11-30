@@ -123,6 +123,7 @@ export function CharacterVoiceAssignment({
                   voiceName(voice)
                 )}
               </span>
+              {binding?.origin?.origin === "automatic" && <span className="shrink-0 text-xs text-muted-foreground"><Trans>朗读时自动绑定</Trans></span>}
               {binding?.origin?.origin === "suggestion" ? (
                 <span className="shrink-0 text-xs text-muted-foreground">
                   <Trans>来自建议</Trans>

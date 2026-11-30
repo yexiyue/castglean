@@ -76,7 +76,7 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
     use crate::{
         ai::{
             self,
-            agent::{Role, Subagent},
+            agent::{ModelStage, Role},
             dispatch::ToolDispatch,
             hook::Hook,
             messages::{MessagePart, ToolState},
@@ -93,9 +93,7 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
         MockTurn::tool_call(format!("call-{index}"), "propose_auditions", args.clone())
     }));
     let (_root, db, _, root_lease) = fixture_saved().await;
-    let lease = ai::invocations::begin(&db, &root_lease, "casting")
-        .await
-        .unwrap();
+    let lease = root_lease;
     let output = Output::new(db.clone(), lease.clone());
     output.start(1).await.unwrap();
     let dispatch = ToolDispatch::new(db.clone(), lease.clone());
@@ -117,7 +115,7 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
             draft: draft.clone(),
             dispatch,
         });
-    let _ = Subagent::new(builder, Role::Casting, None)
+    let _ = ModelStage::new(builder, Role::Casting, None)
         .run("提交试听计划", &token)
         .await;
     assert_eq!(hook.failure(), None);
@@ -396,9 +394,7 @@ async fn approval_interrupt_is_atomic_with_the_tool_receipt() {
     use sea_orm::{ConnectionTrait, TransactionTrait};
 
     let (_root, db, _, root_lease) = fixture_saved().await;
-    let lease = ai::invocations::begin(&db, &root_lease, "casting")
-        .await
-        .unwrap();
+    let lease = root_lease;
     let output = Output::new(db.clone(), lease.clone());
     output.start(1).await.unwrap();
     let dispatch = ToolDispatch::new(db.clone(), lease.clone());

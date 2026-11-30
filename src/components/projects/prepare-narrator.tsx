@@ -2,16 +2,18 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useModelResources } from "@/hooks/use-model-resources";
-import { commands, type ModelPreparationPlan } from "@/lib/bindings";
+import { commands, type ChapterAudioDeviceChoice, type ModelPreparationPlan } from "@/lib/bindings";
 import { formatBytes, variantOf } from "@/lib/models";
 import { narratorModel } from "@/lib/narrator-choice";
 
 export function PrepareNarrator({
+  device,
   ready,
   hasVoice,
   blocked,
   onListen,
 }: {
+  device: ChapterAudioDeviceChoice | null;
   ready: boolean;
   hasVoice: boolean;
   blocked: boolean;
@@ -19,7 +21,7 @@ export function PrepareNarrator({
 }) {
   const { t } = useLingui();
   const { entries, refresh, loading, error: modelError } = useModelResources();
-  const model = narratorModel(entries, false);
+  const model = narratorModel(entries, false, device);
   const [plan, setPlan] = useState<ModelPreparationPlan | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState(false);

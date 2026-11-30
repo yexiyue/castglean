@@ -34,6 +34,7 @@ async fn delegation(fail_child: bool) {
                 "read_analysis",
                 "analyze_chapter",
                 "cast_voices",
+                "listen_to_chapter",
                 "check_splitting",
             ];
             expected.sort_unstable();
@@ -188,7 +189,7 @@ async fn delegation(fail_child: bool) {
             .iter()
             .filter(|m| m.role == "assistant")
             .count(),
-        if fail_child { 3 } else { 2 }
+        if fail_child { 2 } else { 1 }
     );
     let completed = page
         .messages

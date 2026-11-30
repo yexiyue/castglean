@@ -249,6 +249,7 @@ test("casting review returns to the assistant beside the character detail", asyn
   await openDesktop(page, "agentScenario=casting-card");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   const detail = page.locator('[data-slot="character-detail"]');
+  await detail.getByText("声音画像", {exact:true}).click();
   const profile = detail.getByRole("textbox");
   await profile.fill("保留旁白画像草稿");
   await openRightView(page, "assistant");

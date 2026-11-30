@@ -2,12 +2,13 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useContext, useEffect, useState } from "react";
 import {
-  DelegatedToolContext,
-  type DelegatedToolContextValue,
-} from "@/components/assistant-ui/tools/delegated-tool-context";
+  DomainToolContext,
+  type DomainToolContextValue,
+} from "@/components/assistant-ui/tools/domain-tool-context";
 import { AnalysisResultSurface } from "@/components/assistant-ui/tools/result-surfaces/analysis-result";
 import { CastingResultSurface } from "@/components/assistant-ui/tools/result-surfaces/casting-result";
 import { SplitResultSurface } from "@/components/assistant-ui/tools/result-surfaces/split-result";
+import { BatchResult } from "@/components/listening/batch-progress";
 import { Button } from "@/components/ui/button";
 import {
   commands,
@@ -47,9 +48,11 @@ export function AgentResult({
   version?: string;
   showSummary?: boolean;
   reference: ResultReference;
-  onReview?: DelegatedToolContextValue["onReview"];
+  onReview?: DomainToolContextValue["onReview"];
 }) {
-  const context = useContext(DelegatedToolContext);
+  const context = useContext(DomainToolContext);
+  if (reference.kind === "listening_batch")
+    return <BatchResult projectId={projectId} batchId={reference.id} />;
   if (reference.kind === "casting_suggestion" && context) {
     return <CastingResultSurface reference={reference} context={context} />;
   }
@@ -82,7 +85,7 @@ export function AgentResultStatus({
   version?: string;
   showSummary?: boolean;
   reference: ResultReference;
-  onReview?: DelegatedToolContextValue["onReview"];
+  onReview?: DomainToolContextValue["onReview"];
 }) {
   const { i18n } = useLingui();
   const [status, setStatus] = useState<keyof typeof labels | null>(null);

@@ -45,7 +45,6 @@ fn plan(units: usize) -> Plan {
                 line: i as u32,
                 target: BindingTarget::Narrator.into(),
                 voice: "zf_001".into(),
-                character_name: None,
                 config: None,
                 empty: i == 0,
             })
@@ -251,45 +250,27 @@ async fn recovery_marks_inflight_runs_interrupted_and_rebuilds_media() {
 }
 
 #[tokio::test]
-async fn latest_playable_skips_a_newer_run_with_missing_media() {
+async fn completed_recordings_require_readable_media_in_every_nonempty_unit() {
     let (root, db) = db().await;
     let state = ChapterAudioState::new(root.path().join("chapter-audio"));
-    for (id, available) in [("r1", true), ("r2", false)] {
-        insert(&db, id, "p", "c", &plan(1)).await.unwrap();
-        let rows = units(&db, id).await.unwrap();
-        complete_unit(&db, id, &rows[0].id, Some((id, 100.0)))
-            .await
-            .unwrap();
-        finish(
-            &db,
-            id,
-            Finish {
-                status: ChapterAudioStatus::Succeeded,
-                error: None,
-                detail: None,
-                failed: None,
-                product: None,
-                settled: None,
-            },
-        )
-        .await
-        .unwrap();
-        if available {
-            std::fs::create_dir_all(state.run_dir(id)).unwrap();
-            let path = state.unit_path(id, 0);
-            std::fs::write(&path, b"wav").unwrap();
-            assert!(state.publish_media(id, path));
-        }
+    current_plan(&db, 9).await;
+    for id in ["r1", "r2"] {
+        insert(&db, id, "p", "c", &plan(3)).await.unwrap();
+        generated(&db, &state, id).await;
     }
     let mode = Some(ChapterAudioMode::MultiRole);
-    assert_eq!(
-        latest_for_chapter(&db, "p", "c", mode)
-            .await
-            .unwrap()
-            .unwrap()
-            .id,
-        "r2"
-    );
+    let adopted = adopted(&db, "p", "c", mode).await.unwrap().unwrap();
+    assert_eq!(adopted.id, "r2");
+    assert!(complete(&db, &state, &adopted).await.unwrap());
+    let path = state.unit_path("r2", 2);
+    let length = std::fs::metadata(&path).unwrap().len();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(length - 2)
+        .unwrap();
+    assert!(!complete(&db, &state, &adopted).await.unwrap());
     assert_eq!(
         latest_playable(&db, &state, "p", "c", mode)
             .await
@@ -298,6 +279,8 @@ async fn latest_playable_skips_a_newer_run_with_missing_media() {
             .id,
         "r1"
     );
+    std::fs::remove_file(path).unwrap();
+    assert!(!complete(&db, &state, &adopted).await.unwrap());
 }
 
 #[tokio::test]
@@ -872,7 +855,6 @@ async fn real_structure_edit_preserves_manual_correction_and_existing_wav() {
             line: 0,
             target: BindingTarget::Narrator.into(),
             voice: "zf_001".into(),
-            character_name: None,
             config: None,
             empty: false,
         }],
@@ -1497,7 +1479,6 @@ async fn derived_runs_inherit_pauses_that_still_anchor_to_a_boundary() {
         line: 0,
         target: BindingTarget::Narrator.into(),
         voice: "zf_001".into(),
-        character_name: None,
         config: None,
         empty: false,
     };

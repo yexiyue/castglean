@@ -75,7 +75,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   // Inspecting a running narration must preserve the book-wide choice.
   await expect(page.getByRole("radio", { name: "多角色" })).toBeChecked();
   await page.keyboard.press("Escape");
-  await expect(bar.getByRole("button", { name: "Analyze chapter characters" }).or(bar.getByRole("button", { name: "分析本章角色" }))).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "多角色朗读" })).toBeEnabled();
   await settings.click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   await page.keyboard.press("Escape");
@@ -200,19 +200,19 @@ test("playback marks the last clip and resumes at the gap without moving the bar
 });
 
 test("macOS chapter generation sends the selected device and can return to CPU", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
   await bar.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   const cpu = page.getByRole("radio", { name: "CPU", exact: true });
   const metal = page.getByRole("radio", { name: "Metal", exact: true });
-  await expect(cpu).toBeChecked();
+  await expect(page.getByRole("radio", { name: "自动（推荐）" })).toBeChecked();
   await metal.check();
   await cpu.check();
   await expect(cpu).toBeChecked();
   await metal.check();
   await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
-  await page.getByRole("option", { name: /Heart/ }).click();
+  await page.getByRole("option", { name: /Heart/ }).first().click();
   await page.keyboard.press("Escape");
   await bar.getByRole("button", { name: "开始听" }).click();
   await expect.poll(() => page.evaluate(() =>

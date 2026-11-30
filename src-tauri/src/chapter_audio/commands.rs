@@ -22,39 +22,6 @@ fn sources(app: &tauri::AppHandle) -> Result<std::path::PathBuf, ChapterAudioErr
     Ok(store::sources_root(&crate::storage::data(app)))
 }
 
-fn select_device(
-    app: &tauri::AppHandle,
-    outcome: super::plan::Outcome,
-    choice: Option<ChapterAudioDeviceChoice>,
-) -> super::plan::Outcome {
-    use super::plan::{Outcome, SynthesisDevice};
-    let Outcome::Ready(mut plan) = outcome else {
-        return outcome;
-    };
-    let engine = app.state::<crate::engine::EngineState>();
-    let mut devices = std::collections::HashMap::new();
-    let blockers = plan.configure_devices(|config| {
-        let device = devices
-            .entry((config.backend.clone(), config.model.clone()))
-            .or_insert_with(|| match choice {
-                Some(ChapterAudioDeviceChoice::Cpu) => Some(SynthesisDevice::Cpu),
-                Some(ChapterAudioDeviceChoice::Metal) => {
-                    SynthesisDevice::metal_available(&engine, &config.backend, &config.model)
-                        .then_some(SynthesisDevice::Metal)
-                }
-                None if crate::engine::cuda::preferred(app, &config.backend, &config.model) => {
-                    Some(SynthesisDevice::Cuda)
-                }
-                None => Some(SynthesisDevice::Cpu),
-            });
-        *device
-    });
-    if !blockers.is_empty() {
-        return Outcome::Blocked(blockers);
-    }
-    Outcome::Ready(plan)
-}
-
 async fn emit(
     app: &tauri::AppHandle,
     state: &tauri::State<'_, ChapterAudioState>,
@@ -83,9 +50,16 @@ pub(crate) async fn chapter_audio_check(
         let state = app.state::<ChapterAudioState>();
         tauri::async_runtime::block_on(async {
             let choice = input.device();
-            let outcome =
-                super::plan::build(&db, &root, &engine, &project_id, &chapter_id, input).await?;
-            let outcome = select_device(&app, outcome, choice);
+            let outcome = super::plan::build(
+                &db,
+                &root,
+                &engine,
+                &project_id,
+                &chapter_id,
+                input,
+                |model| super::plan::SynthesisDevice::for_model(&app, choice, model),
+            )
+            .await?;
             let redo = match (&outcome, inherit_from) {
                 (super::plan::Outcome::Ready(plan), Some(source)) => {
                     // 预检只读：来源不可沿用（不存在、在途或不属于本章）时不报告范围，不报错。
@@ -125,6 +99,19 @@ pub(crate) async fn chapter_audio_start(
     input: ChapterAudioInput,
     request: ChapterAudioStart,
 ) -> Result<ChapterAudioStatusView, ChapterAudioError> {
+    start_audio(app, project_id, chapter_id, input, request, None)
+        .await
+        .map(|(status, _)| status)
+}
+
+pub(super) async fn start_audio(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    input: ChapterAudioInput,
+    mut request: ChapterAudioStart,
+    listening: Option<&crate::chapter_analysis::SourceBinding>,
+) -> Result<(ChapterAudioStatusView, bool), ChapterAudioError> {
     let state = app.state::<ChapterAudioState>();
     let db = db(&app)?;
     let root = sources(&app)?;
@@ -133,6 +120,73 @@ pub(crate) async fn chapter_audio_start(
         crate::desktop_updates::admit(gate.inner()).map_err(|()| ChapterAudioError::Busy)?;
     // 串行化“检查活动任务 → 写入新任务”，同一时间只允许一个启动路径。
     let _starting = state.starting.lock().await;
+    let fresh = matches!(&request, ChapterAudioStart::Fresh { .. });
+    let plan = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        let db = db.clone();
+        let (project_id, chapter_id) = (project_id.clone(), chapter_id.clone());
+        move || {
+            let engine = app.state::<crate::engine::EngineState>();
+            tauri::async_runtime::block_on(async {
+                let choice = if fresh { input.device() } else { None };
+                super::plan::build(
+                    &db,
+                    &root,
+                    &engine,
+                    &project_id,
+                    &chapter_id,
+                    input,
+                    |model| super::plan::SynthesisDevice::for_model(&app, choice, model),
+                )
+                .await
+            })
+        }
+    })
+    .await
+    .map_err(|_| ChapterAudioError::ReadFailed)??;
+    let plan = match plan {
+        super::plan::Outcome::Blocked(blockers) => {
+            return Err(ChapterAudioError::Blocked { blockers });
+        }
+        super::plan::Outcome::Ready(plan) => plan,
+    };
+    if let Some(source) = listening
+        && (plan.source_id != source.source_id
+            || plan.source_sha256 != source.sha256
+            || plan.units.first().map(|unit| unit.range.start) != Some(source.start)
+            || plan.units.last().map(|unit| unit.range.end) != Some(source.end))
+    {
+        return Err(ChapterAudioError::Conflict);
+    }
+    if listening.is_some()
+        && let Some(row) = store::adopted(&db, &project_id, &chapter_id, Some(plan.mode())).await?
+        && row.status == "succeeded"
+        && store::plan_matches(&row, &plan, &store::units(&db, &row.id).await?)
+        && store::complete(&db, &state, &row).await?
+    {
+        return Ok((store::status_view(&db, &state, &row).await?, false));
+    }
+    if listening.is_some()
+        && let Some(row) =
+            store::latest_for_chapter(&db, &project_id, &chapter_id, Some(plan.mode())).await?
+    {
+        let units = store::units(&db, &row.id).await?;
+        if store::plan_matches(&row, &plan, &units)
+            && matches!(row.status.as_str(), "queued" | "running")
+            && row.kind == ChapterAudioKind::Generation.as_str()
+        {
+            return Ok((store::status_view(&db, &state, &row).await?, false));
+        }
+        if row.kind == ChapterAudioKind::Generation.as_str()
+            && store::resumable(&row, &plan, &units)
+            && units
+                .iter()
+                .filter(|unit| unit.status == "done")
+                .all(|unit| state.readable_unit(unit))
+        {
+            request = ChapterAudioStart::Resume { run_id: row.id };
+        }
+    }
     let busy = ChapterAudioError::Busy;
     if state.active() || store::any_active(&db).await? {
         return Err(busy);
@@ -146,34 +200,6 @@ pub(crate) async fn chapter_audio_start(
     {
         return Err(busy);
     }
-    let fresh = matches!(&request, ChapterAudioStart::Fresh { .. });
-    let plan = tauri::async_runtime::spawn_blocking({
-        let app = app.clone();
-        let db = db.clone();
-        let (project_id, chapter_id) = (project_id.clone(), chapter_id.clone());
-        move || {
-            let engine = app.state::<crate::engine::EngineState>();
-            tauri::async_runtime::block_on(async {
-                let choice = input.device();
-                let outcome =
-                    super::plan::build(&db, &root, &engine, &project_id, &chapter_id, input)
-                        .await?;
-                Ok::<_, ChapterAudioError>(if fresh {
-                    select_device(&app, outcome, choice)
-                } else {
-                    outcome
-                })
-            })
-        }
-    })
-    .await
-    .map_err(|_| ChapterAudioError::ReadFailed)??;
-    let plan = match plan {
-        super::plan::Outcome::Blocked(blockers) => {
-            return Err(ChapterAudioError::Blocked { blockers });
-        }
-        super::plan::Outcome::Ready(plan) => plan,
-    };
     let row =
         super::admission::persist(&app, &db, &state, project_id, chapter_id, plan, request).await?;
     let run_id = row.id.clone();
@@ -202,7 +228,7 @@ pub(crate) async fn chapter_audio_start(
         emit(&app, &state, &db, &row).await;
     }
     let row = store::find(&db, &run_id).await?;
-    store::status_view(&db, &state, &row).await
+    Ok((store::status_view(&db, &state, &row).await?, true))
 }
 
 /// 当前章节的任务与其单元；`complete_only` 读取当前版本（完整可播的采用版本）。
@@ -240,6 +266,53 @@ pub(crate) async fn chapter_audio_status(
         Some(row) => Ok(Some(store::status_view(&db, &state, &row).await?)),
         None => Ok(None),
     }
+}
+
+/// A normal play action may cross one directory boundary using a finished, adopted recording.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_audio_next(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    mode: ChapterAudioMode,
+) -> Result<Option<ChapterAudioStatusView>, ChapterAudioError> {
+    use crate::app_state::book_audio::{PlaybackMode, book_audio_settings};
+    use crate::database::entity::chapter;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let settings = book_audio_settings(app.clone(), project_id.clone(), None)
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
+    if settings.preferences.playback == PlaybackMode::Chapter {
+        return Ok(None);
+    }
+    let database = db(&app)?;
+    let Some(current) = chapter::Entity::find_by_id(chapter_id)
+        .filter(chapter::Column::ProjectId.eq(&project_id))
+        .one(&database)
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?
+    else {
+        return Ok(None);
+    };
+    let Some(next) = chapter::Entity::find()
+        .filter(chapter::Column::ProjectId.eq(&project_id))
+        .filter(chapter::Column::Ordinal.gt(current.ordinal))
+        .order_by_asc(chapter::Column::Ordinal)
+        .one(&database)
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?
+    else {
+        return Ok(None);
+    };
+    let Some(row) = store::adopted(&database, &project_id, &next.id, Some(mode)).await? else {
+        return Ok(None);
+    };
+    let state = app.state::<ChapterAudioState>();
+    if row.status != "succeeded" || !store::complete(&database, &state, &row).await? {
+        return Ok(None);
+    }
+    Ok(Some(store::status_view(&database, &state, &row).await?))
 }
 
 /// 某种制作方式的版本列表，最近在前，不含已放弃版本。

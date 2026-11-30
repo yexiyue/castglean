@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   commands,
+  events,
   type BookAudioChange,
   type BookAudioSettings_Serialize,
 } from "@/lib/bindings";
@@ -18,7 +19,7 @@ export function useBookAudioSettings(projectId: string, enabled: boolean) {
   const request = useCallback(
     (change: BookAudioChange | null) => {
       if (!enabled) return;
-      setSaving(change !== null);
+      if (change !== null) setSaving(true);
       const sequence = ++version.current;
       const result = pending.then(() =>
         commands.bookAudioSettings(projectId, change),
@@ -44,11 +45,30 @@ export function useBookAudioSettings(projectId: string, enabled: boolean) {
   useEffect(() => {
     setSnapshot(null);
     setFailed(false);
-    request(null);
+    setSaving(false);
+    if (!enabled) return;
+    let active = true;
+    const subscription = events.bookAudioChanged.listen(({ payload }) => {
+      if (active && (payload === null || payload === projectId)) request(null);
+    });
+    // Subscribe before reading so a host write during mount is seen by either path.
+    void subscription.then(
+      () => {
+        if (active) request(null);
+      },
+      () => {
+        if (active) request(null);
+      },
+    );
     return () => {
+      active = false;
       version.current++;
+      void subscription.then(
+        (stop) => stop(),
+        () => {},
+      );
     };
-  }, [request]);
+  }, [enabled, projectId, request]);
 
   return { snapshot, failed, saving, request };
 }

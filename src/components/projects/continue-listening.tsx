@@ -37,7 +37,7 @@ export function ContinueListening({
   const bookmark = current ?? saved;
   const project = projects.find((p) => p.id === bookmark?.projectId);
   if (!project || !bookmark) return null;
-  async function resume(bookmark: ListeningBookmark, title: string) {
+  async function resume(bookmark: ListeningBookmark) {
     setBusy(true);
     setError(false);
     try {
@@ -59,8 +59,8 @@ export function ContinueListening({
           !unit ||
           !(await player.start(unit.index, status, {
             follow: true,
+            continueBook: true,
             offsetMs: bookmark.offsetMs,
-            projectTitle: title,
           }))
         )
           throw new Error();
@@ -86,7 +86,7 @@ export function ContinueListening({
     <section>
       <Button
         disabled={busy}
-        onClick={() => void resume(bookmark, project.title)}
+        onClick={() => void resume(bookmark)}
       >{t`继续听《${project.title}》· ${bookmark.chapterTitle}`}</Button>
       {error && (
         <p role="alert">

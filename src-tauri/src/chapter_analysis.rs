@@ -18,7 +18,7 @@ pub(crate) use agent_runtime::fixture_response;
 mod execution_agent;
 pub(crate) use execution::execute;
 mod input;
-pub(crate) use input::freeze as freeze_input;
+pub(crate) use input::{freeze as freeze_input, frozen_source};
 #[cfg(test)]
 mod evaluation;
 mod history;

@@ -2,7 +2,7 @@
 use super::agent_core::{self, SharedDraft};
 use crate::ai::{
     RunFailure,
-    agent::{Role, Subagent},
+    agent::{ModelStage, Role},
     dispatch::ToolDispatch,
     hook::{Hook, Policy, ToolOutcome},
     output::Output,
@@ -198,30 +198,6 @@ pub(super) async fn run(
     persist: Option<Persistence>,
     stage: &str,
 ) -> (Result<(), RunFailure>, Trace) {
-    let mut invocation = None;
-    let mut setup_failed = false;
-    let persist = if stage == "review" {
-        if let Some(mut persistence) = persist {
-            match crate::ai::invocations::begin(&persistence.db, &persistence.lease, "review").await
-            {
-                Ok(lease) => {
-                    persistence.lease = lease.clone();
-                    match Output::resume(persistence.db.clone(), lease.clone()).await {
-                        Ok(output) => persistence.output = output,
-                        Err(_) => setup_failed = true,
-                    }
-                    persistence.dispatch = ToolDispatch::new(persistence.db.clone(), lease.clone());
-                    invocation = Some((persistence.db.clone(), lease));
-                }
-                Err(_) => setup_failed = true,
-            }
-            Some(persistence)
-        } else {
-            None
-        }
-    } else {
-        persist
-    };
     let persist = persist.map(|mut persistence| {
         persistence.dispatch = persistence.dispatch.for_agent();
         persistence
@@ -257,9 +233,6 @@ pub(super) async fn run(
         token.clone(),
     );
     let result = async {
-        if setup_failed {
-            return Err(RunFailure::StorageFailed);
-        }
         let input = draft
             .lock()
             .map_err(|_| RunFailure::InvalidResponse)?
@@ -283,8 +256,9 @@ pub(super) async fn run(
         } else {
             Role::Attribution
         };
-        let agent = Subagent::new(builder, role, max_output);
+        let agent = ModelStage::new(builder, role, max_output);
         let outcome = match &output {
+            Some(_) if stage == "review" => agent.run(input, token).await,
             Some(output) => agent.stream(input, vec![], output, token).await,
             None => agent.run(input, token).await,
         };
@@ -324,14 +298,6 @@ pub(super) async fn run(
             f.elapsed_ms = elapsed;
         }
     }
-    let result = if let Some((db, lease)) = invocation {
-        match crate::ai::invocations::finish(&db, &lease, &result).await {
-            Ok(()) => result,
-            Err(_) => Err(RunFailure::StorageFailed),
-        }
-    } else {
-        result
-    };
     let trace = state.lock().await.trace.clone();
     (result, trace)
 }

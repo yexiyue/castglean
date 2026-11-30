@@ -126,9 +126,8 @@ test("composer acceptance waits for the host rather than runtime append", async 
 test("loading older native history keeps its task identity on read-only replay", async () => {
   const current = page(10, "succeeded"); current.before = 20;
   const old = page(4, "succeeded"); old.before = null;
-  old.messages = [{ id:"older", role:"assistant", content:"旧任务结果", subagentRunId:"older-task" }];
-  old.records = [{id:"older",runId:"older-run",subagentRunId:"older-task",status:"complete",usage:null,results:[],tools:{}}];
-  old.invocations = [{id:"older-task",runId:"older-run",name:"chapter_splitting",parentId:null,toolCallId:null,messageId:null,status:"succeeded",error:null}];
+  old.messages = [{ id:"older", role:"assistant", content:"旧任务结果" }];
+  old.records = [{id:"older",runId:"older-run",status:"complete",usage:null,results:[],tools:{}}];
   let starts = 0;
   mockIPC((name, args) => {
     if (name === "agent_start") { starts++; return current.run; }
@@ -141,9 +140,8 @@ test("loading older native history keeps its task identity on read-only replay",
   await new Promise((resolve, reject) => client.connect().subscribe({next:(event)=>received.push(event),complete:resolve,error:reject}));
   assert.equal(starts, 0);
   assert.equal(client.snapshot().messages.filter(message=>message.id === "older").length, 1);
-  assert.equal(client.snapshot().invocations.filter(task=>task.id === "older-task").length, 1);
-  assert.ok(received.some(event=>event.type === "SUBAGENT_STARTED" && event.subagentRunId === "older-task"));
-  assert.ok(received.some(event=>event.type === "SUBAGENT_FINISHED" && event.subagentRunId === "older-task"));
+  assert.ok(received.every(event=>event.type !== "SUBAGENT_STARTED"));
+  assert.ok(received.every(event=>event.type !== "SUBAGENT_FINISHED"));
 });
 
 test("an official answer validation rejection releases the acceptance waiter without creating a request", async () => {
@@ -180,8 +178,6 @@ test("live window shifts preserve every loaded message and task after reaching t
     return value;
   }
   const current = history(40, 21, 40);
-  current.invocations = [{id:"task-21",runId:"run",name:"chapter_analysis",parentId:null,toolCallId:null,messageId:"message-21",status:"running",error:null}];
-  current.records[0].subagentRunId = "task-21";
   current.records[0].results = [{kind:"chapter_analysis",id:"saved-result",summary:"待审阅"}];
   const old = history(40, 1, 20);
   let channel;
@@ -199,13 +195,9 @@ test("live window shifts preserve every loaded message and task after reaching t
   assert.deepEqual(client.snapshot().messages.map(message => message.id), Array.from({length:41}, (_, i) => `message-${i + 1}`));
   assert.equal(client.snapshot().before, null);
   assert.equal(client.snapshot().records.find(record => record.id === "message-21").results[0].id, "saved-result");
-  assert.equal(client.snapshot().invocations[0].id, "task-21");
   const updated = history(42, 23, 42);
-  updated.invocations = [{...current.invocations[0], status:"succeeded"}];
   channel.onmessage(frame(updated, false));
   assert.equal(client.snapshot().messages.length, 42);
-  assert.equal(client.snapshot().invocations.length, 1);
-  assert.equal(client.snapshot().invocations[0].status, "succeeded");
   stream.unsubscribe();
 });
 

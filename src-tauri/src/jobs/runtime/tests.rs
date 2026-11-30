@@ -931,11 +931,11 @@ async fn chapter_analysis_dispatches_through_sqlite_worker_once_without_a_subscr
                 let value = serde_json::to_value(message).unwrap();
                 value["role"] == "assistant"
                     && value["content"] == "已核对本章。"
-                    && value["subagentRunId"].is_string()
+                    && value.get("subagentRunId").is_none()
             })
             .count(),
-        2,
-        "one persisted reply per analysis and review invocation",
+        1,
+        "analysis and review publish a single assistant reply",
     );
     assert_eq!(ai::active_tasks(&db).await.unwrap(), 0);
     worker.abort();
@@ -1045,8 +1045,8 @@ async fn project_assistant_routes_analysis_tool_then_publishes_once_in_same_sess
             .iter()
             .filter(|m| m.role == "assistant")
             .count(),
-        1 + history.invocations.len(),
-        "parent and professional agents retain separate stable response identities"
+        1,
+        "one stable assistant response per run"
     );
     assert_eq!(
         history

@@ -87,9 +87,18 @@ impl Arguments for AnalyzeChapter {
     }
 }
 
+impl Arguments for ListenToChapter {
+    const NAME: &'static str = "listen_to_chapter";
+    const DESCRIPTION: &'static str = "Play the selected chapter with character voices. For an explicitly requested consecutive range starting here, pass chapter_count including this chapter. The host resolves the range, applies book settings, and reports actual progress. Ask for the exact range if the request is ambiguous.";
+    const READ_ONLY: bool = false;
+    fn command(self) -> Command {
+        Command::ListenToChapter(self)
+    }
+}
+
 impl Arguments for CastVoices {
     const NAME: &'static str = "cast_voices";
-    const DESCRIPTION: &'static str = "Delegate an explicitly requested casting suggestion run (voice selection or new voice design for the narrator and confirmed characters) to an isolated task. Relay the user's casting requirements verbatim in requirements; omit it for a default full cast. Accepted is not completed or adopted; the host runs the task right after this turn. Only available to project_assistant sessions.";
+    const DESCRIPTION: &'static str = "Prepare voice suggestions for the narrator and confirmed characters when the user requests casting. Pass their requirements verbatim, or omit them for a full cast. The host continues this run and publishes candidates for review.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::CastVoices(self)
@@ -98,7 +107,7 @@ impl Arguments for CastVoices {
 
 impl Arguments for CheckSplitting {
     const NAME: &'static str = "check_splitting";
-    const DESCRIPTION: &'static str = "Delegate a requested chapter-structure check to an isolated splitting task. Provide a self-contained instruction preserving user constraints. Accepted is not completed or adopted. Do not delegate for a discussion-only question.";
+    const DESCRIPTION: &'static str = "Start a chapter-structure check in this run when the user requests one. Preserve the user's constraints in instruction. The host validates the resulting candidate for review.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::CheckSplitting(self)
@@ -146,9 +155,8 @@ impl Scope {
         match name {
             "finish_splitting" | "compare_rules" => self == Self::Split,
             "directory" | "search_headings" | "read_context" | "request_input" => true,
-            "read_analysis" | "analyze_chapter" | "check_splitting" | "cast_voices" => {
-                self == Self::Project
-            }
+            "listen_to_chapter" | "read_analysis" | "analyze_chapter" | "check_splitting"
+            | "cast_voices" => self == Self::Project,
             _ => false,
         }
     }
@@ -253,6 +261,7 @@ impl WorkspaceTools {
             .tool(WorkspaceTool::<ReadContext>::new(self.clone()));
         if scope.is_none_or(|scope| scope == Scope::Project) {
             server = server
+                .tool(WorkspaceTool::<ListenToChapter>::new(self.clone()))
                 .tool(WorkspaceTool::<ReadAnalysis>::new(self.clone()))
                 .tool(WorkspaceTool::<AnalyzeChapter>::new(self.clone()))
                 .tool(WorkspaceTool::<CheckSplitting>::new(self.clone()))

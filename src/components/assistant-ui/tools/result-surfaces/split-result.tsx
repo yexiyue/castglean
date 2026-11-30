@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
-import type { DelegatedToolContextValue } from "@/components/assistant-ui/tools/delegated-tool-context";
+import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,7 @@ export function SplitResultSurface({
   context,
 }: {
   reference: ResultReference;
-  context: DelegatedToolContextValue;
+  context: DomainToolContextValue;
 }) {
   const { t } = useLingui();
   const operations = context.structureOperations;

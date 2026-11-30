@@ -9,7 +9,7 @@ pub(crate) mod failure;
 pub(crate) mod history;
 pub(crate) mod hook;
 pub(crate) mod interrupts;
-pub(crate) mod invocations;
+mod listening;
 pub(crate) mod messages;
 pub(crate) mod output;
 mod projection;

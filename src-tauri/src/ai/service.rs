@@ -179,7 +179,7 @@ pub(crate) async fn start(
 }
 
 pub(crate) async fn start_analysis(
-    db: &DatabaseConnection,
+    db: &impl TransactionTrait<Transaction = DatabaseTransaction>,
     request: StartRun,
 ) -> Result<RunInfo, AiError> {
     start_inner(db, request, true, None, None).await
@@ -223,7 +223,7 @@ async fn consume_interrupt_answers(
 }
 
 async fn start_inner(
-    db: &DatabaseConnection,
+    db: &impl TransactionTrait<Transaction = DatabaseTransaction>,
     request: StartRun,
     analyze: bool,
     casting_catalog: Option<crate::voice_binding::CatalogSnapshot>,
@@ -296,7 +296,6 @@ async fn start_inner(
     }
     .insert(&tx)
     .await?;
-    super::interrupts::transfer(&tx, &request).await?;
     freeze_run_inputs(
         &tx,
         &request,
@@ -482,12 +481,31 @@ async fn resolve_workspace_context(
         if resumed_context.is_none() {
             context.analysis_base_revision = None;
         }
+        if resumed_context.is_none()
+            && context.action == WorkspaceAction::Auto
+            && context.selection.is_none()
+            && context.chapter_id.is_some()
+            && let Trigger::Message { message } | Trigger::Continue { message, .. } =
+                &request.trigger
+        {
+            if let Some(count) = super::listening::requested_count(message) {
+                context.action = WorkspaceAction::ListenRange { count };
+            } else if super::listening::explicit_request(message) {
+                context.action = WorkspaceAction::Listen;
+            }
+        }
         if context.action == WorkspaceAction::Compact
             && !matches!(request.trigger, Trigger::Compact | Trigger::Retry { .. })
         {
             return Err(AiError::InvalidRequest);
         }
-        if context.action == WorkspaceAction::Analyze && context.chapter_id.is_none() {
+        if matches!(
+            context.action,
+            WorkspaceAction::Analyze
+                | WorkspaceAction::Listen
+                | WorkspaceAction::ListenRange { .. }
+        ) && context.chapter_id.is_none()
+        {
             return Err(AiError::InvalidRequest);
         }
         if context.action == WorkspaceAction::Cast && context.chapter_id.is_some() {
@@ -552,7 +570,11 @@ async fn freeze_run_inputs(
         } else {
             false
         };
-        if context.action == WorkspaceAction::Analyze || resumed_analysis {
+        if matches!(
+            context.action,
+            WorkspaceAction::Analyze | WorkspaceAction::Listen
+        ) || resumed_analysis
+        {
             crate::chapter_analysis::freeze_input(
                 tx,
                 project_id,
@@ -660,7 +682,6 @@ async fn record_accepted_turn(
             }),
             session_id: Set(session.id.clone()),
             run_id: Set(Some(request.request_id.clone())),
-            subagent_run_id: Set(None),
             ordinal: Set(ordinal),
             role: Set("user".into()),
             version: Set(1),

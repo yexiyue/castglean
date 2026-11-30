@@ -9,7 +9,6 @@ pub struct Model {
     pub id: String,
     pub session_id: String,
     pub run_id: String,
-    pub invocation_id: Option<String>,
     pub request: Json,
     pub consumed_by: Option<String>,
     pub response: Option<Json>,

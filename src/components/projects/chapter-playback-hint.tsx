@@ -7,36 +7,28 @@ import "./chapter-playback-hint.css";
 
 export function ChapterPlaybackHint({
   footer,
-  kind,
   save,
 }: {
   footer: RefObject<HTMLDivElement | null>;
-  kind: "settings" | "track";
   save: (change: BookAudioChange) => void;
 }) {
   const { t } = useLingui();
-  const track = kind === "track";
-  const title = track ? t`查看片段轨道` : t`选择朗读方式`;
-  const description = track
-    ? t`展开这里可以看到每段的生成进度，点已生成的片段可定位到正文。`
-    : t`整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。`;
+  const title = t`选择朗读方式`;
+  const description = t`整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。`;
   const buttonText = t`知道了`;
   const closeLabel = t`关闭`;
 
   useEffect(() => {
-    const action = track ? "toggle-clip-track" : "book-audio-settings";
     const container = footer.current;
     if (!container) return;
     const target = container.querySelector<HTMLButtonElement>(
-      `[data-action="${action}"]`,
+      '[data-action="book-audio-settings"]',
     );
     if (!target) return;
-    const acknowledge = () =>
-      save({ kind: track ? "dismiss_track_guide" : "dismiss_guide" });
     const instance = hints({
       beacon: {
         side: "top",
-        align: track ? "start" : "end",
+        align: "end",
         animate: false,
         className: "chapter-feature-beacon",
       },
@@ -44,8 +36,8 @@ export function ChapterPlaybackHint({
       buttonText,
       hints: [
         {
-          id: kind,
-          element: track ? target : (target.querySelector("svg") ?? target),
+          id: "settings",
+          element: target.querySelector("svg") ?? target,
           popover: {
             title,
             description,
@@ -57,7 +49,7 @@ export function ChapterPlaybackHint({
         },
       ],
       onDismiss: () => {
-        acknowledge();
+        save({ kind: "dismiss_guide" });
         target.focus({ preventScroll: true });
       },
     });
@@ -67,13 +59,19 @@ export function ChapterPlaybackHint({
     resize.observe(container);
     const bar = target.closest('[data-slot="chapter-playback-bar"]');
     if (bar) resize.observe(bar);
-    // Opening settings already acknowledges its hint in the book settings workflow.
-    if (track) target.addEventListener("click", acknowledge);
+    // Sibling actions can move the headphones without resizing the playback bar.
+    const actions = new MutationObserver(() => instance.refresh());
+    if (target.parentElement)
+      actions.observe(target.parentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
     return () => {
-      target.removeEventListener("click", acknowledge);
+      actions.disconnect();
       resize.disconnect();
       instance.hide();
     };
-  }, [footer, kind, track, save, title, description, buttonText, closeLabel]);
+  }, [footer, save, title, description, buttonText, closeLabel]);
   return null;
 }

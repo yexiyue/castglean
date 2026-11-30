@@ -9,6 +9,10 @@ export function chapterPlaybackIntent() {
   return playbackIntent;
 }
 
+export function requestChapterPlayback() {
+  return ++playbackIntent;
+}
+
 export function claimChapterPlayback(audio: HTMLAudioElement) {
   playbackIntent++;
   if (current && current !== audio) current.pause();

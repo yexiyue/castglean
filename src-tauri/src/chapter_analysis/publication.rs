@@ -228,7 +228,6 @@ pub(super) async fn publish(
 
 async fn terminal(tx: sea_orm::DatabaseTransaction, lease: &Lease) -> Result<(), RunFailure> {
     // Publishing a domain candidate does not finish its owning application run.
-    // The task owner closes subagents first, then publishes the run terminal.
     runs::commit(tx, lease)
         .await
         .map_err(|_| RunFailure::StorageFailed)

@@ -1,3 +1,4 @@
+import type { QueueWorkspace } from "./playback-queue-production";
 import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
@@ -69,6 +70,7 @@ export function ChapterAudioTrack({
   chapterId,
   onViewRun,
   nextAction,
+  queueWorkspace,
   narratorSelected,
   analysisReady,
   onOptions,
@@ -86,15 +88,15 @@ export function ChapterAudioTrack({
   pauseDirtyGuard,
   onStart,
   onCheck,
-  onAnalyze,
-  analyzeDisabled,
-  modeLabel,
+  onListen,
+  listenDisabled,
   checkOpen,
 }: {
   audio: ChapterAudio;
   chapterId: string;
   onViewRun: (run: ChapterAudioRunView) => void;
   nextAction?: React.ReactNode;
+  queueWorkspace?: QueueWorkspace;
   narratorSelected: boolean;
   analysisReady: boolean;
   onOptions: () => void;
@@ -110,9 +112,8 @@ export function ChapterAudioTrack({
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
-  onAnalyze?: () => void;
-  analyzeDisabled?: boolean;
-  modeLabel?: string;
+  onListen?: () => void;
+  listenDisabled?: boolean;
   onPauseSelect: (index: number | null) => Promise<boolean>;
   onPauseCommitted: (index: number | null) => void;
   onLocate: (range: { start: number; end: number }) => void;
@@ -502,6 +503,7 @@ export function ChapterAudioTrack({
       chapterId={chapterId}
       onViewRun={onViewRun}
       nextAction={nextAction}
+      queueWorkspace={queueWorkspace}
       player={player}
       open={open}
       narratorSelected={narratorSelected}
@@ -509,19 +511,18 @@ export function ChapterAudioTrack({
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
-      onAnalyze={onAnalyze}
-      analyzeDisabled={analyzeDisabled}
-      modeLabel={modeLabel}
+      onListen={onListen}
+      listenDisabled={listenDisabled}
       checkOpen={checkOpen}
       onLocate={onLocate}
       onReturn={onReturn}
     />
   );
-  const track = status && (
+  const track = (
     <section
-      data-slot="chapter-audio-track"
-      data-run-id={status.run.id}
-      aria-label={t`章节音频轨道`}
+      data-slot={status ? "chapter-audio-track" : undefined}
+      data-run-id={status?.run.id}
+      aria-label={status ? t`章节音频轨道` : undefined}
       className="shrink-0 border-t bg-card"
     >
       <Collapsible
@@ -537,7 +538,7 @@ export function ChapterAudioTrack({
         }}
       >
         {controls}
-        <CollapsibleContent>
+        {status && <CollapsibleContent>
           {drag ? (
             <HotkeysProvider scope="audio-drag" exclusive>
               <DragCancelHotkey onCancel={cancelDrag} />
@@ -907,7 +908,12 @@ export function ChapterAudioTrack({
               </div>
             </div>
           )}
-        </CollapsibleContent>
+        </CollapsibleContent>}
+        {!status && (<>
+          {pendingRecovery}
+          {previousNotice}
+          {previousFailure}
+        </>)}
       </Collapsible>
     </section>
   );
@@ -915,14 +921,7 @@ export function ChapterAudioTrack({
   if (!audio.desktop) return null;
   return (
     <>
-      {track ?? (
-        <section className="min-w-0 shrink-0 border-t bg-card">
-          {controls}
-          {pendingRecovery}
-          {previousNotice}
-          {previousFailure}
-        </section>
-      )}
+      {track}
       <ChapterPlaybackNotice player={player} failureOnly />
       {pause != null &&
         pauseContainer &&

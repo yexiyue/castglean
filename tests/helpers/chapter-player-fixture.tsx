@@ -2,6 +2,8 @@ import { createElement, StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { commands, type ChapterAudioStatusView_Serialize as StatusView } from "../../src/lib/bindings";
+import { useBatchPlayback } from "../../src/hooks/use-batch-playback";
+import { useBufferedPlayback } from "../../src/hooks/use-buffered-playback";
 import { useChapterPlayer } from "../../src/hooks/use-chapter-player";
 import { chapterPlaybackPlan } from "./chapter-playback-plan";
 
@@ -62,8 +64,11 @@ export function mountPlayer(real = false) {
   document.body.append(container);
   const root = createRoot(container);
   let player: ReturnType<typeof useChapterPlayer>;
+  let batch: ReturnType<typeof useBatchPlayback>;
   function Harness({ status }: { status: StatusView | null }) {
     player = useChapterPlayer(status);
+    batch = useBatchPlayback(player);
+    useBufferedPlayback(player, batch.cursor);
     return null;
   }
   return {
@@ -81,6 +86,9 @@ export function mountPlayer(real = false) {
       await result;
       flushSync(() => {});
     },
+    follow() { flushSync(() => batch.follow("p","batch")); },
+    pauseBatch() { flushSync(() => batch.pause()); },
+    resumeBatch() { flushSync(() => batch.resume()); },
     event(type: string) {
       flushSync(() => audio.dispatchEvent(new Event(type)));
     },

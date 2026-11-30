@@ -6,34 +6,49 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tauri::Manager;
+use tauri_specta::Event;
+
+#[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
+/// A book ID invalidates its preferences; None invalidates the application-wide guide.
+pub(crate) struct BookAudioChanged(pub Option<String>);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PlaybackMode {
+    #[default]
+    Continuous,
+    Chapter,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
 pub(crate) struct BookAudioPreferences {
-    mode: Option<ChapterAudioMode>,
-    device: Option<ChapterAudioDeviceChoice>,
-    voice: Option<VoiceRef>,
+    #[serde(default)]
+    pub(crate) playback: PlaybackMode,
+    pub(crate) mode: Option<ChapterAudioMode>,
+    pub(crate) device: Option<ChapterAudioDeviceChoice>,
+    pub(crate) voice: Option<VoiceRef>,
 }
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BookAudioSettings {
-    preferences: BookAudioPreferences,
+    pub(crate) preferences: BookAudioPreferences,
     guide_seen: bool,
-    track_guide_seen: bool,
 }
 
 #[derive(Deserialize, specta::Type)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub(crate) enum BookAudioChange {
     Mode(ChapterAudioMode),
-    Device(ChapterAudioDeviceChoice),
+    Playback(PlaybackMode),
+    Device(Option<ChapterAudioDeviceChoice>),
     Voice(VoiceRef),
     DismissGuide,
-    DismissTrackGuide,
 }
 
 impl AppState {
-    fn book_audio(
+    pub(crate) fn book_audio(
         &self,
         id: &str,
         change: Option<BookAudioChange>,
@@ -45,22 +60,20 @@ impl AppState {
         let state = state.load(&self.path)?;
         if let Some(change) = change {
             let mut next = state.clone();
-            if matches!(change, BookAudioChange::DismissTrackGuide) {
-                next.track_guide_seen = true;
-            } else {
-                next.audio_guide_seen = true;
-            }
             match change {
+                BookAudioChange::Playback(playback) => {
+                    next.book_audio.entry(id.to_owned()).or_default().playback = playback;
+                }
                 BookAudioChange::Mode(mode) => {
                     next.book_audio.entry(id.to_owned()).or_default().mode = Some(mode)
                 }
                 BookAudioChange::Device(device) => {
-                    next.book_audio.entry(id.to_owned()).or_default().device = Some(device)
+                    next.book_audio.entry(id.to_owned()).or_default().device = device
                 }
                 BookAudioChange::Voice(voice) => {
                     next.book_audio.entry(id.to_owned()).or_default().voice = Some(voice)
                 }
-                BookAudioChange::DismissGuide | BookAudioChange::DismissTrackGuide => {}
+                BookAudioChange::DismissGuide => next.audio_guide_seen = true,
             }
             crate::atomic_json::save(&self.path, &next, None)
                 .map_err(|_| AppStateError::WriteFailed)?;
@@ -69,7 +82,6 @@ impl AppState {
         Ok(BookAudioSettings {
             preferences: state.book_audio.get(id).cloned().unwrap_or_default(),
             guide_seen: state.audio_guide_seen,
-            track_guide_seen: state.track_guide_seen,
         })
     }
 }
@@ -77,14 +89,26 @@ impl AppState {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn book_audio_settings(
-    state: tauri::State<'_, Arc<AppState>>,
+    app: tauri::AppHandle,
     project_id: String,
     change: Option<BookAudioChange>,
 ) -> Result<BookAudioSettings, AppStateError> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || state.book_audio(&project_id, change))
-        .await
-        .map_err(|_| AppStateError::Unavailable)?
+    tauri::async_runtime::spawn_blocking(move || {
+        let changed = change.as_ref().map(|edit| match edit {
+            BookAudioChange::DismissGuide => BookAudioChanged(None),
+            _ => BookAudioChanged(Some(project_id.clone())),
+        });
+        let snapshot = app
+            .state::<Arc<AppState>>()
+            .book_audio(&project_id, change)?;
+        if let Some(event) = changed {
+            // Notifications invalidate a read; receivers always fetch the committed snapshot.
+            let _ = event.emit(&app);
+        }
+        Ok(snapshot)
+    })
+    .await
+    .map_err(|_| AppStateError::Unavailable)?
 }
 
 #[cfg(test)]
@@ -112,7 +136,7 @@ mod tests {
         });
         let initial = serde_json::json!({
             "version":1, "onboardingCompleted":true, "bookmark":bookmark,
-            "bookAudio":{"other":{"mode":"multi_role"}}
+            "trackGuideSeen":true, "bookAudio":{"other":{"mode":"multi_role"}}
         });
         std::fs::remove_dir(&path).unwrap();
         crate::atomic_json::save(&path, &initial, None).unwrap();
@@ -138,10 +162,6 @@ mod tests {
         let path = root.path().join("state.json");
         let app = AppState::open(path.clone());
         assert!(!app.book_audio("a", None).unwrap().guide_seen);
-        let after_track = app
-            .book_audio("a", Some(BookAudioChange::DismissTrackGuide))
-            .unwrap();
-        assert!(after_track.track_guide_seen && !after_track.guide_seen);
         app.book_audio(
             "a",
             Some(BookAudioChange::Mode(ChapterAudioMode::MultiRole)),
@@ -153,7 +173,11 @@ mod tests {
             Some(ChapterAudioMode::MultiRole)
         );
         let other = restored.book_audio("b", None).unwrap();
-        assert!(other.guide_seen && other.track_guide_seen && other.preferences.mode.is_none());
+        assert!(!other.guide_seen && other.preferences.mode.is_none());
+        restored
+            .book_audio("a", Some(BookAudioChange::DismissGuide))
+            .unwrap();
+        assert!(restored.book_audio("b", None).unwrap().guide_seen);
         restored.forget_book("a").unwrap();
         assert!(
             AppState::open(restored.path.clone())

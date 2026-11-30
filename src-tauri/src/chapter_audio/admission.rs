@@ -35,6 +35,9 @@ fn use_frozen_devices(
         return Err(ChapterAudioError::Conflict);
     }
     let engine = app.state::<crate::engine::EngineState>();
+    let registry = engine
+        .registry()
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
     let mut devices = std::collections::HashMap::new();
     for (planned, unit) in plan
         .units
@@ -53,9 +56,13 @@ fn use_frozen_devices(
         let available = devices
             .entry((frozen.backend, frozen.model, frozen.device.as_str()))
             .or_insert_with_key(|(backend, model, _)| match frozen.device {
-                SynthesisDevice::Cpu => true,
+                SynthesisDevice::Cpu => registry
+                    .available_devices_for(backend, Some(model))
+                    .contains(&talechime::Device::Cpu),
                 SynthesisDevice::Cuda => crate::engine::cuda::ready(app),
-                SynthesisDevice::Metal => SynthesisDevice::metal_available(&engine, backend, model),
+                SynthesisDevice::Metal => registry
+                    .available_devices_for(backend, Some(model))
+                    .contains(&talechime::Device::Metal),
             });
         if !*available {
             return Err(ChapterAudioError::Conflict);

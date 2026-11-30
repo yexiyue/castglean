@@ -93,7 +93,7 @@ fn kokoro(voices: &'static [&'static str]) -> impl Fn(&str, &str) -> Option<Mode
             text_semantics: "test-model:test-text".into(),
             ready: true,
             preset: true,
-            cpu: true,
+            device: Ok(SynthesisDevice::Cpu),
             voices: voices.iter().map(|v| v.to_string()).collect(),
             state: "Ready".into(),
         })
@@ -430,28 +430,26 @@ fn assemble_blocks_library_voices_and_checks_each_preset_model() {
     for (backend, model) in [("moss", "nano-candle"), ("kokoro", "1.1-zh")] {
         let mut mixed = mixed.clone();
         mixed[2].voice = Some(preset(backend, model, "Weiguo"));
-        let mut plan = ready(assemble(
-            &text,
-            "v1",
-            &segments,
-            &characters,
-            &mixed,
-            |b, m| {
+        let assemble_devices = |device| {
+            assemble(&text, "v1", &segments, &characters, &mixed, |b, m| {
                 if (b, m) == (backend, model) {
                     kokoro(&["Weiguo"])("kokoro", "1.1-zh-g2pw")
+                        .map(|facts| ModelFacts { device, ..facts })
                 } else {
                     kokoro(&["zf_001", "zm_008"])(b, m)
                 }
-            },
-        ));
+            })
+        };
+        let plan = ready(assemble_devices(Ok(SynthesisDevice::Metal)));
         assert_eq!(plan.models().len(), 2);
         assert!(
             plan.units
                 .iter()
                 .any(|unit| { unit.voice == "Weiguo" && plan.config(unit).model == model })
         );
-        let blockers = plan
-            .configure_devices(|config| (config.model != model).then_some(SynthesisDevice::Metal));
+        let blockers = blocked(assemble_devices(Err(
+            ChapterAudioBlockerKind::MetalUnavailable,
+        )));
         assert_eq!(blockers.len(), 1);
         assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::MetalUnavailable);
         assert_eq!(blockers[0].character_id.as_deref(), Some("c2"));
@@ -472,7 +470,7 @@ fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
             text_semantics: "test-model:test-text".into(),
             ready: false,
             preset: true,
-            cpu: true,
+            device: Ok(SynthesisDevice::Cpu),
             voices: vec!["zf_001".into()],
             state: "Missing".into(),
         })
@@ -767,4 +765,21 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             ChapterAudioBlockerKind::AmbiguousAttribution
         ]
     );
+}
+
+#[test]
+fn chapter_device_respects_capability_and_explicit_overrides() {
+    use crate::engine::InferenceDevice::{Cpu, Metal};
+    use ChapterAudioDeviceChoice as Choice;
+    use SynthesisDevice as D;
+    assert_eq!(D::select(None, &[Cpu, Metal], false), Ok(D::Metal));
+    assert_eq!(D::select(None, &[Cpu], true), Ok(D::Cuda));
+    assert_eq!(D::select(None, &[Cpu], false), Ok(D::Cpu));
+    assert_eq!(
+        D::select(Some(Choice::Cpu), &[Cpu, Metal], true),
+        Ok(D::Cpu)
+    );
+    assert!(D::select(Some(Choice::Metal), &[Cpu], false).is_err());
+    assert!(D::select(Some(Choice::Cpu), &[Metal], false).is_err());
+    assert!(D::select(None, &[], false).is_err());
 }

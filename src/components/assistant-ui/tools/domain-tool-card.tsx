@@ -8,35 +8,24 @@ import {
   ToolFallbackTrigger,
 } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
-import { DelegatedToolContext } from "@/components/assistant-ui/tools/delegated-tool-context";
-import { SubagentMessages } from "@/components/assistant-ui/tools/subagent-messages";
+import { DomainToolContext } from "@/components/assistant-ui/tools/domain-tool-context";
 import { toolPresentation } from "@/components/assistant-ui/tools/tool-presentation";
 import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
 
-/** The three professional tasks the unified assistant delegates to the host. */
-export const delegatedToolNames: readonly string[] = [
+export const domainToolNames: readonly string[] = [
   "analyze_chapter",
   "check_splitting",
   "cast_voices",
 ];
 
-/**
- * Card for the three host-delegated professional tasks, in three segments:
- * the collapsed trigger row, the audition progress anchored beside the call,
- * and the typed result surface rendered outside the collapsible so the
- * outcome and its in-place operations stay visible without expanding.
- * Thread component slots take no props, so project identity arrives through
- * `DelegatedToolProvider` above `<Thread />`.
- */
-export const DelegatedToolCard: ToolCallMessagePartComponent = ({
+export const DomainToolCard: ToolCallMessagePartComponent = ({
   toolName,
   status,
   isError,
   result,
-  messages,
   argsText,
 }) => {
-  const context = useContext(DelegatedToolContext);
+  const context = useContext(DomainToolContext);
   const { t } = useLingui();
   const parsed = isError ? null : parseToolResult(result);
   const reference = parsed?.reference;
@@ -64,13 +53,6 @@ export const DelegatedToolCard: ToolCallMessagePartComponent = ({
           ) : null}
         </ToolFallbackContent>
       </ToolFallbackRoot>
-      {messages && messages.length > 0 ? (
-        <SubagentMessages
-          messages={messages}
-          author={t(title)}
-          suppressReferenceId={reference?.id}
-        />
-      ) : null}
       {reference && context ? (
         <AgentResult
           projectId={context.projectId}

@@ -25,11 +25,7 @@ pub(crate) async fn list(state: &EngineState) -> anyhow::Result<Vec<DesignEngine
         .map(|info| DesignEngineEntry {
             id: info.id.into(),
             name: info.name.into(),
-            devices: info
-                .devices
-                .into_iter()
-                .filter_map(InferenceDevice::from_engine)
-                .collect(),
+            devices: InferenceDevice::preferred_order(info.devices),
             ready: info.ready,
             resource: if info.ready {
                 super::ResourceState::Ready

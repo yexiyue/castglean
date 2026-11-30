@@ -1,0 +1,193 @@
+//! Follow a chapter production job until its first playable unit and its terminal state.
+use super::{
+    ChapterAudioError, ChapterAudioInput, ChapterAudioStart, ChapterAudioState, commands, store,
+};
+use crate::chapter_analysis::SourceBinding;
+use sea_orm::DatabaseConnection;
+use tauri::Manager;
+use tauri_specta::Event;
+use tokio_util::sync::CancellationToken;
+
+pub(crate) enum ListeningEnd {
+    Complete,
+    Cancelled,
+}
+
+pub(crate) struct ListeningJob {
+    pub id: String,
+    owned: bool,
+    goal_id: String,
+}
+
+impl ListeningJob {
+    pub(crate) async fn start(
+        app: &tauri::AppHandle,
+        source: &SourceBinding,
+        goal: &str,
+        input: ChapterAudioInput,
+    ) -> Result<Self, ChapterAudioError> {
+        let (status, owned) = commands::start_audio(
+            app.clone(),
+            source.project_id.clone(),
+            source.chapter_id.clone(),
+            input,
+            ChapterAudioStart::Fresh { inherit_from: None },
+            Some(source),
+        )
+        .await?;
+        let id = status.run.id;
+        Ok(Self {
+            goal_id: goal.to_owned(),
+            owned,
+            id,
+        })
+    }
+
+    pub(crate) async fn cancel_owned(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<(), ChapterAudioError> {
+        if self.owned {
+            cancel_and_wait(app, &self.id).await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn follow(
+        &self,
+        app: &tauri::AppHandle,
+        db: &DatabaseConnection,
+        source: &SourceBinding,
+        token: &CancellationToken,
+    ) -> Result<ListeningEnd, ChapterAudioError> {
+        let id = &self.id;
+        let mut announced = false;
+        loop {
+            if token.is_cancelled() {
+                self.cancel_owned(app).await?;
+                return Ok(ListeningEnd::Cancelled);
+            }
+            let row = store::find(db, id).await?;
+            match row.status.as_str() {
+                "cancelled" => return Ok(ListeningEnd::Cancelled),
+                "cancelling" => {
+                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    continue;
+                }
+                "failed" | "interrupted" => return Err(ChapterAudioError::Conflict),
+                _ => {}
+            }
+            if !announced && row.completed_units > 0 {
+                let units = store::units(db, id).await?;
+                let state = app.state::<ChapterAudioState>();
+                if units
+                    .iter()
+                    .find(|unit| unit.status != "empty")
+                    .is_some_and(|first| state.readable_unit(first))
+                {
+                    super::ChapterListeningReady {
+                        goal_id: self.goal_id.clone(),
+                        project_id: source.project_id.clone(),
+                        chapter_id: source.chapter_id.clone(),
+                        run_id: id.clone(),
+                    }
+                    .emit_to(app, "main")
+                    .map_err(|_| ChapterAudioError::ReadFailed)?;
+                    announced = true;
+                }
+            }
+            if row.status == "succeeded" {
+                return if announced {
+                    Ok(ListeningEnd::Complete)
+                } else {
+                    Err(ChapterAudioError::InvalidData)
+                };
+            }
+            tokio::select! {
+                () = token.cancelled() => {},
+                () = tokio::time::sleep(std::time::Duration::from_millis(400)) => {},
+            }
+        }
+    }
+}
+
+/// Wait for the engine to acknowledge a cancellation before releasing the owning workflow.
+pub(super) async fn cancel_and_wait(
+    app: &tauri::AppHandle,
+    id: &str,
+) -> Result<(), ChapterAudioError> {
+    let state = app.state::<ChapterAudioState>();
+    let Some(mut worker) = state.cancellation(id) else {
+        return Ok(());
+    };
+    let receipt = commands::chapter_audio_cancel(app.clone(), id.to_owned()).await;
+    if receipt.is_err() {
+        state.request_cancel(id);
+    }
+    // The engine drops the sender after closing synthesis and releasing its permit.
+    while worker.changed().await.is_ok() {}
+    receipt.map(|_| ())
+}
+
+pub(crate) fn needs_analysis(check: &super::ChapterAudioCheck) -> bool {
+    check.blockers.iter().any(|b| {
+        matches!(
+            b.kind,
+            super::ChapterAudioBlockerKind::NoAnalysis
+                | super::ChapterAudioBlockerKind::AnalysisInvalid
+        )
+    })
+}
+
+pub(crate) enum PrepareError {
+    Blocked(Box<super::ChapterAudioBlocker>),
+    Assignment,
+    Cancelled,
+}
+
+pub(crate) async fn complete_cast(
+    app: &tauri::AppHandle,
+    source: &SourceBinding,
+    origin: &str,
+    check: super::ChapterAudioCheck,
+    device: Option<super::ChapterAudioDeviceChoice>,
+    narrator: Option<&crate::voice_binding::VoiceRef>,
+    token: &CancellationToken,
+) -> Result<(), PrepareError> {
+    use crate::voice_binding::{self, BindingTarget};
+    let mut targets = Vec::new();
+    for blocker in check.blockers {
+        if blocker.kind != super::ChapterAudioBlockerKind::MissingBinding {
+            return Err(PrepareError::Blocked(Box::new(blocker)));
+        }
+        let target = blocker
+            .character_id
+            .map_or(BindingTarget::Narrator, |character_id| {
+                BindingTarget::Character { character_id }
+            });
+        if !targets.contains(&target) {
+            targets.push(target)
+        }
+    }
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let choices = voice_binding::ready_presets(app, device)
+        .await
+        .map_err(|_| PrepareError::Assignment)?;
+    let voices = app.state::<crate::voices::VoiceState>();
+    let _guard = voices.binding_changes.lock().await;
+    if token.is_cancelled() {
+        return Err(PrepareError::Cancelled);
+    }
+    voice_binding::fill_missing(
+        app.state::<DatabaseConnection>().inner(),
+        source,
+        origin,
+        targets,
+        &choices,
+        narrator,
+    )
+    .await
+    .map_err(|_| PrepareError::Assignment)
+}

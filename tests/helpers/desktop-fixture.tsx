@@ -4,7 +4,7 @@ import { analysisMock, analysisProject } from "./analysis-fixture";
 import { chapteredRouteFixture, continuousRouteFixture, whitespaceRouteFixture } from "./reader-route-fixture";
 import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { i18n } from "@lingui/core";
-import { events } from "../../src/lib/bindings";
+import { commands, events } from "../../src/lib/bindings";
 import { messages as en } from "../../src/locales/en/messages.po";
 const params = new URLSearchParams(location.search);
 window.fixture = { calls: [], unexpected: [], failSelect: false, selectionResult: "cancel" };
@@ -38,6 +38,7 @@ if (params.has("designAvailability")) {
   events.studioUpdate.listen = async (handler) => { listeners.add(handler); return () => listeners.delete(handler); };
   window.fixture.notifyDesignChange = () => { for (const handler of listeners) handler({ payload: { id: 0, sequence: 0, state: "Succeeded" } }); };
 }
+window.fixture.changeBookAudio = (projectId, change) => commands.bookAudioSettings(projectId, change);
 window.fixture.failRelease = params.has("failRelease");
 if (params.has("windowFixture")) {
   events.windowCloseRequested.listen = async (handler) => {
@@ -145,9 +146,11 @@ if (params.get("fixture") === "desktop") {
       if (args.change) {
         if ("value" in args.change) preferences[args.change.kind] = args.change.value;
         sessionStorage.setItem(key, JSON.stringify(preferences));
-        sessionStorage.setItem(args.change.kind === "dismiss_track_guide" ? "fixture-track-guide" : "fixture-audio-guide", "seen");
+        const guide = args.change.kind === "dismiss_guide";
+        if (guide) sessionStorage.setItem("fixture-audio-guide", "seen");
+        void events.bookAudioChanged.emit(guide ? null : args.projectId);
       }
-      return { preferences, guideSeen: !!sessionStorage.getItem("fixture-audio-guide"), trackGuideSeen: !!sessionStorage.getItem("fixture-track-guide") };
+      return { preferences, guideSeen: !!sessionStorage.getItem("fixture-audio-guide") };
     }
     if (readerFixture && command === "local_project_snapshot") return structuredClone(readerFixture.project);
     if (readerFixture && params.has("chapteredReader") && command === "local_project_edit") {
@@ -343,6 +346,18 @@ if (params.get("fixture") === "desktop") {
     if (command === "chapter_analysis_snapshot") { const n=Number(args.chapterId.replace("chapter-","")); return {binding:{projectId:"fixture-project",chapterId:args.chapterId,sourceId:"source",sha256:"a".repeat(64),start:n*100,end:(n+1)*100},revision:0,humanRevision:0,versionId:null,stale:false,segmentCount:0,unreviewedCount:0,candidateIds:[],canUndo:false}; }
     if (["chapter_analysis_characters","chapter_analysis_directory"].includes(command)) return [];
     if (command === "chapter_analysis_issues") return {issues:[],next:null};
+    if (command === "chapter_audio_next") return null;
+    if (command === "listening_batch_status") {
+      if (!params.has("batchProgress")) return null;
+      return {
+        id: "batch", projectId: args.projectId, mode: "narrator",
+        status: "running", total: 3, ready: 1, failed: 0,
+        chapters: ["reused", "generating", "queued"].map((stage, index) => ({
+          chapterId: `chapter-${index}`, title: `第 ${index + 1} 章 山海之间的来客与归途`,
+          stage, runId: null, error: null,
+        })),
+      };
+    }
     if (command === "chapter_audio_status" || command === "chapter_audio_active") return null;
     if (command === "chapter_audio_versions") return [];
     if (command === "chapter_audio_recent_tasks") return [];

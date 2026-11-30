@@ -1,5 +1,5 @@
-//! One engineering assistant; explicit splitting tasks use an isolated subagent context.
-use super::agent::{Role, Subagent};
+//! One project assistant with a bounded tool set for each production stage.
+use super::agent::{ModelStage, Role};
 use crate::ai::{self, AiError, RunFailure, output::Output};
 pub(super) mod compaction;
 mod durable;
@@ -58,7 +58,7 @@ impl Policy for AssistantPolicy {
         };
         let continuation = match tool.name {
             "request_input" if tool.value["status"] == "waiting" => ("assistant", "human_input"),
-            "check_splitting" | "analyze_chapter" | "cast_voices"
+            "check_splitting" | "analyze_chapter" | "cast_voices" | "listen_to_chapter"
                 if tool.value["status"] == "accepted" =>
             {
                 ("assistant", "accepted_task")
@@ -115,6 +115,7 @@ pub(crate) async fn execute(
         .await
         .map_err(|_| RunFailure::StorageFailed)?
         .ok_or(RunFailure::InvalidResponse)?;
+    let resume_root = ai::runs::can_resume_agent(&run).map_err(|_| RunFailure::StorageFailed)?;
     let context: Option<ai::WorkspaceContext> = run
         .workspace_context
         .map(serde_json::from_value)
@@ -125,7 +126,13 @@ pub(crate) async fn execute(
         .await
         .map_err(|_| RunFailure::StorageFailed)?
         .ok_or(RunFailure::InvalidResponse)?;
-    let root = tools.lease.invocation().is_none() && session.task_kind == "project_assistant";
+    let mut scope = Scope::from_context(&session.task_kind, context.as_ref())
+        .map_err(|_| RunFailure::InvalidResponse)?;
+    if resume_root && session.task_kind == "project_assistant" && scope == Scope::Split {
+        // The accepted check_splitting receipt still belongs to the root AgentRun.
+        scope = Scope::Project;
+    }
+    let root = session.task_kind == "project_assistant" && scope != Scope::Split;
     tools.dispatch = if root {
         tools.dispatch.for_conversation()
     } else {
@@ -143,8 +150,6 @@ pub(crate) async fn execute(
         Some((output.clone(), tools.dispatch.clone())),
         tools.token.clone(),
     );
-    let scope = Scope::from_context(&session.task_kind, context.as_ref())
-        .map_err(|_| RunFailure::InvalidResponse)?;
     let selection_excerpt = if root && scope == Scope::Selection {
         let selection = context
             .as_ref()
@@ -260,7 +265,7 @@ pub(crate) async fn execute(
             serde_json::to_string(&context).map_err(|_| RunFailure::InvalidResponse)?
         ),
         Scope::Project => format!(
-            "你是当前小说工程唯一的 AI 助手，可以讨论原文、读取资料；用户明确要求检查或修改分章时调用 check_splitting 委派独立分章任务，instruction必须完整保留本次目标及用户约束；明确要求分析整章人物归属时调用 analyze_chapter 委派独立分析任务；局部原文的归属讨论不派发整章分析；明确要求选角、为角色或旁白配声音或设计新音色时调用 cast_voices 委派独立选角任务，requirements 原文保留用户的选角要求（无具体要求则省略）。当前请求冻结上下文：{}。工具参数的章 ID 必须来自当前上下文或 directory。用户仅提问或解释时只读，不擅自分析或生成候选。一次只委派一个专业任务；分析只针对一个章。委派工具返回 accepted 只是受理，不是完成，不能声称已保存或已确认；受理后由宿主立即执行专业任务，无需再生成受理回复。",
+            "你是小说工程助手。用户要听本章多角色版、分角色朗读或请你配音并播放时，本轮必须调用 listen_to_chapter，即使已有音频或之前听过也需通过工具重新播放。要检查分章时调用 check_splitting 并保留完整要求，单独要求分析归属用 analyze_chapter，单独请求选声或设计声音用 cast_voices。普通讨论按需读取原文。当前上下文 {}。工具返回 accepted 表示宿主已接手。",
             serde_json::to_string(&context).map_err(|_| RunFailure::InvalidResponse)?
         ),
     };
@@ -298,7 +303,7 @@ pub(crate) async fn execute(
     } else {
         Role::Splitting
     };
-    let agent = Subagent::new(agent, role, max_output_tokens);
+    let agent = ModelStage::new(agent, role, max_output_tokens);
     let result = agent.stream(prompt, history, &output, &tools.token).await;
     if let Some(error) = hook.failure() {
         return Err(error);

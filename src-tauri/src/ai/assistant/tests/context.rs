@@ -653,7 +653,6 @@ async fn selection_attribution_uses_only_bounded_source_and_does_not_write() {
             .is_empty()
     );
     let page = ai::history_page(&db, &session, None, 20).await.unwrap();
-    assert!(page.invocations.is_empty());
     assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part| {
         matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. }
             if name == "suggest_selection_attribution" && value["target"] == json!(target) && value["speaker"]["name"] == "阿岚")
@@ -730,14 +729,10 @@ async fn casting_registry_hands_off_with_distinct_parent_and_child_messages() {
         .iter()
         .find(|message| message.role == "assistant")
         .unwrap();
-    assert_eq!(parent.status, "complete");
-    let child = ai::invocations::begin(&db, &lease, "casting")
-        .await
-        .unwrap();
-    let output = Output::resume(db.clone(), child).await.unwrap();
+    assert_eq!(parent.status, "streaming");
+    let output = Output::resume(db.clone(), lease).await.unwrap();
     output.start(1).await.unwrap();
-    output.text("选角子任务结果").await.unwrap();
-    assert_ne!(output.id().await.unwrap(), parent.id);
+    assert_eq!(output.id().await.unwrap(), parent.id);
 }
 
 #[tokio::test]

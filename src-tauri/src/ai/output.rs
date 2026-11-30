@@ -6,7 +6,10 @@ use super::{
     runs::{self, Lease, MessageState},
 };
 use crate::database::entity::ai_message;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, TransactionTrait};
+use sea_orm::{
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter,
+    TransactionTrait,
+};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -37,18 +40,15 @@ impl Output {
             current: Arc::new(Mutex::new(None)),
         }
     }
-    /// Restore this producer’s stable message; parent and child outputs stay separate.
-    pub(crate) async fn resume(db: DatabaseConnection, lease: Lease) -> Result<Self, AiError> {
-        let existing = ai_message::Entity::find()
+    fn assistant_message(lease: &Lease) -> sea_orm::Select<ai_message::Entity> {
+        ai_message::Entity::find()
             .filter(ai_message::Column::RunId.eq(lease.run_id()))
             .filter(ai_message::Column::SessionId.eq(lease.session_id()))
             .filter(ai_message::Column::Role.eq("assistant"))
-            .filter(match lease.invocation() {
-                Some(id) => ai_message::Column::SubagentRunId.eq(id),
-                None => ai_message::Column::SubagentRunId.is_null(),
-            })
-            .one(&db)
-            .await?;
+    }
+
+    pub(crate) async fn resume(db: DatabaseConnection, lease: Lease) -> Result<Self, AiError> {
+        let existing = Self::assistant_message(&lease).one(&db).await?;
         Ok(Self {
             db,
             lease,
@@ -164,41 +164,105 @@ impl Output {
         if text.is_empty() {
             return Ok(());
         }
-        let current = self.current.lock().await;
-        let id = current.as_deref().ok_or(AiError::Conflict)?;
+        self.update_parts(|parts| {
+            let total: usize = parts
+                .iter()
+                .filter_map(|p| match p {
+                    MessagePart::Text { text } | MessagePart::Reasoning { text } => {
+                        Some(text.len())
+                    }
+                    _ => None,
+                })
+                .sum();
+            if total.saturating_add(text.len()) > 16 * 1024 * 1024 {
+                return Err(AiError::BudgetExhausted);
+            }
+            match parts.last_mut() {
+                Some(MessagePart::Text { text: saved }) if !reasoning => saved.push_str(text),
+                Some(MessagePart::Reasoning { text: saved }) if reasoning => saved.push_str(text),
+                _ if reasoning => parts.push(MessagePart::Reasoning { text: text.into() }),
+                _ => parts.push(MessagePart::Text { text: text.into() }),
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub(crate) async fn result(
+        &self,
+        reference: super::messages::ResultReference,
+    ) -> Result<(), AiError> {
+        let mut current = self.current.lock().await;
+        let tx = self.db.begin().await?;
+        *current = Some(Self::commit_result(tx, &self.lease, reference).await?);
+        Ok(())
+    }
+
+    /// Publish the domain write and its reference at the same session cursor.
+    pub(crate) async fn commit_result(
+        tx: DatabaseTransaction,
+        lease: &Lease,
+        reference: super::messages::ResultReference,
+    ) -> Result<String, AiError> {
+        runs::lock(&tx, lease, false).await?;
+        let row = Self::assistant_message(lease).one(&tx).await?;
+        let mut parts = row
+            .as_ref()
+            .map_or_else(Vec::new, |row| row.parts.parts().to_vec());
+        if let Some(existing) = &row
+            && parts.iter().any(|part| matches!(part, MessagePart::Result { reference: saved } if saved == &reference))
+        {
+            tx.commit().await?;
+            return Ok(existing.id.clone());
+        }
+        parts.push(MessagePart::Result { reference });
+        Self::commit_parts(tx, lease, row, parts).await
+    }
+
+    async fn update_parts(
+        &self,
+        edit: impl FnOnce(&mut Vec<MessagePart>) -> Result<(), AiError>,
+    ) -> Result<(), AiError> {
+        let mut current = self.current.lock().await;
         let tx = self.db.begin().await?;
         runs::lock(&tx, &self.lease, false).await?;
-        let row = ai_message::Entity::find_by_id(id)
-            .one(&tx)
-            .await?
-            .ok_or(AiError::StorageFailed)?;
-        let mut parts = row.parts.parts().to_vec();
-        let total: usize = parts
-            .iter()
-            .filter_map(|p| match p {
-                MessagePart::Text { text } | MessagePart::Reasoning { text } => Some(text.len()),
-                _ => None,
-            })
-            .sum();
-        if total.saturating_add(text.len()) > 16 * 1024 * 1024 {
-            return Err(AiError::BudgetExhausted);
-        }
-        match parts.last_mut() {
-            Some(MessagePart::Text { text: saved }) if !reasoning => saved.push_str(text),
-            Some(MessagePart::Reasoning { text: saved }) if reasoning => saved.push_str(text),
-            _ if reasoning => parts.push(MessagePart::Reasoning { text: text.into() }),
-            _ => parts.push(MessagePart::Text { text: text.into() }),
-        }
+        let row = if let Some(id) = current.as_ref() {
+            Some(
+                ai_message::Entity::find_by_id(id)
+                    .one(&tx)
+                    .await?
+                    .ok_or(AiError::StorageFailed)?,
+            )
+        } else {
+            None
+        };
+        let mut parts = row
+            .as_ref()
+            .map_or_else(Vec::new, |row| row.parts.parts().to_vec());
+        edit(&mut parts)?;
+        *current = Some(Self::commit_parts(tx, &self.lease, row, parts).await?);
+        Ok(())
+    }
+
+    async fn commit_parts(
+        tx: DatabaseTransaction,
+        lease: &Lease,
+        row: Option<ai_message::Model>,
+        parts: Vec<MessagePart>,
+    ) -> Result<String, AiError> {
+        let version = row.as_ref().map(|row| row.version as u32);
+        let id = row.map_or_else(|| uuid::Uuid::new_v4().to_string(), |row| row.id);
         runs::message(
             &tx,
-            &self.lease,
-            id,
-            Some(row.version as u32),
+            lease,
+            &id,
+            version,
             MessageParts::new(parts).map_err(|_| AiError::InvalidRequest)?,
             MessageState::Streaming,
         )
         .await?;
-        runs::commit(tx, &self.lease).await
+        runs::commit(tx, lease).await?;
+        Ok(id)
     }
     pub(crate) async fn usage(&self, usage: &rig_core::completion::Usage) -> Result<(), AiError> {
         use sea_orm::{ActiveModelTrait, ActiveValue::Set, IntoActiveModel};

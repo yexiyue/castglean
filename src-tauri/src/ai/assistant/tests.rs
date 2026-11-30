@@ -189,6 +189,13 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
             true,
             false,
         ),
+        (
+            "check_splitting",
+            json!({"instruction":"检查目录"}),
+            true,
+            false,
+        ),
+        ("listen_to_chapter", json!({"chapter_count":2}), true, false),
         ("directory", json!({}), false, false),
         ("missing_tool", json!({}), false, true),
     ] {
@@ -214,7 +221,7 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
                 resume: Vec::new(),
                 workspace_context: Some(ai::WorkspaceContext {
                     action: ai::WorkspaceAction::Auto,
-                    chapter_id: None,
+                    chapter_id: Some("chapter".into()),
                     analysis_base_revision: None,
                     selection: None,
                 }),
@@ -231,7 +238,12 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
                 confirm_rebind: false,
                 expected_project_revision: saved.document.project.revision,
                 trigger: ai::Trigger::Message {
-                    message: "请先查询工程。".into(),
+                    message: if tool == "listen_to_chapter" {
+                        "请把接下来两章读给我听"
+                    } else {
+                        "请先查询工程。"
+                    }
+                    .into(),
                 },
             },
             None,
@@ -285,7 +297,7 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
             .expect("tool result must already be committed")
             .clone();
         let gates = ai::interrupts::pending(&db, &session.id).await.unwrap();
-        assert_eq!(gates.len(), usize::from(terminal));
+        assert_eq!(gates.len(), usize::from(tool == "request_input"));
 
         let owner = uuid::Uuid::new_v4().to_string();
         ai::runs::interrupt_previous(&db, &owner).await.unwrap();
@@ -314,6 +326,59 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
                 ),
             )
         });
+        if tool == "listen_to_chapter" {
+            let tools = tool_context(root.path(), &db, &lease);
+            // With no desktop host, listening stops at handoff. Rig must first
+            // acknowledge its persisted receipt without another model request.
+            let result = ai::tasks::Execution {
+                db: &db,
+                lease: &lease,
+                root: root.path(),
+                token: &tools.token,
+                workers: tools.workers,
+                experiment: None,
+                catalog: None,
+                app: None,
+            }
+            .execute(ai::tasks::Model {
+                client: model(&second_fixture.endpoint),
+                generation: crate::chapter_analysis::Generation {
+                    model: serde_json::from_value(
+                        json!({"id":"model","modelId":"test","name":"test"}),
+                    )
+                    .unwrap(),
+                    completion_options: Default::default(),
+                },
+            })
+            .await;
+            assert_eq!(result, Err(RunFailure::ConfigurationUnavailable));
+            let saved = ai_run::Entity::find_by_id(&run.id)
+                .one(&db)
+                .await
+                .unwrap()
+                .unwrap();
+            let checkpoint: Value =
+                serde_json::from_str(saved.agent_checkpoint.as_deref().unwrap()).unwrap();
+            assert_eq!(checkpoint["state"], "finished");
+            assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
+            let owner = uuid::Uuid::new_v4().to_string();
+            ai::runs::interrupt_previous(&db, &owner).await.unwrap();
+            assert!(
+                ai::runs::claim(&db, &run.id, &owner)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let page = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+            assert_eq!(page.run.unwrap().status, ai::RunStatus::Interrupted);
+            assert_eq!(page.session.budget.tool_calls, 1);
+            assert!(
+                page.messages
+                    .iter()
+                    .any(|message| message.parts.parts().contains(&receipt))
+            );
+            continue;
+        }
         let result = run_splitting(
             tool_context(root.path(), &db, &lease),
             model(&second_fixture.endpoint),
@@ -339,7 +404,7 @@ async fn committed_tool_survives_process_exit_before_rig_answer() {
             finished.status,
             if rejected {
                 ai::RunStatus::Failed
-            } else if terminal {
+            } else if tool == "request_input" {
                 ai::RunStatus::WaitingForInput
             } else {
                 ai::RunStatus::Succeeded

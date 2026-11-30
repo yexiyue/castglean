@@ -4,19 +4,24 @@ import { chapterPlaybackIntent } from "@/lib/chapter-playback";
 import type { ChapterPlayerSession } from "./use-chapter-player";
 
 /** Poll the playing run even when the reader is browsing a different chapter. */
-export function useBufferedPlayback({
-  state,
-  start,
-  stop,
-}: ChapterPlayerSession) {
-  const { target, gapIndex, bufferIntent } = state;
+export function useBufferedPlayback(
+  { state, start, stop }: ChapterPlayerSession,
+  batch: { batchId: string; paused: boolean; intent: number } | null,
+) {
+  const { target, gapIndex, bufferIntent, batchId, continueBook } = state;
+  const suspended =
+    !!batchId && (!batch || batch.batchId !== batchId || batch.paused);
+  const expected =
+    batchId && batch && bufferIntent != null
+      ? Math.max(batch.intent, bufferIntent)
+      : bufferIntent;
   useEffect(() => {
-    if (!target || gapIndex == null || bufferIntent == null) return;
+    if (!target || gapIndex == null || expected == null || suspended) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     async function attempt() {
       if (!target || gapIndex == null || !live) return;
-      if (chapterPlaybackIntent() !== bufferIntent) {
+      if (chapterPlaybackIntent() !== expected) {
         stop();
         return;
       }
@@ -29,7 +34,7 @@ export function useBufferedPlayback({
           false,
         );
         if (!live) return;
-        if (chapterPlaybackIntent() !== bufferIntent) {
+        if (chapterPlaybackIntent() !== expected) {
           stop();
           return;
         }
@@ -48,7 +53,9 @@ export function useBufferedPlayback({
         if (next?.mediaId) {
           const started = await start(next.index, status, {
             follow: true,
-            projectTitle: target.projectTitle,
+            continueBook,
+            batchId,
+            allowed: () => live && chapterPlaybackIntent() === expected,
           });
           if (!started && live) stop();
           return;
@@ -68,5 +75,14 @@ export function useBufferedPlayback({
       live = false;
       clearTimeout(timer);
     };
-  }, [target, gapIndex, bufferIntent, start, stop]);
+  }, [
+    target,
+    gapIndex,
+    expected,
+    suspended,
+    batchId,
+    continueBook,
+    start,
+    stop,
+  ]);
 }

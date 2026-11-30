@@ -1,3 +1,4 @@
+import type { QueueWorkspace } from "./playback-queue-production";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import {
@@ -52,6 +53,7 @@ import {
   versionRole,
 } from "@/lib/chapter-audio";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
+import { PlaybackQueue } from "./playback-queue";
 import { PrepareNarrator } from "./prepare-narrator";
 
 function ChapterPlaybackGap({
@@ -228,11 +230,12 @@ function ChapterTransport({
   const target = state.target;
   const controlsActive =
     state.active && (!viewing || target?.runId === current?.run.id);
-  const controlsPlaying = controlsActive && state.playing;
-  const canControl = controlsActive || !!first;
+  const continuous = viewing ? undefined : player.continuousControl;
+  const controlsPlaying = continuous ? !continuous.paused : controlsActive && state.playing;
+  const canControl = !!continuous || controlsActive || !!first;
   let playbackLabel = t`试听已生成片段`;
   if (controlsPlaying) playbackLabel = t`暂停`;
-  else if (controlsActive) playbackLabel = t`继续播放`;
+  else if (continuous || controlsActive) playbackLabel = t`继续播放`;
   else if (viewing) playbackLabel = t`播放此版本`;
   else if (pending && current) playbackLabel = t`播放当前版本`;
   else if (current?.run.id !== currentRunId) playbackLabel = t`播放旧版本`;
@@ -264,8 +267,12 @@ function ChapterTransport({
         label={playbackLabel}
         disabled={!canControl}
         onClick={() => {
-          if (controlsActive) player.toggle();
-          else if (first && current) void player.start(first.index, current);
+          if (continuous) continuous.toggle();
+          else if (controlsActive) player.toggle();
+          else if (first && current) {
+            const follow = !viewing && !pending && current.run.id === currentRunId && hasCompleteAudio(current);
+            void player.start(first.index, current, {follow, continueBook: follow});
+          }
         }}
       />
       <AudioIconButton
@@ -823,6 +830,7 @@ export function ChapterAudioControls({
   chapterId,
   onViewRun,
   nextAction,
+  queueWorkspace,
   player,
   open,
   narratorSelected,
@@ -831,9 +839,8 @@ export function ChapterAudioControls({
   onStart,
   onCheck,
   checkOpen,
-  onAnalyze,
-  analyzeDisabled,
-  modeLabel,
+  onListen,
+  listenDisabled,
   onLocate,
   onReturn,
 }: {
@@ -841,6 +848,7 @@ export function ChapterAudioControls({
   chapterId: string;
   onViewRun: (run: ChapterAudioRunView) => void;
   nextAction?: React.ReactNode;
+  queueWorkspace?: QueueWorkspace;
   player: ChapterPlayerSession;
   open: boolean;
   narratorSelected: boolean;
@@ -849,9 +857,8 @@ export function ChapterAudioControls({
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
-  onAnalyze?: () => void;
-  analyzeDisabled?: boolean;
-  modeLabel?: string;
+  onListen?: () => void;
+  listenDisabled?: boolean;
   onLocate: (range: { start: number; end: number }) => void;
   onReturn: () => void;
 }) {
@@ -875,9 +882,6 @@ export function ChapterAudioControls({
   const recovery = useGenerationRecovery({ audio, onStart, onLocate });
   const elsewhere = state.target && state.target.runId !== status?.run.id;
   const target = state.target;
-  const fullTitle = target && `${target.projectTitle} · ${target.chapterTitle}`;
-  const playbackTitle =
-    target?.projectId === audio.projectId ? target.chapterTitle : fullTitle;
   const controlsActive =
     state.active && (!viewing || target?.runId === current?.run.id);
   const toggleLabel = open ? t`收起轨道` : t`更多播放与制作操作`;
@@ -902,9 +906,13 @@ export function ChapterAudioControls({
   let startLabel = t`生成本章音频`;
   if (needsNarrator) startLabel = t`选择旁白音色`;
   else if (needsAnalysis)
-    startLabel = onAnalyze ? t`分析本章角色` : t`制作本章音频`;
+    startLabel = onListen ? t`多角色朗读` : t`制作本章音频`;
   else if (audio.mode === "narrator") startLabel = t`开始听`;
-  const needsPreparation = needsNarrator || needsAnalysis;
+  const canPrepare = needsAnalysis || audio.blockers?.some(({kind}) =>
+    ["missing_binding","unassigned_attribution","ambiguous_attribution","unknown_attribution","no_analysis","analysis_invalid"].includes(kind));
+  const canListen = audio.mode === "multi_role" && !!onListen && canPrepare && !viewing && !pending && !status;
+  if (canListen) startLabel = t`多角色朗读`;
+  const needsPreparation = needsNarrator || needsAnalysis || canListen;
   const activeHere =
     active?.chapterId === chapterId && active.mode === audio.mode;
   const blockerCount = audio.blockers?.length ?? 0;
@@ -918,7 +926,7 @@ export function ChapterAudioControls({
     status?.run.status === "succeeded";
   const showStart =
     audio.desktop &&
-    !showCheck &&
+    (!showCheck || canListen) &&
     !activeHere &&
     !viewing &&
     !pending &&
@@ -955,12 +963,6 @@ export function ChapterAudioControls({
   );
   let summary: React.ReactNode = progress || nextAction;
   if (!summary && !showCheck && !viewing && !pending) summary = recovery.status;
-  if (!summary && !showCheck && elsewhere && state.active && fullTitle)
-    summary = (
-      <span className="truncate" title={fullTitle}>
-        {playbackTitle}
-      </span>
-    );
   if (
     !summary &&
     !showCheck &&
@@ -970,12 +972,6 @@ export function ChapterAudioControls({
     (audio.restartRequired || current.run.id !== status?.run.id)
   )
     summary = t`旧版音频`;
-  if (!summary && modeLabel && showStart && !needsPreparation)
-    summary = (
-      <span className="truncate" title={modeLabel}>
-        {modeLabel}
-      </span>
-    );
   if (
     !summary &&
     !showCheck &&
@@ -999,9 +995,11 @@ export function ChapterAudioControls({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
       <div className="mr-2 flex h-7 min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
+        <PlaybackQueue player={player} workspace={queueWorkspace} />
         {audio.desktop && audio.mode === "narrator" && !status && (
           <PrepareNarrator
-            key={chapterId}
+            key={JSON.stringify([chapterId, audio.device])}
+            device={audio.device}
             ready={audio.preflight === "ready"}
             blocked={
               audio.preflight === "blocked" || audio.preflight === "failed"
@@ -1106,14 +1104,14 @@ export function ChapterAudioControls({
             disabled={
               !!audio.active ||
               audio.starting ||
-              (needsAnalysis && onAnalyze && analyzeDisabled) ||
+              ((canListen || needsAnalysis) && onListen && listenDisabled) ||
               (!needsPreparation && audio.preflight !== "ready")
             }
             onClick={
               needsNarrator
                 ? onOptions
-                : needsAnalysis
-                  ? (onAnalyze ?? onOptions)
+                : canListen || needsAnalysis
+                  ? (onListen ?? onOptions)
                   : () => onStart(showNewVersion)
             }
           >

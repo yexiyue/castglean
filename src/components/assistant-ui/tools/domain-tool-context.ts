@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type {
   BindingTarget,
+  ChapterAudioStatusView_Serialize,
   LocalProjectSnapshot_Serialize,
   ResultReference,
 } from "@/lib/bindings";
@@ -8,7 +9,7 @@ import type { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 import type { StructureOperationRegistry } from "@/lib/structure-operation";
 
-export type DelegatedToolContextValue = {
+export type DomainToolContextValue = {
   projectId: string;
   /** Bump to revalidate mutable adoption state after workspace returns. */
   version?: string;
@@ -17,6 +18,10 @@ export type DelegatedToolContextValue = {
   projectRevision?: number;
   selectionChapterId?: string;
   onReviewSelection?: (suggestion: SelectionAttributionSuggestion) => void;
+  playChapter?: (
+    index: number,
+    status: ChapterAudioStatusView_Serialize,
+  ) => Promise<boolean>;
   onReanalyze?: (chapterId: string) => void;
   /** 候选分章方案的宿主操作面（整套采用/放弃共用同一未决写）。 */
   structureOperations?: StructureOperationRegistry;
@@ -32,12 +37,13 @@ export type DelegatedToolContextValue = {
 };
 
 /** Workspace-owned parts of the context, assembled once by the mount layer. */
-export type DelegatedDomainContext = Omit<
-  DelegatedToolContextValue,
+export type WorkspaceDomainContext = Omit<
+  DomainToolContextValue,
   "projectId" | "version" | "onReview"
 >;
 
-export const DelegatedToolContext =
-  createContext<DelegatedToolContextValue | null>(null);
+export const DomainToolContext = createContext<DomainToolContextValue | null>(
+  null,
+);
 
-export const DelegatedToolProvider = DelegatedToolContext.Provider;
+export const DomainToolProvider = DomainToolContext.Provider;

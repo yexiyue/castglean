@@ -41,7 +41,7 @@ fn implementation_hash() -> String {
             include_str!("../assistant/tools/read.rs"),
             include_str!("../agent.rs"),
             include_str!("../hook.rs"),
-            include_str!("../invocations.rs"),
+            include_str!("../listening.rs"),
             include_str!("../interrupts.rs"),
             include_str!("../protocol.rs"),
             include_str!("../runs.rs"),
@@ -290,21 +290,7 @@ async fn run_case(
         .iter()
         .filter(|m| m.role == "assistant")
         .count();
-    let producers: std::collections::BTreeSet<_> = history
-        .messages
-        .iter()
-        .filter(|message| message.role == "assistant")
-        .map(|message| message.subagent_run_id.as_deref())
-        .collect();
-    let stable_producers = producers.len() == assistant_messages
-        && producers.iter().all(|owner| {
-            owner.is_none_or(|id| {
-                history
-                    .invocations
-                    .iter()
-                    .any(|invocation| invocation.id == id)
-            })
-        });
+    let stable_producers = assistant_messages == 1;
     let complete = history
         .messages
         .iter()

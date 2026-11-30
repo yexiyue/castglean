@@ -1,8 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
-import type { DelegatedToolContextValue } from "@/components/assistant-ui/tools/delegated-tool-context";
-import { SubagentCompletion } from "@/components/assistant-ui/tools/subagent-messages";
+import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,7 +34,7 @@ export function AnalysisResultSurface({
   showCompletionMessage = false,
 }: {
   reference: ResultReference;
-  context: DelegatedToolContextValue;
+  context: DomainToolContextValue;
   showCompletionMessage?: boolean;
 }) {
   const { t } = useLingui();
@@ -172,7 +171,7 @@ export function AnalysisResultSurface({
         </p>
       )}
       {showCompletionMessage && (result.kind === "published" || candidate) && (
-        <SubagentCompletion author={t`章节分析`}>
+        <p className="text-sm">
           {candidate ? (
             <Trans comment="Assistant reply after creating a separate chapter attribution candidate.">
               我已生成本章的归属候选，可以打开原文核对差异。
@@ -182,7 +181,7 @@ export function AnalysisResultSurface({
               我已保存本章的归属，可以打开原文核对说话人。
             </Trans>
           )}
-        </SubagentCompletion>
+        </p>
       )}
       {(result.kind !== "reading" || context.onReview) && (
         <Card size="sm" className="gap-2 bg-muted/50 ring-0">

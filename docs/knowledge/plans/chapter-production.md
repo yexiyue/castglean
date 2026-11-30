@@ -30,7 +30,7 @@
 | 3. GitHub Actions 发包 | 首个桌面安装包发布到 GitHub Release | 干净 runner 可构建，下载包可安装并跑通单章制作 |
 | 4. 音频制作页与多章批量生成 | 在同一页面选章、排队、处理阻塞、试听结果 | 复用单章预检、生成与恢复；首版范围见[多章音频制作](../../desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成) |
 | 5. 桌面迷你播放器 | 播放、暂停和相邻章切换 | 同一播放会话；隐藏主窗口后继续收听。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4) |
-| 6. 助手驱动制作 | 可恢复的制作目标、用户决定和步骤交接 | [助手方案](../../../openspec/changes/assistant-guided-production/proposal.md)复用宿主用例，验收从提出目标到完成制作的真实操作 |
+| 6. 助手驱动制作 | 可恢复的制作目标、用户决定和步骤交接 | [助手方案](../../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md)复用宿主用例，验收从提出目标到完成制作的真实操作 |
 | 7. 表达质量与编辑扩展 | 角色级批量变更、发音与演绎、多后端 | 独立规格与实际质量及平台验证 |
 
 ## 当前交互假设

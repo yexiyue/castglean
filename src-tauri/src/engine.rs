@@ -55,12 +55,29 @@ pub(crate) enum InferenceDevice {
     Cuda,
 }
 impl InferenceDevice {
+    /// Catalogs and design engines expose usable devices in default-selection order.
+    pub(crate) fn preferred_order(devices: Vec<talechime::Device>) -> Vec<Self> {
+        let mut available: Vec<_> = devices.into_iter().filter_map(Self::from_engine).collect();
+        available.sort_by_key(|device| matches!(device, Self::Cpu));
+        available
+    }
+
     fn from_engine(device: talechime::Device) -> Option<Self> {
         match device {
             talechime::Device::Cpu => Some(InferenceDevice::Cpu),
             talechime::Device::Metal => Some(InferenceDevice::Metal),
             talechime::Device::Cuda => Some(InferenceDevice::Cuda),
             _ => None,
+        }
+    }
+}
+impl From<InferenceDevice> for talechime::Device {
+    fn from(device: InferenceDevice) -> Self {
+        use InferenceDevice as D;
+        match device {
+            D::Cpu => Self::Cpu,
+            D::Metal => Self::Metal,
+            D::Cuda => Self::Cuda,
         }
     }
 }

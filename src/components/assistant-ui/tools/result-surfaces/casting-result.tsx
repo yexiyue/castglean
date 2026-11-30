@@ -11,7 +11,7 @@ import {
   CastingDesign,
   castingDesignScope,
 } from "@/components/assistant-ui/tools/casting-design";
-import type { DelegatedToolContextValue } from "@/components/assistant-ui/tools/delegated-tool-context";
+import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +37,7 @@ export function CastingResultSurface({
   context,
 }: {
   reference: ResultReference;
-  context: DelegatedToolContextValue;
+  context: DomainToolContextValue;
 }) {
   const { t } = useLingui();
   const modelResources = useModelResources();
@@ -276,7 +276,7 @@ function targetKey(target: BindingTarget): string {
 
 function targetName(
   target: BindingTarget & { kind: "character" },
-  context: DelegatedToolContextValue,
+  context: DomainToolContextValue,
 ): string {
   return context.targetName?.(target) ?? target.character_id;
 }

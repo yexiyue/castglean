@@ -5,6 +5,7 @@ import { Slider } from "@/components/ui/slider";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import { formatClock } from "@/lib/chapter-playback";
 import { cn } from "@/lib/utils";
+import { PlaybackQueue } from "./playback-queue";
 import { useChapterPlayback } from "./chapter-playback-provider";
 
 export function ChapterPlaybackClock({
@@ -102,8 +103,14 @@ export function ChapterPlaybackControls({
 }) {
   const { t } = useLingui();
   const { state } = player;
-  const target = state.target;
-  if (!state.active || !target)
+  const continuous = player.continuousControl;
+  if (
+    !continuous &&
+    !(
+      state.target &&
+      (state.active || state.finishedChapter || state.finishedBatchChapter)
+    )
+  )
     return <ChapterPlaybackNotice player={player} />;
   return (
     <section
@@ -111,39 +118,47 @@ export function ChapterPlaybackControls({
       data-slot="chapter-playback-bar"
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t bg-card px-3 py-2 text-sm"
     >
-      <span
-        className="min-w-0 flex-1 truncate"
-        title={`${target.projectTitle} · ${target.chapterTitle}`}
+      <div className="min-w-0 flex-1">
+        <PlaybackQueue player={player} />
+      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={continuous?.toggle ?? player.toggle}
       >
-        {target.projectTitle} · {target.chapterTitle}
-      </span>
-      <Button size="sm" variant="outline" onClick={player.toggle}>
-        {state.playing ? t`暂停` : t`继续播放`}
+        {(continuous ? !continuous.paused : state.playing)
+          ? t`暂停`
+          : t`继续播放`}
       </Button>
-      {state.unit && (
+      {state.unit && state.clock === "clip" && (
         <span className="whitespace-nowrap text-muted-foreground">{t`片段 ${state.unit.index + 1}`}</span>
       )}
-      <span className="text-muted-foreground tabular-nums">
-        <ChapterPlaybackClock
-          time={state.time}
-          duration={state.duration}
-          clock={state.clock}
-        />
-      </span>
-      <Slider
-        className="max-w-56 min-w-24 flex-1"
-        aria-label={t`播放进度`}
-        value={[Math.min(state.time, state.duration)]}
-        min={0}
-        max={Math.max(state.duration, 0.1)}
-        step={0.1}
-        getAriaValueText={(_, value) =>
-          `${formatClock(value)} / ${formatClock(state.duration)}`
-        }
-        onValueChange={(value) =>
-          player.seek(typeof value === "number" ? value : value[0])
-        }
-      />
+      {state.duration > 0 && (
+        <>
+          <span className="text-muted-foreground tabular-nums">
+            <ChapterPlaybackClock
+              time={state.time}
+              duration={state.duration}
+              clock={state.clock}
+            />
+          </span>
+          <Slider
+            className="max-w-56 min-w-24 flex-1"
+            disabled={!state.unit}
+            aria-label={t`播放进度`}
+            value={[Math.min(state.time, state.duration)]}
+            min={0}
+            max={Math.max(state.duration, 0.1)}
+            step={0.1}
+            getAriaValueText={(_, value) =>
+              `${formatClock(value)} / ${formatClock(state.duration)}`
+            }
+            onValueChange={(value) =>
+              player.seek(typeof value === "number" ? value : value[0])
+            }
+          />
+        </>
+      )}
       <Button
         size="sm"
         variant="ghost"

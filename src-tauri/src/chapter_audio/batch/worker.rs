@@ -1,0 +1,344 @@
+//! One producer drives each frozen item; ready audio is consumed separately by the player.
+use super::store::{ChapterStage, Record};
+use crate::{
+    ai, chapter_analysis,
+    chapter_audio::{
+        self as audio, ChapterAudioInput, ChapterAudioMode, ChapterAudioStart, commands, store,
+    },
+    database::entity::ai_run,
+    voice_binding::{self, VoiceRef},
+};
+use sea_orm::{DatabaseConnection, EntityTrait, TransactionTrait};
+use std::sync::Arc;
+use tauri::Manager;
+use tokio_util::sync::CancellationToken;
+
+async fn wait_for_update(token: &CancellationToken) {
+    tokio::select! {
+        () = token.cancelled() => {},
+        () = tokio::time::sleep(std::time::Duration::from_millis(350)) => {},
+    }
+}
+async fn checkpoint(
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    index: usize,
+    stage: ChapterStage,
+) -> anyhow::Result<()> {
+    batch.items[index].chapter.stage = stage;
+    batch.save(db).await
+}
+pub(super) async fn produce(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    token: &CancellationToken,
+) -> anyhow::Result<()> {
+    for index in 0..batch.items.len() {
+        if token.is_cancelled() {
+            break;
+        }
+        if batch.items[index].chapter.stage.ready() {
+            continue;
+        }
+        checkpoint(db, batch, index, ChapterStage::Checking).await?;
+        if let Err(error) = chapter(app, db, batch, index, token).await {
+            if token.is_cancelled() {
+                break;
+            }
+            tracing::info!(chapter=%batch.items[index].source.chapter_id,%error,"batch chapter failed");
+            let code = match error.to_string().as_str() {
+                "source_changed" => "source_changed",
+                "voice_required" => "voice_required",
+                "analysis_model_required" | "configuration_changed" => "analysis_model_required",
+                "casting_blocked" => "casting_blocked",
+                "analysis_failed" => "analysis_failed",
+                _ => "generation_failed",
+            };
+            batch.items[index].chapter.error = Some(code.to_owned());
+            checkpoint(db, batch, index, ChapterStage::Failed).await?;
+        }
+    }
+    Ok(())
+}
+async fn analyze(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    index: usize,
+    token: &CancellationToken,
+) -> anyhow::Result<()> {
+    let config = batch
+        .configuration
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("analysis_model_required"))?;
+    let llm = app.state::<Arc<crate::llm::LlmState>>();
+    let lease = llm
+        .acquire(&config.selection)
+        .map_err(|_| anyhow::anyhow!("analysis_model_required"))?;
+    anyhow::ensure!(
+        lease.connection.revision == config.revision,
+        "configuration_changed"
+    );
+    drop(lease);
+    let mut id = batch.items[index].analysis_id.clone().unwrap_or_default();
+    let previous = ai_run::Entity::find_by_id(&id).one(db).await?;
+    if !previous.is_some_and(|r| matches!(r.status.as_str(), "running" | "queued" | "cancelling")) {
+        id = uuid::Uuid::new_v4().to_string();
+        let chapter = &batch.items[index].chapter;
+        let session = ai::create_session(
+            db,
+            ai::CreateSession {
+                id: id.clone(),
+                project_id: batch.project.clone(),
+                chapter_id: Some(chapter.chapter_id.clone()),
+                task_kind: "chapter_analysis".into(),
+                title: chapter.title.chars().take(120).collect(),
+            },
+        )
+        .await?;
+        batch.items[index].analysis_id = Some(id.clone());
+        checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
+        admit_analysis(db, &batch.items[index].source, &session.id, &id, config).await?;
+        app.state::<Arc<crate::jobs::Runtime>>().wake();
+    }
+    loop {
+        if token.is_cancelled() {
+            let _ = ai::runs::cancel(db, &id).await;
+            app.state::<Arc<crate::jobs::Runtime>>().cancel(&id);
+            anyhow::bail!("stopped")
+        }
+        let row = ai_run::Entity::find_by_id(&id)
+            .one(db)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("analysis_failed"))?;
+        match row.status.as_str() {
+            "succeeded" => return Ok(()),
+            "running" | "queued" | "cancelling" => wait_for_update(token).await,
+            _ => anyhow::bail!("analysis_failed"),
+        }
+    }
+}
+async fn admit_analysis(
+    db: &DatabaseConnection,
+    source: &chapter_analysis::SourceBinding,
+    session_id: &str,
+    request_id: &str,
+    configuration: ai::Configuration,
+) -> anyhow::Result<()> {
+    let tx = db.begin().await?;
+    let revision = crate::project::store::lock(&tx, &source.project_id).await?;
+    let run = ai::start_analysis_run(
+        &tx,
+        ai::StartRun {
+            resume: vec![],
+            workspace_context: None,
+            session_id: session_id.into(),
+            request_id: request_id.into(),
+            configuration,
+            confirm_rebind: false,
+            expected_project_revision: revision,
+            trigger: ai::Trigger::Message {
+                message: "分析本章角色归属".into(),
+            },
+        },
+    )
+    .await?;
+    // The queue can only see the new run once its actual analysis input matches the batch.
+    anyhow::ensure!(
+        chapter_analysis::frozen_source(&tx, &run.id).await? == *source,
+        "source_changed"
+    );
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn chapter(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    index: usize,
+    token: &CancellationToken,
+) -> anyhow::Result<()> {
+    let source = batch.items[index].source.clone();
+    anyhow::ensure!(
+        chapter_analysis::analysis_binding(db, &batch.project, &source.chapter_id).await? == source,
+        "source_changed"
+    );
+    if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
+        let choices = voice_binding::ready_presets(app, batch.device).await?;
+        let preferred = choices.iter().find(|voice| match voice {
+            VoiceRef::Preset {
+                backend,
+                model,
+                voice,
+            } => backend == "kokoro" && model.contains("zh") && voice == "zf_001",
+            _ => false,
+        });
+        batch.narrator = preferred.or(choices.first()).cloned();
+        anyhow::ensure!(batch.narrator.is_some(), "voice_required");
+        batch.save(db).await?;
+    }
+    let input = match batch.mode {
+        ChapterAudioMode::MultiRole => ChapterAudioInput::Listening {
+            device: batch.device,
+            narrator: batch.narrator.clone(),
+        },
+        ChapterAudioMode::Narrator => ChapterAudioInput::Narrator {
+            voice: batch.narrator.clone(),
+            device: batch.device,
+        },
+    };
+    if batch.mode == ChapterAudioMode::MultiRole {
+        let check = || {
+            commands::chapter_audio_check(
+                app.clone(),
+                source.project_id.clone(),
+                source.chapter_id.clone(),
+                input.clone(),
+                None,
+            )
+        };
+        let mut preflight = check().await?;
+        if audio::needs_analysis(&preflight) {
+            analyze(app, db, batch, index, token).await?;
+            preflight = check().await?
+        }
+        if !preflight.ready {
+            checkpoint(db, batch, index, ChapterStage::Casting).await?;
+            audio::complete_cast(
+                app,
+                &source,
+                &batch.id,
+                preflight,
+                batch.device,
+                batch.narrator.as_ref(),
+                token,
+            )
+            .await
+            .map_err(|_| anyhow::anyhow!("casting_blocked"))?;
+        }
+    }
+    let (status, owned) = loop {
+        anyhow::ensure!(!token.is_cancelled(), "stopped");
+        match commands::start_audio(
+            app.clone(),
+            batch.project.clone(),
+            source.chapter_id.clone(),
+            input.clone(),
+            ChapterAudioStart::Fresh { inherit_from: None },
+            Some(&source),
+        )
+        .await
+        {
+            Ok(accepted) => break accepted,
+            Err(audio::ChapterAudioError::Busy) => wait_for_update(token).await,
+            Err(error) => return Err(error.into()),
+        }
+    };
+    let id = status.run.id.clone();
+    batch.items[index].chapter.run_id = Some(id.clone());
+    if let Err(error) = checkpoint(db, batch, index, ChapterStage::Generating).await {
+        if owned {
+            audio::listening::cancel_and_wait(app, &id).await?;
+        }
+        return Err(error);
+    }
+    loop {
+        if token.is_cancelled() {
+            if owned {
+                audio::listening::cancel_and_wait(app, &id).await?;
+            }
+            anyhow::bail!("stopped")
+        }
+        let row = store::find(db, &id).await?;
+        match row.status.as_str() {
+            "succeeded" => {
+                anyhow::ensure!(
+                    store::complete(db, &app.state::<audio::ChapterAudioState>(), &row).await?,
+                    "audio_unavailable"
+                );
+                return checkpoint(
+                    db,
+                    batch,
+                    index,
+                    if owned {
+                        ChapterStage::Completed
+                    } else {
+                        ChapterStage::Reused
+                    },
+                )
+                .await;
+            }
+            "running" | "queued" => wait_for_update(token).await,
+            _ => anyhow::bail!("generation_failed"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod analysis_admission_tests {
+    use super::*;
+    use sea_orm::ConnectionTrait;
+
+    #[tokio::test]
+    async fn analysis_admission_checks_frozen_source_after_directory_edit() {
+        let (_root, db, _project, lease) =
+            crate::novel_import::splitting::test_support::fixture_saved().await;
+        let source = chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap();
+        let session = ai::create_session(
+            &db,
+            ai::CreateSession {
+                id: uuid::Uuid::new_v4().to_string(),
+                project_id: "project".into(),
+                chapter_id: Some("chapter".into()),
+                task_kind: "chapter_analysis".into(),
+                title: "分析".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let config: ai::Configuration = serde_json::from_value(
+            ai_run::Entity::find_by_id(lease.run_id())
+                .one(&db)
+                .await
+                .unwrap()
+                .unwrap()
+                .configuration,
+        )
+        .unwrap();
+        let tx = db.begin().await.unwrap();
+        tx.execute_unprepared("UPDATE chapters SET start=3 WHERE id='chapter'")
+            .await
+            .unwrap();
+        tx.execute_unprepared("UPDATE projects SET revision=revision+1 WHERE id='project'")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let error = admit_analysis(&db, &source, &session.id, "attempt", config.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "source_changed");
+        assert!(
+            ai_run::Entity::find_by_id("attempt")
+                .one(&db)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let current = chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap();
+        admit_analysis(&db, &current, &session.id, "attempt", config)
+            .await
+            .unwrap();
+        assert_eq!(
+            chapter_analysis::frozen_source(&db, "attempt")
+                .await
+                .unwrap(),
+            current
+        );
+    }
+}

@@ -23,7 +23,7 @@
 
 ## 助手长期方向
 
-一个面向用户的制作助手调用领域工具：分歧可确认，生成进度在原工具卡更新，完成后直接播放和查看信息。分析/选角等需要推理的任务可用专业子 Agent；生成/拼接/播放等使用确定性能力。候选采用、保存绑定与实际生成分别表达。相关方案见 [assistant-guided-production](../../../openspec/changes/assistant-guided-production/proposal.md)，该变更排在章节生成之后，不是其前置。
+一个面向用户的制作助手调用领域工具：分歧可确认，生成进度在原工具卡更新，完成后直接播放和查看信息。分析/选角等需要推理的任务可用专业子 Agent；生成/拼接/播放等使用确定性能力。候选采用、保存绑定与实际生成分别表达。相关方案见 [assistant-guided-production](../../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md)，该变更排在章节生成之后，不是其前置。
 
 ## 交互待验证
 

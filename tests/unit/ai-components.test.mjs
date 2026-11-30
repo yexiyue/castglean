@@ -21,15 +21,14 @@ test("shared result rendering escapes unknown summaries and hides failed tool re
     assert.match(html, /&lt;script&gt;/);
     assert.doesNotMatch(html, /<script|<button|<a\b/);
 
-    const { SubagentMessages } = await import("../../src/components/assistant-ui/tools/subagent-messages.tsx");
-    const { AssistantRuntimeProvider, ThreadPrimitive, useLocalRuntime } = await import("@assistant-ui/react");
+    const { ThreadAssistantMessage, ThreadUserMessage } = await import("../../src/components/assistant-ui/elements/thread.aui.tsx");
+    const { AssistantRuntimeProvider, ThreadPrimitive, ReadonlyThreadProvider, useLocalRuntime } = await import("@assistant-ui/react");
     const adapter = { async run() { return { content: [] }; } };
     function TestThread({ children }) {
       const runtime = useLocalRuntime(adapter);
       return createElement(AssistantRuntimeProvider, { runtime }, createElement(ThreadPrimitive.Viewport, null, children));
     }
-    const renderSubagent = (message) => render(createElement(TestThread, null, createElement(SubagentMessages, {
-      author: "章节分析",
+    const renderMessage = (message) => render(createElement(TestThread, null, createElement(ReadonlyThreadProvider, {
       messages: [{
         createdAt: new Date(0),
         attachments: [],
@@ -37,20 +36,20 @@ test("shared result rendering escapes unknown summaries and hides failed tool re
         metadata: { custom: {}, unstable_state: null, unstable_annotations: [], unstable_data: [], steps: [] },
         ...message,
       }],
-    })));
-    const failed = renderSubagent({
+    },createElement(ThreadPrimitive.Messages,null,({message})=>createElement(message.role === "user" ? ThreadUserMessage : ThreadAssistantMessage)))));
+    const failed = renderMessage({
       id: "assistant", role: "assistant", content: [{ type: "tool-call", toolCallId: "call", toolName: "inspect", args: {}, argsText: "{}", isError: true, result: JSON.stringify({ output: "PRIVATE_PROVIDER_RESPONSE" }) }],
     });
     assert.doesNotMatch(failed, /PRIVATE_PROVIDER_RESPONSE/);
-    assert.match(failed, /data-subagent="章节分析"/);
-    const markdown = renderSubagent({
+    assert.match(failed, /data-role="assistant"/);
+    const markdown = renderMessage({
       id: "markdown", role: "assistant", content: [{ type: "text", text: "## 分章结果\n\n- **遗漏标题**\n\n| 当前 | 建议 |\n| --- | --- |\n| 第一章 | 第二章 |\n\n```rust\nlet chapter = 2;\n```\n\n<script>window.unsafe=true</script>\n\n[unsafe](javascript:alert(1))" }],
     });
     assert.match(markdown, /<strong[^>]*>遗漏标题/);
     assert.match(markdown, /<table/);
     assert.match(markdown, /<code/);
     assert.doesNotMatch(markdown, /<script|href="javascript:/);
-    const literal = renderSubagent({ id: "literal", role: "user", content: [{ type: "text", text: "<b>字面标签</b> **保留原样**" }] });
+    const literal = renderMessage({ id: "literal", role: "user", content: [{ type: "text", text: "<b>字面标签</b> **保留原样**" }] });
     assert.match(literal, /&lt;b&gt;字面标签&lt;\/b&gt;/);
     assert.doesNotMatch(literal, /<strong|<b>/);
 });

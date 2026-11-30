@@ -21,11 +21,11 @@ pub(crate) enum Role {
     Review,
 }
 
-pub(crate) struct Subagent {
+pub(crate) struct ModelStage {
     agent: Agent,
     role: Role,
 }
-impl Subagent {
+impl ModelStage {
     pub(crate) fn new(builder: AgentBuilder, role: Role, max_output: Option<u32>) -> Self {
         let builder = builder.record_content_telemetry(false);
         let builder = match max_output {

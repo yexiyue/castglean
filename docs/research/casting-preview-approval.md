@@ -102,7 +102,7 @@ sequenceDiagram
 
 ## 关联方向（仅会话讨论，未拍板）
 
-同日会话还讨论了「帮我做一章音频」的生产目标链（归属分析→人工审阅采用→绑定确认→`chapter_audio_start`→导出）：倾向任务管理放宿主、做成持久化确定性目标链，agent 只负责受理目标（新委派工具 `produce_chapter_audio`），分两步落地（先只读 blockers 工具 + start 委派，后持久化目标自动推进）。该讨论中的委派接口和分期尚未拍板，整章自动推进保留在 [助手驱动制作方案](../../openspec/changes/assistant-guided-production/proposal.md) 后置。制作目标接入后可读取选角域的待审批、待绑定和已绑定状态。
+同日会话还讨论了「帮我做一章音频」的生产目标链（归属分析→人工审阅采用→绑定确认→`chapter_audio_start`→导出）：倾向任务管理放宿主、做成持久化确定性目标链，agent 只负责受理目标（新委派工具 `produce_chapter_audio`），分两步落地（先只读 blockers 工具 + start 委派，后持久化目标自动推进）。该讨论中的委派接口和分期尚未拍板，整章自动推进保留在 [助手驱动制作方案](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) 后置。制作目标接入后可读取选角域的待审批、待绑定和已绑定状态。
 
 ## 参考
 

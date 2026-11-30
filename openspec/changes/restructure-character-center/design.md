@@ -1,5 +1,7 @@
 # Design: restructure-character-center
 
+2026-11-30 更新：本设计形成时采用的子 Agent 归因已由单助手运行取代。消息、工具和领域结果按各自持久身份恢复。现行执行边界见[工程助手规格](../../../openspec/specs/project-assistant/spec.md)。
+
 ## Context
 
 角色中心首版（bind-character-voices）把身份操作、绑定、画像、建议审阅、设计候选纵向堆在一列，表单渲染脱离触发上下文；AI 选角只有页面按钮入口，会话结果卡无审阅动作。本变更重构页面结构与选角入口，不触碰绑定域命令、receipts、schema 与 TaleChime。

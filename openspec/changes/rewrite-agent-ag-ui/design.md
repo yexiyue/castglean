@@ -1,5 +1,7 @@
 # Design
 
+2026-11-30 更新：本设计形成时采用的子 Agent 归因已由单助手运行取代。消息、工具和领域结果按各自持久身份恢复。现行执行边界见[工程助手规格](../../../openspec/specs/project-assistant/spec.md)。
+
 ## Context
 
 动机与范围见 [proposal](proposal.md)。当前 `src-tauri/src/ai/stream.rs` 从 SQLite 消息变化产生自定义 `Update/ResyncRequired`，`src/lib/ai/stream.ts` 维护 `SessionProjection/ResponseStream`，`transport.ts` 再转换为 AI SDK chunks，`use-ai-session.ts` 使用 `useChat`。宿主 `ai/agent.rs` 封装 Rig，`ai/tasks.rs` 派发分章、归属分析和选角；各领域保留校验、检查点和发布事务。这些是重写的现有接点，不是要在旧协议外再加一层转换。

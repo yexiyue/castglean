@@ -78,7 +78,7 @@ export function chapterAudioModelList(models: ChapterAudioModel[]): string {
   return models
     .map(
       ({ backend, model, device }) =>
-        `${backend}/${model} · ${device.toUpperCase()}`,
+        `${backend}/${model} · ${device === "metal" ? "Metal" : device.toUpperCase()}`,
     )
     .join(" / ");
 }

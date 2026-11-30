@@ -34,11 +34,9 @@ pub(crate) async fn list_matching_models(
             },
         };
         let mut entry = to_entry(&capabilities, resource);
-        entry.available_devices = registry
-            .available_devices_for(&backend, capabilities.model.as_deref())
-            .into_iter()
-            .filter_map(super::InferenceDevice::from_engine)
-            .collect();
+        entry.available_devices = super::InferenceDevice::preferred_order(
+            registry.available_devices_for(&backend, capabilities.model.as_deref()),
+        );
         entry.unavailable_reason = if entry.compiled_devices.is_empty() {
             Some(super::ModelUnavailableReason::NoCompiledDevice)
         } else if entry.available_devices.is_empty() {

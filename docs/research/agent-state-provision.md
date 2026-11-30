@@ -2,11 +2,11 @@
 
 调研与复核日期：2026-11-18。
 
-**状态：状态供给模式已拍板（混合模式，见「已拍板方案」），未实现。** 本文固定「宿主状态如何提供给模型与 UI」这一层；生产目标状态机本身（`produce_chapter_audio`、持久化目标记录、自动推进钩子）仍是 [assistant-guided-production](../../openspec/changes/assistant-guided-production/proposal.md) 的后置项，待独立 OpenSpec 拍板后引用本文。现有已交付的供给路径（受理工具结果、`directory`/`read_analysis` 等只读工具）已符合本方案相应模式，无需改动。
+**状态：状态供给模式已拍板（混合模式，见「已拍板方案」），未实现。** 本文固定「宿主状态如何提供给模型与 UI」这一层；生产目标状态机本身（`produce_chapter_audio`、持久化目标记录、自动推进钩子）仍是 [assistant-guided-production](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) 的后置项，待独立 OpenSpec 拍板后引用本文。现有已交付的供给路径（受理工具结果、`directory`/`read_analysis` 等只读工具）已符合本方案相应模式，无需改动。
 
 ## 背景与问题
 
-生产目标链（「帮我生成一章音频」→ 归属分析 → 人工审阅采用 → 绑定确认 → `chapter_audio_start`）的推进由宿主持久化状态机负责，agent 只在受理时介入——这一分工已在 [assistant-guided-production](../../openspec/changes/assistant-guided-production/proposal.md) 与选角审批方案中确立。随之产生的问题：状态机的状态（phase、blockers、引用）如何提供给两个消费者——**模型**与**前端 UI**。UI 已定为宿主投影直出（目标卡不经过模型文本）；本文解决模型侧。
+生产目标链（「帮我生成一章音频」→ 归属分析 → 人工审阅采用 → 绑定确认 → `chapter_audio_start`）的推进由宿主持久化状态机负责，agent 只在受理时介入——这一分工已在 [assistant-guided-production](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) 与选角审批方案中确立。随之产生的问题：状态机的状态（phase、blockers、引用）如何提供给两个消费者——**模型**与**前端 UI**。UI 已定为宿主投影直出（目标卡不经过模型文本）；本文解决模型侧。
 
 ## 主流模式调研
 

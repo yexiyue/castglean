@@ -126,6 +126,7 @@ impl VoiceRef {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "origin", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum BindingOrigin {
+    Automatic { run_id: String },
     Manual,
     Suggestion { run_id: String },
 }

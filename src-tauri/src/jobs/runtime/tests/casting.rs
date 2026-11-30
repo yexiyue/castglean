@@ -223,9 +223,7 @@ async fn casting_runtime(fail_child: bool) {
         .messages
         .iter()
         .find(|message| {
-            message.role == "assistant"
-                && message.run_id.as_deref() == Some(terminal.id.as_str())
-                && message.subagent_run_id.is_some()
+            message.role == "assistant" && message.run_id.as_deref() == Some(terminal.id.as_str())
         })
         .unwrap();
     assert_eq!(completed.status, "complete");
@@ -240,7 +238,7 @@ async fn casting_runtime(fail_child: bool) {
             .iter()
             .filter(|message| message.role == "assistant")
             .count(),
-        if fail_child { 3 } else { 2 }
+        if fail_child { 2 } else { 1 }
     );
     assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part| matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. } if name == "cast_voices" && value["status"] == "accepted")));
     assert_eq!(ai::active_tasks(&db).await.unwrap(), 0);

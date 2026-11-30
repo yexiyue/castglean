@@ -496,12 +496,17 @@ fn schedule_verification(
                 let _permit = verify_gate.acquire().await.unwrap();
                 let (tx, mut rx) = mpsc::channel(16);
                 let drain = async { while rx.recv().await.is_some() {} };
+                let Some(device) =
+                    super::InferenceDevice::preferred_order(resolved.available_devices())
+                        .first()
+                        .copied()
+                else {
+                    active_tasks.borrow_mut().remove(&task_key);
+                    let _ = reply.send(Err("模型没有可用的验证设备".into()));
+                    return;
+                };
                 let options = talechime::PrepareOptions {
-                    device: resolved
-                        .available_devices()
-                        .into_iter()
-                        .next()
-                        .unwrap_or(talechime::Device::Cpu),
+                    device: device.into(),
                     calibrate: false,
                     recovery: false,
                     voice: None,

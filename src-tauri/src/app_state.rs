@@ -13,6 +13,7 @@ const STATE_VERSION: u32 = 1;
 pub(crate) struct AppStateSnapshot {
     pub onboarding_completed: bool,
     pub bookmark: Option<ListeningBookmark>,
+    pub bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -46,10 +47,13 @@ struct StoredState {
     book_audio: std::collections::BTreeMap<String, book_audio::BookAudioPreferences>,
     #[serde(default)]
     audio_guide_seen: bool,
-    #[serde(default)]
-    track_guide_seen: bool,
+    // Accept older state files while dropping the retired hint on the next save.
+    #[serde(default, rename = "trackGuideSeen", skip_serializing)]
+    _legacy_track_guide: bool,
     #[serde(default)]
     bookmark: Option<ListeningBookmark>,
+    #[serde(default)]
+    bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
 }
 
 impl Default for StoredState {
@@ -58,9 +62,10 @@ impl Default for StoredState {
             version: STATE_VERSION,
             book_audio: Default::default(),
             audio_guide_seen: false,
-            track_guide_seen: false,
+            _legacy_track_guide: false,
             onboarding_completed: false,
             bookmark: None,
+            bookmarks: Default::default(),
         }
     }
 }
@@ -110,7 +115,8 @@ impl AppState {
         if clear_bookmark {
             stored.bookmark = None;
         }
-        if removed || clear_bookmark {
+        let removed_position = stored.bookmarks.remove(id).is_some();
+        if removed || clear_bookmark || removed_position {
             crate::atomic_json::save(&self.path, &stored, None)
                 .map_err(|_| AppStateError::WriteFailed)?;
             *state = stored;
@@ -124,6 +130,7 @@ impl AppState {
         Ok(AppStateSnapshot {
             onboarding_completed: inner.onboarding_completed,
             bookmark: inner.bookmark.clone(),
+            bookmarks: inner.bookmarks.clone(),
         })
     }
 
@@ -138,6 +145,7 @@ impl AppState {
         Ok(AppStateSnapshot {
             onboarding_completed: true,
             bookmark: inner.bookmark.clone(),
+            bookmarks: inner.bookmarks.clone(),
         })
     }
 }
@@ -206,6 +214,8 @@ pub(crate) async fn save_listening_bookmark(
         }
         let inner = inner.load(&state.path)?;
         let mut next = inner.clone();
+        next.bookmarks
+            .insert(bookmark.project_id.clone(), bookmark.clone());
         next.bookmark = Some(bookmark);
         next.onboarding_completed = true;
         crate::atomic_json::save(&state.path, &next, None)

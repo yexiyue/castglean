@@ -98,7 +98,16 @@ pub(super) struct RequestInput {
     pub message: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ListenToChapter {
+    /// Exact number of consecutive chapters explicitly requested by the user, including the current one.
+    /// Omit for the single-chapter character-voices request.
+    pub chapter_count: Option<u32>,
+}
+
 pub(super) enum Command {
+    ListenToChapter(ListenToChapter),
     RequestInput(RequestInput),
     Directory(Directory),
     SearchHeadings(SearchHeadings),
@@ -116,6 +125,7 @@ impl Command {
         use super::adapter::Arguments;
         match self {
             Self::RequestInput(_) => RequestInput::NAME,
+            Self::ListenToChapter(_) => ListenToChapter::NAME,
             Self::Directory(_) => Directory::NAME,
             Self::SearchHeadings(_) => SearchHeadings::NAME,
             Self::ReadContext(_) => ReadContext::NAME,
@@ -138,6 +148,7 @@ impl Command {
         }
         match name {
             "request_input" => parse(args).map(Self::RequestInput),
+            "listen_to_chapter" => parse(args).map(Self::ListenToChapter),
             "directory" => parse(args).map(Self::Directory),
             "search_headings" => parse(args).map(Self::SearchHeadings),
             "read_context" => parse(args).map(Self::ReadContext),

@@ -126,7 +126,6 @@ pub(crate) struct PlannedUnit {
     /// 单元起点的源文件行号（零基），用于定位而不重读原文。
     pub line: u32,
     pub target: PlanTarget,
-    pub character_name: Option<String>,
     pub voice: String,
     pub config: Option<UnitConfig>,
     pub empty: bool,
@@ -153,7 +152,7 @@ pub(crate) enum Outcome {
 pub(crate) struct ModelFacts {
     pub ready: bool,
     pub preset: bool,
-    pub cpu: bool,
+    pub device: Result<SynthesisDevice, ChapterAudioBlockerKind>,
     pub voices: Vec<String>,
     /// 资源状态短标签（Missing/Downloading/...），用于阻塞详情。
     pub state: String,
@@ -409,7 +408,7 @@ fn assemble_spans<'a>(
         }]);
     };
     let first = &configs[first_target];
-    let units = build_units(text, segments, first_target, &configs, &voices, &names);
+    let units = build_units(text, segments, first_target, &configs, &voices);
     Outcome::Ready(Plan {
         version_id: version_id.map(str::to_owned),
         source_id: source.source_id.clone(),
@@ -417,7 +416,7 @@ fn assemble_spans<'a>(
         text_semantics: first.text_semantics.clone(),
         backend: first.backend.clone(),
         model: first.model.clone(),
-        device: SynthesisDevice::Cpu,
+        device: first.device,
         units,
     })
 }
@@ -546,14 +545,21 @@ fn resolve_voices<'a>(
                         ChapterAudioBlockerKind::VoiceMissing,
                         Some(format!("{backend}/{model}/{voice}")),
                     )),
-                    Ok(fact) => {
+                    Ok(ModelFacts {
+                        device: Err(kind), ..
+                    }) => model_blockers.push(blocker(*kind, Some(format!("{backend}/{model}")))),
+                    Ok(ModelFacts {
+                        device: Ok(device),
+                        text_semantics,
+                        ..
+                    }) => {
                         configs.insert(
                             target.clone(),
                             UnitConfig {
                                 backend: backend.clone(),
                                 model: model.clone(),
-                                device: SynthesisDevice::Cpu,
-                                text_semantics: fact.text_semantics.clone(),
+                                device: *device,
+                                text_semantics: text_semantics.clone(),
                             },
                         );
                         voices.insert(target.clone(), voice.clone());
@@ -579,9 +585,6 @@ fn check_model(
     if !facts.preset {
         return Err(format!("{combo}（无预置音色）"));
     }
-    if !facts.cpu {
-        return Err(format!("{combo}（无可用 CPU 设备）"));
-    }
     Ok(facts)
 }
 
@@ -591,7 +594,6 @@ fn build_units(
     first_target: &PlanTarget,
     configs: &HashMap<PlanTarget, UnitConfig>,
     voices: &HashMap<PlanTarget, String>,
-    names: &HashMap<&str, &str>,
 ) -> Vec<PlannedUnit> {
     let mut units = Vec::new();
     for segment in segments {
@@ -608,7 +610,6 @@ fn build_units(
                 line: line_at(text, range.start),
                 range,
                 target: target.clone(),
-                character_name: target.display_name(names),
                 voice: voice.clone(),
                 config: (!empty).then(|| configs[&target].clone()),
                 empty,
@@ -717,10 +718,14 @@ fn resource_state_label(state: &crate::engine::ResourceState) -> String {
 }
 
 /// Limit resource scans to presets used by this plan.
-async fn model_facts(
+async fn model_facts<F>(
     engine: &crate::engine::EngineState,
     voices: Vec<&VoiceRef>,
-) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<>, ChapterAudioError> {
+    select: F,
+) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<F>, ChapterAudioError>
+where
+    F: Fn(&crate::engine::ModelEntry) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
+{
     let requested: BTreeSet<_> = voices
         .into_iter()
         .filter_map(|voice| match voice {
@@ -736,18 +741,23 @@ async fn model_facts(
     let registry = engine
         .registry()
         .map_err(|_| ChapterAudioError::ReadFailed)?;
+    let entries: Vec<_> = entries
+        .into_iter()
+        .map(|entry| {
+            let device = select(&entry);
+            (entry, device)
+        })
+        .collect();
     Ok(move |backend: &str, model: &str| -> Option<ModelFacts> {
-        let entry = entries
+        let (entry, device) = entries
             .iter()
-            .find(|e| e.backend == backend && e.model == model)?;
+            .find(|(e, _)| e.backend == backend && e.model == model)?;
         let text_semantics = UnitConfig::current(&registry, backend, model)?;
         Some(ModelFacts {
             text_semantics,
             ready: matches!(entry.resource, crate::engine::ResourceState::Ready),
             preset: entry.capabilities.preset,
-            cpu: entry
-                .available_devices
-                .contains(&crate::engine::InferenceDevice::Cpu),
+            device: *device,
             voices: entry.voice_catalog.iter().map(|v| v.id.clone()).collect(),
             state: resource_state_label(&entry.resource),
         })
@@ -763,6 +773,7 @@ pub(crate) async fn build(
     project_id: &str,
     chapter_id: &str,
     input: ChapterAudioInput,
+    select: impl Fn(&crate::engine::ModelEntry) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
 ) -> Result<Outcome, ChapterAudioError> {
     let binding = crate::chapter_analysis::analysis_binding(db, project_id, chapter_id).await?;
     let text = crate::chapter_analysis::read_analysis_text(root, &binding)?;
@@ -774,7 +785,7 @@ pub(crate) async fn build(
         return Err(ChapterAudioError::InvalidData);
     }
     if let ChapterAudioInput::Narrator { voice, .. } = input {
-        let facts = model_facts(engine, voice.iter().collect()).await?;
+        let facts = model_facts(engine, voice.iter().collect(), select).await?;
         return Ok(assemble_narrator(&text, &binding, voice, facts));
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
@@ -791,7 +802,7 @@ pub(crate) async fn build(
             detail: None,
         }]));
     };
-    let version =
+    let mut version =
         crate::chapter_analysis::analysis_version(db, project_id, &state.current_version_id)
             .await?;
     if version.dependencies.source != binding {
@@ -821,7 +832,23 @@ pub(crate) async fn build(
             detail: Some("分析版本未通过覆盖完整性校验".into()),
         }]));
     }
-    let bindings = crate::voice_binding::project_bindings(db, project_id).await?;
+    let mut bindings = crate::voice_binding::project_bindings(db, project_id).await?;
+    if let ChapterAudioInput::Listening { narrator, .. } = input {
+        if let Some(preferred) = narrator {
+            bindings.retain(|binding| !binding.superseded_by_book_narrator(&preferred));
+        }
+        for segment in &mut version.segments {
+            if matches!(
+                segment.attribution,
+                Attribution::Unknown | Attribution::Ambiguous { .. } | Attribution::Unassigned
+            ) && text[segment.range.start as usize..segment.range.end as usize]
+                .chars()
+                .any(|ch| !ch.is_whitespace())
+            {
+                segment.attribution = Attribution::Narrator;
+            }
+        }
+    }
     let targets: BTreeSet<_> = version
         .segments
         .iter()
@@ -852,7 +879,7 @@ pub(crate) async fn build(
             _ => None,
         }
     }));
-    let facts = model_facts(engine, voices).await?;
+    let facts = model_facts(engine, voices, select).await?;
     Ok(assemble_multirole(
         &text,
         &binding,
@@ -876,17 +903,34 @@ pub(crate) enum SynthesisDevice {
 }
 
 impl SynthesisDevice {
-    pub(super) fn metal_available(
-        engine: &crate::engine::EngineState,
-        backend: &str,
-        model: &str,
-    ) -> bool {
-        cfg!(target_os = "macos")
-            && engine.registry().is_ok_and(|registry| {
-                registry
-                    .available_devices_for(backend, Some(model))
-                    .contains(&talechime::Device::Metal)
-            })
+    pub(crate) fn for_model(
+        app: &tauri::AppHandle,
+        choice: Option<ChapterAudioDeviceChoice>,
+        entry: &crate::engine::ModelEntry,
+    ) -> Result<Self, ChapterAudioBlockerKind> {
+        let cuda =
+            choice.is_none() && crate::engine::cuda::preferred(app, &entry.backend, &entry.model);
+        Self::select(choice, &entry.available_devices, cuda)
+    }
+
+    fn select(
+        choice: Option<ChapterAudioDeviceChoice>,
+        devices: &[crate::engine::InferenceDevice],
+        cuda: bool,
+    ) -> Result<Self, ChapterAudioBlockerKind> {
+        use crate::engine::InferenceDevice as D;
+        match choice {
+            Some(ChapterAudioDeviceChoice::Metal) => devices
+                .contains(&D::Metal)
+                .then_some(Self::Metal)
+                .ok_or(ChapterAudioBlockerKind::MetalUnavailable),
+            None if cuda => Ok(Self::Cuda),
+            None if devices.contains(&D::Metal) => Ok(Self::Metal),
+            _ => devices
+                .contains(&D::Cpu)
+                .then_some(Self::Cpu)
+                .ok_or(ChapterAudioBlockerKind::ResourceNotReady),
+        }
     }
 
     pub(crate) fn parse(device: &str) -> Option<Self> {
@@ -915,46 +959,6 @@ impl Plan {
             device: self.device,
             text_semantics: self.text_semantics.clone(),
         })
-    }
-
-    pub(super) fn configure_devices(
-        &mut self,
-        mut choose: impl FnMut(&UnitConfig) -> Option<SynthesisDevice>,
-    ) -> Vec<ChapterAudioBlocker> {
-        let mut blockers: Vec<ChapterAudioBlocker> = Vec::new();
-        for unit in self.units.iter_mut().filter(|unit| !unit.empty) {
-            let Some(config) = &mut unit.config else {
-                continue;
-            };
-            if let Some(device) = choose(config) {
-                config.device = device;
-                continue;
-            }
-            let character_id = unit.target.character_id().map(str::to_owned);
-            if let Some(existing) = blockers.iter_mut().find(|blocker| match &unit.target {
-                PlanTarget::Group { .. } => blocker.segment_id.as_deref() == Some(&unit.segment_id),
-                _ => {
-                    blocker.character_id == character_id
-                        && blocker.character_name == unit.character_name
-                }
-            }) {
-                existing.count += 1;
-                continue;
-            }
-            blockers.push(ChapterAudioBlocker {
-                kind: ChapterAudioBlockerKind::MetalUnavailable,
-                count: 1,
-                line: unit.line,
-                range: Some(unit.range.clone()),
-                segment_id: Some(unit.segment_id.clone()),
-                group_id: unit.target.group_id().map(str::to_owned),
-                character_id,
-                character_name: unit.character_name.clone(),
-                detail: Some(format!("{}/{}", config.backend, config.model)),
-            });
-        }
-        self.update_summary_config();
-        blockers
     }
 
     pub(super) fn update_summary_config(&mut self) {

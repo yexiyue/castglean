@@ -242,14 +242,10 @@ async fn professional_lifecycle_and_attribution_survive_an_unsubscribed_completi
         .unwrap()
         .unwrap()
         .with_stream(hub.clone());
-    let child = ai::invocations::begin(&db, &parent, "chapter_splitting")
-        .await
-        .unwrap();
-    let output = Output::new(db.clone(), child.clone());
+    let output = Output::new(db.clone(), parent.clone());
     output.start(10).await.unwrap();
     output.text("专业任务结果").await.unwrap();
     output.complete().await.unwrap();
-    ai::invocations::finish(&db, &child, &Ok(())).await.unwrap();
     runs::finish(&db, &parent, ai::RunStatus::Succeeded, None)
         .await
         .unwrap();
@@ -261,7 +257,6 @@ async fn professional_lifecycle_and_attribution_survive_an_unsubscribed_completi
     let AgentFrame::Events { events, page, .. } = frame.as_ref() else {
         panic!("expected restore")
     };
-    assert_eq!(page.invocations.len(), 1);
     let page = serde_json::to_value(page).unwrap();
     let message = page["messages"]
         .as_array()
@@ -269,16 +264,11 @@ async fn professional_lifecycle_and_attribution_survive_an_unsubscribed_completi
         .iter()
         .find(|message| message["content"] == "专业任务结果")
         .unwrap();
-    assert_eq!(message["subagentRunId"], child.invocation().unwrap());
+    assert!(message.get("subagentRunId").is_none());
     assert!(
         events
             .iter()
-            .any(|event| event["type"] == "SUBAGENT_STARTED")
-    );
-    assert!(
-        events
-            .iter()
-            .any(|event| event["type"] == "SUBAGENT_FINISHED")
+            .all(|event| !event["type"].as_str().unwrap().starts_with("SUBAGENT"))
     );
     assert_eq!(events.last().unwrap()["type"], "RUN_FINISHED");
 }

@@ -107,6 +107,7 @@ import {
   commands,
   type LocalProjectSnapshot_Serialize,
   type Progress,
+  type PlaybackMode,
   type ResultReference,
   type Segment,
   type SelectionAttributionTarget,
@@ -581,19 +582,16 @@ export function ImportedWorkspace({
   }
   const [progress, setProgress] = useState<Progress | null>(null);
   const runId = ai.snapshot?.run?.id;
-  const subagentRunId = ai.snapshot?.invocations.find(
-    (task) => task.runId === runId && task.name === "chapter_analysis",
-  )?.id;
   const runSequence = ai.snapshot?.session.sequence;
   useEffect(() => {
     let live = true;
-    if (!runId || !subagentRunId || panel !== "inspector") {
+    if (!runId || panel !== "inspector") {
       setProgress(null);
       return;
     }
     void runSequence;
     void commands
-      .chapterAnalysisProgress(runId, subagentRunId)
+      .chapterAnalysisProgress(runId)
       .then((value) => {
         if (live) setProgress(value);
       })
@@ -603,7 +601,7 @@ export function ImportedWorkspace({
     return () => {
       live = false;
     };
-  }, [panel, runId, subagentRunId, runSequence]);
+  }, [panel, runId, runSequence]);
   const issues = useChapterAnalysisIssues(
     project.id,
     null,
@@ -1593,24 +1591,33 @@ export function ImportedWorkspace({
     });
   }
 
-  function analyzeForProduction() {
+  function listenToChapter() {
     if (!selectedModel) openSettings("models");
     else if (needsModelConfirmation) showWorkflowAssistant(chapter.id);
-    else runChapterAnalysis();
+    else if (!analysisUnavailable && !analysisStarting.current) {
+      analysisStarting.current = true;
+      openAssistant();
+      void ai
+        .send(t`我想听这章的多角色版`, "listen")
+        .catch(() => {
+          // The assistant renders the scoped request error.
+        })
+        .finally(() => {
+          analysisStarting.current = false;
+        });
+    }
   }
 
   const preferences = bookSettings.snapshot;
-  const playbackHint =
-    preferences &&
-    !bookSettings.failed &&
-    (audio.status && !preferences.trackGuideSeen
-      ? "track"
-      : !preferences.guideSeen && "settings");
+  const showSettingsHint = preferences && !preferences.guideSeen && !bookSettings.failed;
   const audioSettingsProps = {
     projectId: project.id,
     mode: audioMode,
+    playback: preferences?.preferences.playback ?? "continuous",
+    onPlayback: (value: PlaybackMode) => bookSettings.request({ kind: "playback", value }),
     device: audioDevice,
-    showDevice: isMac,
+    showMetal: isMac,
+    versionModels: audio.status?.run.mode === audioMode ? audio.status.run.models : [],
     narrator: currentNarrator,
     busy: !!audio.active || audio.starting,
     analysisReady: !!analysisVersion,
@@ -1619,7 +1626,7 @@ export function ImportedWorkspace({
     onMode: (value: typeof audioMode) => setAudioMode(value),
     onDevice: setAudioDevice,
     onNarrator: setNarratorVoice,
-    onAnalyze: analyzeForProduction,
+    onListen: listenToChapter,
     onRegenerate:
       !audio.checking &&
       !audio.blockers &&
@@ -2295,6 +2302,7 @@ export function ImportedWorkspace({
                       void reviewResult(reference, trigger)
                     }
                     domain={{
+                      playChapter: (index,status) => player.start(index,status,{follow:true}),
                       projectRevision: project.revision,
                       selectionChapterId: chapter.id,
                       onReviewSelection: (suggestion) =>
@@ -2402,11 +2410,9 @@ export function ImportedWorkspace({
                     ? t`本书音频设置`
                     : t`生成前检查`}
                 </DialogTitle>
-                <DialogDescription className="mt-1 truncate text-xs">
-                  {activeAudioDialog === "settings"
-                    ? project.title
-                    : chapter.title}
-                </DialogDescription>
+                {activeAudioDialog === "check" && (
+                  <DialogDescription className="mt-1 truncate text-xs">{chapter.title}</DialogDescription>
+                )}
               </div>
               {activeAudioDialog && bookSettingsError}
               {activeAudioDialog && audioSettingsFeedback}
@@ -2447,7 +2453,11 @@ export function ImportedWorkspace({
                       })
                     }
                     onUseCpu={() => setAudioDevice("cpu")}
-                    onAnalyze={() => closeAudioDialogFor(analyzeForProduction)}
+                    onAnalyze={() => closeAudioDialogFor(() => {
+                      if (!selectedModel) openSettings("models");
+                      else if (needsModelConfirmation) showWorkflowAssistant(chapter.id);
+                      else runChapterAnalysis();
+                    })}
                     onCast={() =>
                       closeAudioDialogFor(() => {
                         setCastReviewRunId(null);
@@ -2488,7 +2498,7 @@ export function ImportedWorkspace({
                 <ChapterAudioSettings
                   key={chapter.id}
                   {...audioSettingsProps}
-                  onAnalyze={() => closeAudioDialogFor(analyzeForProduction)}
+                  onListen={() => closeAudioDialogFor(listenToChapter)}
                 />
               )}
             </DialogContent>
@@ -2524,16 +2534,28 @@ export function ImportedWorkspace({
               {visible &&
                 !inCharacterCenter &&
                 !activeAudioDialog &&
-                playbackHint && (
+                showSettingsHint && (
                   <ChapterPlaybackHint
+                    key={audio.status ? "track-controls" : "standalone-controls"}
                     footer={chapterAudioFooter}
-                    kind={playbackHint}
                     save={bookSettings.request}
                   />
                 )}
               {(!audio.desktop || bookSettings.snapshot) && (
                 <ChapterAudioTrack
                   chapterId={chapter.id}
+                  queueWorkspace={visible && !inCharacterCenter && audio.desktop && bookSettings.snapshot ? {
+                    projectId: project.id,
+                    chapters: project.chapters,
+                    chapterId: chapter.id,
+                    mode: audioMode,
+                    narrator: currentNarrator,
+                    configuration: selectedModel && !needsModelConfirmation ? {
+                      selection: selectedModel.selection,
+                      revision: selectedModel.revision,
+                      reasoning: assistant.effectiveEffort,
+                    } : null,
+                  } : undefined}
                   nextAction={
                     audio.desktop && workflow && renderWorkflowAction(workflow)
                   }
@@ -2563,19 +2585,16 @@ export function ImportedWorkspace({
                   onCheck={(trigger) =>
                     void afterPauseExit(() => showAudioDialog("check", trigger))
                   }
-                  onAnalyze={
+                  onListen={
                     selectedAudioMode
-                      ? () => void afterPauseExit(analyzeForProduction)
+                      ? () => void afterPauseExit(listenToChapter)
                       : undefined
                   }
-                  analyzeDisabled={
+                  listenDisabled={
                     !!selectedAudioMode &&
                     analysisUnavailable &&
                     !!selectedModel &&
                     !needsModelConfirmation
-                  }
-                  modeLabel={
-                    audio.mode === "narrator" ? t`单音色旁白` : t`多角色`
                   }
                   player={player}
                   selectedSegmentId={selected?.id ?? null}

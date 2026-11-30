@@ -205,11 +205,7 @@ export const Thread: FC<ThreadProps> = ({
 
   return (
     <ThreadComponentsContext.Provider value={components}>
-      <ThreadRoot
-        isEmpty={isEmpty}
-        autoFocus={autoFocus}
-        composer={composer}
-      />
+      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} composer={composer} />
     </ThreadComponentsContext.Provider>
   );
 };
@@ -607,10 +603,9 @@ const MessageError: FC = () => {
 
 const AssistantMessage: FC<{
   hiddenToolCallIds?: ReadonlySet<string> | undefined;
-  author?: string;
   showIndicator?: boolean;
   artifacts?: ReactNode;
-}> = ({ hiddenToolCallIds, author, showIndicator = true, artifacts }) => {
+}> = ({ hiddenToolCallIds, showIndicator = true, artifacts }) => {
   const { t } = useLingui();
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
@@ -632,24 +627,17 @@ const AssistantMessage: FC<{
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      data-subagent={author}
       className={cn(
         "relative",
         !artifacts &&
           "[contain-intrinsic-size:auto_200px] [content-visibility:auto]",
-        !author &&
-          "fade-in slide-in-from-bottom-1 animate-in duration-150 motion-reduce:animate-none",
+        "fade-in slide-in-from-bottom-1 animate-in duration-150 motion-reduce:animate-none",
       )}
     >
       <div
         data-slot="aui_assistant-message-content"
         className="min-w-0 space-y-1.5 leading-relaxed wrap-break-word text-foreground"
       >
-        {author && hasReply && (
-          <p className="text-xs font-medium leading-5 text-muted-foreground">
-            {author}
-          </p>
-        )}
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
             switch (part.type) {
@@ -715,15 +703,13 @@ const AssistantMessage: FC<{
       </div>
       {artifacts}
 
-      {!author && (
-        <div
-          data-slot="aui_assistant-message-footer"
-          className="flex min-h-7.5 items-center pt-1.5"
-        >
-          <BranchPicker />
-          <AssistantActionBar hasReply={hasReply} />
-        </div>
-      )}
+      <div
+        data-slot="aui_assistant-message-footer"
+        className="flex min-h-7.5 items-center pt-1.5"
+      >
+        <BranchPicker />
+        <AssistantActionBar hasReply={hasReply} />
+      </div>
     </MessagePrimitive.Root>
   );
 };

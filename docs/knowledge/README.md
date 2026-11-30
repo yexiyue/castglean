@@ -4,6 +4,8 @@
 
 [个人听书流程与职责](../../openspec/changes/simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
 
+[连续收听的计数与恢复](../../openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)记录宿主逐章回执、播放栏中统一的章节列表，以及本项目采用固定顺序执行的依据。 [连播受理后的消息收尾](lessons/ag-ui-runtime-restore.md#2026-11-30-连播受理后的消息收尾)记录批次与回复的事务边界及重启时的恢复条件。
+
 ## 内容索引
 
 | 记录 | 状态与用途 |
@@ -13,7 +15,8 @@
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，覆盖章节工作台与助手会话 |
 | [官方视觉基线](decisions/default-ui-baseline.md) | 2026-11-18 恢复 Base Nova + Neutral 和 assistant-ui Base UI，取代静阅青和旧间距档位 |
 | [Agent 会话区全面 assistant-ui 化](decisions/agent-ui-on-assistant-ui.md) | 2026-11-17 随 `rebuild-agent-ui-on-assistant-ui` 落地：task-index 零聚合删除、子代理消息原生嵌套、vendored elements 约定（豁免/登记/i18n）、threadList 引用稳定化死循环教训、快捷入口结果双路径；桌面真窗口验收未做 |
-| [主助手与子 Agent 统一回复](../../openspec/changes/unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。 |
+| [单助手朗读与真实播放](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) | 2026-11-30，根消息生命周期、绑定修订与端到端桌面验收。 |
+| [历史方案，已由单助手朗读替代](../../openspec/changes/unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。 |
 | [正文显示与角色标记](../../openspec/changes/refine-source-reader-display/proposal.md) | 即时悬停、按需行号和省略空白行，保留精确行操作与归属显示偏好 |
 | [桌面导航历史](../../openspec/changes/desktop-navigation-history/design.md) | 常驻前进与后退、工程分区路由、停顿写入保护与工作台原位置往返 |
 | [设置从浮层改为路由页面](decisions/settings-as-route.md) | 2026-11-17 随 `settings-as-route` 落地：`/settings?section=` 独立页面 + 顶栏返回 + 焦点归还；面板常驻挂载保留草稿与待确认保存的取舍见记录 |
@@ -60,14 +63,14 @@
 | [工程助手 AgentRun 持久化](../../openspec/changes/archive/2026-11-23-persist-assistant-agent-run/design.md) | 2026-11-21，主运行通过同一 run 和工具回执续跑。写入和回执原子提交，Rig 应答可在重启后从回执补齐 |
 | [Rig 0.47 升级及 AgentRun 恢复边界](../../openspec/changes/archive/2026-11-23-upgrade-rig-agent-runtime/design.md) | 2026-11-21，模型轮由 Rig 驱动，领域阶段和会话由宿主保存。跨步骤工作流仍属助手驱动制作方案 |
 | [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
-| [助手驱动制作方案](../../openspec/changes/assistant-guided-production/proposal.md) | 逐步实施，单章状态和音频任务读回已拆出，完整目标推进及领域决定继续跟踪；复用选角域审批和绑定状态 |
+| [助手驱动制作方案](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) | 单助手从本章归属和配音推进到生成、播放。2026-11-30 在 macOS 对照验证按书同步、多角色自动选 Metal 和手选 CPU。[原生验收](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) |
 | [选角 Todo List](../../openspec/changes/show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
 | [专业任务工具收敛与效率验证](../desktop-studio/task-efficiency-validation.md) | 领域纯试算、原子候选与直接交接；类型化评测、独立输入绑定及完整计量，含双轴审查和真实对照边界 |
-| [工程助手与专业任务](decisions/professional-ai-tasks.md) | 统一交互与子Agent执行设施；分章任务隔离历史，章节归属分析/只读预审保持独立上下文，保留领域恢复、可观测与正式评测 |
+| [工程助手与专业任务](decisions/professional-ai-tasks.md) | 历史执行架构。现行单助手规格保留专业任务输入隔离、领域恢复和评测边界 |
 | [分章Agent规范化](decisions/normalize-splitting-agent.md) | typed 分章工具、作用域、失败事实、SSE 错误与取消、原子候选发布。2026-11-18 外层迁入 Rust 状态机与共享 Hook |
 | [后端类型边界](decisions/typed-backend-boundaries.md) | 工具参数/Schema同源、typed Tool拒绝计数、格式6阶段检查点、SeaORM查询与原子JSON保存 |
 | [选角试听工具校验回归](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md#选角工具-schema-与修复回归) | 2026-11-18 候选对象 Schema 同源、错误位置与示例、三次失败停止。复用章节归属分析的工具验证经验 |

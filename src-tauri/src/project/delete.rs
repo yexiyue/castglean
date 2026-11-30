@@ -34,6 +34,7 @@ async fn remove(db: &DatabaseConnection, id: &str) -> Result<(), ProjectError> {
         .query_one_raw(bound(
             "SELECT 1 FROM chapter_audio_runs
              WHERE project_id=?1 AND status IN ('queued','running','cancelling')
+             UNION ALL SELECT 1 FROM listening_batches WHERE project_id=?1 AND json_extract(record,'$.status')='running'
              UNION ALL SELECT 1 FROM ai_runs
              WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?1)
                AND status IN ('queued','running','cancelling') LIMIT 1",
@@ -43,12 +44,24 @@ async fn remove(db: &DatabaseConnection, id: &str) -> Result<(), ProjectError> {
     if busy.is_some() {
         return Err(ProjectError::Busy);
     }
+    // Upgraded databases can still have this foreign key to the book's AI runs.
+    if txn
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ai_invocations'",
+        ))
+        .await
+        .map_err(|_| ProjectError::ReadFailed)?
+        .is_some()
+    {
+        txn.execute_raw(bound("DELETE FROM ai_invocations WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?)"))
+            .await.map_err(|_| ProjectError::WriteFailed)?;
+    }
     for sql in [
         "DELETE FROM chapter_audio_arrangements WHERE id IN (SELECT id FROM chapter_audio_runs WHERE project_id=?)",
         "DELETE FROM chapter_audio_units WHERE run_id IN (SELECT id FROM chapter_audio_runs WHERE project_id=?)",
         "DELETE FROM analysis_windows WHERE input_id IN (SELECT id FROM analysis_inputs WHERE project_id=?)",
         "DELETE FROM ai_interrupts WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?)",
-        "DELETE FROM ai_invocations WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?)",
         "DELETE FROM ai_messages WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?)",
         "DELETE FROM split_proposals WHERE project_id=?",
         "DELETE FROM ai_runs WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?)",
@@ -241,6 +254,33 @@ mod tests {
         let books = crate::project::query::list(&db).await.unwrap();
         assert_eq!(books.len(), 1);
         assert_eq!(serde_json::to_value(&books[0]).unwrap()["id"], "other");
+    }
+    #[tokio::test]
+    async fn deletes_retired_foreign_keys_only_for_the_requested_book() {
+        let (root, db, book) = test_support::fixture().await;
+        store::save(&db, root.path(), &book, None).await.unwrap();
+        for sql in [
+            "INSERT INTO projects VALUES ('other','Other','',1,'importing','1','1')",
+            "INSERT INTO ai_sessions (id, project_id, task_kind, title, configuration, budget, next_sequence, created_at, updated_at, protocol_version)
+             SELECT id, id, 'chapter_splitting', '', '{}', '{}', 0, '1', '1', 1 FROM projects",
+            "CREATE TABLE ai_invocations(session_id TEXT NOT NULL REFERENCES ai_sessions(id))",
+            "INSERT INTO ai_invocations SELECT id FROM ai_sessions",
+        ] {
+            db.execute_unprepared(sql).await.unwrap();
+        }
+        remove(&db, "project").await.unwrap();
+        let remaining = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT session_id FROM ai_invocations",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(
+            remaining[0].try_get::<String>("", "session_id").unwrap(),
+            "other"
+        );
     }
     async fn cleanup_pending(db: &DatabaseConnection) -> bool {
         db.query_one_raw(Statement::from_string(

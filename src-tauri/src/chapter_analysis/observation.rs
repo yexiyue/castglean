@@ -4,7 +4,7 @@ use super::{
     input,
     types::*,
 };
-use crate::database::entity::{ai_invocation, analysis_window};
+use crate::database::entity::analysis_window;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder};
 use serde::Serialize;
 use serde_json::Value;
@@ -107,22 +107,6 @@ pub(crate) struct Progress {
     pub resume: bool,
     pub analyze: bool,
 }
-/// Attribution has one owning invocation per run. Review invocations are nested
-/// below it and share its persisted window checkpoints.
-pub(crate) async fn invocation_progress(
-    db: &impl ConnectionTrait,
-    run_id: &str,
-    subagent_run_id: &str,
-) -> Result<Progress, AnalysisError> {
-    ai_invocation::Entity::find_by_id(subagent_run_id)
-        .filter(ai_invocation::Column::RunId.eq(run_id))
-        .filter(ai_invocation::Column::Name.eq("chapter_analysis"))
-        .one(db)
-        .await?
-        .ok_or(AnalysisError::NotFound)?;
-    progress(db, run_id).await
-}
-
 pub(crate) async fn progress(
     db: &impl ConnectionTrait,
     run_id: &str,
@@ -139,13 +123,7 @@ pub(crate) async fn progress(
     let current_run = crate::database::entity::ai_run::Entity::find_by_id(run_id)
         .one(db)
         .await?;
-    let reviewing = ai_invocation::Entity::find()
-        .filter(ai_invocation::Column::RunId.eq(run_id))
-        .filter(ai_invocation::Column::Name.eq("review"))
-        .filter(ai_invocation::Column::Status.eq("running"))
-        .one(db)
-        .await?
-        .is_some();
+
     let requests = current_run
         .as_ref()
         .and_then(|run| {
@@ -174,7 +152,7 @@ pub(crate) async fn progress(
         }
         let a = agent.get_or_insert(AgentProgress {
             chapter_id: input.dependencies.source.chapter_id.clone(),
-            stage: if reviewing { "review" } else { "analysis" }.into(),
+            stage: "analysis".into(),
             requests,
             input_tokens: None,
             output_tokens: None,

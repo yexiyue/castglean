@@ -653,12 +653,22 @@ impl rig_core::tool::Tool for ApprovalTool {
                 ));
             }
         };
+        use crate::database::entity::{ai_interrupt, ai_run};
+        use sea_orm::QuerySelect;
         use sea_orm::{ColumnTrait, QueryFilter};
-        let rejected = crate::database::entity::ai_interrupt::Entity::find()
-            .filter(
-                crate::database::entity::ai_interrupt::Column::InvocationId
-                    .eq(self.lease.invocation()),
-            )
+        let run = ai_run::Entity::find_by_id(self.lease.run_id())
+            .one(&self.db)
+            .await?
+            .ok_or(AiError::StorageFailed)?;
+        // A retry or approval continuation retains the original triggering message.
+        let attempts = ai_run::Entity::find()
+            .select_only()
+            .column(ai_run::Column::Id)
+            .filter(ai_run::Column::SessionId.eq(run.session_id))
+            .filter(ai_run::Column::TriggerMessageId.eq(run.trigger_message_id));
+        use sea_orm::QueryTrait;
+        let rejected = ai_interrupt::Entity::find()
+            .filter(ai_interrupt::Column::RunId.in_subquery(attempts.into_query()))
             .all(&self.db)
             .await?
             .into_iter()

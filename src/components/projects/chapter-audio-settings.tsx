@@ -8,15 +8,22 @@ import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   ChapterAudioDeviceChoice,
   ChapterAudioMode,
+  PlaybackMode,
+  ChapterAudioModel,
   VoiceRef,
 } from "@/lib/bindings";
+import { chapterAudioModelList } from "@/lib/chapter-audio";
+import { supportsNarration } from "@/lib/narrator-choice";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
 export function ChapterAudioSettings({
   projectId,
+  playback,
+  onPlayback,
   mode,
   device,
-  showDevice,
+  showMetal,
+  versionModels,
   narrator,
   busy,
   analysisReady,
@@ -26,13 +33,16 @@ export function ChapterAudioSettings({
   onMode,
   onDevice,
   onNarrator,
-  onAnalyze,
+  onListen,
   onRegenerate,
 }: {
   projectId: string;
+  playback: PlaybackMode;
+  onPlayback: (mode: PlaybackMode) => void;
   mode: ChapterAudioMode;
   device: ChapterAudioDeviceChoice | null;
-  showDevice: boolean;
+  showMetal: boolean;
+  versionModels: ChapterAudioModel[];
   narrator: VoiceRef | null;
   busy: boolean;
   analysisReady: boolean;
@@ -40,9 +50,9 @@ export function ChapterAudioSettings({
   analysisBusy: boolean;
   needsAnalysisModel: boolean;
   onMode: (mode: ChapterAudioMode) => void;
-  onDevice: (device: ChapterAudioDeviceChoice) => void;
+  onDevice: (device: ChapterAudioDeviceChoice | null) => void;
   onNarrator: (voice: VoiceRef) => void;
-  onAnalyze: () => void;
+  onListen: () => void;
   onRegenerate?: () => void;
 }) {
   const { t } = useLingui();
@@ -90,45 +100,81 @@ export function ChapterAudioSettings({
               <Trans>多角色</Trans>
             </label>
           </RadioGroup>
-          {showDevice && (
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium">
-                <Trans>合成设备</Trans>
-              </legend>
-              <RadioGroup
-                aria-label={t`合成设备`}
-                className="grid-cols-2"
-                disabled={busy}
-                value={device ?? "cpu"}
-                onValueChange={(value) => {
-                  if (value === "cpu" || value === "metal") onDevice(value);
-                }}
-              >
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">
+              <Trans>播放方式</Trans>
+            </legend>
+            <RadioGroup
+              aria-label={t`播放方式`}
+              value={playback}
+              className="flex flex-wrap gap-4"
+              onValueChange={(value) => {
+                if (value === "continuous" || value === "chapter")
+                  onPlayback(value);
+              }}
+            >
+              {[
+                { value: "continuous", label: t`连续播放` },
+                { value: "chapter", label: t`播完本章停止` },
+              ].map((option) => (
                 <label
-                  htmlFor={`${radioId}-cpu`}
+                  key={option.value}
+                  className="flex items-center gap-2 text-sm"
+                  htmlFor={`${radioId}-${option.value}`}
+                >
+                  <RadioGroupItem
+                    id={`${radioId}-${option.value}`}
+                    value={option.value}
+                    aria-label={option.label}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </RadioGroup>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">
+              <Trans>合成设备</Trans>
+            </legend>
+            <RadioGroup
+              aria-label={t`合成设备`}
+              className="flex flex-wrap"
+              disabled={busy}
+              value={device ?? "auto"}
+              onValueChange={(value) => {
+                if (value === "auto") onDevice(null);
+                else if (value === "cpu" || value === "metal") onDevice(value);
+              }}
+            >
+              {[
+                { value: "auto", label: t`自动（推荐）` },
+                { value: "cpu", label: "CPU" },
+                ...(showMetal || device === "metal"
+                  ? [{ value: "metal", label: "Metal" }]
+                  : []),
+              ].map((option) => (
+                <label
+                  key={option.value}
+                  htmlFor={`${radioId}-${option.value}`}
                   className="flex items-center gap-2 rounded-md border p-2 text-sm"
                 >
                   <RadioGroupItem
-                    id={`${radioId}-cpu`}
-                    value="cpu"
-                    aria-label="CPU"
+                    id={`${radioId}-${option.value}`}
+                    value={option.value}
+                    aria-label={option.label}
                   />
-                  CPU
+                  {option.label}
                 </label>
-                <label
-                  htmlFor={`${radioId}-metal`}
-                  className="flex items-center gap-2 rounded-md border p-2 text-sm"
-                >
-                  <RadioGroupItem
-                    id={`${radioId}-metal`}
-                    value="metal"
-                    aria-label="Metal"
-                  />
-                  Metal
-                </label>
-              </RadioGroup>
-            </fieldset>
-          )}
+              ))}
+            </RadioGroup>
+            {versionModels.length > 0 && (
+              <p className="mt-2 text-xs wrap-break-word text-muted-foreground">
+                <Trans>
+                  当前版本使用 {chapterAudioModelList(versionModels)}
+                </Trans>
+              </p>
+            )}
+          </fieldset>
           {(mode === "narrator" || !analysisReady || onRegenerate) && (
             <Separator />
           )}
@@ -148,10 +194,8 @@ export function ChapterAudioSettings({
             workspaceId={projectId}
             targetKey="book-narrator"
             libraryVoices={[]}
-            models={models.entries.filter(
-              (entry) =>
-                entry.capabilities.preset &&
-                entry.available_devices.includes("Cpu"),
+            models={models.entries.filter((entry) =>
+              supportsNarration(entry, device),
             )}
             busy={busy}
             studio={studio}
@@ -167,9 +211,9 @@ export function ChapterAudioSettings({
         <Button
           className="self-start"
           disabled={analysisBusy}
-          onClick={onAnalyze}
+          onClick={onListen}
         >
-          {needsAnalysisModel ? t`选择模型` : t`分析本章角色`}
+          {needsAnalysisModel ? t`选择模型` : t`多角色朗读`}
         </Button>
       ) : null}
       {!narratorOnly && onRegenerate && (

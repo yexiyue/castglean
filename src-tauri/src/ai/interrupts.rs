@@ -29,17 +29,15 @@ pub(crate) async fn request(
 pub(crate) async fn persist(
     tx: &impl ConnectionTrait,
     lease: &Lease,
-    mut interrupt: ag_ui::Interrupt,
+    interrupt: ag_ui::Interrupt,
 ) -> Result<Value, AiError> {
     runs::lock(tx, lease, false).await?;
-    interrupt.subagent_run_id = lease.invocation().map(Into::into);
     let id = interrupt.id.clone();
     let value = serde_json::to_value(interrupt).map_err(|_| AiError::StorageFailed)?;
     ai_interrupt::ActiveModel {
         id: Set(id),
         session_id: Set(lease.session_id().into()),
         run_id: Set(lease.run_id().into()),
-        invocation_id: Set(lease.invocation().map(str::to_owned)),
         request: Set(value.clone()),
         consumed_by: Set(None),
         response: Set(None),
@@ -137,33 +135,6 @@ pub(crate) async fn close(tx: &impl ConnectionTrait, run: &str) -> Result<(), Ai
             .filter(ai_interrupt::Column::ConsumedBy.is_null())
             .exec(tx)
             .await?;
-    }
-    Ok(())
-}
-
-/// Reserve resumed producers in the same acceptance transaction after the new run exists.
-pub(crate) async fn transfer(tx: &impl ConnectionTrait, request: &StartRun) -> Result<(), AiError> {
-    let answers = ai_interrupt::Entity::find()
-        .filter(ai_interrupt::Column::ConsumedBy.eq(&request.request_id))
-        .all(tx)
-        .await?;
-    for answer in answers {
-        if let Some(id) = answer.invocation_id {
-            use crate::database::entity::ai_invocation;
-            ai_invocation::Entity::update_many()
-                .col_expr(
-                    ai_invocation::Column::RunId,
-                    sea_orm::sea_query::Expr::value(&request.request_id),
-                )
-                .col_expr(
-                    ai_invocation::Column::Status,
-                    sea_orm::sea_query::Expr::value("queued"),
-                )
-                .filter(ai_invocation::Column::Id.eq(id))
-                .filter(ai_invocation::Column::Status.eq("suspended"))
-                .exec(tx)
-                .await?;
-        }
     }
     Ok(())
 }

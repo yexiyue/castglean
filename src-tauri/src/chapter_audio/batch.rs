@@ -1,0 +1,359 @@
+//! Ordered chapter production, independent of playback and the assistant lifetime.
+mod store;
+mod worker;
+use super::{ChapterAudioError as Error, ChapterAudioMode};
+use crate::{
+    ai::{self, Configuration, runs::Lease},
+    app_state::book_audio::BookAudioPreferences,
+    chapter_analysis,
+    database::entity::chapter,
+};
+use sea_orm::{
+    ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, TransactionTrait,
+};
+use std::sync::atomic::{AtomicBool, Ordering};
+pub(crate) use store::ListeningBatch;
+use store::{BatchChapter, BatchStatus, ChapterStage, Item, Record};
+use tauri::Manager;
+use tauri_specta::Event;
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Default)]
+struct Controller {
+    admission: Mutex<Option<(String, String, CancellationToken)>>,
+    active: AtomicBool,
+}
+#[derive(Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListeningBatchRequested {
+    project_id: String,
+    batch_id: String,
+}
+pub(crate) fn init(app: &tauri::AppHandle, db: &DatabaseConnection) -> anyhow::Result<()> {
+    tauri::async_runtime::block_on(store::interrupt_running(db))?;
+    app.manage(Controller::default());
+    Ok(())
+}
+pub(crate) fn active(app: &tauri::AppHandle) -> bool {
+    app.state::<Controller>().active.load(Ordering::Acquire)
+}
+
+fn start_worker(
+    app: &tauri::AppHandle,
+    record: Record,
+    slot: &mut Option<(String, String, CancellationToken)>,
+) {
+    let token = CancellationToken::new();
+    *slot = Some((record.project.clone(), record.id.clone(), token.clone()));
+    app.state::<Controller>()
+        .active
+        .store(true, Ordering::Release);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut record = record;
+        let db = app.state::<DatabaseConnection>();
+        let execution = worker::produce(&app, &db, &mut record, &token).await;
+        let ctl = app.state::<Controller>();
+        let mut delay = std::time::Duration::from_millis(350);
+        loop {
+            let mut guard = ctl.admission.lock().await;
+            record.status = if token.is_cancelled() {
+                BatchStatus::Stopped
+            } else if execution.is_err() {
+                BatchStatus::Interrupted
+            } else {
+                BatchStatus::Finished
+            };
+            match record.save(db.inner()).await {
+                Ok(()) => {
+                    *guard = None;
+                    ctl.active.store(false, Ordering::Release);
+                    break;
+                }
+                Err(error) => tracing::error!(%error, "retrying final batch checkpoint"),
+            }
+            drop(guard);
+            tokio::time::sleep(delay).await;
+            delay = (delay * 2).min(std::time::Duration::from_secs(10));
+        }
+    });
+}
+
+#[derive(Clone, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BatchRequest {
+    pub project_id: String,
+    pub first_chapter_id: String,
+    pub count: u32,
+    pub request_id: String,
+    pub configuration: Option<Configuration>,
+    pub narrator: Option<crate::voice_binding::VoiceRef>,
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn listening_batch_start(
+    app: tauri::AppHandle,
+    request: BatchRequest,
+) -> Result<ListeningBatch, Error> {
+    start_batch(app, request, None).await
+}
+
+pub(crate) async fn start_batch(
+    app: tauri::AppHandle,
+    request: BatchRequest,
+    assistant: Option<&Lease>,
+) -> Result<ListeningBatch, Error> {
+    let gate = app.state::<crate::desktop_updates::InstallGate>();
+    let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
+    if request.count == 0
+        || request.request_id.is_empty()
+        || request.request_id.len() > 256
+        || request.request_id.chars().any(char::is_control)
+    {
+        return Err(Error::InvalidData);
+    }
+    let ctl = app.state::<Controller>();
+    let mut slot = ctl.admission.lock().await;
+    let db = app.state::<DatabaseConnection>();
+    let project = &request.project_id;
+    let same_range = |r: &Record| {
+        r.items.len() == request.count as usize
+            && r.items
+                .first()
+                .is_some_and(|i| i.source.chapter_id == request.first_chapter_id)
+    };
+    if let Some(previous) = store::read(db.inner(), project, Some(&request.request_id))
+        .await
+        .map_err(|_| Error::ReadFailed)?
+    {
+        if !same_range(&previous) {
+            return Err(Error::Conflict);
+        }
+        if let Some(lease) = assistant {
+            publish_result(
+                db.begin().await.map_err(|_| Error::WriteFailed)?,
+                &previous,
+                lease,
+            )
+            .await?;
+        }
+        return Ok(previous.view());
+    }
+    if slot.is_some() {
+        return Err(Error::Busy);
+    }
+    let prefs =
+        crate::app_state::book_audio::book_audio_settings(app.clone(), project.clone(), None)
+            .await
+            .map_err(|_| Error::ReadFailed)?
+            .preferences;
+    let record = admit_batch(db.inner(), request, prefs, assistant).await?;
+    let view = record.view();
+    start_worker(&app, record, &mut slot);
+    let _ = ListeningBatchRequested {
+        project_id: view.project_id.clone(),
+        batch_id: view.id.clone(),
+    }
+    .emit(&app);
+    Ok(view)
+}
+
+#[cfg(test)]
+mod admission_tests;
+
+async fn admit_batch(
+    db: &DatabaseConnection,
+    request: BatchRequest,
+    prefs: BookAudioPreferences,
+    assistant: Option<&Lease>,
+) -> Result<Record, Error> {
+    let project = &request.project_id;
+    let tx = db.begin().await.map_err(|_| Error::ReadFailed)?;
+    // Serialize the range snapshot with directory changes and book deletion.
+    let revision = crate::project::store::lock(&tx, project)
+        .await
+        .map_err(|_| Error::NotFound)?;
+    if let Some(lease) = assistant {
+        let run = ai::runs::lock(&tx, lease, false)
+            .await
+            .map_err(|_| Error::Conflict)?;
+        if run.base_revision as u32 != revision {
+            return Err(Error::Conflict);
+        }
+    }
+    let first = chapter::Entity::find_by_id(&request.first_chapter_id)
+        .one(&tx)
+        .await
+        .map_err(|_| Error::ReadFailed)?
+        .filter(|c| &c.project_id == project)
+        .ok_or(Error::NotFound)?;
+    use sea_orm::QuerySelect;
+    let chapters = chapter::Entity::find()
+        .filter(chapter::Column::ProjectId.eq(project))
+        .filter(chapter::Column::Ordinal.gte(first.ordinal))
+        .order_by_asc(chapter::Column::Ordinal)
+        .limit(u64::from(request.count))
+        .all(&tx)
+        .await
+        .map_err(|_| Error::ReadFailed)?;
+    if chapters.len() != request.count as usize {
+        return Err(Error::InvalidData);
+    }
+    let mut items = Vec::with_capacity(chapters.len());
+    for c in chapters {
+        let source = chapter_analysis::analysis_binding(&tx, project, &c.id).await?;
+        items.push(Item {
+            source,
+            analysis_id: None,
+            chapter: BatchChapter {
+                chapter_id: c.id,
+                title: c.title,
+                stage: ChapterStage::Queued,
+                run_id: None,
+                error: None,
+            },
+        });
+    }
+    let record = Record {
+        format_version: store::record_version(),
+        id: request.request_id,
+        project: project.clone(),
+        status: BatchStatus::Running,
+        items,
+        mode: prefs.mode.unwrap_or(ChapterAudioMode::Narrator),
+        device: prefs.device,
+        narrator: prefs.voice.or(request.narrator),
+        configuration: request.configuration,
+    };
+    record.save(&tx).await.map_err(|_| Error::WriteFailed)?;
+    if let Some(lease) = assistant {
+        publish_result(tx, &record, lease).await?;
+    } else {
+        tx.commit().await.map_err(|_| Error::WriteFailed)?;
+    }
+    Ok(record)
+}
+
+async fn publish_result(
+    tx: sea_orm::DatabaseTransaction,
+    record: &Record,
+    lease: &Lease,
+) -> Result<(), Error> {
+    ai::output::Output::commit_result(
+        tx,
+        lease,
+        ai::messages::ResultReference {
+            kind: "listening_batch".into(),
+            id: record.id.clone(),
+            summary: format!("连续收听 {} 章", record.items.len()),
+            notice: None,
+        },
+    )
+    .await
+    .map(|_| ())
+    .map_err(|_| Error::WriteFailed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn listening_batch_status(
+    app: tauri::AppHandle,
+    project_id: String,
+    batch_id: Option<String>,
+) -> Result<Option<ListeningBatch>, Error> {
+    store::read(
+        app.state::<DatabaseConnection>().inner(),
+        &project_id,
+        batch_id.as_deref(),
+    )
+    .await
+    .map(|r| r.map(|r| r.view()))
+    .map_err(|_| Error::ReadFailed)
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn listening_batch_resume(
+    app: tauri::AppHandle,
+    project_id: String,
+    batch_id: String,
+    configuration: Option<Configuration>,
+) -> Result<ListeningBatch, Error> {
+    let gate = app.state::<crate::desktop_updates::InstallGate>();
+    let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
+    let ctl = app.state::<Controller>();
+    let mut slot = ctl.admission.lock().await;
+    let db = app.state::<DatabaseConnection>();
+    let mut record = store::read(db.inner(), &project_id, Some(&batch_id))
+        .await
+        .map_err(|_| Error::ReadFailed)?
+        .ok_or(Error::NotFound)?;
+    if let Some((book, id, _)) = slot.as_ref() {
+        return if *book == project_id && *id == batch_id {
+            Ok(record.view())
+        } else {
+            Err(Error::Busy)
+        };
+    }
+    if configuration.is_some()
+        && record
+            .items
+            .iter()
+            .any(|item| item.chapter.error.as_deref() == Some("analysis_model_required"))
+    {
+        record.configuration = configuration;
+    }
+    for i in &mut record.items {
+        let mut valid = false;
+        if i.chapter.stage.ready()
+            && let Some(id) = &i.chapter.run_id
+            && let Ok(row) = super::store::find(db.inner(), id).await
+            && row.project_id == record.project
+            && row.chapter_id == i.chapter.chapter_id
+            && row.status == "succeeded"
+            && row.adoption != "rejected"
+            && chapter_analysis::analysis_binding(db.inner(), &row.project_id, &row.chapter_id)
+                .await
+                .ok()
+                .as_ref()
+                == Some(&i.source)
+        {
+            valid =
+                super::store::complete(db.inner(), &app.state::<super::ChapterAudioState>(), &row)
+                    .await?;
+        }
+        if !valid {
+            i.chapter.stage = ChapterStage::Queued;
+            i.chapter.error = None;
+            i.chapter.run_id = None;
+        }
+    }
+    if record.items.iter().all(|i| i.chapter.stage.ready()) {
+        return Ok(record.view());
+    }
+    record.status = BatchStatus::Running;
+    record
+        .save(db.inner())
+        .await
+        .map_err(|_| Error::WriteFailed)?;
+    let view = record.view();
+    start_worker(&app, record, &mut slot);
+    Ok(view)
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn listening_batch_stop(
+    app: tauri::AppHandle,
+    project_id: String,
+    batch_id: String,
+) -> Result<(), Error> {
+    let ctl = app.state::<Controller>();
+    let slot = ctl.admission.lock().await;
+    if let Some((book, id, token)) = slot.as_ref()
+        && *book == project_id
+        && *id == batch_id
+    {
+        token.cancel();
+    }
+    Ok(())
+}

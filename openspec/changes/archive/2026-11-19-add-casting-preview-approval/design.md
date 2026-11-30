@@ -6,7 +6,7 @@
 
 ## Goals / Non-Goals
 
-将批准、生成、建议发布和绑定串进现有选角专业任务。整章目标记录、跨步骤自动推进与通用助手音频任务继续由 [assistant-guided-production](../assistant-guided-production/proposal.md) 跟踪。该方案日后可读取绑定领域的完成状态。
+将批准、生成、建议发布和绑定串进现有选角专业任务。整章目标记录、跨步骤自动推进与通用助手音频任务继续由 [assistant-guided-production](../2026-11-30-assistant-guided-production/proposal.md) 跟踪。该方案日后可读取绑定领域的完成状态。
 
 ## Decisions
 

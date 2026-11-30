@@ -28,27 +28,13 @@ async fn publish_and_finish(
 }
 
 #[tokio::test]
-async fn chapter_progress_rejects_mismatched_run_and_subagent() {
+async fn chapter_progress_rejects_an_unknown_run() {
     let (_root, db, session) = fixture().await;
     let (run, _, _) = start(&db, &session).await;
-    let task = crate::ai::invocations::begin(&db, &run, "chapter_analysis")
-        .await
-        .unwrap();
-    let review = crate::ai::invocations::begin(&db, &task, "review")
-        .await
-        .unwrap();
-    let progress = super::super::observation::invocation_progress;
-    assert!(
-        progress(&db, run.run_id(), task.invocation().unwrap())
-            .await
-            .is_ok()
-    );
+    let progress = super::super::observation::progress;
+    assert!(progress(&db, run.run_id()).await.is_ok());
     assert!(matches!(
-        progress(&db, "different-run", task.invocation().unwrap()).await,
-        Err(AnalysisError::NotFound)
-    ));
-    assert!(matches!(
-        progress(&db, run.run_id(), review.invocation().unwrap()).await,
+        progress(&db, "different-run").await,
         Err(AnalysisError::NotFound)
     ));
 }
@@ -326,6 +312,94 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
 }
 
 #[tokio::test]
+async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_speech() {
+    use crate::{
+        chapter_audio as audio,
+        voice_binding::{self, BindingTarget, VoiceRef},
+    };
+    let (root, db, session) = fixture().await;
+    let (lease, input, output) = start(&db, &session).await;
+    let source = &input.dependencies.source;
+    let text = query::read_text(root.path(), source).unwrap();
+    publish_and_finish(
+        &db,
+        &lease,
+        &input,
+        vec![segment(source)],
+        vec![],
+        &text,
+        &output,
+    )
+    .await
+    .unwrap();
+    let voice = |name: &str| VoiceRef::Preset {
+        backend: "kokoro".into(),
+        model: "unavailable-model".into(),
+        voice: name.into(),
+    };
+    let old = voice("old");
+    let preferred = voice("preferred");
+    let assign = |choices, narrator| {
+        voice_binding::fill_missing(
+            &db,
+            source,
+            "listen",
+            vec![BindingTarget::Narrator],
+            choices,
+            narrator,
+        )
+    };
+    let choices = [old.clone(), preferred.clone()];
+    assign(&choices, None).await.unwrap();
+    let engine = crate::engine::EngineState::new(
+        root.path().join("engine.json"),
+        root.path().join("hub"),
+        root.path().join("data"),
+        root.path().join("cache"),
+    );
+    let build = |narrator| {
+        audio::plan::build(
+            &db,
+            root.path(),
+            &engine,
+            "project",
+            "chapter",
+            audio::ChapterAudioInput::Listening {
+                device: None,
+                narrator,
+            },
+            |_| Ok(audio::plan::SynthesisDevice::Cpu),
+        )
+    };
+    let blocker = |outcome| match outcome {
+        audio::plan::Outcome::Blocked(mut blockers) if blockers.len() == 1 => {
+            blockers.remove(0).kind
+        }
+        _ => panic!("expected one narrator blocker"),
+    };
+    assert_eq!(
+        blocker(build(None).await.unwrap()),
+        audio::ChapterAudioBlockerKind::ResourceNotReady
+    );
+    assert_eq!(
+        blocker(build(Some(preferred.clone())).await.unwrap()),
+        audio::ChapterAudioBlockerKind::MissingBinding
+    );
+    assign(&choices, Some(&preferred)).await.unwrap();
+    assert_eq!(
+        blocker(build(Some(preferred.clone())).await.unwrap()),
+        audio::ChapterAudioBlockerKind::ResourceNotReady
+    );
+    assert_eq!(
+        voice_binding::project_bindings(&db, "project")
+            .await
+            .unwrap()[0]
+            .voice,
+        Some(preferred)
+    );
+}
+
+#[tokio::test]
 #[ignore = "explicit real synthesis using prepared Kokoro resources"]
 async fn imported_chapter_analysis_binding_synthesis_pause_export() {
     use crate::voice_binding::{
@@ -398,6 +472,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         "project",
         "chapter",
         crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },
+        |_| Ok(crate::chapter_audio::plan::SynthesisDevice::Cpu),
     )
     .await
     .unwrap()

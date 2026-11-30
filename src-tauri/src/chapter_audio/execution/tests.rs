@@ -239,7 +239,6 @@ fn fixture_plan() -> Plan {
                 })
                 .into(),
                 voice: (*voice).into(),
-                character_name: None,
                 config: None,
                 empty: text.trim().is_empty(),
             }
@@ -923,7 +922,6 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
                         BindingTarget::Narrator
                     }).into(),
                     voice: (*voice).to_owned(),
-                    character_name: None,
                     config: None,
                     empty,
                 });
@@ -1229,7 +1227,6 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                 } else {
                     BindingTarget::Narrator
                 }).into(),
-                character_name: None,
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
                 config: Some(if alternate { other.clone() } else { kokoro.clone() }),
                 empty: false,

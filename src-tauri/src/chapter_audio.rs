@@ -5,11 +5,16 @@
 //! 专用线程与试听互斥，不新增通用调度框架。
 mod admission;
 mod arrangement;
+pub(crate) mod batch;
 pub(crate) mod commands;
 mod execution;
 mod export;
 mod group_voices;
+mod listening;
 pub(crate) use group_voices::references as group_voice_references;
+pub(crate) use listening::{
+    ListeningEnd, ListeningJob, PrepareError, complete_cast, needs_analysis,
+};
 pub(crate) mod media;
 pub(crate) mod plan;
 mod playback;
@@ -27,7 +32,8 @@ use tauri::Manager;
 
 pub(crate) async fn active_tasks(app: &tauri::AppHandle) -> Result<u32, String> {
     let state = app.state::<ChapterAudioState>();
-    let active = state.active()
+    let active = batch::active(app)
+        || state.active()
         || store::any_active(app.state::<sea_orm::DatabaseConnection>().inner())
             .await
             .map_err(|_| "task_status_unavailable")?;
@@ -50,6 +56,8 @@ pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     let db = app.state::<sea_orm::DatabaseConnection>().inner().clone();
     tauri::async_runtime::block_on(store::recover(&db, &state))
         .map_err(|_| tauri::Error::Io(std::io::Error::other("chapter audio recovery failed")))?;
+    batch::init(app, &db)
+        .map_err(|_| tauri::Error::Io(std::io::Error::other("listening batch recovery failed")))?;
     app.manage(state);
     app.manage(export::ExportState::default());
     Ok(())

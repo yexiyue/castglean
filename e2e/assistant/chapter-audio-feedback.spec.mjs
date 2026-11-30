@@ -140,3 +140,16 @@ test("locating an audio clip retries in the playback area without moving the rea
   await expect(feedback).toHaveCount(0);
 
 });
+
+test("the multi-role listening button submits the same chapter goal as the assistant", async ({page}) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
+  await page.getByRole("button", {name:"本书音频设置",exact:true}).click();
+  const settings = page.getByRole("dialog", {name:"本书音频设置"});
+  await settings.getByRole("radio",{name:"多角色",exact:true}).check();
+  await settings.getByRole("button",{name:"多角色朗读",exact:true}).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(call => call.command === "agent_start")
+    .map(call => call.args.request.workspaceContext))).toEqual([
+    expect.objectContaining({action:"listen",chapterId:"chapter-0"}),
+  ]);
+});

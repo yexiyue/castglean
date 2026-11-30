@@ -28,12 +28,16 @@ impl ChapterAudioMode {
     }
 }
 
-#[derive(serde::Deserialize, specta::Type)]
+#[derive(Clone, serde::Deserialize, specta::Type)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ChapterAudioInput {
     Narrator {
         voice: Option<crate::voice_binding::VoiceRef>,
         device: Option<ChapterAudioDeviceChoice>,
+    },
+    Listening {
+        device: Option<ChapterAudioDeviceChoice>,
+        narrator: Option<crate::voice_binding::VoiceRef>,
     },
     MultiRole {
         device: Option<ChapterAudioDeviceChoice>,
@@ -50,7 +54,9 @@ pub(crate) enum ChapterAudioDeviceChoice {
 impl ChapterAudioInput {
     pub(crate) fn device(&self) -> Option<ChapterAudioDeviceChoice> {
         match self {
-            Self::Narrator { device, .. } | Self::MultiRole { device } => *device,
+            Self::Narrator { device, .. }
+            | Self::Listening { device, .. }
+            | Self::MultiRole { device } => *device,
         }
     }
 }
@@ -313,6 +319,23 @@ pub(crate) struct ChapterAudioStatusView {
 
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
 pub(crate) struct ChapterAudioUpdate(pub ChapterAudioRunView);
+
+#[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChapterListeningRequested {
+    pub goal_id: String,
+    pub project_id: String,
+    pub chapter_id: String,
+}
+
+#[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChapterListeningReady {
+    pub goal_id: String,
+    pub project_id: String,
+    pub chapter_id: String,
+    pub run_id: String,
+}
 
 /// Domain errors, named for stable IPC classification.
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, specta::Type)]

@@ -206,7 +206,7 @@ fn chapter_runs(
     newest_first(query)
 }
 
-async fn adopted(
+pub(super) async fn adopted(
     db: &impl ConnectionTrait,
     project_id: &str,
     chapter_id: &str,
@@ -262,13 +262,7 @@ pub(crate) async fn complete(
     let units = units(db, &row.id).await?;
     Ok(units.iter().any(|unit| unit.status == "done")
         && units.iter().all(|unit| {
-            unit.status == "empty"
-                || (unit.status == "done"
-                    && unit
-                        .media_id
-                        .as_deref()
-                        .and_then(|id| state.media_path(id))
-                        .is_some())
+            unit.status == "empty" || (unit.status == "done" && state.readable_unit(unit))
         }))
 }
 

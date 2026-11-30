@@ -1,5 +1,7 @@
 //! Character-to-voice binding: targets, voice references, profiles and casting suggestions.
 mod adoption;
+mod automatic;
+pub(crate) use automatic::{fill_missing, ready_presets};
 mod catalog;
 pub(crate) mod commands;
 mod profile;

@@ -64,8 +64,8 @@ export function useChapterAudio(
     workflowRevision?: string;
   } = {},
 ) {
-  const mode = displayedMode;
-  const canGenerate = generationEnabled && mode === input.mode;
+  const mode = displayedMode === "listening" ? "multi_role" : displayedMode;
+  const canGenerate = generationEnabled && mode === (input.mode === "listening" ? "multi_role" : input.mode);
   const key = JSON.stringify([projectId, chapterId, mode]);
   const inputKey = JSON.stringify([key, input, analysisVersion]);
   const { readOnly } = useWorkspaceReader();
@@ -266,7 +266,7 @@ export function useChapterAudio(
       : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
   const restartRequired =
-    (!!input.device && !!visibleRun && visibleRun.device !== input.device) ||
+    (!!input.device && !!visibleRun && visibleRun.models.some((model) => model.device !== input.device)) ||
     failure === "changed" ||
     (settledScope === key && !!status?.arrangement.stale) ||
     (input.mode === "narrator" &&
@@ -484,6 +484,7 @@ export function useChapterAudio(
     priorComplete: settled ? priorComplete : null,
     readState: settled ? readState : "loading",
     mode,
+    device: input.device ?? null,
     frozenNarrator,
     restartRequired,
     redo: preflight?.redo ?? null,

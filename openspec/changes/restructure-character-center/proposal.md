@@ -17,7 +17,7 @@
 - **New Capabilities**: 无
 - **Modified Capabilities**:
   - `character-voice-binding`：修改「角色中心页面」（master-detail 结构、建议按目标对照、设计候选预选、表单就近）；修改「选角建议任务执行」（冻结输入包含触发消息中的用户要求）。
-  - `project-assistant`：修改「一个助手调用领域能力」（助手自然语言受理选角、结果卡审阅动作）；修改「专业任务与独立子Agent」中的选角入口表述（仅会话入口）。
+  - `project-assistant`：修改「一个助手调用领域能力」（助手自然语言受理选角、结果卡审阅动作），在同一工程助手运行中执行。
 
 ## Impact
 

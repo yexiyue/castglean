@@ -117,14 +117,21 @@ impl WorkspaceTools {
         let command = command?;
         if matches!(
             &command,
-            Command::CheckSplitting(_) | Command::AnalyzeChapter(_) | Command::CastVoices(_)
-        ) && (context
-            .as_ref()
-            .is_some_and(|context| context.action == ai::WorkspaceAction::Split)
-            || analysis_input::Entity::find_by_id(self.lease.run_id())
-                .one(&tx)
-                .await?
-                .is_some()
+            Command::ListenToChapter(_)
+                | Command::CheckSplitting(_)
+                | Command::AnalyzeChapter(_)
+                | Command::CastVoices(_)
+        ) && (context.as_ref().is_some_and(|context| {
+            matches!(
+                context.action,
+                ai::WorkspaceAction::Split
+                    | ai::WorkspaceAction::Listen
+                    | ai::WorkspaceAction::ListenRange { .. }
+            )
+        }) || analysis_input::Entity::find_by_id(self.lease.run_id())
+            .one(&tx)
+            .await?
+            .is_some()
             || casting_input::Entity::find_by_id(self.lease.run_id())
                 .one(&tx)
                 .await?
@@ -165,6 +172,7 @@ impl WorkspaceTools {
             Command::CheckSplitting(CheckSplitting { instruction }) => {
                 task.splitting(&instruction).await?
             }
+            Command::ListenToChapter(args) => task.listen(args.chapter_count).await?,
             Command::AnalyzeChapter(AnalyzeChapter { chapter_id }) => {
                 task.analyze(chapter_id.as_deref()).await?
             }

@@ -84,7 +84,12 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::commands::chapter_group_voice_edit,
             chapter_audio::commands::chapter_audio_waveforms,
             chapter_audio::commands::chapter_audio_start,
+            chapter_audio::batch::listening_batch_start,
+            chapter_audio::batch::listening_batch_status,
+            chapter_audio::batch::listening_batch_resume,
+            chapter_audio::batch::listening_batch_stop,
             chapter_audio::commands::chapter_audio_status,
+            chapter_audio::commands::chapter_audio_next,
             chapter_audio::commands::chapter_audio_versions,
             chapter_audio::commands::chapter_audio_adopt,
             chapter_audio::commands::chapter_audio_reject,
@@ -193,6 +198,10 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::events::VoiceTransferEvent,
             voices::studio::StudioUpdate,
             chapter_audio::ChapterAudioUpdate,
+            chapter_audio::batch::ListeningBatchRequested,
+            chapter_audio::ChapterListeningRequested,
+            chapter_audio::ChapterListeningReady,
+            app_state::book_audio::BookAudioChanged,
         ])
 }
 

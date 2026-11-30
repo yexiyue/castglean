@@ -332,7 +332,7 @@ pub(crate) async fn execute(
     );
     let builder =
         draft::register_tools(builder, draft.clone()).map_err(|_| RunFailure::ToolFailed)?;
-    let agent = ai::agent::Subagent::new(builder, ai::agent::Role::Casting, max_output);
+    let agent = ai::agent::ModelStage::new(builder, ai::agent::Role::Casting, max_output);
     let outcome = agent
         .stream(payload.to_string(), history, &output, token)
         .await;
@@ -343,7 +343,7 @@ pub(crate) async fn execute(
         .await
         .map_err(|_| RunFailure::StorageFailed)?
         .iter()
-        .any(|row| row.invocation_id.as_deref() == lease.invocation())
+        .any(|row| row.run_id == lease.run_id())
     {
         return if token.is_cancelled() {
             Err(RunFailure::Cancelled)

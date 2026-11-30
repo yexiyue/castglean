@@ -4,16 +4,15 @@ import { commands, type ListeningBookmark } from "@/lib/bindings";
 import type { ChapterPlayerState } from "./use-chapter-player";
 
 /** Serialize writes so an older position cannot replace a newer one. */
-let pending: ListeningBookmark | null = null;
+const pending = new Map<string, ListeningBookmark>();
 let writing = false;
 async function persist(bookmark: ListeningBookmark) {
-  pending = bookmark;
+  pending.set(bookmark.projectId, bookmark);
   if (writing) return;
   writing = true;
   try {
-    while (pending) {
-      const next = pending;
-      pending = null;
+    for (const [id, next] of pending) {
+      pending.delete(id);
       await commands.saveListeningBookmark(next);
     }
   } finally {

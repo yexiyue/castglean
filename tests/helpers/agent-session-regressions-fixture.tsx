@@ -37,7 +37,8 @@ if (scenario === "casting") {
     ] } },
   }];
 }
-if (scenario === "stop") current.invocations = [{ id: "task", runId: "run", name: "章节分析", parentId: null, toolCallId: null, messageId: "answer", status: "running", error: null }];
+current.run.workspaceContext = {action: scenario === "casting" ? "cast" : scenario === "stop" ? "analyze" : "auto", chapterId: null};
+current.runs = [current.run];
 let channel: { onmessage: (value: unknown) => void } | undefined;
 function snapshot(restore = true) {
   const snapshot = regressionSnapshot(current, restore);

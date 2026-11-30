@@ -54,7 +54,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   const { player, inlineControls } = useChapterPlayback();
   const showChapterBar =
     (!inlineControls || location.pathname === "/settings") &&
-    (player.state.active ||
+    (player.state.active || !!player.state.finishedChapter || !!player.state.finishedBatchChapter ||
       player.state.failed ||
       player.state.gapIndex != null);
   const {

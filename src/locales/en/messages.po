@@ -7,6 +7,14 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/components/listening/batch-progress.tsx
+#~ msgid " · 请准备旁白音色"
+#~ msgstr " · Prepare a narrator voice"
+
+#: src/components/listening/batch-progress.tsx
+#~ msgid " · 请选择分析模型"
+#~ msgstr " · Choose an analysis model"
+
 #: src/components/projects/chapter-audio-track.tsx
 msgid "“{confirmedPrevious}”之前的停顿修改已确认。"
 msgstr "The earlier pause edit in “{confirmedPrevious}” has been confirmed."
@@ -134,6 +142,17 @@ msgstr "TXT encoding for {0}"
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 msgid "{0} 章 · 新增 {1} · 移除 {2}"
 msgstr "{0} chapters · {1} added · {2} removed"
+
+#. placeholder {0}: i + 2
+#. placeholder {1}: c.title
+#: src/components/projects/listening-batch.tsx
+#~ msgid "{0} 章 · 至{1}"
+#~ msgstr "{0} chapters · through {1}"
+
+#. placeholder {0}: batch.failed
+#: src/components/listening/batch-progress.tsx
+msgid "{0} 章失败"
+msgstr "{0} chapters failed"
 
 #. Review count shown under a chapter title
 #. placeholder {0}: chapter.reviewCount
@@ -368,12 +387,12 @@ msgid "TXT 导入方式"
 msgstr "TXT import mode"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "WAV 导出已取消"
-msgstr "WAV export cancelled"
+#~ msgid "WAV 导出已取消"
+#~ msgstr "WAV export cancelled"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "WAV 导出进度"
-msgstr "WAV export progress"
+#~ msgid "WAV 导出进度"
+#~ msgstr "WAV export progress"
 
 #: src/routes/new.tsx
 #~ msgid "一个完整 TXT 按标题自动分章，导入后可再手动调整。"
@@ -680,6 +699,11 @@ msgstr "What shall we work on today?"
 msgid "仍然关闭"
 msgstr "Close anyway"
 
+#. placeholder {0}: chapters[at].title
+#: src/components/projects/playback-queue-production.tsx
+msgid "从「{0}」起"
+msgstr "From “{0}”"
+
 #: src/components/settings/about-settings.tsx
 msgid "从原文拾取线索，让人物与台词有据可循。"
 msgstr "Every character. Every line. Evidence attached."
@@ -700,6 +724,10 @@ msgstr "Pick a target from the list on the left."
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "从所选片段播放"
 #~ msgstr "Play from selected segment"
+
+#: src/components/projects/listening-batch.tsx
+#~ msgid "从本章连续听"
+#~ msgstr "Listen from this chapter"
 
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -1115,6 +1143,7 @@ msgstr "Stop test"
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/playback-queue-production.tsx
 msgid "停止生成"
 msgstr "Stop generating"
 
@@ -1232,6 +1261,7 @@ msgstr "About"
 #. 关闭音色导入预览
 #: src/components/projects/chapter-pause-editor.tsx
 #: src/components/projects/chapter-playback-bar.tsx
+#: src/components/projects/chapter-playback-hint.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "关闭"
@@ -1296,8 +1326,8 @@ msgid "再次导出"
 msgstr "Export again"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "再次导出 WAV"
-msgstr "Export WAV again"
+#~ msgid "再次导出 WAV"
+#~ msgstr "Export WAV again"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "再次核对后停止恢复"
@@ -1511,8 +1541,6 @@ msgstr "Analyze chapter"
 #~ msgid "分析本章后可直接修改角色；现在可以先设置旁白声音。"
 #~ msgstr "Analyze this chapter to edit roles. You can set the narrator voice now."
 
-#: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/chapter-audio-settings.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "分析本章角色"
@@ -1611,6 +1639,10 @@ msgstr "Switch to CPU"
 #: src/components/settings/settings-panel.tsx
 msgid "切换后立即预览整个应用。"
 msgstr "Preview the theme across the app immediately."
+
+#: src/components/projects/now-playing-chapter.tsx
+#~ msgid "切换播放章节"
+#~ msgstr "Switch playback chapter"
 
 #: src/components/settings/settings-panel.tsx
 msgid "切换界面语言，不改变工程原文。"
@@ -1813,7 +1845,6 @@ msgstr "Click to locate in the manuscript"
 #~ msgstr "Change voice for this line"
 
 #: src/components/projects/chapter-audio-settings.tsx
-#: src/components/projects/imported-workspace.tsx
 msgid "单音色旁白"
 msgstr "Single narrator"
 
@@ -2051,8 +2082,8 @@ msgid "取消"
 msgstr "Cancel"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "取消 WAV 导出"
-msgstr "Cancel WAV export"
+#~ msgid "取消 WAV 导出"
+#~ msgstr "Cancel WAV export"
 
 #. 取消任务，已下载的缓存仍保留
 #. 移除暂停任务记录，保留共享缓存
@@ -2294,7 +2325,6 @@ msgstr "Place the cursor in the source, or use arrow keys to choose a split posi
 #~ msgid "在当前行建立分卷"
 #~ msgstr "Start a volume at this line"
 
-#: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/voice-export-control.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "在文件夹中显示"
@@ -2483,9 +2513,13 @@ msgid "外观"
 msgstr "Appearance"
 
 #: src/components/projects/chapter-audio-settings.tsx
-#: src/components/projects/imported-workspace.tsx
 msgid "多角色"
 msgstr "Multiple characters"
+
+#: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "多角色朗读"
+msgstr "Listen with character voices"
 
 #. Sample project title in the chapter sidebar
 #. 示例小说工程名称
@@ -2516,6 +2550,7 @@ msgstr "Night Beacon · Demo"
 #. 模型测试未通过
 #. 音色单项写入失败
 #: src/components/assistant-ui/elements/todo-list.tsx
+#: src/components/listening/batch-progress.tsx
 #: src/components/settings/llm-model-probe-row.tsx
 #: src/lib/voice-messages.ts
 msgid "失败"
@@ -2683,8 +2718,8 @@ msgid "导入音色包"
 msgstr "Import voice bundle"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "导出 WAV"
-msgstr "Export WAV"
+#~ msgid "导出 WAV"
+#~ msgstr "Export WAV"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "导出为 Markdown"
@@ -2715,8 +2750,8 @@ msgid "导出所选音色"
 msgstr "Export selected voices"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "导出未完成，请检查目标位置和音频文件。"
-msgstr "Export failed. Check the destination and audio files."
+#~ msgid "导出未完成，请检查目标位置和音频文件。"
+#~ msgstr "Export failed. Check the destination and audio files."
 
 #. 导出诊断信息入口按钮
 #: src/components/settings/about-settings.tsx
@@ -2933,7 +2968,6 @@ msgstr "Project references"
 msgid "工程角色"
 msgstr "Project characters"
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
 #: src/components/assistant-ui/tools/casting-plan.tsx
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "工程选角建议"
@@ -2954,6 +2988,10 @@ msgstr "Project home"
 #: src/components/models/model-resource-feedback.tsx
 msgid "已下载"
 msgstr "Downloaded"
+
+#: src/components/listening/batch-progress.tsx
+msgid "已中断"
+msgstr "Interrupted"
 
 #: src/components/casting/suggestion-panel.tsx
 msgid "已人工绑定，不会自动更换。"
@@ -3026,9 +3064,9 @@ msgstr "The saved profile changed. Your draft is kept; review it or use the curr
 msgid "已保留原来的界面语言，请检查连接后重试。"
 msgstr "Your previous language is still active. Check the connection and try again."
 
-#: src/components/ai-elements/agent-workspace.tsx
-#~ msgid "已停止"
-#~ msgstr "Stopped"
+#: src/components/listening/batch-progress.tsx
+msgid "已停止"
+msgstr "Stopped"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "已停止核对。原任务仍可能启动；输入和引用保留，请检查后再发送。"
@@ -3127,8 +3165,8 @@ msgid "已导入的音色会保留。重新检查原音色包后，可跳过已�
 msgstr "Imported voices are kept. Check the original package again and skip voices already in your library."
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "已导出"
-msgstr "Exported"
+#~ msgid "已导出"
+#~ msgstr "Exported"
 
 #. placeholder {0}: exportState.path
 #: src/components/settings/about-settings.tsx
@@ -3136,13 +3174,19 @@ msgid "已导出到 {0}。"
 msgstr "Exported to {0}."
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "已导出旧版本"
-msgstr "Earlier revision exported"
+#~ msgid "已导出旧版本"
+#~ msgstr "Earlier revision exported"
 
 #. 模型资源已全部就绪
 #: src/lib/models.ts
 msgid "已就绪"
 msgstr "Ready"
+
+#. placeholder {0}: batch.ready
+#. placeholder {1}: batch.total
+#: src/components/listening/batch-progress.tsx
+msgid "已就绪 {0}/{1} 章"
+msgstr "{0}/{1} chapters ready"
 
 #: src/components/app-header-actions.tsx
 #~ msgid "已就绪 {ready} 个模型"
@@ -3200,6 +3244,10 @@ msgstr "Cleared {0} items: stale audition temp files and device calibration data
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "已清理设备校准缓存。"
 #~ msgstr "Device calibration cache cleared."
+
+#: src/components/listening/batch-progress.tsx
+msgid "已生成"
+msgstr "Generated"
 
 #. Status showing a segment has been confirmed
 #: src/components/workspace/chapter-workspace.tsx
@@ -3476,8 +3524,8 @@ msgstr "Assign speaker"
 
 #. Name of the read-only chapter attribution review subagent.
 #: src/components/assistant-ui/thread/agent-workspace.tsx
-msgid "归属预审"
-msgstr "Attribution review"
+#~ msgid "归属预审"
+#~ msgstr "Attribution review"
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "当前仍使用原目录。重启应用后使用已保存的目录。"
@@ -3599,6 +3647,11 @@ msgstr "There are no connections."
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "当前版本"
 msgstr "Current version"
+
+#. placeholder {0}: chapterAudioModelList(versionModels)
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "当前版本使用 {0}"
+msgstr "This version uses {0}"
 
 #. placeholder {0}: profile.text
 #: src/components/casting/suggestion-panel.tsx
@@ -3725,6 +3778,10 @@ msgstr "Files to check"
 #~ msgid "待检查范围"
 #~ msgstr "Review scope"
 
+#: src/components/listening/batch-progress.tsx
+msgid "待生成"
+msgstr "Queued"
+
 #: src/components/projects/chapter-generation-check.tsx
 msgid "待确认归属"
 msgstr "Speaker attribution"
@@ -3733,6 +3790,10 @@ msgstr "Speaker attribution"
 #: src/components/projects/character-target-list.tsx
 #~ msgid "待确认身份（{0}）"
 #~ msgstr "To confirm ({0})"
+
+#: src/components/listening/batch-progress.tsx
+msgid "待继续"
+msgstr "Awaiting resume"
 
 #. 资源准备确认中的本机转换组件
 #: src/components/models/model-center.tsx
@@ -3808,6 +3869,10 @@ msgstr "I saved this chapter’s speaker assignments. Open the text to check who
 msgid "我已生成本章的归属候选，可以打开原文核对差异。"
 msgstr "I prepared proposed speaker assignments. Open the text to review the differences."
 
+#: src/components/projects/imported-workspace.tsx
+msgid "我想听这章的多角色版"
+msgstr "I want to hear this chapter with character voices."
+
 #. 用户已确认保存的模型无关音色
 #: src/components/voices/voice-library-rows.tsx
 #: src/components/voices/voice-library.tsx
@@ -3839,6 +3904,10 @@ msgstr "No audition device is available for the selected model."
 #: src/components/projects/design-candidates.tsx
 msgid "所选角色不可用"
 msgstr "Selected character unavailable"
+
+#: src/components/projects/playback-queue.tsx
+msgid "所选章节还没有可播放的音频"
+msgstr "Audio is not ready for the selected chapter"
 
 #. 在外部浏览器打开项目主页
 #: src/components/settings/about-settings.tsx
@@ -4160,6 +4229,10 @@ msgstr "Undo pause edit"
 #~ msgid "撤销调整"
 #~ msgstr "Undo changes"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "播完本章停止"
+msgstr "Stop after this chapter"
+
 #. 试听播放器播放按钮
 #: src/components/waves-cn/wave-player.tsx
 msgid "播放"
@@ -4169,6 +4242,10 @@ msgstr "Play"
 #: src/components/projects/chapter-audio-track.tsx
 msgid "播放中"
 msgstr "Playing"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放列表"
+msgstr "Play queue"
 
 #. 播放候选的原始音频，不运行模型
 #. 播放库内音色的原始录音，不运行模型
@@ -4185,6 +4262,10 @@ msgstr "Playback stopped at the end of this clip"
 msgid "播放当前版本"
 msgstr "Play current version"
 
+#: src/components/projects/listening-batch.tsx
+#~ msgid "播放所选章节"
+#~ msgstr "Play selected chapters"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "播放整章"
 msgstr "Play chapter"
@@ -4193,9 +4274,17 @@ msgstr "Play chapter"
 #~ msgid "播放整章音频"
 #~ msgstr "Play chapter audio"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "播放方式"
+msgstr "Playback mode"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "播放旧版本"
 msgstr "Play previous version"
+
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "播放本章"
+msgstr "Play chapter"
 
 #: src/components/projects/source-actions.tsx
 msgid "播放此片段"
@@ -4242,6 +4331,10 @@ msgstr "Playback position"
 #: src/components/waves-cn/wave-player.tsx
 msgid "播放速度"
 msgstr "Playback speed"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放章节"
+msgstr "Chapters to play"
 
 #. 音色行末尾的操作列
 #: src/components/voices/voice-library-rows.tsx
@@ -4408,6 +4501,10 @@ msgstr "Number field"
 #~ msgid "整本 TXT 导入、编码确认、目录检查与分章诊断需要读取本机文件，请在桌面应用中使用。"
 #~ msgstr "Full TXT import, encoding confirmation, table-of-contents review and chapter diagnostics need local files. Use the desktop app."
 
+#: src/components/projects/chapter-playback-hint.tsx
+msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
+msgstr "Choose a narrator voice and speech model for this book, or switch to multiple characters."
+
 #: src/components/projects/novel-import-dialog.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "整本小说，自动分章"
@@ -4556,6 +4653,10 @@ msgstr "Could not save the proposal status. Reload and check the project revisio
 msgid "旁白"
 msgstr "Narrator"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
+msgstr "Narrator voices are grouped by speech model. Prepare additional models in the Model Center."
+
 #: src/components/assistant-ui/elements/model-selector.tsx
 msgid "无可用模型，先在服务连接中配置。"
 msgstr "No models available; configure a service connection first."
@@ -4596,8 +4697,8 @@ msgid "无法完成窗口操作。请取消后重试。"
 msgstr "The window operation could not be completed. Cancel and try again."
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "无法定位已保存的 WAV 文件"
-msgstr "Could not locate the saved WAV file"
+#~ msgid "无法定位已保存的 WAV 文件"
+#~ msgstr "Could not locate the saved WAV file"
 
 #: src/components/voices/voice-export-control.tsx
 #: src/components/voices/voice-transfer-tasks.tsx
@@ -4700,6 +4801,10 @@ msgstr "Could not read the affected chapters. Nothing was submitted; retry will 
 msgid "无法读取恢复草案，原记录已保留。"
 msgstr "Cannot read recovery drafts. Original records are kept."
 
+#: src/components/projects/imported-workspace.tsx
+msgid "无法读取或保存本书的音频设置。"
+msgstr "Could not read or save the audio settings for this book."
+
 #: src/components/projects/split-proposal.tsx
 msgid "无法读取方案，原记录仍保留。"
 msgstr "Could not load the proposal. Saved data remains available."
@@ -4759,6 +4864,10 @@ msgstr "Unable to read the voice library"
 #: src/components/projects/imported-workspace.tsx
 msgid "无法读取章节分析或待检查项，已有结果保留。"
 msgstr "Could not read chapter analysis or items to review. Existing results are preserved."
+
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "无法读取章节音频"
+msgstr "Could not load chapter audio"
 
 #: src/components/models/model-resource-feedback.tsx
 msgid "无法连接下载源"
@@ -4885,6 +4994,10 @@ msgstr "Pause this segment"
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #~ msgid "暂停试听"
 #~ msgstr "Pause preview"
+
+#: src/components/projects/listening-batch.tsx
+#~ msgid "暂停连播"
+#~ msgstr "Pause continuous playback"
 
 #: src/components/casting/design-form.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -5038,6 +5151,10 @@ msgstr "Service connections"
 msgid "朗读文本"
 msgstr "Spoken text"
 
+#: src/components/projects/character-voice-assignment.tsx
+msgid "朗读时自动绑定"
+msgstr "Assigned for playback"
+
 #. 章节工具栏中的朗读配置入口
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "朗读设置"
@@ -5173,6 +5290,14 @@ msgstr "Voice settings could not be confirmed. Reload to check."
 msgid "未能读取待检查项"
 msgstr "Could not load pending issues"
 
+#: src/components/projects/playback-queue-production.tsx
+msgid "未能读取或更新连续收听任务"
+msgstr "Could not read or update continuous listening"
+
+#: src/components/projects/playback-queue.tsx
+msgid "未能读取章节音频，请重试"
+msgstr "Couldn’t load chapter audio. Try again."
+
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "未记录的阶段、耗时与用量不作估算。"
 #~ msgstr "Unrecorded stages, duration and usage are not estimated."
@@ -5193,6 +5318,11 @@ msgstr "Unselected ranges keep the current results. Selecting a conflict allows 
 #: src/components/projects/novel-import-dialog.tsx
 msgid "末尾"
 msgstr "End"
+
+#: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/imported-workspace.tsx
+msgid "本书音频设置"
+msgstr "Book audio settings"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "本句音色"
@@ -5284,6 +5414,10 @@ msgstr "This run's suggestions do not cover this target; identities may have cha
 msgid "本章声音设置"
 msgstr "Chapter voices"
 
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "本章多角色版已就绪"
+msgstr "Chapter audio is ready"
+
 #: src/components/projects/chapter-generation-check.tsx
 msgid "本章尚未分析"
 msgstr "This chapter needs analysis"
@@ -5307,11 +5441,6 @@ msgstr "This chapter needs analysis"
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "本章音频"
 #~ msgstr "Chapter audio"
-
-#: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/imported-workspace.tsx
-msgid "本书音频设置"
-msgstr "Book audio settings"
 
 #. 声音的来源引擎或用户录音
 #. 声音的来源引擎或用户录音
@@ -5371,6 +5500,11 @@ msgstr "Find chapter headings"
 msgid "查看"
 msgstr "View"
 
+#. placeholder {0}: target.chapterTitle
+#: src/components/projects/playback-queue.tsx
+msgid "查看《{0}》播放详情"
+msgstr "Playback details for {0}"
+
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看分析结果"
 #~ msgstr "View analysis"
@@ -5410,8 +5544,8 @@ msgid "查看已保存的归属"
 msgstr "Read saved attributions"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "查看已导出的 WAV"
-msgstr "View exported WAV"
+#~ msgid "查看已导出的 WAV"
+#~ msgstr "View exported WAV"
 
 #: src/components/projects/chapter-recovery-notices.tsx
 msgid "查看并恢复"
@@ -5520,7 +5654,6 @@ msgstr "Review selection attribution"
 msgid "检查下载源是否包含此模型，或切换下载源后重试。"
 msgstr "Check that the source provides this model, or switch sources and try again."
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "检查全书分章"
 msgstr "Check book chapters"
@@ -5642,6 +5775,10 @@ msgstr "Model downloads, progress and availability checks need local resources. 
 #: src/components/app-header-actions.tsx
 #~ msgid "模型不可用"
 #~ msgstr "Models unavailable"
+
+#: src/components/projects/now-playing-chapter.tsx
+#~ msgid "模型与设备"
+#~ msgstr "Model and device"
 
 #. 使用指南：进入模型中心
 #. 共享模型资源导航
@@ -5853,8 +5990,8 @@ msgid "正在下载更新…"
 msgstr "Downloading the update…"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "正在保存 WAV"
-msgstr "Saving WAV"
+#~ msgid "正在保存 WAV"
+#~ msgstr "Saving WAV"
 
 #: src/components/analysis/segment-inspector.tsx
 #: src/components/projects/chapter-pause-editor.tsx
@@ -5891,8 +6028,8 @@ msgstr "Stopping"
 
 #. Percentage of WAV audio frames already written to the temporary output.
 #: src/components/projects/chapter-wav-export.tsx
-msgid "正在写入 WAV {percent}%"
-msgstr "Writing WAV {percent}%"
+#~ msgid "正在写入 WAV {percent}%"
+#~ msgstr "Writing WAV {percent}%"
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "正在准备 CUDA 运行库…"
@@ -5931,6 +6068,14 @@ msgstr "Analyzing {0}"
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "正在分析或回复，离开页面仍会继续。"
 #~ msgstr "Analysis or reply in progress. It continues when you leave this page."
+
+#: src/components/listening/batch-progress.tsx
+msgid "正在分析角色"
+msgstr "Analyzing characters"
+
+#: src/components/listening/batch-progress.tsx
+msgid "正在分配音色"
+msgstr "Assigning voices"
 
 #: src/components/settings/settings-panel.tsx
 msgid "正在切换语言…"
@@ -5989,7 +6134,6 @@ msgstr "Cancelling, please wait…"
 msgid "正在取消…"
 msgstr "Cancelling…"
 
-#: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/voice-export-control.tsx
 msgid "正在取消导出"
 msgstr "Cancelling export"
@@ -6012,8 +6156,8 @@ msgid "正在完成下载…"
 msgstr "Finishing download…"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "正在导出 WAV"
-msgstr "Exporting WAV"
+#~ msgid "正在导出 WAV"
+#~ msgstr "Exporting WAV"
 
 #: src/components/voices/voice-export-control.tsx
 msgid "正在导出音色包"
@@ -6113,6 +6257,10 @@ msgstr "Checking the structure operation…"
 msgid "正在核对角色身份…"
 msgstr "Confirming character identity…"
 
+#: src/components/listening/batch-progress.tsx
+msgid "正在检查"
+msgstr "Checking"
+
 #: src/components/models/cuda-runtime-control.tsx
 msgid "正在检查 NVIDIA 显卡和运行库…"
 msgstr "Checking the NVIDIA GPU and CUDA runtime…"
@@ -6133,6 +6281,12 @@ msgstr "Checking generation requirements…"
 msgid "正在生成…"
 msgstr "Generating…"
 
+#. placeholder {0}: run.completedUnits
+#. placeholder {1}: run.unitCount
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "正在生成多角色版 · {0}/{1}"
+msgstr "Generating character audio · {0}/{1}"
+
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在生成归属建议…"
 msgstr "Generating an attribution suggestion…"
@@ -6140,6 +6294,10 @@ msgstr "Generating an attribution suggestion…"
 #: src/components/assistant-ui/tools/casting-plan.tsx
 msgid "正在生成试听"
 msgstr "Generating previews"
+
+#: src/components/listening/batch-progress.tsx
+msgid "正在生成音频"
+msgstr "Generating audio"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #~ msgid "正在生成章节音频"
@@ -6194,6 +6352,10 @@ msgstr "Reading analysis result status…"
 msgid "正在读取分章方案…"
 msgstr "Reading split proposal…"
 
+#: src/components/projects/playback-queue.tsx
+#~ msgid "正在读取制作信息"
+#~ msgstr "Loading recording details"
+
 #: src/components/projects/virtual-source-reader.tsx
 msgid "正在读取原文…"
 msgstr "Loading source…"
@@ -6244,6 +6406,10 @@ msgstr "Reading voice library…"
 msgid "正在读取音色设计引擎…"
 msgstr "Loading voice design engines…"
 
+#: src/components/projects/playback-queue.tsx
+msgid "正在读取章节"
+msgstr "Loading chapters"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "正在读取章节音频…"
 msgstr "Loading chapter audio…"
@@ -6253,8 +6419,8 @@ msgid "正在读取预置音色…"
 msgstr "Loading preset voices…"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "正在重新读取导出进度"
-msgstr "Checking export progress again"
+#~ msgid "正在重新读取导出进度"
+#~ msgstr "Checking export progress again"
 
 #. 页面失败后的重试进行中
 #: src/components/route-states.tsx
@@ -6364,6 +6530,7 @@ msgid "每个文件作为一章"
 msgstr "One chapter per file"
 
 #: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/structure-actions.tsx
 msgid "每个文件单独成书"
 msgstr "Import each file as a separate book"
 
@@ -6470,6 +6637,10 @@ msgstr "No chapter structure changes. You can view the full directory or heading
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "沿用 {0} 段，重做 {1} 段"
 msgstr "{0} units kept, {1} redone"
+
+#: src/components/listening/batch-progress.tsx
+msgid "沿用已有音频"
+msgstr "Reused existing audio"
 
 #. 应用外观选项
 #: src/components/settings/settings-panel.tsx
@@ -6759,6 +6930,10 @@ msgstr "Generation failed"
 #~ msgid "生成已停止"
 #~ msgstr "Generation stopped"
 
+#: src/components/projects/playback-queue-production.tsx
+msgid "生成并连播"
+msgstr "Make and play"
+
 #. Button to generate a new audio candidate
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "生成新候选"
@@ -6933,6 +7108,10 @@ msgstr "Target details"
 #: src/components/voices/voice-detail-content.tsx
 msgid "直接播放保存的录音，无需加载模型。"
 msgstr "Play the saved recording directly, without loading a model."
+
+#: src/components/projects/chapter-playback-hint.tsx
+msgid "知道了"
+msgstr "Got it"
 
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "确定说话人后可设置声音。"
@@ -7183,6 +7362,11 @@ msgstr "{from}–{to} of {total} items"
 #~ msgid "第 {position} 个单元的音频格式与前面不一致"
 #~ msgstr "Unit {position} produced a different audio format from earlier units"
 
+#. placeholder {0}: waiting.title
+#: src/components/projects/playback-queue.tsx
+msgid "等待 {0}"
+msgstr "Waiting for {0}"
+
 #: src/components/voices/studio-job-feedback.tsx
 msgid "等待前面的任务结束后开始。"
 msgstr "Waiting for earlier tasks to finish."
@@ -7400,10 +7584,9 @@ msgstr "Resource requirements will be confirmed again before preparation resumes
 #~ msgid "继续分析"
 #~ msgstr "Continue analysis"
 
-#. 分章检查后进入制作工作区的紧凑顶栏动作
-#: src/components/projects/chapter-splitting-workbench.tsx
-#~ msgid "继续制作"
-#~ msgstr "Continue production"
+#: src/components/projects/playback-queue-production.tsx
+msgid "继续制作"
+msgstr "Continue production"
 
 #. placeholder {0}: project.title
 #. placeholder {1}: bookmark.chapterTitle
@@ -7553,6 +7736,10 @@ msgstr "Automatic (lowest: {minimumLabel})"
 #: src/lib/reasoning.ts
 msgid "自动（最低支持档位）"
 msgstr "Automatic (lowest supported)"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "自动（推荐）"
+msgstr "Automatic (recommended)"
 
 #. 初始导入卡说明
 #: src/routes/new.tsx
@@ -8016,6 +8203,10 @@ msgstr "Finish the active tasks for this book, then try deleting it again."
 msgid "请先选择模型并完成连接与工具测试。人工分章仍可使用。"
 msgstr "Select a model and complete connection and tool tests first. Manual chapter editing is still available."
 
+#: src/components/listening/batch-progress.tsx
+msgid "请准备旁白音色"
+msgstr "Set up a narrator voice"
+
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "请在我的音色中重新选择音色与保存位置，再次导出。"
 msgstr "Select voices again in My voices and choose a save location to export again."
@@ -8195,6 +8386,10 @@ msgstr "Enter a voice name."
 msgid "请返回本地工程列表重试。"
 msgstr "Return to the local project list and try again."
 
+#: src/components/listening/batch-progress.tsx
+msgid "请选择分析模型"
+msgstr "Choose an analysis model"
+
 #. 同 ID 不同声音时必须作出明确选择
 #: src/components/voices/import-voice-dialog.tsx
 msgid "请选择处理方式"
@@ -8293,6 +8488,10 @@ msgstr "Load more sessions"
 #: src/components/app-header-actions.tsx
 #~ msgid "读取模型…"
 #~ msgstr "Reading models…"
+
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "读取章节音频…"
+msgstr "Loading chapter audio…"
 
 #. 章节标题、范围或所属分卷改变
 #: src/components/projects/split-proposal.tsx
@@ -8561,6 +8760,7 @@ msgid "返回章节制作"
 msgstr "Back to chapters"
 
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/imported-workspace.tsx
 msgid "返回章节状态"
 msgstr "Back to chapter status"
 
@@ -8666,6 +8866,18 @@ msgstr "Connection settings could not be saved. Check disk space and permissions
 msgid "连接配置版本不受支持，原文件已保留。"
 msgstr "Unsupported connection settings version. The original file is kept."
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "连续播放"
+msgstr "Play continuously"
+
+#: src/components/projects/listening-batch.tsx
+#~ msgid "连续收听"
+#~ msgstr "Continuous listening"
+
+#: src/components/projects/playback-queue-production.tsx
+msgid "连续收听章数"
+msgstr "Number of chapters to play"
+
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "追加原文文件"
@@ -8737,6 +8949,10 @@ msgstr "Choose application cache directory"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "选择旁白音色"
 msgstr "Choose narrator voice"
+
+#: src/components/projects/chapter-playback-hint.tsx
+msgid "选择朗读方式"
+msgstr "Choose narration"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "选择本次分析使用的模型。"
@@ -8909,8 +9125,8 @@ msgid "采用候选"
 msgstr "Adopt candidate"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "采用后可导出 WAV"
-msgstr "Adopt this version to export WAV"
+#~ msgid "采用后可导出 WAV"
+#~ msgstr "Adopt this version to export WAV"
 
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 msgid "采用后应用为当前目录。"
@@ -9040,6 +9256,7 @@ msgstr "Review the updated download size and disk requirements before preparing 
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-group-voice-panel.tsx
+#: src/components/projects/imported-workspace.tsx
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/virtual-source-reader.tsx
@@ -9067,6 +9284,10 @@ msgstr "Reload conversation"
 #: src/components/voices/candidate-mutation-recovery.tsx
 msgid "重新读取候选「{label}」"
 msgstr "Refresh candidate {label}"
+
+#: src/components/projects/playback-queue.tsx
+#~ msgid "重新读取制作信息"
+#~ msgstr "Reload recording details"
 
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "重新读取声音设置"
@@ -9151,6 +9372,10 @@ msgstr "Reload connections"
 #: src/components/projects/prepare-narrator.tsx
 msgid "重新读取音色"
 msgstr "Reload voices"
+
+#: src/components/projects/playback-queue.tsx
+msgid "重新读取章节"
+msgstr "Reload chapters"
 
 #. 重新打开音色导入对话框，需选择并检查文件
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -9295,8 +9520,8 @@ msgid "重试导出"
 msgstr "Retry export"
 
 #: src/components/projects/chapter-wav-export.tsx
-msgid "重试导出 WAV"
-msgstr "Retry WAV export"
+#~ msgid "重试导出 WAV"
+#~ msgstr "Retry WAV export"
 
 #: src/components/assistant-ui/thread/agent-workspace.tsx
 msgid "重试执行"
@@ -9341,6 +9566,11 @@ msgstr "Retry reading profile"
 #: src/components/projects/binding-recovery.tsx
 msgid "重试读取身份"
 msgstr "Retry reading identity"
+
+#: src/components/listening/batch-progress.tsx
+#: src/components/projects/playback-queue.tsx
+msgid "重读章节进度"
+msgstr "Reload chapter progress"
 
 #. 下载源凭据缺失或被拒绝
 #: src/lib/models.ts
@@ -9613,6 +9843,10 @@ msgstr "Audio format mismatch"
 msgid "音频版本已变化；此输入仍属于原音频版本。"
 msgstr "The audio version has changed; this input still belongs to the original version."
 
+#: src/components/projects/playback-queue-production.tsx
+msgid "章"
+msgstr "chapters"
+
 #. placeholder {0}: (player.state.unit?.index ?? 0) + 1
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "章内片段 {0}"
@@ -9636,9 +9870,7 @@ msgstr "Chapter: {0}"
 msgid "章节任务"
 msgstr "Chapter tasks"
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
-#: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "章节分析"
 msgstr "Chapter analysis"
@@ -9763,6 +9995,10 @@ msgstr "Chapter reading view"
 #~ msgid "章节音频任务"
 #~ msgstr "Chapter audio task"
 
+#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
+msgid "章节音频未完成"
+msgstr "Chapter audio is incomplete"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "章节音频读取失败"
 msgstr "Could not load chapter audio"
@@ -9882,24 +10118,3 @@ msgstr "Default thinking"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "In unison"
-
-msgid "知道了"
-msgstr "Got it"
-
-msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
-msgstr "Choose a narrator voice and speech model for this book, or switch to multiple characters."
-
-msgid "选择朗读方式"
-msgstr "Choose narration"
-
-msgid "无法读取或保存本书的音频设置。"
-msgstr "Could not read or save the audio settings for this book."
-
-msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
-msgstr "Narrator voices are grouped by speech model. Prepare additional models in the Model Center."
-
-msgid "查看片段轨道"
-msgstr "Explore the clip track"
-
-msgid "展开这里可以看到每段的生成进度，点已生成的片段可定位到正文。"
-msgstr "Expand the track to see each clip’s progress. Select a generated clip to find its text."

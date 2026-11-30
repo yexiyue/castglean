@@ -149,7 +149,7 @@ pub(crate) async fn references(
 
 /// Apply one binding command atomically: replay-safe, guarded by the expected
 /// project revision and the binding row's own revision, with an audit trail.
-fn binding_fingerprint(
+pub(super) fn binding_fingerprint(
     project_id: &str,
     target: &BindingTarget,
     expected_project_revision: u32,
@@ -228,7 +228,37 @@ pub(crate) async fn apply(
     if project_revision != expected_project_revision {
         return Err(BindingError::Conflict);
     }
-    if let Some(result) = receipts::replay(&tx, command_id, "voice_binding", &fingerprint)
+    let result = apply_locked(
+        &tx,
+        project_id,
+        target,
+        command_id,
+        expected_binding_revision,
+        catalog,
+        edit,
+        &fingerprint,
+    )
+    .await?;
+    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
+    Ok(result)
+}
+
+/// The caller holds the project write lock throughout this edit or batch.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The command shares a locked transaction with its audit and receipt"
+)]
+pub(super) async fn apply_locked(
+    tx: &DatabaseTransaction,
+    project_id: &str,
+    target: &BindingTarget,
+    command_id: &str,
+    expected_binding_revision: u32,
+    catalog: &CatalogView,
+    edit: BindingEdit,
+    fingerprint: &str,
+) -> Result<CommandResult, BindingError> {
+    if let Some(result) = receipts::replay(tx, command_id, "voice_binding", fingerprint)
         .await
         .map_err(|_| BindingError::Conflict)?
     {
@@ -239,8 +269,8 @@ pub(crate) async fn apply(
     {
         return Err(BindingError::InvalidVoiceRef);
     }
-    ensure_target(&tx, project_id, target).await?;
-    let row = find_row(&tx, project_id, target).await?;
+    ensure_target(tx, project_id, target).await?;
+    let row = find_row(tx, project_id, target).await?;
     let (before, binding_id, revision) = match &row {
         None => {
             let BindingEdit::Bind { .. } = &edit else {
@@ -286,7 +316,7 @@ pub(crate) async fn apply(
             update.revision = Set(revision as i32);
             update.content = Set(content);
             update
-                .update(&tx)
+                .update(tx)
                 .await
                 .map_err(|_| BindingError::WriteFailed)?;
         }
@@ -300,7 +330,7 @@ pub(crate) async fn apply(
                 revision: Set(revision as i32),
                 content: Set(content),
             }
-            .insert(&tx)
+            .insert(tx)
             .await
             .map_err(|_| BindingError::WriteFailed)?;
         }
@@ -331,7 +361,7 @@ pub(crate) async fn apply(
         before: Set(before_value),
         after: Set(after_value),
     }
-    .insert(&tx)
+    .insert(tx)
     .await
     .map_err(|_| BindingError::WriteFailed)?;
     let result = CommandResult {
@@ -340,10 +370,9 @@ pub(crate) async fn apply(
         revision,
         result_id: Some(binding_id),
     };
-    receipts::record(&tx, command_id, "voice_binding", &fingerprint, &result)
+    receipts::record(tx, command_id, "voice_binding", fingerprint, &result)
         .await
         .map_err(|_| BindingError::WriteFailed)?;
-    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
     Ok(result)
 }
 
@@ -394,6 +423,147 @@ mod tests {
             ["voice-abc_1".into()],
             [("cpu".into(), "kokoro-zh".into(), "zf_1".into())],
         )
+    }
+
+    #[tokio::test]
+    async fn automatic_cast_commits_the_full_chapter_and_preserves_existing_choices() {
+        let (_root, db) = fixture_with_character("confirmed").await;
+        let source = crate::chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap();
+        let preset = |voice: &str| VoiceRef::Preset {
+            backend: "kokoro".into(),
+            model: "zh".into(),
+            voice: voice.into(),
+        };
+        let targets = vec![
+            BindingTarget::Narrator,
+            BindingTarget::Character {
+                character_id: "hero".into(),
+            },
+        ];
+        let fill = |voices| {
+            super::super::fill_missing(&db, &source, "listen", targets.clone(), voices, None)
+        };
+        let insufficient = [preset("one")];
+        assert_eq!(
+            fill(&insufficient).await.unwrap_err(),
+            BindingError::InvalidVoiceRef
+        );
+        assert!(bindings(&db, "project").await.unwrap().is_empty());
+        apply(
+            &db,
+            "project",
+            &BindingTarget::Narrator,
+            &uuid::Uuid::new_v4().to_string(),
+            1,
+            0,
+            &catalog(),
+            BindingEdit::Bind {
+                voice: library_voice(),
+                origin: BindingOrigin::Manual,
+            },
+        )
+        .await
+        .unwrap();
+        let choices = [preset("two")];
+        fill(&choices).await.unwrap();
+        fill(&choices).await.unwrap();
+        let rows = bindings(&db, "project").await.unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.revision == 1));
+        assert!(
+            rows.iter()
+                .any(|row| row.origin == Some(BindingOrigin::Manual)
+                    && row.voice == Some(library_voice()))
+        );
+        assert!(rows.iter().any(|row| row.origin
+            == Some(BindingOrigin::Automatic {
+                run_id: "listen".into()
+            })
+            && row.voice.as_ref() == choices.first()));
+    }
+
+    #[tokio::test]
+    async fn book_narrator_replaces_only_automatic_choices_and_reserves_its_voice_first() {
+        let preferred = VoiceRef::Preset {
+            backend: "cpu".into(),
+            model: "kokoro-zh".into(),
+            voice: "zf_2".into(),
+        };
+        let old = VoiceRef::Preset {
+            backend: "cpu".into(),
+            model: "kokoro-zh".into(),
+            voice: "zf_1".into(),
+        };
+        let choices = [preferred.clone(), old.clone()];
+        let hero = BindingTarget::Character {
+            character_id: "hero".into(),
+        };
+        for origin in [
+            BindingOrigin::Automatic {
+                run_id: "earlier".into(),
+            },
+            BindingOrigin::Manual,
+            BindingOrigin::Suggestion {
+                run_id: "adopted".into(),
+            },
+        ] {
+            let (_root, db) = fixture_with_character("confirmed").await;
+            let source = crate::chapter_analysis::analysis_binding(&db, "project", "chapter")
+                .await
+                .unwrap();
+            apply(
+                &db,
+                "project",
+                &BindingTarget::Narrator,
+                &uuid::Uuid::new_v4().to_string(),
+                1,
+                0,
+                &catalog(),
+                BindingEdit::Bind {
+                    voice: old.clone(),
+                    origin: origin.clone(),
+                },
+            )
+            .await
+            .unwrap();
+            for _ in 0..2 {
+                super::super::fill_missing(
+                    &db,
+                    &source,
+                    "listen",
+                    vec![hero.clone(), BindingTarget::Narrator],
+                    &choices,
+                    Some(&preferred),
+                )
+                .await
+                .unwrap();
+            }
+            let rows = bindings(&db, "project").await.unwrap();
+            let narrator = rows
+                .iter()
+                .find(|b| b.target == BindingTarget::Narrator)
+                .unwrap();
+            let character = rows.iter().find(|b| b.target == hero).unwrap();
+            assert_eq!(character.revision, 1);
+            if matches!(origin, BindingOrigin::Automatic { .. }) {
+                assert_eq!(narrator.voice.as_ref(), Some(&preferred));
+                assert_eq!(
+                    narrator.origin,
+                    Some(BindingOrigin::Automatic {
+                        run_id: "listen".into()
+                    })
+                );
+                assert_eq!(narrator.revision, 2);
+                assert_eq!(character.voice.as_ref(), Some(&old));
+            } else {
+                assert_eq!(narrator.voice.as_ref(), Some(&old));
+                assert_eq!(narrator.origin, Some(origin));
+                assert_eq!(narrator.revision, 1);
+                assert_eq!(character.voice.as_ref(), Some(&preferred));
+            }
+        }
     }
 
     #[tokio::test]

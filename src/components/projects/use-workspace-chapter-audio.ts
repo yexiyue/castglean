@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
 import {
@@ -7,6 +7,7 @@ import {
   type ChapterAudioInput,
   type ChapterAudioMode,
   commands,
+  events,
   type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
@@ -54,7 +55,7 @@ export function useWorkspaceChapterAudio({
     setViewMode(null);
     settings.request({ kind: "mode", value });
   };
-  const setAudioDevice = (value: ChapterAudioDeviceChoice) =>
+  const setAudioDevice = (value: ChapterAudioDeviceChoice | null) =>
     settings.request({ kind: "device", value });
   const setNarratorVoice = (value: VoiceRef) =>
     settings.request({ kind: "voice", value });
@@ -73,7 +74,7 @@ export function useWorkspaceChapterAudio({
     };
   }, [readOnly]);
   const narratorVoice = useDefaultNarrator(
-    !readOnly && audioMode === "narrator",
+    !readOnly && audioMode === "narrator", audioDevice,
   );
   const audioInput = useMemo<ChapterAudioInput>(
     () =>
@@ -91,6 +92,22 @@ export function useWorkspaceChapterAudio({
     defaultNarrator: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
   });
+  const followListeningRequest = useEffectEvent(() => {
+    setViewMode(null);
+    if (audio.viewing) audio.viewVersion(null);
+  });
+  useEffect(() => {
+    if (readOnly || !isTauri()) return;
+    let active = true;
+    const subscription = events.chapterListeningRequested.listen(({ payload }) => {
+      if (active && payload.projectId === project.id && payload.chapterId === chapterId)
+        followListeningRequest();
+    });
+    return () => {
+      active = false;
+      void subscription.then((stop) => stop(), () => {});
+    };
+  }, [readOnly, project.id, chapterId]);
   const currentNarrator =
     selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
   const {
@@ -109,15 +126,12 @@ export function useWorkspaceChapterAudio({
   }, [inlineAudio, setInlineControls]);
   useEffect(() => {
     const status = audio.status;
-    setSource({
-      status:
-        status?.run.projectId === project.id &&
-        status.run.chapterId === chapterId
-          ? status
-          : null,
-      projectTitle: project.title,
-    });
-  }, [audio.status, chapterId, project.id, project.title, setSource]);
+    setSource(
+      status?.run.projectId === project.id && status.run.chapterId === chapterId
+        ? status
+        : null,
+    );
+  }, [audio.status, chapterId, project.id, setSource]);
   useEffect(() => () => setSource(null), [setSource]);
   const segmentPlayback = useSegmentPlayback(
     project.id,
@@ -182,7 +196,7 @@ export function useWorkspaceChapterAudio({
     const first = unitTimeline(status.units)[0];
     if (first) {
       setListenRequest(null);
-      void player.start(first.unit.index, status, { follow: true });
+      void player.start(first.unit.index, status, { follow: true, continueBook: true });
     }
   }, [listenRequest, visible, audio.status, player.start]);
   function startChapterAudio(restart?: boolean) {

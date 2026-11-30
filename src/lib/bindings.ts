@@ -8,7 +8,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_snapshot"),
-	bookAudioSettings: (projectId: string, change: BookAudioChange | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
+	bookAudioSettings: (projectId: string, change: BookAudioChange_Deserialize | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -23,7 +23,7 @@ export const commands = {
 	chapterAnalysisStart: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize>("chapter_analysis_start", { request }),
 	chapterAnalysisEdit: (projectId: string, chapterId: string, commandId: string, expectedRevision: number, edit: Edit) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_edit", { projectId, chapterId, commandId, expectedRevision, edit }),
 	chapterAnalysisIssues: (projectId: string, chapterId: string | null, after: IssueCursor | null, search: string) => __TAURI_INVOKE<IssuePage_Serialize>("chapter_analysis_issues", { projectId, chapterId, after, search }),
-	chapterAnalysisProgress: (runId: string, subagentRunId: string) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { runId, subagentRunId }),
+	chapterAnalysisProgress: (runId: string) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { runId }),
 	chapterAnalysisRunDiagnostics: (runId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_run_diagnostics", { runId }),
 	chapterAnalysisAiReview: (runId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { runId }),
 	chapterAnalysisExcerpt: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<Excerpt>("chapter_analysis_excerpt", { projectId, chapterId, range }),
@@ -50,8 +50,14 @@ export const commands = {
 	chapterAudioWaveforms: (mediaIds: string[]) => __TAURI_INVOKE<{ [key in string]: (number | null)[] }>("chapter_audio_waveforms", { mediaIds }),
 	/**  发起生成：全局至多一个活动任务；阻塞时不落任何任务记录。 */
 	chapterAudioStart: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, request: ChapterAudioStart_Deserialize) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize>("chapter_audio_start", { projectId, chapterId, input, request }),
+	listeningBatchStart: (request: BatchRequest_Deserialize) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_start", { request }),
+	listeningBatchStatus: (projectId: string, batchId: string | null) => __TAURI_INVOKE<ListeningBatch_Serialize | null>("listening_batch_status", { projectId, batchId }),
+	listeningBatchResume: (projectId: string, batchId: string, configuration: Configuration_Deserialize | null) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_resume", { projectId, batchId, configuration }),
+	listeningBatchStop: (projectId: string, batchId: string) => __TAURI_INVOKE<null>("listening_batch_stop", { projectId, batchId }),
 	/**  当前章节的任务与其单元；`complete_only` 读取当前版本（完整可播的采用版本）。 */
 	chapterAudioStatus: (projectId: string, chapterId: string, mode: ChapterAudioMode | null, runId: string | null, completeOnly: boolean | null) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize | null>("chapter_audio_status", { projectId, chapterId, mode, runId, completeOnly }),
+	/**  A normal play action may cross one directory boundary using a finished, adopted recording. */
+	chapterAudioNext: (projectId: string, chapterId: string, mode: ChapterAudioMode) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize | null>("chapter_audio_next", { projectId, chapterId, mode }),
 	/**  某种制作方式的版本列表，最近在前，不含已放弃版本。 */
 	chapterAudioVersions: (projectId: string, chapterId: string, mode: ChapterAudioMode) => __TAURI_INVOKE<ChapterAudioRunView_Serialize[]>("chapter_audio_versions", { projectId, chapterId, mode }),
 	/**  采用版本：幂等；只接受完整且与当前归属、声音一致的版本。 */
@@ -170,9 +176,13 @@ export const commands = {
 
 /** Events */
 export const events = {
+	bookAudioChanged: makeEvent<BookAudioChanged_Serialize, BookAudioChanged_Deserialize>("book-audio-changed"),
 	chapterAudioUpdate: makeEvent<ChapterAudioUpdate_Serialize, ChapterAudioUpdate_Deserialize>("chapter-audio-update"),
+	chapterListeningReady: makeEvent<ChapterListeningReady, ChapterListeningReady>("chapter-listening-ready"),
+	chapterListeningRequested: makeEvent<ChapterListeningRequested, ChapterListeningRequested>("chapter-listening-requested"),
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
+	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
 	studioUpdate: makeEvent<StudioUpdate_Serialize, StudioUpdate_Deserialize>("studio-update"),
 	voiceTransferEvent: makeEvent<VoiceTransferEvent_Serialize, VoiceTransferEvent_Deserialize>("voice-transfer-event"),
 	windowCloseRequested: makeEvent<WindowCloseRequested, WindowCloseRequested>("window-close-requested"),
@@ -200,7 +210,7 @@ export type AgentPage_Deserialize = {
 	session: SessionInfo_Deserialize,
 	messages: unknown[],
 	records: Record_Deserialize[],
-	invocations: Invocation_Deserialize[],
+	castingProgress: { [key in string]: CastingProgress },
 	runs: RunInfo_Deserialize[],
 	run?: RunInfo_Deserialize | null,
 	before?: number | null,
@@ -212,7 +222,7 @@ export type AgentPage_Serialize = {
 	session: SessionInfo_Serialize,
 	messages: unknown[],
 	records: Record_Serialize[],
-	invocations: Invocation_Serialize[],
+	castingProgress: { [key in string]: CastingProgress },
 	runs: RunInfo_Serialize[],
 	run: RunInfo_Serialize | null,
 	before: number | null,
@@ -316,12 +326,14 @@ export type AppStateSnapshot = AppStateSnapshot_Serialize | AppStateSnapshot_Des
 export type AppStateSnapshot_Deserialize = {
 	onboardingCompleted: boolean,
 	bookmark?: ListeningBookmark | null,
+	bookmarks: { [key in string]: ListeningBookmark },
 };
 
 /**  前端可见的应用状态快照。 */
 export type AppStateSnapshot_Serialize = {
 	onboardingCompleted: boolean,
 	bookmark: ListeningBookmark | null,
+	bookmarks: { [key in string]: ListeningBookmark },
 };
 
 export type Arrangement = {
@@ -334,11 +346,51 @@ export type Arrangement = {
 
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
 
+export type BatchChapter = BatchChapter_Serialize | BatchChapter_Deserialize;
+
+export type BatchChapter_Deserialize = {
+	chapterId: string,
+	title: string,
+	stage: ChapterStage,
+	runId?: string | null,
+	error?: string | null,
+};
+
+export type BatchChapter_Serialize = {
+	chapterId: string,
+	title: string,
+	stage: ChapterStage,
+	runId: string | null,
+	error: string | null,
+};
+
+export type BatchRequest = BatchRequest_Serialize | BatchRequest_Deserialize;
+
+export type BatchRequest_Deserialize = {
+	projectId: string,
+	firstChapterId: string,
+	count: number,
+	requestId: string,
+	configuration?: Configuration_Deserialize | null,
+	narrator?: VoiceRef | null,
+};
+
+export type BatchRequest_Serialize = {
+	projectId: string,
+	firstChapterId: string,
+	count: number,
+	requestId: string,
+	configuration: Configuration_Serialize | null,
+	narrator: VoiceRef | null,
+};
+
+export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
+
 /**  Domain validation and persistence errors, named for stable IPC classification. */
 export type BindingError = "invalid_target" | "invalid_voice_ref" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
 
 /**  How a binding came to be: direct human action or adoption of a suggestion run. */
-export type BindingOrigin = { origin: "manual" } | { origin: "suggestion"; run_id: string };
+export type BindingOrigin = { origin: "automatic"; run_id: string } | { origin: "manual" } | { origin: "suggestion"; run_id: string };
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView = BindingStateView_Serialize | BindingStateView_Deserialize;
@@ -371,17 +423,32 @@ export type BindingStateView_Serialize = {
  */
 export type BindingTarget = { kind: "narrator" } | { kind: "character"; character_id: string };
 
-export type BookAudioChange = { kind: "mode"; value: ChapterAudioMode } | { kind: "device"; value: ChapterAudioDeviceChoice } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" } | { kind: "dismiss_track_guide" };
+export type BookAudioChange = BookAudioChange_Serialize | BookAudioChange_Deserialize;
+
+export type BookAudioChange_Deserialize = { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+
+export type BookAudioChange_Serialize = { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+
+/**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
+export type BookAudioChanged = BookAudioChanged_Serialize | BookAudioChanged_Deserialize;
+
+/**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
+export type BookAudioChanged_Deserialize = string | null;
+
+/**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
+export type BookAudioChanged_Serialize = string | null;
 
 export type BookAudioPreferences = BookAudioPreferences_Serialize | BookAudioPreferences_Deserialize;
 
 export type BookAudioPreferences_Deserialize = {
+	playback?: PlaybackMode,
 	mode?: ChapterAudioMode | null,
 	device?: ChapterAudioDeviceChoice | null,
 	voice?: VoiceRef | null,
 };
 
 export type BookAudioPreferences_Serialize = {
+	playback: PlaybackMode,
 	mode: ChapterAudioMode | null,
 	device: ChapterAudioDeviceChoice | null,
 	voice: VoiceRef | null,
@@ -392,13 +459,11 @@ export type BookAudioSettings = BookAudioSettings_Serialize | BookAudioSettings_
 export type BookAudioSettings_Deserialize = {
 	preferences: BookAudioPreferences_Deserialize,
 	guideSeen: boolean,
-	trackGuideSeen: boolean,
 };
 
 export type BookAudioSettings_Serialize = {
 	preferences: BookAudioPreferences_Serialize,
 	guideSeen: boolean,
-	trackGuideSeen: boolean,
 };
 
 export type Budget = {
@@ -545,9 +610,9 @@ export type ChapterAudioError_Serialize = "not_found" | "conflict" | "busy" | "r
 
 export type ChapterAudioInput = ChapterAudioInput_Serialize | ChapterAudioInput_Deserialize;
 
-export type ChapterAudioInput_Deserialize = { mode: "narrator"; voice?: VoiceRef | null; device?: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Deserialize = { mode: "narrator"; voice?: VoiceRef | null; device?: ChapterAudioDeviceChoice | null } | { mode: "listening"; device?: ChapterAudioDeviceChoice | null; narrator?: VoiceRef | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
 
-export type ChapterAudioInput_Serialize = { mode: "narrator"; voice: VoiceRef | null; device: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Serialize = { mode: "narrator"; voice: VoiceRef | null; device: ChapterAudioDeviceChoice | null } | { mode: "listening"; device: ChapterAudioDeviceChoice | null; narrator: VoiceRef | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
 
 /**  任务种类：整章生成、按当前计划局部重做、同输入重录。 */
 export type ChapterAudioKind = "generation" | "redo" | "retake";
@@ -753,7 +818,22 @@ export type ChapterExportView_Serialize = {
 	filename: string,
 };
 
+export type ChapterListeningReady = {
+	goalId: string,
+	projectId: string,
+	chapterId: string,
+	runId: string,
+};
+
+export type ChapterListeningRequested = {
+	goalId: string,
+	projectId: string,
+	chapterId: string,
+};
+
 export type ChapterPauseEdit = { kind: "set"; after_index: number; duration_ms: number } | { kind: "move"; after_index: number; to_index: number } | { kind: "undo" };
+
+export type ChapterStage = "queued" | "checking" | "analyzing" | "casting" | "generating" | "reused" | "completed" | "failed";
 
 export type Chapter_Deserialize = {
 	id: string,
@@ -1228,32 +1308,6 @@ export type ImportVoiceEntry_Serialize = {
 /**  Application device identity; engine-specific device types stay internal. */
 export type InferenceDevice = "Cpu" | "Metal" | "Cuda";
 
-export type Invocation = Invocation_Serialize | Invocation_Deserialize;
-
-export type Invocation_Deserialize = {
-	id: string,
-	runId: string,
-	name: string,
-	parentId?: string | null,
-	toolCallId?: string | null,
-	messageId?: string | null,
-	status: string,
-	error?: string | null,
-	castingProgress?: CastingProgress | null,
-};
-
-export type Invocation_Serialize = {
-	id: string,
-	runId: string,
-	name: string,
-	parentId: string | null,
-	toolCallId: string | null,
-	messageId: string | null,
-	status: string,
-	error: string | null,
-	castingProgress?: CastingProgress,
-};
-
 export type Issue = {
 	chapterId: string,
 	versionId: string,
@@ -1318,6 +1372,35 @@ export type ListedModel_Deserialize = {
 export type ListedModel_Serialize = {
 	model: LlmModel_Serialize,
 	outputLimit: number | null,
+};
+
+export type ListeningBatch = ListeningBatch_Serialize | ListeningBatch_Deserialize;
+
+export type ListeningBatchRequested = {
+	projectId: string,
+	batchId: string,
+};
+
+export type ListeningBatch_Deserialize = {
+	id: string,
+	projectId: string,
+	status: BatchStatus,
+	mode: ChapterAudioMode,
+	chapters: BatchChapter_Deserialize[],
+	total: number,
+	ready: number,
+	failed: number,
+};
+
+export type ListeningBatch_Serialize = {
+	id: string,
+	projectId: string,
+	status: BatchStatus,
+	mode: ChapterAudioMode,
+	chapters: BatchChapter_Serialize[],
+	total: number,
+	ready: number,
+	failed: number,
 };
 
 export type ListeningBookmark = {
@@ -1547,6 +1630,8 @@ export type Pause = {
 
 export type Playback = Playback_Serialize | Playback_Deserialize;
 
+export type PlaybackMode = "continuous" | "chapter";
+
 export type Playback_Deserialize = {
 	runId: string,
 	revision: number,
@@ -1733,7 +1818,6 @@ export type Record = Record_Serialize | Record_Deserialize;
 export type Record_Deserialize = {
 	id: string,
 	runId?: string | null,
-	subagentRunId?: string | null,
 	status: string,
 	usage?: TokenUsage_Deserialize | null,
 	results: ResultReference_Deserialize[],
@@ -1743,7 +1827,6 @@ export type Record_Deserialize = {
 export type Record_Serialize = {
 	id: string,
 	runId: string | null,
-	subagentRunId: string | null,
 	status: string,
 	usage: TokenUsage_Serialize | null,
 	results: ResultReference_Serialize[],
@@ -2431,7 +2514,9 @@ export type WindowCloseContext = {
 
 export type WindowCloseRequested = null;
 
-export type WorkspaceAction = "auto" | "split" | "analyze" | "cast" | "compact";
+export type WorkspaceAction = "auto" | "split" | "analyze" | "listen" | { listen_range: {
+	count: number,
+} } | "cast" | "compact";
 
 export type WorkspaceContext = WorkspaceContext_Serialize | WorkspaceContext_Deserialize;
 

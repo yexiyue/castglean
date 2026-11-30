@@ -41,6 +41,52 @@ impl ProfessionalTask<'_> {
         Ok(())
     }
 
+    async fn freeze_chapter(&self, target: &str) -> Result<(), AiError> {
+        crate::chapter_analysis::freeze_input(
+            self.tx,
+            self.project_id,
+            target,
+            self.lease.run_id(),
+            serde_json::from_value(self.run.configuration.clone())
+                .map_err(|_| AiError::StorageFailed)?,
+            true,
+            None,
+        )
+        .await
+    }
+
+    pub(super) async fn listen(&self, count: Option<u32>) -> Result<Value, ToolFailure> {
+        self.verify_revision().await?;
+        let mut context = self.context.cloned().ok_or(AiError::InvalidRequest)?;
+        let chapter = context.chapter_id.clone().ok_or(AiError::InvalidRequest)?;
+        let trigger =
+            crate::database::entity::ai_message::Entity::find_by_id(&self.run.trigger_message_id)
+                .one(self.tx)
+                .await
+                .map_err(|_| AiError::StorageFailed)?
+                .ok_or(AiError::NotFound)?;
+        let message = trigger
+            .parts
+            .parts()
+            .iter()
+            .filter_map(|p| match p {
+                crate::ai::messages::MessagePart::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        if let Some(count) = crate::ai::listening::tool_chapter_count(&message, count)
+            .map_err(|_| ToolFailure::InvalidArguments)?
+        {
+            context.action = WorkspaceAction::ListenRange { count };
+        } else {
+            self.freeze_chapter(&chapter).await?;
+            context.action = WorkspaceAction::Listen;
+        }
+        self.freeze_context(context).await?;
+        Ok(json!({"status": "accepted", "chapter_id": chapter}))
+    }
+
     pub(super) async fn splitting(&self, instruction: &str) -> Result<Value, ToolFailure> {
         validate_text(instruction)?;
         self.verify_revision().await?;
@@ -69,17 +115,7 @@ impl ProfessionalTask<'_> {
                 return Err(AiError::Conflict.into());
             }
         }
-        crate::chapter_analysis::freeze_input(
-            self.tx,
-            self.project_id,
-            target,
-            self.lease.run_id(),
-            serde_json::from_value(self.run.configuration.clone())
-                .map_err(|_| AiError::StorageFailed)?,
-            true,
-            None,
-        )
-        .await?;
+        self.freeze_chapter(target).await?;
         self.freeze_context(WorkspaceContext {
             action: WorkspaceAction::Analyze,
             chapter_id: Some(target.into()),

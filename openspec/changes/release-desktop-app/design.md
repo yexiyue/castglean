@@ -21,7 +21,7 @@
 
 两个系统的最低版本在核对部署目标后冻结，并在安装包验收中复核。Intel Mac、Windows ARM64 与 Linux 后续按需求和实机能力扩展。Windows 采用 Tauri 的 WebView2 下载引导，验证系统缺少 WebView2 时的安装路径并说明联网要求。用可用的代码签名服务签名和时间戳 Windows 可执行文件及安装器，记录实际 SmartScreen 行为。[Tauri Windows 安装包](https://v2.tauri.app/distribute/windows-installer/) · [Tauri Windows 签名](https://v2.tauri.app/distribute/sign/windows/)
 
-CastGlean 的 Apple Silicon 安装包同时编译 TaleChime CPU 和 Metal。用户在章节音频设置中选择合成设备，首次默认使用 CPU。生成前检查和新任务提交均向 TaleChime 查询章内实际使用的模型是否支持 Metal。若不可用，设置和预检保留切回 CPU 的入口。两种设备使用同一个章节执行器、音频持久化、播放和 WAV 导出流程。任务冻结设备，续跑与重录沿用原设备；切换设备后发起新版本，跨设备的旧音频单元不参与沿用。Metal 随 macOS 提供，首次合成仍需准备模型权重。[宿主 Cargo 特性](../../../src-tauri/Cargo.toml) · [章节设备选择](../../../src-tauri/src/chapter_audio/commands.rs)
+CastGlean 的 Apple Silicon 安装包同时编译 TaleChime CPU 和 Metal。用户在章节音频设置中选择合成设备，首次默认为自动，按模型优先使用可用的 Metal。生成前检查和新任务提交均向 TaleChime 查询章内实际使用的模型是否支持 Metal。若不可用，设置和预检保留切回 CPU 的入口。两种设备使用同一个章节执行器、音频持久化、播放和 WAV 导出流程。任务冻结设备，续跑与重录沿用原设备；切换设备后发起新版本，跨设备的旧音频单元不参与沿用。Metal 随 macOS 提供，首次合成仍需准备模型权重。[宿主 Cargo 特性](../../../src-tauri/Cargo.toml) · [章节设备选择](../../../src-tauri/src/chapter_audio/plan.rs)
 
 Windows CUDA 特性继续复用 TaleChime 与固定 Candle fork，首轮以 Kokoro 验证，其他模型按实测开放。Windows 构建保留固定 NVIDIA Toolkit、逐组件校验、MSVC 动态 CRT 和 CUDA 编译目标证据。驱动由系统提供，运行库版本和支持的设备以实际推理核对。
 

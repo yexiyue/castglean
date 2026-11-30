@@ -158,6 +158,13 @@ pub(crate) async fn freeze(
     Ok(())
 }
 
+pub(crate) async fn frozen_source(
+    db: &impl ConnectionTrait,
+    run_id: &str,
+) -> Result<SourceBinding, AiError> {
+    Ok(read(db, run_id).await?.dependencies.source)
+}
+
 pub(crate) async fn read(db: &impl ConnectionTrait, id: &str) -> Result<Input, AiError> {
     let row = analysis_input::Entity::find_by_id(id)
         .one(db)

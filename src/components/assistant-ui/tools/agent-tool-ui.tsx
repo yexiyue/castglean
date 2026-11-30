@@ -7,10 +7,10 @@ import { useContext } from "react";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
-  DelegatedToolCard,
-  delegatedToolNames,
-} from "@/components/assistant-ui/tools/delegated-tool-card";
-import { DelegatedToolContext } from "@/components/assistant-ui/tools/delegated-tool-context";
+  DomainToolCard,
+  domainToolNames,
+} from "@/components/assistant-ui/tools/domain-tool-card";
+import { DomainToolContext } from "@/components/assistant-ui/tools/domain-tool-context";
 import { toolPresentation } from "@/components/assistant-ui/tools/tool-presentation";
 import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
 
@@ -30,8 +30,8 @@ export function stripFailedToolBody<T extends ToolCallMessagePartProps>(
 /** Renders host tool calls through Thread's tool slot. */
 export const AgentToolUI: ToolCallMessagePartComponent = (part) => {
   const { t } = useLingui();
-  if (delegatedToolNames.includes(part.toolName))
-    return <DelegatedToolCard {...part} />;
+  if (domainToolNames.includes(part.toolName))
+    return <DomainToolCard {...part} />;
 
   const { title, icon, detail } = toolPresentation(part.toolName);
   const line = part.args.line;
@@ -51,7 +51,7 @@ export const AgentToolUI: ToolCallMessagePartComponent = (part) => {
 };
 
 export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
-  const context = useContext(DelegatedToolContext);
+  const context = useContext(DomainToolContext);
   const reference = part.isError
     ? undefined
     : parseToolResult(part.result)?.reference;
@@ -79,7 +79,7 @@ export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
 export const SelectionAttributionTool: ToolCallMessagePartComponent = (
   part,
 ) => {
-  const context = useContext(DelegatedToolContext);
+  const context = useContext(DomainToolContext);
   const result = part.isError
     ? undefined
     : selectionAttributionSuggestion.safeParse(

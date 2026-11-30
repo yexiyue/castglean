@@ -1,6 +1,6 @@
 //! Bounded authoritative reads, independent of subscriptions and task dispatch.
 use super::{types::decode, *};
-use crate::database::entity::{ai_invocation, ai_message, ai_run, ai_session};
+use crate::database::entity::{ai_message, ai_run, ai_session};
 use sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
     QuerySelect, QueryTrait, TransactionTrait,
@@ -183,63 +183,6 @@ pub(crate) async fn page(
     {
         runs.push(run_info(row.clone())?);
     }
-    let mut invocation_runs = ids.clone();
-    if let Some(run) = &run {
-        invocation_runs.insert(run.id.clone());
-    }
-    // Resuming moves an invocation to the new run, while its older messages
-    // keep their original run IDs. Resolve their producer identities directly.
-    let invocation_ids: std::collections::BTreeSet<_> = messages
-        .iter()
-        .filter_map(|message| message.subagent_run_id.clone())
-        .collect();
-    let mut invocation_rows = ai_invocation::Entity::find()
-        .filter(ai_invocation::Column::SessionId.eq(&session.id))
-        .filter(
-            sea_orm::Condition::any()
-                .add(ai_invocation::Column::RunId.is_in(invocation_runs))
-                .add(ai_invocation::Column::Id.is_in(invocation_ids)),
-        )
-        .order_by_asc(ai_invocation::Column::Id)
-        .all(&tx)
-        .await?;
-    // Ancestors may have moved to another attempt independently of descendants.
-    // Fetch only unseen parent IDs, one batch per level; cycles terminate here.
-    let mut visited: std::collections::BTreeSet<_> =
-        invocation_rows.iter().map(|row| row.id.clone()).collect();
-    loop {
-        let parents: Vec<_> = invocation_rows
-            .iter()
-            .filter_map(|row| row.parent_id.as_ref())
-            .filter(|id| visited.insert((*id).clone()))
-            .cloned()
-            .collect();
-        if parents.is_empty() {
-            break;
-        }
-        invocation_rows.extend(
-            ai_invocation::Entity::find()
-                .filter(ai_invocation::Column::SessionId.eq(&session.id))
-                .filter(ai_invocation::Column::Id.is_in(parents))
-                .all(&tx)
-                .await?,
-        );
-    }
-    invocation_rows.sort_by(|left, right| left.id.cmp(&right.id));
-    let invocations = invocation_rows
-        .into_iter()
-        .map(|row| super::protocol::Invocation {
-            id: row.id,
-            run_id: row.run_id,
-            name: row.name,
-            parent_id: row.parent_id,
-            tool_call_id: row.tool_call_id,
-            message_id: row.message_id,
-            status: row.status,
-            error: row.error,
-            casting_progress: None,
-        })
-        .collect();
     let interrupts = super::interrupts::pending(&tx, &session.id)
         .await?
         .into_iter()
@@ -264,7 +207,6 @@ pub(crate) async fn page(
         .collect::<Result<_, _>>()?;
     Ok(HistoryPage {
         interrupts,
-        invocations,
         contexts,
         session: session_info(session)?,
         messages,
@@ -279,7 +221,6 @@ fn message_info(row: ai_message::Model) -> Result<Message, AiError> {
         usage: row.usage.map(decode).transpose()?,
         id: row.id,
         run_id: row.run_id,
-        subagent_run_id: row.subagent_run_id,
         ordinal: row.ordinal.try_into().map_err(|_| AiError::StorageFailed)?,
         role: row.role,
         version: row.version.try_into().map_err(|_| AiError::StorageFailed)?,
@@ -347,7 +288,7 @@ pub(crate) async fn task_input(
         .map(message_info)
         .collect::<Result<Vec<_>, _>>()?;
     let mut instruction = None;
-    let mut delegation_ordinal = None;
+    let mut split_start_ordinal = None;
     for message in &mut messages {
         if message.role != "assistant" {
             continue;
@@ -365,7 +306,7 @@ pub(crate) async fn task_input(
                 let request: super::split_execution::SplittingRequest =
                     serde_json::from_value(input.clone()).map_err(|_| AiError::StorageFailed)?;
                 instruction = Some(request.instruction);
-                delegation_ordinal = Some(message.ordinal);
+                split_start_ordinal = Some(message.ordinal);
                 parts.clear();
             } else if instruction.is_some() {
                 if let messages::MessagePart::Tool { name, .. } = part
@@ -386,9 +327,8 @@ pub(crate) async fn task_input(
         }
         message.parts = messages::MessageParts::new(parts).map_err(|_| AiError::StorageFailed)?;
     }
-    if let Some(ordinal) = delegation_ordinal {
-        // Earlier attempts may contain conversational tools before delegation.
-        // Keep the trigger, but do not pass those parent-agent facts to the child.
+    if let Some(ordinal) = split_start_ordinal {
+        // Resume splitting from its accepted instruction and subsequent tool history.
         messages.retain(|message| message.role == "user" || message.ordinal >= ordinal);
     }
     let mut history = super::projection::history(&messages)?;

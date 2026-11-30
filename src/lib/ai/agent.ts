@@ -1,12 +1,8 @@
 import { AbstractAgent } from "@ag-ui/client";
-import {
-  type BaseEvent,
-  EventType,
-  type Message,
-  type RunAgentInput,
-  type SubagentErrorEvent,
-  type SubagentFinishedEvent,
-  type SubagentStartedEvent,
+import type {
+  BaseEvent,
+  Message,
+  RunAgentInput,
 } from "@ag-ui/core";
 import { Channel } from "@tauri-apps/api/core";
 import { Observable } from "rxjs";
@@ -79,7 +75,7 @@ function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
     ),
     records: mergeById(earlier.records, newer.records),
     runs: mergeById(earlier.runs, newer.runs),
-    invocations: mergeById(earlier.invocations, newer.invocations),
+    castingProgress: {...earlier.castingProgress,...newer.castingProgress},
     contexts: { ...earlier.contexts, ...newer.contexts },
     before,
   };
@@ -130,7 +126,7 @@ export class DesktopAgent extends AbstractAgent {
     | undefined;
   private stopRequested = false;
   private cancelling: { id: string; promise: Promise<RunInfo> } | undefined;
-  private intent: "message" | "retry" | "analyze" | "split" | "cast" =
+  private intent: "message" | "retry" | "analyze" | "split" | "cast" | "listen" =
     "message";
   private selection: SelectionAttributionTarget | undefined;
   private historyAnchor:
@@ -141,7 +137,7 @@ export class DesktopAgent extends AbstractAgent {
     super({ threadId: options.sessionId });
   }
   setIntent(
-    intent: "message" | "retry" | "analyze" | "split" | "cast",
+    intent: "message" | "retry" | "analyze" | "split" | "cast" | "listen",
     selection?: SelectionAttributionTarget,
   ) {
     this.intent = intent;
@@ -226,7 +222,7 @@ export class DesktopAgent extends AbstractAgent {
           forwardedProps.retryRunId = this.page.run.id;
         else if (
           !selection &&
-          intent !== "cast" &&
+          intent === "message" &&
           this.page?.run &&
           ["waiting_for_input", "interrupted"].includes(this.page.run.status)
         )
@@ -244,7 +240,7 @@ export class DesktopAgent extends AbstractAgent {
                 action:
                   intent === "analyze" ||
                   intent === "split" ||
-                  intent === "cast"
+                  intent === "listen" || intent === "cast"
                     ? intent
                     : context.action,
               }
@@ -338,51 +334,11 @@ export class DesktopAgent extends AbstractAgent {
       const page = this.mergePage(latest);
       this.page = page;
       this.options.onPage(page);
-      const historical = frame.restore
-        ? page.invocations.filter(
-            (task) =>
-              !latest.invocations.some((current) => current.id === task.id),
-          )
-        : [];
       for (const value of frame.events) {
         const event = value as BaseEvent;
         if (event.type === "MESSAGES_SNAPSHOT")
           subscriber.next({ ...event, messages: page.messages as Message[] });
         else subscriber.next(event);
-        if (event.type === "RUN_STARTED") {
-          for (const task of historical) {
-            const start: SubagentStartedEvent = {
-              type: EventType.SUBAGENT_STARTED,
-              subagentRunId: task.id,
-              name: task.name,
-              ...(task.parentId ? { parentSubagentRunId: task.parentId } : {}),
-              ...(task.messageId ? { parentMessageId: task.messageId } : {}),
-              ...(task.toolCallId ? { parentToolCallId: task.toolCallId } : {}),
-            };
-            subscriber.next(start);
-          }
-        }
-        if (event.type === "MESSAGES_SNAPSHOT") {
-          for (const task of historical) {
-            if (task.status === "succeeded") {
-              const end: SubagentFinishedEvent = {
-                type: EventType.SUBAGENT_FINISHED,
-                subagentRunId: task.id,
-                outcome: { type: "success" },
-              };
-              subscriber.next(end);
-            } else if (
-              ["failed", "interrupted", "cancelled"].includes(task.status)
-            ) {
-              const error: SubagentErrorEvent = {
-                type: EventType.SUBAGENT_ERROR,
-                subagentRunId: task.id,
-                message: task.error ?? "task_failed",
-              };
-              subscriber.next(error);
-            }
-          }
-        }
       }
       void commands
         .agentAcknowledge(this.threadId, subscription, frame.cursor)

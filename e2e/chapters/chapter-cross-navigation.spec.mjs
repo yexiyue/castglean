@@ -57,7 +57,17 @@ try {
   await page.waitForFunction(() => window.fixture.calls.some(call => call.command === "chapter_audio_status" && call.args.chapterId === "chapter-1"));
   assert.equal(await bar.isVisible(), true);
   assert.match(await bar.innerText(), /山雨/);
-  assert.doesNotMatch(await bar.innerText(), /山海之间/);
+  assert.equal((await bar.locator('[data-action="playback-queue"]').innerText()).trim(), '山雨');
+  await bar.locator('[data-action="playback-queue"]').click();
+  const details = page.locator('[data-slot="playback-queue-panel"]');
+  await details.getByRole("list").waitFor();
+  assert.doesNotMatch(await details.innerText(), /山海之间|Metal|CPU|音色/);
+  assert.equal((await details.getByRole("listitem").first().innerText()).trim(), "第1章 山雨");
+  assert.equal(await details.locator('button[aria-current="true"]').getAttribute("data-chapter-id"), "chapter-0");
+  await details.locator('button[data-chapter-id="chapter-1"]').press("Enter");
+  await details.getByText("所选章节还没有可播放的音频").waitFor();
+  assert.equal(await details.locator('button[aria-current="true"]').getAttribute("data-chapter-id"), "chapter-0");
+  await page.keyboard.press("Escape");
   assert.equal(await page.evaluate(() => window.testAudio[0].paused), false);
   await page.evaluate(() => { window.fixture.failAudioRead = true; });
   await page.waitForTimeout(2200);

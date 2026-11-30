@@ -2,21 +2,11 @@
 use super::tasks::{cancelled, exclusive};
 use super::*;
 use std::{io::Cursor, rc::Rc};
-use talechime::{DesignOptions, Device, Engine, ModelOptions, VoiceStudio};
+use talechime::{DesignOptions, Engine, ModelOptions, VoiceStudio};
 use tauri::Manager;
 use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
-impl From<crate::engine::InferenceDevice> for Device {
-    fn from(device: crate::engine::InferenceDevice) -> Self {
-        use crate::engine::InferenceDevice as D;
-        match device {
-            D::Cpu => Self::Cpu,
-            D::Metal => Self::Metal,
-            D::Cuda => Self::Cuda,
-        }
-    }
-}
 fn publish(
     app: &tauri::AppHandle,
     id: u32,

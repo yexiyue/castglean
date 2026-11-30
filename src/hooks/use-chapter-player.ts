@@ -8,6 +8,7 @@ import {
   chapterPlaybackIntent,
   claimChapterPlayback,
   releaseChapterPlayback,
+  requestChapterPlayback,
   type TimelineEntry,
   timelineAt,
   timelineTotal,
@@ -22,6 +23,14 @@ export interface ChapterPlayerState {
   active: boolean;
   playing: boolean;
   bufferIntent?: number;
+  continueBook?: boolean;
+  finishedChapter?: {
+    target: NonNullable<ChapterPlayerState["target"]>;
+    mode: StatusView["run"]["mode"];
+    intent: number;
+  };
+  batchId?: string;
+  finishedBatchChapter?: { batchId: string; runId: string; intent: number };
   offsetMs?: number;
   /** 会话时间轴上的当前位置与总时长（秒）。 */
   time: number;
@@ -38,9 +47,9 @@ export interface ChapterPlayerState {
   toIndex?: number;
   target?: {
     projectId: string;
-    projectTitle: string;
     chapterId: string;
     chapterTitle: string;
+    mode: StatusView["run"]["mode"];
     runId: string;
   };
 }
@@ -56,6 +65,9 @@ const IDLE: ChapterPlayerState = {
 };
 
 interface Session {
+  continueBook: boolean;
+  mode: StatusView["run"]["mode"];
+  batchId?: string;
   follow: boolean;
   runId: string;
   projectId: string;
@@ -83,7 +95,6 @@ export function useChapterPlayer(
   status: StatusView | null,
   options: {
     stopOthers?: () => unknown;
-    projectTitle?: string;
     monitor?: boolean;
   } = {},
 ) {
@@ -201,11 +212,31 @@ export function useChapterPlayer(
       stop();
       if (session.gapIndex != null && current)
         patch({
+          batchId: session.batchId,
+          continueBook: session.continueBook,
           bufferIntent: session.follow ? chapterPlaybackIntent() : undefined,
           gapIndex: session.gapIndex,
           stoppedAfterIndex: current.unit.index,
           target: session.target,
           revision: session.revision,
+        });
+      else if (session.batchId && current)
+        patch({
+          target: session.target,
+          finishedBatchChapter: {
+            batchId: session.batchId,
+            runId: session.runId,
+            intent: chapterPlaybackIntent(),
+          },
+        });
+      else if (session.continueBook && current)
+        patch({
+          target: session.target,
+          finishedChapter: {
+            target: session.target,
+            mode: session.mode,
+            intent: chapterPlaybackIntent(),
+          },
         });
       return;
     }
@@ -258,16 +289,20 @@ export function useChapterPlayer(
       alternate?: typeof statusRef.current,
       {
         follow = false,
+        continueBook = false,
         clipOnly = false,
         resume,
         offsetMs = 0,
-        projectTitle,
+        batchId,
+        allowed,
       }: {
+        batchId?: string;
+        allowed?: () => boolean;
         follow?: boolean;
+        continueBook?: boolean;
         clipOnly?: boolean;
         resume?: GapResume;
         offsetMs?: number;
-        projectTitle?: string;
       } = {},
     ) => {
       const original = statusRef.current;
@@ -275,16 +310,20 @@ export function useChapterPlayer(
       if (!status?.units.some((u) => u.index === unitIndex && u.mediaId))
         return false;
       const request = ++playRequestRef.current;
-      const intent = chapterPlaybackIntent();
+      const intent = allowed
+        ? chapterPlaybackIntent()
+        : requestChapterPlayback();
       const isCurrentRequest = () => {
         const selected = statusRef.current?.run;
         return (
           request === playRequestRef.current &&
           intent === chapterPlaybackIntent() &&
-          (resume
-            ? selected?.projectId === status.run.projectId &&
-              selected.chapterId === status.run.chapterId
-            : selected?.id === original?.run.id)
+          (allowed?.() ?? true) &&
+          (batchId ||
+            (resume
+              ? selected?.projectId === status.run.projectId &&
+                selected.chapterId === status.run.chapterId
+              : selected?.id === original?.run.id))
         );
       };
       let plan: Awaited<ReturnType<typeof commands.chapterAudioPlayback>>;
@@ -334,14 +373,16 @@ export function useChapterPlayer(
       claimChapterPlayback(audio);
       const target = {
         projectId: status.run.projectId,
-        projectTitle:
-          projectTitle ?? options.projectTitle ?? status.run.projectId,
         chapterId: status.run.chapterId,
         chapterTitle: status.run.chapterTitle,
+        mode: status.run.mode,
         runId: status.run.id,
       };
       sessionRef.current = {
+        continueBook: continueBook && !clipOnly,
+        mode: status.run.mode,
         follow,
+        batchId,
         runId: status.run.id,
         projectId: status.run.projectId,
         chapterId: status.run.chapterId,
@@ -356,6 +397,7 @@ export function useChapterPlayer(
       setState({
         ...IDLE,
         active: true,
+        batchId,
         time: entry.start + Math.min(offsetMs / 1000, entry.end - entry.start),
         duration,
         clock,
@@ -376,7 +418,7 @@ export function useChapterPlayer(
       );
       return true;
     },
-    [ensureAudio, load, patch, options.projectTitle],
+    [ensureAudio, load, patch],
   );
 
   const toggle = useCallback(() => {
@@ -384,6 +426,7 @@ export function useChapterPlayer(
     const session = sessionRef.current;
     if (!audio || !session) return;
     if (!audio.paused) {
+      requestChapterPlayback();
       audio.pause();
       return;
     }
@@ -528,4 +571,20 @@ export function useChapterPlayer(
   return { state, start, toggle, seek, stop, jump };
 }
 
-export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer>;
+export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer> & {
+  playBatchChapter?: (
+    index: number,
+    status: StatusView,
+    unitIndex: number,
+    batchId: string,
+    allowed: () => boolean,
+  ) => Promise<boolean>;
+  continuousControl?: {
+    projectId: string;
+    batchId: string;
+    index: number;
+    waiting: boolean;
+    paused: boolean;
+    toggle: () => void;
+  };
+};

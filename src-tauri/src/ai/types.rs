@@ -111,8 +111,23 @@ pub(crate) enum WorkspaceAction {
     Auto,
     Split,
     Analyze,
+    Listen,
+    ListenRange {
+        count: u32,
+    },
     Cast,
     Compact,
+}
+
+impl WorkspaceAction {
+    pub(super) fn is_domain_workflow(self) -> bool {
+        match self {
+            Self::Split | Self::Analyze | Self::Listen | Self::ListenRange { .. } | Self::Cast => {
+                true
+            }
+            Self::Auto | Self::Compact => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -185,7 +200,6 @@ pub(crate) struct Message {
     pub usage: Option<TokenUsage>,
     pub id: String,
     pub run_id: Option<String>,
-    pub subagent_run_id: Option<String>,
     pub ordinal: u32,
     pub role: String,
     pub version: u32,
@@ -198,7 +212,6 @@ pub(crate) struct Message {
 pub(crate) struct HistoryPage {
     #[specta(type = Vec<specta_typescript::Unknown>)]
     pub interrupts: Vec<serde_json::Value>,
-    pub invocations: Vec<super::protocol::Invocation>,
     pub contexts: std::collections::BTreeMap<String, WorkspaceContext>,
     pub session: SessionInfo,
     pub messages: Vec<Message>,
