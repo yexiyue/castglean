@@ -5,6 +5,7 @@ import {
   type ChapterAudioStatusView_Serialize as StatusView,
 } from "@/lib/bindings";
 import {
+  chapterPlaybackIntent,
   claimChapterPlayback,
   releaseChapterPlayback,
   type TimelineEntry,
@@ -29,6 +30,7 @@ export interface ChapterPlayerState {
   failed: boolean;
   pauseAfter?: number | null;
   gapIndex?: number | null;
+  stoppedAfterIndex?: number;
   revision?: number;
   fromIndex?: number;
   toIndex?: number;
@@ -60,6 +62,13 @@ interface Session {
   timeline: TimelineEntry<Unit>[];
   duration: number;
   gapIndex: number | null;
+  revision: number;
+  resume?: GapResume;
+}
+
+interface GapResume {
+  checkpoint: ChapterPlayerState;
+  onStarted: () => void;
 }
 
 /**
@@ -124,18 +133,31 @@ export function useChapterPlayer(
     setState(IDLE);
   }, []);
 
+  const failPlayback = useCallback(() => {
+    const checkpoint = sessionRef.current?.resume?.checkpoint ?? IDLE;
+    stop();
+    setState({ ...checkpoint, failed: true });
+  }, [stop]);
+
   const playOrFail = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !sessionRef.current) return;
+    const session = sessionRef.current;
+    if (!audio || !session) return;
     const request = ++playRequestRef.current;
     patch({ failed: false });
-    audio.play().catch(() => {
-      if (request === playRequestRef.current && sessionRef.current) {
-        stop();
-        patch({ failed: true });
-      }
-    });
-  }, [patch, stop]);
+    audio.play().then(
+      () => {
+        if (request !== playRequestRef.current || !session.resume) return;
+        const { onStarted } = session.resume;
+        session.resume = undefined;
+        onStarted();
+        patch({ gapIndex: null, stoppedAfterIndex: undefined });
+      },
+      () => {
+        if (request === playRequestRef.current) failPlayback();
+      },
+    );
+  }, [failPlayback, patch]);
 
   /** 换源前冻结播放意图；load 会重置媒体的 paused 状态。 */
   const load = useCallback(
@@ -153,11 +175,10 @@ export function useChapterPlayer(
         audio.load();
         if (playing) playOrFail();
       } catch {
-        stop();
-        patch({ failed: true });
+        failPlayback();
       }
     },
-    [playOrFail, stop, patch],
+    [failPlayback, playOrFail],
   );
 
   const advance = useCallback(() => {
@@ -174,8 +195,13 @@ export function useChapterPlayer(
       : session.timeline[0];
     if (!next || next.unit.mediaId == null) {
       stop();
-      if (session.gapIndex != null)
-        patch({ gapIndex: session.gapIndex, target: session.target });
+      if (session.gapIndex != null && current)
+        patch({
+          gapIndex: session.gapIndex,
+          stoppedAfterIndex: current.unit.index,
+          target: session.target,
+          revision: session.revision,
+        });
       return;
     }
     entryRef.current = next;
@@ -202,10 +228,7 @@ export function useChapterPlayer(
     });
     element.addEventListener("ended", advance);
     element.addEventListener("error", () => {
-      if (sessionRef.current) {
-        stop();
-        patch({ failed: true });
-      }
+      if (sessionRef.current) failPlayback();
     });
     element.addEventListener("loadedmetadata", () => {
       if (pendingSeekRef.current != null) {
@@ -220,20 +243,32 @@ export function useChapterPlayer(
     });
     audioRef.current = element;
     return element;
-  }, [advance, patch, reportTime, stop]);
+  }, [advance, failPlayback, patch, reportTime]);
 
   /** 从已完成单元起播，或仅试听该单元。 */
   const start = useCallback(
     async (
       unitIndex: number,
       alternate?: typeof statusRef.current,
-      { clipOnly = false }: { clipOnly?: boolean } = {},
+      { clipOnly = false, resume }: { clipOnly?: boolean; resume?: GapResume } = {},
     ) => {
       const original = statusRef.current;
       const status = alternate ?? original;
       if (!status?.units.some((u) => u.index === unitIndex && u.mediaId))
         return false;
       const request = ++playRequestRef.current;
+      const intent = chapterPlaybackIntent();
+      const isCurrentRequest = () => {
+        const selected = statusRef.current?.run;
+        return (
+          request === playRequestRef.current &&
+          intent === chapterPlaybackIntent() &&
+          (resume
+            ? selected?.projectId === status.run.projectId &&
+              selected.chapterId === status.run.chapterId
+            : selected?.id === original?.run.id)
+        );
+      };
       let plan: Awaited<ReturnType<typeof commands.chapterAudioPlayback>>;
       try {
         plan = await commands.chapterAudioPlayback(
@@ -243,15 +278,11 @@ export function useChapterPlayer(
           clipOnly,
         );
       } catch {
-        if (request === playRequestRef.current && !sessionRef.current)
+        if (isCurrentRequest() && !sessionRef.current)
           patch({ failed: true });
         return false;
       }
-      if (
-        request !== playRequestRef.current ||
-        statusRef.current?.run.id !== original?.run.id
-      )
-        return false;
+      if (!isCurrentRequest()) return false;
       const unitsByIndex = new Map(
         status.units.map((unit) => [unit.index, unit]),
       );
@@ -299,6 +330,8 @@ export function useChapterPlayer(
         timeline,
         duration,
         gapIndex: clipOnly ? null : plan.gapIndex,
+        revision: plan.revision,
+        resume,
       };
       entryRef.current = entry;
       setState({
@@ -309,7 +342,8 @@ export function useChapterPlayer(
         clock,
         unit: entry.unit,
         pauseAfter: entry.unit.pauseAfter,
-        gapIndex: null,
+        gapIndex: resume?.checkpoint.gapIndex ?? null,
+        stoppedAfterIndex: resume?.checkpoint.stoppedAfterIndex,
         revision: plan.revision,
         fromIndex: units[0]?.index,
         toIndex: units[units.length - 1]?.index,

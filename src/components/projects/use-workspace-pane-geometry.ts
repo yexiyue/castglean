@@ -58,11 +58,6 @@ export function useWorkspacePaneGeometry({
     const updateGeometry = () => {
       const assistant = assistantColumn.current?.getBoundingClientRect();
       const content = layout.getBoundingClientRect();
-      // The track spans both columns. Only the transport centers over the reader.
-      workspace.style.setProperty(
-        "--chapter-playback-inset",
-        `${inCharacterCenter ? 0 : (assistant?.width ?? 0)}px`,
-      );
       workspace.toggleAttribute(
         "data-compact-playback",
         !inCharacterCenter && content.width < 480,

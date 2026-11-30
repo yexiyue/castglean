@@ -3,8 +3,14 @@
  * 章节播放条登记自己的 audio 元素；试听播放器开始前调用暂停。
  */
 let current: HTMLAudioElement | null = null;
+let playbackIntent = 0;
+
+export function chapterPlaybackIntent() {
+  return playbackIntent;
+}
 
 export function claimChapterPlayback(audio: HTMLAudioElement) {
+  playbackIntent++;
   if (current && current !== audio) current.pause();
   current = audio;
 }
@@ -14,6 +20,7 @@ export function releaseChapterPlayback(audio: HTMLAudioElement) {
 }
 
 export function pauseChapterPlayback() {
+  playbackIntent++;
   current?.pause();
 }
 

@@ -676,6 +676,11 @@ msgstr "从此行分章"
 msgid "从这里播放"
 msgstr "从这里播放"
 
+#. Start chapter audio at the first newly playable clip after a previous playback gap.
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "从这里继续"
+msgstr "从这里继续"
+
 #: src/routes/new.tsx
 msgid "以下是编码预览，并非分章后的正文。"
 msgstr "以下是编码预览，并非分章后的正文。"
@@ -2963,6 +2968,10 @@ msgstr "已打开的工程"
 #~ msgid "已排队"
 #~ msgstr "已排队"
 
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "已播到第 {stoppedAfter} 段末尾"
+msgstr "已播到第 {stoppedAfter} 段末尾"
+
 #: src/components/assistant-ui/tools/agent-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
@@ -3948,6 +3957,10 @@ msgstr "播放中"
 msgid "播放原始录音"
 msgstr "播放原始录音"
 
+#: src/components/projects/chapter-audio-track.tsx
+msgid "播放在此段末尾停止"
+msgstr "播放在此段末尾停止"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "播放当前版本"
 msgstr "播放当前版本"
@@ -4385,6 +4398,10 @@ msgstr "无法检查生成条件"
 #: src/components/voices/my-voice-library.tsx
 msgid "无法确认音色状态，请重试。"
 msgstr "无法确认音色状态，请重试。"
+
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "无法继续播放，请重试。"
+msgstr "无法继续播放，请重试。"
 
 #: src/components/models/model-center.tsx
 msgid "无法获取资源准备计划，请关闭后重试。"

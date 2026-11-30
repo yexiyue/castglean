@@ -269,14 +269,13 @@ test("the playback bar stays fixed and its review popover works at 1024×680", a
   await expect(retake).toBeEnabled();
   const measure = () => bar.evaluate((node) => {
     const box = node.getBoundingClientRect();
-    const reader = document.querySelector('[data-slot="chapter-reader"]').getBoundingClientRect();
     const play = node.querySelector("button.rounded-full").getBoundingClientRect();
     return {
       height: box.height,
       top: box.top,
       playX: play.x,
       playY: play.y,
-      centerOffset: Math.abs(play.x + play.width / 2 - reader.x - reader.width / 2),
+      centerOffset: Math.abs(play.x + play.width / 2 - box.x - box.width / 2),
     };
   });
   const base = await measure();

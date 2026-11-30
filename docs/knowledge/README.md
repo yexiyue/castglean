@@ -49,7 +49,7 @@
 | [章节音频的局部重做与版本采用](decisions/chapter-audio-versions.md) | 已实现，2026-11-24 macOS/Kokoro 单章已验，主观听感单列。派生任务只沿用原文范围与实际声音一致的单元，其余重做；采用是版本级，重录先待采用；停顿按锚定边界继承。含 SeaORM 未标记字段不写库、同秒版本按插入顺序排序等非直观约束 |
 | [Hub 缓存与应用数据分离](decisions/hub-cache-separation.md) | 固定资源直接读取 Hub，持久数据与应用缓存独立配置并在重启后切换；本次不删除共享模型，记录 macOS 原生检查与平台边界 |
 | [章节音频第一阶段](../../openspec/changes/chapter-audio-generation/proposal.md) | 已实现、未完成验收：合成单元与生成前检查、顺序生成、持久化与中断恢复、整章播放；设计取舍见同目录 design.md，任务状态见 tasks.md |
-| [章节音频工作台](../../openspec/changes/refine-chapter-audio-workbench/design.md) | 单音色与多角色共用合成和播放机制，任务、停顿与续跑身份按方式独立。底部常驻工具栏持有同一播放会话。 |
+| [章节音频工作台](../../openspec/changes/refine-chapter-audio-workbench/design.md) | 单音色与多角色共用合成和播放机制，任务、停顿与续跑身份按方式独立。底部常驻工具栏持有同一播放会话，播放键沿播放栏中线。 |
 | [审阅与播放重构](../../openspec/changes/attribution-review-and-playback/proposal.md) | 已实现、真实窗口验收未做：归属审阅异常驱动（仅未知/歧义且未处理进待检查）、段首说话人标注、片段就近起播连播（单文件/串播双载体）与跟读高亮；交互形态的品类背书见[调研](../research/segment-review-and-playback-patterns.md) |
 | [日志与诊断系统](../../openspec/changes/host-logging-and-diagnostics/proposal.md) | 已实现：tracing 统一管道、埋点与 TaleChime 规范化、诊断导出；分层与字段规范见 design.md D2；界面侧真实验收与完整冒烟闭环未做，[调研与验证状态](../research/logging-and-diagnostics.md) |
 | [章节音频验收记录](../desktop-studio/chapter-audio-validation.md) | 自动化通过；真实 Kokoro 多音色整章（宿主层，含真实失败案例复现与修复复验）与真实目录下七类阻塞已验；用户日常应用提供进度/失败/定位的部分窗口证据，**系统化原生窗口验收未执行** |

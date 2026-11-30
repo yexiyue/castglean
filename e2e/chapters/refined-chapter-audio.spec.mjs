@@ -85,6 +85,117 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   expect(await page.evaluate(() => window.fixture.calls.filter((x) => x.command === "chapter_audio_start").length)).toBe(1);
 });
 
+test("playback marks the last clip and resumes at the gap without moving the bar", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1110, height: 680 });
+  await page.addInitScript(() => {
+    window.testAudio = [];
+    window.Audio = class extends EventTarget {
+      paused = true;
+      currentTime = 0;
+      src = "";
+      constructor() { super(); window.testAudio.push(this); }
+      load() { this.paused = true; }
+      play() {
+        if (window.failNextChapterPlay) {
+          window.failNextChapterPlay = false;
+          return Promise.reject(new Error("media startup failed"));
+        }
+        this.paused = false;
+        this.dispatchEvent(new Event("play"));
+        return Promise.resolve();
+      }
+      pause() { this.paused = true; this.dispatchEvent(new Event("pause")); }
+      removeAttribute() { this.src = ""; }
+    };
+  });
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  await bar.getByRole("button", { name: "制作本章音频" }).click();
+  await page.getByRole("radio", { name: "单音色旁白" }).check();
+  await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
+  await page.getByRole("option", { name: /Heart/ }).click();
+  await page.keyboard.press("Escape");
+  await bar.getByRole("button", { name: "生成旁白音频" }).click();
+  await expandChapterTrack(page);
+
+  const rail = page.locator('[data-slot="audio-track-scroll"]');
+  const clip = rail.locator('[data-unit-index="1"]');
+  await bar.getByRole("button", { name: "试听已生成片段" }).click();
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await expect(rail).toBeVisible();
+  const geometry = () => Promise.all([bar.boundingBox(), rail.boundingBox()]);
+  const before = await geometry();
+  const playCenter = async (name) => {
+    const button = await bar.getByRole("button", { name, exact: true }).boundingBox();
+    return [button.x + button.width / 2, button.y + button.height / 2];
+  };
+  const playingCenter = await playCenter("暂停");
+
+  await page.evaluate(() => {
+    const audio = window.testAudio.find((item) => !item.paused);
+    audio.dispatchEvent(new Event("ended"));
+    audio.dispatchEvent(new Event("ended"));
+  });
+  await expect(bar.getByText("已播到第 2 段末尾")).toBeVisible();
+  await expect(clip).toHaveAttribute("data-playback-stop", "true");
+  await expect(clip).toHaveAccessibleDescription("播放在此段末尾停止");
+  await expect(clip).toHaveCSS("outline-style", "solid");
+  await expect(clip).toHaveCSS("outline-width", "2px");
+  await expect(bar.getByRole("button", { name: "从这里继续" })).toHaveCount(0);
+  expect(await geometry()).toEqual(before);
+  expect(await playCenter("试听已生成片段")).toEqual(playingCenter);
+  await page.screenshot({ path: testInfo.outputPath("playback-stop.png") });
+
+  await page.getByRole("button", { name: "下一章", exact: true }).click();
+  await expect(bar.getByText(/有后续片段暂不可播放/)).toBeVisible();
+  await expect(bar.getByRole("button", { name: "从这里继续" })).toHaveCount(0);
+  await page.getByRole("button", { name: "上一章", exact: true }).click();
+  await expect(bar.getByText("已播到第 2 段末尾")).toBeVisible();
+  await expect(clip).toHaveAttribute("data-playback-stop", "true");
+
+  await page.evaluate(() => {
+    const { units, run } = window.fixture.audio;
+    Object.assign(units[3], { status: "done", mediaId: "unit-3", durationMs: 1000 });
+    run.revision++;
+  });
+  await expect(rail.locator('[data-unit-index="3"]')).toHaveAttribute("data-clip-status", "ready");
+  await expect(bar.getByRole("button", { name: "从这里继续" })).toHaveCount(0);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.rejectGapProbe = true;
+    window.__TAURI_INTERNALS__.invoke = (command, args, options) => {
+      if (window.rejectGapProbe && command === "chapter_audio_playback" &&
+        args.clipOnly && args.fromIndex === 2) return Promise.reject("read_failed");
+      return invoke(command, args, options);
+    };
+    const { units, run } = window.fixture.audio;
+    Object.assign(units[2], { status: "done", mediaId: "unit-2", durationMs: 1000 });
+    run.revision++;
+  });
+  const resume = bar.getByRole("button", { name: "从这里继续" });
+  const retry = bar.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  await page.evaluate(() => { window.rejectGapProbe = false; });
+  await retry.press("Enter");
+  await expect(resume).toBeVisible();
+  await expect(resume).toBeFocused();
+  expect(await geometry()).toEqual(before);
+  await page.screenshot({ path: testInfo.outputPath("playback-resume.png") });
+  await page.evaluate(() => { window.failNextChapterPlay = true; });
+  await resume.press("Enter");
+  await expect(bar.getByRole("alert")).toHaveText("无法继续播放，请重试。");
+  await expect(clip).toHaveAttribute("data-playback-stop", "true");
+  expect(await geometry()).toEqual(before);
+  await resume.press("Enter");
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeFocused();
+  await expect(rail.locator('[data-unit-index="2"]')).toHaveAttribute("data-playback-state", "playing");
+  await expect(clip).not.toHaveAttribute("data-playback-stop");
+  expect(await page.evaluate(() => window.fixture.calls.filter(
+    ({ command }) => command === "chapter_audio_playback",
+  ).at(-1).args)).toMatchObject({ fromIndex: 2, clipOnly: false });
+});
+
 test("macOS chapter generation sends the selected device and can return to CPU", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
@@ -276,8 +387,8 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     await expect(reply).toBeVisible();
     await input.fill(draft);
     const centerOffset = async () => {
-      const [button, source] = await Promise.all([play.boundingBox(), reader.boundingBox()]);
-      return Math.abs(button.x + button.width / 2 - source.x - source.width / 2);
+      const [button, playbackBar] = await Promise.all([play.boundingBox(), bar.boundingBox()]);
+      return Math.abs(button.x + button.width / 2 - playbackBar.x - playbackBar.width / 2);
     };
     await expect.poll(centerOffset).toBeLessThan(2);
     const composer = input.locator("xpath=ancestor::form");
@@ -331,6 +442,50 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     await expect(progress).toBeVisible();
     expect(await progress.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect.poll(centerOffset).toBeLessThan(2);
+    await directory.click();
+    await expect(directory).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(centerOffset).toBeLessThan(2);
+
+    if (en) {
+      await page.setViewportSize({ width: 1024, height: 680 });
+      await directory.click();
+      const resize = page.getByRole("separator", { name: "Resize directory" });
+      await resize.press("End");
+      await expect(resize).toHaveAttribute("aria-valuenow", "400");
+      await page.evaluate(() => {
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
+          const result = await invoke(command, args, options);
+          if (command === "chapter_audio_versions" && result.length === 1) {
+            return [...result, { ...result[0], id: "older-run", adoption: "none" }];
+          }
+          return result;
+        };
+        const { run, units, arrangement } = window.fixture.audio;
+        units.forEach((unit) => Object.assign(unit, {
+          status: "done", mediaId: `unit-${unit.index}`, durationMs: 1000,
+        }));
+        Object.assign(run, { status: "succeeded", completedUnits: units.length,
+          finalDurationMs: 4000, currentIndex: null, revision: run.revision + 1 });
+        arrangement.stale = true;
+      });
+      const generate = bar.getByRole("button", { name: "Generate new version" });
+      await expect(generate).toBeVisible();
+      const version = bar.getByRole("button", { name: "Version", exact: true });
+      await expect(version).toBeVisible();
+      await version.click();
+      await page.keyboard.press("Escape");
+      const primary = bar.getByRole("button", { name: "Play chapter", exact: true });
+      await expect.poll(async () => {
+        const [main, action, footer] = await Promise.all(
+          [primary, generate, bar].map((locator) => locator.boundingBox()),
+        );
+        return action.x >= main.x + main.width &&
+          action.x + action.width <= footer.x + footer.width &&
+          Math.abs(main.x + main.width / 2 - footer.x - footer.width / 2) < 2;
+      }).toBe(true);
+      await expect(bar.getByRole("button", { name: "Expand track" })).toBeInViewport();
+    }
   });
 }
 

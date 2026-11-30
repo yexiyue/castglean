@@ -16,6 +16,7 @@ import {
   StepForwardIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -37,10 +38,11 @@ import {
 } from "@/components/ui/tooltip";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
-import type {
-  ChapterAudioRedo,
-  ChapterAudioRunView_Serialize as ChapterAudioRunView,
-  ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
+import {
+  commands,
+  type ChapterAudioRedo,
+  type ChapterAudioRunView_Serialize as ChapterAudioRunView,
+  type ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
 } from "@/lib/bindings";
 import {
   chapterAudioModelList,
@@ -51,24 +53,137 @@ import {
 } from "@/lib/chapter-audio";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
 
+function ChapterPlaybackGap({
+  player,
+  run,
+  gapIndex,
+  stoppedAfter,
+  onStarted,
+}: {
+  player: ChapterPlayerSession;
+  run: ChapterAudioStatusView;
+  gapIndex: number;
+  stoppedAfter: number;
+  onStarted: () => void;
+}) {
+  const { t } = useLingui();
+  const button = useRef<HTMLButtonElement>(null);
+  const [starting, setStarting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [checked, setChecked] = useState<{
+    mediaId: string;
+    attempt: number;
+    playable: boolean;
+  }>();
+  const { id: runId, projectId } = run.run;
+  const mediaId = run.units.find(
+    (unit) => unit.index === gapIndex && unit.status === "done",
+  )?.mediaId;
+  useEffect(() => {
+    if (!mediaId) return;
+    let live = true;
+    const finish = (playable: boolean) => {
+      if (live) setChecked({ mediaId, attempt, playable });
+    };
+    // Check the media header without preparing the full queue or its pauses.
+    void commands.chapterAudioPlayback(projectId, runId, gapIndex, true).then(
+      (plan) =>
+        finish(
+          plan.entries.some(
+            (entry) => entry.unitIndex === gapIndex && entry.mediaId === mediaId,
+          ),
+        ),
+      () => finish(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [attempt, gapIndex, mediaId, projectId, runId]);
+  const checkedMedia = checked?.mediaId === mediaId ? checked : undefined;
+  const checking = checkedMedia?.attempt !== attempt;
+  const playable = checkedMedia?.playable;
+  const reason = t`已播到第 ${stoppedAfter} 段末尾`;
+  const failed = playable === false || player.state.failed;
+  const failure = t`无法继续播放，请重试。`;
+  const busy = checking || starting || player.state.active;
+
+  async function resume() {
+    setStarting(true);
+    try {
+      await player.start(gapIndex, run, {
+        resume: {
+          checkpoint: player.state,
+          onStarted: () => {
+            if (button.current === document.activeElement) onStarted();
+          },
+        },
+      });
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  if (playable === undefined)
+    return (
+      <span role="status" className="ml-auto min-w-0 truncate" title={reason}>
+        {reason}
+      </span>
+    );
+
+  return (
+    <div className="ml-auto flex min-w-0 items-center">
+      {failed && (
+        <span role="alert" className="sr-only">
+          {failure}
+        </span>
+      )}
+      <Button
+        ref={button}
+        size="xs"
+        variant="outline"
+        className="min-w-0"
+        aria-disabled={busy}
+        title={failed ? failure : reason}
+        onClick={() => {
+          if (busy) return;
+          if (playable) void resume();
+          else setAttempt((value) => value + 1);
+        }}
+      >
+        {failed && <CircleAlertIcon className="text-destructive" />}
+        <span className="truncate">
+          {playable ? (
+            <Trans comment="Start chapter audio at the first newly playable clip after a previous playback gap.">
+              从这里继续
+            </Trans>
+          ) : t`重试`}
+        </span>
+      </Button>
+    </div>
+  );
+}
+
 function AudioIconButton({
   icon: Icon,
   label,
   onClick,
   disabled,
   primary,
+  buttonRef,
 }: {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
   disabled?: boolean;
   primary?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
+            ref={buttonRef}
             size={primary ? "icon" : "icon-sm"}
             variant={primary ? "default" : "ghost"}
             className={primary ? "rounded-full" : undefined}
@@ -91,12 +206,14 @@ function ChapterTransport({
   currentRunId,
   viewing,
   pending,
+  primaryButton,
 }: {
   player: ChapterPlayerSession;
   current: ChapterAudioStatusView | null;
   currentRunId?: string;
   viewing: boolean;
   pending: boolean;
+  primaryButton: Ref<HTMLButtonElement>;
 }) {
   const { t } = useLingui();
   const first = current?.units.find((unit) => unit.mediaId);
@@ -135,6 +252,7 @@ function ChapterTransport({
       />
       <AudioIconButton
         primary
+        buttonRef={primaryButton}
         icon={controlsPlaying ? PauseIcon : PlayIcon}
         label={playbackLabel}
         disabled={!canControl}
@@ -736,12 +854,19 @@ export function ChapterAudioControls({
   const status = audio.status;
   const active = audio.active;
   const { state } = player;
+  const primaryButton = useRef<HTMLButtonElement>(null);
   const pending = audio.pending;
   const viewing = audio.viewing;
   // 查看历史版本时，播放控件针对所查看的版本；否则针对当前采用版本。
   const current = viewing
     ? status
     : (audio.priorComplete ?? (pending ? null : status));
+  const gapRun = [status, current].find(
+    (item) =>
+      item &&
+      item.run.projectId === state.target?.projectId &&
+      item.run.id === state.target.runId,
+  );
   const recovery = useGenerationRecovery({ audio, onStart, onLocate });
   const elsewhere = state.target && state.target.runId !== status?.run.id;
   const target = state.target;
@@ -872,9 +997,9 @@ export function ChapterAudioControls({
     <section
       aria-label={t`章节播放控制`}
       data-slot="chapter-playback-bar"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_var(--chapter-playback-inset,0px)] items-center px-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
-      <div className="mr-2 flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
+      <div className="mr-2 flex h-7 min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
         <VersionDetails
           audio={audio}
           chapterId={chapterId}
@@ -884,14 +1009,34 @@ export function ChapterAudioControls({
           nextAction={nextAction}
           summary={summary}
         />
-        {(!active || controlsActive) && duration > 0 && (
-          <span className="ml-auto max-w-full min-w-0 shrink-0 truncate whitespace-nowrap">
-            <ChapterPlaybackClock
-              time={controlsActive ? state.time : 0}
-              duration={duration}
-              clock={controlsActive ? state.clock : "chapter"}
-            />
+        {gapRun && state.gapIndex != null && state.stoppedAfterIndex != null ? (
+          <ChapterPlaybackGap
+            key={`${gapRun.run.id}:${state.gapIndex}`}
+            player={player}
+            run={gapRun}
+            gapIndex={state.gapIndex}
+            stoppedAfter={state.stoppedAfterIndex + 1}
+            onStarted={() => primaryButton.current?.focus({ preventScroll: true })}
+          />
+        ) : state.gapIndex != null && target ? (
+          <span
+            className="ml-auto min-w-0 truncate"
+            role="status"
+            title={t`「${target.chapterTitle}」有后续片段暂不可播放。`}
+          >
+            <Trans>「{target.chapterTitle}」有后续片段暂不可播放。</Trans>
           </span>
+        ) : (
+          (!active || controlsActive) &&
+          duration > 0 && (
+            <span className="ml-auto max-w-full min-w-0 shrink-0 truncate whitespace-nowrap">
+              <ChapterPlaybackClock
+                time={controlsActive ? state.time : 0}
+                duration={duration}
+                clock={controlsActive ? state.clock : "chapter"}
+              />
+            </span>
+          )
         )}
       </div>
       <ChapterTransport
@@ -900,8 +1045,9 @@ export function ChapterAudioControls({
         currentRunId={status?.run.id}
         viewing={viewing}
         pending={!!pending}
+        primaryButton={primaryButton}
       />
-      <div className="col-span-2 col-start-3 ml-2 flex min-w-0 items-center justify-end gap-1">
+      <div className="col-start-3 ml-2 flex min-w-0 flex-wrap items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:h-auto [&>[data-action=chapter-audio-primary]]:min-h-7 [&>[data-action=chapter-audio-primary]]:max-w-full [&>[data-action=chapter-audio-primary]]:whitespace-normal">
         {elsewhere && state.active && (
           <AudioIconButton
             icon={LocateFixedIcon}

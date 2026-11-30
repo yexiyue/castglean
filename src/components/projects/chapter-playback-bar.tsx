@@ -61,22 +61,26 @@ export function ChapterPlaybackBar() {
 
 export function ChapterPlaybackNotice({
   player,
+  failureOnly = false,
 }: {
   player: ChapterPlayerSession;
+  failureOnly?: boolean;
 }) {
   const { failed, gapIndex, target } = player.state;
   const chapterTitle = target?.chapterTitle;
-  if (!failed && (gapIndex == null || !chapterTitle)) return null;
+  if (failureOnly && gapIndex != null) return null;
+  const mediaFailed = failed && gapIndex == null;
+  if (!mediaFailed && (gapIndex == null || !chapterTitle)) return null;
   return (
     <div
-      role={failed ? "alert" : "status"}
+      role={mediaFailed ? "alert" : "status"}
       className={cn(
         "flex shrink-0 items-center gap-2 border-t px-3 py-1 text-xs",
-        failed ? "text-destructive" : "text-muted-foreground",
+        mediaFailed ? "text-destructive" : "text-muted-foreground",
       )}
     >
       <span className="flex-1">
-        {failed ? (
+        {mediaFailed ? (
           <Trans>音频无法播放，请重新选择片段。</Trans>
         ) : (
           <Trans>「{chapterTitle}」有后续片段暂不可播放。</Trans>

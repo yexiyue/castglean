@@ -120,10 +120,13 @@ export function ChapterAudioTrack({
 }) {
   const { t } = useLingui();
   const status = audio.status;
-  const playingHere =
-    player.state.active &&
+  const playbackMatchesTrack =
     player.state.target?.projectId === audio.projectId &&
     player.state.target.runId === status?.run.id;
+  const playingHere = player.state.active && playbackMatchesTrack;
+  const stoppedAfter = playbackMatchesTrack
+    ? player.state.stoppedAfterIndex
+    : undefined;
   const [open, setOpen] = useState(false);
   const scrollLeft = useRef(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -256,7 +259,7 @@ export function ChapterAudioTrack({
       item.left <= view.left + view.width + 180,
   );
   const playbackUsesPreviousPauses =
-    playingHere &&
+    (playingHere || stoppedAfter != null) &&
     player.state.clock !== "clip" &&
     player.state.revision !== status?.arrangement.revision;
   const ticks =
@@ -289,8 +292,18 @@ export function ChapterAudioTrack({
     [layout],
   );
   useEffect(() => {
-    if (follow && playingHere) reveal(player.state.unit?.index ?? null);
-  }, [follow, reveal, playingHere, player.state.unit?.index]);
+    if (open && follow) {
+      if (playingHere) reveal(player.state.unit?.index ?? null);
+      else if (stoppedAfter != null) reveal(stoppedAfter);
+    }
+  }, [
+    open,
+    follow,
+    reveal,
+    playingHere,
+    player.state.unit?.index,
+    stoppedAfter,
+  ]);
   const lastSelectedSegment = useRef<string | null>(null);
   useEffect(() => {
     if (lastSelectedSegment.current === selectedSegmentId) return;
@@ -598,6 +611,10 @@ export function ChapterAudioTrack({
                     current === unit.index && status.run.status === "running";
                   const currentPlayback =
                     playingHere && player.state.unit?.index === unit.index;
+                  const playbackStoppedHere = stoppedAfter === unit.index;
+                  const stopLabel = playbackStoppedHere
+                    ? t`播放在此段末尾停止`
+                    : undefined;
                   const playbackPlaying = player.state.playing;
                   const playbackState = currentPlayback
                     ? playbackPlaying
@@ -660,6 +677,10 @@ export function ChapterAudioTrack({
                               data-speaker-color={speakerColor}
                               data-clip-status={clipState}
                               data-playback-state={playbackState}
+                              data-playback-stop={
+                                playbackStoppedHere || undefined
+                              }
+                              aria-description={stopLabel}
                               aria-pressed={selected === unit.index}
                               style={{ width, minWidth: 1 }}
                               className={cn(
@@ -754,6 +775,7 @@ export function ChapterAudioTrack({
                             {label}
                             {clipDuration && ` · ${clipDuration}`}
                             {playbackState && ` · ${playbackLabel}`}
+                            {stopLabel && ` · ${stopLabel}`}
                           </span>
                           {summaries[unit.index] && (
                             <span className="wrap-anywhere whitespace-pre-line">
@@ -903,7 +925,7 @@ export function ChapterAudioTrack({
           {previousFailure}
         </section>
       )}
-      <ChapterPlaybackNotice player={player} />
+      <ChapterPlaybackNotice player={player} failureOnly />
       {pause != null &&
         pauseContainer &&
         target &&

@@ -339,6 +339,11 @@
   &[data-unit-index][data-clip-status] {
     background-color: color-mix(in srgb, var(--clip-tint) var(--clip-fill), transparent);
 
+    &[data-playback-stop] {
+      outline: 2px solid var(--foreground);
+      outline-offset: -2px;
+    }
+
     &:hover {
       background-color: color-mix(in srgb, var(--clip-tint) var(--clip-hover), transparent);
     }
