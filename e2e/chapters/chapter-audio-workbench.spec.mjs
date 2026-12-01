@@ -21,19 +21,24 @@ try {
  const track = page.getByRole("region", { name: "章节音频轨道" });
  await assistant.waitFor();
  const assistantHeight = (await assistant.boundingBox()).height;
- const audioBox = await track.boundingBox();
- const directoryBox = await directory.boundingBox();
- const assistantBox = await assistant.boundingBox();
- const reader = await page.locator('[data-slot="chapter-reader"]').boundingBox();
- assert.ok(Math.abs(audioBox.x - reader.x) <= 1);
- assert.ok(Math.abs(audioBox.x + audioBox.width - assistantBox.x - assistantBox.width) <= 1);
- assert.ok(directoryBox.y + directoryBox.height >= audioBox.y + audioBox.height - 1);
+ const assertSharedFooter = async () => {
+   const [footer, tree, reader, inspector] = await Promise.all(
+     [track, directory, page.locator('[data-slot="chapter-reader"]'), assistant].map((pane) => pane.boundingBox()),
+   );
+   assert.ok(Math.abs(footer.x - tree.x) <= 1);
+   assert.ok(Math.abs(footer.x + footer.width - inspector.x - inspector.width) <= 1);
+   for (const pane of [tree, reader, inspector]) {
+     assert.ok(Math.abs(pane.y + pane.height - footer.y) <= 1);
+   }
+ };
+ await assertSharedFooter();
  assert.equal(await progress.getAttribute("aria-valuenow"), "50");
  assert.match(await progress.getAttribute("aria-valuetext"), /2\/4/);
  assert.equal(await track.locator('[data-unit-index]').count(), 0);
  await expandChapterTrack(page);
  assert.equal(await progress.isVisible(), true);
  assert.ok((await assistant.boundingBox()).height < assistantHeight);
+ await assertSharedFooter();
  await track.locator('[data-unit-index="3"]').waitFor();
  assert.equal(await track.locator('[data-unit-index]').count(), 4);
  assert.equal(await track.getByText("正在生成…", { exact: true }).count(), 1);
@@ -266,7 +271,7 @@ for (const theme of ["light", "dark"]) {
     const laterTime = bar.getByText("0:02 / 0:04", { exact: true });
     await play.click();
     await laterTime.waitFor();
-    await bar.getByRole("button", { name: "上一片段", exact: true }).click();
+    await bar.getByRole("slider", { name: "播放进度" }).press("Home");
     await bar.getByText("0:00 / 0:04", { exact: true }).waitFor();
     await speakers.first().press("Enter");
     await page.getByRole("button", { name: "播放此片段", exact: true }).click();

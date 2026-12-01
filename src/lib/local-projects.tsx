@@ -88,6 +88,7 @@ type ProjectsState = {
   prepareImportSelections: () => Promise<void>;
   loading: boolean;
   loadError: boolean;
+  reloadProjects: () => void;
 };
 const Context = createContext<ProjectsState | null>(null);
 
@@ -179,6 +180,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     0,
   );
   const [loading, setLoading] = useState(desktop);
+  const [listAttempt, setListAttempt] = useState(0);
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
     if (!desktop) return;
@@ -192,21 +194,24 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retry the failed list read on demand.
   useEffect(() => {
     if (!desktop) return;
     let active = true;
+    setLoading(true);
     void commands
       .localProjectList()
       .then((items) => {
-        if (active)
-          setProjects((current) => [
-            ...current,
-            ...items.filter(
-              (item) =>
-                !deleted.current.has(item.id) &&
-                !current.some((p) => p.id === item.id),
-            ),
-          ]);
+        if (!active) return;
+        setLoadError(false);
+        setProjects((current) => [
+          ...current,
+          ...items.filter(
+            (item) =>
+              !deleted.current.has(item.id) &&
+              !current.some((p) => p.id === item.id),
+          ),
+        ]);
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -217,7 +222,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [listAttempt]);
   const upsertProject = useCallback(
     (project: LocalProjectSnapshot_Serialize) => {
       if (deleted.current.has(project.id)) return;
@@ -271,6 +276,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
         removeProject,
         loading,
         loadError,
+        reloadProjects: () => setListAttempt((n) => n + 1),
         pendingSources,
         importSession,
         updateImportSession,

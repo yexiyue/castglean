@@ -1,3 +1,4 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,7 @@ function ProjectCharacterCenter({
         if (inventory) setLibraryVoices(inventory.voices);
         setLoaded(true);
         setReadFailed(false);
+        setFailed(false);
       } catch {
         if (current()) setReadFailed(true);
       } finally {
@@ -389,6 +391,30 @@ function ProjectCharacterCenter({
           <h2 className="text-sm font-medium">
             <Trans>工程角色</Trans>
           </h2>
+          {(failed || readFailed || studio.error) && (
+            <div className="ml-auto">
+              <ActionFeedback
+                message={
+                  readFailed
+                    ? t`角色与音色读取失败，请重试。`
+                    : studio.error && !failed
+                      ? t`音色操作未完成，请检查输入与任务状态后重试。`
+                      : t`操作未保存，请刷新后重试。已有结果保留。`
+                }
+              >
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    if (studio.error) void studio.run(() => refresh());
+                    else void refresh();
+                  }}
+                >
+                  <Trans>重试读取</Trans>
+                </Button>
+              </ActionFeedback>
+            </div>
+          )}
         </header>
         <CharacterTargetList
           characters={characters}
@@ -405,23 +431,6 @@ function ProjectCharacterCenter({
         data-slot="character-detail"
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        {failed || readFailed || studio.error ? (
-          <div
-            role="alert"
-            className="flex items-center justify-between border-b px-5 py-2 text-xs text-destructive"
-          >
-            {readFailed ? (
-              <Trans>角色与音色读取失败，请重试。</Trans>
-            ) : studio.error && !failed ? (
-              <Trans>音色操作未完成，请检查输入与任务状态后重试。</Trans>
-            ) : (
-              <Trans>操作未保存，请刷新后重试。已有结果保留。</Trans>
-            )}
-            <Button size="xs" variant="ghost" onClick={() => void refresh()}>
-              <Trans>重试读取</Trans>
-            </Button>
-          </div>
-        ) : null}
         <section
           ref={detailScroll}
           aria-label={t`目标详情`}

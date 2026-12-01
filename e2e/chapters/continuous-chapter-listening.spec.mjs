@@ -114,3 +114,88 @@ for (const [locale, theme, width] of [["zh", "light", 1440], ["en", "dark", 1024
     await expect(panel).toBeHidden();
   });
 }
+
+test("transport follows the listening chapter and scrubs only on release", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1240, height: 820 });
+  await page.addInitScript(() => {
+    window.Audio = class extends EventTarget {
+      paused = true; currentTime = 0; src = "";
+      constructor() { super(); window.testMedia = this; }
+      load() {
+        this.paused = true; this.currentTime = 0;
+        queueMicrotask(() => this.dispatchEvent(new Event("loadedmetadata")));
+      }
+      play() { this.paused = false; this.dispatchEvent(new Event("play")); return Promise.resolve(); }
+      pause() { this.paused = true; this.dispatchEvent(new Event("pause")); }
+      removeAttribute() {}
+    };
+  });
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&analysis=1");
+  const bar = page.locator('[data-slot="chapter-playback-bar"]');
+  const previous = bar.getByRole("button", { name: "播放上一章" });
+  const next = bar.getByRole("button", { name: "播放下一章" });
+  const queue = bar.locator('[data-action="playback-queue"]');
+  const seek = bar.getByRole("slider", { name: "播放进度" });
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    const { chapterPlaybackPlan } = await import("/tests/helpers/chapter-playback-plan.ts");
+    const book = await commands.localProjectSnapshot("fixture-project");
+    const recordings = new Map(book.chapters.map((c, i) => [c.id, {
+      run: { id: "run-" + c.id, projectId: book.id, chapterId: c.id, chapterTitle: c.title, mode: "narrator", adoption: "adopted", status: "succeeded" },
+      units: [0, 1].map(index => ({ index, status: "done", mediaId: "media-" + i + "-" + index, durationMs: 30000, range: { start: 0, end: 2 } })),
+      arrangement: { pauses: [], revision: 0 },
+    }]));
+    const original = commands.chapterAudioStatus;
+    commands.chapterAudioStatus = (project, chapter, mode, run, complete) => {
+      if (chapter === book.chapters[2].id && !window.lastReady) return Promise.resolve(null);
+      if (run || complete) return Promise.resolve(recordings.get(chapter));
+      return original(project, chapter, mode, run, complete);
+    };
+    commands.chapterAudioPlayback = async (_, run, from, clip) =>
+      chapterPlaybackPlan(recordings.get(run.slice(4)), run, from, clip);
+  });
+  const reader = page.locator("main[data-chapter-id]");
+  const reading = await reader.getAttribute("data-chapter-id");
+  await next.click();
+  await expect(queue).toContainText("第2章");
+  await expect(previous).toBeEnabled();
+  await bar.getByRole("button", { name: "暂停", exact: true }).click();
+  const track = bar.locator('[data-slot="slider-control"]');
+  const bounds = await track.boundingBox();
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width / 4, y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.75, y, { steps: 8 });
+  expect(await page.evaluate(() => window.testMedia.src)).toMatch(/media-1-0$/);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.testMedia.src)).toMatch(/media-1-1$/);
+  expect(await page.evaluate(() => window.testMedia.paused)).toBe(true);
+  await expect(seek).toHaveAttribute("aria-valuetext", /0:4[45] \/ 1:00/);
+  await page.screenshot({ path: testInfo.outputPath("chapter-seek-hover.png"), animations: "disabled" });
+  await seek.press("Home");
+  await expect(seek).toHaveAttribute("aria-valuetext", "0:00 / 1:00");
+  await seek.press("End");
+  await expect(seek).toHaveAttribute("aria-valuetext", "1:00 / 1:00");
+  const layout = () => Promise.all([bar.boundingBox(), reader.boundingBox(), next.boundingBox()]);
+  const beforeFailure = await layout();
+  await next.focus();
+  await next.press("Enter");
+  const panel = page.locator('[data-slot="playback-queue-panel"]');
+  await expect(bar.getByText("所选章节还没有可播放的音频", { exact: true })).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(next).toBeFocused();
+  expect(await layout()).toEqual(beforeFailure);
+  await queue.click();
+  await expect(panel.getByText("所选章节还没有可播放的音频")).toBeVisible();
+  await expect(queue).toContainText("第2章");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.lastReady = true; });
+  await next.click();
+  await expect(queue).toContainText("第3章");
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(queue).toContainText("第2章");
+  await expect(reader).toHaveAttribute("data-chapter-id", reading);
+});

@@ -1,3 +1,4 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -108,7 +109,12 @@ export function AboutSettings() {
             className="flex flex-wrap items-baseline justify-between gap-3"
           >
             <dt className="text-muted-foreground">{link.label}</dt>
-            <dd>
+            <dd className="flex h-7 items-center gap-1">
+              {failedUrl === link.href && (
+                <ActionFeedback message={t`无法打开浏览器`}>
+                  <code className="text-xs break-all select-all">{link.href}</code>
+                </ActionFeedback>
+              )}
               <a
                 href={link.href}
                 target="_blank"
@@ -130,11 +136,6 @@ export function AboutSettings() {
         ))}
       </dl>
       <DesktopUpdateSettings />
-      {failedUrl && (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          <Trans>无法打开浏览器，请手动访问 {failedUrl}。</Trans>
-        </p>
-      )}
       <div className="space-y-3 border-t pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">

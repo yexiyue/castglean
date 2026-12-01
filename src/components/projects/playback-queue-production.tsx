@@ -1,24 +1,13 @@
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   type ListeningBatch_Serialize as Batch,
-  type ChapterAudioMode,
-  type Configuration,
   commands,
-  type VoiceRef,
 } from "@/lib/bindings";
 import { startListeningRange } from "@/lib/listening-batch-start";
-
-export type QueueWorkspace = {
-  projectId: string;
-  chapters: { id: string; title: string }[];
-  chapterId: string;
-  mode: ChapterAudioMode;
-  narrator: VoiceRef | null;
-  configuration: Configuration | null;
-};
 
 export function QueueProduction({
   workspace,

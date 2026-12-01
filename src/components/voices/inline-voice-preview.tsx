@@ -1,5 +1,10 @@
-import { Trans, useLingui } from "@lingui/react/macro";
-import { LoaderCircleIcon, PauseIcon, PlayIcon } from "lucide-react";
+import { useLingui } from "@lingui/react/macro";
+import {
+  LoaderCircleIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useVoicePlayer } from "./voice-player";
@@ -26,6 +31,7 @@ export function InlineVoicePreview({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const current = audioId ?? resolved;
+  const needsRetry = failed || (!!current && current === inlineErrorId);
   const playing = !!current && current === playingId;
   useEffect(() => {
     mounted.current = true;
@@ -52,7 +58,7 @@ export function InlineVoicePreview({
       if (!audioId) setResolved(id);
       await toggleInline(id, name);
     } catch {
-      if (mounted.current) {
+      if (mounted.current && isCurrentRequest()) {
         setResolved(null);
         setFailed(true);
       }
@@ -68,23 +74,26 @@ export function InlineVoicePreview({
         size="sm"
         variant="ghost"
         disabled={disabled || loading}
+        title={needsRetry ? t`重试试听` : undefined}
         onClick={() => void toggle()}
       >
         {loading ? (
           <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+        ) : needsRetry ? (
+          <RotateCcwIcon aria-hidden />
         ) : playing ? (
           <PauseIcon aria-hidden />
         ) : (
           <PlayIcon aria-hidden />
         )}
-        {playing
-          ? t({ message: "暂停", comment: "试听播放器暂停按钮" })
-          : label}
+        {needsRetry
+          ? t`重试试听`
+          : playing
+            ? t({ message: "暂停", comment: "试听播放器暂停按钮" })
+            : label}
       </Button>
-      {(failed || (!!current && current === inlineErrorId)) && (
-        <p role="alert" className="text-xs text-destructive">
-          <Trans>无法播放这段音频，请重新选择试听。</Trans>
-        </p>
+      {needsRetry && (
+        <span className="sr-only" role="status">{t`播放失败`}</span>
       )}
     </div>
   );

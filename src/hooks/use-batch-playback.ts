@@ -177,7 +177,7 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
             });
             if (live && current.current === cursor) {
               select(
-                played
+                played || allowed()
                   ? {
                       ...cursor,
                       runId: item.runId,
@@ -213,10 +213,10 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
       cursor?.runId &&
       !player.state.active &&
       player.state.gapIndex == null &&
-      !player.state.finishedBatchChapter
+      !player.state.finishedBatchChapter &&
+      !(player.state.failed && player.state.batchId === cursor.batchId)
     )
       select(null);
-    if (cursor?.runId && player.state.failed) select(null);
   }, [
     cursor,
     player.state.active,
@@ -228,13 +228,14 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
   ]);
   const playChapter: NonNullable<
     ChapterPlayerSession["playBatchChapter"]
-  > = async (index, status, unitIndex, batchId, allowed) => {
+  > = async (index, status, unitIndex, batchId, allowed, choice) => {
     const played = await player.start(unitIndex, status, {
       batchId,
       follow: true,
       allowed,
+      choice,
     });
-    if (played)
+    if (played && !choice.aborted)
       select({
         projectId: status.run.projectId,
         batchId,

@@ -7,7 +7,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(15000);
 try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&issues-fail=1");
-  await page.getByText("无法读取章节分析或待检查项，已有结果保留。").waitFor();
+  await page.getByRole("button", { name: "无法读取章节分析或待检查项，已有结果保留。" }).click();
   const startCount = () => page.evaluate(() => window.fixture.calls.filter((call) => ["chapter_analysis_start", "agent_start"].includes(call.command)).length);
   assert.equal(await startCount(), 0);
   await page.evaluate(() => { window.fixture.recoveredIssues = true; });
@@ -29,7 +29,7 @@ try {
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await page.getByRole("radio", {name:"多角色", exact:true}).check();
   const before = await startCount();
-  await page.getByRole("button", { name: "分析本章角色", exact: true }).waitFor();
+  await page.getByRole("dialog", { name: "本书音频设置" }).getByRole("button", { name: "多角色朗读", exact: true }).waitFor();
   assert.equal(await startCount(), before);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_start").length), 0);
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1&no-default=1");

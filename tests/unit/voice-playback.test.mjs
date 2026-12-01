@@ -98,15 +98,18 @@ test("late media errors cannot reopen stopped UI or mark a replacement as failed
   assert.equal(f.latest().error, true);
 });
 
-test("old failure cleanup cannot publish an error after a new request starts", async () => {
+test("a late waveform rejection during a source switch cannot replace the newer source", async () => {
   const release = deferred();
+  const read = deferred();
   const f = fixture({
-    voiceAudioWaveform: (id) => id === "one" ? Promise.reject(new Error("bad WAV")) : Promise.resolve(waveform),
+    voiceAudioWaveform: (id) => id === "one" ? read.promise : Promise.resolve(waveform),
     voiceAudioLease: (id, playing) => !playing && id === "one" ? release.promise : Promise.resolve(),
   });
   const old = f.playback.play("one", "One");
   await flush();
   const next = f.playback.play("two", "Two");
+  read.reject(new Error("bad WAV"));
+  await old;
   release.resolve();
   await Promise.all([old, next]);
   assert.equal(f.latest().source.id, "two");
@@ -150,11 +153,111 @@ test("invalid nullable waveform is rejected before a media element is created", 
     { duration: 1, peaks: [[]] },
     { duration: 1, peaks: [[null]] },
   ]) {
-    const f = fixture({ voiceAudioWaveform: async () => invalid });
+    let result = invalid;
+    const f = fixture({ voiceAudioWaveform: async () => result });
     await f.playback.play("one", "One");
-    assert.deepEqual(f.latest(), { source: null, error: true });
-    assert.deepEqual(f.events.map((event) => event.kind), ["acquire", "release"]);
+    assert.deepEqual(f.latest(), { source: { id: "one", label: "One", transcript: undefined }, error: true });
+    assert.deepEqual(f.events.map((event) => event.kind), ["acquire"]);
+    result = waveform;
+    await f.playback.toggle("one", "One");
+    assert.equal(f.latest().source.id, "one");
+    assert.equal(f.latest().error, false);
+    assert.deepEqual(f.latest().source.playback.waveform, waveform);
+    await f.playback.stop();
+    assert.equal(f.events.at(-1).lease, f.events[0].lease);
   }
+});
+
+function libraryReferenceFixture(readWaveform) {
+  const tokens = new Set();
+  const calls = [];
+  let deleted = false;
+  const f = fixture({
+    voiceAudioWaveform: readWaveform,
+    async voiceAudioLease(id, acquire, token) {
+      calls.push({ id, acquire, token });
+      if (deleted) throw new Error("unknown audio");
+      if (acquire) tokens.add(token);
+      else {
+        assert.ok(tokens.delete(token), "release must match an acquired lease");
+        deleted = tokens.size === 0;
+      }
+    },
+  });
+  return { ...f, calls, deleted: () => deleted };
+}
+
+test("library reference survives waveform and media retries until the final stop", async () => {
+  let reads = 0;
+  const f = libraryReferenceFixture(async () => {
+    if (++reads === 1) throw new Error("waveform unavailable");
+    return waveform;
+  });
+  const play = () => f.playback.play("reference", "Voice", "Transcript");
+  await play();
+  assert.equal(f.latest().error, true);
+  await play();
+  const original = f.latest().source.playback;
+  original.media.dispatchEvent(new Event("error"));
+  assert.equal(f.latest().error, true);
+  await play();
+  original.onError();
+  assert.equal(f.latest().error, false);
+  assert.equal(f.latest().source.transcript, "Transcript");
+  assert.notEqual(f.latest().source.playback.media, original.media);
+  assert.equal(f.calls.length, 1);
+  await f.playback.stop();
+  assert.equal(f.deleted(), true);
+  assert.deepEqual(f.calls[1], { ...f.calls[0], acquire: false });
+  assert.equal(f.calls.length, 2);
+});
+
+for (const close of ["stop", "dispose"]) {
+  test(`${close} releases the reference during a pending retry and ignores late media`, async () => {
+    const retryRead = deferred();
+    let reads = 0;
+    const f = libraryReferenceFixture(() => ++reads === 1 ? waveform : retryRead.promise);
+    await f.playback.play("reference", "Voice");
+    f.latest().source.playback.onError();
+    const retry = f.playback.play("reference", "Voice");
+    await flush();
+    assert.equal(reads, 2);
+    await f.playback[close]();
+    const snapshots = f.snapshots.length;
+    retryRead.resolve(waveform);
+    await retry;
+    assert.equal(f.snapshots.length, snapshots);
+    assert.equal(f.events.filter((event) => event.kind === "create").length, 1);
+    assert.equal(f.deleted(), true);
+    assert.equal(f.calls.length, 2);
+    assert.deepEqual(f.calls[1], { ...f.calls[0], acquire: false });
+  });
+}
+
+test("switching sources while a reference retry is pending releases only the old lease", async () => {
+  const read = deferred();
+  let referenceReads = 0;
+  const f = fixture({
+    voiceAudioWaveform: id => id === "reference" && ++referenceReads === 2 ? read.promise : waveform,
+  });
+  await f.playback.play("reference", "Voice");
+  const oldError = f.latest().source.playback.onError;
+  oldError();
+  const retry = f.playback.play("reference", "Voice");
+  await flush();
+  await f.playback.play("newer", "Newer");
+  read.reject(new Error("late reference failure"));
+  await retry;
+  oldError();
+  assert.equal(f.latest().source.id, "newer");
+  assert.equal(f.latest().error, false);
+  const leases = f.events.filter(e => e.kind === "acquire" || e.kind === "release");
+  assert.deepEqual(leases.map(e => [e.id, e.kind]), [
+    ["reference", "acquire"], ["reference", "release"], ["newer", "acquire"],
+  ]);
+  assert.equal(leases[0].lease, leases[1].lease);
+  await f.playback.dispose();
+  assert.equal(f.events.at(-1).lease, leases[2].lease);
 });
 
 
@@ -197,4 +300,19 @@ test("an inline preview keeps its prepared audio when the webview requires anoth
   await playback.stop();
   assert.deepEqual(leases.map(({ playing }) => playing), [true, false]);
   assert.equal(leases[0].lease, leases[1].lease);
+});
+
+
+test("pausing while media startup is pending keeps the prepared preview", async () => {
+  const f = fixture();
+  await f.playback.play("sample", "Sample");
+  const media = f.latest().source.playback.media;
+  const startup = deferred();
+  media.paused = true;
+  media.play = () => startup.promise;
+  const pending = f.playback.toggle("sample", "Sample");
+  startup.reject(new DOMException("Interrupted by pause", "AbortError"));
+  await pending;
+  assert.equal(f.latest().error, false);
+  assert.equal(f.latest().source.playback.media, media);
 });

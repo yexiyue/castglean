@@ -1,3 +1,4 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
 import { HeadphonesIcon } from "lucide-react";
@@ -116,29 +117,27 @@ export function ProjectWorkspace({
     >
       <AppSidebar
         section={section}
+        feedback={
+          refreshFailed && (
+            <ActionFeedback
+              message={t`无法更新工程状态，已有内容保留。请重新读取后继续编辑。`}
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setRefresh((n) => n + 1)}
+              >
+                <Trans>重新读取</Trans>
+              </Button>
+            </ActionFeedback>
+          )
+        }
         onSectionChange={(next) => void navigateSection(next)}
       />
       <div
         data-slot="project-workspace-surface"
         className="isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden workspace-surface"
       >
-        {refreshFailed && (
-          <div
-            role="alert"
-            className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs text-destructive"
-          >
-            <Trans>
-              无法更新工程状态，已有内容保留。请重新读取后继续编辑。
-            </Trans>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setRefresh((n) => n + 1)}
-            >
-              <Trans>重新读取</Trans>
-            </Button>
-          </div>
-        )}
         {results && (
           <main className="flex min-h-0 flex-1 flex-col">
             <AppState

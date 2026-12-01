@@ -1,5 +1,6 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { NovelImportDialog } from "@/components/projects/novel-import-dialog";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import {
   Link,
   useLocation,
@@ -54,7 +55,10 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   const { player, inlineControls } = useChapterPlayback();
   const showChapterBar =
     (!inlineControls || location.pathname === "/settings") &&
-    (player.state.active || !!player.state.finishedChapter || !!player.state.finishedBatchChapter ||
+    (!!player.continuousControl ||
+      player.state.active ||
+      !!player.state.finishedChapter ||
+      !!player.state.finishedBatchChapter ||
       player.state.failed ||
       player.state.gapIndex != null);
   const {
@@ -277,6 +281,25 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             data-tauri-drag-region={window.desktop ? "" : undefined}
             className="h-full min-w-4 flex-1 peer-not-empty:hidden"
           />
+          {(window.failedAction || window.readFailed) && (
+            <ActionFeedback
+              message={
+                window.failedAction ? t`窗口操作失败` : t`无法读取窗口状态`
+              }
+            >
+              <Button size="sm" variant="outline" onClick={window.retry}>
+                {window.failedAction === "close"
+                  ? t`关闭窗口`
+                  : window.failedAction === "minimize"
+                    ? t`最小化窗口`
+                    : window.failedAction === "maximize"
+                      ? window.maximized
+                        ? t`还原窗口`
+                        : t`最大化窗口`
+                      : t`重新读取`}
+              </Button>
+            </ActionFeedback>
+          )}
           {window.platform === "windows" && !window.fullscreen && (
             <WindowControls
               maximized={window.maximized}
@@ -284,14 +307,6 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             />
           )}
         </header>
-        {window.failed && (
-          <div
-            role="alert"
-            className="bg-background px-4 py-1 text-xs text-destructive"
-          >
-            <Trans>无法完成窗口操作。请取消后重试。</Trans>
-          </div>
-        )}
         <WindowCloseGuard />
         {request && <NovelImportDialog request={request} />}
         <AuditionRecovery />

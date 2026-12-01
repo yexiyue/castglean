@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { commands } from "@/lib/bindings";
@@ -99,11 +98,14 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
   }, [visible]);
   const stop = useCallback(() => {
     playbackRequest.current++;
+    inlineId.current = null;
     return playback.stop();
   }, [playback]);
   const stopInline = useCallback(
     (id: string) => {
-      if (inlineId.current === id) void playback.stop();
+      if (inlineId.current !== id) return;
+      inlineId.current = null;
+      void playback.stop();
     },
     [playback],
   );
@@ -142,6 +144,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
   );
   useEffect(
     () => () => {
+      playbackRequest.current++;
       void playback.dispose().catch(() => {});
     },
     [playback],
@@ -170,33 +173,57 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
               <Trans comment="停止音色试听并释放音频">停止</Trans>
             </Button>
           </div>
-          {source && (
-            <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-              {source.playback ? (
-                <WavePlayer
-                  key={source.id}
-                  src={convertFileSrc(source.id, "voice-audio")}
-                  media={source.playback.media}
-                  peaks={source.playback.waveform.peaks}
-                  duration={source.playback.waveform.duration}
-                  onError={source.playback.onError}
-                />
-              ) : (
-                <Skeleton className="h-24 w-full" />
-              )}
-            </Suspense>
-          )}
+          <div className="flex min-h-24 items-center">
+            {error ? (
+              <div className="flex items-center gap-2 text-sm">
+                <span role="status">
+                  {source ? (
+                    <Trans>播放失败</Trans>
+                  ) : (
+                    <Trans>停止试听失败</Trans>
+                  )}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (!source) {
+                      void stop();
+                      return;
+                    }
+                    void context.play(
+                      source.id,
+                      source.label,
+                      source.transcript,
+                    );
+                  }}
+                >
+                  {source ? <Trans>重试试听</Trans> : <Trans>重试停止</Trans>}
+                </Button>
+              </div>
+            ) : (
+              source && (
+                <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+                  {source.playback ? (
+                    <WavePlayer
+                      key={source.id}
+                      src={convertFileSrc(source.id, "voice-audio")}
+                      media={source.playback.media}
+                      peaks={source.playback.waveform.peaks}
+                      duration={source.playback.waveform.duration}
+                      onError={source.playback.onError}
+                    />
+                  ) : (
+                    <Skeleton className="h-24 w-full" />
+                  )}
+                </Suspense>
+              )
+            )}
+          </div>
           {source?.transcript && (
             <p className="max-h-14 overflow-y-auto border-t pt-3 text-xs leading-relaxed text-muted-foreground">
               {source.transcript}
             </p>
-          )}
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                <Trans>无法播放这段音频，请重新选择试听。</Trans>
-              </AlertDescription>
-            </Alert>
           )}
         </aside>
       )}

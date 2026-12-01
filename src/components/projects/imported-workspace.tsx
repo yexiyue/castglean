@@ -1,3 +1,4 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
@@ -1418,6 +1419,20 @@ export function ImportedWorkspace({
         className="flex h-full min-w-0 flex-1 items-center gap-1 px-1.5"
       >
         {chapterTitle}
+        {(analysis.failure || issues.failed) && (
+          <ActionFeedback message={t`无法读取章节分析或待检查项，已有结果保留。`}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                issues.reload();
+                void analysis.reload().catch(() => {});
+              }}
+            >
+              <Trans>重试读取</Trans>
+            </Button>
+          </ActionFeedback>
+        )}
         {!reader.readOnly &&
           !inCharacterCenter &&
           snapshot?.versionId &&
@@ -1749,26 +1764,6 @@ export function ImportedWorkspace({
       {!reader.readOnly && !recoveryInAssistant && (
         <StructureRecovery operations={structure} onRead={changed} />
       )}
-      {analysis.failure || issues.failed ? (
-        <div
-          role="alert"
-          className="flex items-center gap-2 border-b px-3 py-2 text-xs text-destructive"
-        >
-          <span className="flex-1">
-            <Trans>无法读取章节分析或待检查项，已有结果保留。</Trans>
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              issues.reload();
-              void analysis.reload().catch(() => {});
-            }}
-          >
-            <Trans>重试读取</Trans>
-          </Button>
-        </div>
-      ) : null}
       <ChapterRecoveryNotices
         chapters={project.chapters}
         candidateIds={snapshot?.candidateIds}
@@ -1817,11 +1812,11 @@ export function ImportedWorkspace({
       )}
       <div
         ref={paneLayout}
-        className="group/workspace grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] overflow-hidden"
+        className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] overflow-hidden"
       >
         <div
           ref={directoryColumn}
-          className="workspace-pane col-start-1 row-span-2 row-start-1"
+          className="workspace-pane col-start-1 row-start-1"
           data-open={directoryColumnOpen}
           inert={!directoryColumnOpen}
           style={
@@ -2168,6 +2163,31 @@ export function ImportedWorkspace({
                       <SessionPalette ai={ai} />
                     ) : (
                       <>
+                        {ai.failure && (
+                          <ActionFeedback message={t`助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。`}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setPanel("assistant");
+                                setInspectorOpen(true);
+                                if (small) setDirectoryOpen(false);
+                              }}
+                            >
+                              <Trans>查看助手</Trans>
+                            </Button>
+                            {(ai.failure.detail === "configuration_changed" ||
+                              ai.failure.detail === "configuration_unavailable") && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openSettings("models")}
+                              >
+                                <Trans>服务连接</Trans>
+                              </Button>
+                            )}
+                          </ActionFeedback>
+                        )}
                         {activeReviewReturn && (
                           <IconAction
                             label={t`返回 AI 助手`}
@@ -2202,39 +2222,6 @@ export function ImportedWorkspace({
                   render={<div />}
                   className="flex min-h-0 flex-col overflow-hidden text-base"
                 >
-                  {ai.failure && panel === "inspector" && (
-                    <div
-                      role="alert"
-                      className="flex items-center gap-2 border-b px-3 py-2 text-xs text-destructive"
-                    >
-                      <span className="flex-1">
-                        <Trans>
-                          助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。
-                        </Trans>
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setPanel("assistant");
-                          setInspectorOpen(true);
-                          if (small) setDirectoryOpen(false);
-                        }}
-                      >
-                        <Trans>查看助手</Trans>
-                      </Button>
-                      {(ai.failure.detail === "configuration_changed" ||
-                        ai.failure.detail === "configuration_unavailable") && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openSettings("models")}
-                        >
-                          <Trans>服务连接</Trans>
-                        </Button>
-                      )}
-                    </div>
-                  )}
                   {progress?.analyze && ai.active && (
                     <div role="status" className="border-b px-3 py-2 text-xs">
                       <p>{t`正在分析 ${project.chapters.find((c) => c.id === ai.snapshot?.run?.workspaceContext?.chapterId)?.title ?? t`章节`}`}</p>
@@ -2505,114 +2492,112 @@ export function ImportedWorkspace({
           </Dialog>
         )}
         {!reader.readOnly && (
-          <div className="col-span-2 col-start-2 row-start-2 flex min-w-0">
-            {inCharacterCenter && !small && (
-              <div aria-hidden="true" className="w-72 shrink-0 border-r" />
+          <div
+            ref={chapterAudioFooter}
+            data-slot="chapter-audio-footer"
+            className="relative col-span-full row-start-2 min-w-0"
+          >
+            {(trackFeedback ||
+              (!activeAudioDialog && audioSettingsFeedback)) && (
+              <div className="absolute inset-x-2 bottom-full z-10 w-fit max-w-full divide-y rounded-lg border bg-popover shadow-sm">
+                {trackFeedback}
+                {!activeAudioDialog && audioSettingsFeedback}
+              </div>
             )}
-            <div
-              ref={chapterAudioFooter}
-              data-slot="chapter-audio-footer"
-              className="relative min-w-0 flex-1"
-            >
-              {(trackFeedback ||
-                (!activeAudioDialog && audioSettingsFeedback)) && (
-                <div className="absolute inset-x-2 bottom-full z-10 w-fit max-w-full divide-y rounded-lg border bg-popover shadow-sm">
-                  {trackFeedback}
-                  {!activeAudioDialog && audioSettingsFeedback}
-                </div>
-              )}
-              {!activeAudioDialog && bookSettingsError}
-              {inspectingOtherMode && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => void afterPauseExit(() => setViewMode(null))}
-                >
-                  <Trans>返回章节状态</Trans>
-                </Button>
-              )}
-              {visible &&
-                !inCharacterCenter &&
-                !activeAudioDialog &&
-                showSettingsHint && (
-                  <ChapterPlaybackHint
-                    key={audio.status ? "track-controls" : "standalone-controls"}
-                    footer={chapterAudioFooter}
-                    save={bookSettings.request}
-                  />
-                )}
-              {(!audio.desktop || bookSettings.snapshot) && (
-                <ChapterAudioTrack
-                  chapterId={chapter.id}
-                  queueWorkspace={visible && !inCharacterCenter && audio.desktop && bookSettings.snapshot ? {
-                    projectId: project.id,
-                    chapters: project.chapters,
-                    chapterId: chapter.id,
-                    mode: audioMode,
-                    narrator: currentNarrator,
-                    configuration: selectedModel && !needsModelConfirmation ? {
-                      selection: selectedModel.selection,
-                      revision: selectedModel.revision,
-                      reasoning: assistant.effectiveEffort,
-                    } : null,
-                  } : undefined}
-                  nextAction={
-                    audio.desktop && workflow && renderWorkflowAction(workflow)
-                  }
-                  onViewRun={showAudioRun}
-                  audio={audio}
-                  narratorSelected={!!currentNarrator}
-                  analysisReady={!!analysisVersion}
-                  onOptions={openChapterAudioSettings}
-                  onReturn={() => {
-                    const target = player.state.target;
-                    if (!target || !player.state.unit) return;
-                    requestReturn({
-                      projectId: target.projectId,
-                      chapterId: target.chapterId,
-                      range: player.state.unit.range,
-                    });
-                    if (target.projectId !== project.id) {
-                      void navigate({
-                        to: "/project/$id",
-                        params: { id: target.projectId },
-                        search: { section: "chapters" },
-                      });
-                    }
-                  }}
-                  onStart={startChapterAudio}
-                  checkOpen={activeAudioDialog === "check"}
-                  onCheck={(trigger) =>
-                    void afterPauseExit(() => showAudioDialog("check", trigger))
-                  }
-                  onListen={
-                    selectedAudioMode
-                      ? () => void afterPauseExit(listenToChapter)
-                      : undefined
-                  }
-                  listenDisabled={
-                    !!selectedAudioMode &&
-                    analysisUnavailable &&
-                    !!selectedModel &&
-                    !needsModelConfirmation
-                  }
-                  player={player}
-                  selectedSegmentId={selected?.id ?? null}
-                  speakerColors={speakerColors}
-                  requestedPause={pauseObject}
-                  pauseContainer={pauseContainer}
-                  onPauseSelect={choosePause}
-                  onPauseCommitted={setPauseObject}
-                  pauseExitGuard={pauseExitGuard}
-                  pauseOperationGuard={pauseOperationGuard}
-                  pauseDirtyGuard={pauseDirtyGuard}
-                  onLocate={(range) => {
-                    if (!audio.status?.arrangement.stale)
-                      locateAudioSegment(range);
-                  }}
+            {audio.desktop && !bookSettings.snapshot && (
+              <div className="flex h-11 items-center">{!activeAudioDialog && bookSettingsError}</div>
+            )}
+            {inspectingOtherMode && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => void afterPauseExit(() => setViewMode(null))}
+              >
+                <Trans>返回章节状态</Trans>
+              </Button>
+            )}
+            {visible &&
+              !inCharacterCenter &&
+              !activeAudioDialog &&
+              showSettingsHint && (
+                <ChapterPlaybackHint
+                  key={audio.status ? "track-controls" : "standalone-controls"}
+                  footer={chapterAudioFooter}
+                  save={bookSettings.request}
                 />
               )}
-            </div>
+            {(!audio.desktop || bookSettings.snapshot) && (
+              <ChapterAudioTrack
+                chapterId={chapter.id}
+                queueWorkspace={visible && !inCharacterCenter && audio.desktop && bookSettings.snapshot ? {
+                  projectId: project.id,
+                  chapters: project.chapters,
+                  chapterId: chapter.id,
+                  mode: audioMode,
+                  narrator: currentNarrator,
+                  configuration: selectedModel && !needsModelConfirmation ? {
+                    selection: selectedModel.selection,
+                    revision: selectedModel.revision,
+                    reasoning: assistant.effectiveEffort,
+                  } : null,
+                } : undefined}
+                nextAction={
+                  audio.desktop && workflow && renderWorkflowAction(workflow)
+                }
+                onViewRun={showAudioRun}
+                audio={audio}
+                narratorSelected={!!currentNarrator}
+                analysisReady={!!analysisVersion}
+                settingsFailed={bookSettings.failed}
+                onOptions={openChapterAudioSettings}
+                onReturn={() => {
+                  const target = player.state.target;
+                  if (!target || !player.state.unit) return;
+                  requestReturn({
+                    projectId: target.projectId,
+                    chapterId: target.chapterId,
+                    range: player.state.unit.range,
+                  });
+                  if (target.projectId !== project.id) {
+                    void navigate({
+                      to: "/project/$id",
+                      params: { id: target.projectId },
+                      search: { section: "chapters" },
+                    });
+                  }
+                }}
+                onStart={startChapterAudio}
+                checkOpen={activeAudioDialog === "check"}
+                onCheck={(trigger) =>
+                  void afterPauseExit(() => showAudioDialog("check", trigger))
+                }
+                onListen={
+                  selectedAudioMode
+                    ? () => void afterPauseExit(listenToChapter)
+                    : undefined
+                }
+                listenDisabled={
+                  !!selectedAudioMode &&
+                  analysisUnavailable &&
+                  !!selectedModel &&
+                  !needsModelConfirmation
+                }
+                player={player}
+                selectedSegmentId={selected?.id ?? null}
+                speakerColors={speakerColors}
+                requestedPause={pauseObject}
+                pauseContainer={pauseContainer}
+                onPauseSelect={choosePause}
+                onPauseCommitted={setPauseObject}
+                pauseExitGuard={pauseExitGuard}
+                pauseOperationGuard={pauseOperationGuard}
+                pauseDirtyGuard={pauseDirtyGuard}
+                onLocate={(range) => {
+                  if (!audio.status?.arrangement.stale)
+                    locateAudioSegment(range);
+                }}
+              />
+            )}
           </div>
         )}
       </div>

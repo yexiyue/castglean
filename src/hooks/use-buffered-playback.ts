@@ -57,10 +57,8 @@ export function useBufferedPlayback(
             batchId,
             allowed: () => live && chapterPlaybackIntent() === expected,
           });
-          if (!started && live) stop();
-          return;
-        }
-        if (status.run.status === "succeeded") {
+          if (started) return;
+        } else if (status.run.status === "succeeded") {
           stop();
           return;
         }

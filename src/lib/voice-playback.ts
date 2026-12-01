@@ -1,3 +1,4 @@
+import { interruptedByPause } from "./media-playback";
 import type { VoiceWaveform } from "./bindings";
 
 export interface PlaybackWaveform {
@@ -62,6 +63,7 @@ function validateWaveform(waveform: VoiceWaveform): PlaybackWaveform {
 export class VoicePlayback {
   private request = 0;
   private playback: VoiceAudioSource["playback"];
+  private currentLease?: Lease;
   private leases = new Set<Lease>();
   private snapshot: VoicePlaybackSnapshot = { source: null, error: false };
   private host: PlaybackHost;
@@ -96,7 +98,7 @@ export class VoicePlayback {
     return lease.releasing;
   }
 
-  private async clearCurrent(): Promise<void> {
+  private detachMedia(): void {
     const playback = this.playback;
     this.playback = undefined;
     if (playback) {
@@ -106,7 +108,16 @@ export class VoicePlayback {
       media.removeAttribute("src");
       media.load();
     }
-    await Promise.all([...this.leases].map((lease) => this.release(lease)));
+  }
+
+  private async clearCurrent(keep?: Lease): Promise<void> {
+    this.currentLease = keep;
+    this.detachMedia();
+    await Promise.all(
+      [...this.leases]
+        .filter((lease) => lease !== keep)
+        .map((lease) => this.release(lease)),
+    );
   }
 
   async play(
@@ -116,18 +127,28 @@ export class VoicePlayback {
     autoplay = false,
   ): Promise<void> {
     const request = ++this.request;
-    this.publish(null);
-    const lease = { id, token: crypto.randomUUID() };
+    const source = { id, label, transcript };
+    const held = this.currentLease?.id === id ? this.currentLease : undefined;
+    const fail = () => {
+      if (request !== this.request || this.snapshot.error) return;
+      // Releasing the last lease would delete a library reference's temporary WAV.
+      this.detachMedia();
+      this.publish(source, true);
+    };
+    this.publish(source);
     try {
-      await this.clearCurrent();
+      await this.clearCurrent(held);
       if (request !== this.request) return;
-      await this.host.voiceAudioLease(id, true, lease.token);
-      this.leases.add(lease);
-      if (request !== this.request) {
-        await this.release(lease);
-        return;
+      if (!held) {
+        const lease = { id, token: crypto.randomUUID() };
+        await this.host.voiceAudioLease(id, true, lease.token);
+        this.leases.add(lease);
+        if (request !== this.request) {
+          await this.release(lease);
+          return;
+        }
+        this.currentLease = lease;
       }
-      this.publish({ id, label, transcript });
       const result = await this.host.voiceAudioWaveform(id);
       if (request !== this.request) return;
       const waveform = validateWaveform(result);
@@ -135,10 +156,7 @@ export class VoicePlayback {
       const playback = {
         media,
         waveform,
-        onError: () => {
-          if (request === this.request && !this.snapshot.error)
-            this.publish(this.snapshot.source, true);
-        },
+        onError: fail,
       };
       this.playback = playback;
       media.addEventListener("error", playback.onError);
@@ -149,15 +167,14 @@ export class VoicePlayback {
         } catch (error) {
           // Keep prepared media when a webview requires a fresh click after IPC.
           if (
+            !interruptedByPause(media, error) &&
             !(error instanceof DOMException && error.name === "NotAllowedError")
           )
             throw error;
         }
       }
     } catch {
-      if (request !== this.request) return;
-      await this.clearCurrent().catch(() => {});
-      if (request === this.request) this.publish(null, true);
+      fail();
     }
   }
 
@@ -190,8 +207,8 @@ export class VoicePlayback {
     }
     try {
       await current.media.play();
-    } catch {
-      current.onError();
+    } catch (error) {
+      if (!interruptedByPause(current.media, error)) current.onError();
     }
   }
 

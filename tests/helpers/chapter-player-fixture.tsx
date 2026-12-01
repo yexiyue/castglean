@@ -1,14 +1,18 @@
 import { createElement, StrictMode } from "react";
+import { i18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { commands, type ChapterAudioStatusView_Serialize as StatusView } from "../../src/lib/bindings";
 import { useBatchPlayback } from "../../src/hooks/use-batch-playback";
 import { useBufferedPlayback } from "../../src/hooks/use-buffered-playback";
 import { useChapterPlayer } from "../../src/hooks/use-chapter-player";
+import { usePlaybackQueue, type QueueWorkspace } from "../../src/hooks/use-playback-queue";
 import { chapterPlaybackPlan } from "./chapter-playback-plan";
 
 /** Media load resets paused synchronously, as browsers do when switching sources. */
 class TestAudio extends EventTarget {
+  muted = false;
   paused = true;
   currentTime = 0;
   src = "";
@@ -33,7 +37,7 @@ class TestAudio extends EventTarget {
   }
 }
 
-export function mountPlayer(real = false) {
+export function mountPlayer(real = false, workspace?: QueueWorkspace) {
   const originalAudio = window.Audio;
   const originalPrepare = commands.chapterAudioPlayback;
   let current: StatusView | null = null;
@@ -52,12 +56,14 @@ export function mountPlayer(real = false) {
       return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
     },
   };
-  let audio: TestAudio;
-  if (real) { window.Audio = function () { const element = new originalAudio(); element.muted = true; audio = element as unknown as TestAudio; return element; } as unknown as typeof Audio; }
+  const elements: TestAudio[] = [];
+  // The older element keeps its source until a prepared neighbor takes over.
+  const currentMedia = () => elements.find(element => element.src) ?? elements.at(-1);
+  if (real) { window.Audio = function () { const element = new originalAudio(); element.muted = true; elements.push(element as unknown as TestAudio); return element; } as unknown as typeof Audio; }
   else window.Audio = class extends TestAudio {
     constructor() {
       super();
-      audio = this;
+      elements.push(this);
     }
   } as unknown as typeof Audio;
   const container = document.createElement("div");
@@ -65,18 +71,26 @@ export function mountPlayer(real = false) {
   const root = createRoot(container);
   let player: ReturnType<typeof useChapterPlayer>;
   let batch: ReturnType<typeof useBatchPlayback>;
+  let queue: ReturnType<typeof usePlaybackQueue>;
+  function QueueProbe() {
+    queue = usePlaybackQueue({ ...player, playBatchChapter: batch.playChapter }, workspace);
+    return null;
+  }
   function Harness({ status }: { status: StatusView | null }) {
     player = useChapterPlayer(status);
     batch = useBatchPlayback(player);
     useBufferedPlayback(player, batch.cursor);
-    return null;
+    return workspace ? <I18nProvider i18n={i18n}><QueueProbe /></I18nProvider> : null;
   }
   return {
+    choose: (id: string) => queue.choose(id),
+    choiceError: () => queue.rowError?.id ?? null,
+    latestMedia: () => elements.at(-1),
     render(status: StatusView | null) {
       current = status;
       flushSync(() => root.render(createElement(StrictMode, null, createElement(Harness, { status }))));
     },
-    async call(method: "start" | "seek" | "toggle" | "stop", value?: number, clipOnly = false) {
+    async call(method: "start" | "seek" | "toggle" | "stop" | "retry", value?: number, clipOnly = false) {
       let result: unknown;
       flushSync(() => {
         result = method === "start"
@@ -86,16 +100,21 @@ export function mountPlayer(real = false) {
       await result;
       flushSync(() => {});
     },
+    resumeBookmark(unitIndex: number, offsetMs: number) {
+      return player.start(unitIndex, undefined, { offsetMs, follow: true, continueBook: true });
+    },
     follow() { flushSync(() => batch.follow("p","batch")); },
     pauseBatch() { flushSync(() => batch.pause()); },
     resumeBatch() { flushSync(() => batch.resume()); },
     event(type: string) {
-      flushSync(() => audio.dispatchEvent(new Event(type)));
+      flushSync(() => currentMedia()?.dispatchEvent(new Event(type)));
     },
     snapshot() {
+      const audio = currentMedia();
       return { ...player.state, paused: audio?.paused, currentTime: audio?.currentTime, src: audio?.src, playCalls: audio?.playCalls };
     },
     dispose() {
+      const audio = currentMedia();
       flushSync(() => root.unmount());
       container.remove();
       window.Audio = originalAudio;

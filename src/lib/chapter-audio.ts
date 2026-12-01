@@ -19,6 +19,37 @@ export function hasCompleteAudio(status: ChapterAudioStatusView): boolean {
   );
 }
 
+/** 首次定位前用已生成片段预览时长；开始播放后以宿主冻结的媒体计划为准。 */
+export function playablePreview(status: ChapterAudioStatusView | null) {
+  if (!status) return null;
+  const { units } = status;
+  const first = units.findIndex(
+    (unit) => unit.status === "done" && unit.mediaId,
+  );
+  if (first < 0) return null;
+  const pauses = new Map(
+    status.arrangement.pauses.map((pause) => [
+      pause.afterIndex,
+      pause.durationMs,
+    ]),
+  );
+  let durationMs = 0;
+  for (let i = first; i < units.length; i++) {
+    const unit = units[i];
+    if (unit.status === "empty") continue;
+    if (unit.status !== "done" || !unit.mediaId || unit.durationMs == null)
+      break;
+    durationMs += unit.durationMs + (pauses.get(unit.index) ?? 0);
+  }
+  const chapterClock =
+    first === units.findIndex((unit) => unit.status !== "empty");
+  return {
+    index: units[first].index,
+    duration: durationMs / 1000,
+    chapterClock,
+  };
+}
+
 /** 重录完成、等待用户决定的版本；其他状态返回 null。 */
 export function pendingVersion(
   status: ChapterAudioStatusView | null,

@@ -1,10 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { LocateFixedIcon, SquareIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import { usePlaybackQueue } from "@/hooks/use-playback-queue";
+import { ChapterSeekBar } from "./chapter-seek-bar";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import { formatClock } from "@/lib/chapter-playback";
-import { cn } from "@/lib/utils";
+import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue } from "./playback-queue";
 import { useChapterPlayback } from "./chapter-playback-provider";
 
@@ -60,40 +62,6 @@ export function ChapterPlaybackBar() {
   );
 }
 
-export function ChapterPlaybackNotice({
-  player,
-  failureOnly = false,
-}: {
-  player: ChapterPlayerSession;
-  failureOnly?: boolean;
-}) {
-  const { failed, gapIndex, target } = player.state;
-  const chapterTitle = target?.chapterTitle;
-  if (failureOnly && gapIndex != null) return null;
-  const mediaFailed = failed && gapIndex == null;
-  if (!mediaFailed && (gapIndex == null || !chapterTitle)) return null;
-  return (
-    <div
-      role={mediaFailed ? "alert" : "status"}
-      className={cn(
-        "flex shrink-0 items-center gap-2 border-t px-3 py-1 text-xs",
-        mediaFailed ? "text-destructive" : "text-muted-foreground",
-      )}
-    >
-      <span className="flex-1">
-        {mediaFailed ? (
-          <Trans>音频无法播放，请重新选择片段。</Trans>
-        ) : (
-          <Trans>「{chapterTitle}」有后续片段暂不可播放。</Trans>
-        )}
-      </span>
-      <Button size="xs" variant="ghost" onClick={player.stop}>
-        <Trans>关闭</Trans>
-      </Button>
-    </div>
-  );
-}
-
 export function ChapterPlaybackControls({
   player,
   onReturn,
@@ -103,73 +71,71 @@ export function ChapterPlaybackControls({
 }) {
   const { t } = useLingui();
   const { state } = player;
-  const continuous = player.continuousControl;
-  if (
-    !continuous &&
-    !(
-      state.target &&
-      (state.active || state.finishedChapter || state.finishedBatchChapter)
-    )
-  )
-    return <ChapterPlaybackNotice player={player} />;
+  const queue = usePlaybackQueue(player);
+  const retry = state.failed && state.gapIndex == null;
+  const chapterTitle = state.target?.chapterTitle;
+  let notice = queue.rowError?.message;
+  if (retry) notice = t`播放失败`;
+  else if (chapterTitle && state.gapIndex != null)
+    notice = t`「${chapterTitle}」有后续片段暂不可播放。`;
   return (
     <section
       aria-label={t`章节播放控制`}
       data-slot="chapter-playback-bar"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t bg-card px-3 py-2 text-sm"
+      className="relative grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 border-t bg-card px-2 text-xs"
     >
-      <div className="min-w-0 flex-1">
-        <PlaybackQueue player={player} />
-      </div>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={continuous?.toggle ?? player.toggle}
-      >
-        {(continuous ? !continuous.paused : state.playing)
-          ? t`暂停`
-          : t`继续播放`}
-      </Button>
-      {state.unit && state.clock === "clip" && (
-        <span className="whitespace-nowrap text-muted-foreground">{t`片段 ${state.unit.index + 1}`}</span>
+      {(state.active || retry) && state.duration > 0 && (
+        <ChapterSeekBar
+          key={state.target?.runId}
+          time={state.time}
+          duration={state.duration}
+          onSeek={player.seek}
+        />
       )}
-      {state.duration > 0 && (
-        <>
-          <span className="text-muted-foreground tabular-nums">
-            <ChapterPlaybackClock
-              time={state.time}
-              duration={state.duration}
-              clock={state.clock}
-            />
+      <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+        <PlaybackQueue queue={queue} />
+        {notice ? (
+          <span
+            role="status"
+            className="ml-auto max-w-[50%] min-w-0 shrink-0 truncate"
+            title={notice}
+          >
+            {notice}
           </span>
-          <Slider
-            className="max-w-56 min-w-24 flex-1"
-            disabled={!state.unit}
-            aria-label={t`播放进度`}
-            value={[Math.min(state.time, state.duration)]}
-            min={0}
-            max={Math.max(state.duration, 0.1)}
-            step={0.1}
-            getAriaValueText={(_, value) =>
-              `${formatClock(value)} / ${formatClock(state.duration)}`
-            }
-            onValueChange={(value) =>
-              player.seek(typeof value === "number" ? value : value[0])
-            }
-          />
-        </>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={!state.unit?.range}
-        onClick={onReturn}
-      >
-        <Trans>返回播放位置</Trans>
-      </Button>
-      <Button size="sm" variant="ghost" onClick={player.stop}>
-        <Trans>停止播放</Trans>
-      </Button>
+        ) : (
+          state.duration > 0 && (
+            <span className="ml-auto min-w-0 shrink-0 truncate text-muted-foreground tabular-nums">
+              <ChapterPlaybackClock
+                time={state.time}
+                duration={state.duration}
+                clock={state.clock}
+              />
+            </span>
+          )
+        )}
+      </div>
+      <ChapterTransport player={player} queue={queue} />
+      <div className="flex min-w-0 items-center justify-end gap-1">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t`返回播放位置`}
+          title={t`返回播放位置`}
+          disabled={!state.unit?.range}
+          onClick={onReturn}
+        >
+          <LocateFixedIcon />
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t`停止播放`}
+          title={t`停止播放`}
+          onClick={player.stop}
+        >
+          <SquareIcon />
+        </Button>
+      </div>
     </section>
   );
 }

@@ -96,7 +96,7 @@ export async function checkHotkeys() {
     while (document.querySelector('[role="dialog"] [data-slot="dialog-title"]')?.textContent?.includes("Hotkeys test") && Date.now() < closeDeadline) await settle();
     check(!document.querySelector('[role="dialog"] [data-slot="dialog-title"]')?.textContent?.includes("Hotkeys test"), "dialog Escape closes normally");
     outside.focus(); press(outside, "b"); await settle(); check(toggles === 2, "dialog close restores shortcuts");
-    const track = node.querySelector<HTMLButtonElement>('button[aria-label="展开轨道"]');
+    const track = node.querySelector<HTMLButtonElement>('button[data-action="toggle-clip-track"][aria-expanded="false"]');
     check(!!track, "the collapsed audio track can be opened");
     track?.click();
     await settle();

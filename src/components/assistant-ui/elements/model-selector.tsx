@@ -31,12 +31,14 @@ export function ModelSelector({
   value,
   onValueChange,
   label,
+  note,
   onOpenSettings,
 }: {
   models: ModelOption[];
   value: string;
   onValueChange: (key: string) => void;
   label: string;
+  note?: string;
   onOpenSettings: (returnFocusTo?: HTMLElement) => void;
 }) {
   const { t } = useLingui();
@@ -79,7 +81,8 @@ export function ModelSelector({
         data-slot="model-selector-trigger"
         className="min-w-0 gap-1 px-2 text-xs font-normal text-muted-foreground"
         aria-label={label}
-        title={selected?.name ?? label}
+        aria-description={note}
+        title={note ?? selected?.name ?? label}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
@@ -92,7 +95,15 @@ export function ModelSelector({
         </span>
       </ComboboxTrigger>
 
+      {note && (
+        <span className="sr-only" role="status">
+          {note}
+        </span>
+      )}
       <ComboboxContent side="top" aria-label={label} className="w-64 min-w-0">
+        {note && (
+          <p className="px-2 py-1 text-xs text-muted-foreground">{note}</p>
+        )}
         {models.length > 0 ? (
           <>
             <ComboboxInput

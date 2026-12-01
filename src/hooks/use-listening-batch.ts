@@ -8,13 +8,14 @@ import {
 
 /** Notifications invalidate the read; rows and counts always come from the same committed snapshot. */
 export function useListeningBatch(
-  projectId: string,
+  projectId: string | undefined,
   batchId: string | null = null,
 ) {
   const [batch, setBatch] = useState<Batch | null>(null);
   const [failed, setFailed] = useState(false);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
+    if (!projectId) return;
     const n = ++sequence.current;
     try {
       const next = await commands.listeningBatchStatus(projectId, batchId);
@@ -29,7 +30,7 @@ export function useListeningBatch(
   useEffect(() => {
     setBatch(null);
     setFailed(false);
-    if (!isTauri()) return;
+    if (!isTauri() || !projectId) return;
     let active = true;
     const sub = events.listeningBatchRequested.listen(({ payload }) => {
       if (
@@ -74,7 +75,7 @@ export function useListeningBatch(
   }, [status, failed, refresh]);
   return {
     batch:
-      batch?.projectId === projectId && (!batchId || batch.id === batchId)
+      batch && batch.projectId === projectId && (!batchId || batch.id === batchId)
         ? batch
         : null,
     refresh,

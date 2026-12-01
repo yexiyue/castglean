@@ -68,11 +68,6 @@ export function WorkspaceAssistantComposer({
           </Button>
         </div>
       ) : null}
-      {reasoningFallback ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          <Trans>所选模型不支持原思考档位，已跟随模型默认。</Trans>
-        </p>
-      ) : null}
       <SessionInput
         focusToken={context}
         reference={
@@ -120,6 +115,7 @@ export function WorkspaceAssistantComposer({
         toolbar={
           <>
             <ModelSelector
+              note={reasoningFallback ? t`所选模型不支持原思考档位，已跟随模型默认。` : undefined}
               models={models}
               value={selectedModel?.key ?? ""}
               onValueChange={chooseModel}

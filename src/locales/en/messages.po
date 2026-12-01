@@ -10118,3 +10118,44 @@ msgstr "Default thinking"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "In unison"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放上一章"
+msgstr "Play previous chapter"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放下一章"
+msgstr "Play next chapter"
+
+msgid "播放失败"
+msgstr "Playback failed"
+
+msgid "重试播放"
+msgstr "Retry playback"
+
+msgid "重试试听"
+msgstr "Retry preview"
+
+msgid "重试停止"
+msgstr "Retry stop"
+
+msgid "停止试听失败"
+msgstr "Couldn’t stop the preview"
+
+msgid "重试打开目录"
+msgstr "Retry opening folder"
+
+msgid "窗口操作失败"
+msgstr "Window action failed"
+
+msgid "无法读取窗口状态"
+msgstr "Couldn’t read the window state"
+
+msgid "重试播放《{0}》· {1}"
+msgstr "Retry {0} · {1}"
+
+msgid "无法读取本地工程列表。"
+msgstr "Couldn’t load the local project list."
+
+msgid "无法打开浏览器"
+msgstr "Couldn’t open the browser"

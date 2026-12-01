@@ -1,6 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ListMusicIcon, PlayIcon, Volume2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  ListMusicIcon,
+  PlayIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  Volume2Icon,
+} from "lucide-react";
+import { useEffect, useRef } from "react";
 import {
   BatchSummary,
   useChapterStageLabel,
@@ -12,70 +18,61 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
-import { useListeningBatch } from "@/hooks/use-listening-batch";
 import {
-  type ListeningBatch_Serialize as Batch,
-  commands,
-} from "@/lib/bindings";
-import { hasCompleteAudio } from "@/lib/chapter-audio";
-import { chapterPlaybackIntent } from "@/lib/chapter-playback";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
 import { cn } from "@/lib/utils";
-import {
-  QueueProduction,
-  type QueueWorkspace,
-} from "./playback-queue-production";
+import { QueueProduction } from "./playback-queue-production";
 
-type Chapters = QueueWorkspace["chapters"];
-
-function QueueChapters({
-  projectId,
-  workspace,
-  batch,
-  player,
+export function ChapterSkipButton({
+  queue,
+  direction,
 }: {
-  projectId: string;
-  workspace?: QueueWorkspace;
-  batch: Batch | null;
-  player: ChapterPlayerSession;
+  queue: PlaybackQueueState;
+  direction: "previous" | "next";
 }) {
   const { t } = useLingui();
-  const stageLabel = useChapterStageLabel();
-  const target = player.state.target;
-  const provided = workspace?.chapters;
-  const [directory, setDirectory] = useState<Chapters>();
-  const [attempt, setAttempt] = useState(0);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [rowError, setRowError] = useState<{
-    id: string;
-    message: string;
-  } | null>(null);
-  const request = useRef(0);
-  const list = useRef<HTMLOListElement>(null);
-  const chapters = provided ?? directory;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Retrying reads the current book again.
-  useEffect(() => {
-    if (provided) return;
-    let live = true;
-    void commands
-      .localProjectSnapshot(projectId)
-      .then((book) => {
-        if (live) setDirectory(book.chapters);
-      })
-      .catch(() => {
-        if (live) setLoadFailed(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [projectId, provided, attempt]);
-  useEffect(
-    () => () => {
-      request.current++;
-    },
-    [],
+  const chapter = queue[direction];
+  const issue =
+    chapter && queue.rowError?.id === chapter.id
+      ? queue.rowError.message
+      : undefined;
+  const previous = direction === "previous";
+  const label = previous ? t`播放上一章` : t`播放下一章`;
+  const Icon = previous ? SkipBackIcon : SkipForwardIcon;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={label}
+            aria-description={issue}
+            disabled={!chapter}
+            onClick={() => chapter && void queue.choose(chapter.id)}
+          />
+        }
+      >
+        <Icon />
+      </TooltipTrigger>
+      <TooltipContent>
+        {issue ?? (chapter ? `${label} · ${chapter.title}` : label)}
+      </TooltipContent>
+    </Tooltip>
   );
-  const selected = target?.chapterId ?? workspace?.chapterId;
+}
+
+function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
+  const { chapters, rowError, choose, loadFailed, batch } = queue;
+  const { t } = useLingui();
+  const stageLabel = useChapterStageLabel();
+  const list = useRef<HTMLOListElement>(null);
+  const selected = rowError?.id ?? queue.selected;
   useEffect(() => {
     if (selected && chapters)
       list.current
@@ -84,14 +81,7 @@ function QueueChapters({
   }, [selected, chapters]);
   if (!chapters)
     return loadFailed ? (
-      <Button
-        size="xs"
-        variant="ghost"
-        onClick={() => {
-          setLoadFailed(false);
-          setAttempt((n) => n + 1);
-        }}
-      >
+      <Button size="xs" variant="ghost" onClick={queue.retry}>
         <Trans>重新读取章节</Trans>
       </Button>
     ) : (
@@ -100,72 +90,6 @@ function QueueChapters({
       </p>
     );
 
-  async function choose(id: string) {
-    const seq = ++request.current;
-    const intent = chapterPlaybackIntent();
-    const allowed = () =>
-      request.current === seq && chapterPlaybackIntent() === intent;
-    setRowError(null);
-    if (target?.chapterId === id) return;
-    const mode = target?.mode ?? workspace?.mode ?? batch?.mode;
-    if (!mode) return;
-    const index = batch?.chapters.findIndex((c) => c.chapterId === id) ?? -1;
-    const item = batch?.chapters[index];
-    const batchRun =
-      batch?.mode === mode &&
-      item?.stage !== "failed" &&
-      (batch.status === "running" ||
-        player.continuousControl?.batchId === batch.id) &&
-      player.playBatchChapter
-        ? item?.runId
-        : null;
-    try {
-      const audio = await commands.chapterAudioStatus(
-        projectId,
-        id,
-        mode,
-        batchRun ?? null,
-        !batchRun,
-      );
-      if (!allowed()) return;
-      const first = audio?.units.find((u) => u.status !== "empty");
-      let started = false;
-      if (
-        audio &&
-        first?.mediaId &&
-        audio.run.chapterId === id &&
-        audio.run.mode === mode
-      ) {
-        if (
-          batchRun &&
-          batch &&
-          audio.run.id === batchRun &&
-          player.playBatchChapter
-        )
-          started = await player.playBatchChapter(
-            index,
-            audio,
-            first.index,
-            batch.id,
-            allowed,
-          );
-        else if (
-          !batchRun &&
-          audio.run.adoption === "adopted" &&
-          hasCompleteAudio(audio)
-        )
-          started = await player.start(first.index, audio, {
-            follow: true,
-            continueBook: true,
-            allowed,
-          });
-      }
-      if (!started && allowed())
-        setRowError({ id, message: t`所选章节还没有可播放的音频` });
-    } catch {
-      if (allowed()) setRowError({ id, message: t`未能读取章节音频，请重试` });
-    }
-  }
   const progress =
     batch && (batch.ready < batch.total || batch.total < chapters.length)
       ? batch
@@ -178,12 +102,12 @@ function QueueChapters({
       className="min-h-0 overflow-y-auto overscroll-contain px-1.5 py-1"
     >
       {chapters.map((chapter) => {
-        const current = target?.chapterId === chapter.id;
+        const current = queue.target?.chapterId === chapter.id;
         const item = stages.get(chapter.id);
         return (
           <li
             key={chapter.id}
-            className={cn("rounded-md", current && "bg-muted")}
+            className={cn("rounded-md", current && "bg-playback/10")}
           >
             <button
               type="button"
@@ -194,7 +118,10 @@ function QueueChapters({
               onClick={() => void choose(chapter.id)}
             >
               {current ? (
-                <Volume2Icon aria-hidden className="size-3.5 shrink-0" />
+                <Volume2Icon
+                  aria-hidden
+                  className="size-3.5 shrink-0 text-playback"
+                />
               ) : (
                 <PlayIcon
                   aria-hidden
@@ -204,7 +131,7 @@ function QueueChapters({
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate",
-                  current && "font-semibold",
+                  current && "font-medium",
                 )}
               >
                 {chapter.title}
@@ -235,54 +162,24 @@ function QueueChapters({
   );
 }
 
-export function PlaybackQueue({
-  player,
-  workspace,
-}: {
-  player: ChapterPlayerSession;
-  workspace?: QueueWorkspace;
-}) {
-  const projectId =
-    player.state.target?.projectId ??
-    player.continuousControl?.projectId ??
-    workspace?.projectId;
-  if (!projectId) return null;
-  return (
-    <BookQueue
-      key={projectId}
-      player={player}
-      projectId={projectId}
-      workspace={workspace?.projectId === projectId ? workspace : undefined}
-    />
-  );
-}
-
-function BookQueue({
-  player,
-  projectId,
-  workspace,
-}: {
-  player: ChapterPlayerSession;
-  projectId: string;
-  workspace?: QueueWorkspace;
-}) {
+export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
   const { t } = useLingui();
-  const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const { batch, failed, refresh } = useListeningBatch(
+  const {
     projectId,
-    player.continuousControl?.batchId,
-  );
-  const target = player.state.target;
-  const cursor = player.continuousControl;
-  const waiting =
-    cursor?.waiting && batch?.id === cursor.batchId
-      ? batch.chapters[cursor.index]
-      : null;
+    batch,
+    failed,
+    refresh,
+    open,
+    setOpen,
+    workspace,
+    waiting,
+    target,
+  } = queue;
+  if (!projectId) return null;
   const chapterTitle = waiting
     ? t`等待 ${waiting.title}`
     : target?.chapterTitle;
-
   const label =
     target && !waiting
       ? t`查看《${target.chapterTitle}》播放详情`
@@ -302,11 +199,11 @@ function BookQueue({
         title={label}
       >
         <ListMusicIcon className="size-4 text-muted-foreground" />
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">
           {chapterTitle ?? t`播放列表`}
         </span>
         {!open && batch && batch.ready < batch.total && (
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
             {batch.ready}/{batch.total}
           </span>
         )}
@@ -329,14 +226,7 @@ function BookQueue({
         <PopoverTitle className="sr-only">
           <Trans>播放列表</Trans>
         </PopoverTitle>
-        {open && (
-          <QueueChapters
-            player={player}
-            projectId={projectId}
-            workspace={workspace}
-            batch={batch}
-          />
-        )}
+        {open && <QueueChapters queue={queue} />}
         {batch && (
           <div className="shrink-0 border-t px-3.5 py-2">
             <BatchSummary batch={batch} />

@@ -111,7 +111,20 @@ test("manual design generates, auditions, saves and binds beside the original ca
   await expect(input).toBeInViewport();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator('[data-slot="character-detail"]')).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    const waveform = commands.voiceAudioWaveform;
+    commands.voiceAudioWaveform = () => {
+      commands.voiceAudioWaveform = waveform;
+      return Promise.reject(new Error("fixture read failed"));
+    };
+  });
+  const beforePreview = await input.boundingBox();
   await candidate.getByRole("button", { name: "试听设计候选" }).click();
+  const retryPreview = candidate.getByRole("button", { name: "重试试听" });
+  await expect(retryPreview).toBeVisible();
+  expect(await input.boundingBox()).toEqual(beforePreview);
+  await retryPreview.click();
   await expect(candidate.getByRole("button", { name: "暂停" })).toBeVisible();
   await expect(page.getByText("音色试听", { exact: true })).toHaveCount(0);
   await narrator.click();

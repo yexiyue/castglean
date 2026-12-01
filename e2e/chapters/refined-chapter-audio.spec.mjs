@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 import { chapterTask, expandChapterTrack, openRightView, rightPanelToggle } from "../chapter-task.mjs";
 
-test("unanalysed chapters can explicitly select narration and collapse the active timeline", async ({ page }) => {
+test("unanalysed chapters can explicitly select narration and collapse the active timeline", async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     window.testAudio = [];
     window.Audio = class extends EventTarget {
@@ -42,11 +42,16 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   await bar.getByRole("button", { name: "收起轨道" }).click();
   await expect(track.locator("[data-unit-index]").first()).toBeHidden();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  const primary = bar.getByRole("button", { name: "暂停", exact: true });
+  await primary.focus();
+  const beforeError = await Promise.all([bar.boundingBox(), primary.boundingBox()]);
   await page.evaluate(() => window.testAudio[0].dispatchEvent(new Event("error")));
-  const playbackError = page.getByRole("alert").filter({ hasText: "音频无法播放" });
-  await expect(playbackError).toBeVisible();
-  await playbackError.getByRole("button", { name: "关闭" }).click();
-  await bar.getByRole("button", { name: "试听已生成片段" }).click();
+  const retry = bar.getByRole("button", { name: "重试播放" });
+  await expect(bar.getByRole("status").filter({ hasText: "播放失败" })).toBeVisible();
+  await expect(retry).toBeFocused();
+  expect(await Promise.all([bar.boundingBox(), retry.boundingBox()])).toEqual(beforeError);
+  await page.screenshot({ path: testInfo.outputPath("chapter-playback-retry.png"), animations: "disabled" });
+  await retry.press("Enter");
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 680 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
@@ -123,7 +128,20 @@ test("playback marks the last clip and resumes at the gap without moving the bar
   // Explicit playback after an interrupted listen retains manual gap controls.
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.evaluate(() => window.testAudio.find(item => !item.paused).dispatchEvent(new Event("error")));
-  await bar.getByRole("button", { name: "试听已生成片段" }).click();
+  const seek = bar.getByRole("slider", { name: "播放进度" });
+  await expect(bar.getByRole("button", { name: "重试播放" })).toBeVisible();
+  await seek.press("End");
+  await expect(seek).toHaveAttribute("aria-valuetext", /0:02 \/ 0:02/);
+  await expect(bar.getByRole("button", { name: "重试播放" })).toBeVisible();
+  // Explicitly start a manual session to exercise the non-following gap below.
+  await clip.dblclick();
+  await bar.getByRole("button", { name: "暂停", exact: true }).click();
+  await seek.press("End");
+  await expect(bar.getByRole("button", { name: "继续播放" })).toBeVisible();
+  await expect(seek).toHaveAttribute("aria-valuetext", "0:02 / 0:02");
+  expect(await page.evaluate(() => window.testAudio.every(item => item.paused))).toBe(true);
+  await seek.press("Home");
+  await bar.getByRole("button", { name: "继续播放" }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await expect(rail).toBeVisible();
   const geometry = () => Promise.all([bar.boundingBox(), rail.boundingBox()]);
@@ -139,6 +157,9 @@ test("playback marks the last clip and resumes at the gap without moving the bar
     audio.dispatchEvent(new Event("ended"));
     audio.dispatchEvent(new Event("ended"));
   });
+  const skip = bar.getByRole("button", { name: "播放下一章" });
+  await skip.click();
+  await expect(skip).toHaveAccessibleDescription("所选章节还没有可播放的音频");
   await expect(bar.getByText("已播到第 2 段末尾")).toBeVisible();
   await expect(clip).toHaveAttribute("data-playback-stop", "true");
   await expect(clip).toHaveAccessibleDescription("播放在此段末尾停止");
@@ -390,7 +411,8 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
 
     const bar = page.locator('[data-slot="chapter-playback-bar"]');
     const rail = page.locator('[data-slot="audio-track-scroll"]');
-    const play = bar.getByRole("button", { name: en ? "Play available clips" : "试听已生成片段" });
+    // The fixture advertises unit IDs without serving audio. The failed source remains recoverable.
+    const play = bar.getByRole("button", { name: en ? "Retry playback" : "重试播放" });
     const reader = page.locator('[data-slot="chapter-reader"]');
     const log = page.getByRole("log");
     const input = page.getByRole("textbox", { name: en ? "Project question or additional details" : "工程问题或补充说明" });
@@ -451,15 +473,24 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     await expect(input).toHaveValue(draft);
 
     await page.setViewportSize({ width: 1110, height: 680 });
+    const fullBar = await bar.boundingBox();
     const directory = page.getByRole("button", { name: en ? "Directory" : "目录", exact: true });
     if ((await directory.getAttribute("aria-expanded")) === "false") await directory.click();
     await expect.poll(readerWidth).toBeLessThan(480);
+    const assertBarPosition = async () => {
+      const bounds = await bar.boundingBox();
+      expect(bounds.x).toBe(fullBar.x);
+      expect(bounds.width).toBe(fullBar.width);
+      expect(bounds.height).toBe(fullBar.height);
+    };
+    await assertBarPosition();
     const progress = bar.getByText(en ? "Generating 2/4" : "生成中 2/4", { exact: true });
     await expect(progress).toBeVisible();
     expect(await progress.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect.poll(centerOffset).toBeLessThan(2);
     await directory.click();
     await expect(directory).toHaveAttribute("aria-expanded", "false");
+    await assertBarPosition();
     await expect.poll(centerOffset).toBeLessThan(2);
 
     if (en) {
@@ -492,7 +523,7 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
       await expect(version).toBeVisible();
       await version.click();
       await page.keyboard.press("Escape");
-      const primary = bar.getByRole("button", { name: "Play chapter", exact: true });
+      const primary = play;
       await expect.poll(async () => {
         const [main, action, footer] = await Promise.all(
           [primary, generate, bar].map((locator) => locator.boundingBox()),
@@ -531,7 +562,8 @@ for (const [locale, theme, rolesLabel] of [
       return Math.max(
         Math.abs(tree.x - workspaceLeft),
         Math.abs(tree.x + tree.width - body.x),
-        Math.abs(body.x - bar.x),
+        Math.abs(tree.x - bar.x),
+        Math.abs(tree.y + tree.height - bar.y),
         Math.abs(body.x + body.width - bar.x - bar.width),
       );
     }).toBeLessThan(2);

@@ -1,0 +1,68 @@
+/* The hit area straddles the top seam. Hover and focus never reflow the footer. */
+.chapter-seek {
+  position: absolute;
+  z-index: 2;
+  inset: -10px 0 auto;
+  color: var(--playback-accent);
+  cursor: pointer;
+}
+
+.chapter-seek [data-slot="slider-control"] {
+  height: 20px;
+}
+
+.chapter-seek [data-slot="slider-track"] {
+  height: 2px;
+  background: var(--border);
+  transition: height 120ms ease-out;
+}
+
+.chapter-seek [data-slot="slider-range"] {
+  background: currentColor;
+}
+
+.chapter-seek [data-slot="slider-thumb"] {
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  border-color: currentColor;
+  background: var(--card);
+  transition: opacity 120ms ease-out;
+}
+
+.chapter-seek-preview {
+  position: absolute;
+  bottom: calc(50% + 10px);
+  translate: -50% 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.chapter-seek:is(:hover, :focus-within, :has([data-dragging]))
+  [data-slot="slider-track"] {
+  height: 4px;
+}
+
+.chapter-seek:is(:hover, :has(:focus-visible), :has([data-dragging]))
+  :is([data-slot="slider-thumb"], .chapter-seek-preview) {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-seek [data-slot] {
+    transition: none;
+  }
+}
+
+.chapter-seek-preview::before {
+  content: attr(data-time);
+}

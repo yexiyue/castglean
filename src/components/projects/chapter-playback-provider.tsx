@@ -82,12 +82,11 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
           stop();
           return;
         }
-        const started = await startNext(first.index, next, {
+        await startNext(first.index, next, {
           follow: true,
           continueBook: true,
           allowed,
         });
-        if (!started && allowed()) stop();
       })
       .catch(() => {
         if (allowed()) stop();

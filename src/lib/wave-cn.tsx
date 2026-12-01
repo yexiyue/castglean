@@ -1,6 +1,7 @@
 // UI helpers adapted from waves-cn (MIT); WaveSurfer 8 owns playback and plugins.
 // https://github.com/Ziane-Badreddine/waves-cn
 import { useCallback, useEffect, useRef, useState } from "react";
+import { interruptedByPause } from "./media-playback";
 import WaveSurfer from "wavesurfer.js";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
 
@@ -51,6 +52,12 @@ export function useWavePlayer({
   duration,
   onError,
 }: WavePlayerOptions) {
+  const reportError = useCallback(
+    (error: unknown) => {
+      if (!interruptedByPause(media, error)) onError();
+    },
+    [media, onError],
+  );
   const container = useRef<HTMLDivElement>(null);
   const wavesurfer = useRef<WaveSurfer | null>(null);
   const colors = useWaveColors();
@@ -90,32 +97,32 @@ export function useWavePlayer({
     const unsubscribe = [
       ws.on("ready", () => {
         setIsReady(true);
-        void ws.play().catch(onError);
+        void ws.play().catch(reportError);
       }),
       ws.on("play", () => setIsPlaying(true)),
       ws.on("pause", () => setIsPlaying(false)),
       ws.on("finish", () => setIsPlaying(false)),
       ws.on("timeupdate", setCurrentTime),
-      ws.on("error", onError),
+      ws.on("error", reportError),
     ];
     return () => {
       for (const stop of unsubscribe) stop();
       ws.destroy();
       wavesurfer.current = null;
     };
-  }, [src, media, peaks, duration, onError]);
+  }, [src, media, peaks, duration, reportError]);
 
   useEffect(() => {
     wavesurfer.current?.setOptions(colors);
   }, [colors]);
 
   const togglePlay = useCallback(() => {
-    void wavesurfer.current?.playPause().catch(onError);
-  }, [onError]);
+    void wavesurfer.current?.playPause().catch(reportError);
+  }, [reportError]);
   const restart = useCallback(() => {
     wavesurfer.current?.setTime(0);
-    void wavesurfer.current?.play().catch(onError);
-  }, [onError]);
+    void wavesurfer.current?.play().catch(reportError);
+  }, [reportError]);
   const seek = useCallback((fraction: number) => {
     wavesurfer.current?.seekTo(Math.min(1, Math.max(0, fraction)));
   }, []);

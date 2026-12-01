@@ -16,7 +16,9 @@ import {
 export function AppSidebar({
   section = "chapters",
   onSectionChange,
+  feedback,
 }: {
+  feedback?: React.ReactNode;
   section?: "chapters" | "characters" | "results";
   onSectionChange: (section: "chapters" | "characters" | "results") => void;
 }) {
@@ -85,6 +87,7 @@ export function AppSidebar({
             ))}
           </ul>
         </nav>
+        {feedback}
       </SidebarContent>
       <RailFooter />
     </Sidebar>

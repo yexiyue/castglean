@@ -1,3 +1,4 @@
+import { ActionFeedback } from "@/components/action-feedback";
 import { useState } from "react";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
@@ -43,6 +44,7 @@ function HomePage() {
     projects,
     draft,
     loadError,
+    reloadProjects,
     loading,
   } = useLocalProjects();
   const {
@@ -56,6 +58,8 @@ function HomePage() {
   // 引导只在宿主未记录完成、且本地没有已出章节的工程时呈现。
   const showGuide =
     desktop &&
+    !loading &&
+    !loadError &&
     !appStateLoading &&
     onboardingCompleted === false &&
     step !== "done";
@@ -67,32 +71,42 @@ function HomePage() {
   return (
     <PageShell
       active="projects"
+      actions={
+        loadError ? (
+          <ActionFeedback message={t`无法读取本地工程列表。`}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              onClick={reloadProjects}
+            >
+              <Trans>重新读取</Trans>
+            </Button>
+          </ActionFeedback>
+        ) : loading ? (
+          <span role="status" className="text-xs text-muted-foreground">
+            <Trans>正在读取本地工程…</Trans>
+          </span>
+        ) : null
+      }
       fill="scroll"
       title={t({ comment: "首页书籍列表", message: "书架" })}
       description={
         desktop ? t`继续听书或导入小说。` : t`浏览器仅提供示例预览。`
       }
     >
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-5 p-5">
+      <div className="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-5 p-5">
         {deleting && (
           <DeleteBookDialog book={deleting} onClose={() => setDeleting(null)} />
         )}
         {dragging && (
-          <p role="status">
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-ring bg-background/90 text-sm font-medium"
+          >
             <Trans>松开以导入小说</Trans>
           </p>
         )}
-        {loading ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            <Trans>正在读取本地工程…</Trans>
-          </p>
-        ) : null}
-        {loadError ? (
-          <p role="alert" className="text-sm text-destructive">
-            <Trans>无法读取恢复草案，原记录已保留。</Trans>
-          </p>
-        ) : null}
-
         {showGuide ? (
           <FirstRunGuide
             step={guideStep}

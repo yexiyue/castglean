@@ -1,3 +1,8 @@
+import type {
+  ChapterAudioUnitView_Serialize,
+  Playback_Serialize,
+} from "./bindings";
+
 /**
  * 整章播放与音色试听互斥：同一时间至多一个音源。
  * 章节播放条登记自己的 audio 元素；试听播放器开始前调用暂停。
@@ -78,6 +83,77 @@ export function timelineAt<T extends TimedUnit>(
 ): TimelineEntry<T> | null {
   if (!Number.isFinite(time) || time < 0) return null;
   return timeline.find((entry) => time < entry.end) ?? null;
+}
+
+export type PlaybackUnit = ChapterAudioUnitView_Serialize & {
+  pauseAfter?: number | null;
+  // A bookmark counts from the spoken unit through any following silence.
+  bookmarkBaseMs: number;
+};
+
+export function bookmarkOffset(
+  entry: TimelineEntry<PlaybackUnit>,
+  localSeconds: number,
+) {
+  return Math.round(entry.unit.bookmarkBaseMs + localSeconds * 1000);
+}
+
+/** Map a saved unit offset or a seek on the chapter clock into the frozen media plan. */
+export function resolvePlaybackStart(
+  units: ChapterAudioUnitView_Serialize[],
+  plan: Playback_Serialize,
+  {
+    unitIndex,
+    offsetMs,
+    pausedAt,
+  }: { unitIndex: number; offsetMs: number; pausedAt?: number },
+) {
+  const byIndex = new Map(units.map((unit) => [unit.index, unit]));
+  const media: PlaybackUnit[] = [];
+  for (const [index, item] of plan.entries.entries()) {
+    const source = byIndex.get(item.unitIndex);
+    if (source)
+      media.push({
+        ...source,
+        mediaId: item.mediaId,
+        durationMs: item.durationMs,
+        pauseAfter: item.pauseAfter,
+        bookmarkBaseMs:
+          item.pauseAfter == null
+            ? 0
+            : (plan.entries[index - 1]?.durationMs ?? 0),
+      });
+  }
+  const timeline = unitTimeline(media);
+  let entry: TimelineEntry<PlaybackUnit> | undefined;
+  let local: number;
+  if (pausedAt !== undefined) {
+    entry = timelineAt(timeline, pausedAt) ?? timeline.at(-1);
+    if (!entry) return null;
+    local = pausedAt - entry.start;
+  } else {
+    const voiceIndex = timeline.findIndex(
+      ({ unit }) => unit.index === unitIndex && unit.pauseAfter == null,
+    );
+    entry = timeline[voiceIndex];
+    if (!entry) return null;
+    const silence = timeline[voiceIndex + 1];
+    if (
+      silence?.unit.pauseAfter === unitIndex &&
+      offsetMs >= silence.unit.bookmarkBaseMs
+    )
+      entry = silence;
+    local = (offsetMs - entry.unit.bookmarkBaseMs) / 1000;
+  }
+  const mediaId = entry.unit.mediaId;
+  if (!mediaId) return null;
+  return {
+    timeline,
+    entry,
+    mediaId,
+    duration: timelineTotal(timeline),
+    local: Math.max(0, Math.min(local, entry.end - entry.start)),
+  };
 }
 
 export function formatClock(seconds: number) {

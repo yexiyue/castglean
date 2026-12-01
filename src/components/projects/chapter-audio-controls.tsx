@@ -1,6 +1,5 @@
-import type { QueueWorkspace } from "./playback-queue-production";
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { cn } from "cn";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -9,15 +8,9 @@ import {
   HistoryIcon,
   LocateFixedIcon,
   type LucideIcon,
-  PauseIcon,
-  PlayIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
   SquareIcon,
-  StepBackIcon,
-  StepForwardIcon,
 } from "lucide-react";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -50,10 +43,14 @@ import {
   chapterAudioModelList,
   derivedProgress,
   hasCompleteAudio,
+  playablePreview,
   versionRole,
 } from "@/lib/chapter-audio";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
+import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue } from "./playback-queue";
+import { usePlaybackQueue } from "@/hooks/use-playback-queue";
+import { ChapterSeekBar } from "./chapter-seek-bar";
 import { PrepareNarrator } from "./prepare-narrator";
 
 function ChapterPlaybackGap({
@@ -174,8 +171,6 @@ function AudioIconButton({
   label,
   onClick,
   disabled,
-  primary,
-  buttonRef,
   action,
 }: {
   action?: string;
@@ -183,19 +178,16 @@ function AudioIconButton({
   label: string;
   onClick: () => void;
   disabled?: boolean;
-  primary?: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            ref={buttonRef}
             data-action={action}
-            size={primary ? "icon" : "icon-sm"}
-            variant={primary ? "default" : "ghost"}
-            className={primary ? "rounded-full" : undefined}
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground"
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
@@ -206,88 +198,6 @@ function AudioIconButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-function ChapterTransport({
-  player,
-  current,
-  currentRunId,
-  viewing,
-  pending,
-  primaryButton,
-}: {
-  player: ChapterPlayerSession;
-  current: ChapterAudioStatusView | null;
-  currentRunId?: string;
-  viewing: boolean;
-  pending: boolean;
-  primaryButton: Ref<HTMLButtonElement>;
-}) {
-  const { t } = useLingui();
-  const first = current?.units.find((unit) => unit.mediaId);
-  const { state } = player;
-  const target = state.target;
-  const controlsActive =
-    state.active && (!viewing || target?.runId === current?.run.id);
-  const continuous = viewing ? undefined : player.continuousControl;
-  const controlsPlaying = continuous ? !continuous.paused : controlsActive && state.playing;
-  const canControl = !!continuous || controlsActive || !!first;
-  let playbackLabel = t`试听已生成片段`;
-  if (controlsPlaying) playbackLabel = t`暂停`;
-  else if (continuous || controlsActive) playbackLabel = t`继续播放`;
-  else if (viewing) playbackLabel = t`播放此版本`;
-  else if (pending && current) playbackLabel = t`播放当前版本`;
-  else if (current?.run.id !== currentRunId) playbackLabel = t`播放旧版本`;
-  else if (current && hasCompleteAudio(current)) playbackLabel = t`播放整章`;
-
-  return (
-    <div
-      className={cn(
-        "col-start-2 flex h-11 shrink-0 items-center gap-1",
-        !canControl && "invisible",
-      )}
-    >
-      <AudioIconButton
-        icon={SkipBackIcon}
-        label={t`回到播放起点`}
-        disabled={!controlsActive}
-        onClick={() => player.jump("first")}
-      />
-      <AudioIconButton
-        icon={StepBackIcon}
-        label={t`上一片段`}
-        disabled={!controlsActive || state.unit?.index === state.fromIndex}
-        onClick={() => player.jump("previous")}
-      />
-      <AudioIconButton
-        primary
-        buttonRef={primaryButton}
-        icon={controlsPlaying ? PauseIcon : PlayIcon}
-        label={playbackLabel}
-        disabled={!canControl}
-        onClick={() => {
-          if (continuous) continuous.toggle();
-          else if (controlsActive) player.toggle();
-          else if (first && current) {
-            const follow = !viewing && !pending && current.run.id === currentRunId && hasCompleteAudio(current);
-            void player.start(first.index, current, {follow, continueBook: follow});
-          }
-        }}
-      />
-      <AudioIconButton
-        icon={StepForwardIcon}
-        label={t`下一片段`}
-        disabled={!controlsActive || state.unit?.index === state.toIndex}
-        onClick={() => player.jump("next")}
-      />
-      <AudioIconButton
-        icon={SkipForwardIcon}
-        label={t`跳到末段`}
-        disabled={!controlsActive}
-        onClick={() => player.jump("last")}
-      />
-    </div>
   );
 }
 
@@ -360,7 +270,7 @@ function GenerationProgress({
         />
       </svg>
       <span
-        className="min-w-0 truncate font-medium text-foreground"
+        className="min-w-0 truncate text-muted-foreground tabular-nums"
         title={label}
       >
         {label}
@@ -835,6 +745,7 @@ export function ChapterAudioControls({
   open,
   narratorSelected,
   analysisReady,
+  settingsFailed,
   onOptions,
   onStart,
   onCheck,
@@ -853,6 +764,7 @@ export function ChapterAudioControls({
   open: boolean;
   narratorSelected: boolean;
   analysisReady: boolean;
+  settingsFailed?: boolean;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
@@ -875,8 +787,8 @@ export function ChapterAudioControls({
     : (audio.priorComplete ?? (pending ? null : status));
   const gapRun = [status, current].find(
     (item) =>
-      item &&
-      item.run.projectId === state.target?.projectId &&
+      item && state.target &&
+      item.run.projectId === state.target.projectId &&
       item.run.id === state.target.runId,
   );
   const recovery = useGenerationRecovery({ audio, onStart, onLocate });
@@ -893,16 +805,28 @@ export function ChapterAudioControls({
   else if (audio.readState === "failed") idleLabel = t`章节音频读取失败`;
   const needsNarrator = audio.mode === "narrator" && !narratorSelected;
   const needsAnalysis = audio.mode === "multi_role" && !analysisReady;
-  const duration = controlsActive
-    ? state.duration
-    : current?.run.finalDurationMs == null
-      ? 0
-      : (current.run.finalDurationMs +
-          current.arrangement.pauses.reduce(
-            (ms, pause) => ms + pause.durationMs,
-            0,
-          )) /
-        1000;
+  const queue = usePlaybackQueue(player, queueWorkspace);
+  const preview = useMemo(() => playablePreview(current), [current]);
+  const retry = state.failed && state.gapIndex == null && (!viewing || target?.runId === current?.run.id);
+  const sessionClock = controlsActive || retry;
+  const playbackNotice = retry ? t`播放失败` : state.gapIndex == null && queue.rowError?.message;
+  const duration = sessionClock ? state.duration : (preview?.duration ?? 0);
+  const seekable = sessionClock || (
+    !player.continuousControl && state.gapIndex == null && !state.finishedChapter
+  );
+
+  function startCurrent(pausedAt?: number) {
+    if (!current || !preview) return;
+    const follow = !viewing && !pending && current.run.id === status?.run.id && hasCompleteAudio(current);
+    void player.start(preview.index, current, { follow, continueBook: follow, pausedAt });
+  }
+
+  let previewLabel = t`试听已生成片段`;
+  if (viewing) previewLabel = t`播放此版本`;
+  else if (pending && current) previewLabel = t`播放当前版本`;
+  else if (current?.run.id !== status?.run.id) previewLabel = t`播放旧版本`;
+  else if (current && hasCompleteAudio(current)) previewLabel = t`播放整章`;
+
   let startLabel = t`生成本章音频`;
   if (needsNarrator) startLabel = t`选择旁白音色`;
   else if (needsAnalysis)
@@ -992,10 +916,18 @@ export function ChapterAudioControls({
     <section
       aria-label={t`章节播放控制`}
       data-slot="chapter-playback-bar"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
+      className="@container/playback relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
-      <div className="mr-2 flex h-7 min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums group-data-[compact-playback]/workspace:col-span-3">
-        <PlaybackQueue player={player} workspace={queueWorkspace} />
+      {seekable && duration > 0 && (
+        <ChapterSeekBar
+          key={sessionClock ? target?.runId : current?.run.id}
+          time={sessionClock ? state.time : 0}
+          duration={duration}
+          onSeek={sessionClock ? player.seek : startCurrent}
+        />
+      )}
+      <div className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3">
+        <PlaybackQueue queue={queue} />
         {audio.desktop && audio.mode === "narrator" && !status && (
           <PrepareNarrator
             key={JSON.stringify([chapterId, audio.device])}
@@ -1033,7 +965,9 @@ export function ChapterAudioControls({
           nextAction={nextAction}
           summary={summary}
         />
-        {state.bufferIntent != null ? (
+        {playbackNotice ? (
+          <span role="status" title={playbackNotice} className="ml-auto max-w-[50%] min-w-0 shrink-0 truncate text-foreground">{playbackNotice}</span>
+        ) : state.bufferIntent != null ? (
           <Button size="xs" variant="ghost" onClick={player.stop}>
             <Trans>正在缓冲 · 停止</Trans>
           </Button>
@@ -1065,7 +999,7 @@ export function ChapterAudioControls({
               <ChapterPlaybackClock
                 time={controlsActive ? state.time : 0}
                 duration={duration}
-                clock={controlsActive ? state.clock : "chapter"}
+                clock={controlsActive ? state.clock : preview?.chapterClock ? "chapter" : "range"}
               />
             </span>
           )
@@ -1073,11 +1007,10 @@ export function ChapterAudioControls({
       </div>
       <ChapterTransport
         player={player}
-        current={current}
-        currentRunId={status?.run.id}
-        viewing={viewing}
-        pending={!!pending}
+        queue={queue}
         primaryButton={primaryButton}
+        versionId={viewing ? (current?.run.id ?? null) : undefined}
+        preview={preview ? { label: previewLabel, start: startCurrent } : undefined}
       />
       <div className="col-start-3 ml-2 flex min-w-0 flex-wrap items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:h-auto [&>[data-action=chapter-audio-primary]]:min-h-7 [&>[data-action=chapter-audio-primary]]:max-w-full [&>[data-action=chapter-audio-primary]]:whitespace-normal">
         {elsewhere && state.active && (
@@ -1090,9 +1023,9 @@ export function ChapterAudioControls({
         )}
         {audio.desktop && (
           <AudioIconButton
-            icon={HeadphonesIcon}
+            icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
             action="book-audio-settings"
-            label={t`本书音频设置`}
+            label={settingsFailed ? t`无法读取或保存本书的音频设置。` : t`本书音频设置`}
             onClick={onOptions}
           />
         )}

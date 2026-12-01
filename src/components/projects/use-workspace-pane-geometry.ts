@@ -53,16 +53,10 @@ export function useWorkspacePaneGeometry({
   });
   useLayoutEffect(() => {
     const layout = readerLayout.current;
-    const workspace = paneLayout.current;
-    if (!layout || !workspace || !visible) return;
+    if (!layout || !headerTarget || !visible) return;
     const updateGeometry = () => {
       const assistant = assistantColumn.current?.getBoundingClientRect();
       const content = layout.getBoundingClientRect();
-      workspace.toggleAttribute(
-        "data-compact-playback",
-        !inCharacterCenter && content.width < 480,
-      );
-      if (!headerTarget) return;
       const header = headerTarget.getBoundingClientRect();
       // The pane divider is the midpoint of its 4px resize handle.
       const directory =
@@ -95,14 +89,14 @@ export function useWorkspacePaneGeometry({
       frame = requestAnimationFrame(updateGeometry);
     });
     observer.observe(layout);
-    if (headerTarget) observer.observe(headerTarget);
+    observer.observe(headerTarget);
     if (assistantColumn.current) observer.observe(assistantColumn.current);
     updateGeometry();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [headerTarget, inCharacterCenter, readOnly, visible]);
+  }, [headerTarget, readOnly, visible]);
 
   return {
     paneLayout,

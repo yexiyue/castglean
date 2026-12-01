@@ -48,3 +48,38 @@ try {
  console.log("PASS real PCM audio and silence playback, seek within silence, pause/background/resume and next-unit transition");
 } finally { await browser.close(); }
 });
+
+test("a corrupt adjacent WAV leaves the original recording playing until a valid replacement starts", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const { mountPlayer } = await import("/tests/helpers/chapter-player-fixture.tsx");
+    const { chapterPlaybackPlan } = await import("/tests/helpers/chapter-playback-plan.ts");
+    const { commands } = await import("/src/lib/bindings.ts");
+    const chapters = ["one", "two"].map(id => ({ id, title: id }));
+    const player = window.realPlayer = mountPlayer(true, { projectId: "book", chapters, chapterId: "one", mode: "narrator" });
+    const recording = id => ({
+      run: { id, projectId: "book", chapterId: id, chapterTitle: id, adoption: "adopted", status: "succeeded", mode: "narrator" },
+      units: [{ index: 0, status: "done", durationMs: 1200, mediaId: id }],
+    });
+    commands.chapterAudioStatus = async (_, chapter) => recording(chapter);
+    commands.chapterAudioPlayback = async (_, run) => chapterPlaybackPlan(recording(run), run, 0, false);
+    const wav = window.__TAURI_INTERNALS__.convertFileSrc;
+    window.__TAURI_INTERNALS__.convertFileSrc = id => id === "two" && !window.validWav
+      ? "data:audio/wav;base64,YmFk"
+      : wav(id);
+    player.render(recording("one"));
+    await player.call("start", 0);
+    window.originalMedia = player.latestMedia();
+    window.originalMedia.playbackRate = 0.25;
+  });
+  await page.waitForFunction(() => !window.originalMedia.paused && window.originalMedia.currentTime > 0);
+  await page.evaluate(() => window.realPlayer.choose("two"));
+  await page.waitForFunction(() => window.realPlayer.choiceError() === "two");
+  assert.deepEqual(await page.evaluate(() => [
+    window.realPlayer.snapshot().target.chapterId, window.originalMedia.paused, window.realPlayer.snapshot().failed,
+  ]), ["one", false, false]);
+  await page.evaluate(() => { window.validWav = true; return window.realPlayer.choose("two"); });
+  await page.waitForFunction(() => window.realPlayer.snapshot().target?.chapterId === "two");
+  assert.equal(await page.evaluate(() => window.originalMedia.paused && !window.realPlayer.latestMedia().paused), true);
+  await page.evaluate(() => window.realPlayer.dispose());
+});

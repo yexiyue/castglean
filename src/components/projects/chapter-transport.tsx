@@ -1,0 +1,76 @@
+import { useLingui } from "@lingui/react/macro";
+import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import type { Ref } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
+import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
+import { cn } from "@/lib/utils";
+import { ChapterSkipButton } from "./playback-queue";
+
+export function ChapterTransport({
+  player,
+  queue,
+  versionId,
+  preview,
+  primaryButton,
+}: {
+  player: ChapterPlayerSession;
+  queue: PlaybackQueueState;
+  versionId?: string | null;
+  preview?: { label: string; start: () => void };
+  primaryButton?: Ref<HTMLButtonElement>;
+}) {
+  const { t } = useLingui();
+  const { state } = player;
+  const matches = versionId === undefined || state.target?.runId === versionId;
+  const continuous =
+    versionId === undefined ? player.continuousControl : undefined;
+  let action = preview?.start;
+  let label = preview?.label ?? t`继续播放`;
+  let Icon = PlayIcon;
+
+  if (matches && state.failed && state.gapIndex == null) {
+    action = player.retry;
+    label = t`重试播放`;
+    Icon = RotateCcwIcon;
+  } else if (continuous || (matches && state.active)) {
+    const playing = continuous ? !continuous.paused : state.playing;
+    action = continuous?.toggle ?? player.toggle;
+    label = playing ? t`暂停` : t`继续播放`;
+    Icon = playing ? PauseIcon : PlayIcon;
+  }
+
+  return (
+    <div
+      className={cn(
+        "col-start-2 flex h-11 items-center gap-1.5",
+        !action && !queue.previous && !queue.next && "invisible",
+      )}
+    >
+      <ChapterSkipButton queue={queue} direction="previous" />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              ref={primaryButton}
+              size="icon"
+              className="rounded-full"
+              aria-label={label}
+              disabled={!action}
+              onClick={() => action?.()}
+            />
+          }
+        >
+          <Icon />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+      <ChapterSkipButton queue={queue} direction="next" />
+    </div>
+  );
+}

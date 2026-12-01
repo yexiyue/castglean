@@ -1,3 +1,4 @@
+import { interruptedByPause } from "@/lib/media-playback";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -11,11 +12,11 @@ import {
   requestChapterPlayback,
   type TimelineEntry,
   timelineAt,
-  timelineTotal,
-  unitTimeline,
+  resolvePlaybackStart,
+  bookmarkOffset,
+  type PlaybackUnit as Unit,
 } from "@/lib/chapter-playback";
 
-type Unit = StatusView["units"][number] & { pauseAfter?: number | null };
 const PROTOCOL = "chapter-audio";
 
 export interface ChapterPlayerState {
@@ -43,8 +44,6 @@ export interface ChapterPlayerState {
   gapIndex?: number | null;
   stoppedAfterIndex?: number;
   revision?: number;
-  fromIndex?: number;
-  toIndex?: number;
   target?: {
     projectId: string;
     chapterId: string;
@@ -66,12 +65,8 @@ const IDLE: ChapterPlayerState = {
 
 interface Session {
   continueBook: boolean;
-  mode: StatusView["run"]["mode"];
   batchId?: string;
   follow: boolean;
-  runId: string;
-  projectId: string;
-  chapterId: string;
   target: NonNullable<ChapterPlayerState["target"]>;
   /** 起播时冻结的连续队列，可能包含所选单元之前的音频。 */
   timeline: TimelineEntry<Unit>[];
@@ -81,9 +76,51 @@ interface Session {
   resume?: GapResume;
 }
 
+type PlaybackRetry =
+  | { kind: "plan"; prepare: () => Promise<boolean> }
+  | {
+      kind: "media";
+      session: Session;
+      entry: TimelineEntry<Unit>;
+      offset: number;
+    };
+
 interface GapResume {
   checkpoint: ChapterPlayerState;
   onStarted: () => void;
+}
+
+function discardAudio(audio: HTMLAudioElement) {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+}
+
+/** Confirm playback on the same element that will take over the session. */
+function startMuted(
+  audio: HTMLAudioElement,
+  mediaId: string,
+  signal: AbortSignal,
+) {
+  return new Promise<boolean>((resolve) => {
+    const finish = (started: boolean) => {
+      signal.removeEventListener("abort", cancel);
+      audio.removeEventListener("error", cancel);
+      resolve(started);
+    };
+    const cancel = () => finish(false);
+    if (signal.aborted) return cancel();
+    signal.addEventListener("abort", cancel);
+    audio.addEventListener("error", cancel);
+    try {
+      audio.muted = true;
+      audio.src = convertFileSrc(mediaId, PROTOCOL);
+      audio.load();
+      audio.play().then(() => finish(true), cancel);
+    } catch {
+      cancel();
+    }
+  });
 }
 
 /**
@@ -103,8 +140,33 @@ export function useChapterPlayer(
   statusRef.current = status;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playRequestRef = useRef(0);
+  const choiceRef = useRef<{
+    controller: AbortController;
+    intent: number;
+    wasPlaying: boolean;
+  } | null>(null);
+  const beginChapterChoice = useCallback(() => {
+    choiceRef.current?.controller.abort();
+    const controller = new AbortController();
+    choiceRef.current = {
+      controller,
+      intent: chapterPlaybackIntent(),
+      wasPlaying: audioRef.current?.paused === false,
+    };
+    return controller;
+  }, []);
+  const retryRef = useRef<PlaybackRetry | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const entryRef = useRef<TimelineEntry<Unit> | null>(null);
+  const cancelPausedChoice = useCallback(() => {
+    const choice = choiceRef.current;
+    const media = audioRef.current;
+    if (!choice) return;
+    const paused =
+      choice.wasPlaying && sessionRef.current && media?.paused && !media.ended;
+    if (paused || choice.intent !== chapterPlaybackIntent())
+      choice.controller.abort();
+  }, []);
   /** 当前源对应的媒体身份；跨单元定位时据此判断是否需要换源。 */
   const sourceIdRef = useRef<string | null>(null);
   /** 换源后的定位值，loadedmetadata 就绪时应用。 */
@@ -126,13 +188,14 @@ export function useChapterPlayer(
     setState((current) => ({
       ...current,
       time,
-      offsetMs: Math.round((time - entry.start) * 1000),
+      offsetMs: bookmarkOffset(entry, time - entry.start),
       unit,
       pauseAfter: unit.pauseAfter,
     }));
   }, []);
 
-  const stop = useCallback(() => {
+  const releaseMedia = useCallback(() => {
+    retryRef.current = null;
     playRequestRef.current++;
     sessionRef.current = null;
     entryRef.current = null;
@@ -140,19 +203,44 @@ export function useChapterPlayer(
     sourceIdRef.current = null;
     const audio = audioRef.current;
     if (audio) {
-      audio.pause();
       releaseChapterPlayback(audio);
-      audio.removeAttribute("src");
-      audio.load();
+      discardAudio(audio);
     }
-    setState(IDLE);
   }, []);
 
+  const stop = useCallback(() => {
+    choiceRef.current?.controller.abort();
+    releaseMedia();
+    setState(IDLE);
+  }, [releaseMedia]);
+
   const failPlayback = useCallback(() => {
-    const checkpoint = sessionRef.current?.resume?.checkpoint ?? IDLE;
-    stop();
-    setState({ ...checkpoint, failed: true });
-  }, [stop]);
+    const session = sessionRef.current;
+    const entry = entryRef.current;
+    if (!session || !entry) return;
+    const checkpoint = session.resume?.checkpoint;
+    const offset = Math.max(
+      0,
+      Math.min(
+        pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0,
+        entry.end - entry.start,
+      ),
+    );
+    releaseMedia();
+    if (checkpoint) {
+      setState({ ...checkpoint, failed: true });
+      return;
+    }
+    retryRef.current = { kind: "media", session, entry, offset };
+    setState((current) => ({
+      ...current,
+      active: false,
+      playing: false,
+      failed: true,
+      time: entry.start + offset,
+      offsetMs: bookmarkOffset(entry, offset),
+    }));
+  }, [releaseMedia]);
 
   const playOrFail = useCallback(() => {
     const audio = audioRef.current;
@@ -168,8 +256,12 @@ export function useChapterPlayer(
         onStarted();
         patch({ gapIndex: null, stoppedAfterIndex: undefined });
       },
-      () => {
-        if (request === playRequestRef.current) failPlayback();
+      (error) => {
+        if (
+          request === playRequestRef.current &&
+          !interruptedByPause(audio, error)
+        )
+          failPlayback();
       },
     );
   }, [failPlayback, patch]);
@@ -199,17 +291,15 @@ export function useChapterPlayer(
   const advance = useCallback(() => {
     const audio = audioRef.current;
     const session = sessionRef.current;
-    if (!audio || !session) {
-      stop();
-      return;
-    }
+    if (!audio || !session) return;
     const current = entryRef.current;
     // 只推进起播时已就绪的队列，不把后续生成的单元加入会话。
     const next = current
       ? session.timeline[session.timeline.indexOf(current) + 1]
       : session.timeline[0];
     if (!next || next.unit.mediaId == null) {
-      stop();
+      releaseMedia();
+      setState(IDLE);
       if (session.gapIndex != null && current)
         patch({
           batchId: session.batchId,
@@ -217,6 +307,7 @@ export function useChapterPlayer(
           bufferIntent: session.follow ? chapterPlaybackIntent() : undefined,
           gapIndex: session.gapIndex,
           stoppedAfterIndex: current.unit.index,
+          unit: current.unit,
           target: session.target,
           revision: session.revision,
         });
@@ -225,7 +316,7 @@ export function useChapterPlayer(
           target: session.target,
           finishedBatchChapter: {
             batchId: session.batchId,
-            runId: session.runId,
+            runId: session.target.runId,
             intent: chapterPlaybackIntent(),
           },
         });
@@ -234,7 +325,7 @@ export function useChapterPlayer(
           target: session.target,
           finishedChapter: {
             target: session.target,
-            mode: session.mode,
+            mode: session.target.mode,
             intent: chapterPlaybackIntent(),
           },
         });
@@ -244,47 +335,58 @@ export function useChapterPlayer(
     setState((current) => ({
       ...current,
       time: next.start,
-      offsetMs: 0,
+      offsetMs: bookmarkOffset(next, 0),
       unit: next.unit,
       pauseAfter: next.unit.pauseAfter,
     }));
     load(audio, next.unit.mediaId, 0, true);
-  }, [load, stop, patch]);
+  }, [load, releaseMedia, patch]);
 
-  const ensureAudio = useCallback(() => {
-    const existing = audioRef.current;
-    if (existing) return existing;
-    const element = new Audio();
-    element.preload = "auto";
-    element.addEventListener("timeupdate", reportTime);
-    element.addEventListener("play", () => {
-      if (sessionRef.current) patch({ playing: true });
-    });
-    element.addEventListener("pause", () => {
-      if (sessionRef.current) patch({ playing: false });
-    });
-    element.addEventListener("ended", advance);
-    element.addEventListener("error", () => {
-      if (sessionRef.current) failPlayback();
-    });
-    element.addEventListener("loadedmetadata", () => {
-      if (pendingSeekRef.current != null) {
-        try {
-          element.currentTime = pendingSeekRef.current;
-        } catch {
-          // 元数据不足时放弃本次定位，从单元头播放。
+  const attachAudio = useCallback(
+    (element: HTMLAudioElement) => {
+      element.preload = "auto";
+      const on = (type: string, handle: () => void) => {
+        element.addEventListener(type, () => {
+          if (audioRef.current === element) handle();
+        });
+      };
+      on("timeupdate", reportTime);
+      on("play", () => {
+        if (sessionRef.current) patch({ playing: true });
+      });
+      on("pause", () => {
+        cancelPausedChoice();
+        if (sessionRef.current) patch({ playing: false });
+      });
+      on("ended", advance);
+      on("error", () => {
+        if (sessionRef.current) failPlayback();
+      });
+      on("loadedmetadata", () => {
+        if (pendingSeekRef.current != null) {
+          try {
+            element.currentTime = pendingSeekRef.current;
+          } catch {
+            // 元数据不足时放弃本次定位，从单元头播放。
+          }
+          pendingSeekRef.current = null;
+          reportTime();
         }
-        pendingSeekRef.current = null;
-        reportTime();
-      }
-    });
-    audioRef.current = element;
-    return element;
-  }, [advance, failPlayback, patch, reportTime]);
+      });
+      audioRef.current = element;
+      return element;
+    },
+    [advance, cancelPausedChoice, failPlayback, patch, reportTime],
+  );
+
+  const ensureAudio = useCallback(
+    () => audioRef.current ?? attachAudio(new Audio()),
+    [attachAudio],
+  );
 
   /** 从已完成单元起播，或仅试听该单元。 */
   const start = useCallback(
-    async (
+    async function prepare(
       unitIndex: number,
       alternate?: typeof statusRef.current,
       {
@@ -293,39 +395,76 @@ export function useChapterPlayer(
         clipOnly = false,
         resume,
         offsetMs = 0,
+        pausedAt,
         batchId,
         allowed,
+        choice,
       }: {
         batchId?: string;
         allowed?: () => boolean;
+        choice?: AbortSignal;
         follow?: boolean;
         continueBook?: boolean;
         clipOnly?: boolean;
         resume?: GapResume;
         offsetMs?: number;
+        pausedAt?: number;
       } = {},
-    ) => {
+    ): Promise<boolean> {
       const original = statusRef.current;
       const status = alternate ?? original;
       if (!status?.units.some((u) => u.index === unitIndex && u.mediaId))
         return false;
-      const request = ++playRequestRef.current;
+      if (!allowed && !choice) choiceRef.current?.controller.abort();
+      // Natural unit transitions only supersede play() on the active element.
+      const request = choice ? null : ++playRequestRef.current;
       const intent = allowed
         ? chapterPlaybackIntent()
         : requestChapterPlayback();
       const isCurrentRequest = () => {
+        if (choice) cancelPausedChoice();
+        if (choice ? choice.aborted : request !== playRequestRef.current)
+          return false;
+        if (intent !== chapterPlaybackIntent() || (allowed && !allowed()))
+          return false;
+        // Explicitly guarded background playback follows its own run while the reader browses.
+        if ((alternate && allowed) || batchId) return true;
         const selected = statusRef.current?.run;
-        return (
-          request === playRequestRef.current &&
-          intent === chapterPlaybackIntent() &&
-          (allowed?.() ?? true) &&
-          (batchId ||
-            (resume
-              ? selected?.projectId === status.run.projectId &&
-                selected.chapterId === status.run.chapterId
-              : selected?.id === original?.run.id))
-        );
+        if (resume)
+          return (
+            selected?.projectId === status.run.projectId &&
+            selected.chapterId === status.run.chapterId
+          );
+        return selected?.id === original?.run.id;
       };
+      const target = {
+        projectId: status.run.projectId,
+        chapterId: status.run.chapterId,
+        chapterTitle: status.run.chapterTitle,
+        mode: status.run.mode,
+        runId: status.run.id,
+      };
+      function failedPlan() {
+        // A queue error belongs to its button even when the old session is at a gap.
+        if (choice || !isCurrentRequest() || sessionRef.current) return;
+        if (resume) {
+          setState({ ...resume.checkpoint, failed: true });
+          return;
+        }
+        retryRef.current = {
+          kind: "plan",
+          prepare: () =>
+            prepare(unitIndex, status, {
+              clipOnly,
+              follow,
+              continueBook,
+              offsetMs,
+              pausedAt,
+              batchId,
+            }),
+        };
+        setState({ ...IDLE, failed: true, target, batchId });
+      }
       let plan: Awaited<ReturnType<typeof commands.chapterAudioPlayback>>;
       try {
         plan = await commands.chapterAudioPlayback(
@@ -335,57 +474,52 @@ export function useChapterPlayer(
           clipOnly,
         );
       } catch {
-        if (isCurrentRequest() && !sessionRef.current) patch({ failed: true });
+        failedPlan();
         return false;
       }
       if (!isCurrentRequest()) return false;
-      const unitsByIndex = new Map(
-        status.units.map((unit) => [unit.index, unit]),
-      );
-      const units: Unit[] = plan.entries.flatMap((entry) => {
-        const unit = unitsByIndex.get(entry.unitIndex);
-        return unit
-          ? [
-              {
-                ...unit,
-                mediaId: entry.mediaId,
-                durationMs: entry.durationMs,
-                pauseAfter: entry.pauseAfter,
-              },
-            ]
-          : [];
+      const position = resolvePlaybackStart(status.units, plan, {
+        unitIndex,
+        offsetMs,
+        pausedAt,
       });
-      const timeline = unitTimeline(units);
-      const entry = timeline.find(
-        ({ unit }) => unit.index === unitIndex && unit.pauseAfter == null,
-      );
-      const mediaId = entry?.unit.mediaId;
-      if (!entry || !mediaId) {
-        if (!sessionRef.current) patch({ failed: true });
+      if (!position) {
+        failedPlan();
         return false;
       }
-      const duration = timelineTotal(timeline);
+      const { timeline, entry, mediaId, local, duration } = position;
       let clock: ChapterPlayerState["clock"] = "chapter";
       if (clipOnly) clock = "clip";
       else if (!plan.chapterClock) clock = "range";
+      const candidate = choice ? new Audio() : null;
+      const wasMuted = candidate?.muted ?? false;
+      if (candidate && choice) {
+        const started = await startMuted(candidate, mediaId, choice);
+        if (
+          !started ||
+          !isCurrentRequest() ||
+          candidate.paused ||
+          candidate.ended ||
+          candidate.error
+        ) {
+          discardAudio(candidate);
+          return false;
+        }
+      }
+      const previous = audioRef.current;
+      const audio = candidate ? attachAudio(candidate) : ensureAudio();
+      if (candidate && previous) {
+        playRequestRef.current++;
+        releaseChapterPlayback(previous);
+        discardAudio(previous);
+      }
       stopOthersRef.current?.();
-      const audio = ensureAudio();
       claimChapterPlayback(audio);
-      const target = {
-        projectId: status.run.projectId,
-        chapterId: status.run.chapterId,
-        chapterTitle: status.run.chapterTitle,
-        mode: status.run.mode,
-        runId: status.run.id,
-      };
+      retryRef.current = null;
       sessionRef.current = {
         continueBook: continueBook && !clipOnly,
-        mode: status.run.mode,
         follow,
         batchId,
-        runId: status.run.id,
-        projectId: status.run.projectId,
-        chapterId: status.run.chapterId,
         target,
         timeline,
         duration,
@@ -397,8 +531,10 @@ export function useChapterPlayer(
       setState({
         ...IDLE,
         active: true,
+        playing: !!candidate,
         batchId,
-        time: entry.start + Math.min(offsetMs / 1000, entry.end - entry.start),
+        time: entry.start + local,
+        offsetMs: bookmarkOffset(entry, local),
         duration,
         clock,
         unit: entry.unit,
@@ -406,22 +542,39 @@ export function useChapterPlayer(
         gapIndex: resume?.checkpoint.gapIndex ?? null,
         stoppedAfterIndex: resume?.checkpoint.stoppedAfterIndex,
         revision: plan.revision,
-        fromIndex: units[0]?.index,
-        toIndex: units[units.length - 1]?.index,
         target,
       });
-      load(
-        audio,
-        mediaId,
-        Math.min(offsetMs / 1000, entry.end - entry.start),
-        true,
-      );
+      if (candidate) {
+        pendingSeekRef.current = null;
+        sourceIdRef.current = mediaId;
+        candidate.muted = wasMuted;
+      } else {
+        load(audio, mediaId, local, pausedAt === undefined);
+      }
       return true;
     },
-    [ensureAudio, load, patch],
+    [attachAudio, cancelPausedChoice, ensureAudio, load],
   );
 
+  const retry = useCallback(() => {
+    choiceRef.current?.controller.abort();
+    const failed = retryRef.current;
+    if (!failed) return;
+    if (failed.kind === "plan") return failed.prepare();
+    const { session, entry, offset } = failed;
+    if (!entry.unit.mediaId) return;
+    const audio = ensureAudio();
+    stopOthersRef.current?.();
+    claimChapterPlayback(audio);
+    retryRef.current = null;
+    sessionRef.current = session;
+    entryRef.current = entry;
+    patch({ active: true, failed: false });
+    load(audio, entry.unit.mediaId, offset, true);
+  }, [ensureAudio, load, patch]);
+
   const toggle = useCallback(() => {
+    choiceRef.current?.controller.abort();
     const audio = audioRef.current;
     const session = sessionRef.current;
     if (!audio || !session) return;
@@ -437,8 +590,11 @@ export function useChapterPlayer(
 
   const seek = useCallback(
     (target: number) => {
+      choiceRef.current?.controller.abort();
       const audio = audioRef.current;
-      const session = sessionRef.current;
+      const failed = retryRef.current;
+      const frozen = failed?.kind === "media" ? failed : undefined;
+      const session = sessionRef.current ?? frozen?.session;
       if (!audio || !session || !Number.isFinite(target)) return;
       const clamped = Math.max(0, Math.min(target, session.duration));
       // 总时长位置对应最后一个单元末端，不能只更新界面而不移动媒体。
@@ -447,6 +603,16 @@ export function useChapterPlayer(
         session.timeline[session.timeline.length - 1];
       if (!entry || entry.unit.mediaId == null) return;
       const local = clamped - entry.start;
+      if (frozen) {
+        retryRef.current = { ...frozen, entry, offset: local };
+        patch({
+          unit: entry.unit,
+          pauseAfter: entry.unit.pauseAfter,
+          time: clamped,
+          offsetMs: bookmarkOffset(entry, local),
+        });
+        return;
+      }
       const playing = !audio.paused;
       entryRef.current = entry;
       if (sourceIdRef.current === entry.unit.mediaId) {
@@ -457,6 +623,7 @@ export function useChapterPlayer(
       }
       patch({
         time: clamped,
+        offsetMs: bookmarkOffset(entry, local),
         unit: entry.unit,
         pauseAfter: entry.unit.pauseAfter,
       });
@@ -464,38 +631,17 @@ export function useChapterPlayer(
     [load, patch],
   );
 
-  const jump = (direction: "first" | "previous" | "next" | "last") => {
-    const session = sessionRef.current;
-    if (!session) return;
-    const timeline = session.timeline.filter(
-      (entry) => entry.unit.pauseAfter == null,
-    );
-    const currentIndex = timeline.findIndex(
-      (entry) => entry.unit.index === entryRef.current?.unit.index,
-    );
-    const index =
-      direction === "first"
-        ? 0
-        : direction === "last"
-          ? timeline.length - 1
-          : direction === "previous"
-            ? currentIndex - 1
-            : currentIndex + 1;
-    const target = timeline[index];
-    if (target) seek(target.start);
-  };
-
   // 新快照只使已失效的媒体停止，不扩展或改写播放会话。
   useEffect(() => {
     const session = sessionRef.current;
     if (!session) return;
     if (
       !status ||
-      status.run.projectId !== session.projectId ||
-      status.run.chapterId !== session.chapterId
+      status.run.projectId !== session.target.projectId ||
+      status.run.chapterId !== session.target.chapterId
     )
       return;
-    if (session.runId !== status?.run.id) {
+    if (session.target.runId !== status?.run.id) {
       if (!options.monitor) stop();
       return;
     }
@@ -520,14 +666,14 @@ export function useChapterPlayer(
     const validate = async () => {
       try {
         const snapshot = await commands.chapterAudioStatus(
-          session.projectId,
-          session.chapterId,
+          session.target.projectId,
+          session.target.chapterId,
           null,
-          session.runId,
+          session.target.runId,
           false,
         );
         if (!live || sessionRef.current !== session) return;
-        if (!snapshot || snapshot.run.id !== session.runId) {
+        if (!snapshot || snapshot.run.id !== session.target.runId) {
           stop();
           return;
         }
@@ -554,21 +700,14 @@ export function useChapterPlayer(
 
   useEffect(
     () => () => {
-      const audio = audioRef.current;
-      if (audio) {
-        playRequestRef.current++;
-        sessionRef.current = null;
-        audioRef.current = null;
-        audio.pause();
-        releaseChapterPlayback(audio);
-        audio.removeAttribute("src");
-        audio.load();
-      }
+      choiceRef.current?.controller.abort();
+      releaseMedia();
+      audioRef.current = null;
     },
-    [],
+    [releaseMedia],
   );
 
-  return { state, start, toggle, seek, stop, jump };
+  return { state, start, toggle, seek, stop, retry, beginChapterChoice };
 }
 
 export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer> & {
@@ -578,6 +717,7 @@ export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer> & {
     unitIndex: number,
     batchId: string,
     allowed: () => boolean,
+    choice: AbortSignal,
   ) => Promise<boolean>;
   continuousControl?: {
     projectId: string;

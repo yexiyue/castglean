@@ -1,4 +1,4 @@
-import type { QueueWorkspace } from "./playback-queue-production";
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
@@ -41,7 +41,6 @@ import { appHotkeys } from "@/lib/hotkeys";
 import { cn } from "@/lib/utils";
 import { ChapterAudioControls } from "./chapter-audio-controls";
 import { ChapterPauseEditor } from "./chapter-pause-editor";
-import { ChapterPlaybackNotice } from "./chapter-playback-bar";
 import { useChapterTrackMedia } from "./use-chapter-track-media";
 
 interface PauseOperation {
@@ -73,6 +72,7 @@ export function ChapterAudioTrack({
   queueWorkspace,
   narratorSelected,
   analysisReady,
+  settingsFailed,
   onOptions,
   onReturn,
   player,
@@ -99,6 +99,7 @@ export function ChapterAudioTrack({
   queueWorkspace?: QueueWorkspace;
   narratorSelected: boolean;
   analysisReady: boolean;
+  settingsFailed?: boolean;
   onOptions: () => void;
   onReturn: () => void;
   player: ChapterPlayerSession;
@@ -508,6 +509,7 @@ export function ChapterAudioTrack({
       open={open}
       narratorSelected={narratorSelected}
       analysisReady={analysisReady}
+      settingsFailed={settingsFailed}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
@@ -523,7 +525,7 @@ export function ChapterAudioTrack({
       data-slot={status ? "chapter-audio-track" : undefined}
       data-run-id={status?.run.id}
       aria-label={status ? t`章节音频轨道` : undefined}
-      className="shrink-0 border-t bg-card"
+      className="relative shrink-0 border-t bg-card"
     >
       <Collapsible
         open={open}
@@ -909,11 +911,13 @@ export function ChapterAudioTrack({
             </div>
           )}
         </CollapsibleContent>}
-        {!status && (<>
-          {pendingRecovery}
-          {previousNotice}
-          {previousFailure}
-        </>)}
+        {!status && (pendingRecovery || previousNotice || previousFailure) && (
+          <div className="absolute inset-x-2 bottom-full z-10 w-fit max-w-full rounded-lg border bg-popover shadow-sm">
+            {pendingRecovery}
+            {previousNotice}
+            {previousFailure}
+          </div>
+        )}
       </Collapsible>
     </section>
   );
@@ -922,7 +926,6 @@ export function ChapterAudioTrack({
   return (
     <>
       {track}
-      <ChapterPlaybackNotice player={player} failureOnly />
       {pause != null &&
         pauseContainer &&
         target &&

@@ -10118,3 +10118,44 @@ msgstr "默认思考"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "齐声"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放上一章"
+msgstr "播放上一章"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放下一章"
+msgstr "播放下一章"
+
+msgid "播放失败"
+msgstr "播放失败"
+
+msgid "重试播放"
+msgstr "重试播放"
+
+msgid "重试试听"
+msgstr "重试试听"
+
+msgid "重试停止"
+msgstr "重试停止"
+
+msgid "停止试听失败"
+msgstr "停止试听失败"
+
+msgid "重试打开目录"
+msgstr "重试打开目录"
+
+msgid "窗口操作失败"
+msgstr "窗口操作失败"
+
+msgid "无法读取窗口状态"
+msgstr "无法读取窗口状态"
+
+msgid "重试播放《{0}》· {1}"
+msgstr "重试播放《{0}》· {1}"
+
+msgid "无法读取本地工程列表。"
+msgstr "无法读取本地工程列表。"
+
+msgid "无法打开浏览器"
+msgstr "无法打开浏览器"
