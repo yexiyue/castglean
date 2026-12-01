@@ -4,7 +4,7 @@
 
 [个人听书流程与职责](../../openspec/changes/simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
 
-[连续收听的计数与恢复](../../openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)记录宿主逐章回执、播放栏中统一的章节列表，以及本项目采用固定顺序执行的依据。 [连播受理后的消息收尾](lessons/ag-ui-runtime-restore.md#2026-11-30-连播受理后的消息收尾)记录批次与回复的事务边界及重启时的恢复条件。
+[连续收听的计数与恢复](../../openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)记录宿主逐章回执、播放栏中统一的章节列表，以及本项目采用固定顺序执行的依据。 [连播受理后的消息收尾](lessons/ag-ui-runtime-restore.md#2026-11-30-连播受理后的消息收尾)记录批次与回复的事务边界及重启时的恢复条件。 [连播归属详情](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/design.md)记录播放列表和助手共用批次卡时的运行关联、焦点和进度来源。[连播实机验收](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/validation.md)记录真实模型的阶段、耗时和工具诊断。
 
 ## 内容索引
 

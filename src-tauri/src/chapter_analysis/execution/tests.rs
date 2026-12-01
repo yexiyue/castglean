@@ -39,6 +39,57 @@ async fn chapter_progress_rejects_an_unknown_run() {
     ));
 }
 
+#[tokio::test]
+async fn progress_reports_review_before_counting_the_window_complete() {
+    use std::sync::{Arc, mpsc};
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    let requested = Arc::new(Notify::new());
+    let started = Arc::clone(&requested);
+    let (release, waiting) = mpsc::channel();
+    let server = crate::llm::test_support::Fixture::new(move |index, _, body| {
+        if index == 1 {
+            started.notify_one();
+            waiting.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
+        (200, crate::chapter_analysis::fixture_response(body, index))
+    });
+    let (_settings, state, selection, _) = crate::llm::test_support::configured(&server.endpoint);
+    let connection = state.acquire_for_run(&selection).unwrap();
+    let model = crate::llm::configured_model(&connection, None, None).unwrap();
+    let (root, db, session) = fixture().await;
+    let (lease, _, _) = start(&db, &session).await;
+    let run_id = lease.run_id().to_owned();
+    let worker_db = db.clone();
+    let worker = tokio::spawn(async move {
+        execute(
+            &worker_db,
+            root.path(),
+            &lease,
+            model,
+            None,
+            None,
+            None,
+            &CancellationToken::new(),
+        )
+        .await
+    });
+    tokio::time::timeout(Duration::from_secs(15), requested.notified())
+        .await
+        .unwrap();
+    let progress = super::super::observation::progress;
+    let reviewing = progress(&db, &run_id).await;
+    release.send(()).unwrap();
+    let reviewing = reviewing.unwrap();
+    assert_eq!(reviewing.agent.unwrap().stage, "review");
+    assert_eq!(reviewing.completed, 0);
+    worker.await.unwrap().unwrap();
+    let complete = progress(&db, &run_id).await.unwrap();
+    assert_eq!(complete.agent.unwrap().stage, "completed");
+    assert_eq!(complete.completed, complete.total);
+}
+
 async fn fixture() -> (tempfile::TempDir, DatabaseConnection, String) {
     let (root, db, state) = project::test_support::fixture().await;
     project::store::save(&db, root.path(), &state, None)

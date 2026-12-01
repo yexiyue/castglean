@@ -327,6 +327,12 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  const replyId = `reply-${serial}`;
  const results = analyzing ? [{ kind: "chapter_analysis", id: versionId, summary: "待审阅初稿" }]
   : r.workspaceContext?.action === "split" ? [{kind:"chapter_split_proposal",id:"split-candidate",summary:"分章候选"}] : [];
+ if (fixtureParams.has("batchFromAssistant")) {
+   const fixture = (window as any).fixture;
+   fixture.listeningBatchId = runId;
+   fixture.notifyListeningBatch(runId);
+   results.push({ kind: "listening_batch", id: runId, summary: "连续收听 3 章" });
+ }
  history.messages.push({ id: replyId, role: "assistant", content: analyzing ? "合成章节初稿已保存，等待人工审阅。" : r.workspaceContext?.action === "split" ? "已生成分章候选，等待审阅。" : "这是解释建议，没有修改已保存分析。" });
  if (fixtureParams.has("longAssistantReply") && r.workspaceContext?.action === "auto") {
    history.messages.at(-1).content = Array.from({ length: 32 }, (_, index) =>

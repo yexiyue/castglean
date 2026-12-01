@@ -37,6 +37,9 @@ impl Lease {
     pub(crate) fn session_id(&self) -> &str {
         &self.session_id
     }
+    pub(crate) fn generation(&self) -> i64 {
+        self.generation
+    }
 }
 
 pub(crate) async fn claim(

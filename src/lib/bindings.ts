@@ -346,6 +346,11 @@ export type Arrangement = {
 
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
 
+export type BatchAnalysisRun = {
+	id: string,
+	status: RunStatus,
+};
+
 export type BatchChapter = BatchChapter_Serialize | BatchChapter_Deserialize;
 
 export type BatchChapter_Deserialize = {
@@ -833,7 +838,7 @@ export type ChapterListeningRequested = {
 
 export type ChapterPauseEdit = { kind: "set"; after_index: number; duration_ms: number } | { kind: "move"; after_index: number; to_index: number } | { kind: "undo" };
 
-export type ChapterStage = "queued" | "checking" | "analyzing" | "casting" | "generating" | "reused" | "completed" | "failed";
+export type ChapterStage = "queued" | "checking" | "analyzing" | "casting" | "waiting_for_audio" | "generating" | "reused" | "completed" | "failed";
 
 export type Chapter_Deserialize = {
 	id: string,
@@ -1387,6 +1392,7 @@ export type ListeningBatch_Deserialize = {
 	status: BatchStatus,
 	mode: ChapterAudioMode,
 	chapters: BatchChapter_Deserialize[],
+	analysisRuns: { [key in string]: BatchAnalysisRun },
 	total: number,
 	ready: number,
 	failed: number,
@@ -1398,6 +1404,7 @@ export type ListeningBatch_Serialize = {
 	status: BatchStatus,
 	mode: ChapterAudioMode,
 	chapters: BatchChapter_Serialize[],
+	analysisRuns: { [key in string]: BatchAnalysisRun },
 	total: number,
 	ready: number,
 	failed: number,

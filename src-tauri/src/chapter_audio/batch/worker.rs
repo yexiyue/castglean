@@ -83,7 +83,9 @@ async fn analyze(
     drop(lease);
     let mut id = batch.items[index].analysis_id.clone().unwrap_or_default();
     let previous = ai_run::Entity::find_by_id(&id).one(db).await?;
-    if !previous.is_some_and(|r| matches!(r.status.as_str(), "running" | "queued" | "cancelling")) {
+    if previous.is_some_and(|r| matches!(r.status.as_str(), "running" | "queued" | "cancelling")) {
+        checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
+    } else {
         id = uuid::Uuid::new_v4().to_string();
         let chapter = &batch.items[index].chapter;
         let session = ai::create_session(
@@ -97,9 +99,7 @@ async fn analyze(
             },
         )
         .await?;
-        batch.items[index].analysis_id = Some(id.clone());
-        checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
-        admit_analysis(db, &batch.items[index].source, &session.id, &id, config).await?;
+        admit_analysis(db, batch, index, &session.id, &id, config).await?;
         app.state::<Arc<crate::jobs::Runtime>>().wake();
     }
     loop {
@@ -121,11 +121,13 @@ async fn analyze(
 }
 async fn admit_analysis(
     db: &DatabaseConnection,
-    source: &chapter_analysis::SourceBinding,
+    batch: &mut Record,
+    index: usize,
     session_id: &str,
     request_id: &str,
     configuration: ai::Configuration,
 ) -> anyhow::Result<()> {
+    let source = &batch.items[index].source;
     let tx = db.begin().await?;
     let revision = crate::project::store::lock(&tx, &source.project_id).await?;
     let run = ai::start_analysis_run(
@@ -149,8 +151,21 @@ async fn admit_analysis(
         chapter_analysis::frozen_source(&tx, &run.id).await? == *source,
         "source_changed"
     );
-    tx.commit().await?;
-    Ok(())
+    let item = &mut batch.items[index];
+    let previous_run = item.analysis_id.replace(run.id);
+    let previous_stage = std::mem::replace(&mut item.chapter.stage, ChapterStage::Analyzing);
+    let saved = async {
+        batch.save(&tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+    .await;
+    if saved.is_err() {
+        let item = &mut batch.items[index];
+        item.analysis_id = previous_run;
+        item.chapter.stage = previous_stage;
+    }
+    saved
 }
 
 async fn chapter(
@@ -232,7 +247,12 @@ async fn chapter(
         .await
         {
             Ok(accepted) => break accepted,
-            Err(audio::ChapterAudioError::Busy) => wait_for_update(token).await,
+            Err(audio::ChapterAudioError::Busy) => {
+                if batch.items[index].chapter.stage != ChapterStage::WaitingForAudio {
+                    checkpoint(db, batch, index, ChapterStage::WaitingForAudio).await?;
+                }
+                wait_for_update(token).await;
+            }
             Err(error) => return Err(error.into()),
         }
     };
@@ -285,9 +305,21 @@ mod analysis_admission_tests {
     async fn analysis_admission_checks_frozen_source_after_directory_edit() {
         let (_root, db, _project, lease) =
             crate::novel_import::splitting::test_support::fixture_saved().await;
-        let source = chapter_analysis::analysis_binding(&db, "project", "chapter")
-            .await
-            .unwrap();
+        let mut batch = super::super::admit_batch(
+            &db,
+            super::super::BatchRequest {
+                request_id: "analysis-batch".into(),
+                project_id: "project".into(),
+                first_chapter_id: "chapter".into(),
+                count: 1,
+                configuration: None,
+                narrator: None,
+            },
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
         let session = ai::create_session(
             &db,
             ai::CreateSession {
@@ -317,7 +349,7 @@ mod analysis_admission_tests {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        let error = admit_analysis(&db, &source, &session.id, "attempt", config.clone())
+        let error = admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config.clone())
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "source_changed");
@@ -331,9 +363,45 @@ mod analysis_admission_tests {
         let current = chapter_analysis::analysis_binding(&db, "project", "chapter")
             .await
             .unwrap();
-        admit_analysis(&db, &current, &session.id, "attempt", config)
+        batch.items[0].source = current.clone();
+        db.execute_unprepared(
+            "CREATE TRIGGER reject_batch BEFORE UPDATE ON listening_batches BEGIN SELECT RAISE(ABORT,'injected'); END",
+        )
+        .await
+        .unwrap();
+        assert!(
+            admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config.clone())
+                .await
+                .is_err()
+        );
+        assert!(batch.items[0].analysis_id.is_none());
+        assert!(
+            ai_run::Entity::find_by_id("attempt")
+                .one(&db)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        db.execute_unprepared("DROP TRIGGER reject_batch")
             .await
             .unwrap();
+        admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config)
+            .await
+            .unwrap();
+        let persisted = super::super::store::read(&db, "project", Some(&batch.id))
+            .await
+            .unwrap()
+            .unwrap();
+        let view = persisted.view(&db).await.unwrap();
+        assert_eq!(view.analysis_runs["chapter"].id, "attempt");
+        assert_eq!(view.analysis_runs["chapter"].status, ai::RunStatus::Queued);
+        assert_eq!(view.chapters[0].stage, ChapterStage::Analyzing);
+        ai::runs::cancel(&db, "attempt").await.unwrap();
+        let view = persisted.view(&db).await.unwrap();
+        assert_eq!(
+            view.analysis_runs["chapter"].status,
+            ai::RunStatus::Cancelled
+        );
         assert_eq!(
             chapter_analysis::frozen_source(&db, "attempt")
                 .await

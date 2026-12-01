@@ -3,7 +3,7 @@ use super::{
     Generation,
     agent_core::{CoreCharacter, CoreRange, Draft, ValidatedAnalysis},
     agent_runtime::{self, Persistence},
-    checkpoint::{Outcome, WindowRecord, WindowReview},
+    checkpoint::{Outcome, ReviewProgress, WindowRecord, WindowReview},
     execution::failure,
     input, query, store,
     types::*,
@@ -352,6 +352,24 @@ pub(super) async fn execute(
             .map_err(|_| RunFailure::InvalidResponse)?;
         let draft =
             Draft::review(source, analysis.clone()).map_err(|_| RunFailure::InvalidResponse)?;
+        let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
+        runs::checkpoint(
+            &tx,
+            lease,
+            json!(ReviewProgress {
+                run_id: lease.run_id().into(),
+                generation: lease.generation(),
+                review_window_id: id.clone(),
+            }),
+        )
+        .await
+        .map_err(|error| match error {
+            crate::ai::AiError::Conflict => RunFailure::Cancelled,
+            _ => RunFailure::StorageFailed,
+        })?;
+        runs::commit(tx, lease)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?;
         let (result, _) = agent_runtime::run(
             model.clone(),
             draft.clone(),

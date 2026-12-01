@@ -5505,6 +5505,11 @@ msgstr "查看"
 msgid "查看《{0}》播放详情"
 msgstr "查看《{0}》播放详情"
 
+#. Opens the continuous listening batch's speaker analysis in the project assistant
+#: src/components/projects/playback-queue.tsx
+msgid "查看分析"
+msgstr "查看分析"
+
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看分析结果"
 #~ msgstr "查看分析结果"
@@ -7400,6 +7405,10 @@ msgstr "等待引擎"
 msgid "等待生成"
 msgstr "等待生成"
 
+#: src/components/listening/batch-progress.tsx
+msgid "等待生成音频"
+msgstr "等待生成音频"
+
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 msgid "等待用户回答"
 msgstr "等待用户回答"
@@ -8703,6 +8712,11 @@ msgstr "返回"
 msgid "返回 AI 助手"
 msgstr "返回 AI 助手"
 
+#. Returns from continuous listening details to the open assistant conversation
+#: src/components/projects/imported-workspace.tsx
+msgid "返回会话"
+msgstr "返回会话"
+
 #: src/routes/new.tsx
 #~ msgid "返回分章检查"
 #~ msgstr "返回分章检查"
@@ -8870,9 +8884,9 @@ msgstr "连接配置版本不受支持，原文件已保留。"
 msgid "连续播放"
 msgstr "连续播放"
 
-#: src/components/projects/listening-batch.tsx
-#~ msgid "连续收听"
-#~ msgstr "连续收听"
+#: src/components/projects/imported-workspace.tsx
+msgid "连续收听"
+msgstr "连续收听"
 
 #: src/components/projects/playback-queue-production.tsx
 msgid "连续收听章数"

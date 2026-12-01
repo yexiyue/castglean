@@ -8,6 +8,14 @@ use serde::{Deserialize, Serialize};
 // Bump for changes to persisted analysis semantics. See docs/engineering.md.
 pub(super) const WINDOW_VERSION: u32 = 8;
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ReviewProgress {
+    pub run_id: String,
+    pub generation: i64,
+    pub review_window_id: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Generation {

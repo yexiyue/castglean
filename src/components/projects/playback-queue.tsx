@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useRouter } from "@tanstack/react-router";
 import {
   ListMusicIcon,
   PlayIcon,
@@ -26,6 +27,16 @@ import {
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
 import { cn } from "@/lib/utils";
 import { QueueProduction } from "./playback-queue-production";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    listeningAnalysis?: {
+      projectId: string;
+      batchId: string;
+      requestId: string;
+    };
+  }
+}
 
 export function ChapterSkipButton({
   queue,
@@ -164,7 +175,9 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
 
 export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
   const { t } = useLingui();
+  const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
+  const openingAnalysis = useRef(false);
   const {
     projectId,
     batch,
@@ -177,6 +190,32 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
     target,
   } = queue;
   if (!projectId) return null;
+  function viewAnalysis(projectId: string, batchId: string) {
+    const destination = {
+      to: "/project/$id",
+      params: { id: projectId },
+      search: { section: "chapters" },
+    } as const;
+    const location = router.state.location;
+    const sameReader =
+      location.pathname === router.buildLocation(destination).pathname &&
+      (location.search.section ?? "chapters") === "chapters";
+    openingAnalysis.current = sameReader;
+    setOpen(false);
+    void router.navigate({
+      ...destination,
+      replace: sameReader,
+      resetScroll: !sameReader,
+      state: (previous) => ({
+        ...previous,
+        listeningAnalysis: {
+          projectId,
+          batchId,
+          requestId: crypto.randomUUID(),
+        },
+      }),
+    });
+  }
   const chapterTitle = waiting
     ? t`等待 ${waiting.title}`
     : target?.chapterTitle;
@@ -185,7 +224,13 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
       ? t`查看《${target.chapterTitle}》播放详情`
       : (chapterTitle ?? t`播放列表`);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openingAnalysis.current = false;
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger
         render={
           <Button
@@ -210,6 +255,7 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
       </PopoverTrigger>
       <PopoverContent
         ref={panel}
+        finalFocus={() => !openingAnalysis.current}
         initialFocus={(type) =>
           type === "keyboard"
             ? (panel.current?.querySelector<HTMLButtonElement>(
@@ -228,8 +274,19 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
         </PopoverTitle>
         {open && <QueueChapters queue={queue} />}
         {batch && (
-          <div className="shrink-0 border-t px-3.5 py-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t px-3.5 py-2">
             <BatchSummary batch={batch} />
+            {Object.keys(batch.analysisRuns).length > 0 && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => viewAnalysis(batch.projectId, batch.id)}
+              >
+                <Trans comment="Opens the continuous listening batch's speaker analysis in the project assistant">
+                  查看分析
+                </Trans>
+              </Button>
+            )}
           </div>
         )}
         {failed && (

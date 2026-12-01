@@ -7,41 +7,48 @@ export function ChapterAnalysisTask({
   runId,
   chapterTitle,
   sequence,
-  runStatus,
+  runStatus: status,
+  poll = false,
 }: {
   runId?: string;
   chapterTitle?: string;
   sequence?: number;
   runStatus?: string;
+  poll?: boolean;
 }) {
   const { t } = useLingui();
-  const status = runStatus;
   const active = status === "running" || status === "cancelling";
+  const pollProgress = poll && active;
   const showProgress =
     active ||
     status === "failed" ||
     status === "interrupted" ||
     status === "cancelled";
-  const [progress, setProgress] = useState<Progress_Serialize | null>(null);
+  const [observation, setObservation] = useState<{
+    runId: string;
+    progress: Progress_Serialize | null;
+  }>();
+  const progress = observation?.runId === runId ? observation?.progress : null;
 
-  // Committed checkpoints advance the session cursor. Keep the last known
-  // counts visible while reading again, but discard replies after unmount.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: The session cursor invalidates the host projection.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The session cursor invalidates the host projection for conversation runs.
   useEffect(() => {
     if (!runId || !showProgress) return;
     let live = true;
-    void commands.chapterAnalysisProgress(runId).then(
-      (value) => {
-        if (live) setProgress(value);
-      },
-      () => {
-        if (live) setProgress(null);
-      },
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      const progress = await commands
+        .chapterAnalysisProgress(runId)
+        .catch(() => null);
+      if (!live) return;
+      setObservation({ runId, progress });
+      if (pollProgress) timer = setTimeout(() => void read(), 800);
+    };
+    void read();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [runId, sequence, showProgress]);
+  }, [runId, sequence, showProgress, pollProgress]);
 
   let label = t`等待开始`;
   if (status === "cancelled") {
@@ -53,7 +60,7 @@ export function ChapterAnalysisTask({
   } else if (status === "suspended" || status === "waiting_for_input") {
     label = t`等待用户回答`;
   } else if (active) {
-    if (status === "cancelling" || runStatus === "cancelling") {
+    if (status === "cancelling") {
       label = t`正在停止`;
     } else if (
       progress &&

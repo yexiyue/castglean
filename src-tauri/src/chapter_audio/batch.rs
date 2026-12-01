@@ -138,7 +138,10 @@ pub(crate) async fn start_batch(
             )
             .await?;
         }
-        return Ok(previous.view());
+        return previous
+            .view(db.inner())
+            .await
+            .map_err(|_| Error::ReadFailed);
     }
     if slot.is_some() {
         return Err(Error::Busy);
@@ -149,7 +152,10 @@ pub(crate) async fn start_batch(
             .map_err(|_| Error::ReadFailed)?
             .preferences;
     let record = admit_batch(db.inner(), request, prefs, assistant).await?;
-    let view = record.view();
+    let view = record
+        .view(db.inner())
+        .await
+        .map_err(|_| Error::ReadFailed)?;
     start_worker(&app, record, &mut slot);
     let _ = ListeningBatchRequested {
         project_id: view.project_id.clone(),
@@ -262,14 +268,18 @@ pub(crate) async fn listening_batch_status(
     project_id: String,
     batch_id: Option<String>,
 ) -> Result<Option<ListeningBatch>, Error> {
-    store::read(
-        app.state::<DatabaseConnection>().inner(),
-        &project_id,
-        batch_id.as_deref(),
-    )
-    .await
-    .map(|r| r.map(|r| r.view()))
-    .map_err(|_| Error::ReadFailed)
+    let db = app.state::<DatabaseConnection>();
+    let Some(record) = store::read(db.inner(), &project_id, batch_id.as_deref())
+        .await
+        .map_err(|_| Error::ReadFailed)?
+    else {
+        return Ok(None);
+    };
+    record
+        .view(db.inner())
+        .await
+        .map(Some)
+        .map_err(|_| Error::ReadFailed)
 }
 #[tauri::command]
 #[specta::specta]
@@ -290,7 +300,7 @@ pub(crate) async fn listening_batch_resume(
         .ok_or(Error::NotFound)?;
     if let Some((book, id, _)) = slot.as_ref() {
         return if *book == project_id && *id == batch_id {
-            Ok(record.view())
+            record.view(db.inner()).await.map_err(|_| Error::ReadFailed)
         } else {
             Err(Error::Busy)
         };
@@ -329,14 +339,17 @@ pub(crate) async fn listening_batch_resume(
         }
     }
     if record.items.iter().all(|i| i.chapter.stage.ready()) {
-        return Ok(record.view());
+        return record.view(db.inner()).await.map_err(|_| Error::ReadFailed);
     }
     record.status = BatchStatus::Running;
+    let view = record
+        .view(db.inner())
+        .await
+        .map_err(|_| Error::ReadFailed)?;
     record
         .save(db.inner())
         .await
         .map_err(|_| Error::WriteFailed)?;
-    let view = record.view();
     start_worker(&app, record, &mut slot);
     Ok(view)
 }

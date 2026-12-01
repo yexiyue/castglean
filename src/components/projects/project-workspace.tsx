@@ -1,9 +1,9 @@
 import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { HeadphonesIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppState } from "@/components/app-state";
 import { ImportedWorkspace } from "@/components/projects/imported-workspace";
@@ -28,6 +28,7 @@ export function ProjectWorkspace({
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
+  const router = useRouter();
   const { setImportRequest: openImport, upsertProject } = useLocalProjects();
   const reader = useWorkspaceReader();
   const [project, setProject] = useState(initial);
@@ -69,7 +70,7 @@ export function ProjectWorkspace({
       live = false;
     };
   }, [project.id, refresh, upsertProject, reader]);
-  function capture() {
+  const capture = useEffectEvent(() => {
     const main = root.current?.querySelector<HTMLElement>("main");
     const viewport = main?.querySelector<HTMLElement>(
       '[data-slot="source-scroll"]',
@@ -87,11 +88,28 @@ export function ProjectWorkspace({
         offset: row.getBoundingClientRect().top - top,
         byte: Number(row.dataset.sourceByte ?? main.dataset.chapterByte ?? 0),
       });
-  }
+  });
+  useEffect(
+    () =>
+      router.subscribe(
+        "onBeforeNavigate",
+        ({ fromLocation, toLocation, pathChanged }) => {
+          const section = (search: string) =>
+            new URLSearchParams(search).get("section") ?? "chapters";
+          if (
+            fromLocation &&
+            (pathChanged ||
+              section(fromLocation.searchStr) !== section(toLocation.searchStr))
+          ) {
+            capture();
+          }
+        },
+      ),
+    [router],
+  );
   async function navigateSection(next: WorkspaceSection) {
     if (next === section || (next === "characters" && !project.chapters.length))
       return;
-    capture();
     await navigate({
       to: ".",
       search: (previous) => ({ ...previous, section: next }),

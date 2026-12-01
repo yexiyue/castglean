@@ -8,6 +8,19 @@ import { commands, events } from "../../src/lib/bindings";
 import { messages as en } from "../../src/locales/en/messages.po";
 const params = new URLSearchParams(location.search);
 window.fixture = { calls: [], unexpected: [], failSelect: false, selectionResult: "cancel" };
+if (params.has("batchAnalysis")) {
+  const listeners = new Set<Parameters<typeof events.listeningBatchRequested.listen>[0]>();
+  events.listeningBatchRequested.listen = async (handler) => {
+    listeners.add(handler);
+    return () => { listeners.delete(handler); };
+  };
+  window.fixture.notifyListeningBatch = (batchId: string, projectId = "fixture-project") => {
+    for (const handler of listeners) {
+      handler({ event: "listening-batch-requested", id: 1, payload: { projectId, batchId } });
+    }
+  };
+}
+
 // 首启引导完成标记：合成宿主按会话持久化，用于验证跳过后不再出现。
 const onboardingKey = "fixture-onboarding-completed";
 const readFixtureOnboarding = () => {
@@ -152,7 +165,11 @@ if (params.get("fixture") === "desktop") {
       }
       return { preferences, guideSeen: !!sessionStorage.getItem("fixture-audio-guide") };
     }
-    if (readerFixture && command === "local_project_snapshot") return structuredClone(readerFixture.project);
+    if (readerFixture && command === "local_project_snapshot") {
+      const project = structuredClone(readerFixture.project);
+      if (params.has("batchCrossProject") && args.id === "fixture-other") project.id = args.id;
+      return project;
+    }
     if (readerFixture && params.has("chapteredReader") && command === "local_project_edit") {
       if (readerEditReceipts.has(args.commandId)) return structuredClone(readerEditReceipts.get(args.commandId));
       const correction = args.edit.correction;
@@ -188,6 +205,21 @@ if (params.get("fixture") === "desktop") {
     if (readerFixture && command === "chapter_analysis_snapshot") {
       const chapter = readerFixture.project.chapters.find(c => c.id === args.chapterId)!;
       return { binding: { projectId: "fixture-project", chapterId: chapter.id, sourceId: chapter.sourceId, sha256: (chapter.sourceId === "source-2" ? "b" : "a").repeat(64), start: chapter.start, end: chapter.end }, revision: 0, humanRevision: 0, versionId: null, stale: false, segmentCount: 0, unreviewedCount: 0, candidateIds: [], canUndo: false };
+    }
+    if (params.has("batchAnalysis") && command === "chapter_analysis_progress" && args.runId.startsWith("batch-analysis-")) {
+      const chapter = Number(args.runId.split("-").at(-1));
+      const response = {
+        completed: chapter === 1 ? (window.fixture.batchWindows ?? 1) : 0,
+        total: chapter === 1 ? 8 : 4,
+        resume: false,
+        analyze: true,
+        agent: { chapterId: `chapter-${chapter}`, stage: window.fixture.batchAnalysisStage ?? "analysis", requests: 1, inputTokens: null, outputTokens: null, elapsedMs: null, timingComplete: false, reviewFindings: [] },
+      };
+      if (window.fixture.holdBatchAnalysis === args.runId) {
+        window.fixture.holdBatchAnalysis = null;
+        return new Promise((resolve) => { window.fixture.releaseBatchAnalysis = () => resolve(response); });
+      }
+      return response;
     }
     if (readerFixture && (command.startsWith("agent_") || command === "llm_snapshot" || command === "chapter_analysis_progress")) {
       const result = analysisMock(command, args);
@@ -277,6 +309,12 @@ if (params.get("fixture") === "desktop") {
       window.fixture.delaySplit = false;
       return new Promise((resolve, reject) => { window.fixture.releaseSplit = () => { try { resolve(analysisMock(command, args).value); } catch (error) { reject(error); } }; });
     }
+    if (params.has("batchCrossProject") && command === "local_project_snapshot" && args.id === "fixture-other") {
+      return { ...structuredClone(analysisProject), id: args.id, title: "另一册连播" };
+    }
+    if (params.has("batchCrossProject") && command === "local_project_list") {
+      return [["fixture-project", "山海之间"], ["fixture-other", "另一册连播"]].map(([id, title]) => ({ id, title, description: "", revision: 1, sourceCount: 1, chapterCount: analysisProject.chapters.length }));
+    }
     if (params.has("analysis")) { const result = analysisMock(command, args); if (result.handled) return result.value; }
     if (command === "local_project_list") { if (params.has("guideLoading")) return new Promise(() => {}); if (params.has("projectListFailure")) throw "read_failed"; if (params.has("empty")) return []; if (params.has("manyProjects")) return ["山海之间", "雨夜航班", "松林信使", "北境霜河", "南屏晚钟", "远山淡影"].map((title, index) => ({ id: `fixture-project-${index}`, title, description: "", revision: 1, sourceCount: 1, chapterCount: 3 + index * 7 })); return [{ id: "fixture-project", title: "山海之间", description: "", revision: 1, sourceCount: params.has("unfinishedProject") ? 0 : 1, chapterCount: params.has("unfinishedProject") ? 0 : 12 }]; }
     if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
@@ -348,13 +386,23 @@ if (params.get("fixture") === "desktop") {
     if (command === "chapter_analysis_issues") return {issues:[],next:null};
     if (command === "chapter_audio_next") return null;
     if (command === "listening_batch_status") {
-      if (!params.has("batchProgress")) return null;
+      if (!params.has("batchProgress") && !params.has("batchAnalysis")) return null;
+      const analysis = params.has("batchAnalysis");
+      if (params.has("batchCrossProject") && args.projectId !== (window.fixture.batchProjectId ?? "fixture-project")) return null;
+      const id = window.fixture.listeningBatchId ?? (params.has("batchFromAssistant") ? null : "batch");
+      if (!id || (args.batchId && args.batchId !== id)) return null;
+      const current = window.fixture.batchCurrentChapter ?? 1;
       return {
-        id: "batch", projectId: args.projectId, mode: "narrator",
-        status: "running", total: 3, ready: 1, failed: 0,
-        chapters: ["reused", "generating", "queued"].map((stage, index) => ({
+        id, projectId: args.projectId, mode: analysis ? "multi_role" : "narrator",
+        status: window.fixture.batchStatus ?? "running", total: 3, ready: current, failed: 0,
+        analysisRuns: analysis ? Object.fromEntries(Array.from({ length: current }, (_, i) => [
+          `chapter-${i + 1}`,
+          { id: `batch-analysis-${i + 1}`, status: window.fixture.batchAnalysisStatus ?? "running" },
+        ])) : {},
+        chapters: Array.from({ length: 3 }, (_, index) => ({
           chapterId: `chapter-${index}`, title: `第 ${index + 1} 章 山海之间的来客与归途`,
-          stage, runId: null, error: null,
+          stage: index < current ? "reused" : index === current ? (window.fixture.batchChapterStage ?? (analysis ? "analyzing" : "generating")) : "queued",
+          runId: null, error: null,
         })),
       };
     }

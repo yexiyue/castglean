@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import { Button } from "@/components/ui/button";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
 import type {
@@ -13,6 +14,7 @@ export function useChapterStageLabel() {
     checking: t`正在检查`,
     analyzing: t`正在分析角色`,
     casting: t`正在分配音色`,
+    waiting_for_audio: t`等待生成音频`,
     generating: t`正在生成音频`,
     reused: t`沿用已有音频`,
     completed: t`已生成`,
@@ -60,17 +62,44 @@ export function BatchResult({
       </Button>
     ) : null;
   const current =
-    batch.status === "running" &&
-    batch.chapters.find((c) =>
-      ["checking", "analyzing", "casting", "generating"].includes(c.stage),
-    );
+    batch.status === "running"
+      ? batch.chapters.find((c) =>
+          [
+            "checking",
+            "analyzing",
+            "casting",
+            "waiting_for_audio",
+            "generating",
+          ].includes(c.stage),
+        )
+      : undefined;
+  const analysisRun =
+    current?.stage === "analyzing"
+      ? batch.analysisRuns[current.chapterId]
+      : undefined;
   return (
-    <div className="grid gap-1">
+    <div
+      data-slot="listening-batch-card"
+      data-batch-id={batch.id}
+      className="grid gap-1"
+    >
       <BatchSummary batch={batch} />
       {current && (
-        <span className="text-xs">
-          {current.title} · {stageLabel(current, batch.status)}
-        </span>
+        <>
+          <div className="text-xs wrap-break-word">
+            {current.title}
+            {!analysisRun && ` · ${stageLabel(current, batch.status)}`}
+          </div>
+          {analysisRun && (
+            <ChapterAnalysisTask
+              key={analysisRun.id}
+              runId={analysisRun.id}
+              runStatus={analysisRun.status}
+              chapterTitle={current.title}
+              poll
+            />
+          )}
+        </>
       )}
     </div>
   );

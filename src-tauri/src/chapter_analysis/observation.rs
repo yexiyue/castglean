@@ -1,11 +1,14 @@
 //! Read-only chapter attribution progress, review findings and redacted execution diagnostics.
 use super::{
-    checkpoint::{WINDOW_VERSION, WindowReview},
+    checkpoint::{ReviewProgress, WINDOW_VERSION, WindowReview},
     input,
     types::*,
 };
 use crate::database::entity::analysis_window;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
+    TransactionTrait,
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -57,7 +60,7 @@ pub(super) async fn run(db: &impl ConnectionTrait, run_id: &str) -> Result<Value
 }
 
 pub(super) async fn review(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     run_id: &str,
 ) -> Result<Option<Value>, AnalysisError> {
     let progress = progress(db, run_id).await?;
@@ -108,21 +111,32 @@ pub(crate) struct Progress {
     pub analyze: bool,
 }
 pub(crate) async fn progress(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     run_id: &str,
 ) -> Result<Progress, AnalysisError> {
-    let input = super::input::read(db, run_id)
+    let tx = db.begin().await?;
+    let input = super::input::read(&tx, run_id)
         .await
         .map_err(|_| AnalysisError::NotFound)?;
     let origin = input.resume_input_id.as_deref().unwrap_or(run_id);
     let windows = crate::database::entity::analysis_window::Entity::find()
         .filter(crate::database::entity::analysis_window::Column::InputId.eq(origin))
         .filter(crate::database::entity::analysis_window::Column::Ordinal.gte(0))
-        .all(db)
+        .all(&tx)
         .await?;
     let current_run = crate::database::entity::ai_run::Entity::find_by_id(run_id)
-        .one(db)
+        .one(&tx)
         .await?;
+    tx.commit().await?;
+    let review = current_run
+        .as_ref()
+        .filter(|run| run.status == "running" && !run.cancel_requested)
+        .and_then(|run| {
+            let checkpoint: ReviewProgress =
+                serde_json::from_value(run.checkpoint.clone()?).ok()?;
+            (checkpoint.run_id == run.id && checkpoint.generation == run.generation)
+                .then_some(checkpoint)
+        });
 
     let requests = current_run
         .as_ref()
@@ -160,6 +174,13 @@ pub(crate) async fn progress(
             timing_complete: false,
             review_findings: vec![],
         });
+        if window.content.outcome.is_none()
+            && review
+                .as_ref()
+                .is_some_and(|review| review.review_window_id == window.id)
+        {
+            a.stage = "review".into();
+        }
         if let Some(outcome) = &window.content.outcome {
             completed += 1;
             let WindowReview {

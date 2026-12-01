@@ -1,8 +1,13 @@
 //! The chapter list is written atomically. Counts are projections, never event counters.
 use super::super::{ChapterAudioDeviceChoice, ChapterAudioMode};
-use crate::{ai::Configuration, chapter_analysis::SourceBinding, voice_binding::VoiceRef};
+use crate::{
+    ai::{Configuration, RunStatus},
+    chapter_analysis::SourceBinding,
+    voice_binding::VoiceRef,
+};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -19,6 +24,7 @@ pub(crate) enum ChapterStage {
     Checking,
     Analyzing,
     Casting,
+    WaitingForAudio,
     Generating,
     Reused,
     Completed,
@@ -65,17 +71,43 @@ pub(crate) struct ListeningBatch {
     pub status: BatchStatus,
     pub mode: ChapterAudioMode,
     pub chapters: Vec<BatchChapter>,
+    pub analysis_runs: BTreeMap<String, BatchAnalysisRun>,
     pub total: u32,
     pub ready: u32,
     pub failed: u32,
 }
+#[derive(Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BatchAnalysisRun {
+    pub id: String,
+    pub status: RunStatus,
+}
+
 pub(super) const fn record_version() -> u32 {
     1
 }
 
 impl Record {
-    pub fn view(&self) -> ListeningBatch {
-        ListeningBatch {
+    pub async fn view(&self, db: &impl ConnectionTrait) -> anyhow::Result<ListeningBatch> {
+        let ids: Vec<_> = self
+            .items
+            .iter()
+            .filter_map(|item| item.analysis_id.as_deref())
+            .collect();
+        let mut runs = BTreeMap::new();
+        if !ids.is_empty() {
+            let query = Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT r.id, r.status FROM ai_runs r INNER JOIN analysis_inputs i ON i.id=r.id WHERE r.id IN (SELECT value FROM json_each(?))",
+                [serde_json::to_string(&ids)?.into()],
+            );
+            for row in db.query_all_raw(query).await? {
+                let id: String = row.try_get("", "id")?;
+                let status: String = row.try_get("", "status")?;
+                runs.insert(id, RunStatus::parse(&status)?);
+            }
+        }
+        Ok(ListeningBatch {
             id: self.id.clone(),
             project_id: self.project.clone(),
             status: self.status,
@@ -92,7 +124,22 @@ impl Record {
                 .filter(|i| i.chapter.stage == ChapterStage::Failed)
                 .count() as u32,
             chapters: self.items.iter().map(|i| i.chapter.clone()).collect(),
-        }
+            analysis_runs: self
+                .items
+                .iter()
+                .filter_map(|item| {
+                    let id = item.analysis_id.as_ref()?;
+                    let status = runs.get(id).copied()?;
+                    Some((
+                        item.chapter.chapter_id.clone(),
+                        BatchAnalysisRun {
+                            id: id.clone(),
+                            status,
+                        },
+                    ))
+                })
+                .collect(),
+        })
     }
     pub async fn save(&self, db: &impl ConnectionTrait) -> anyhow::Result<()> {
         let data = serde_json::to_string(self)?;
@@ -192,6 +239,7 @@ mod tests {
             .collect(),
         };
         record.save(&db).await.unwrap();
+        record.items[1].analysis_id = Some("analysis-run".into());
         db.execute_unprepared(
             "UPDATE listening_batches SET record=json_set(record,'$.formatVersion',2)",
         )
@@ -200,7 +248,14 @@ mod tests {
         assert!(read(&db, "p", Some("batch")).await.is_err());
         record.save(&db).await.unwrap();
         interrupt_running(&db).await.unwrap();
-        let restored = read(&db, "p", Some("batch")).await.unwrap().unwrap().view();
+        let restored = read(&db, "p", Some("batch"))
+            .await
+            .unwrap()
+            .unwrap()
+            .view(&db)
+            .await
+            .unwrap();
+        assert!(restored.analysis_runs.is_empty());
         assert_eq!(
             (
                 restored.total,
@@ -216,7 +271,13 @@ mod tests {
         record.status = BatchStatus::Finished;
         record.save(&db).await.unwrap();
         interrupt_running(&db).await.unwrap();
-        let final_view = read(&db, "p", None).await.unwrap().unwrap().view();
+        let final_view = read(&db, "p", None)
+            .await
+            .unwrap()
+            .unwrap()
+            .view(&db)
+            .await
+            .unwrap();
         assert_eq!(
             (
                 final_view.total,
