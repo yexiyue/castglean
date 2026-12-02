@@ -95,3 +95,7 @@
 验收覆盖本机安装和技术播放，主观听感、正式签名与公证、最低系统版本和签名候选升级仍由对应任务跟踪。
 
 Rust 宿主库 476 项通过、12 项忽略，Specta 绑定导出与 Clippy 通过。前端 103 项单测通过，相关 Chromium 12 项通过。中英文窄窗口助手布局各有一项居中断言失败，在干净基线 `fa27c08` 上同样偏移 162 CSS 像素。
+
+## 2026-12-02 RC 13 Windows 发布构建超时
+
+Windows 发布 job 先以 Release 配置构建 CUDA worker，再构建 CPU 宿主和 NSIS 安装包。RC 13 首次运行的 worker 编译耗时 37 分 25 秒，CPU 宿主仍在构建时触及 job 的 65 分钟上限。macOS 产物已上传，汇总和发布因 Windows 超时而跳过。后续标签的 Windows 发布构建预算调整为 100 分钟，macOS 仍为 65 分钟。[Windows 首次构建日志](https://github.com/yexiyue/castglean/actions/runs/46904088664/job/143541485091)

@@ -53,15 +53,18 @@ jobs:
     needs: plan
     environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 65
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: darwin-aarch64
             runner: macos-15
+            timeout_minutes: 65
           - target: windows-x86_64
             runner: windows-2022
+            # The installer needs separate release builds of the CUDA worker and CPU host.
+            timeout_minutes: 100
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
