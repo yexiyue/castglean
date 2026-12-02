@@ -228,4 +228,280 @@ impl Hub {
     }
 }
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::ai::{
+        self,
+        dispatch::ToolDispatch,
+        output::Output,
+        runs,
+        test_support::{fixture, request},
+    };
+    use sea_orm::TransactionTrait;
+
+    async fn received(subscription: &mut Subscription) -> Arc<AgentFrame> {
+        tokio::time::timeout(std::time::Duration::from_secs(2), subscription.next())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn snapshot_subscribe_race_restores_a_complete_native_boundary_without_starting_work() {
+        let (_root, db, session) = fixture().await;
+        let before = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+        let run = ai::start_run(&db, request(&session), None).await.unwrap();
+        let hub = Hub::new(db.clone());
+        let mut subscription = hub
+            .subscribe(
+                &session.id,
+                &uuid::Uuid::new_v4().to_string(),
+                before.session.sequence,
+            )
+            .await
+            .unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events {
+            restore,
+            events,
+            page,
+            ..
+        } = frame.as_ref()
+        else {
+            panic!("expected native restore")
+        };
+        assert!(*restore);
+        assert_eq!(events[0]["type"], "RUN_STARTED");
+        assert_eq!(events[0]["runId"], run.id);
+        let wire_page = serde_json::to_value(page).unwrap();
+        assert_eq!(wire_page["messages"][0]["role"], "user");
+        assert_eq!(page.run.as_ref().unwrap().budget.requests, 0);
+        // Rejoining creates no new run and does not issue an LLM request.
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut rejoined = hub.subscribe(&session.id, &id, 0).await.unwrap();
+        assert!(matches!(
+            received(&mut rejoined).await.as_ref(),
+            AgentFrame::Events { restore: true, .. }
+        ));
+        assert_eq!(
+            ai::history_page(&db, &session.id, None, 20)
+                .await
+                .unwrap()
+                .run
+                .unwrap()
+                .id,
+            run.id
+        );
+    }
+
+    #[tokio::test]
+    async fn committed_unicode_content_and_tool_results_are_native_messages_not_sdk_chunks() {
+        let (_root, db, session) = fixture().await;
+        let run = ai::start_run(&db, request(&session), None).await.unwrap();
+        let hub = Hub::new(db.clone());
+        let lease = runs::claim(&db, &run.id, &uuid::Uuid::new_v4().to_string())
+            .await
+            .unwrap()
+            .unwrap()
+            .with_stream(hub.clone());
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut subscription = hub.subscribe(&session.id, &id, 0).await.unwrap();
+        let first = received(&mut subscription).await;
+        hub.acknowledge(&session.id, &id, first.cursor())
+            .await
+            .unwrap();
+        let output = Output::new(db.clone(), lease.clone());
+        output.start(10).await.unwrap();
+        let frame = received(&mut subscription).await;
+        hub.acknowledge(&session.id, &id, frame.cursor())
+            .await
+            .unwrap();
+        output.text("🙂中文").await.unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events { events, page, .. } = frame.as_ref() else {
+            panic!("expected events")
+        };
+        let snapshot = events
+            .iter()
+            .find(|event| event["type"] == "MESSAGES_SNAPSHOT")
+            .unwrap();
+        assert_eq!(
+            snapshot["messages"].as_array().unwrap().last().unwrap()["content"],
+            "🙂中文"
+        );
+        assert_eq!(
+            page.records.last().unwrap().run_id.as_deref(),
+            Some(run.id.as_str())
+        );
+        hub.acknowledge(&session.id, &id, frame.cursor())
+            .await
+            .unwrap();
+        hub.publish(&session.id).await.unwrap();
+        assert!(subscription.queue.try_recv().is_err());
+        let dispatch = ToolDispatch::new(db.clone(), lease.clone());
+        let message_id = output.id().await.unwrap();
+        let input = serde_json::json!({"page": 0});
+        dispatch
+            .begin(&message_id, "wire-test", "directory", input.clone())
+            .await
+            .unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events { events, .. } = frame.as_ref() else {
+            panic!("expected tool start");
+        };
+        let start = events
+            .iter()
+            .find(|e| e["type"] == "TOOL_CALL_START")
+            .unwrap();
+        assert_eq!(start["parentMessageId"], message_id);
+        let call_id = start["toolCallId"].as_str().unwrap().to_owned();
+        hub.acknowledge(&session.id, &id, frame.cursor())
+            .await
+            .unwrap();
+        dispatch
+            .complete(
+                "wire-test",
+                "directory",
+                &input,
+                serde_json::json!({"count": 1}),
+                false,
+            )
+            .await
+            .unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events { events, .. } = frame.as_ref() else {
+            panic!("expected tool result");
+        };
+        let result = events
+            .iter()
+            .find(|e| e["type"] == "TOOL_CALL_RESULT")
+            .unwrap();
+        let snapshot = events
+            .iter()
+            .find(|e| e["type"] == "MESSAGES_SNAPSHOT")
+            .unwrap();
+        let tool = snapshot["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["role"] == "tool")
+            .unwrap();
+        assert_eq!(result["toolCallId"], call_id);
+        assert_eq!(tool["toolCallId"], call_id);
+        assert_eq!(result["messageId"], tool["id"]);
+        assert_eq!(result["content"], tool["content"]);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(result["content"].as_str().unwrap()).unwrap()
+                ["output"],
+            serde_json::json!({"count": 1})
+        );
+        hub.acknowledge(&session.id, &id, frame.cursor())
+            .await
+            .unwrap();
+        output.complete().await.unwrap();
+        let frame = received(&mut subscription).await;
+        hub.acknowledge(&session.id, &id, frame.cursor())
+            .await
+            .unwrap();
+        runs::finish(&db, &lease, ai::RunStatus::Succeeded, None)
+            .await
+            .unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events { events, .. } = frame.as_ref() else {
+            panic!("expected terminal")
+        };
+        assert_eq!(events.last().unwrap()["type"], "RUN_FINISHED");
+    }
+
+    #[tokio::test]
+    async fn slow_reader_is_reset_without_blocking_fast_reader_or_commits() {
+        let (_root, db, session) = fixture().await;
+        let run = ai::start_run(&db, request(&session), None).await.unwrap();
+        let hub = Hub::new(db.clone());
+        let lease = runs::claim(&db, &run.id, &uuid::Uuid::new_v4().to_string())
+            .await
+            .unwrap()
+            .unwrap()
+            .with_stream(hub.clone());
+        let fast_id = uuid::Uuid::new_v4().to_string();
+        let mut fast = hub.subscribe(&session.id, &fast_id, 0).await.unwrap();
+        let mut slow = hub
+            .subscribe(&session.id, &uuid::Uuid::new_v4().to_string(), 0)
+            .await
+            .unwrap();
+        let frame = received(&mut fast).await;
+        hub.acknowledge(&session.id, &fast_id, frame.cursor())
+            .await
+            .unwrap();
+        for _ in 0..12 {
+            runs::commit(db.begin().await.unwrap(), &lease)
+                .await
+                .unwrap();
+            let frame = received(&mut fast).await;
+            assert!(matches!(frame.as_ref(), AgentFrame::Events { .. }));
+            hub.acknowledge(&session.id, &fast_id, frame.cursor())
+                .await
+                .unwrap();
+        }
+        assert!(matches!(
+            received(&mut slow).await.as_ref(),
+            AgentFrame::Reset { .. }
+        ));
+        assert!(slow.next().await.is_none());
+        hub.unsubscribe(&session.id, &fast_id).await;
+        runs::finish(&db, &lease, ai::RunStatus::Succeeded, None)
+            .await
+            .unwrap();
+        let mut rejoined = hub
+            .subscribe(&session.id, &uuid::Uuid::new_v4().to_string(), 0)
+            .await
+            .unwrap();
+        let frame = received(&mut rejoined).await;
+        let AgentFrame::Events { events, .. } = frame.as_ref() else {
+            panic!("expected restore")
+        };
+        assert_eq!(events.first().unwrap()["type"], "RUN_STARTED");
+        assert_eq!(events.last().unwrap()["type"], "RUN_FINISHED");
+    }
+
+    #[tokio::test]
+    async fn professional_lifecycle_and_attribution_survive_an_unsubscribed_completion() {
+        let (_root, db, session) = fixture().await;
+        let run = ai::start_run(&db, request(&session), None).await.unwrap();
+        let hub = Hub::new(db.clone());
+        let parent = runs::claim(&db, &run.id, &uuid::Uuid::new_v4().to_string())
+            .await
+            .unwrap()
+            .unwrap()
+            .with_stream(hub.clone());
+        let output = Output::new(db.clone(), parent.clone());
+        output.start(10).await.unwrap();
+        output.text("专业任务结果").await.unwrap();
+        output.complete().await.unwrap();
+        runs::finish(&db, &parent, ai::RunStatus::Succeeded, None)
+            .await
+            .unwrap();
+        let mut subscription = hub
+            .subscribe(&session.id, &uuid::Uuid::new_v4().to_string(), 0)
+            .await
+            .unwrap();
+        let frame = received(&mut subscription).await;
+        let AgentFrame::Events { events, page, .. } = frame.as_ref() else {
+            panic!("expected restore")
+        };
+        let page = serde_json::to_value(page).unwrap();
+        let message = page["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["content"] == "专业任务结果")
+            .unwrap();
+        assert!(message.get("subagentRunId").is_none());
+        assert!(
+            events
+                .iter()
+                .all(|event| !event["type"].as_str().unwrap().starts_with("SUBAGENT"))
+        );
+        assert_eq!(events.last().unwrap()["type"], "RUN_FINISHED");
+    }
+}

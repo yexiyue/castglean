@@ -70,7 +70,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib selected_real_model_public
 ## 证据入口
 
 - 契约/来源/窗口/身份/差异/编辑：`src-tauri/src/chapter_analysis/` 的单元与 SQLite/本地 HTTP 集成测试；含合法既有身份引用与重复声明拒绝、并发首次发布、事务回滚、取消、恢复窗口和真实导入后的重开闭环。
-- 后台与消息：`src-tauri/src/jobs/runtime/tests.rs`、`src-tauri/src/ai/`、`tests/unit/ai-stream.test.mjs` 与 `tests/unit/ai-transport.test.mjs`；证明无订阅仍完成、重复派发只请求一次、重启不盲目重发及 data-result 不伪造工具。
+- 后台与消息：`src-tauri/src/jobs/runtime.rs`、`src-tauri/src/ai/`、`tests/unit/ai-stream.test.mjs` 与 `tests/unit/ai-transport.test.mjs`；证明无订阅仍完成、重复派发只请求一次、重启不盲目重发及 data-result 不伪造工具。
 - 前端：以上实际路由浏览器测试、目录/原文回归和本节原生窗口/SQLite 只读核验。结构有效、模型语义、人工确认三者分别记录；不以任务勾选或示例数据代替行为证据。
 
 ## 组件依据

@@ -24,9 +24,9 @@
 
 ## 验证入口
 
-- [宿主接收测试](../../../src-tauri/src/ai/service/tests.rs)：请求幂等、上下文变化拒绝、重试固定原章与不存在目标拒绝。
+- [宿主接收测试](../../../src-tauri/src/ai/service.rs)：请求幂等、上下文变化拒绝、重试固定原章与不存在目标拒绝。
 - [工具测试](../../../src-tauri/src/ai/assistant/tools.rs)：真实调度身份、一次受理、跨工程/重复/取消拒绝。
-- [SQLite Worker](../../../src-tauri/src/jobs/runtime/tests.rs)：实际 SSE 工具调用→受理→结构化模型请求→归属发布，同一会话、一次执行与重复派发不重跑。
+- [SQLite Worker](../../../src-tauri/src/jobs/runtime.rs)：实际 SSE 工具调用→受理→结构化模型请求→归属发布，同一会话、一次执行与重复派发不重跑。
 - [融合工作台浏览器测试](../../../e2e/workspace/unified-workspace.spec.mjs)：工程助手会话独立显示、分章候选采用和归属分析共用会话、草稿、迟到结果导航及结构编辑。
 - [布局与键盘矩阵](../../../e2e/workspace/workspace-chrome.spec.mjs)、[分析模型/检查器矩阵](../../../e2e/chapters/chapter-analysis-matrix.spec.mjs)及原归属/阅读/目录回归。
 
