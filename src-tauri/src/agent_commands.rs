@@ -75,6 +75,30 @@ pub(crate) async fn agent_cancel(
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn agent_fork(
+    db: tauri::State<'_, DatabaseConnection>,
+    session_id: String,
+    message_id: String,
+) -> Result<SessionInfo, AiError> {
+    crate::ai::ecs::fork(db.inner(), &session_id, &message_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn agent_control(
+    controls: tauri::State<'_, std::sync::Arc<crate::ai::ecs::Controls>>,
+    session_id: String,
+    run_id: String,
+    subagent_id: Option<String>,
+    action: crate::ai::ecs::AgentControl,
+) -> Result<(), AiError> {
+    controls
+        .send(&session_id, &run_id, subagent_id, action)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn agent_start(
     app: tauri::AppHandle,
     request: protocol::AgentRequest,

@@ -3,6 +3,7 @@ use super::{credentials::Credentials, types::*};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 mod reasoning;
+pub(crate) use reasoning::agent_support;
 use std::{
     collections::{HashMap, HashSet},
     io::Read,

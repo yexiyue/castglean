@@ -59,6 +59,25 @@ pub(crate) async fn claim(
         Err(error) => return Err(error),
     }
     let tx = db.begin().await?;
+    let lease = claim_in(&tx, run_id, owner).await?;
+    tx.commit().await?;
+    Ok(lease)
+}
+
+pub(super) async fn claim_delegated(
+    tx: &DatabaseTransaction,
+    parent: &Lease,
+    run_id: &str,
+) -> Result<Option<Lease>, AiError> {
+    lock(tx, parent, false).await?;
+    claim_in(tx, run_id, &parent.owner).await
+}
+
+async fn claim_in(
+    tx: &DatabaseTransaction,
+    run_id: &str,
+    owner: &str,
+) -> Result<Option<Lease>, AiError> {
     let changed = ai_run::Entity::update_many()
         .col_expr(ai_run::Column::Status, Expr::value("running"))
         .col_expr(ai_run::Column::OwnerInstance, Expr::value(owner))
@@ -70,17 +89,16 @@ pub(crate) async fn claim(
         .filter(ai_run::Column::Status.eq("queued"))
         .filter(ai_run::Column::CancelRequested.eq(false))
         .filter(ai_run::Column::Generation.lt(i64::MAX))
-        .exec(&tx)
+        .exec(tx)
         .await?;
     if changed.rows_affected == 0 {
         return Ok(None);
     }
     let row = ai_run::Entity::find_by_id(run_id)
-        .one(&tx)
+        .one(tx)
         .await?
         .ok_or(AiError::NotFound)?;
-    bump(&tx, &row.session_id).await?;
-    tx.commit().await?;
+    bump(tx, &row.session_id).await?;
     Ok(Some(Lease {
         run_id: row.id,
         session_id: row.session_id,
@@ -382,6 +400,19 @@ pub(crate) async fn cancel(db: &DatabaseConnection, run_id: &str) -> Result<RunI
         .one(&tx)
         .await?
         .ok_or(AiError::NotFound)?;
+    cancel_in(tx, row).await
+}
+
+pub(super) async fn cancel_leased(
+    db: &DatabaseConnection,
+    lease: &Lease,
+) -> Result<RunInfo, AiError> {
+    let tx = db.begin().await?;
+    let row = lock(&tx, lease, true).await?;
+    cancel_in(tx, row).await
+}
+
+async fn cancel_in(tx: DatabaseTransaction, row: ai_run::Model) -> Result<RunInfo, AiError> {
     if !matches!(row.status.as_str(), "queued" | "running") {
         return super::history::run_info(row);
     }
@@ -398,8 +429,8 @@ pub(crate) async fn cancel(db: &DatabaseConnection, run_id: &str) -> Result<RunI
     }
     let saved = active.update(&tx).await?;
     if queued && recovered {
-        super::interrupts::close(&tx, run_id).await?;
-        interrupt_messages(&tx, run_id).await?;
+        super::interrupts::close(&tx, &saved.id).await?;
+        interrupt_messages(&tx, &saved.id).await?;
     }
     bump(&tx, &session_id).await?;
     tx.commit().await?;

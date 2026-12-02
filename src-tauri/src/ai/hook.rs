@@ -46,8 +46,9 @@ pub(crate) trait Policy: Send + Sync {
         &self,
         _: &CompletionRequest,
         _: &[u8],
-    ) -> impl Future<Output = Result<(), RunFailure>> + Send {
-        async { Ok(()) }
+    ) -> impl Future<Output = Result<Option<crate::llm::RequestAccounting>, RunFailure>> + Send
+    {
+        async { Ok(None) }
     }
 
     fn dispatched(&self, _: bool) -> impl Future<Output = Result<(), RunFailure>> + Send {
@@ -74,25 +75,31 @@ impl<P: Policy> Hook<P> {
     pub(super) async fn ecs_model_started(
         &self,
         request: &CompletionRequest,
-    ) -> Result<(), RunFailure> {
+    ) -> Result<Option<crate::llm::RequestAccounting>, RunFailure> {
         if self.token.is_cancelled() {
             return Err(RunFailure::Cancelled);
         }
+        let mut account = None;
         if self.policy.count_request() {
             let bytes = serde_json::to_vec(request).map_err(|_| RunFailure::InvalidResponse)?;
-            self.policy.before_request(request, &bytes).await?;
+            account = self.policy.before_request(request, &bytes).await?;
             if let Some((output, _)) = &self.facts {
                 let bytes = bytes
                     .len()
                     .try_into()
                     .map_err(|_| RunFailure::BudgetExhausted)?;
-                output
-                    .start(bytes)
+                let request = output
+                    .reserve_request(bytes)
                     .await
                     .map_err(|e| self.policy.storage_failure(e))?;
+                account = Some(output.wire_accounting(Some(request), self.token.clone()));
             }
+        } else if let Some((output, _)) = &self.facts {
+            // Casting reserves its frozen input once at task entry.
+            account = Some(output.wire_accounting(None, self.token.clone()));
         }
-        self.policy.dispatched(false).await
+        self.policy.dispatched(false).await?;
+        Ok(account)
     }
 
     pub(super) async fn ecs_model_finished(

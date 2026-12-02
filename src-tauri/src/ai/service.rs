@@ -21,6 +21,16 @@ pub(crate) async fn create(
     db: &DatabaseConnection,
     request: CreateSession,
 ) -> Result<SessionInfo, AiError> {
+    let tx = db.begin().await?;
+    let session = create_in(&tx, request).await?;
+    tx.commit().await?;
+    Ok(session)
+}
+
+pub(super) async fn create_in(
+    tx: &DatabaseTransaction,
+    request: CreateSession,
+) -> Result<SessionInfo, AiError> {
     identity(&request.id)?;
     if request.task_kind.is_empty()
         || request.task_kind.len() > 80
@@ -36,7 +46,6 @@ pub(crate) async fn create(
     if request.task_kind == "project_assistant" && request.chapter_id.is_some() {
         return Err(AiError::InvalidRequest);
     }
-    let tx = db.begin().await?;
     // A write before reading avoids a stale WAL read snapshot when another host edits.
     if project::Entity::update_many()
         .col_expr(
@@ -44,14 +53,14 @@ pub(crate) async fn create(
             Expr::col(project::Column::Revision),
         )
         .filter(project::Column::Id.eq(&request.project_id))
-        .exec(&tx)
+        .exec(tx)
         .await?
         .rows_affected
         != 1
     {
         return Err(AiError::NotFound);
     }
-    if let Some(old) = ai_session::Entity::find_by_id(&request.id).one(&tx).await? {
+    if let Some(old) = ai_session::Entity::find_by_id(&request.id).one(tx).await? {
         if old.protocol_version != super::PROTOCOL_VERSION {
             return Err(AiError::InvalidRequest);
         }
@@ -66,7 +75,7 @@ pub(crate) async fn create(
     }
     if let Some(id) = &request.chapter_id {
         let c = chapter::Entity::find_by_id(id)
-            .one(&tx)
+            .one(tx)
             .await?
             .ok_or(AiError::NotFound)?;
         if c.project_id != request.project_id {
@@ -88,9 +97,8 @@ pub(crate) async fn create(
         created_at: Set(now.clone()),
         updated_at: Set(now),
     }
-    .insert(&tx)
+    .insert(tx)
     .await?;
-    tx.commit().await?;
     super::history::session_info(saved)
 }
 

@@ -619,6 +619,10 @@ msgstr "Choose a voice for {name}"
 msgid "为「{targetLabel}」设计音色"
 msgstr "Design a voice for “{targetLabel}”"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "主助手"
+msgstr "Main assistant"
+
 #. 外观选择框标签
 #: src/components/settings/settings-panel.tsx
 msgid "主题"
@@ -714,6 +718,10 @@ msgstr "Pick a target from the list on the left."
 #: src/components/projects/listening-batch.tsx
 #~ msgid "从本章连续听"
 #~ msgstr "Listen from this chapter"
+
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "从此回复分叉会话"
+msgstr "Fork conversation from this reply"
 
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -1103,6 +1111,10 @@ msgstr "Stop recovery for candidate {label}"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "停止恢复原请求"
 msgstr "Stop recovering this request"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "停止所选子任务"
+msgstr "Stop selected subtask"
 
 #: src/components/projects/chapter-playback-bar.tsx
 msgid "停止播放"
@@ -7688,6 +7700,10 @@ msgstr "Range: 0–10 seconds, in 0.01-second increments. Leave the field or pre
 msgid "获取模型列表"
 msgstr "Fetch model list"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "补充说明的接收者"
+msgstr "Follow-up recipient"
+
 #. 以紧凑表格浏览列表
 #: src/components/list-view-menu.tsx
 msgid "表格视图"
@@ -8546,6 +8562,10 @@ msgstr "Input tokens"
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "输入尚未保存，当前为 {0} 秒"
 msgstr "Input not saved. Current pause: {0} seconds."
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "输入运行中的补充说明…"
+msgstr "Send a follow-up while the agent is running…"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "输出 tokens"
@@ -9772,6 +9792,10 @@ msgstr "Chapter analysis · {chapterTitle}"
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "章节分析已保存，本次更新了已有人工归属，可撤回。"
 msgstr "Analysis saved. It updated manual attributions. You can undo this change."
+
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "章节分析未能完成。"
+msgstr "Chapter analysis did not finish."
 
 #. Label for the chapter list panel
 #: src/components/workspace/chapter-workspace.tsx

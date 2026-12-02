@@ -658,7 +658,12 @@ export function ImportedWorkspace({
     ? null
     : (snapshot?.versionId ?? null);
   const resultId = ai.snapshot?.records
-    .flatMap((record) => record.results)
+    .flatMap((record) => [
+      ...record.results,
+      ...Object.values(record.tools).filter(
+        (reference) => reference.kind === "chapter_analysis",
+      ),
+    ])
     .map((reference) => reference.id)
     .join(":");
   useEffect(() => {

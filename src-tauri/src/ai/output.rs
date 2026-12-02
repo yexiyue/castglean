@@ -7,8 +7,8 @@ use super::{
 };
 use crate::database::entity::ai_message;
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
+    QueryFilter, TransactionTrait,
 };
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -28,15 +28,17 @@ impl Output {
             current: Arc::new(Mutex::new(None)),
         }
     }
-    fn assistant_message(lease: &Lease) -> sea_orm::Select<ai_message::Entity> {
+    fn assistant_message(session_id: &str, run_id: &str) -> sea_orm::Select<ai_message::Entity> {
         ai_message::Entity::find()
-            .filter(ai_message::Column::RunId.eq(lease.run_id()))
-            .filter(ai_message::Column::SessionId.eq(lease.session_id()))
+            .filter(ai_message::Column::RunId.eq(run_id))
+            .filter(ai_message::Column::SessionId.eq(session_id))
             .filter(ai_message::Column::Role.eq("assistant"))
     }
 
     pub(crate) async fn resume(db: DatabaseConnection, lease: Lease) -> Result<Self, AiError> {
-        let existing = Self::assistant_message(&lease).one(&db).await?;
+        let existing = Self::assistant_message(lease.session_id(), lease.run_id())
+            .one(&db)
+            .await?;
         Ok(Self {
             db,
             lease,
@@ -51,7 +53,16 @@ impl Output {
         &self,
         kind: &str,
     ) -> Result<Option<super::messages::ResultReference>, AiError> {
-        let row = Self::assistant_message(&self.lease).one(&self.db).await?;
+        Self::saved_result(&self.db, self.lease.session_id(), self.lease.run_id(), kind).await
+    }
+
+    pub(super) async fn saved_result(
+        db: &impl ConnectionTrait,
+        session_id: &str,
+        run_id: &str,
+        kind: &str,
+    ) -> Result<Option<super::messages::ResultReference>, AiError> {
+        let row = Self::assistant_message(session_id, run_id).one(db).await?;
         Ok(row.and_then(|row| {
             row.parts.parts().iter().find_map(|part| match part {
                 MessagePart::Result { reference } if reference.kind == kind => {
@@ -62,19 +73,23 @@ impl Output {
         }))
     }
 
-    pub(super) async fn subagents(&self) -> Result<Vec<SubagentView>, AiError> {
-        let Some(row) = Self::assistant_message(&self.lease).one(&self.db).await? else {
-            return Ok(Vec::new());
-        };
-        Ok(row
-            .parts
-            .parts()
-            .iter()
-            .filter_map(|part| match part {
-                MessagePart::Subagent { task } => Some(task.clone()),
-                _ => None,
-            })
-            .collect())
+    pub(super) async fn collaboration_parts(&self) -> Result<Vec<MessagePart>, AiError> {
+        let row = Self::assistant_message(self.lease.session_id(), self.lease.run_id())
+            .one(&self.db)
+            .await?;
+        Ok(row.map_or_else(Vec::new, |row| {
+            row.parts
+                .parts()
+                .iter()
+                .filter(|part| {
+                    matches!(
+                        part,
+                        MessagePart::Subagent { .. } | MessagePart::Supervision { .. }
+                    )
+                })
+                .cloned()
+                .collect()
+        }))
     }
 
     pub(super) async fn subagent(&self, view: SubagentView) -> Result<(), AiError> {
@@ -91,8 +106,52 @@ impl Output {
         })
         .await
     }
+
+    /// Rig drops the tool future when its turn stops, bypassing its completion hook.
+    pub(super) async fn cancel_subagent_calls(&self, ids: &[String]) -> Result<(), AiError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let tx = self.db.begin().await?;
+        runs::lock(&tx, &self.lease, false).await?;
+        let row = Self::assistant_message(self.lease.session_id(), self.lease.run_id())
+            .one(&tx)
+            .await?
+            .ok_or(AiError::StorageFailed)?;
+        let mut changed = false;
+        for part in row.parts.parts() {
+            if let MessagePart::Tool {
+                id,
+                state: super::messages::ToolState::Running,
+                ..
+            } = part
+                && ids.contains(id)
+            {
+                changed |= super::tools::complete(
+                    &tx,
+                    &self.lease,
+                    &row.id,
+                    id,
+                    serde_json::json!({"error": "cancelled"}),
+                    true,
+                    None,
+                )
+                .await?;
+            }
+        }
+        if changed {
+            runs::commit(tx, &self.lease).await?;
+        } else {
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn restore_reply(&self, restored: Vec<MessagePart>) -> Result<(), AiError> {
-        let Some(row) = Self::assistant_message(&self.lease).one(&self.db).await? else {
+        let Some(row) = Self::assistant_message(self.lease.session_id(), self.lease.run_id())
+            .one(&self.db)
+            .await?
+        else {
             return Ok(());
         };
         if row.status != "streaming" {
@@ -122,10 +181,29 @@ impl Output {
     }
 
     pub(crate) async fn start(&self, input_bytes: u32) -> Result<(), AiError> {
+        self.start_with_charge(Charge::Request { input_bytes })
+            .await
+            .map(|_| ())
+    }
+
+    pub(super) async fn reserve_request(&self, input_bytes: u32) -> Result<u32, AiError> {
+        self.start_with_charge(Charge::Reserve { input_bytes })
+            .await
+    }
+
+    pub(super) fn wire_accounting(
+        &self,
+        request: Option<u32>,
+        token: tokio_util::sync::CancellationToken,
+    ) -> crate::llm::RequestAccounting {
+        super::budget::wire_accounting(self.db.clone(), self.lease.clone(), request, token)
+    }
+
+    async fn start_with_charge(&self, charge: Charge) -> Result<u32, AiError> {
         let mut current = self.current.lock().await;
         let tx = self.db.begin().await?;
         runs::lock(&tx, &self.lease, false).await?;
-        runs::charge(&tx, &self.lease, Charge::Request { input_bytes }).await?;
+        let total = runs::charge(&tx, &self.lease, charge).await?;
         let (id, version, parts) = if let Some(id) = current.as_deref() {
             use sea_orm::{ActiveModelTrait, ActiveValue::Set, IntoActiveModel};
             let row = ai_message::Entity::find_by_id(id)
@@ -156,7 +234,7 @@ impl Output {
         .await?;
         runs::commit(tx, &self.lease).await?;
         *current = Some(id);
-        Ok(())
+        Ok(total.requests)
     }
     pub(crate) async fn text(&self, text: &str) -> Result<(), AiError> {
         self.append(text, false).await
@@ -192,6 +270,19 @@ impl Output {
         .await
     }
 
+    pub(super) async fn supervision(
+        &self,
+        id: String,
+        target: Option<String>,
+        text: String,
+    ) -> Result<(), AiError> {
+        self.update_parts(|parts| {
+            parts.push(MessagePart::Supervision { id, target, text });
+            Ok(())
+        })
+        .await
+    }
+
     pub(crate) async fn result(
         &self,
         reference: super::messages::ResultReference,
@@ -209,7 +300,9 @@ impl Output {
         reference: super::messages::ResultReference,
     ) -> Result<String, AiError> {
         runs::lock(&tx, lease, false).await?;
-        let row = Self::assistant_message(lease).one(&tx).await?;
+        let row = Self::assistant_message(lease.session_id(), lease.run_id())
+            .one(&tx)
+            .await?;
         let mut parts = row
             .as_ref()
             .map_or_else(Vec::new, |row| row.parts.parts().to_vec());

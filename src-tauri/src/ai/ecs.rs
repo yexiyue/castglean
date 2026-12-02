@@ -1,5 +1,8 @@
 //! Desktop integration for the Rig ECS runtime.
+mod control;
 mod effects;
+mod fork;
+mod models;
 mod runner;
 mod store;
 
@@ -9,12 +12,26 @@ use crate::ai::{
     output::Output,
     runs::Lease,
 };
+pub(crate) use control::{AgentControl, Controls};
+pub(crate) use fork::fork;
 use rig_agent::tool::ToolSet;
 use rig_core::{DynModel, message::Message, operation::Completion};
 use sea_orm::DatabaseConnection;
 use tokio_util::sync::CancellationToken;
 
+/// Capture the tool's model budget before moving nested work to a Tokio task.
+pub(super) fn inherit_model_slots<F: Future>(work: F) -> impl Future<Output = F::Output> {
+    let slots = effects::MODEL_SLOTS.try_with(std::sync::Arc::clone).ok();
+    async move {
+        match slots {
+            Some(slots) => effects::MODEL_SLOTS.scope(slots, work).await,
+            None => work.await,
+        }
+    }
+}
+
 pub(crate) struct Request {
+    pub app: Option<(tauri::AppHandle, crate::llm::ModelSelection)>,
     pub model: DynModel<Completion>,
     pub tools: ToolSet,
     pub instructions: String,
@@ -41,6 +58,7 @@ pub(crate) async fn execute<P: Policy + 'static>(
     });
     let effects = effects::HostEffects::new(hook, request.max_requests);
     runner::execute(runner::Run {
+        app: request.app,
         model: request.model,
         tools: request.tools,
         instructions: request.instructions,
@@ -58,4 +76,19 @@ pub(crate) async fn execute<P: Policy + 'static>(
         run_id: request.run_id,
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn spawned_analysis_inherits_the_callers_model_semaphore() {
+        let slots = Arc::new(tokio::sync::Semaphore::new(4));
+        let work = effects::MODEL_SLOTS.sync_scope(slots.clone(), || {
+            inherit_model_slots(async { effects::MODEL_SLOTS.with(Arc::clone) })
+        });
+        assert!(Arc::ptr_eq(&slots, &tokio::spawn(work).await.unwrap()));
+    }
 }

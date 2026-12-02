@@ -115,6 +115,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             agent_commands::agent_history,
             agent_commands::agent_start,
             agent_commands::agent_cancel,
+            agent_commands::agent_control,
+            agent_commands::agent_fork,
             agent_commands::agent_subscribe,
             agent_commands::agent_acknowledge,
             agent_commands::agent_unsubscribe,
@@ -242,6 +244,7 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
+        .manage(std::sync::Arc::new(ai::ecs::Controls::default()))
         .plugin(
             tauri_plugin_snap_layout::init()
                 .button_id("window-maximize")

@@ -13,7 +13,8 @@ use crate::{
     voice_binding::CatalogSnapshot,
 };
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter, sea_query::Expr,
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter,
+    sea_query::Expr,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -129,7 +130,8 @@ impl Acceptance<'_> {
                 if let Some(result) = existing {
                     Frozen::Published(result.clone())
                 } else {
-                    self.analyze(target, resume).await?;
+                    self.check_analysis_target(target, call).await?;
+                    self.freeze_chapter(target, resume).await?;
                     Frozen::Analyze
                 }
             }
@@ -250,29 +252,42 @@ impl Acceptance<'_> {
         Ok(context)
     }
 
-    async fn analyze(&self, target: &str, resume: Option<&str>) -> Result<(), ToolFailure> {
-        if analysis_input::Entity::find_by_id(self.lease.run_id())
-            .one(self.tx)
+    pub(super) async fn check_analysis_target(
+        &self,
+        target: &str,
+        call: &Call,
+    ) -> Result<(), AiError> {
+        let child = super::analysis::chapter_session(self.lease.run_id(), target);
+        if analysis_input::Entity::find_by_id(child)
+            .count(self.tx)
             .await?
-            .is_some()
+            != 0
         {
-            return Err(AiError::Conflict.into());
+            // The child replays its original run or publication. A direct call
+            // would instead create another analysis under the root's identity.
+            return if call.delegated {
+                Ok(())
+            } else {
+                Err(AiError::Conflict)
+            };
         }
-        if self.context.chapter_id.as_deref() == Some(target) {
-            let revision =
-                crate::chapter_analysis::analysis_state(self.tx, self.project_id, target)
-                    .await
-                    .map_err(AiError::from)?
-                    .map_or(0, |state| state.revision as u32);
-            if self
-                .context
-                .analysis_base_revision
-                .is_some_and(|base| base != revision)
-            {
-                return Err(AiError::Conflict.into());
-            }
+        if !call.delegated
+            && analysis_input::Entity::find_by_id(self.lease.run_id())
+                .count(self.tx)
+                .await?
+                != 0
+        {
+            return Err(AiError::Conflict);
         }
-        self.freeze_chapter(target, resume).await?;
+        if self.context.chapter_id.as_deref() == Some(target)
+            && let Some(base) = self.context.analysis_base_revision
+            && crate::chapter_analysis::analysis_state(self.tx, self.project_id, target)
+                .await?
+                .map_or(0, |state| state.revision as u32)
+                != base
+        {
+            return Err(AiError::Conflict);
+        }
         Ok(())
     }
 
@@ -319,10 +334,7 @@ impl WorkspaceTools {
     ) -> Result<Value, ToolFailure> {
         self.workflow_result(project, target)
             .await
-            .map_err(|failure| {
-                let reason = serde_json::to_value(failure).expect("run failure is serializable");
-                ToolFailure::Execution(reason.as_str().expect("run failure is a string").into())
-            })
+            .map_err(ToolFailure::from)
     }
 
     async fn workflow_result(&self, project: &str, target: Frozen) -> Result<Value, RunFailure> {

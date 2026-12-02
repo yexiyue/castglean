@@ -913,6 +913,7 @@ mod tests {
         }]);
         let _ = ai::ecs::execute(
             ai::ecs::Request {
+                app: None,
                 model: model.clone().erase(),
                 tools,
                 instructions: "提交试听计划。".into(),

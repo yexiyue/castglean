@@ -12,7 +12,7 @@
 
 2026-11-17 助手交互重写已实现：现有入口共用任务区段、身份归组、折叠过程、任务内整组文字回答与单一输入模式；领域审阅器继续拥有采用等决定。目标步骤和音频卡不纳入本轮，见 [实施记录](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)，中英亮暗/小窗口自动化与 macOS 隔离公开工程的真实模型、停止、重开回答及审阅往返已验；其他平台、屏幕阅读器与真实 IME 候选窗未验，见[验证记录](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)。
 
-2026-12-02：助手执行切到 Rig ECS，现有 AG-UI 入口继续通过 Tauri IPC 读取宿主状态。分章、章节归属、选角与收听注册为工程助手工具，工具回传已发布结果或受理状态。独立只读子任务继承父级模型配置。在多角色连播中，宿主可把当前章合成与下一章归属重叠。见[替换规格](../../openspec/changes/replace-assistant-with-rig-ecs/design.md)。
+2026-12-02，助手执行切到 Rig ECS，AG-UI 经 Tauri IPC 读取宿主状态。工程助手可把不同章节的归属分派给子任务，逐章返回已发布的结果或失败状态。接收者可在运行中定向接收用户输入，已完成的工程对话可以分叉。多角色连播按目录调度，当前章合成时可准备下一章归属。[子任务协作规格](../../openspec/changes/expand-rig-subagent-workflows/design.md)
 
 2026-11-17：桌面 agent 前后端已重写为 AG-UI + assistant-ui，保留 Rust 领域与 Rig 执行；旧 agent 协议/AI SDK 链路移除，SQLite v9 保留领域数据并隔离旧任务。专业调用独立消息/归因，必要问题持久挂起并通过新 run 回答。自动化与真实模型/原生桌面未验边界见[验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)。
 

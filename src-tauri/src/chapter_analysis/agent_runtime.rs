@@ -115,7 +115,7 @@ impl Policy for AnalysisPolicy {
         &self,
         request: &CompletionRequest,
         bytes: &[u8],
-    ) -> Result<(), RunFailure> {
+    ) -> Result<Option<crate::llm::RequestAccounting>, RunFailure> {
         let tool_bytes =
             serde_json::to_vec(&request.tools).map_err(|_| RunFailure::InvalidResponse)?;
         if let Some(p) = &self.persist {
@@ -138,7 +138,7 @@ impl Policy for AnalysisPolicy {
             status: RequestStatus::InFlight,
         });
         state.request_started = Some(Instant::now());
-        Ok(())
+        Ok(None)
     }
 
     async fn dispatched(&self, tool: bool) -> Result<(), RunFailure> {
@@ -239,6 +239,7 @@ pub(super) async fn run(
             .map_err(|_| RunFailure::ToolFailed)?;
         let outcome = crate::ai::ecs::execute(
             crate::ai::ecs::Request {
+                app: None,
                 model,
                 tools,
                 instructions: agent_core::prompt().into(),

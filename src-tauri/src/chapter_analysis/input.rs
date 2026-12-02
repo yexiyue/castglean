@@ -4,7 +4,10 @@ use crate::{
     ai::{AiError, Configuration},
     database::entity::{analysis_input, character_alias},
 };
-use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait,
+    QueryFilter, Set, Statement,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,7 +56,7 @@ impl From<AnalysisError> for AiError {
 }
 
 pub(crate) async fn freeze(
-    db: &impl ConnectionTrait,
+    db: &DatabaseTransaction,
     project_id: &str,
     chapter_id: &str,
     run_id: &str,
@@ -147,6 +150,30 @@ pub(crate) async fn freeze(
             resume_input_id: None,
         }
     };
+    // Every admission already holds the SQLite writer slot. Only an active
+    // attribution owns the chapter; discussion inputs and terminal runs do not.
+    if input.action == Action::Analyze
+        && db
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT 1 FROM ai_runs r
+                 JOIN analysis_inputs i ON i.id = r.id
+                 JOIN ai_sessions s ON s.id = r.session_id
+                 WHERE r.status IN ('queued', 'running', 'cancelling')
+                   AND s.protocol_version = ? AND i.project_id = ? AND i.chapter_id = ?
+                   AND json_extract(i.content, '$.action') = 'analyze'
+                 LIMIT 1",
+                [
+                    crate::ai::PROTOCOL_VERSION.into(),
+                    project_id.into(),
+                    chapter_id.into(),
+                ],
+            ))
+            .await?
+            .is_some()
+    {
+        return Err(AiError::Conflict);
+    }
     analysis_input::ActiveModel {
         id: Set(run_id.into()),
         project_id: Set(project_id.into()),

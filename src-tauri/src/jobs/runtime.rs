@@ -7,9 +7,7 @@ use crate::{
 };
 use apalis::prelude::*;
 use apalis_sqlite::SqliteStorage;
-use sea_orm::{
-    ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, TransactionTrait,
-};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -227,9 +225,6 @@ impl Runtime {
         };
         let workers = Arc::new(Semaphore::new(1));
         let llm = self.llm.clone();
-        let db = self.db.clone();
-        let wire_lease = lease.clone();
-        let wire_token = token.clone();
         let configured = tauri::async_runtime::spawn_blocking(move || {
             let connection = llm
                 .acquire_for_run(&config.selection)
@@ -237,44 +232,21 @@ impl Runtime {
             if connection.connection.revision != config.revision {
                 return Err(RunFailure::ConfigurationChanged);
             }
-            let account = Arc::new(move |bytes: usize| {
-                if wire_token.is_cancelled() {
-                    return Err(crate::llm::LlmError::TooLarge);
-                }
-                tauri::async_runtime::block_on(async {
-                    let tx = db.begin().await?;
-                    ai::runs::charge(
-                        &tx,
-                        &wire_lease,
-                        ai::budget::Charge::Wire {
-                            input_bytes: u32::try_from(bytes)
-                                .map_err(|_| AiError::BudgetExhausted)?,
-                        },
-                    )
-                    .await?;
-                    ai::runs::commit(tx, &wire_lease).await
-                })
-                .map_err(|_: AiError| crate::llm::LlmError::TooLarge)
-            });
-            let model = crate::llm::configured_model(&connection, Some(account), config.reasoning)
+            let generation = crate::chapter_analysis::Generation {
+                model: connection.model.clone(),
+                completion_options: connection
+                    .completion_options_with(config.reasoning)
+                    .map_err(|_| RunFailure::ConfigurationUnavailable)?,
+            };
+            let client = crate::llm::run_model(connection, config.reasoning)
                 .map_err(|_| RunFailure::ConfigurationUnavailable)?;
-            let options = connection
-                .completion_options_with(config.reasoning)
-                .map_err(|_| RunFailure::ConfigurationUnavailable)?;
-            Ok((connection, model, options))
+            Ok(ai::tasks::Model { client, generation })
         })
         .await
         .map_err(|_| AiError::StorageFailed)?;
         let outcome = match configured {
             Err(error) => Err(error),
-            Ok((connection, model, options)) => {
-                let task_model = ai::tasks::Model {
-                    client: model,
-                    generation: crate::chapter_analysis::Generation {
-                        model: connection.model.clone(),
-                        completion_options: options,
-                    },
-                };
+            Ok(task_model) => {
                 ai::tasks::Execution {
                     #[cfg(test)]
                     experiment: None,
@@ -332,7 +304,7 @@ mod tests {
         llm::test_support::{Fixture, configured},
         project::{store, test_support::fixture},
     };
-    use sea_orm::PaginatorTrait;
+    use sea_orm::{PaginatorTrait, TransactionTrait};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn worker(

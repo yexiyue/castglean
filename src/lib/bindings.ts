@@ -89,6 +89,8 @@ export const commands = {
 	agentHistory: (sessionId: string, before: number | null, limit: number) => __TAURI_INVOKE<AgentPage_Serialize>("agent_history", { sessionId, before, limit }),
 	agentStart: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize>("agent_start", { request }),
 	agentCancel: (runId: string) => __TAURI_INVOKE<RunInfo_Serialize>("agent_cancel", { runId }),
+	agentControl: (sessionId: string, runId: string, subagentId: string | null, action: AgentControl) => __TAURI_INVOKE<null>("agent_control", { sessionId, runId, subagentId, action }),
+	agentFork: (sessionId: string, messageId: string) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_fork", { sessionId, messageId }),
 	agentSubscribe: (sessionId: string, subscriptionId: string, after: number, channel: Channel<AgentFrame_Deserialize>) => __TAURI_INVOKE<null>("agent_subscribe", { sessionId, subscriptionId, after, channel }),
 	agentAcknowledge: (sessionId: string, subscriptionId: string, sequence: number) => __TAURI_INVOKE<null>("agent_acknowledge", { sessionId, subscriptionId, sequence }),
 	agentUnsubscribe: (sessionId: string, subscriptionId: string) => __TAURI_INVOKE<null>("agent_unsubscribe", { sessionId, subscriptionId }),
@@ -195,6 +197,8 @@ export type AdvertisedReasoning = {
 	modelId: string,
 	levels: ReasoningSetting[],
 };
+
+export type AgentControl = { kind: "message"; text: string } | { kind: "stop" };
 
 export type AgentFrame = AgentFrame_Serialize | AgentFrame_Deserialize;
 
@@ -1823,23 +1827,25 @@ export type ReasoningSetting = "lowest" | "provider_default" | "off" | "minimal"
 export type Record = Record_Serialize | Record_Deserialize;
 
 export type Record_Deserialize = {
+	forkable: boolean,
 	id: string,
 	runId?: string | null,
 	status: string,
 	usage?: TokenUsage_Deserialize | null,
 	results: ResultReference_Deserialize[],
 	tools: { [key in string]: ResultReference_Deserialize },
-	subagents: SubagentView[],
+	subagents: SubagentView_Deserialize[],
 };
 
 export type Record_Serialize = {
+	forkable: boolean,
 	id: string,
 	runId: string | null,
 	status: string,
 	usage: TokenUsage_Serialize | null,
 	results: ResultReference_Serialize[],
 	tools: { [key in string]: ResultReference_Serialize },
-	subagents: SubagentView[],
+	subagents: SubagentView_Serialize[],
 };
 
 /**  A suggested entry the host rejected, kept for honest reporting. */
@@ -2183,9 +2189,22 @@ export type StudioUpdate_Deserialize = StudioJob_Deserialize;
 
 export type StudioUpdate_Serialize = StudioJob_Serialize;
 
-export type SubagentView = {
+export type SubagentView = SubagentView_Serialize | SubagentView_Deserialize;
+
+export type SubagentView_Deserialize = {
 	id: string,
 	agent: string,
+	parent?: string | null,
+	title: string,
+	state: ToolState,
+	text: string,
+	toolCallIds: string[],
+};
+
+export type SubagentView_Serialize = {
+	id: string,
+	agent: string,
+	parent: string | null,
 	title: string,
 	state: ToolState,
 	text: string,

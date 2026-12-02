@@ -5,7 +5,7 @@ use super::{
 };
 use ag_ui::{
     AssistantMessage, Event, Message as WireMessage, ReasoningMessage, RunAgentInput, ToolCall,
-    ToolCallStartEvent, ToolMessage,
+    ToolCallStartEvent, ToolMessage, UserMessage,
 };
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,7 @@ impl AgentRequest {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Record {
+    pub forkable: bool,
     pub id: String,
     pub run_id: Option<String>,
     pub status: String,
@@ -190,11 +191,9 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
                 } if !owners.contains_key(id.as_str()) => {
                     Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string()))
                 }
-                MessagePart::Subagent { task } => Some(ToolCall::new(
-                    task.id.as_str(),
-                    "task",
-                    json!({"description": task.title}).to_string(),
-                )),
+                MessagePart::Subagent { task } if task.parent.is_none() => {
+                    Some(subagent_call(task))
+                }
                 _ => None,
             })
             .collect();
@@ -210,6 +209,14 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             ..Default::default()
         }));
         for part in message.parts.parts() {
+            if let MessagePart::Supervision { id, target, text } = part {
+                messages.push(WireMessage::User(UserMessage {
+                    id: id.as_str().into(),
+                    content: text.clone().into(),
+                    subagent_run_id: target.as_deref().map(Into::into),
+                    ..Default::default()
+                }));
+            }
             if let MessagePart::Subagent { task } = part {
                 let calls: Vec<_> = message
                     .parts
@@ -221,21 +228,33 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
                         } if task.tool_call_ids.contains(id) => {
                             Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string()))
                         }
+                        MessagePart::Subagent { task: child }
+                            if child.parent.as_deref() == Some(task.id.as_str()) =>
+                        {
+                            Some(subagent_call(child))
+                        }
                         _ => None,
                     })
                     .collect();
                 messages.push(WireMessage::Assistant(AssistantMessage {
-                    id: child_message_id(task).into(),
+                    id: child_message_id(&task.id).into(),
                     content: Some(task.text.clone()),
                     tool_calls: (!calls.is_empty()).then_some(calls),
                     subagent_run_id: Some(task.id.as_str().into()),
                     ..Default::default()
                 }));
                 if task.state != ToolState::Running {
+                    let parent = task.parent.as_deref().map(child_message_id);
                     messages.push(WireMessage::Tool(ToolMessage {
-                        id: format!("{}:tool:{}", message.id, task.id).into(),
+                        id: format!(
+                            "{}:tool:{}",
+                            parent.as_deref().unwrap_or(&message.id),
+                            task.id
+                        )
+                        .into(),
                         tool_call_id: task.id.as_str().into(),
                         content: json!({"status": task.state}).to_string().into(),
+                        subagent_run_id: task.parent.as_deref().map(Into::into),
                         error: (task.state != ToolState::Completed).then(|| "tool_failed".into()),
                         ..Default::default()
                     }));
@@ -293,7 +312,28 @@ pub(crate) async fn page(
                     _ => {}
                 }
             }
+            let parents: BTreeMap<_, _> = subagents
+                .iter()
+                .map(|task| (task.id.clone(), task.parent.clone()))
+                .collect();
+            subagents.sort_by_key(|task| {
+                let mut depth = 0;
+                let mut parent = task.parent.as_ref();
+                while let Some(id) = parent.filter(|_| depth < parents.len()) {
+                    depth += 1;
+                    parent = parents.get(id).and_then(Option::as_ref);
+                }
+                depth
+            });
+            let forkable = message.role == "assistant"
+                && message.status == "complete"
+                && history.session.task_kind == "project_assistant"
+                && (message.parts.fork_boundary().is_some()
+                    || history.runs.iter().any(|run| {
+                        Some(&run.id) == message.run_id.as_ref() && run.can_fork_reply()
+                    }));
             Record {
+                forkable,
                 id: message.id.clone(),
                 run_id: message.run_id.clone(),
 
@@ -462,14 +502,55 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
         for task in &record.subagents {
             let prior =
                 old_record.and_then(|old| old.subagents.iter().find(|old| old.id == task.id));
-            append_subagent(&mut owned, previous, page, &record.id, task, prior);
+            let parent = task.parent.as_deref().map(child_message_id);
+            append_subagent(
+                &mut owned,
+                previous,
+                page,
+                parent.as_deref().unwrap_or(&record.id),
+                task,
+                prior,
+            );
         }
         events.extend(owned);
     }
+    for wire in &page.messages {
+        let WireMessage::User(note) = wire else {
+            continue;
+        };
+        let id = note.id.as_str();
+        if page.records.iter().any(|record| record.id == id)
+            || previous.is_some_and(|old| {
+                old.messages
+                    .iter()
+                    .any(|wire| matches!(wire, WireMessage::User(user) if user.id == note.id))
+            })
+        {
+            continue;
+        }
+        let text = note.content.as_text().unwrap_or_default();
+        let mut update = [
+            Event::text_message_start(id, ag_ui::TextMessageRole::User),
+            Event::text_message_content(id, text),
+            Event::text_message_end(id),
+        ];
+        if let Some(target) = &note.subagent_run_id {
+            update = update.map(|event| event.with_subagent_run_id(target.clone()));
+        }
+        events.extend(update);
+    }
 }
 
-fn child_message_id(task: &SubagentView) -> String {
-    format!("{}:reply", task.id)
+fn child_message_id(id: &str) -> String {
+    format!("{id}:reply")
+}
+
+fn subagent_call(task: &SubagentView) -> ToolCall {
+    ToolCall::new(
+        task.id.as_str(),
+        "task",
+        json!({"description": task.title}).to_string(),
+    )
 }
 
 fn append_subagent(
@@ -481,7 +562,7 @@ fn append_subagent(
     previous: Option<&SubagentView>,
 ) {
     let id = task.id.as_str();
-    let message = child_message_id(task);
+    let message = child_message_id(&task.id);
     if previous.is_none() {
         events.push(Event::SubagentStarted(
             ag_ui::SubagentStartedEvent::new(id, task.title.as_str())
@@ -510,11 +591,15 @@ fn append_subagent(
             }
             _ => Event::SubagentError(ag_ui::SubagentErrorEvent::new(id, "task_failed")),
         });
-        events.push(Event::tool_call_result(
+        let result = Event::tool_call_result(
             format!("{parent}:tool:{id}"),
             id,
             json!({"status": task.state}).to_string(),
-        ));
+        );
+        events.push(match &task.parent {
+            Some(parent) => result.with_subagent_run_id(parent.as_str()),
+            None => result,
+        });
     }
 }
 

@@ -42,6 +42,15 @@ fn http(endpoint: &str) -> Result<super::transport::BoundedHttp, LlmError> {
 pub(crate) fn model(lease: &ConnectionLease) -> Result<DynModel<Completion>, LlmError> {
     model_with_account(lease, None, None)
 }
+pub(crate) fn run_model(
+    lease: ConnectionLease,
+    reasoning: Option<ReasoningSetting>,
+) -> Result<DynModel<Completion>, LlmError> {
+    let lease = std::sync::Arc::new(lease);
+    let transport = super::transport::BoundedHttp::leased(lease.clone())?;
+    build_model(&lease, transport, reasoning)
+}
+
 pub(crate) fn model_with_account(
     lease: &ConnectionLease,
     account: Option<super::transport::RequestAccounting>,
@@ -52,6 +61,14 @@ pub(crate) fn model_with_account(
             .with_account(account),
         None => http(&lease.connection.endpoint)?,
     };
+    build_model(lease, transport, reasoning)
+}
+
+fn build_model(
+    lease: &ConnectionLease,
+    transport: super::transport::BoundedHttp,
+    reasoning: Option<ReasoningSetting>,
+) -> Result<DynModel<Completion>, LlmError> {
     let key = lease.key()?;
     let endpoint = &lease.connection.endpoint;
     let id = &lease.model.model_id;

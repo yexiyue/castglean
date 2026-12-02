@@ -619,6 +619,10 @@ msgstr "为「{name}」选择音色"
 msgid "为「{targetLabel}」设计音色"
 msgstr "为「{targetLabel}」设计音色"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "主助手"
+msgstr "主助手"
+
 #. 外观选择框标签
 #: src/components/settings/settings-panel.tsx
 msgid "主题"
@@ -714,6 +718,10 @@ msgstr "从左侧选择一个目标。"
 #: src/components/projects/listening-batch.tsx
 #~ msgid "从本章连续听"
 #~ msgstr "从本章连续听"
+
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "从此回复分叉会话"
+msgstr "从此回复分叉会话"
 
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -1103,6 +1111,10 @@ msgstr "停止恢复候选「{label}」"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "停止恢复原请求"
 msgstr "停止恢复原请求"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "停止所选子任务"
+msgstr "停止所选子任务"
 
 #: src/components/projects/chapter-playback-bar.tsx
 msgid "停止播放"
@@ -7688,6 +7700,10 @@ msgstr "范围 0–10 秒，步长 0.01 秒；失焦或按 Enter 保存。"
 msgid "获取模型列表"
 msgstr "获取模型列表"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "补充说明的接收者"
+msgstr "补充说明的接收者"
+
 #. 以紧凑表格浏览列表
 #: src/components/list-view-menu.tsx
 msgid "表格视图"
@@ -8546,6 +8562,10 @@ msgstr "输入 tokens"
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "输入尚未保存，当前为 {0} 秒"
 msgstr "输入尚未保存，当前为 {0} 秒"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "输入运行中的补充说明…"
+msgstr "输入运行中的补充说明…"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "输出 tokens"
@@ -9772,6 +9792,10 @@ msgstr "章节分析 · {chapterTitle}"
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "章节分析已保存，本次更新了已有人工归属，可撤回。"
 msgstr "章节分析已保存，本次更新了已有人工归属，可撤回。"
+
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "章节分析未能完成。"
+msgstr "章节分析未能完成。"
 
 #. Label for the chapter list panel
 #: src/components/workspace/chapter-workspace.tsx

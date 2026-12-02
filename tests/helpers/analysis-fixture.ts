@@ -197,6 +197,36 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "agent_sessions": value = { sessions: [...sessions.values()].filter(s => s.session.taskKind === a.taskKind && (a.taskKind === "project_assistant" || s.session.chapterId === a.chapterId)).map(s => s.session), before: null }; break;
  case "agent_session_create": { if (!sessions.has(a.request.id)) sessions.set(a.request.id, { session: { ...a.request, configuration: null, budget: { requests: 0, inputBytes: 0, toolCalls: 0, toolBytes: 0 }, sequence: 0 }, messages: [], records: [], runs: [], castingProgress: {}, interrupts: [], contexts: {}, run: null, before: null }); value = sessions.get(a.request.id).session; break; }
  case "agent_history": if((window as any).fixture.failAgentHistory) throw "storage_failed"; value = sessions.get(a.sessionId); break;
+ case "agent_fork": {
+   const source = sessions.get(a.sessionId);
+   const end = source.messages.findIndex((message: any) => message.id === a.messageId);
+   if (end < 0) throw "invalid_request";
+   const id = sessions.has("forked-session") ? crypto.randomUUID() : "forked-session";
+   const branch = structuredClone(source);
+   branch.session = {...source.session, id, title: "分叉会话", sequence: 0};
+   const messages = source.messages.slice(0, end + 1);
+   const ids = new Map(messages.map((message: any) => [message.id, id + "/" + message.id]));
+   branch.messages = messages.map((message: any) => ({...message, id: ids.get(message.id)}));
+   branch.records = branch.records.filter((record: any) => ids.has(record.id))
+     .map((record: any) => ({...record, id: ids.get(record.id), runId: null}));
+   branch.runs = [];
+   branch.run = null;
+   sessions.set(id, branch);
+   value = branch.session;
+   break;
+ }
+ case "agent_control": {
+   const history = sessions.get(a.sessionId);
+   const child = history.records.flatMap((row: any) => row.subagents ?? [])
+     .find((task: any) => task.id === a.subagentId);
+   if (history.run.id !== a.runId || (a.subagentId && !child)) throw "invalid_request";
+   if (a.action.kind === "stop") child.state = "interrupted";
+   const channel = agentChannels.get(a.sessionId);
+   channel?.onmessage({type:"events",cursor:++history.session.sequence,restore:false,
+     page:structuredClone(history),events:[]});
+   value = null;
+   break;
+ }
  case "agent_request_status": value = (window as any).fixture.resumeLookupReady ? [...sessions.values()].find(h=>h.run?.id===a.request.input.runId)?.run??null : null; break;
  case "chapter_analysis_start":
  case "agent_start": { const r = a.request, history = sessions.get(r.input.threadId);
@@ -342,7 +372,16 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    ).join("\n\n");
  }
  history.runs.push(history.run);
- history.records.push({ id: replyId, runId, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
+ history.records.push({ id: replyId, runId, forkable: r.workspaceContext?.action === "auto" && !r.workspaceContext.selection, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
+ if (fixtureParams.has("subagentControls")) {
+   history.run.status = "running";
+   history.records.at(-1).status = "streaming";
+   history.records.at(-1).subagents = [{id:"child-1",agent:"child",parent:null,
+     title:"第二章分析",state:"running",text:"",toolCallIds:[]}];
+   history.messages.at(-1).toolCalls = [{id:"child-1",type:"function",
+     function:{name:"task",arguments:'{"description":"第二章分析"}'}}];
+   history.messages.push({id:"child-1:reply",role:"assistant",subagentRunId:"child-1",content:"正在阅读第二章。"});
+ }
  if (fixtureParams.has("splitToolReview") && splitting) {
    const reference = results[0];
    const callId = `finish-splitting-${serial}`;

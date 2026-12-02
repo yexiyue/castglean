@@ -1,7 +1,7 @@
 //! Conservative local capability resolution. Never infer controls from a model-name prefix.
 use crate::llm::types::{LlmError, LlmModel, LlmProtocol, ModelReasoning, ReasoningSetting};
 use rig_core::{
-    catalog::{Catalog, ModelSpec},
+    catalog::{Catalog, ModelSpec, ReasoningSupport},
     completion::{Effort, GenerationOptions, Reasoning},
     providers::registry::ProviderId,
 };
@@ -38,6 +38,26 @@ fn spec(protocol: LlmProtocol, model: &str) -> Option<&'static ModelSpec> {
     };
     // Exact lookup deliberately avoids catalog wildcard/date/prefix matching.
     Catalog::builtin().get_exact(ProviderId::catalog(vendor)?, model)
+}
+
+pub(crate) fn agent_support(protocol: LlmProtocol, model: &LlmModel) -> ReasoningSupport {
+    if let Some(advertised) = &model.advertised_reasoning {
+        let levels = advertised
+            .levels
+            .iter()
+            .filter_map(|&level| match named(level) {
+                Some("off") | None => None,
+                Some(name) => serde_json::from_value(serde_json::json!(name)).ok(),
+            })
+            .collect();
+        return ReasoningSupport::Listed {
+            levels,
+            can_disable: advertised.levels.contains(&ReasoningSetting::Off),
+            budget: None,
+            default: None,
+        };
+    }
+    spec(protocol, &model.model_id).map_or(ReasoningSupport::None, |spec| spec.reasoning.clone())
 }
 
 fn named(setting: ReasoningSetting) -> Option<&'static str> {

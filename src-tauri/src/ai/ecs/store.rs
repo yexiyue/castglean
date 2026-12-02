@@ -17,6 +17,10 @@ pub(super) struct SessionStore {
 }
 
 impl SessionStore {
+    pub(super) fn session_id(&self) -> &str {
+        self.lease.session_id()
+    }
+
     /// The synchronous Store runs on the Rig worker thread. Database work stays
     /// on the application runtime, which must remain live while Rig shuts down.
     pub(super) fn new(database: DatabaseConnection, runtime: Handle, lease: Lease) -> Self {

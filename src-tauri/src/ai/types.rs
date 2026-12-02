@@ -174,6 +174,15 @@ pub(crate) struct RunInfo {
     pub error: Option<RunFailure>,
 }
 
+impl RunInfo {
+    pub(super) fn can_fork_reply(&self) -> bool {
+        self.status == RunStatus::Succeeded
+            && self.workspace_context.as_ref().is_some_and(|context| {
+                context.action == WorkspaceAction::Auto && context.selection.is_none()
+            })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TokenUsage {

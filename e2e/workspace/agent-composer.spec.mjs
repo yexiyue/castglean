@@ -205,6 +205,7 @@ for (const [locale, theme, platform] of [
     const sessionDialog = page.getByRole("dialog", { name: en ? "Switch conversation" : "切换会话" });
     const history = header.getByRole("button", { name: en ? "Analysis versions" : "分析版本历史", exact: true });
     await expect(rail.getByRole("button")).toHaveCount(1);
+    await openRightView(page, "inspector");
     await expect(inspector).toHaveAttribute("aria-selected", "true");
     const checkHeader = async (firstAction, lastAction = firstAction) => {
       const [tabBox, firstBox, lastBox, headerBox] = await Promise.all(
@@ -324,3 +325,67 @@ for (const [locale, theme, platform] of [
     await expect(input).toHaveValue("Keep this draft\n continued");
   });
 }
+
+test("an active subagent receives a follow-up and can be stopped on its own", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto(projectUrl + "&subagentControls=1");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("并行分析两章");
+  await input.press("Enter");
+  const recipient = page.getByLabel("补充说明的接收者");
+  await expect(recipient).toBeVisible();
+  await recipient.selectOption("child-1");
+  await input.fill("请复核引号内说话人。");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  const stop = page.getByRole("button", { name: "停止所选子任务" });
+  await stop.click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(({ command }) => command === "agent_control")
+    .map(({ args }) => ({ target: args.subagentId, action: args.action })))).toEqual([
+    { target: "child-1", action: { kind: "message", text: "请复核引号内说话人。" } },
+    { target: "child-1", action: { kind: "stop" } },
+  ]);
+  await expect(stop).toBeDisabled();
+  await recipient.selectOption("");
+  await expect(page.getByRole("button", { name: "停止生成" })).toBeEnabled();
+});
+
+test("forking a completed reply opens the independent conversation", async ({ page }) => {
+  await page.goto(projectUrl);
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("请总结当前章");
+  await input.press("Enter");
+  await expect(page.getByText("这是解释建议，没有修改已保存分析。")).toBeVisible();
+  await page.getByRole("button", { name: "更多", exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "从此回复分叉会话" }).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(({ command }) => command === "agent_fork")
+    .map(({ args }) => args.messageId))).toEqual(["reply-1"]);
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .some(({ command, args }) => command === "agent_history" && args.sessionId === "forked-session"))).toBe(true);
+  await page.getByRole("button", { name: "更多", exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "从此回复分叉会话" }).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(({ command }) => command === "agent_fork")
+    .map(({ args }) => args.messageId))).toEqual(["reply-1", "forked-session/reply-1"]);
+});
+
+test("subagent controls fit the narrow English dark-mode composer", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto(projectUrl + "&subagentControls=1&locale=en&theme=dark");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "Project question or additional details" });
+  await input.fill("Analyze two chapters independently");
+  await input.press("Enter");
+  const recipient = page.getByLabel("Follow-up recipient");
+  await expect(recipient).toBeVisible();
+  await expect(recipient).toHaveValue("");
+  const form = input.locator("xpath=ancestor::form");
+  const bounds = await form.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(1024);
+  await recipient.selectOption("child-1");
+  await expect(form.getByRole("button", { name: "Stop selected subtask" })).toBeVisible();
+});

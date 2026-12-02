@@ -91,6 +91,13 @@ impl MessageParts {
         PartsDocument { version: 1, parts }.try_into()
     }
 
+    pub(super) fn fork_boundary(&self) -> Option<&str> {
+        self.parts.iter().find_map(|part| match part {
+            MessagePart::ForkBoundary { message_id } => Some(message_id.as_str()),
+            _ => None,
+        })
+    }
+
     pub(crate) fn parts(&self) -> &[MessagePart] {
         &self.parts
     }
@@ -160,6 +167,14 @@ pub(crate) enum MessagePart {
     Text {
         text: String,
     },
+    ForkBoundary {
+        message_id: String,
+    },
+    Supervision {
+        id: String,
+        target: Option<String>,
+        text: String,
+    },
     Result {
         reference: ResultReference,
     },
@@ -185,6 +200,8 @@ pub(crate) enum MessagePart {
 pub(crate) struct SubagentView {
     pub id: String,
     pub agent: String,
+    #[serde(default)]
+    pub parent: Option<String>,
     pub title: String,
     pub state: ToolState,
     pub text: String,

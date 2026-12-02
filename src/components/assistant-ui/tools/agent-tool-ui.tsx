@@ -128,6 +128,27 @@ export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
   );
 };
 
+export const DelegatedAnalysisTool: ToolCallMessagePartComponent = (part) => {
+  const context = useContext(DomainToolContext);
+  if (part.isError) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        <Trans>章节分析未能完成。</Trans>
+      </p>
+    );
+  }
+  const reference = parseToolResult(part.result)?.reference;
+  if (!context || reference?.kind !== "chapter_analysis") return null;
+  return (
+    <AgentResult
+      projectId={context.projectId}
+      version={context.version}
+      onReview={context.onReview}
+      reference={reference}
+    />
+  );
+};
+
 export const SelectionAttributionTool: ToolCallMessagePartComponent = (
   part,
 ) => {

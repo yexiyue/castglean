@@ -1,10 +1,5 @@
 import { AbstractAgent } from "@ag-ui/client";
-import type {
-  BaseEvent,
-  EventType,
-  Message,
-  RunAgentInput,
-} from "@ag-ui/core";
+import type { BaseEvent, EventType, Message, RunAgentInput } from "@ag-ui/core";
 import { Channel } from "@tauri-apps/api/core";
 import { Observable } from "rxjs";
 import type {
@@ -76,7 +71,7 @@ function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
     ),
     records: mergeById(earlier.records, newer.records),
     runs: mergeById(earlier.runs, newer.runs),
-    castingProgress: {...earlier.castingProgress,...newer.castingProgress},
+    castingProgress: { ...earlier.castingProgress, ...newer.castingProgress },
     contexts: { ...earlier.contexts, ...newer.contexts },
     before,
   };
@@ -240,7 +235,8 @@ export class DesktopAgent extends AbstractAgent {
                 ...(intent === "cast" ? { chapterId: null } : {}),
                 action:
                   intent === "analyze" ||
-                  intent === "listen" || intent === "cast"
+                  intent === "listen" ||
+                  intent === "cast"
                     ? intent
                     : context.action,
               }
@@ -350,7 +346,9 @@ export class DesktopAgent extends AbstractAgent {
                 type: "SUBAGENT_STARTED" as EventType.SUBAGENT_STARTED,
                 subagentRunId: child.id,
                 parentToolCallId: child.id,
-                parentMessageId: record.id,
+                parentMessageId: child.parent
+                  ? `${child.parent}:reply`
+                  : record.id,
                 name: child.title,
               };
               subscriber.next(start);
@@ -360,7 +358,10 @@ export class DesktopAgent extends AbstractAgent {
                   ? { type: "SUBAGENT_FINISHED" as EventType.SUBAGENT_FINISHED }
                   : {
                       type: "SUBAGENT_ERROR" as EventType.SUBAGENT_ERROR,
-                      message: child.state === "interrupted" ? "cancelled" : "task_failed",
+                      message:
+                        child.state === "interrupted"
+                          ? "cancelled"
+                          : "task_failed",
                     }),
               };
               if (child.state !== "running") subscriber.next(end);

@@ -1,5 +1,6 @@
 import type { Interrupt } from "@ag-ui/core";
 import {
+  ActionBarMorePrimitive,
   AssistantRuntimeProvider,
   AuiConfig,
   defineToolkit,
@@ -7,6 +8,7 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import { useLingui } from "@lingui/react/macro";
+import { GitForkIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -24,6 +26,7 @@ import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfa
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
   AgentToolUI,
+  DelegatedAnalysisTool,
   SelectionAttributionTool,
   SplitProposalTool,
 } from "@/components/assistant-ui/tools/agent-tool-ui";
@@ -62,7 +65,7 @@ const toolConfig = AuiConfig({
       },
       analyze_chapter: {
         type: "backend",
-        render: () => null,
+        render: DelegatedAnalysisTool,
         display: "standalone",
       },
     }),
@@ -164,6 +167,8 @@ export function AgentWorkspace({
 
 function AssistantMessageWithResults() {
   const { ai, projectId, chapterTitle, castingPlans: plans } = useWorkspace();
+  const { t } = useLingui();
+  const [forking, setForking] = useState(false);
   const id = useAuiState((state) => state.message.id);
   const domain = useContext(DomainToolContext);
   const page = ai.snapshot;
@@ -180,12 +185,27 @@ function AssistantMessageWithResults() {
     ) ?? [];
   const progress =
     run &&
-    (context?.action==="listen" || context?.action==="analyze") &&
+    (context?.action === "listen" || context?.action === "analyze") &&
     !results.some((item) =>
       ["chapter_analysis", "chapter_audio"].includes(item.kind),
     );
   return (
     <ThreadAssistantMessage
+      moreActions={
+        record?.forkable && !ai.active ? (
+          <ActionBarMorePrimitive.Item
+            disabled={forking}
+            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none hover:bg-accent focus:bg-accent"
+            onClick={() => {
+              setForking(true);
+              void ai.forkSession(id).finally(() => setForking(false));
+            }}
+          >
+            <GitForkIcon className="size-4" />
+            {t`从此回复分叉会话`}
+          </ActionBarMorePrimitive.Item>
+        ) : null
+      }
       artifacts={
         <>
           {progress && (

@@ -42,9 +42,12 @@ export function SessionInput({
   onChange,
   disabled,
   active,
+  activeSend,
   stopping,
   onSend,
   onStop,
+  stopText,
+  stopDisabled,
   toolbar,
   reference,
   focusToken,
@@ -61,9 +64,12 @@ export function SessionInput({
   onChange: (value: string) => void;
   disabled: boolean;
   active: boolean;
+  activeSend?: boolean;
   stopping?: boolean;
   onSend: (text: string) => Promise<void>;
   onStop: () => Promise<void>;
+  stopText?: string;
+  stopDisabled?: boolean;
   toolbar?: ReactNode;
   reference?: {
     title: string;
@@ -83,7 +89,8 @@ export function SessionInput({
   const [inputFocused, setInputFocused] = useState(false);
   const [requestingStop, setRequestingStop] = useState(false);
   const stopPending = stopping || requestingStop;
-  const stopLabel = stopPending ? t`正在停止` : t`停止生成`;
+  const stopLabel = stopPending ? t`正在停止` : (stopText ?? t`停止生成`);
+  const canSend = !disabled && (!active || activeSend);
   const composing = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const previousAnswering = useRef(answering);
@@ -98,13 +105,7 @@ export function SessionInput({
   async function submit(event: FormEvent<HTMLFormElement>) {
     // The host preserves the draft until the request has been accepted.
     event.preventDefault();
-    if (
-      disabled ||
-      active ||
-      sending.current ||
-      composing.current ||
-      !value.trim()
-    )
+    if (!canSend || sending.current || composing.current || !value.trim())
       return;
     sending.current = true;
     try {
@@ -191,8 +192,7 @@ export function SessionInput({
           )
             return;
           event.preventDefault();
-          if (!event.repeat && !disabled && !active)
-            event.currentTarget.requestSubmit();
+          if (!event.repeat && canSend) event.currentTarget.requestSubmit();
         }}
       >
         {inputFocused && !disabled && !active && commands.length > 0 && (
@@ -299,7 +299,7 @@ export function SessionInput({
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {toolbar}
             </div>
-            {active ? (
+            {active && (
               <InputGroupButton
                 size="icon-sm"
                 variant="default"
@@ -307,7 +307,7 @@ export function SessionInput({
                 className="shrink-0"
                 aria-label={stopLabel}
                 title={stopLabel}
-                disabled={stopPending}
+                disabled={stopPending || stopDisabled}
                 onClick={() => void stop()}
               >
                 {stopPending ? (
@@ -316,7 +316,8 @@ export function SessionInput({
                   <SquareIcon className="size-3.5 fill-current" />
                 )}
               </InputGroupButton>
-            ) : (
+            )}
+            {(!active || activeSend) && (
               <InputGroupButton
                 type="submit"
                 size="icon-sm"

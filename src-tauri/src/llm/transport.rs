@@ -10,9 +10,15 @@ pub(crate) type RequestAccounting =
     std::sync::Arc<dyn Fn(usize) -> Result<(), super::LlmError> + Send + Sync>;
 
 #[derive(Clone)]
+pub(crate) struct WireAccounting(pub(crate) Option<RequestAccounting>);
+
+tokio::task_local! { pub(crate) static WIRE_ACCOUNTING: WireAccounting; }
+
+#[derive(Clone)]
 pub(crate) struct BoundedHttp {
     client: reqwest::Client,
     account: Option<RequestAccounting>,
+    run_lease: Option<std::sync::Arc<super::config::ConnectionLease>>,
     listing: Option<std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>>,
 }
 impl BoundedHttp {
@@ -32,6 +38,13 @@ impl BoundedHttp {
     }
     pub(super) fn for_run(endpoint: &str) -> Result<Self, super::LlmError> {
         Self::build(endpoint, Duration::from_secs(600))
+    }
+    pub(super) fn leased(
+        lease: std::sync::Arc<super::config::ConnectionLease>,
+    ) -> Result<Self, super::LlmError> {
+        let mut transport = Self::for_run(&lease.connection.endpoint)?;
+        transport.run_lease = Some(lease);
+        Ok(transport)
     }
     #[cfg(test)]
     pub(super) fn with_timeout(endpoint: &str, timeout: Duration) -> Result<Self, super::LlmError> {
@@ -59,6 +72,7 @@ impl BoundedHttp {
             .map(|client| Self {
                 client,
                 account: None,
+                run_lease: None,
                 listing: None,
             })
             .map_err(|_| super::LlmError::Network)
@@ -148,13 +162,23 @@ impl HttpClientExt for BoundedHttp {
         req: Request<Bytes>,
     ) -> impl Future<Output = http_client::Result<StreamingResponse>> + Send {
         let client = self.client.clone();
-        let account = self.account.clone();
+        // Capture the exact dispatch before crossing into the blocking accounting worker.
+        let account = if self.run_lease.is_some() {
+            WIRE_ACCOUNTING
+                .try_with(|account| account.0.clone())
+                .ok()
+                .flatten()
+                .map(Some)
+                .ok_or_else(rejected)
+        } else {
+            Ok(self.account.clone())
+        };
         let (parts, bytes) = req.into_parts();
         async move {
             if bytes.len() > 64 * 1024 * 1024 {
                 return Err(rejected());
             }
-            if let Some(account) = account {
+            if let Some(account) = account? {
                 let count = bytes.len();
                 tokio::task::spawn_blocking(move || account(count))
                     .await

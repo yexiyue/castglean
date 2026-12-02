@@ -28,7 +28,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 ## 技术栈
 
-2026-12-02：工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过自定义 SQLite Store 保存 Rig 会话，通过 Tauri IPC 投影 AG-UI。工程助手可委派独立只读任务，子任务结果随发起调用展示。多角色连播可在当前章合成时提前准备下一章归属。[替换规格](openspec/changes/replace-assistant-with-rig-ecs/design.md)
+2026-12-02，工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过自定义 SQLite Store 保存 Rig 会话，并经 Tauri IPC 投影 AG-UI。工程助手可按章节并行委派、追问子任务和接收结果，每轮最多派发 8 项任务，同时执行 4 个模型请求。助手输入框可在运行中选择接收者并补充说明或停止所选子任务。已完成的对话回复可从「更多」分叉会话。[子任务协作规格](openspec/changes/expand-rig-subagent-workflows/design.md)
 
 数据库 v20 由 v19 切换时清空旧助手会话、旧分章候选及连播批次，工程目录、人工修正和已生成的音频保留在领域存储中。更早的数据库可在启动提示中选择「备份并重置」。[数据格式](docs/data-format.md#本地数据库)
 

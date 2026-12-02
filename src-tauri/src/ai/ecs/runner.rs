@@ -1,7 +1,11 @@
 //! Drives Rig's event loop on a blocking worker, with Tauri-owned effects.
-use super::store::SessionStore;
+use super::{
+    AgentControl, Controls,
+    control::{Collaboration, Inbox, supervision_message},
+    store::SessionStore,
+};
 use crate::ai::{
-    RunFailure,
+    AiError, RunFailure,
     messages::{MessagePart, SubagentView, ToolState},
     output::Output,
 };
@@ -10,7 +14,7 @@ use bevy_ecs::prelude::*;
 use rig_agent::tool::ToolSet;
 use rig_basics::{
     compaction::{Compact, CompactionPlugin},
-    subagents::{Awaiting, Lifecycle, SpawnSubagent, SpawnedAgent, SubagentsPlugin},
+    subagents::{Awaiting, Lifecycle, SpawnSubagent, SpawnedAgent, SubagentsPlugin, Subtask},
 };
 use rig_core::{
     DynModel,
@@ -28,7 +32,8 @@ use rig_core::{
 use rig_ecs::{
     AgentPlugin, Persist, StartupSystems, WriteLogs,
     agent::{
-        ActiveTurn, AgentId, Conversation, StopTurn, SystemPrompt, ToolAccess, TurnOf, TurnOutcome,
+        ActiveTurn, AgentId, Conversation, SpawnedBy, StopTurn, SystemPrompt, ToolAccess, TurnOf,
+        TurnOutcome,
     },
     effects::Handler,
     inbox::{Deliver, DeliveryMode, Incoming},
@@ -46,28 +51,24 @@ use rig_ecs::{
     turn::{ModelRequest, StreamDelta},
 };
 use rig_harness::{
-    ask::AskPlugin, clock::ClockPlugin, commands::CommandPlugin, host::runner::RunnerPlugin,
-    pick::PickPlugin, services::TokioRuntime, settings::Settings,
+    agent_title::AgentTitle, ask::AskPlugin, clock::ClockPlugin, commands::CommandPlugin,
+    host::runner::RunnerPlugin, pick::PickPlugin, services::TokioRuntime, settings::Settings,
 };
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
+use tauri::Manager;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 
 use super::effects::HostEffects;
 
-const ROOT: &str = "assistant";
-const MAX_DELEGATIONS: usize = 4;
-const CHILD_TOOLS: [&str; 4] = [
-    "directory",
-    "search_headings",
-    "read_context",
-    "read_analysis",
-];
+pub(super) const ROOT: &str = "assistant";
+const MAX_DELEGATIONS: usize = 8;
 
 pub(super) struct Run {
+    pub app: Option<(tauri::AppHandle, crate::llm::ModelSelection)>,
     pub model: DynModel<Completion>,
     pub tools: ToolSet,
     pub instructions: String,
@@ -97,6 +98,7 @@ struct Start {
     history: Vec<ModelMessage>,
     compact: bool,
     request_id: Option<RequestId>,
+    pending_notes: Vec<(String, Incoming)>,
 }
 
 #[derive(Resource)]
@@ -109,7 +111,6 @@ struct Execution {
     output: Option<Output>,
     runtime: Handle,
     stopped: bool,
-    max_output: Option<u32>,
     resuming: bool,
     compact: bool,
     children: HashMap<String, SubagentView>,
@@ -145,16 +146,11 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
     app.insert_resource(Settings::default())
         .insert_resource(TokioRuntime(runtime.clone()));
 
-    if let Some(store) = run.persist {
-        open_session(app.world_mut(), Arc::new(store)).map_err(|_| RunFailure::StorageFailed)?;
-    }
     if run.subagents || run.compact {
         rig_harness::load::<SubagentsPlugin>(&mut app, "rig-basics", "");
-        app.add_systems(AgentPass, limit_child_tools.in_set(PrepareSystems::Edit))
-            .add_systems(AgentPass, limit_delegations.in_set(Stage::Gate))
-            .add_observer(child_spawned);
-    }
-    if run.compact || run.subagents {
+        app.add_systems(AgentPass, limit_delegations.in_set(Stage::Gate))
+            .add_observer(child_spawned)
+            .add_observer(child_started);
         rig_harness::load::<CompactionPlugin>(&mut app, "rig-basics", "");
     }
 
@@ -166,7 +162,7 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
     app.insert_resource(ToolSchemas(schemas));
     let mut access: Vec<&str> = names.iter().map(|def| def.name.as_str()).collect();
     if run.subagents {
-        access.extend(["task", "wait"]);
+        access.extend(["task", "message", "wait"]);
     }
     let tools = ToolAccess::only(access);
     for definition in names {
@@ -186,7 +182,11 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
                 dispatch_definition,
                 handler,
                 ToolOptions {
-                    footprint: Some(Touches::Writes(Scope::Anything)),
+                    footprint: Some(if definition.name.as_str() == "analyze_chapter" {
+                        Touches::Independent
+                    } else {
+                        Touches::Writes(Scope::Anything)
+                    }),
                 },
             )
             .is_none()
@@ -199,33 +199,47 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
     if let Some(window) = run.context_window {
         spec.context_window = Some(window);
     }
+    spec.max_output_tokens = run.max_output;
     let handler = run.effects.model(
         ErasedHandler::new(ModelAdapter::<Completion>::new(spec.reference(), run.model)),
         run.streaming,
     );
+    let mut connection = Connection {
+        spec: Arc::new(spec),
+        handler: Handler(handler),
+    };
+    let (models, model_instructions) = super::models::build(
+        &mut connection,
+        run.subagents.then_some(run.app.as_ref()).flatten(),
+        run.effects.clone(),
+        run.streaming,
+    )?;
+    app.insert_resource(models);
+    let session = run
+        .persist
+        .as_ref()
+        .map(|store| store.session_id().to_owned());
+    let mut collaboration = Collaboration::default();
+    if let Some(store) = run.persist {
+        if let Some(output) = &run.output {
+            let parts = runtime
+                .block_on(output.collaboration_parts())
+                .map_err(|_| RunFailure::StorageFailed)?;
+            collaboration = Collaboration::restore(parts, &store)?;
+        }
+        open_session(app.world_mut(), Arc::new(store)).map_err(|_| RunFailure::StorageFailed)?;
+    }
     let result = Arc::new(Mutex::new(None));
     app.insert_resource(Start {
-        connection: Connection {
-            spec: Arc::new(spec),
-            handler: Handler(handler),
-        },
-        instructions: run.instructions,
+        connection,
+        instructions: format!("{}{model_instructions}", run.instructions),
         tools,
         prompt: run.prompt,
         history: run.history,
         compact: run.compact,
-        request_id: run.run_id.map(RequestId),
+        request_id: run.run_id.clone().map(RequestId),
+        pending_notes: collaboration.pending,
     });
-    let children = run
-        .output
-        .as_ref()
-        .map(|output| runtime.block_on(output.subagents()))
-        .transpose()
-        .map_err(|_| RunFailure::StorageFailed)?
-        .unwrap_or_default()
-        .into_iter()
-        .map(|child| (child.agent.clone(), child))
-        .collect();
     app.insert_resource(Execution {
         root: None,
         end: None,
@@ -235,14 +249,18 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         output: run.output,
         runtime,
         stopped: false,
-        max_output: run.max_output,
         resuming: false,
         compact: run.compact,
-        children,
+        children: collaboration.children,
         dirty_children: Default::default(),
     });
     app.add_systems(Startup, init.before(StartupSystems::FirstAgent))
-        .add_systems(Startup, prompt.after(StartupSystems::Reconcile))
+        .add_systems(
+            Startup,
+            (prompt, restore_controls)
+                .chain()
+                .after(StartupSystems::Reconcile),
+        )
         .add_systems(
             AgentPass,
             (
@@ -251,6 +269,7 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
             ),
         )
         .add_observer(turn_finished)
+        .add_observer(child_lifecycle_changed)
         .add_systems(
             Update,
             (publish_stream, publish_children, cancel)
@@ -260,6 +279,22 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         .add_systems(Last, finish)
         .add_systems(Persist, persistent_failure.after(WriteLogs));
     let wake = app.world().resource::<Wake>().clone();
+    let _controls = if run.subagents
+        && let Some((app_handle, _)) = &run.app
+        && let Some(run_id) = run.run_id
+        && let Some(session) = session
+        && let Some(controls) = app_handle.try_state::<Arc<Controls>>()
+    {
+        let (registration, inbox) = controls
+            .inner()
+            .register(session, run_id, wake.clone())
+            .map_err(|_| RunFailure::StorageFailed)?;
+        app.insert_resource(inbox)
+            .add_systems(Update, control.before(rig_ecs::stage::AgentLoop));
+        Some(registration)
+    } else {
+        None
+    };
     let state = app.world().resource::<Execution>();
     let token = state.token.clone();
     let cancel_wake = state.runtime.spawn(async move {
@@ -301,14 +336,6 @@ fn init(world: &mut World) {
         .iter(world)
         .find_map(|(entity, id)| (id.0 == ROOT).then_some(entity));
     let root = if let Some(root) = existing {
-        let restored = world
-            .query_filtered::<Entity, With<AgentId>>()
-            .iter(world)
-            .filter(|entity| *entity != root)
-            .collect::<Vec<_>>();
-        for entity in restored {
-            world.entity_mut(entity).insert(configuration.0.clone());
-        }
         world.entity_mut(root).insert(configuration);
         root
     } else {
@@ -435,26 +462,6 @@ fn retry_interrupted(
     }
 }
 
-fn limit_child_tools(mut requests: Query<&mut SpawnSubagent>) {
-    for mut request in &mut requests {
-        request.tools = Some(
-            CHILD_TOOLS
-                .iter()
-                .filter(|name| {
-                    request
-                        .tools
-                        .as_ref()
-                        .is_none_or(|tools| tools.iter().any(|tool| tool == **name))
-                })
-                .map(|name| (*name).to_owned())
-                .collect(),
-        );
-        request.model = None;
-        request.effort = None;
-        request.peers = false;
-    }
-}
-
 fn limit_delegations(
     state: Res<Execution>,
     mut requests: Query<&mut Decision, (With<SpawnSubagent>, ReadyToStart)>,
@@ -482,10 +489,15 @@ fn prepare(
         Added<rig_ecs::stage::Admitted>,
     >,
     agents: Query<&AgentId>,
+    connections: Query<&Connection>,
 ) {
     for (effect, agent, mut model) in &mut requests {
         let request = model.request_mut();
-        if let Some(max) = state.max_output {
+        if let Some(max) = connections
+            .get(agent.0)
+            .ok()
+            .and_then(|connection| connection.spec.max_output_tokens)
+        {
             request.max_tokens = Some(u64::from(max));
         }
         for tool in &mut request.tools {
@@ -515,7 +527,13 @@ fn prepare(
                 has_child_calls = true;
                 state.dirty_children.insert(agent_id.0.clone());
             }
-            identities.insert(effect.id(), position);
+            identities.insert(
+                effect.id(),
+                crate::ai::dispatch::EcsCall {
+                    position,
+                    delegated: Some(agent.0) != state.root,
+                },
+            );
         }
     }
     if has_child_calls {
@@ -529,11 +547,12 @@ fn turn_finished(
     event: On<Add<Settled>>,
     turns: Query<(&ForAgent, &TurnOutcome)>,
     agents: Query<&AgentId>,
-    mut state: ResMut<Execution>,
+    state: ResMut<Execution>,
 ) {
     let Ok((ForAgent(agent), outcome)) = turns.get(event.entity) else {
         return;
     };
+    let state = state.into_inner();
     if state.root == Some(*agent) {
         state.end = Some(match outcome {
             TurnOutcome::Answered(_) => Ok(()),
@@ -554,32 +573,81 @@ fn turn_finished(
             TurnOutcome::Failed(_) => ToolState::Failed,
             TurnOutcome::Stopped(_) => ToolState::Interrupted,
         };
+        if child.state == ToolState::Interrupted
+            && !state.token.is_cancelled()
+            && let Some(output) = &state.output
+            && state
+                .runtime
+                .block_on(output.cancel_subagent_calls(&child.tool_call_ids))
+                .is_err()
+        {
+            state.effects.fail(RunFailure::StorageFailed);
+        }
         state.dirty_children.insert(agent.0.clone());
     }
 }
 
 fn child_spawned(
     spawned: On<Add<SpawnedAgent>>,
-    requests: Query<(&SpawnedAgent, &SpawnSubagent)>,
+    requests: Query<(&SpawnedAgent, &SpawnSubagent, &ForAgent)>,
     ids: Query<&AgentId>,
+    start: Res<Start>,
     mut state: ResMut<Execution>,
 ) {
-    let Ok((spawned, request)) = requests.get(spawned.entity) else {
+    let Ok((spawned, request, parent)) = requests.get(spawned.entity) else {
         return;
     };
-    let Ok(agent) = ids.get(spawned.0) else {
+    let (Ok(agent), Some(run)) = (ids.get(spawned.0), &start.request_id) else {
         return;
     };
-    let task = SubagentView {
-        id: crate::project::hash(format!("rig-child:{}", agent.0).as_bytes()),
+    let parent = ids
+        .get(parent.0)
+        .ok()
+        .and_then(|id| state.children.get(&id.0));
+    let task = child_view(run, agent, &request.title, parent);
+    state.dirty_children.insert(agent.0.clone());
+    state.children.insert(agent.0.clone(), task);
+}
+
+fn child_view(
+    run: &RequestId,
+    agent: &AgentId,
+    title: &str,
+    parent: Option<&SubagentView>,
+) -> SubagentView {
+    SubagentView {
+        id: crate::project::hash(format!("rig-child:{}:{}", run.0, agent.0).as_bytes()),
         agent: agent.0.clone(),
-        title: request.title.chars().take(120).collect(),
+        parent: parent.map(|task| task.id.clone()),
+        title: title.chars().take(120).collect(),
         state: ToolState::Running,
         text: String::new(),
         tool_call_ids: Vec::new(),
+    }
+}
+
+fn child_started(
+    started: On<Add<ActiveTurn>>,
+    children: Query<(&AgentId, &AgentTitle, &SpawnedBy), With<Subtask>>,
+    start: Res<Start>,
+    mut state: ResMut<Execution>,
+) {
+    let (Ok((agent, title, lineage)), Some(run)) =
+        (children.get(started.entity), &start.request_id)
+    else {
+        return;
     };
-    state.dirty_children.insert(task.agent.clone());
-    state.children.insert(task.agent.clone(), task);
+    if let Some(task) = state.children.get_mut(&agent.0) {
+        task.state = ToolState::Running;
+    } else {
+        let parent = children
+            .get(lineage.parent())
+            .ok()
+            .and_then(|(id, _, _)| state.children.get(&id.0));
+        let task = child_view(run, agent, &title.0, parent);
+        state.children.insert(agent.0.clone(), task);
+    }
+    state.dirty_children.insert(agent.0.clone());
 }
 
 fn publish_stream(
@@ -630,19 +698,36 @@ fn publish_stream(
     }
 }
 
-fn publish_children(
-    lifecycles: Query<(&AgentId, &Lifecycle), Changed<Lifecycle>>,
+fn child_lifecycle_changed(
+    event: On<Insert<Lifecycle>>,
+    agents: Query<(&AgentId, &Lifecycle, Option<&Awaiting>)>,
     mut state: ResMut<Execution>,
 ) {
-    for (agent, lifecycle) in &lifecycles {
-        if !matches!(lifecycle, Lifecycle::Finished(_))
-            && let Some(child) = state.children.get_mut(&agent.0)
-            && child.state != ToolState::Running
+    let Ok((agent, lifecycle, awaiting)) = agents.get(event.entity) else {
+        return;
+    };
+    let Some(child) = state.children.get_mut(&agent.0) else {
+        return;
+    };
+    let next = match lifecycle {
+        Lifecycle::WaitingOn(_) | Lifecycle::Working => ToolState::Running,
+        // Rig finishes an idle waiter before delivering the stopped peer's report.
+        // Awaiting survives restore, even when the transient Lifecycle does not.
+        Lifecycle::Finished(_)
+            if child.state == ToolState::Running
+                && awaiting.is_some_and(|requests| !requests.0.is_empty()) =>
         {
-            child.state = ToolState::Running;
-            state.dirty_children.insert(agent.0.clone());
+            ToolState::Interrupted
         }
+        Lifecycle::Finished(_) => return,
+    };
+    if child.state != next {
+        child.state = next;
+        state.dirty_children.insert(agent.0.clone());
     }
+}
+
+fn publish_children(mut state: ResMut<Execution>) {
     save_children(&mut state);
 }
 
@@ -678,6 +763,68 @@ fn cancel(mut state: ResMut<Execution>, mut commands: Commands) {
     }
 }
 
+fn restore_controls(
+    mut start: ResMut<Start>,
+    state: Res<Execution>,
+    agents: Query<(Entity, &AgentId)>,
+    mut commands: Commands,
+) {
+    for (target, message) in start.pending_notes.drain(..) {
+        if let Some((agent, _)) = agents.iter().find(|(_, id)| id.0 == target) {
+            commands.spawn((message, ForAgent(agent)));
+        } else {
+            state.effects.fail(RunFailure::StorageFailed);
+        }
+    }
+}
+
+fn control(
+    inbox: Res<Inbox>,
+    state: Res<Execution>,
+    agents: Query<(Entity, &AgentId)>,
+    mut commands: Commands,
+) {
+    let Ok(mut pending) = inbox.0.lock() else {
+        return;
+    };
+    while let Ok(request) = pending.try_recv() {
+        let result = (|| {
+            if state.stopped || state.token.is_cancelled() || state.effects.finished() {
+                return Err(AiError::Conflict);
+            }
+            let agent = match &request.target {
+                None => state.root.ok_or(AiError::NotFound)?,
+                Some(id) => {
+                    let child = state
+                        .children
+                        .values()
+                        .find(|child| child.id == *id)
+                        .ok_or(AiError::NotFound)?;
+                    agents
+                        .iter()
+                        .find_map(|(entity, id)| (id.0 == child.agent).then_some(entity))
+                        .ok_or(AiError::NotFound)?
+                }
+            };
+            match request.action {
+                AgentControl::Message { text } => {
+                    let output = state.output.as_ref().ok_or(AiError::Conflict)?;
+                    let id = uuid::Uuid::new_v4().to_string();
+                    state.runtime.block_on(output.supervision(
+                        id.clone(),
+                        request.target,
+                        text.clone(),
+                    ))?;
+                    commands.spawn((supervision_message(&id, text), ForAgent(agent)));
+                }
+                AgentControl::Stop => commands.trigger(StopTurn::new(agent)),
+            }
+            Ok(())
+        })();
+        let _ = request.supervised.send(result);
+    }
+}
+
 fn persistent_failure(state: Res<Execution>, log: Option<Res<SessionLog>>) {
     if log.as_ref().is_some_and(|log| log.failure().is_some())
         && let Ok(mut result) = state.result.lock()
@@ -691,7 +838,7 @@ fn finish(
     state: Res<Execution>,
     active: Query<(), With<ActiveTurn>>,
     awaiting: Query<&Awaiting>,
-    incoming: Query<&rig_ecs::stage::ForAgent, With<Incoming>>,
+    incoming: Query<(), (With<Incoming>, Without<Settled>)>,
     log: Option<Res<SessionLog>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -702,10 +849,11 @@ fn finish(
         return;
     }
     if !state.stopped
-        && (awaiting
-            .get(root)
-            .is_ok_and(|waiting| !waiting.0.is_empty())
-            || incoming.iter().any(|message| message.0 == root))
+        && (!active.is_empty()
+            || awaiting
+                .get(root)
+                .is_ok_and(|waiting| !waiting.0.is_empty())
+            || !incoming.is_empty())
     {
         return;
     }
@@ -726,4 +874,421 @@ fn finish(
         *result = Some(answer);
     }
     exit.write(AppExit::Success);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::{
+        self,
+        hook::{Hook, Policy},
+        messages::ResultReference,
+        runs::{self, Lease},
+        test_support::{fixture, request},
+        tools,
+    };
+    use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
+    use rig_ecs::spawn::{AgentSpec, Origin, spawn};
+    use sea_orm::{DatabaseConnection, TransactionTrait};
+    use serde_json::json;
+    use tokio::runtime::Runtime;
+
+    struct TestPolicy;
+    impl Policy for TestPolicy {}
+
+    struct Session {
+        app: App,
+        root: Entity,
+        output: Output,
+        lease: Lease,
+        db: DatabaseConnection,
+        runtime: Runtime,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Session {
+        fn new() -> Self {
+            let runtime = Runtime::new().unwrap();
+            let (_dir, db, session) = runtime.block_on(fixture());
+            let (lease, output) = runtime.block_on(async {
+                let run = ai::start_run(&db, request(&session), None).await.unwrap();
+                let lease = runs::claim(&db, &run.id, &uuid::Uuid::new_v4().to_string())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let output = Output::new(db.clone(), lease.clone());
+                output.start(1).await.unwrap();
+                (lease, output)
+            });
+            let token = CancellationToken::new();
+            let effects = {
+                let _enter = runtime.enter();
+                HostEffects::new(Hook::new(TestPolicy, None, token.clone()), 10)
+            };
+            let mut app = App::new();
+            app.add_plugins((
+                TaskPoolPlugin {
+                    task_pool_options: rig_harness::task_pools(),
+                },
+                AgentPlugin,
+                SessionLogPlugin,
+                CommandPlugin,
+                AskPlugin,
+                PickPlugin,
+            ))
+            .insert_resource(Settings::default());
+            rig_harness::load::<SubagentsPlugin>(&mut app, "rig-basics", "");
+            let model = MockCompletionModel::from_stream_turns([[
+                MockStreamEvent::text("follow-up answer"),
+                MockStreamEvent::final_response_with_default_usage(),
+            ]])
+            .erase();
+            let spec = Arc::new(model_spec(&model));
+            let connection = Connection {
+                handler: Handler(ErasedHandler::new(ModelAdapter::<Completion>::new(
+                    spec.reference(),
+                    model,
+                ))),
+                spec,
+            };
+            let root = spawn_root(
+                app.world_mut(),
+                (
+                    AgentId(ROOT.into()),
+                    connection.clone(),
+                    ModelChoice(connection.spec.reference()),
+                ),
+            )
+            .id();
+            app.insert_resource(Start {
+                connection,
+                instructions: String::new(),
+                tools: ToolAccess::default(),
+                prompt: None,
+                history: Vec::new(),
+                compact: false,
+                request_id: Some(RequestId(lease.run_id().into())),
+                pending_notes: Vec::new(),
+            });
+            app.insert_resource(Execution {
+                root: Some(root),
+                end: None,
+                result: Default::default(),
+                token,
+                effects,
+                output: Some(output.clone()),
+                runtime: runtime.handle().clone(),
+                stopped: false,
+                resuming: false,
+                compact: false,
+                children: HashMap::new(),
+                dirty_children: Default::default(),
+            })
+            .add_observer(turn_finished)
+            .add_observer(child_lifecycle_changed)
+            .add_observer(child_started)
+            .add_systems(Update, publish_children.after(rig_ecs::stage::AgentLoop));
+            app.finish();
+            app.update();
+            Self {
+                app,
+                root,
+                output,
+                lease,
+                db,
+                runtime,
+                _dir,
+            }
+        }
+
+        fn child(&mut self, parent: Entity, name: &str) -> Entity {
+            let world = self.app.world_mut();
+            let child = spawn(
+                world,
+                Origin::ChildOf(parent),
+                AgentSpec {
+                    id: Some(AgentId(name.into())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            world
+                .entity_mut(child)
+                .insert((Subtask, AgentTitle(name.into())));
+            world.spawn(TurnOf(child));
+            child
+        }
+
+        fn answer(&mut self, agent: Entity) {
+            let world = self.app.world_mut();
+            let turn = world.get::<ActiveTurn>(agent).unwrap().turn();
+            world
+                .entity_mut(turn)
+                .insert(TurnOutcome::Answered(ModelMessage::assistant("done")));
+            self.app.update();
+        }
+
+        fn message(&self) -> ai::Message {
+            self.runtime
+                .block_on(ai::history_page(
+                    &self.db,
+                    self.lease.session_id(),
+                    None,
+                    20,
+                ))
+                .unwrap()
+                .messages
+                .pop()
+                .unwrap()
+        }
+
+        fn check_exit(&mut self, expected: Option<Result<(), RunFailure>>) {
+            self.app.world_mut().run_system_cached(finish).unwrap();
+            let state = self.app.world().resource::<Execution>();
+            assert_eq!(state.effects.failure(), None);
+            assert_eq!(*state.result.lock().unwrap(), expected);
+        }
+    }
+
+    fn child_state(message: &ai::Message, agent: &str) -> ToolState {
+        message
+            .parts
+            .parts()
+            .iter()
+            .find_map(|part| match part {
+                MessagePart::Subagent { task } if task.agent == agent => Some(task.state),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing child {agent}"))
+    }
+
+    fn receipt<'a>(
+        message: &'a ai::Message,
+        call: &str,
+    ) -> (
+        ToolState,
+        Option<&'a serde_json::Value>,
+        Option<&'a ResultReference>,
+    ) {
+        message
+            .parts
+            .parts()
+            .iter()
+            .find_map(|part| match part {
+                MessagePart::Tool {
+                    id,
+                    state,
+                    output,
+                    result,
+                    ..
+                } if id == call => Some((*state, output.as_ref(), result.as_ref())),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing tool receipt {call}"))
+    }
+
+    #[test]
+    fn stopping_a_child_settles_only_its_subtree_and_preserves_committed_results() {
+        let mut session = Session::new();
+        let child = session.child(session.root, "child");
+        session.child(child, "descendant");
+        let sibling = session.child(session.root, "sibling");
+        let message_id = session.runtime.block_on(session.output.id()).unwrap();
+        let reference = ResultReference {
+            kind: "chapter_analysis".into(),
+            id: "chapter-1".into(),
+            summary: "saved".into(),
+            notice: None,
+        };
+        let ownership = [
+            ("child", &["saved", "pending"][..]),
+            ("descendant", &["nested"][..]),
+            ("sibling", &["other"][..]),
+        ];
+        session.runtime.block_on(async {
+            let tx = session.db.begin().await.unwrap();
+            for (_, calls) in ownership {
+                for id in calls {
+                    tools::begin(&tx, &session.lease, &message_id, id, "inspect", json!({}))
+                        .await
+                        .unwrap();
+                }
+            }
+            tools::complete(
+                &tx,
+                &session.lease,
+                &message_id,
+                "saved",
+                json!("result"),
+                false,
+                Some(reference.clone()),
+            )
+            .await
+            .unwrap();
+            runs::commit(tx, &session.lease).await.unwrap();
+        });
+        let world = session.app.world_mut();
+        for (agent, calls) in ownership {
+            world
+                .resource_mut::<Execution>()
+                .children
+                .get_mut(agent)
+                .unwrap()
+                .tool_call_ids = calls.iter().map(|id| (*id).to_owned()).collect();
+        }
+        world.trigger(StopTurn::new(child));
+        world.trigger(StopTurn::new(child));
+        session.app.update();
+        assert!(session.app.world().get::<ActiveTurn>(sibling).is_some());
+        let message = session.message();
+        for (agent, expected) in [
+            ("child", ToolState::Interrupted),
+            ("descendant", ToolState::Interrupted),
+            ("sibling", ToolState::Running),
+        ] {
+            assert_eq!(child_state(&message, agent), expected, "{agent}");
+        }
+        for id in ["pending", "nested"] {
+            assert_eq!(
+                receipt(&message, id),
+                (ToolState::Failed, Some(&json!({"error":"cancelled"})), None),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            receipt(&message, "saved"),
+            (
+                ToolState::Completed,
+                Some(&json!("result")),
+                Some(&reference)
+            )
+        );
+        assert_eq!(receipt(&message, "other"), (ToolState::Running, None, None));
+        session.runtime.block_on(async {
+            let tx = session.db.begin().await.unwrap();
+            tools::complete(
+                &tx,
+                &session.lease,
+                &message_id,
+                "other",
+                json!("ok"),
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+            runs::commit(tx, &session.lease).await.unwrap();
+        });
+        session.answer(sibling);
+        session.runtime.block_on(async {
+            session.output.complete().await.unwrap();
+            let run = runs::finish(&session.db, &session.lease, ai::RunStatus::Succeeded, None)
+                .await
+                .unwrap();
+            assert_eq!(run.status, ai::RunStatus::Succeeded);
+        });
+        assert_eq!(session.message().status, "complete");
+        assert_eq!(
+            session
+                .app
+                .world()
+                .resource::<Execution>()
+                .effects
+                .failure(),
+            None
+        );
+    }
+
+    #[test]
+    fn root_waits_for_delivery_and_completion_of_a_supervised_child_follow_up() {
+        use tokio::sync::{mpsc, oneshot};
+
+        let mut session = Session::new();
+        let child = session.child(session.root, "returning");
+        session.answer(child);
+        let world = session.app.world_mut();
+        world.spawn(TurnOf(session.root));
+        session.answer(session.root);
+        let world = session.app.world_mut();
+        let target = world.resource::<Execution>().children["returning"]
+            .id
+            .clone();
+        let (send, recv) = mpsc::channel(1);
+        let (supervised, mut receipt) = oneshot::channel();
+        world.insert_resource(Inbox(Mutex::new(recv)));
+        send.try_send(super::super::control::Request {
+            target: Some(target),
+            action: AgentControl::Message {
+                text: "one more question".into(),
+            },
+            supervised,
+        })
+        .unwrap();
+        world.run_system_cached(control).unwrap();
+        receipt.try_recv().unwrap().unwrap();
+        session.check_exit(None);
+        let world = session.app.world_mut();
+        world.run_schedule(AgentPass);
+        assert!(world.get::<ActiveTurn>(child).is_some());
+        session.check_exit(None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while session.app.world().get::<ActiveTurn>(child).is_some() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "child turn never finished"
+            );
+            session.app.update();
+            std::thread::yield_now();
+        }
+        let world = session.app.world();
+        assert_eq!(
+            world.resource::<Execution>().children["returning"].state,
+            ToolState::Completed
+        );
+        let history = world.get::<Conversation>(child).unwrap();
+        assert!(history.entries().any(|entry| {
+            entry
+                .author
+                .and_then(|a| a.request.as_ref())
+                .is_some_and(|id| id.0.starts_with("supervision/"))
+        }));
+        assert_eq!(
+            history.messages().last().unwrap().final_answer().as_deref(),
+            Some("follow-up answer")
+        );
+        session.check_exit(Some(Ok(())));
+    }
+
+    #[test]
+    fn waiting_child_is_interrupted_when_the_peer_it_depends_on_stops() {
+        let mut session = Session::new();
+        let waiter = session.child(session.root, "waiter");
+        let peer = session.child(session.root, "peer");
+        let world = session.app.world_mut();
+        world
+            .entity_mut(waiter)
+            .insert(Awaiting(vec![rig_basics::subagents::Request {
+                id: RequestId("ask-peer".into()),
+                to: AgentId("peer".into()),
+            }]));
+        session.answer(waiter);
+        let world = session.app.world_mut();
+        assert!(
+            matches!(world.get::<Lifecycle>(waiter), Some(Lifecycle::WaitingOn(on)) if *on == peer)
+        );
+        assert_eq!(
+            world.resource::<Execution>().children["waiter"].state,
+            ToolState::Running
+        );
+        world.trigger(StopTurn::new(peer));
+        session.app.update();
+        let message = session.message();
+        for agent in ["waiter", "peer"] {
+            assert_eq!(
+                child_state(&message, agent),
+                ToolState::Interrupted,
+                "{agent}"
+            );
+        }
+    }
 }

@@ -1,4 +1,4 @@
-//! Identity bridge for Rig's serial tool dispatch. Call IDs come from hooks,
+//! Identity bridge for Rig's tool dispatch. Call IDs come from hooks,
 //! never from model arguments; tool callbacks receive only the accepted call.
 use super::{
     AiError,
@@ -8,7 +8,7 @@ use super::{
 };
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::Value;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use tokio::sync::Mutex;
 
 #[derive(Clone)]
@@ -16,7 +16,7 @@ pub(crate) struct ToolDispatch {
     db: DatabaseConnection,
     lease: Lease,
     agent_id: String,
-    active: Arc<Mutex<Option<Call>>>,
+    active: Arc<Mutex<HashMap<String, Call>>>,
 }
 
 #[derive(Clone)]
@@ -25,6 +25,16 @@ pub(crate) struct Call {
     pub id: String,
     pub name: String,
     pub input: Value,
+    pub delegated: bool,
+}
+
+pub(super) struct EcsCall {
+    pub position: String,
+    pub delegated: bool,
+}
+
+tokio::task_local! {
+    pub(super) static ECS_CALL: EcsCall;
 }
 
 const CONVERSATION: &str = "project-assistant";
@@ -52,7 +62,7 @@ impl ToolDispatch {
             db,
             lease,
             agent_id: uuid::Uuid::new_v4().to_string(),
-            active: Arc::new(Mutex::new(None)),
+            active: Arc::default(),
         }
     }
 
@@ -80,7 +90,7 @@ impl ToolDispatch {
     ) -> Result<Option<(Value, bool)>, AiError> {
         let id = self.identity(provider_id)?;
         let mut active = self.active.lock().await;
-        if active.is_some() {
+        if active.contains_key(&id) {
             return Err(AiError::Busy);
         }
         let tx = self.db.begin().await?;
@@ -111,12 +121,17 @@ impl ToolDispatch {
             }
             _ => return Err(AiError::Conflict),
         }
-        *active = Some(Call {
-            message_id: message_id.into(),
-            id,
-            name: name.into(),
-            input,
-        });
+        let delegated = ECS_CALL.try_with(|call| call.delegated).unwrap_or(false);
+        active.insert(
+            id.clone(),
+            Call {
+                message_id: message_id.into(),
+                id,
+                name: name.into(),
+                input,
+                delegated,
+            },
+        );
         Ok(None)
     }
 
@@ -132,7 +147,7 @@ impl ToolDispatch {
     ) -> Result<(), AiError> {
         let id = self.identity(provider_id)?;
         let mut active = self.active.lock().await;
-        if active.is_some() {
+        if !active.is_empty() {
             return Err(AiError::Busy);
         }
         let tx = self.db.begin().await?;
@@ -140,21 +155,27 @@ impl ToolDispatch {
             return Err(AiError::Conflict);
         }
         runs::commit(tx, &self.lease).await?;
-        *active = Some(Call {
-            message_id: message_id.into(),
-            id,
-            name: name.into(),
-            input,
-        });
+        active.insert(
+            id.clone(),
+            Call {
+                message_id: message_id.into(),
+                id,
+                name: name.into(),
+                input,
+                delegated: false,
+            },
+        );
         Ok(())
     }
 
     pub(crate) async fn accepted(&self, name: &str, input: &Value) -> Result<Call, AiError> {
-        self.active
-            .lock()
-            .await
-            .as_ref()
-            .filter(|call| call.name == name && call.input == *input)
+        let active = self.active.lock().await;
+        let call = match ECS_CALL.try_with(|call| self.identity(&call.position)) {
+            Ok(id) => active.get(&id?),
+            Err(_) if active.len() == 1 => active.values().next(),
+            Err(_) => None,
+        };
+        call.filter(|call| call.name == name && call.input == *input)
             .cloned()
             .ok_or(AiError::Conflict)
     }
@@ -172,8 +193,8 @@ impl ToolDispatch {
         let id = self.identity(provider_id)?;
         let mut active = self.active.lock().await;
         let call = active
-            .as_ref()
-            .filter(|c| c.id == id && c.name == name && c.input == *input)
+            .get(&id)
+            .filter(|c| c.name == name && c.input == *input)
             .ok_or(AiError::Conflict)?;
         let tx = self.db.begin().await?;
         if tools::complete(
@@ -191,7 +212,7 @@ impl ToolDispatch {
         } else {
             tx.commit().await?;
         }
-        *active = None;
+        active.remove(&id);
         Ok(())
     }
 }

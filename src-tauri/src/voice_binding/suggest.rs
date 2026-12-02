@@ -331,6 +331,7 @@ pub(crate) async fn execute(
     draft::register_tools(&mut tools, draft.clone()).map_err(|_| RunFailure::ToolFailed)?;
     let outcome = ai::ecs::execute(
         ai::ecs::Request {
+            app: None,
             model,
             tools,
             instructions: preamble,

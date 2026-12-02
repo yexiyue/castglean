@@ -1,8 +1,10 @@
 //! Routes Rig effects to the app's accounting and transactional tool receipts.
 use crate::ai::{
     RunFailure,
+    dispatch::{ECS_CALL, EcsCall},
     hook::{Hook, Policy},
 };
+use crate::llm::{RequestAccounting, WIRE_ACCOUNTING, WireAccounting};
 use futures_util::future::BoxFuture;
 use rig_core::{
     completion::{CompletionRequest, CompletionResponse, UnsupportedOption},
@@ -19,7 +21,13 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, sync::Semaphore};
+
+const MAX_MODEL_REQUESTS: usize = 4;
+
+tokio::task_local! {
+    pub(super) static MODEL_SLOTS: Arc<Semaphore>;
+}
 
 type ToolReply = Result<Answered, ErrorReport>;
 type ToolCallResult = Result<Option<(Answered, bool)>, RunFailure>;
@@ -28,7 +36,7 @@ trait Accounting: Send + Sync {
     fn model_started<'a>(
         &'a self,
         request: &'a CompletionRequest,
-    ) -> BoxFuture<'a, Result<(), RunFailure>>;
+    ) -> BoxFuture<'a, Result<Option<RequestAccounting>, RunFailure>>;
     fn model_finished<'a>(
         &'a self,
         response: &'a CompletionResponse,
@@ -52,7 +60,7 @@ impl<P: Policy> Accounting for Hook<P> {
     fn model_started<'a>(
         &'a self,
         request: &'a CompletionRequest,
-    ) -> BoxFuture<'a, Result<(), RunFailure>> {
+    ) -> BoxFuture<'a, Result<Option<RequestAccounting>, RunFailure>> {
         Box::pin(self.ecs_model_started(request))
     }
 
@@ -92,12 +100,13 @@ pub(super) struct HostEffects {
     runtime: Handle,
     accounting: Arc<dyn Accounting>,
     serial_tools: Arc<tokio::sync::Mutex<()>>,
-    identities: Arc<Mutex<HashMap<EffectId, String>>>,
+    identities: Arc<Mutex<HashMap<EffectId, EcsCall>>>,
     child_models: Arc<Mutex<HashSet<EffectId>>>,
     error: Arc<Mutex<Option<RunFailure>>>,
     terminal: Arc<AtomicBool>,
     requests: Arc<AtomicUsize>,
     max_requests: usize,
+    model_slots: Arc<Semaphore>,
 }
 
 impl HostEffects {
@@ -116,10 +125,13 @@ impl HostEffects {
             terminal: Arc::default(),
             requests: Arc::default(),
             max_requests,
+            model_slots: MODEL_SLOTS
+                .try_with(Arc::clone)
+                .unwrap_or_else(|_| Arc::new(Semaphore::new(MAX_MODEL_REQUESTS))),
         }
     }
 
-    pub(super) fn identify(&self, identities: HashMap<EffectId, String>) {
+    pub(super) fn identify(&self, identities: HashMap<EffectId, EcsCall>) {
         if let Ok(mut saved) = self.identities.lock() {
             saved.extend(identities);
         }
@@ -165,9 +177,8 @@ impl HostEffects {
     pub(super) fn model(&self, handler: ErasedHandler, streaming: bool) -> ErasedHandler {
         ErasedHandler::new(HostModel {
             handler,
-            runtime: self.runtime.clone(),
+            effects: self.clone(),
             streaming,
-            slots: Arc::new(tokio::sync::Semaphore::new(2)),
         })
         .layered(self.clone())
     }
@@ -186,7 +197,10 @@ impl Intercept for HostEffects {
     }
 
     async fn before(&self, _id: EffectId, kind: &EffectKind) -> BeforeServe {
-        let EffectKind::Completion { request, .. } = kind else {
+        let EffectKind::Completion {
+            request: _request, ..
+        } = kind
+        else {
             return BeforeServe::Proceed;
         };
         if self.finished() {
@@ -198,18 +212,12 @@ impl Intercept for HostEffects {
         #[cfg(test)]
         if let Some(experiment) = &self.experiment {
             let probe = experiment.hook("assistant");
-            if let Err(error) = self.on_runtime(probe.started(request)).await {
+            if let Err(error) = self.on_runtime(probe.started(_request)).await {
                 return BeforeServe::Deny(self.report(error));
             }
             self.probes.lock().unwrap().insert(_id, probe);
         }
-        match self
-            .on_runtime(self.accounting.model_started(request))
-            .await
-        {
-            Ok(()) => BeforeServe::Proceed,
-            Err(failure) => BeforeServe::Deny(self.report(failure)),
-        }
+        BeforeServe::Proceed
     }
 
     async fn after(&self, _id: EffectId, _kind: &EffectKind, result: &ToolReply) -> AfterServe {
@@ -261,9 +269,8 @@ impl Intercept for HostEffects {
 // application's reactor on every poll, including while reading response chunks.
 struct HostModel {
     handler: ErasedHandler,
-    runtime: Handle,
+    effects: HostEffects,
     streaming: bool,
-    slots: Arc<tokio::sync::Semaphore>,
 }
 
 impl Serve for HostModel {
@@ -283,31 +290,38 @@ impl Serve for HostModel {
 
     async fn serve(&self, kind: EffectKind, dispatch: Dispatch) -> Reply {
         let permit = self
-            .slots
+            .effects
+            .model_slots
             .clone()
             .acquire_owned()
             .await
             .expect("model semaphore is open");
-        let kind = match kind {
-            EffectKind::Completion { request, stream } => EffectKind::Completion {
-                request,
-                stream: stream && self.streaming,
-            },
-            other => other,
+        let mut kind = kind;
+        let account = if let EffectKind::Completion { request, stream } = &mut kind {
+            *stream &= self.streaming;
+            match self
+                .effects
+                .on_runtime(self.effects.accounting.model_started(request))
+                .await
+            {
+                Ok(account) => account,
+                Err(error) => return Reply::Outcome(Err(self.effects.report(error))),
+            }
+        } else {
+            None
         };
-        let mut request = std::pin::pin!(self.handler.handle(kind, dispatch));
-        let reply = poll_fn(|cx| {
-            let _runtime = self.runtime.enter();
-            request.as_mut().poll(cx)
-        })
-        .await;
+        let account = WireAccounting(account);
+        let reply = self
+            .effects
+            .on_runtime(WIRE_ACCOUNTING.scope(account.clone(), self.handler.handle(kind, dispatch)))
+            .await;
         match reply {
             Reply::Stream(mut stream) => {
-                let runtime = self.runtime.clone();
+                let runtime = self.effects.runtime.clone();
                 Reply::Stream(Box::pin(futures_util::stream::poll_fn(move |cx| {
                     let _permit = &permit;
                     let _runtime = runtime.enter();
-                    stream.as_mut().poll_next(cx)
+                    WIRE_ACCOUNTING.sync_scope(account.clone(), || stream.as_mut().poll_next(cx))
                 })))
             }
             outcome => outcome,
@@ -347,51 +361,64 @@ impl HostTool {
         };
         let name = name.clone();
         let args = serde_json::from_str::<Value>(args).unwrap_or(Value::Null);
-        let id = self
+        let call = self
             .effects
             .identities
             .lock()
             .ok()
             .and_then(|mut ids| ids.remove(&dispatch.id()))
             .ok_or_else(|| self.effects.report(RunFailure::StorageFailed))?;
-        let _serial = self.effects.serial_tools.lock().await;
-        if self.effects.finished() {
-            return Err(
-                ErrorReport::new(ErrorKind::Denied, "The domain task is complete")
-                    .with_retryable(false),
-            );
-        }
-        if let Some((saved, terminal)) = self
-            .effects
-            .accounting
-            .tool_started(&id, &name, &args)
-            .await
-            .map_err(|failure| self.effects.report(failure))?
-        {
+        let _serial = if call.delegated && name == "analyze_chapter" {
+            None
+        } else {
+            Some(self.effects.serial_tools.lock().await)
+        };
+        let id = call.position.clone();
+        let outcome = async {
+            if self.effects.finished() {
+                return Err(
+                    ErrorReport::new(ErrorKind::Denied, "The domain task is complete")
+                        .with_retryable(false),
+                );
+            }
+            if let Some((saved, terminal)) = self
+                .effects
+                .accounting
+                .tool_started(&id, &name, &args)
+                .await
+                .map_err(|failure| self.effects.report(failure))?
+            {
+                if terminal {
+                    self.effects.terminal.store(true, Ordering::Release);
+                }
+                return Ok(saved);
+            }
+            let reply = self
+                .handler
+                .handle(kind, dispatch)
+                .await
+                .into_outcome()
+                .await;
+            let terminal = self
+                .effects
+                .accounting
+                .tool_finished(&id, &name, &args, &reply)
+                .await
+                .map_err(|failure| self.effects.report(failure))?;
+            #[cfg(test)]
+            if std::env::var_os("CASTGLEAN_CRASH_FIXTURE_ENABLED").is_some() {
+                std::process::exit(77);
+            }
             if terminal {
                 self.effects.terminal.store(true, Ordering::Release);
             }
-            return Ok(saved);
-        }
-        let reply = self
-            .handler
-            .handle(kind, dispatch)
+            reply
+        };
+        MODEL_SLOTS
+            .scope(
+                self.effects.model_slots.clone(),
+                ECS_CALL.scope(call, outcome),
+            )
             .await
-            .into_outcome()
-            .await;
-        let terminal = self
-            .effects
-            .accounting
-            .tool_finished(&id, &name, &args, &reply)
-            .await
-            .map_err(|failure| self.effects.report(failure))?;
-        #[cfg(test)]
-        if std::env::var_os("CASTGLEAN_CRASH_FIXTURE_ENABLED").is_some() {
-            std::process::exit(77);
-        }
-        if terminal {
-            self.effects.terminal.store(true, Ordering::Release);
-        }
-        reply
     }
 }

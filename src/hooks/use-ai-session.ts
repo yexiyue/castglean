@@ -18,6 +18,7 @@ import {
   PendingAiStarts,
 } from "@/lib/ai";
 import {
+  type AgentControl,
   type AgentPage,
   commands,
   type SelectionAttributionTarget,
@@ -423,6 +424,34 @@ export function useAiSession({
       throw error;
     }
   }
+  async function controlAgent(target: string | null, action: AgentControl) {
+    if (readOnly || visible?.run?.status !== "running") {
+      throw new Error("agent_not_running");
+    }
+    setFailure(null);
+    try {
+      await commands.agentControl(selected.id, visible.run.id, target, action);
+    } catch (error) {
+      if (view.current === selected.id) reportFailure(error);
+      throw error;
+    }
+  }
+  async function forkSession(messageId: string) {
+    if (readOnly || active || taskKind !== "project_assistant") return;
+    setFailure(null);
+    try {
+      const branch = await commands.agentFork(selected.id, messageId);
+      if (selectedRef.current.scope !== scope) return;
+      setSessions((current) => [
+        branch,
+        ...current.filter((item) => item.id !== branch.id),
+      ]);
+      if (view.current === selected.id)
+        setSelection({ scope, id: branch.id, known: true });
+    } catch (error) {
+      if (view.current === selected.id) reportFailure(error);
+    }
+  }
   async function compactContext() {
     const binding = latest.current.binding();
     if (
@@ -560,6 +589,8 @@ export function useAiSession({
     hasOlder: visible?.before != null,
     hasMoreSessions: sessionCursor != null,
     send,
+    controlAgent,
+    forkSession,
     compactContext,
     refresh,
     loadOlder,
