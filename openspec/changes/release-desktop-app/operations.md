@@ -8,7 +8,7 @@ Windows native builds 在独立 job 分别链接 CPU 宿主与 CUDA worker。Rel
 
 ## 配置签名
 
-在 GitHub 中创建 `desktop-stable-signing` 和 `desktop-candidate-signing`，按仓库权限配置保护规则和维护者审核。两个环境分别配置 Tauri 更新密钥，备份私钥并保留公钥供复验。配置 `desktop-publication` 的维护者审核。候选环境仅允许 `v*-rc.*` 标签，候选安装器使用 macOS ad-hoc 签名及未加 Authenticode 的 Windows NSIS，候选更新资产仍全部使用候选 Tauri 密钥。Apple 与 Windows 证书配置是稳定包的前置条件。
+在 GitHub 的 `desktop-candidate-signing` 和 `desktop-stable-signing` 环境分别配置 Tauri 更新密钥，备份私钥并保留公钥供复验。关闭签名环境的 Required reviewers，保留标签准入规则。候选环境仅允许 `v*-rc.*` 标签。候选版使用 macOS ad-hoc 签名及未加 Authenticode 的 Windows NSIS，更新资产使用候选 Tauri 密钥。Apple 与 Windows 证书配置是稳定包的前置条件。
 
 | 类型 | 环境项 |
 | --- | --- |
@@ -20,12 +20,11 @@ Windows native builds 在独立 job 分别链接 CPU 宿主与 CUDA worker。Rel
 
 Windows 签名需要能在 runner 上由 SignTool 使用的受信任签名身份。如果采用远端签名服务，调整 Windows 的签名步骤及凭据来源，通过同样的签名验证。公钥值是 Tauri signer 生成的 `.pub` 文件内容。
 
-## 从标签生成候选与正式草稿
+## 推送标签并自动发布
 
-1. 将 Tauri、Cargo、前端版本及 Cargo.lock 对齐，检查首发分支与 TaleChime pin。给每个发行标签准备 `.github/release-notes/<tag>.md`，正式发版前根据候选实测填写支持的系统、NVIDIA 显卡和驱动，移除 `pending-platform-verification` 标记。
-2. 候选标签从 `develop` 的历史创建，稳定标签从 `main` 的历史创建。标记候选版本前，在 `.github/desktop-build.json` 的 `candidate_feed_tag` 固定 B 的更新源。两个候选使用同一候选应用标识与公钥。推送标签触发两个目标的构建和草稿汇总，构建任务进入对应签名环境并等待维护者审批。
-3. 从草稿下载安装器，先核对 `SHA256SUMS`，再按里程碑任务记录两个平台的装包与数据验证。归档验收记录的 HTTPS 地址和草稿 `SHA256SUMS` 文件本身的 SHA-256。A 与 B 各有两个安装包。先从草稿下载并验收 A 和 B 的独立安装，保留 A 中的隔离样章和制作数据。
-4. 从对应标签执行 `gh workflow run desktop-release.yml --ref <tag> -f publish=true -f checked_sha256=<digest> -f acceptance=<https-url>`。发布 job 从 GitHub 重新下载已测试的草稿，核对标签、构建身份和资产清单。先把验收通过的 B 草稿发布为 GitHub Pre-release，供已安装的 A 在应用内获取签名更新。A 可以继续留在草稿。两个目标完成 A → B 后核对版本、已有工程、采用音频、停顿及设置保留。发布任务会匿名验证更新源与资产字节。GitHub 的手动触发入口要求默认分支已有同名工作流。
-5. 保存构建运行、验收记录、GitHub Release 链接和真实应用显示的版本。稳定渠道 A → B 的真机升级证据随下一稳定版补齐。
+1. 将 Tauri、Cargo、前端版本及 Cargo.lock 对齐，检查 TaleChime pin，提交 `.github/release-notes/<tag>.md`。稳定发版前用候选包实机验收，填写已验证的系统、NVIDIA 显卡和驱动，移除 `pending-platform-verification` 标记。
+2. 在包含新工作流的提交上创建版本标签。候选标签来自 `develop`，其更新源由该提交的 `.github/desktop-build.json` 中 `candidate_feed_tag` 决定。稳定标签来自 `main`。推送时只指定本次标签，例如 `git push origin refs/tags/v0.1.0-rc.13`。
+3. CI 构建并签名两个平台的安装包，校验更新签名，将完整资产上传到草稿，再下载复验摘要和构建身份。通过后自动公开。候选版标记为 Pre-release，稳定版通过版本顺序检查后成为 Latest。CI 在发布后使用匿名下载确认更新源和资产字节。
+4. 记录真实安装和升级结果。候选 A → B 使用同一候选应用标识和公钥，核对升级后的版本、工程、已采用音频、停顿和设置。对公开稳定包按实际摘要复验干净安装和首章制作，稳定源 A → B 随下一稳定版复验。
 
-每次重试核对现有资产，同名不同摘要时停止。公开资产有故障时按设计处理 Latest 指针和更高版本修复。保留实际发布的标签与文件。
+重试失败的 job 时复用原运行。已有资产逐字节核对，同名异内容时停止。如果发布已成功而匿名校验失败，可重试发布 job 复验原有资产。公开资产有故障时按设计处理 Latest 指针和更高版本修复。

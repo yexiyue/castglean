@@ -124,7 +124,7 @@ flowchart TD
 
 ### 下一阶段：GitHub Actions 发首个桌面安装包
 
-首发采用 Apple Silicon DMG 和一个 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 CastGlean 与 TaleChime 构建输入，GitHub Release 草稿汇总安装包、发布说明、校验和及签名更新资产。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
+首发采用 Apple Silicon DMG 和一个 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 CastGlean 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
 RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。接下来用实际签名候选验收干净安装、应用内签名更新、数据回读和运行库复用。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[候选验收记录](../../openspec/changes/release-desktop-app/validation.md)
 
