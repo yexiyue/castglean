@@ -403,8 +403,8 @@ msgid "一次选择多个 .voice 文件，检查后选择要导入的音色。�
 msgstr "Select multiple .voice files, then choose which voices to import after validation. No model download is required."
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "上一片段"
-msgstr "Previous clip"
+#~ msgid "上一片段"
+#~ msgstr "Previous clip"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "上一章"
@@ -458,8 +458,8 @@ msgid "上次音色修改的结果尚未确认。重试会使用原操作身份�
 msgstr "The previous voice edit is unconfirmed. Retrying uses the same operation ID."
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "下一片段"
-msgstr "Next clip"
+#~ msgid "下一片段"
+#~ msgstr "Next clip"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "下一章"
@@ -1141,6 +1141,10 @@ msgstr "Stop test"
 msgid "停止生成"
 msgstr "Stop generating"
 
+#: src/components/voices/voice-player.tsx
+msgid "停止试听失败"
+msgstr "Couldn’t stop the preview"
+
 #: src/components/voices/audition-recovery.tsx
 msgid "停止跟踪"
 msgstr "Stop tracking"
@@ -1254,7 +1258,6 @@ msgstr "About"
 #. 关闭对话框
 #. 关闭音色导入预览
 #: src/components/projects/chapter-pause-editor.tsx
-#: src/components/projects/chapter-playback-bar.tsx
 #: src/components/projects/chapter-playback-hint.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/voices/import-voice-dialog.tsx
@@ -1280,6 +1283,7 @@ msgid "关闭提示"
 msgstr "Dismiss notice"
 
 #. 标题栏关闭应用窗口，区别于关闭工程标签
+#: src/components/desktop-shell.tsx
 #: src/components/window-controls.tsx
 msgid "关闭窗口"
 msgstr "Close window"
@@ -1346,11 +1350,13 @@ msgid "最多 {0} 字节。"
 msgstr "At most {0} bytes."
 
 #. Windows 标题栏：最大化当前应用窗口
+#: src/components/desktop-shell.tsx
 #: src/components/window-controls.tsx
 msgid "最大化窗口"
 msgstr "Maximize window"
 
 #. Windows 标题栏：最小化当前应用窗口
+#: src/components/desktop-shell.tsx
 #: src/components/window-controls.tsx
 msgid "最小化窗口"
 msgstr "Minimize window"
@@ -2267,8 +2273,8 @@ msgstr "Jump to latest"
 #~ msgstr "Go to playback"
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "回到播放起点"
-msgstr "Go to playback start"
+#~ msgid "回到播放起点"
+#~ msgstr "Go to playback start"
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "回到生成位置"
@@ -3882,7 +3888,7 @@ msgstr "No audition device is available for the selected model."
 msgid "所选角色不可用"
 msgstr "Selected character unavailable"
 
-#: src/components/projects/playback-queue.tsx
+#: src/hooks/use-playback-queue.ts
 msgid "所选章节还没有可播放的音频"
 msgstr "Audio is not ready for the selected chapter"
 
@@ -4211,6 +4217,14 @@ msgstr "Stop after this chapter"
 msgid "播放"
 msgstr "Play"
 
+#: src/components/projects/playback-queue.tsx
+msgid "播放上一章"
+msgstr "Play previous chapter"
+
+#: src/components/projects/playback-queue.tsx
+msgid "播放下一章"
+msgstr "Play next chapter"
+
 #. An audio clip is currently playing in the chapter track
 #: src/components/projects/chapter-audio-track.tsx
 msgid "播放中"
@@ -4230,6 +4244,13 @@ msgstr "Play original recording"
 #: src/components/projects/chapter-audio-track.tsx
 msgid "播放在此段末尾停止"
 msgstr "Playback stopped at the end of this clip"
+
+#: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-playback-bar.tsx
+#: src/components/voices/inline-voice-preview.tsx
+#: src/components/voices/voice-player.tsx
+msgid "播放失败"
+msgstr "Playback failed"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "播放当前版本"
@@ -4295,7 +4316,7 @@ msgstr "Playback follow & completion alerts"
 #~ msgstr "Playback following and completion alerts are not available yet."
 
 #. 试听播放器可用键盘调整的时间进度
-#: src/components/projects/chapter-playback-bar.tsx
+#: src/components/projects/chapter-seek-bar.tsx
 #: src/components/waves-cn/wave-player.tsx
 msgid "播放进度"
 msgstr "Playback position"
@@ -4656,7 +4677,6 @@ msgstr "Cannot write to the model folder"
 msgid "无法完成更新操作，请重试。"
 msgstr "Couldn't complete the update operation. Try again."
 
-#: src/components/desktop-shell.tsx
 #: src/components/window-close-guard.tsx
 msgid "无法完成窗口操作。请取消后重试。"
 msgstr "The window operation could not be completed. Cancel and try again."
@@ -4670,21 +4690,26 @@ msgstr "The window operation could not be completed. Cancel and try again."
 msgid "无法定位已保存的音色包"
 msgstr "Could not locate the saved voice bundle"
 
+#: src/components/projects/continue-listening.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "无法定位这段原文。"
 msgstr "Could not locate this passage."
 
 #: src/components/projects/continue-listening.tsx
-msgid "无法恢复上次播放，请从目录打开章节。"
-msgstr "Could not resume playback. Open the chapter from the contents."
+#~ msgid "无法恢复上次播放，请从目录打开章节。"
+#~ msgstr "Could not resume playback. Open the chapter from the contents."
 
 #: src/components/projects/chapter-inspector.tsx
 msgid "无法恢复原版，请检查版本历史。"
 msgstr "Could not restore the original. Check version history."
 
 #: src/components/settings/about-settings.tsx
-msgid "无法打开浏览器，请手动访问 {failedUrl}。"
-msgstr "Could not open the browser. Visit {failedUrl} manually."
+msgid "无法打开浏览器"
+msgstr "Couldn’t open the browser"
+
+#: src/components/settings/about-settings.tsx
+#~ msgid "无法打开浏览器，请手动访问 {failedUrl}。"
+#~ msgstr "Could not open the browser. Visit {failedUrl} manually."
 
 #: src/components/models/open-model-cache-button.tsx
 msgid "无法打开缓存目录，请检查目录权限后重试。"
@@ -4700,8 +4725,8 @@ msgstr "Cannot decode with the selected encoding. Choose another encoding."
 
 #: src/components/voices/inline-voice-preview.tsx
 #: src/components/voices/voice-player.tsx
-msgid "无法播放这段音频，请重新选择试听。"
-msgstr "This audio could not be played. Select it again to retry."
+#~ msgid "无法播放这段音频，请重新选择试听。"
+#~ msgstr "This audio could not be played. Select it again to retry."
 
 #: src/components/projects/project-workspace.tsx
 msgid "无法更新工程状态，已有内容保留。请重新读取后继续编辑。"
@@ -4762,10 +4787,10 @@ msgid "无法读取影响范围，尚未提交；重试会先读取。"
 msgstr "Could not read the affected chapters. Nothing was submitted; retry will read them first."
 
 #: src/components/projects/novel-import-dialog.tsx
-#: src/routes/index.tsx
 msgid "无法读取恢复草案，原记录已保留。"
 msgstr "Cannot read recovery drafts. Original records are kept."
 
+#: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "无法读取或保存本书的音频设置。"
 msgstr "Could not read or save the audio settings for this book."
@@ -4782,6 +4807,10 @@ msgstr "Could not load local project"
 msgid "无法读取本地工程。"
 msgstr "Could not load the local project."
 
+#: src/routes/index.tsx
+msgid "无法读取本地工程列表。"
+msgstr "Couldn’t load the local project list."
+
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "无法读取本章台词。"
 msgstr "Could not load the dialogue for this chapter."
@@ -4789,6 +4818,10 @@ msgstr "Could not load the dialogue for this chapter."
 #: src/components/analysis/boundary-editor.tsx
 msgid "无法读取片段，请关闭后重试。"
 msgstr "Could not read the segment. Close and try again."
+
+#: src/components/desktop-shell.tsx
+msgid "无法读取窗口状态"
+msgstr "Couldn’t read the window state"
 
 #: src/components/projects/binding-recovery.tsx
 msgid "无法读取绑定所需状态，尚未提交；重试会读取后提交原操作。"
@@ -4926,8 +4959,7 @@ msgstr "Not available yet."
 #. 试听播放器暂停按钮
 #. 试听播放器暂停按钮
 #. 试听播放器暂停按钮
-#: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/chapter-playback-bar.tsx
+#: src/components/projects/chapter-transport.tsx
 #: src/components/voices/inline-voice-preview.tsx
 #: src/components/voices/studio-job-feedback.tsx
 #: src/components/waves-cn/wave-player.tsx
@@ -5255,7 +5287,8 @@ msgstr "Could not load pending issues"
 msgid "未能读取或更新连续收听任务"
 msgstr "Could not read or update continuous listening"
 
-#: src/components/projects/playback-queue.tsx
+#: src/components/projects/continue-listening.tsx
+#: src/hooks/use-playback-queue.ts
 msgid "未能读取章节音频，请重试"
 msgstr "Couldn’t load chapter audio. Try again."
 
@@ -5621,8 +5654,8 @@ msgid "检查下载源是否包含此模型，或切换下载源后重试。"
 msgstr "Check that the source provides this model, or switch sources and try again."
 
 #: src/components/assistant-ui/tools/tool-presentation.ts
-msgid "检查全书分章"
-msgstr "Check book chapters"
+#~ msgid "检查全书分章"
+#~ msgstr "Check book chapters"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "检查分章"
@@ -6750,8 +6783,8 @@ msgstr "Clear selection"
 
 #. placeholder {0}: state.unit.index + 1
 #: src/components/projects/chapter-playback-bar.tsx
-msgid "片段 {0}"
-msgstr "Segment {0}"
+#~ msgid "片段 {0}"
+#~ msgstr "Segment {0}"
 
 #. placeholder {0}: unit.index + 1
 #: src/components/projects/chapter-audio-track.tsx
@@ -7250,6 +7283,10 @@ msgstr "Window capacity is unknown. Set it in model settings. The application se
 msgid "窗口控制"
 msgstr "Window controls"
 
+#: src/components/desktop-shell.tsx
+msgid "窗口操作失败"
+msgstr "Window action failed"
+
 #. placeholder {0}: index + 1
 #: src/components/projects/character-target-detail.tsx
 msgid "第 {0} 处"
@@ -7556,8 +7593,7 @@ msgstr "Finish importing, then open the first chapter to listen."
 msgid "继续导入草稿"
 msgstr "Resume import draft"
 
-#: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/chapter-playback-bar.tsx
+#: src/components/projects/chapter-transport.tsx
 msgid "继续播放"
 msgstr "Resume playback"
 
@@ -8486,8 +8522,8 @@ msgid "跟随模型默认"
 msgstr "Follow model default"
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "跳到末段"
-msgstr "Go to last clip"
+#~ msgid "跳到末段"
+#~ msgstr "Go to last clip"
 
 #: src/components/settings/shortcut-help.tsx
 #~ msgid "跳转到章节"
@@ -8679,6 +8715,7 @@ msgid "返回章节状态"
 msgstr "Back to chapter status"
 
 #. Windows 标题栏：将最大化窗口还原为普通大小
+#: src/components/desktop-shell.tsx
 #: src/components/window-controls.tsx
 msgid "还原窗口"
 msgstr "Restore window"
@@ -9163,6 +9200,7 @@ msgstr "Review the updated download size and disk requirements before preparing 
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
+#: src/components/desktop-shell.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-group-voice-panel.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -9170,6 +9208,7 @@ msgstr "Review the updated download size and disk requirements before preparing 
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/virtual-source-reader.tsx
 #: src/components/settings/llm-settings.tsx
+#: src/routes/index.tsx
 msgid "重新读取"
 msgstr "Reload"
 
@@ -9349,6 +9388,10 @@ msgstr "Retry saving description"
 msgid "重试候选「{label}」的原操作"
 msgstr "Retry the original operation for candidate {label}"
 
+#: src/components/voices/voice-player.tsx
+msgid "重试停止"
+msgstr "Retry stop"
+
 #: src/components/projects/chapter-audio-track.tsx
 msgid "重试停顿操作"
 msgstr "Retry pause operation"
@@ -9419,6 +9462,7 @@ msgid "重试原音色修改"
 msgstr "Retry original voice edit"
 
 #. Retry locating the same manuscript passage after a read error.
+#: src/components/projects/continue-listening.tsx
 #: src/components/projects/workspace-read-failure.tsx
 msgid "重试定位"
 msgstr "Retry locating passage"
@@ -9432,6 +9476,10 @@ msgstr "Retry export"
 #~ msgid "重试导出 WAV"
 #~ msgstr "Retry WAV export"
 
+#: src/components/models/open-model-cache-button.tsx
+msgid "重试打开目录"
+msgstr "Retry opening folder"
+
 #: src/components/assistant-ui/thread/agent-workspace.tsx
 msgid "重试执行"
 msgstr "Retry execution"
@@ -9440,9 +9488,24 @@ msgstr "Retry execution"
 msgid "重试提交操作"
 msgstr "Retry submitting operation"
 
+#: src/components/projects/chapter-transport.tsx
+msgid "重试播放"
+msgstr "Retry playback"
+
+#. placeholder {0}: project.title
+#. placeholder {1}: bookmark.chapterTitle
+#: src/components/projects/continue-listening.tsx
+msgid "重试播放《{0}》· {1}"
+msgstr "Retry {0} · {1}"
+
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "重试未完成的试听"
 msgstr "Retry unfinished previews"
+
+#: src/components/voices/inline-voice-preview.tsx
+#: src/components/voices/voice-player.tsx
+msgid "重试试听"
+msgstr "Retry preview"
 
 #: src/components/analysis/candidate-review.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
@@ -9741,8 +9804,8 @@ msgstr "Audio ready"
 #~ msgstr "Audio cannot be played"
 
 #: src/components/projects/chapter-playback-bar.tsx
-msgid "音频无法播放，请重新选择片段。"
-msgstr "Audio could not play. Select the clip again."
+#~ msgid "音频无法播放，请重新选择片段。"
+#~ msgstr "Audio could not play. Select the clip again."
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "音频格式不一致"
@@ -10031,44 +10094,3 @@ msgstr "Default thinking"
 #: src/components/projects/source-actions.tsx
 msgid "齐声"
 msgstr "In unison"
-
-#: src/components/projects/playback-queue.tsx
-msgid "播放上一章"
-msgstr "Play previous chapter"
-
-#: src/components/projects/playback-queue.tsx
-msgid "播放下一章"
-msgstr "Play next chapter"
-
-msgid "播放失败"
-msgstr "Playback failed"
-
-msgid "重试播放"
-msgstr "Retry playback"
-
-msgid "重试试听"
-msgstr "Retry preview"
-
-msgid "重试停止"
-msgstr "Retry stop"
-
-msgid "停止试听失败"
-msgstr "Couldn’t stop the preview"
-
-msgid "重试打开目录"
-msgstr "Retry opening folder"
-
-msgid "窗口操作失败"
-msgstr "Window action failed"
-
-msgid "无法读取窗口状态"
-msgstr "Couldn’t read the window state"
-
-msgid "重试播放《{0}》· {1}"
-msgstr "Retry {0} · {1}"
-
-msgid "无法读取本地工程列表。"
-msgstr "Couldn’t load the local project list."
-
-msgid "无法打开浏览器"
-msgstr "Couldn’t open the browser"

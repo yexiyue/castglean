@@ -47,6 +47,7 @@
 | [不兼容数据库手动重置](../../openspec/changes/archive/2026-11-23-reset-incompatible-database/proposal.md) | 2026-11-21：在启动边界持有数据目录锁，显式确认后将 SQLite 归档并重启 |
 | [AI 消费器注册冲突与恢复](lessons/ai-consumer-recovery.md) | 已定位快速重启的固定消费器名称冲突；实例独立身份与有退避监督，真实 SQLite 心跳故障注入验证无重复模型调用 |
 | [开发构建的模型盘点哈希耗时](lessons/dev-model-inventory-hashing.md) | 原生采样定位未优化 SHA-256；宿主补齐依赖 profile 与盘点耗时日志，缓存完整性和窗口生成分别验收 |
+| [Kokoro Metal 首段冷启动拆解](../desktop-studio/chapter-audio-validation.md#2026-12-01-kokoro-metal-首段冷启动拆解) | 第 54 章在 macOS release 的两组冷热对照。分开记录模型加载、首段合成、SQLite 和起播，旧调试采样定位到首次推理时的 Metal 着色器编译 |
 | [角色分段正文与音频轨道](decisions/chapter-audio-workbench.md) | 已实现、中文原生样本已验（完整矩阵与听感待验）：原生样本使用旧角色列，现改为原稿内标记和浮条。另有底部逐单元进度与章节时间、独立停顿及 WAV 导出；自动化与原生听感分别记录 |
 | [整章生成优先](decisions/chapter-generation-first.md) | 用户已确定：复用已有分析/绑定，先整章顺序生成与播放，再重做/采用/WAV 导出，随后助手工具卡；交互习惯待真实任务验证 |
 | [章节音频混用模型](../../openspec/changes/archive/2026-11-30-support-mixed-chapter-models/design.md) | 已归档。逐单元冻结、同章顺序切换预置模型、跨模型换绑后按单元沿用及混合格式导出。实测范围见[章节音频验收](../desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。 |
@@ -64,6 +65,7 @@
 | [Rig 0.47 升级及 AgentRun 恢复边界](../../openspec/changes/archive/2026-11-23-upgrade-rig-agent-runtime/design.md) | 2026-11-21，模型轮由 Rig 驱动，领域阶段和会话由宿主保存。跨步骤工作流仍属助手驱动制作方案 |
 | [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
 | [助手驱动制作方案](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) | 单助手从本章归属和配音推进到生成、播放。2026-11-30 在 macOS 对照验证按书同步、多角色自动选 Metal 和手选 CPU。[原生验收](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) |
+| [多角色听书自动音色匹配](plans/chapter-production.md#听书待办) | 2026-12-02 待办。先验证中文 Kokoro 的角色与音色匹配，以及两章之间的音色一致性。 |
 | [选角 Todo List](../../openspec/changes/show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |

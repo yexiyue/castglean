@@ -124,3 +124,27 @@ CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
 ## 2026-11-30 章内 CPU 模型缓存
 
 同一章节任务按需驻留两个 CPU 模型，内存不足时回退单实例。使用公开合成文本，在 Apple M4 Pro 上对照 Kokoro＋MOSS 和 Kokoro＋VoxCPM 的加载次数、首段可播时间、整章耗时及峰值 RSS。见[性能对照与复现方法](../../openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md)。
+
+## 2026-12-01 Kokoro Metal 首段冷启动拆解
+
+Apple M4 Pro（24 GiB）、macOS 26.6.2，CastGlean `d1719db`、TaleChime `0812961`，使用仓库的 arm64 `release` 优化配置和内嵌前端。隔离诊断构建加了本机自动化入口和耗时日志。锁定 Kokoro `1.1-zh-g2pw`、Metal、已保存的《吞噬星空》第 54 章归属和音色。四轮均经原生窗口发起 `chapter_audio_start` 新任务，计划为 94 单元，无继承音频，首个可播单元的原文范围、音色及成品时长（17.630 秒）一致。窗口每 500 ms 读取生成状态，发现媒体后经实际章节媒体协议送入 WKWebView，在 `playing` 事件计时，并核对媒体时间继续推进。
+
+每组冷轮使用新进程的首个合成任务；热轮等冷轮退出章节任务后，在同进程新建同章任务。共享 Hub 文件已存在，保留 macOS 文件与驱动缓存。阶段耗时如下。
+
+| 阶段 | 冷 1 | 热 1 | 冷 2 | 热 2 |
+| --- | ---: | ---: | ---: | ---: |
+| 请求至首段 `playing` | 9.453 s | 7.284 s | 7.970 s | 7.309 s |
+| 合成任务受理，含计划和新增任务事务 | 0.655 s | 0.662 s | 0.497 s | 0.690 s |
+| 模型加载，含资源检查 | 2.705 s | 2.186 s | 2.765 s | 2.128 s |
+| 其中 `engine_loaded` 计时 | 2.173 s | 1.701 s | 2.285 s | 1.643 s |
+| 首段合成至完整 PCM | 5.281 s | 4.102 s | 4.150 s | 4.052 s |
+| 首段 WAV 写入与同步 | 12.0 ms | 9.0 ms | 13.3 ms | 5.8 ms |
+| SQLite 新建合成任务，计入任务受理 | 15.3 ms | 15.8 ms | 10.7 ms | 16.4 ms |
+| SQLite 首段阶段写入与产物提交 | 3.6 ms | 3.7 ms | 7.2 ms | 2.0 ms |
+| 首段数据库提交至 `playing`，含轮询和 WebKit 准备 | 0.789 s | 0.314 s | 0.533 s | 0.426 s |
+
+四轮首段前均无 SQLx 慢语句和慢连接获取警告，默认阈值分别为 1 秒、2 秒。阶段计时覆盖可单独标记的数据库操作。计划内部的查询与后台查询不计入该写入合计。两个热轮都重新加载了模型。章节任务结束时释放模型，同一任务的下一单元复用已加载实例。
+
+此前调试构建从提交连播到首次播放调用约 369 秒。音频任务受理前约 121 秒，其中章节归属约 80 秒，另有选角和资源盘点。音频受理后到首次发起播放约 248 秒。G2PW 的 ONNX 会话在受理后 12.76 秒已初始化。约第 122.5 秒的进程采样进入 Kokoro 首段解码的 Candle Metal 路径，并停在同步编译 shader 的 `newLibraryWithSource:options:error:` 上。该 API 会运行时编译着色器源码。[Apple Metal 文档](https://developer.apple.com/documentation/metal/mtldevice/makelibrary%28source%3Aoptions%3A%29?language=objc)
+
+此前受理至首播之间记录 16 条慢语句，最长 6.62 秒，及 27 次慢连接获取，最长 5.78 秒。慢语句涉及章节、音频、助手和后台队列表，存在并行重叠。旧运行同时有较高的系统换页压力。旧日志缺少加载和推理边界计时，无法从采样或并行告警还原这 248 秒的精确分摊。当前 release 四轮均在 10 秒内起播，最长阶段是首段合成。两种构建的系统缓存和运行负载未做匹配。达到首段与下一单元验收点后结束任务，整章产出以前次验收为准。[原连播验收](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/validation.md)
