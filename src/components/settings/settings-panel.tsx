@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
 import {
-  CompassIcon,
   FolderIcon,
   GlobeIcon,
   InfoIcon,
@@ -12,13 +12,13 @@ import {
 } from "@/components/icons";
 import { AboutSettings } from "@/components/settings/about-settings";
 import { EngineStorageSettings } from "@/components/settings/engine-storage-settings";
-import { GuideSettings } from "@/components/settings/guide-settings";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
@@ -34,17 +34,16 @@ import { useTheme } from "@/hooks/use-theme";
 import { dynamicActivate, isLocaleKey, locales } from "@/lib/i18n";
 import type { SettingsSection } from "@/lib/settings-navigation";
 import { LlmSettings } from "./llm-settings";
+import { SettingsColumns } from "./settings-columns";
 import { SettingsPageHeader } from "./settings-page-header";
 import { ShortcutHelp } from "./shortcut-help";
 
 export function SettingsPanel({
   active,
   section,
-  onSectionChange,
 }: {
   active: boolean;
   section: SettingsSection;
-  onSectionChange: (section: string) => void;
 }) {
   const content = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
@@ -112,14 +111,6 @@ export function SettingsPanel({
       icon: KeyboardIcon,
     },
     {
-      id: "guide",
-      label: t({
-        comment: "设置类别，主流程使用说明",
-        message: "使用指南",
-      }),
-      icon: CompassIcon,
-    },
-    {
       id: "about",
       label: t({
         comment: "设置类别，应用信息与品牌介绍",
@@ -146,15 +137,14 @@ export function SettingsPanel({
       .includes(query.trim().toLocaleLowerCase()),
   );
   return (
-    <div className="flex size-full min-h-0" data-slot="settings-layout">
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-card">
-        <aside
-          className="flex w-48 shrink-0 flex-col border-r max-sm:w-40"
-          data-slot="settings-navigation"
-        >
+    <SettingsColumns
+      active={active}
+      navigation={
+        <>
           <div className="flex min-h-14 items-center px-3">
             <SearchInput
               className="w-full"
+              variant="quiet"
               value={query}
               onValueChange={setQuery}
               aria-label={t({
@@ -175,19 +165,26 @@ export function SettingsPanel({
             className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2"
           >
             {visibleCategories.map((category) => (
-              <Button
+              <Link
                 key={category.id}
-                variant={category.id === activeSection ? "secondary" : "ghost"}
-                size="default"
-                className="w-full justify-start"
+                to="/settings"
+                search={(previous) => ({ ...previous, section: category.id })}
+                state={(previous) => ({
+                  settingsOrigin: previous.settingsOrigin,
+                })}
+                replace
+                activeOptions={{ exact: true }}
+                className={buttonVariants({
+                  variant:
+                    category.id === activeSection ? "secondary" : "ghost",
+                  size: null,
+                  className:
+                    "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left aria-[current=page]:bg-foreground/8",
+                })}
                 aria-current={
                   category.id === activeSection ? "page" : undefined
                 }
-                onClick={() => {
-                  setQuery("");
-                  if (category.id !== activeSection)
-                    onSectionChange(category.id);
-                }}
+                onClick={() => setQuery("")}
               >
                 <span
                   className={
@@ -198,8 +195,10 @@ export function SettingsPanel({
                 >
                   <category.icon data-icon="inline-start" />
                 </span>
-                {category.label}
-              </Button>
+                <span className="min-w-0 whitespace-normal">
+                  {category.label}
+                </span>
+              </Link>
             ))}
             {visibleCategories.length === 0 && (
               <AppState
@@ -224,75 +223,87 @@ export function SettingsPanel({
               </p>
             )}
           </nav>
-        </aside>
-        <main
-          ref={content}
-          className="min-h-0 min-w-0 flex-1 scroll-pt-16 overflow-y-auto"
-          data-slot="settings-content"
-        >
-          <div className="flex min-h-full max-w-3xl flex-col px-4 pb-6 sm:px-6">
-            {activeSection !== "models" && (
-              <SettingsPageHeader title={activeCategory.label} />
-            )}
+        </>
+      }
+    >
+      <main
+        ref={content}
+        className="min-h-0 min-w-0 flex-1 scroll-pt-16 overflow-y-auto"
+        data-slot="settings-content"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 pt-3 pb-6 sm:px-6 sm:pt-5">
+          {activeSection !== "models" && activeSection !== "storage" && (
+            <SettingsPageHeader title={activeCategory.label} />
+          )}
+          <div hidden={activeSection !== "storage"}>
+            <EngineStorageSettings sectionTitle={activeCategory.label} />
+          </div>
+          <section
+            className="flex flex-1 flex-col [&[hidden]]:hidden"
+            data-slot="settings-connections"
+            hidden={activeSection !== "models"}
+          >
+            <LlmSettings
+              active={active && activeSection === "models"}
+              sectionTitle={activeCategory.label}
+            />
+          </section>
+          <div
+            className="pt-4"
+            hidden={activeSection === "models" || activeSection === "storage"}
+          >
             {activeSection === "general" && (
-              <section className="pt-5">
-                <Field orientation="horizontal">
+              <FieldGroup className="py-2">
+                <Field orientation="responsive">
                   <FieldContent>
                     <FieldLabel htmlFor="theme">
                       <Trans comment="外观选择框标签">主题</Trans>
                     </FieldLabel>
-                    <FieldDescription>
+                    <FieldDescription id="settings-theme-description">
                       <Trans>切换后立即预览整个应用。</Trans>
                     </FieldDescription>
                   </FieldContent>
-                  <Select
-                    items={themes}
-                    value={theme}
-                    onValueChange={(value) => {
-                      if (value) setTheme(value);
-                    }}
-                  >
-                    <SelectTrigger id="theme" className="w-36">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {themes.map(({ value, label }) => (
-                          <SelectItem key={value} value={value}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                  <div className="min-w-0 shrink-0">
+                    <Select
+                      items={themes}
+                      value={theme}
+                      onValueChange={(value) => {
+                        if (value) setTheme(value);
+                      }}
+                    >
+                      <SelectTrigger
+                        id="theme"
+                        aria-describedby="settings-theme-description"
+                        className="w-44 max-w-full"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {themes.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </Field>
-              </section>
+              </FieldGroup>
             )}
-            <section
-              className="flex flex-1 flex-col [&[hidden]]:hidden"
-              data-slot="settings-connections"
-              hidden={activeSection !== "models"}
-            >
-              <LlmSettings
-                active={active && activeSection === "models"}
-                sectionTitle={activeCategory.label}
-              />
-            </section>
-            <div className="pt-5" hidden={activeSection !== "storage"}>
-              <EngineStorageSettings />
-            </div>
             {activeSection === "language" && (
-              <section className="pt-5">
-                <Field orientation="horizontal">
+              <FieldGroup className="py-2">
+                <Field orientation="responsive">
                   <FieldContent>
                     <FieldLabel htmlFor="locale">
                       <Trans comment="界面语言选择框标签">界面语言</Trans>
                     </FieldLabel>
-                    <FieldDescription>
+                    <FieldDescription id="settings-language-description">
                       <Trans>切换界面语言，不改变工程原文。</Trans>
                     </FieldDescription>
                   </FieldContent>
-                  <div className="flex min-w-0 flex-col items-start gap-2">
+                  <div className="min-w-0 shrink-0">
                     <Select
                       items={languageItems}
                       value={i18n.locale}
@@ -301,7 +312,11 @@ export function SettingsPanel({
                         if (v) void changeLanguage(v);
                       }}
                     >
-                      <SelectTrigger id="locale" className="w-44 max-w-full">
+                      <SelectTrigger
+                        id="locale"
+                        aria-describedby="settings-language-description"
+                        className="w-44 max-w-full"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -314,61 +329,41 @@ export function SettingsPanel({
                         </SelectGroup>
                       </SelectContent>
                     </Select>
-                    {languageBusy && (
-                      <p
-                        role="status"
-                        className="text-xs text-muted-foreground"
-                      >
-                        <Trans>正在切换语言…</Trans>
-                      </p>
-                    )}
-                    {languageFailed && (
-                      <Alert variant="destructive">
-                        <AlertTitle>
-                          <Trans>语言切换失败</Trans>
-                        </AlertTitle>
-                        <AlertDescription>
-                          <Trans>
-                            已保留原来的界面语言，请检查连接后重试。
-                          </Trans>
-                          <div className="mt-3">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                void changeLanguage(attemptedLanguage)
-                              }
-                            >
-                              <Trans comment="重新加载刚才选择的界面语言">
-                                重试切换
-                              </Trans>
-                            </Button>
-                          </div>
-                        </AlertDescription>
-                      </Alert>
-                    )}
                   </div>
                 </Field>
-              </section>
+                {languageBusy && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    <Trans>正在切换语言…</Trans>
+                  </p>
+                )}
+                {languageFailed && (
+                  <Alert variant="destructive">
+                    <AlertTitle>
+                      <Trans>语言切换失败</Trans>
+                    </AlertTitle>
+                    <AlertDescription>
+                      <Trans>已保留原来的界面语言，请检查连接后重试。</Trans>
+                      <div className="mt-3">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void changeLanguage(attemptedLanguage)}
+                        >
+                          <Trans comment="重新加载刚才选择的界面语言">
+                            重试切换
+                          </Trans>
+                        </Button>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </FieldGroup>
             )}
-            {activeSection === "shortcuts" && (
-              <section className="pt-5">
-                <ShortcutHelp />
-              </section>
-            )}
-            {activeSection === "about" && (
-              <div className="pt-5">
-                <AboutSettings />
-              </div>
-            )}
-            {activeSection === "guide" && (
-              <div className="pt-5">
-                <GuideSettings onSectionChange={onSectionChange} />
-              </div>
-            )}
+            {activeSection === "shortcuts" && <ShortcutHelp />}
+            {activeSection === "about" && <AboutSettings />}
           </div>
-        </main>
-      </div>
-    </div>
+        </div>
+      </main>
+    </SettingsColumns>
   );
 }

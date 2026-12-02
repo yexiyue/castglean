@@ -19,7 +19,7 @@
 | [历史方案，已由单助手朗读替代](../../openspec/changes/unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。 |
 | [正文显示与角色标记](../../openspec/changes/refine-source-reader-display/proposal.md) | 即时悬停、按需行号和省略空白行，保留精确行操作与归属显示偏好 |
 | [桌面导航历史](../../openspec/changes/desktop-navigation-history/design.md) | 常驻前进与后退、工程分区路由、停顿写入保护与工作台原位置往返 |
-| [设置从浮层改为路由页面](decisions/settings-as-route.md) | `/settings?section=` 独立页面保留会话草稿。2026-12-02 增补顶栏退出、连接内上一级、最近分区、原入口焦点与共享布局 |
+| [设置从浮层改为路由页面](decisions/settings-as-route.md) | `/settings?section=` 独立页面保留会话草稿。2026-12-02 增补顶栏退出、连接内上一级、最近分区、原入口焦点、可调整的分类侧栏与共享布局，并记录偏好、存储、快捷键和关于的正文布局以及使用指南的移除。服务连接总览使用响应式摘要卡片，宽度取舍见[连接页设计](../../openspec/changes/polish-llm-service-connections/design.md) |
 | [间距尺寸体系](decisions/spacing-system.md) | 历史方案，2026-11-18 被官方基线取代。2026-11-17 随 `introduce-spacing-system` 落地：业务代码半档清零、栏高对齐 44px、档位角色表入 DESIGN.md；相对差距阶梯（非线性）与密度轴分离的取舍见记录；该变更 2026-11-23 按已替代归档，见[替代说明](../../openspec/changes/archive/2026-11-23-introduce-spacing-system/tasks.md) |
 | [AG-UI 助手工作区交互重写方案](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) | 2026-11-17 已实现并完成本轮自动化与 macOS 原生闭环（其他平台/真实 IME 等边界见验证记录）：现有任务/状态/整组回答已切共享组件，详见[实施及来源](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)；审阅往返直接重写；[设计与边界](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/design.md)区分基础 UI 与 assistant-guided-production 的目标步骤、领域决定及音频卡，不保留旧交互兼容层 |
 | [桌面 AG-UI 重写调研与类型实测](../research/ag-ui-adoption.md) | 2026-11-17 完成桌面协议切换，2026-11-30 升级到 `ag-ui` 1.0.0，修正 `subagents` 字段并将宿主的消息投影改为类型化构造。[OpenSpec](../../openspec/changes/rewrite-agent-ag-ui/proposal.md)与[应用验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)区分自动化、真实模型和桌面验收 |
@@ -30,7 +30,7 @@
 | [图标导航栏与唯一设置入口](decisions/icon-navigation-rails.md) | 已实现并经 macOS 真实窗口验收：应用级侧栏与工程内左栏统一为 56px 纯图标栏（悬停提示 + 无障碍名称），设置由左栏底部齿轮进入，侧栏品牌标记返回工程首页；可发现性下降的取舍与未验边界已记录 |
 | [IconMCP 图标与注册表接入](../engineering.md#iconmcp-图标) | 2026-12-02 起，应用图标作为本地 SVG 组件随前端发布，shadcn CLI 生成的图标占位符按项目图标模块接入 |
 | [表格行整行可点的 WebKit 限制](lessons/webkit-table-row-positioning.md) | 已修复（macOS 真实 WebView 实证）：WebKit 忽略 `<tr>` 上的 `position: relative`，首格按钮的拉伸覆盖层会铺满窗口、点击任意位置都弹详情；改为行级 `onClick` 并跳过行内控件，配单测与 e2e 回归 |
-| [首次使用引导与常驻说明书分离](decisions/first-run-onboarding.md) | 已实现（macOS 真实窗口已验）：删除常驻「快速上手」页，桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化，主流程说明移到设置内「使用指南」；真实导入后自动收尾未在真实窗口走完 |
+| [首次使用引导](decisions/first-run-onboarding.md) | 桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化。2026-12-02 移除设置内「使用指南」。真实导入后自动收尾未在原生窗口走完 |
 | [Tauri 2 拖放导入链路与事件模拟](lessons/tauri-drag-drop-import.md) | 已实现（macOS 实证）：onDragDropEvent 四事件 + 全窗口接收；宿主校验收敛 `select_many`；e2e 用 fixture `fireDragEvent`，真实验收在 webview 内 emit 对象 payload（tauri-mcp `ipc-emit-event` 会把 payload 字符串化导致监听器静默失效） |
 | [组件内变体覆盖需提升特异性](lessons/tailwind-variant-specificity.md) | 已验证：`cn()` 无 tailwind-merge，同名工具类覆盖靠 CSS 源顺序不可靠；变体类挂 `data-[variant=…]` 属性选择器；当时的 Card `variant="section"` 已随官方基线删除，做法仍适用于现行共享组件 |
 | [tauri-mcp 验证的连接前提与截图伪影](lessons/tauri-mcp-bridge-verification.md) | 已验证（Windows）：桥接需 `withGlobalTauri` 与 `mcp-bridge:default` 同时配置，缺一则 webview 侧命令全超时；html2canvas 对 input 占位文字失真，像素判断用 PrintWindow 对照 |

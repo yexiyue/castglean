@@ -22,7 +22,7 @@ try {
   await rightPanelToggle(page).click();
   assert.equal(await startCount(), failedStartCount);
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.getByRole("button", { name: "服务连接", exact: true }).click();
+  await page.getByRole("link", { name: "服务连接", exact: true }).click();
   await page.locator('[data-slot="settings-page"]').getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
   assert.equal(await startCount(), failedStartCount);
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1");

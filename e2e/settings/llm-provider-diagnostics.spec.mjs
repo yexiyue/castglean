@@ -101,6 +101,24 @@ test("cloud and local presets automatically join returned models to the draft", 
     models: [{ modelId: "example-model" }],
     credential: { kind: "keep" },
   });
+
+  await page.getByRole("button", { name: "返回连接列表" }).click();
+  const local = page.getByRole("button", { name: /^本地服务/ });
+  const magpie = page.getByRole("button", { name: /^本机 Magpie/ });
+  await expect(magpie).toBeFocused();
+  await expect(magpie).toContainText("1 个模型");
+  const narrowLocal = await local.boundingBox();
+  const narrowMagpie = await magpie.boundingBox();
+  expect(narrowMagpie.x).toBe(narrowLocal.x);
+  expect(narrowMagpie.y).toBeGreaterThan(narrowLocal.y);
+
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const wideLocal = await local.boundingBox();
+  const wideMagpie = await magpie.boundingBox();
+  expect(wideMagpie.y).toBe(wideLocal.y);
+  expect(wideMagpie.x).toBeGreaterThan(wideLocal.x + wideLocal.width);
+  const addBounds = await add.boundingBox();
+  expect(wideMagpie.x + wideMagpie.width).toBeCloseTo(addBounds.x + addBounds.width, 0);
 });
 
 test("a changed key replaces automatic models while keeping edited models", async ({ flowBrowser }) => {
@@ -239,7 +257,8 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
 
   await page.getByRole("button", { name: "返回连接列表" }).click();
   await expect(connection).toBeFocused();
-  await expect(connection).toContainText("默认 · 示例模型");
+  await expect(connection.getByText("默认", { exact: true })).toBeVisible();
+  await expect(connection.getByText("示例模型", { exact: true })).toBeVisible();
   await expect(diagnose).toHaveCount(0);
   await connection.click();
   await page.getByRole("button", { name: "删除", exact: true }).click();

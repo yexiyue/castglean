@@ -37,6 +37,18 @@ export type LlmProviderPreset = {
   candidateModelIds?: readonly string[];
 };
 
+export function matchesPreset(
+  preset: LlmProviderPreset | null | undefined,
+  protocol: LlmProtocol,
+  endpoint: string,
+): preset is LlmProviderPreset {
+  return (
+    !!preset &&
+    protocol === preset.protocol &&
+    endpoint.replace(/\/$/, "") === preset.endpoint.replace(/\/$/, "")
+  );
+}
+
 export const llmProviderPresets: readonly LlmProviderPreset[] = [
   {
     id: "deepseek",

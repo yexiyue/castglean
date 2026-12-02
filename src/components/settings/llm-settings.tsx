@@ -72,6 +72,7 @@ import {
 import { customProviderId, LlmProviderPicker } from "./llm-provider-picker";
 import {
   type LlmProviderPreset,
+  matchesPreset,
   protocolEndpoints,
 } from "./llm-provider-presets";
 import { SettingsPageHeader } from "./settings-page-header";
@@ -212,18 +213,6 @@ function connectionDefaults(
     models: (connection?.models ?? []).map(modelDraft),
     removeKey: false,
   };
-}
-
-function matchesPreset(
-  preset: LlmProviderPreset | null | undefined,
-  protocol: LlmProtocol,
-  endpoint: string,
-): preset is LlmProviderPreset {
-  return (
-    !!preset &&
-    protocol === preset.protocol &&
-    endpoint.replace(/\/$/, "") === preset.endpoint.replace(/\/$/, "")
-  );
 }
 
 export function LlmSettings({
@@ -962,7 +951,7 @@ export function LlmSettings({
   return (
     <section
       ref={connectionSection}
-      className="flex flex-1 flex-col gap-4"
+      className="flex min-w-0 flex-1 flex-col gap-4"
       aria-label={t({
         comment: "LLM 连接设置分区名称",
         message: "文本模型连接",
@@ -1158,7 +1147,7 @@ export function LlmSettings({
         <>
           <form
             key={selectedProviderId || editing?.id}
-            className={adding ? "space-y-4 border-t pt-4" : "space-y-4"}
+            className={adding ? "space-y-4 pt-2" : "space-y-4"}
             noValidate
             onPointerDownCapture={(event) => {
               if (

@@ -556,8 +556,8 @@ msgstr "下载更新"
 
 #. 使用指南中的存储位置说明
 #: src/components/settings/guide-settings.tsx
-msgid "下载模型前确认模型目录；下载源和访问凭据也在存储位置设置。"
-msgstr "下载模型前确认模型目录；下载源和访问凭据也在存储位置设置。"
+#~ msgid "下载模型前确认模型目录；下载源和访问凭据也在存储位置设置。"
+#~ msgstr "下载模型前确认模型目录；下载源和访问凭据也在存储位置设置。"
 
 #. 存储设置的下载源分组标题
 #: src/components/settings/engine-storage-settings.tsx
@@ -891,8 +891,8 @@ msgstr "使用 CPU"
 
 #. 设置类别，主流程使用说明
 #: src/components/settings/settings-panel.tsx
-msgid "使用指南"
-msgstr "使用指南"
+#~ msgid "使用指南"
+#~ msgstr "使用指南"
 
 #: src/components/projects/character-voice-assignment.tsx
 msgid "使用统计"
@@ -2438,8 +2438,8 @@ msgstr "在本章复用"
 
 #. 使用指南第三步说明
 #: src/components/settings/guide-settings.tsx
-msgid "在模型中心准备支持所需声音能力的模型，在音色中心挑选或创建音色。"
-msgstr "在模型中心准备支持所需声音能力的模型，在音色中心挑选或创建音色。"
+#~ msgid "在模型中心准备支持所需声音能力的模型，在音色中心挑选或创建音色。"
+#~ msgstr "在模型中心准备支持所需声音能力的模型，在音色中心挑选或创建音色。"
 
 #: src/components/voices/voice-library.tsx
 msgid "在模型中心查看支持预置声音的模型。"
@@ -2455,8 +2455,8 @@ msgstr "在章节制作中选择声音、生成和试听音频。跨章节结果
 
 #. 使用指南第四步说明
 #: src/components/settings/guide-settings.tsx
-msgid "在章节工作台生成音频、试听调整，满意后导出带走。"
-msgstr "在章节工作台生成音频、试听调整，满意后导出带走。"
+#~ msgid "在章节工作台生成音频、试听调整，满意后导出带走。"
+#~ msgstr "在章节工作台生成音频、试听调整，满意后导出带走。"
 
 #: src/components/route-states.tsx
 msgid "地址可能已变化。返回工程首页，继续打开最近的工程。"
@@ -2663,10 +2663,8 @@ msgstr "子任务"
 #~ msgstr "子任务与预审"
 
 #. 下载缓存所在目录
-#. 使用指南：打开存储位置分区
 #. 设置类别，工程与模型文件目录
 #: src/components/models/model-center.tsx
-#: src/components/settings/guide-settings.tsx
 #: src/components/settings/settings-panel.tsx
 msgid "存储位置"
 msgstr "存储位置"
@@ -2761,8 +2759,8 @@ msgstr "导入，保留已有信息"
 
 #. 使用指南第一步标题
 #: src/components/settings/guide-settings.tsx
-msgid "导入原文"
-msgstr "导入原文"
+#~ msgid "导入原文"
+#~ msgstr "导入原文"
 
 #. 空态与首启引导共用的流程提示
 #: src/components/projects/project-flow-hint.tsx
@@ -3089,10 +3087,8 @@ msgstr "工程选角建议"
 msgid "工程问题或补充说明"
 msgstr "工程问题或补充说明"
 
-#. 使用指南：回到工程列表
 #. 侧栏品牌图标，返回工程列表
 #: src/components/app-header-actions.tsx
-#: src/components/settings/guide-settings.tsx
 msgid "工程首页"
 msgstr "工程首页"
 
@@ -3512,8 +3508,8 @@ msgstr "应用所选变化"
 
 #. 保存前的生效时机提示
 #: src/components/settings/engine-storage-settings.tsx
-msgid "应用数据与缓存目录重启后生效，其余保存后生效。"
-msgstr "应用数据与缓存目录重启后生效，其余保存后生效。"
+#~ msgid "应用数据与缓存目录重启后生效，其余保存后生效。"
+#~ msgstr "应用数据与缓存目录重启后生效，其余保存后生效。"
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "应用数据目录"
@@ -4056,8 +4052,8 @@ msgstr "打开审阅弹窗调整"
 
 #. 使用指南第二步说明
 #: src/components/settings/guide-settings.tsx
-msgid "打开工程确认章节标题与顺序，必要时人工调整后再继续。"
-msgstr "打开工程确认章节标题与顺序，必要时人工调整后再继续。"
+#~ msgid "打开工程确认章节标题与顺序，必要时人工调整后再继续。"
+#~ msgstr "打开工程确认章节标题与顺序，必要时人工调整后再继续。"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "打开模型设置"
@@ -4758,13 +4754,13 @@ msgstr "新建会话"
 
 #. 使用指南：进入新建工程
 #: src/components/settings/guide-settings.tsx
-msgid "新建工程"
-msgstr "新建工程"
+#~ msgid "新建工程"
+#~ msgstr "新建工程"
 
 #. 使用指南第一步说明
 #: src/components/settings/guide-settings.tsx
-msgid "新建工程并选择 TXT；导入后自动分章并保存在本机。"
-msgstr "新建工程并选择 TXT；导入后自动分章并保存在本机。"
+#~ msgid "新建工程并选择 TXT；导入后自动分章并保存在本机。"
+#~ msgstr "新建工程并选择 TXT；导入后自动分章并保存在本机。"
 
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "新建群体"
@@ -5941,8 +5937,8 @@ msgstr "检查音色包"
 
 #. 使用指南第二步标题
 #: src/components/settings/guide-settings.tsx
-msgid "检查章节"
-msgstr "检查章节"
+#~ msgid "检查章节"
+#~ msgstr "检查章节"
 
 #. 语音合成模型卡片目录
 #: src/components/models/model-center.tsx
@@ -5980,14 +5976,12 @@ msgstr "模型下载、进度与可用性验证需要读取本机资源，请在
 #~ msgid "模型与设备"
 #~ msgstr "模型与设备"
 
-#. 使用指南：进入模型中心
 #. 共享模型资源导航
 #. 应用级共享模型资源页面标题
 #. 进入模型资源目录
 #: src/components/library-sidebar.tsx
 #: src/components/models/model-center.tsx
 #: src/components/projects/chapter-generation-check.tsx
-#: src/components/settings/guide-settings.tsx
 #: src/components/voices/voice-library.tsx
 msgid "模型中心"
 msgstr "模型中心"
@@ -6021,8 +6015,8 @@ msgstr "模型参数 {0}"
 
 #. 使用指南开头说明
 #: src/components/settings/guide-settings.tsx
-msgid "模型可以稍后准备，导入原文不以模型准备为前提。"
-msgstr "模型可以稍后准备，导入原文不以模型准备为前提。"
+#~ msgid "模型可以稍后准备，导入原文不以模型准备为前提。"
+#~ msgstr "模型可以稍后准备，导入原文不以模型准备为前提。"
 
 #. 模型列表的名称列
 #: src/components/models/model-center.tsx
@@ -7105,8 +7099,8 @@ msgstr "状态未知"
 
 #. 使用指南第四步标题
 #: src/components/settings/guide-settings.tsx
-msgid "生成与导出"
-msgstr "生成与导出"
+#~ msgid "生成与导出"
+#~ msgstr "生成与导出"
 
 #. Status showing an audio candidate is generating
 #: src/components/workspace/chapter-workspace.tsx
@@ -7723,8 +7717,8 @@ msgstr "绑定到此目标"
 
 #. 使用指南第三步标题
 #: src/components/settings/guide-settings.tsx
-msgid "绑定声音"
-msgstr "绑定声音"
+#~ msgid "绑定声音"
+#~ msgstr "绑定声音"
 
 #: src/components/projects/binding-recovery.tsx
 msgid "绑定已保存，重新读取状态失败。"
@@ -8778,6 +8772,11 @@ msgstr "调整目录宽度"
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "调整结果尚未确认，请重试以核对同一操作。"
 #~ msgstr "调整结果尚未确认，请重试以核对同一操作。"
+
+#. 设置分类与正文间的分隔柄，用于调整左侧宽度
+#: src/components/settings/settings-columns.tsx
+msgid "调整设置侧栏宽度"
+msgstr "调整设置侧栏宽度"
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "调整音频轨道高度"
@@ -9985,11 +9984,9 @@ msgstr "音色「{label}」的修改尚未确认。"
 msgid "音色「{label}」的修改已确认，待读取当前音色。"
 msgstr "音色「{label}」的修改已确认，待读取当前音色。"
 
-#. 使用指南：进入音色中心
 #. 共享音色库导航
 #. 共享音色资产管理页面
 #: src/components/library-sidebar.tsx
-#: src/components/settings/guide-settings.tsx
 #: src/components/voices/voice-library.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "音色中心"
@@ -10450,6 +10447,8 @@ msgid "高级选项"
 msgstr "高级选项"
 
 #. 当前全局默认模型标记
+#. 当前全局默认模型标记
+#: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "默认"
 msgstr "默认"
@@ -10457,8 +10456,8 @@ msgstr "默认"
 #. 服务连接摘要中显示当前全局默认模型
 #. placeholder {0}: defaultModel.name
 #: src/components/settings/llm-connection-browser.tsx
-msgid "默认 · {0}"
-msgstr "默认 · {0}"
+#~ msgid "默认 · {0}"
+#~ msgstr "默认 · {0}"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "默认使用旁白音色"

@@ -4,7 +4,6 @@ const settingsSections = [
   "storage",
   "language",
   "shortcuts",
-  "guide",
   "about",
 ] as const;
 

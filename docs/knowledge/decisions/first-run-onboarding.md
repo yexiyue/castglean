@@ -1,5 +1,7 @@
 # 首次使用引导与常驻说明书分离
 
+2026-12-02 更新：设置内「使用指南」已移除。工程首页的一次性首次使用引导继续沿用下述宿主规则。[OpenSpec](../../../openspec/changes/unify-settings-navigation/specs/first-run-onboarding/spec.md)
+
 日期：2026-11-14。状态：已实现（桌面引导层、设置内使用指南），浏览器预览不弹引导；真实桌面窗口验收已做（2026-11-15，macOS 隔离实例）。
 
 ## 背景

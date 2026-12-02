@@ -51,7 +51,7 @@ import {
 } from "@/components/projects/chapter-structure-confirm";
 import { ChapterVoicePanel } from "@/components/projects/chapter-voice-panel";
 import { CharacterCenter } from "@/components/projects/character-center";
-import { PanelResizeHandle } from "@/components/projects/panel-resize-handle";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import {
   SourceActions,
   useSourceActions,

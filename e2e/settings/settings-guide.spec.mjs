@@ -9,23 +9,23 @@ try {
   await page.locator('main[data-chapter-id="chapter-1"]').waitFor();
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const dialog = page.locator('[data-slot="settings-layout"]');
-  await dialog.getByRole("button", { name: "存储位置", exact: true }).click();
+  await dialog.getByRole("link", { name: "存储位置", exact: true }).click();
   const names = ["选择模型缓存目录", "选择应用数据目录", "选择应用缓存目录"];
   await page.evaluate(() => { window.fixture.cancelDirectory = true; });
   for (const name of names) await dialog.getByRole("button", { name, exact: true }).click();
-  assert.equal(await dialog.getByRole("button", { name: "保存设置", exact: true }).isDisabled(), true);
+  await dialog.getByRole("button", { name: "保存设置", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "plugin:dialog|open").length), 3);
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "update_engine_settings")), false);
   await page.evaluate(() => { window.fixture.cancelDirectory = false; });
   for (const name of names) await dialog.getByRole("button", { name, exact: true }).click();
   for (const name of ["恢复默认模型缓存目录", "恢复默认应用数据目录", "恢复默认应用缓存目录"]) await dialog.getByRole("button", { name, exact: true }).click();
-  assert.equal(await dialog.getByRole("button", { name: "保存设置", exact: true }).isDisabled(), true);
+  await dialog.getByRole("button", { name: "保存设置", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "update_engine_settings")), false);
-  await dialog.getByRole("button", { name: "通用", exact: true }).click();
+  await dialog.getByRole("link", { name: "通用", exact: true }).click();
   await dialog.getByRole("combobox", { name: "主题" }).click();
   await page.getByRole("option", { name: "深色" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
-  await dialog.getByRole("button", { name: "语言", exact: true }).click();
+  await dialog.getByRole("link", { name: "语言", exact: true }).click();
   await dialog.getByRole("combobox", { name: "界面语言" }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.locator('[data-slot="settings-layout"]').waitFor();
@@ -68,15 +68,6 @@ try {
   await draftGuide.getByRole("button", { name: "继续导入", exact: true }).waitFor();
   assert.equal(await draftGuide.getByRole("button", { name: "导入小说", exact: true }).count(), 0);
   await draft.close();
-  // 使用指南常驻设置内，与首启状态无关。
-  const usage = await browser.newPage();
-  await usage.goto("http://localhost:1437/settings?fixture=desktop&section=guide");
-  const usageDialog = usage.locator('[data-slot="settings-layout"]');
-  await usageDialog.waitFor();
-  await usageDialog.getByRole("button", { name: "新建工程", exact: true }).waitFor();
-  await usageDialog.getByRole("link", { name: "模型中心", exact: true }).waitFor();
-  await usageDialog.getByRole("link", { name: "音色中心", exact: true }).waitFor();
-  await usage.close();
-  console.log("PASS named directory actions, cancellation, theme/language chapter retention, first-run guide and usage guide");
+  console.log("PASS named directory actions, cancellation, theme/language chapter retention and first-run guide");
 } finally { await browser.close(); }
 });

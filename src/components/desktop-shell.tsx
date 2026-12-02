@@ -356,16 +356,6 @@ export function DesktopShell({ children }: { children: ReactNode }) {
               <SettingsPanel
                 active={onSettings}
                 section={settingsSection(location.search.section)}
-                onSectionChange={(section) => {
-                  void navigate({
-                    to: "/settings",
-                    search: (previous) => ({ ...previous, section }),
-                    state: (previous) => ({
-                      settingsOrigin: previous.settingsOrigin,
-                    }),
-                    replace: true,
-                  });
-                }}
               />
             </div>
           </div>

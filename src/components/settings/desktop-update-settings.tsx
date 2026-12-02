@@ -78,7 +78,7 @@ export function DesktopUpdateSettings() {
   }
 
   return (
-    <section className="space-y-3 border-b pb-4 text-sm">
+    <section className="flex flex-col gap-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           {version && (
@@ -143,6 +143,7 @@ export function DesktopUpdateSettings() {
           <Button
             size="sm"
             variant="link"
+            className="self-start"
             onClick={() => void run(() => openUrl(offer.release_url))}
           >
             <Trans comment="在外部浏览器打开该应用版本的 GitHub 发行说明">

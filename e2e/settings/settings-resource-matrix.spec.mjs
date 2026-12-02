@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { test } from "../managed-browser.mjs";
 
 test("settings-resource-matrix", async ({ flowBrowser: browser }) => {
@@ -14,7 +15,7 @@ try {
     await trigger.focus(); await trigger.press("Enter");
     const dialog = page.locator('[data-slot="settings-layout"]'); await dialog.waitFor();
     assert.equal(await dialog.evaluate(el => getComputedStyle(el).padding), "0px");
-    const storage = dialog.getByRole("button", { name: en ? "Storage" : "存储位置", exact: true });
+    const storage = dialog.getByRole("link", { name: en ? "Storage" : "存储位置", exact: true });
     await storage.focus(); await storage.press("Enter");
     assert.equal(await storage.getAttribute("aria-current"), "page");
     assert.deepEqual(await storage.evaluate(el => { const style = getComputedStyle(el); return [style.height, style.paddingLeft, style.borderRadius]; }), ["32px", "8px", "10px"]);
@@ -44,4 +45,114 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS settings and voice resource keyboard flows in four locale/theme combinations");
 } finally { await browser.close(); }
+});
+
+test("settings use one centered content column and preferences stack in tight space", async ({ flowBrowser }) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 1360, height: 900 } });
+  await page.goto("/settings?fixture=desktop&storageFixture=1&section=language&locale=en&theme=dark");
+  const pane = page.locator('[data-slot="settings-content"]');
+  const categories = page.getByRole("navigation", { name: "Settings categories" });
+  const header = pane.locator('[data-slot="settings-page-header"]:visible');
+  const measure = () => header.evaluate((element) => {
+    const content = element.closest("main");
+    const area = content.getBoundingClientRect();
+    const bounds = element.getBoundingClientRect();
+    return { left: bounds.left - area.left, right: area.left + content.clientWidth - bounds.right, width: bounds.width };
+  });
+
+  for (const name of ["General", "Service connections", "Storage", "Keyboard shortcuts", "About", "Language"]) {
+    await categories.getByRole("link", { name, exact: true }).press("Enter");
+    await expect(header.getByRole("heading", { name })).toBeFocused();
+    const { left, right } = await measure();
+    expect(right).toBeCloseTo(left, 0);
+    expect(left).toBeGreaterThan(48);
+    if (name === "About") {
+      const issues = await pane.getByRole("link", { name: /issue tracker/ }).boundingBox();
+      const diagnostics = await pane.getByRole("button", { name: "Export diagnostics" }).boundingBox();
+      const heading = await header.boundingBox();
+      expect(diagnostics.y).toBeGreaterThan(issues.y + issues.height);
+      expect(issues.x + issues.width).toBeCloseTo(heading.x + heading.width, 0);
+    }
+  }
+
+  const wide = await measure();
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const extraWide = await measure();
+  expect(extraWide.width).toBeCloseTo(wide.width, 0);
+  expect(extraWide.left).toBeGreaterThan(wide.left);
+  expect(extraWide.left).toBeCloseTo(extraWide.right, 0);
+
+  const language = pane.getByRole("combobox", { name: "Interface language" });
+  await expect(language).toHaveAttribute("aria-describedby", "settings-language-description");
+  const layout = () => language.evaluate((el) => {
+    const field = el.closest("fieldset");
+    return getComputedStyle(field).flexDirection;
+  });
+  await expect.poll(layout).toBe("row");
+  await page.setViewportSize({ width: 620, height: 680 });
+  await expect.poll(layout).toBe("column");
+  const narrow = await measure();
+  expect(narrow.left).toBeLessThan(wide.left);
+  expect(narrow.left).toBeCloseTo(narrow.right, 0);
+  expect(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await header.getByRole("heading").press("Tab");
+  await expect(language).toBeFocused();
+});
+
+test("settings sidebar resizes with pointer and keyboard and adapts to the available width", async ({ flowBrowser }) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 1360, height: 900 } });
+  await page.goto("/settings?fixture=desktop&section=about&locale=en&theme=dark");
+  const layout = page.locator('[data-slot="settings-layout"]');
+  const sidebar = layout.locator('[data-slot="settings-navigation"]');
+  const pane = layout.getByRole("main");
+  const splitter = layout.getByRole("separator", { name: "Resize settings sidebar" });
+
+  await expect(splitter).toHaveAttribute("aria-valuenow", "224");
+  expect(await splitter.getAttribute("aria-controls")).toBe(await sidebar.getAttribute("id"));
+  const sidebarColor = await sidebar.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const contentColor = await layout.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(sidebarColor).not.toBe(contentColor);
+
+  const edge = await splitter.boundingBox();
+  const x = edge.x + edge.width / 2;
+  await page.mouse.move(x, edge.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(x + 96, edge.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "320");
+  expect((await sidebar.boundingBox()).width).toBe(320);
+
+  await splitter.press("Home");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "160");
+  await splitter.press("End");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "360");
+  await splitter.press("ArrowLeft");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "344");
+
+  await sidebar.getByRole("link", { name: "Language" }).click();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "344");
+  await page.setViewportSize({ width: 620, height: 680 });
+  await expect.poll(async () => Number(await splitter.getAttribute("aria-valuenow"))).toBeLessThan(344);
+  expect((await pane.boundingBox()).width).toBeGreaterThanOrEqual(360);
+  await sidebar.getByRole("link", { name: "Storage" }).click();
+  const endpoint = pane.locator("#engine-download-endpoint");
+  await expect(endpoint).toBeEnabled();
+  const header = pane.locator('[data-slot="settings-page-header"]:visible');
+  const cleanHeight = (await header.boundingBox()).height;
+  await endpoint.fill("https://mirror.example.org");
+  await expect(header.getByRole("button", { name: "Save settings" })).toBeVisible();
+  expect((await header.boundingBox()).height).toBe(cleanHeight);
+  await header.getByRole("button", { name: "Discard changes" }).click();
+  await sidebar.getByRole("link", { name: "Language" }).click();
+  await splitter.press("ArrowRight");
+  await page.setViewportSize({ width: 520, height: 680 });
+  await expect(splitter).toBeHidden();
+  await expect(sidebar.getByRole("link", { name: "Language" })).toBeFocused();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await expect(splitter).toHaveAttribute("aria-valuenow", "344");
+
+  await page.getByRole("button", { name: "Exit settings" }).click();
+  await expect(layout).toBeHidden();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "344");
 });

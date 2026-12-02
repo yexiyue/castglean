@@ -2,10 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { cn } from "cn";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { AppState } from "@/components/app-state";
+import { LoaderCircleIcon } from "@/components/icons";
 import { OpenModelCacheButton } from "@/components/models/open-model-cache-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import {
   FieldContent,
   FieldDescription,
   FieldError,
+  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -25,13 +28,19 @@ import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
 import type { EngineSettingsChange, EngineSettingsView } from "@/lib/bindings";
 import { commands, type StorageLocations } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { SettingsPageHeader } from "./settings-page-header";
 
 type SaveFeedback = "idle" | "saving" | "saved" | { error: string };
+type RecoveryRead = "idle" | "reading" | "ready" | "failed";
 type CacheFeedback =
   | "idle"
   | "saving"
   | { kind: "cleared"; items: number }
   | { error: string };
+
+const storageRows =
+  "gap-y-0 divide-y divide-border/60 *:py-3 *:first:pt-0 *:last:pb-0";
+
 const downloadSchema = z.object({
   endpoint: z.string().refine((value) => {
     if (!value.trim()) return true;
@@ -55,8 +64,18 @@ const downloadSchema = z.object({
  * 引擎存储与下载源设置：模型缓存目录（默认共享 HF 缓存）、镜像端点与
  * 访问凭据。保存后对后续下载生效；凭据只保存在本地应用配置目录。
  */
-export function EngineStorageSettings() {
+export function EngineStorageSettings({
+  sectionTitle,
+}: {
+  sectionTitle: string;
+}) {
   const { t } = useLingui();
+  const formId = useId();
+  const titleId = `${formId}-title`;
+  const headerActions = useRef<HTMLDivElement>(null);
+  const recoveryNotice = useRef<HTMLDivElement>(null);
+  const lastEditingControl = useRef<HTMLElement | null>(null);
+  const resumeEditing = useRef(false);
   const { workspace } = useDesktopSession();
   const { settings, error: loadError, setSettings } = useEngineSettings();
   const [draft, setDraft] = useState<
@@ -103,12 +122,36 @@ export function EngineStorageSettings() {
     id: string;
     change: EngineSettingsChange;
   } | null>(null);
-  const [recoveryRead, setRecoveryRead] = useState(false);
+  const [recoveryRead, setRecoveryRead] = useState<RecoveryRead>("idle");
   const [saveConflict, setSaveConflict] = useState(false);
   const savingRef = useRef(false);
   const [cacheFeedback, setCacheFeedback] = useState<CacheFeedback>("idle");
   const saving = feedback === "saving";
+  const reading = recoveryRead === "reading";
   const locked = saving || !!pendingSave;
+  const showRecovery = !!pendingSave && !saving;
+  useLayoutEffect(() => {
+    if (!showRecovery || reading) return;
+    const notice = recoveryNotice.current;
+    const activeElement = document.activeElement;
+    if (
+      notice?.getClientRects().length &&
+      (activeElement === document.body || activeElement?.id === titleId)
+    ) {
+      notice.focus();
+    }
+  }, [showRecovery, reading, titleId]);
+
+  useLayoutEffect(() => {
+    if (locked || !resumeEditing.current) return;
+    resumeEditing.current = false;
+    const control = lastEditingControl.current;
+    if (control?.isConnected && !control.matches(":disabled")) {
+      control.focus();
+    } else {
+      document.getElementById(titleId)?.focus();
+    }
+  }, [locked, titleId]);
   const error =
     typeof feedback === "object"
       ? feedback.error
@@ -159,7 +202,7 @@ export function EngineStorageSettings() {
       setSettings(saved);
       setDraft({});
       setPendingSave(null);
-      setRecoveryRead(false);
+      setRecoveryRead("idle");
       setSaveConflict(false);
       setFeedback("saved");
     } catch (cause) {
@@ -175,8 +218,27 @@ export function EngineStorageSettings() {
     }
   };
 
+  function returnFocusToTitle() {
+    if (headerActions.current?.contains(document.activeElement)) {
+      document.getElementById(titleId)?.focus({ preventScroll: true });
+    }
+  }
+
+  function discard() {
+    returnFocusToTitle();
+    setDraft({});
+    form.reset({
+      endpoint: settings?.download_endpoint ?? "",
+      token: "",
+      removeToken: false,
+    });
+    setFeedback("idle");
+  }
+
   const save = form.handleSubmit(async (values) => {
-    if (!current || !settings || pendingSave || savingRef.current) return;
+    if (!dirty || !current || !settings || pendingSave || savingRef.current)
+      return;
+    returnFocusToTitle();
     const change: EngineSettingsChange = {
       expected_revision: settings.revision,
       cache_dir: current.cache_dir,
@@ -191,7 +253,7 @@ export function EngineStorageSettings() {
     };
     const operation = { id: crypto.randomUUID(), change };
     setPendingSave(operation);
-    setRecoveryRead(false);
+    setRecoveryRead("idle");
     setSaveConflict(false);
     await apply(operation);
   });
@@ -218,23 +280,74 @@ export function EngineStorageSettings() {
 
   if (!isTauri()) {
     return (
-      <AppState
-        kind="unavailable"
-        title={<Trans>存储设置需要桌面应用</Trans>}
-        description={
-          <Trans>请在桌面应用中选择模型目录、配置下载源和保存访问凭据。</Trans>
-        }
-        align="start"
-        className="min-h-0 px-0 py-4"
-      />
+      <section>
+        <SettingsPageHeader title={sectionTitle} />
+        <AppState
+          kind="unavailable"
+          title={<Trans>存储设置需要桌面应用</Trans>}
+          description={
+            <Trans>
+              请在桌面应用中选择模型目录、配置下载源和保存访问凭据。
+            </Trans>
+          }
+          align="start"
+          className="min-h-0 px-0 pt-8 pb-4"
+        />
+      </section>
     );
   }
 
   return (
-    <section>
-      <form noValidate onSubmit={(event) => void save(event)}>
-        {pendingSave && !saving && (
-          <Alert>
+    <section className="@container/storage">
+      <SettingsPageHeader
+        title={sectionTitle}
+        titleId={titleId}
+        className="@max-sm/storage:flex-col @max-sm/storage:items-stretch @max-sm/storage:gap-2"
+        action={
+          <div
+            ref={headerActions}
+            className="flex flex-wrap items-center justify-end gap-2 @max-sm/storage:min-h-8"
+          >
+            <p
+              role="status"
+              className="text-right text-xs text-muted-foreground empty:sr-only"
+            >
+              {feedback === "saved" && !dirty && (
+                <Trans comment="设置已保存的确认，说明生效范围">
+                  已保存，对后续任务生效。
+                </Trans>
+              )}
+            </p>
+            {((dirty && !pendingSave) || saving) && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={locked}
+                  onClick={discard}
+                >
+                  <Trans>放弃修改</Trans>
+                </Button>
+                <Button type="submit" form={formId} disabled={locked}>
+                  {saving ? (
+                    <Trans comment="正在保存设置">保存中…</Trans>
+                  ) : (
+                    <Trans comment="保存下载源设置">保存设置</Trans>
+                  )}
+                </Button>
+              </>
+            )}
+          </div>
+        }
+      />
+      <form
+        id={formId}
+        className="pt-4"
+        noValidate
+        onSubmit={(event) => void save(event)}
+      >
+        {showRecovery && (
+          <Alert ref={recoveryNotice} tabIndex={-1}>
             <AlertDescription>
               <div className="space-y-2">
                 <p>
@@ -248,7 +361,7 @@ export function EngineStorageSettings() {
                     </Trans>
                   )}
                 </p>
-                {recoveryRead && (
+                {recoveryRead === "ready" && (
                   <p>
                     {saveConflict ? (
                       <Trans>
@@ -261,11 +374,17 @@ export function EngineStorageSettings() {
                     )}
                   </p>
                 )}
+                {recoveryRead === "failed" && (
+                  <p role="alert" className="text-destructive">
+                    <Trans>设置读取失败，请重试。</Trans>
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {!saveConflict && (
                     <Button
                       type="button"
                       variant="outline"
+                      disabled={reading}
                       onClick={() => void apply(pendingSave)}
                     >
                       <Trans>重试原保存</Trans>
@@ -274,27 +393,36 @@ export function EngineStorageSettings() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={reading}
+                    aria-busy={reading}
                     onClick={() => {
-                      setFeedback("saving");
+                      setRecoveryRead("reading");
                       void commands.getEngineSettings().then(
                         (next) => {
                           setSettings(next);
-                          setRecoveryRead(true);
-                          setFeedback("idle");
+                          setRecoveryRead("ready");
                         },
-                        () => setFeedback({ error: t`设置读取失败，请重试。` }),
+                        () => setRecoveryRead("failed"),
                       );
                     }}
                   >
+                    {reading && (
+                      <LoaderCircleIcon
+                        aria-hidden
+                        data-icon="inline-start"
+                        className="motion-safe:animate-spin"
+                      />
+                    )}
                     <Trans>重新读取设置</Trans>
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={!recoveryRead}
+                    disabled={recoveryRead !== "ready"}
                     onClick={() => {
+                      resumeEditing.current = true;
                       setPendingSave(null);
-                      setRecoveryRead(false);
+                      setRecoveryRead("idle");
                       setSaveConflict(false);
                       setFeedback("idle");
                     }}
@@ -306,133 +434,192 @@ export function EngineStorageSettings() {
             </AlertDescription>
           </Alert>
         )}
-        <fieldset disabled={locked} className="pb-4">
-          <div className="flex flex-col gap-10">
+        <fieldset
+          disabled={locked}
+          className="pb-4"
+          onFocusCapture={(event) => {
+            lastEditingControl.current = event.target;
+          }}
+        >
+          <div className="flex flex-col gap-8">
             <FieldSet>
-              <FieldLegend variant="label">
+              <FieldLegend>
                 <Trans comment="存储设置的目录分组标题">目录</Trans>
               </FieldLegend>
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldTitle>
-                    <Trans comment="模型权重缓存目录">模型缓存目录</Trans>
-                  </FieldTitle>
-                  <FieldDescription>
-                    {current?.cache_dir ??
-                      t({
-                        comment: "默认共享 Hugging Face 缓存目录",
-                        message:
-                          "共享 Hugging Face 缓存（~/.cache/huggingface/hub）",
-                      })}
-                  </FieldDescription>
-                </FieldContent>
-                <div className="flex flex-wrap gap-2">
-                  <OpenModelCacheButton variant="ghost" />
+              <FieldGroup className={storageRows}>
+                <Field orientation="responsive">
+                  <FieldContent className="min-w-0">
+                    <FieldTitle>
+                      <Trans comment="模型权重缓存目录">模型缓存目录</Trans>
+                    </FieldTitle>
+                    <FieldDescription className="wrap-anywhere">
+                      {current?.cache_dir ??
+                        t({
+                          comment: "默认共享 Hugging Face 缓存目录",
+                          message:
+                            "共享 Hugging Face 缓存（~/.cache/huggingface/hub）",
+                        })}
+                    </FieldDescription>
+                  </FieldContent>
+                  <div className="flex flex-wrap gap-2">
+                    <OpenModelCacheButton variant="ghost" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={t`选择模型缓存目录`}
+                      disabled={!settings || saving}
+                      onClick={() => void pickDir("cache_dir")}
+                    >
+                      <Trans comment="打开系统目录选择器">选择目录</Trans>
+                    </Button>
+                    {current?.cache_dir && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t`恢复默认模型缓存目录`}
+                        disabled={saving}
+                        onClick={() => {
+                          setDraft((previous) => ({
+                            ...previous,
+                            cache_dir: null,
+                          }));
+                          setFeedback("idle");
+                        }}
+                      >
+                        <Trans comment="恢复默认共享缓存目录">恢复默认</Trans>
+                      </Button>
+                    )}
+                  </div>
+                </Field>
+                {locations &&
+                  [
+                    {
+                      key: "data_dir" as const,
+                      title: <Trans>应用数据目录</Trans>,
+                      active: locations.active_data,
+                      fallback: locations.default_data,
+                      chooseLabel: t`选择应用数据目录`,
+                      resetLabel: t`恢复默认应用数据目录`,
+                    },
+                    {
+                      key: "app_cache_dir" as const,
+                      title: <Trans>应用缓存目录</Trans>,
+                      active: locations.active_cache,
+                      fallback: locations.default_cache,
+                      chooseLabel: t`选择应用缓存目录`,
+                      resetLabel: t`恢复默认应用缓存目录`,
+                    },
+                  ].map(
+                    ({
+                      key,
+                      title,
+                      active,
+                      fallback,
+                      chooseLabel,
+                      resetLabel,
+                    }) => {
+                      const selected = current?.[key] ?? fallback;
+                      return (
+                        <Field key={key} orientation="responsive">
+                          <FieldContent className="min-w-0">
+                            <FieldTitle>{title}</FieldTitle>
+                            <FieldDescription className="break-all">
+                              {selected}
+                            </FieldDescription>
+                            {selected !== active && (
+                              <FieldDescription className="break-all">
+                                <Trans>当前使用：{active}</Trans>
+                              </FieldDescription>
+                            )}
+                          </FieldContent>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={chooseLabel}
+                              disabled={!settings || saving}
+                              onClick={() => void pickDir(key)}
+                            >
+                              <Trans comment="打开系统目录选择器">
+                                选择目录
+                              </Trans>
+                            </Button>
+                            {current?.[key] && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={resetLabel}
+                                disabled={saving}
+                                onClick={() => {
+                                  setDraft((previous) => ({
+                                    ...previous,
+                                    [key]: null,
+                                  }));
+                                  setFeedback("idle");
+                                }}
+                              >
+                                <Trans comment="恢复默认存储目录">
+                                  恢复默认
+                                </Trans>
+                              </Button>
+                            )}
+                          </div>
+                        </Field>
+                      );
+                    },
+                  )}
+                <Field orientation="responsive">
+                  <FieldContent>
+                    <FieldTitle>
+                      <Trans>应用缓存清理</Trans>
+                    </FieldTitle>
+                    <FieldDescription>
+                      <Trans>
+                        清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。
+                      </Trans>
+                    </FieldDescription>
+                    {typeof cacheFeedback === "object" &&
+                      "kind" in cacheFeedback && (
+                        <FieldDescription role="status">
+                          {/* 清理回执展示真实回收条目数；0 项也是诚实结果 */}
+                          {cacheFeedback.items > 0
+                            ? t`已清理 ${cacheFeedback.items} 项：旧试听临时文件和设备校准数据。`
+                            : t`没有需要清理的缓存。`}
+                        </FieldDescription>
+                      )}
+                    {typeof cacheFeedback === "object" &&
+                      "error" in cacheFeedback && (
+                        <FieldDescription role="alert">
+                          {cacheFeedback.error}
+                        </FieldDescription>
+                      )}
+                  </FieldContent>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-label={t`选择模型缓存目录`}
-                    disabled={!settings || saving}
-                    onClick={() => void pickDir("cache_dir")}
+                    disabled={!settings || cacheFeedback === "saving"}
+                    onClick={() => {
+                      setCacheFeedback("saving");
+                      void commands.clearApplicationCache().then(
+                        (items) => setCacheFeedback({ kind: "cleared", items }),
+                        (cause) =>
+                          setCacheFeedback({ error: errorMessage(cause) }),
+                      );
+                    }}
                   >
-                    <Trans comment="打开系统目录选择器">选择目录</Trans>
+                    {cacheFeedback === "saving" ? (
+                      <Trans comment="正在清理应用缓存">清理中…</Trans>
+                    ) : (
+                      <Trans>清理应用缓存</Trans>
+                    )}
                   </Button>
-                  {current?.cache_dir && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t`恢复默认模型缓存目录`}
-                      disabled={saving}
-                      onClick={() => {
-                        setDraft((previous) => ({
-                          ...previous,
-                          cache_dir: null,
-                        }));
-                        setFeedback("idle");
-                      }}
-                    >
-                      <Trans comment="恢复默认共享缓存目录">恢复默认</Trans>
-                    </Button>
-                  )}
-                </div>
-              </Field>
-              {locations &&
-                [
-                  {
-                    key: "data_dir" as const,
-                    title: <Trans>应用数据目录</Trans>,
-                    active: locations.active_data,
-                    fallback: locations.default_data,
-                    chooseLabel: t`选择应用数据目录`,
-                    resetLabel: t`恢复默认应用数据目录`,
-                  },
-                  {
-                    key: "app_cache_dir" as const,
-                    title: <Trans>应用缓存目录</Trans>,
-                    active: locations.active_cache,
-                    fallback: locations.default_cache,
-                    chooseLabel: t`选择应用缓存目录`,
-                    resetLabel: t`恢复默认应用缓存目录`,
-                  },
-                ].map(
-                  ({
-                    key,
-                    title,
-                    active,
-                    fallback,
-                    chooseLabel,
-                    resetLabel,
-                  }) => {
-                    const selected = current?.[key] ?? fallback;
-                    return (
-                      <Field key={key} orientation="horizontal">
-                        <FieldContent>
-                          <FieldTitle>{title}</FieldTitle>
-                          <FieldDescription className="break-all">
-                            {selected}
-                          </FieldDescription>
-                          {selected !== active && (
-                            <FieldDescription className="break-all">
-                              <Trans>当前使用：{active}</Trans>
-                            </FieldDescription>
-                          )}
-                        </FieldContent>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            aria-label={chooseLabel}
-                            disabled={!settings || saving}
-                            onClick={() => void pickDir(key)}
-                          >
-                            <Trans comment="打开系统目录选择器">选择目录</Trans>
-                          </Button>
-                          {current?.[key] && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={resetLabel}
-                              disabled={saving}
-                              onClick={() => {
-                                setDraft((previous) => ({
-                                  ...previous,
-                                  [key]: null,
-                                }));
-                                setFeedback("idle");
-                              }}
-                            >
-                              <Trans comment="恢复默认存储目录">恢复默认</Trans>
-                            </Button>
-                          )}
-                        </div>
-                      </Field>
-                    );
-                  },
-                )}
+                </Field>
+              </FieldGroup>
               {restartPending && (
                 <Alert>
                   <AlertTitle>
@@ -445,124 +632,81 @@ export function EngineStorageSettings() {
                   </AlertDescription>
                 </Alert>
               )}
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldTitle>
-                    <Trans>应用缓存清理</Trans>
-                  </FieldTitle>
-                  <FieldDescription>
-                    <Trans>
-                      清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。
-                    </Trans>
-                  </FieldDescription>
-                  {typeof cacheFeedback === "object" &&
-                    "kind" in cacheFeedback && (
-                      <FieldDescription role="status">
-                        {/* 清理回执展示真实回收条目数；0 项也是诚实结果 */}
-                        {cacheFeedback.items > 0
-                          ? t`已清理 ${cacheFeedback.items} 项：旧试听临时文件和设备校准数据。`
-                          : t`没有需要清理的缓存。`}
-                      </FieldDescription>
-                    )}
-                  {typeof cacheFeedback === "object" &&
-                    "error" in cacheFeedback && (
-                      <FieldDescription role="alert">
-                        {cacheFeedback.error}
-                      </FieldDescription>
-                    )}
-                </FieldContent>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!settings || cacheFeedback === "saving"}
-                  onClick={() => {
-                    setCacheFeedback("saving");
-                    void commands.clearApplicationCache().then(
-                      (items) => setCacheFeedback({ kind: "cleared", items }),
-                      (cause) =>
-                        setCacheFeedback({ error: errorMessage(cause) }),
-                    );
-                  }}
-                >
-                  {cacheFeedback === "saving" ? (
-                    <Trans comment="正在清理应用缓存">清理中…</Trans>
-                  ) : (
-                    <Trans>清理应用缓存</Trans>
-                  )}
-                </Button>
-              </Field>
             </FieldSet>
             <FieldSet>
-              <FieldLegend variant="label">
+              <FieldLegend>
                 <Trans comment="存储设置的下载源分组标题">下载源</Trans>
               </FieldLegend>
-              <Field data-invalid={!!form.formState.errors.endpoint}>
-                <FieldLabel htmlFor="engine-download-endpoint">
-                  <Trans comment="模型下载源端点设置">下载源端点</Trans>
-                </FieldLabel>
-                <Input
-                  {...form.register("endpoint")}
-                  id="engine-download-endpoint"
-                  placeholder="https://huggingface.co"
-                  disabled={!settings || saving}
-                  aria-invalid={!!form.formState.errors.endpoint}
-                  aria-describedby={`engine-endpoint-description${form.formState.errors.endpoint ? " engine-endpoint-error" : ""}`}
-                />
-                <FieldDescription id="engine-endpoint-description">
-                  <Trans>
-                    网络受限时可填镜像端点，如 https://hf-mirror.com。
-                  </Trans>
-                </FieldDescription>
-                {form.formState.errors.endpoint && (
-                  <FieldError id="engine-endpoint-error">
-                    <Trans>请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。</Trans>
-                  </FieldError>
-                )}
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="engine-download-token">
-                  <Trans comment="下载源访问凭据设置">访问凭据（可选）</Trans>
-                </FieldLabel>
-                <Input
-                  {...form.register("token")}
-                  id="engine-download-token"
-                  type="password"
-                  placeholder={
-                    settings?.has_download_token
-                      ? t`留空以保留现有凭据`
-                      : "hf_…"
-                  }
-                  disabled={!settings || saving || removeToken}
-                  aria-describedby="engine-token-description"
-                  autoComplete="new-password"
-                />
-                <FieldDescription id="engine-token-description">
-                  <Trans>
-                    凭据仅保存在本机应用配置目录，不写入工程或日志。
-                  </Trans>
-                </FieldDescription>
-                {settings?.has_download_token && (
-                  <Controller
-                    control={form.control}
-                    name="removeToken"
-                    render={({ field }) => (
-                      <label
-                        htmlFor="engine-remove-token"
-                        className="flex items-center gap-2 text-sm"
-                      >
-                        <Checkbox
-                          id="engine-remove-token"
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                          disabled={saving}
-                        />
-                        <Trans>移除现有下载凭据</Trans>
-                      </label>
-                    )}
+              <FieldGroup className={cn(storageRows, "max-w-2xl")}>
+                <Field data-invalid={!!form.formState.errors.endpoint}>
+                  <FieldLabel htmlFor="engine-download-endpoint">
+                    <Trans comment="模型下载源端点设置">下载源端点</Trans>
+                  </FieldLabel>
+                  <Input
+                    {...form.register("endpoint")}
+                    id="engine-download-endpoint"
+                    placeholder="https://huggingface.co"
+                    disabled={!settings || saving}
+                    aria-invalid={!!form.formState.errors.endpoint}
+                    aria-describedby={`engine-endpoint-description${form.formState.errors.endpoint ? " engine-endpoint-error" : ""}`}
                   />
-                )}
-              </Field>
+                  <FieldDescription id="engine-endpoint-description">
+                    <Trans>
+                      网络受限时可填镜像端点，如 https://hf-mirror.com。
+                    </Trans>
+                  </FieldDescription>
+                  {form.formState.errors.endpoint && (
+                    <FieldError id="engine-endpoint-error">
+                      <Trans>
+                        请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。
+                      </Trans>
+                    </FieldError>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="engine-download-token">
+                    <Trans comment="下载源访问凭据设置">访问凭据（可选）</Trans>
+                  </FieldLabel>
+                  <Input
+                    {...form.register("token")}
+                    id="engine-download-token"
+                    type="password"
+                    placeholder={
+                      settings?.has_download_token
+                        ? t`留空以保留现有凭据`
+                        : "hf_…"
+                    }
+                    disabled={!settings || saving || removeToken}
+                    aria-describedby="engine-token-description"
+                    autoComplete="new-password"
+                  />
+                  <FieldDescription id="engine-token-description">
+                    <Trans>
+                      凭据仅保存在本机应用配置目录，不写入工程或日志。
+                    </Trans>
+                  </FieldDescription>
+                  {settings?.has_download_token && (
+                    <Controller
+                      control={form.control}
+                      name="removeToken"
+                      render={({ field }) => (
+                        <label
+                          htmlFor="engine-remove-token"
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <Checkbox
+                            id="engine-remove-token"
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                            disabled={saving}
+                          />
+                          <Trans>移除现有下载凭据</Trans>
+                        </label>
+                      )}
+                    />
+                  )}
+                </Field>
+              </FieldGroup>
             </FieldSet>
           </div>
           {error && (
@@ -582,45 +726,6 @@ export function EngineStorageSettings() {
             </Alert>
           )}
         </fieldset>
-        {/* 保存栏钉在滚动区底部：主操作始终可达，生效时机跟随决定点。 */}
-        <div className="sticky bottom-0 -mx-5 mt-6 -mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-card px-5 py-3">
-          <p role="status" className="min-w-0 flex-1 text-xs">
-            {feedback === "saved" && !dirty ? (
-              <span className="text-foreground">
-                <Trans comment="设置已保存的确认，说明生效范围">
-                  已保存，对后续任务生效。
-                </Trans>
-              </span>
-            ) : dirty ? (
-              <Trans comment="保存前的生效时机提示">
-                应用数据与缓存目录重启后生效，其余保存后生效。
-              </Trans>
-            ) : null}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!settings || saving || !dirty}
-            onClick={() => {
-              setDraft({});
-              form.reset({
-                endpoint: settings?.download_endpoint ?? "",
-                token: "",
-                removeToken: false,
-              });
-              setFeedback("idle");
-            }}
-          >
-            <Trans>放弃修改</Trans>
-          </Button>
-          <Button type="submit" disabled={!settings || saving || !dirty}>
-            {saving ? (
-              <Trans comment="正在保存设置">保存中…</Trans>
-            ) : (
-              <Trans comment="保存下载源设置">保存设置</Trans>
-            )}
-          </Button>
-        </div>
       </form>
     </section>
   );

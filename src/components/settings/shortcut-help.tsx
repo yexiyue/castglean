@@ -28,15 +28,17 @@ const descriptions = {
 export function ShortcutHelp() {
   const { t } = useLingui();
   return (
-    <dl className="divide-y">
+    <dl className="divide-y divide-border/60">
       {(Object.keys(descriptions) as Array<keyof typeof descriptions>).map(
         (id) => (
           <div
             key={id}
-            className="flex items-center justify-between gap-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5"
           >
             <dt className="min-w-0 text-sm">
-              <span className="block">{t(descriptions[id].name)}</span>
+              <span className="block font-medium">
+                {t(descriptions[id].name)}
+              </span>
               <span className="text-xs text-muted-foreground">
                 {t(descriptions[id].scope)}
               </span>

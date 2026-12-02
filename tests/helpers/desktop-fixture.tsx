@@ -577,7 +577,21 @@ if (params.get("fixture") === "desktop") {
       if (pendingLlmProbe?.id === args.requestId) pendingLlmProbe.finish("cancelled");
       return null;
     }
-    if (command === "get_engine_settings") { if (window.fixture.failEngineRead) throw "read_failed"; return engineSettingsView(); }
+    if (command === "get_engine_settings") {
+      const read = () => {
+        if (window.fixture.failEngineRead) throw "read_failed";
+        return engineSettingsView();
+      };
+      if (window.fixture.delayEngineRead) {
+        return new Promise<void>((resolve) => {
+          window.fixture.releaseEngineRead = resolve;
+        }).then(() => {
+          delete window.fixture.releaseEngineRead;
+          return read();
+        });
+      }
+      return read();
+    }
     if (command === "update_engine_settings") {
       const fingerprint = JSON.stringify(args.settings);
       if (engineReceipts.has(args.operationId)) {

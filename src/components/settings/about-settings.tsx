@@ -86,118 +86,126 @@ export function AboutSettings() {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center gap-4">
-        <img src={logoUrl} alt="" className="size-20 shrink-0 object-contain" />
-        <div className="min-w-0 space-y-2">
-          <h3 className="text-xl font-semibold">CastGlean · 拾角</h3>
-          <p className="text-sm text-muted-foreground">
-            <Trans>小说与有声内容制作工作台。</Trans>
-          </p>
-        </div>
-      </div>
-      <dl className="space-y-4 border-y py-4 text-sm">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">
-            <Trans comment="关于页面中的应用发布版本">版本</Trans>
-          </dt>
-          <dd className="tabular-nums">{appConfig.version}</dd>
-        </div>
-        {links.map((link) => (
-          <div
-            key={link.id}
-            className="flex flex-wrap items-baseline justify-between gap-3"
-          >
-            <dt className="text-muted-foreground">{link.label}</dt>
-            <dd className="flex h-7 items-center gap-1">
-              {failedUrl === link.href && (
-                <ActionFeedback message={t`无法打开浏览器`}>
-                  <code className="text-xs break-all select-all">{link.href}</code>
-                </ActionFeedback>
-              )}
-              <a
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={link.accessibleLabel}
-                className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4"
-                onClick={(event) => {
-                  if (!isTauri()) return;
-                  event.preventDefault();
-                  setFailedUrl(null);
-                  void openUrl(link.href).catch(() => setFailedUrl(link.href));
-                }}
-              >
-                {link.text}
-                <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
-              </a>
-            </dd>
+    <section className="flex flex-col gap-8">
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex items-center gap-3">
+          <img
+            src={logoUrl}
+            alt=""
+            className="size-12 shrink-0 object-contain"
+          />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">CastGlean · 拾角</h2>
+            <p className="text-sm text-muted-foreground">
+              <Trans>小说与有声内容制作工作台。</Trans>
+            </p>
           </div>
-        ))}
-      </dl>
-      <DesktopUpdateSettings />
-      <div className="space-y-3 border-t pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            {t({
-              comment: "诊断导出说明：包含哪些内容、隐私边界",
-              message:
-                "导出最近日志与应用信息，用于问题排查；不包含小说正文与密钥。",
-            })}
-          </p>
-          {inventory ? (
+        </div>
+        <dl className="divide-y divide-border/60 text-sm *:py-2 *:first:pt-0 *:last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <dt className="text-muted-foreground">
+              <Trans comment="关于页面中的应用发布版本">版本</Trans>
+            </dt>
+            <dd className="tabular-nums">{appConfig.version}</dd>
+          </div>
+          {links.map((link) => (
+            <div
+              key={link.id}
+              className="flex flex-wrap items-baseline justify-between gap-3"
+            >
+              <dt className="text-muted-foreground">{link.label}</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-1">
+                {failedUrl === link.href && (
+                  <ActionFeedback message={t`无法打开浏览器`}>
+                    <code className="text-xs break-all select-all">
+                      {link.href}
+                    </code>
+                  </ActionFeedback>
+                )}
+                <a
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={link.accessibleLabel}
+                  className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4"
+                  onClick={(event) => {
+                    if (!isTauri()) return;
+                    event.preventDefault();
+                    setFailedUrl(null);
+                    void openUrl(link.href).catch(() =>
+                      setFailedUrl(link.href),
+                    );
+                  }}
+                >
+                  {link.text}
+                  <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+                </a>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">
+        <DesktopUpdateSettings />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              {t({
+                comment: "诊断导出说明：包含哪些内容、隐私边界",
+                message:
+                  "导出最近日志与应用信息，用于问题排查；不包含小说正文与密钥。",
+              })}
+            </p>
             <button
               type="button"
               className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4 disabled:opacity-50"
-              disabled={exportState.kind === "busy"}
-              onClick={() => void exportDiagnostics()}
+              disabled={
+                exportState.kind === "busy" || (!inventory && !isTauri())
+              }
+              onClick={() =>
+                void (inventory ? exportDiagnostics() : loadInventory())
+              }
             >
               <FileDownloadIcon aria-hidden="true" className="size-3.5" />
-              {t({ comment: "确认导出诊断包按钮", message: "选择位置并导出" })}
+              {inventory ? (
+                <Trans comment="确认导出诊断包按钮">选择位置并导出</Trans>
+              ) : (
+                <Trans comment="导出诊断信息入口按钮">导出诊断信息</Trans>
+              )}
             </button>
-          ) : (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4 disabled:opacity-50"
-              disabled={!isTauri() || exportState.kind === "busy"}
-              onClick={() => void loadInventory()}
-            >
-              <FileDownloadIcon aria-hidden="true" className="size-3.5" />
-              {t({ comment: "导出诊断信息入口按钮", message: "导出诊断信息" })}
-            </button>
+          </div>
+          {inventory && (
+            <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+              {inventory.files.map((file) => (
+                <li
+                  key={file.name}
+                  className="flex justify-between gap-4 tabular-nums"
+                >
+                  <span className="wrap-anywhere">{file.name}</span>
+                  <span>{formatBytes(file.bytes)}</span>
+                </li>
+              ))}
+              {inventory.summary.map((item) => (
+                <li key={item} className="wrap-anywhere">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          )}
+          {exportState.kind === "done" && (
+            <p className="text-sm wrap-anywhere">
+              <Trans>已导出到 {exportState.path}。</Trans>
+            </p>
+          )}
+          {exportState.kind === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              {t({
+                comment: "诊断导出失败提示",
+                message: "导出失败，请重试或换一个保存位置。",
+              })}
+            </p>
           )}
         </div>
-        {inventory && (
-          <ul className="space-y-1 border-t pt-3 text-xs text-muted-foreground">
-            {inventory.files.map((file) => (
-              <li
-                key={file.name}
-                className="flex justify-between gap-4 tabular-nums"
-              >
-                <span className="wrap-anywhere">{file.name}</span>
-                <span>{formatBytes(file.bytes)}</span>
-              </li>
-            ))}
-            {inventory.summary.map((item) => (
-              <li key={item} className="wrap-anywhere">
-                {item}
-              </li>
-            ))}
-          </ul>
-        )}
-        {exportState.kind === "done" && (
-          <p className="text-sm wrap-anywhere">
-            <Trans>已导出到 {exportState.path}。</Trans>
-          </p>
-        )}
-        {exportState.kind === "failed" && (
-          <p role="alert" className="text-sm text-destructive">
-            {t({
-              comment: "诊断导出失败提示",
-              message: "导出失败，请重试或换一个保存位置。",
-            })}
-          </p>
-        )}
       </div>
       <div className="flex flex-wrap items-center gap-5">
         <img
