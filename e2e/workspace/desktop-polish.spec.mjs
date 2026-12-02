@@ -129,7 +129,7 @@ try {
   const search = page.getByRole("searchbox", { name: "搜索设置分类", exact: true });
   await search.fill("NO-MATCH"); await search.press("Escape");
   assert.equal(await search.inputValue(), ""); assert.equal(await settings.isVisible(), true);
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "退出设置", exact: true }).click();
   await settings.waitFor({ state: "hidden" });
   await finish(page);
   console.log("PASS searches, detail overlays, batch selection, creation drafts, validation and settings Escape");

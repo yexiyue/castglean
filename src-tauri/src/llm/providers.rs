@@ -210,6 +210,7 @@ pub(crate) async fn list(
     Ok(result
         .data
         .into_iter()
+        .filter(|model| super::config::valid_text(&model.id, super::config::MAX_MODEL_ID_CHARS))
         .map(|m| ListedModel {
             output_limit: m.max_output_tokens.filter(|v| *v > 0),
             model: LlmModel {
@@ -256,7 +257,17 @@ pub(crate) async fn list(
                 context_window: m.context_length.filter(|v| *v > 0),
                 reasoning: ReasoningSetting::Lowest,
                 max_output_tokens: None,
-                name: m.name.unwrap_or_else(|| m.id.clone()),
+                name: m
+                    .name
+                    .filter(|name| {
+                        super::config::valid_text(name, super::config::MAX_MODEL_NAME_CHARS)
+                    })
+                    .unwrap_or_else(|| {
+                        m.id.trim()
+                            .chars()
+                            .take(super::config::MAX_MODEL_NAME_CHARS)
+                            .collect()
+                    }),
                 model_id: m.id.clone(),
                 id: m.id,
             },

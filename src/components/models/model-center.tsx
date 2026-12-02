@@ -275,7 +275,11 @@ export function ModelCenter(): ReactElement {
         ) : undefined
       }
       actions={
-        <Button variant="outline" onClick={() => openSettings("storage")}>
+        <Button
+          variant="outline"
+          data-settings-opener="model-storage"
+          onClick={(event) => openSettings("storage", event.currentTarget)}
+        >
           <FolderIcon data-icon="inline-start" />
           <Trans comment="打开应用资源存储偏好">存储设置</Trans>
         </Button>

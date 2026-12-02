@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { expect } from '@playwright/test';
 import { test } from "../managed-browser.mjs";
 
 test("llm-settings", async ({ flowBrowser: browser }) => {
@@ -8,11 +9,20 @@ test("llm-settings", async ({ flowBrowser: browser }) => {
 
 for (const locale of ['zh','en']) for (const theme of ['light','dark']) for (const width of [1024,720]) {
  const page=await browser.newPage({viewport:{width,height:680}});
- await page.goto(`http://localhost:1437/settings?fixture=desktop&llmFixture=1&section=models&locale=${locale}&theme=${theme}`);
+ await page.goto(`/settings?fixture=desktop&llmFixture=1&section=models&locale=${locale}&theme=${theme}`);
  await page.locator('[data-slot="settings-layout"]').waitFor();
  const add=page.getByRole('button',{name:locale==='zh'?'添加连接':'Add connection',exact:true}); await add.click();
+ const brands = page.getByRole('radiogroup').locator('svg[viewBox]:has(title)');
+ await expect(brands).toHaveCount(15);
+ await expect.poll(() => brands.evaluateAll((icons) => icons.every((icon) =>
+   icon.getAttribute('aria-hidden') === 'true' &&
+   icon.querySelector('path') && icon.getBoundingClientRect().width === 16,
+ ))).toBe(true);
+ await page.getByRole('radio',{name:locale==='zh'?'自定义连接':'Custom connection',exact:true}).click();
+ const key = page.getByLabel(locale === 'zh' ? 'API 密钥' : 'API key', { exact: true });
+ await expect(key).toBeInViewport();
  const url=page.locator('input[type=url]'); await url.fill('http://localhost:1234/v1');
- await page.getByLabel(locale === 'zh' ? 'API 密钥' : 'API key', { exact: true }).fill('test-key');
+ await key.fill('test-key');
  await page.getByRole('button',{name:locale==='zh'?'获取模型列表':'Fetch model list',exact:true}).click();
  await page.getByText('Remote model').waitFor();
  const call=await page.evaluate(()=>window.fixture.calls.find(x=>x.command==='llm_list_remote_models'));
@@ -23,10 +33,15 @@ for (const locale of ['zh','en']) for (const theme of ['light','dark']) for (con
  await page.close();
 }
 const page=await browser.newPage({viewport:{width:1024,height:680}});
-await page.goto('http://localhost:1437/settings?fixture=desktop&llmFixture=1&section=models&locale=zh&theme=light');
+await page.goto('/settings?fixture=desktop&llmFixture=1&section=models&locale=zh&theme=light');
+await page.getByRole("button", { name: /^本地服务/ }).click();
 await page.getByRole('button',{name:'编辑连接'}).click();
 await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
-await page.getByText('Remote model').waitFor();
+const catalog = page.getByRole("dialog", { name: "选择模型" });
+await catalog.getByText('Remote model').waitFor();
+await catalog.getByRole("button", { name: "取消" }).click();
+await catalog.waitFor({ state: "hidden" });
+await page.getByRole("button", { name: "模型参数 示例模型" }).click();
 const effort = page.getByRole('combobox',{name:'思考强度'});
 assert.equal(await effort.isDisabled(),false);
 await effort.selectOption('high');

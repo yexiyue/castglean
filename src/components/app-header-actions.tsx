@@ -58,7 +58,8 @@ export function SettingsTrigger() {
           <Button
             variant={active ? "secondary" : "ghost"}
             size="icon-lg"
-            onClick={() => openSettings("general")}
+            onClick={(event) => openSettings(undefined, event.currentTarget)}
+            data-settings-opener="gear"
             aria-current={active ? "page" : undefined}
             aria-label={t({ comment: "打开应用设置", message: "设置" })}
           />

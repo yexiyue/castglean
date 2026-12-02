@@ -25,7 +25,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), theme === "dark");
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.getByRole("button", { name: en ? "Back" : "返回", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: en ? "Exit settings" : "退出设置", exact: true }).click(); await dialog.waitFor({ state: "hidden" });
     await page.waitForFunction(name => document.activeElement?.getAttribute("aria-label") === name, en ? "Settings" : "设置");
     await chapter.waitFor();
     assert.equal(await page.evaluate(() => window.fixture.calls.some(call => call.command === "update_engine_settings")), false);

@@ -100,6 +100,21 @@ if (params.get("fixture") === "desktop") {
   window.fixture.advanceImportRevision = () => { created.revision++; persistCreated(); };
   const importReceipts = new Map();
   const llmReceipts = new Map();
+  const llmConnections = params.has("llmFixture") ? [{
+    id: "connection-1",
+    name: "本地服务",
+    protocol: "openai",
+    endpoint: "http://localhost:1234/v1",
+    revision: 1,
+    hasKey: true,
+    models: [{ id: "model-1", modelId: "example-model", name: "示例模型", contextWindow: 32768, maxOutputTokens: null, reasoning: "lowest" }],
+    probes: [],
+  }] : [];
+  let llmDefaultModel = null;
+  let pendingLlmProbe = null;
+  const llmSnapshot = () => structuredClone({
+    connections: llmConnections, defaultModel: llmDefaultModel, cleanupRequired: false, reasoningCatalog: [],
+  });
   window.fixture.llmWrites = 0;
   const voiceBindings = [];
   window.fixture.failBindingRead = params.has("initialBindingFailure");
@@ -481,21 +496,86 @@ if (params.get("fixture") === "desktop") {
       if (args.playing) return new Promise((resolve) => { window.fixture.releaseVoiceLease = () => resolve(null); });
       return null;
     }
-    if (command === "llm_snapshot") return { connections: params.has("llmFixture") ? [{id:"connection-1",name:"本地服务",protocol:"openai",endpoint:"http://localhost:1234/v1",revision:1,hasKey:true,models:[{id:"model-1",modelId:"example-model",name:"示例模型",contextWindow:32768,maxOutputTokens:null,reasoning:"lowest"}],probes:[]}] : [], defaultModel: null, cleanupRequired: false, reasoningCatalog: [] };
+    if (command === "llm_snapshot") return llmSnapshot();
     if (command === "llm_update_connection" && params.has("llmFixture")) {
-      if (llmReceipts.has(args.operationId)) return llmReceipts.get(args.operationId);
+      if (llmReceipts.has(args.operationId)) return llmSnapshot();
       if (window.fixture.failLlmSave) throw "write_failed";
-      const result = { connections: [], defaultModel: null, cleanupRequired: false, reasoningCatalog: [] };
-      llmReceipts.set(args.operationId, result);
+      const { id, expectedRevision, credential, ...configuration } = args.change;
+      const index = llmConnections.findIndex((connection) => connection.id === id);
+      const previous = llmConnections[index];
+      if ((previous?.revision ?? null) !== expectedRevision) throw "conflict";
+      const updated = {
+        ...configuration,
+        id: id ?? crypto.randomUUID(),
+        revision: (previous?.revision ?? 0) + 1,
+        hasKey: credential.kind === "replace" || (credential.kind === "keep" && !!previous?.hasKey),
+        probes: previous?.probes ?? [],
+      };
+      if (index < 0) llmConnections.push(updated);
+      else llmConnections[index] = updated;
+      if (llmDefaultModel?.connectionId === updated.id &&
+          !updated.models.some((model) => model.id === llmDefaultModel.modelId)) llmDefaultModel = null;
+      llmReceipts.set(args.operationId, updated.id);
       window.fixture.llmWrites++;
       if (window.fixture.loseLlmReply) { window.fixture.loseLlmReply = false; throw new Error("synthetic reply lost"); }
-      return result;
+      return llmSnapshot();
     }
     if (command === "llm_list_remote_models" && params.has("llmFixture")) {
       if (window.fixture.failLlmList) throw "network";
-      const result = [{model:{id:"remote",modelId:"remote-model",name:"Remote model",contextWindow:32768,maxOutputTokens:null,reasoning:"lowest"},outputLimit:2048},{model:{id:"example-model",modelId:"example-model",name:"Existing model",contextWindow:32768,maxOutputTokens:null,reasoning:"lowest",advertisedReasoning:{endpoint:args.endpoint,protocol:args.protocol,modelId:"example-model",levels:["low","medium","high"]}},outputLimit:null}];
+      const result = window.fixture.emptyLlmList ? [] : [
+        { model: { id: "remote", modelId: "remote-model", name: "Remote model", contextWindow: 32768, maxOutputTokens: null, reasoning: "lowest" }, outputLimit: 2048 },
+        { model: { id: "example-model", modelId: "example-model", name: "Existing model", contextWindow: 32768, maxOutputTokens: null, reasoning: "lowest", advertisedReasoning: { endpoint: args.endpoint, protocol: args.protocol, modelId: "example-model", levels: ["low", "medium", "high"] } }, outputLimit: null },
+      ];
+      if (params.has("llmCatalog") && !window.fixture.emptyLlmList) {
+        result.push({
+          model: { id: "second-remote", modelId: "sample/extra-model", name: "Extra model", contextWindow: 131072, maxOutputTokens: null, reasoning: "lowest" },
+          outputLimit: 4096,
+        });
+        const modelCount = params.get("llmCatalog") === "large" ? 268 : 36;
+        for (let i = 1; i <= modelCount; i++) {
+          const modelId = `sample/fixture-${i}`;
+          result.push({ model: { id: modelId, modelId, name: `Fixture model ${i}`, contextWindow: null, maxOutputTokens: null, reasoning: "lowest" }, outputLimit: null });
+        }
+      }
       if (window.fixture.delayLlmList) return new Promise((resolve) => { window.fixture.releaseLlmList = () => resolve(result); });
       return result;
+    }
+    if (command === "llm_set_default" && params.has("llmFixture")) {
+      llmDefaultModel = args.selected;
+      return llmSnapshot();
+    }
+    if (command === "llm_delete_connection" && params.has("llmFixture")) {
+      const index = llmConnections.findIndex((connection) => connection.id === args.id);
+      if (index < 0 || llmConnections[index].revision !== args.revision) throw "conflict";
+      llmConnections.splice(index, 1);
+      if (llmDefaultModel?.connectionId === args.id) llmDefaultModel = null;
+      return llmSnapshot();
+    }
+    if (command === "llm_probe" && params.has("llmFixture")) {
+      const connection = llmConnections.find((entry) => entry.id === args.selected.connectionId);
+      const { modelId } = args.selected;
+      if (!connection?.models.some((model) => model.id === modelId)) throw "model_not_found";
+      const revision = connection.revision;
+      const record = (failure) => {
+        const probe = { modelId, kind: args.kind, revision, failure, testedAt: "1796169600" };
+        connection.probes = connection.probes.filter((previous) => previous.modelId !== modelId || previous.kind !== args.kind);
+        connection.probes.push(probe);
+        return llmSnapshot();
+      };
+      if (!window.fixture.delayLlmProbe) return record(null);
+      return new Promise((resolve) => {
+        const finish = (failure = null) => {
+          pendingLlmProbe = null;
+          delete window.fixture.releaseLlmProbe;
+          resolve(record(failure));
+        };
+        pendingLlmProbe = { id: args.requestId, finish };
+        window.fixture.releaseLlmProbe = finish;
+      });
+    }
+    if (command === "llm_cancel_probe" && params.has("llmFixture")) {
+      if (pendingLlmProbe?.id === args.requestId) pendingLlmProbe.finish("cancelled");
+      return null;
     }
     if (command === "get_engine_settings") { if (window.fixture.failEngineRead) throw "read_failed"; return engineSettingsView(); }
     if (command === "update_engine_settings") {

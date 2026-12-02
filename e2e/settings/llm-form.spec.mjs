@@ -5,8 +5,9 @@ test("llm-form", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
 page.setDefaultTimeout(15000);
 try {
-  await page.goto("http://localhost:1437/settings?fixture=desktop&llmFixture=1&windowFixture=1&section=models&locale=zh");
+  await page.goto("/settings?fixture=desktop&llmFixture=1&windowFixture=1&section=models&locale=zh");
   await page.getByRole("button", { name: "添加连接", exact: true }).click();
+  await page.getByRole("radio", { name: "自定义连接", exact: true }).click();
   const name = page.getByLabel("连接名称");
   const endpoint = page.getByLabel("服务地址");
   const key = page.getByLabel("API 密钥");
@@ -15,12 +16,17 @@ try {
   assert.equal(await name.evaluate((element) => document.activeElement === element), true);
   await name.fill("测试连接");
   await key.fill("fixture-secret");
+  await page.getByRole("button", { name: "保存连接" }).click();
+  await page.waitForFunction(() => document.querySelector('input[type=url]')?.getAttribute("aria-invalid") === "true");
+  assert.equal(await page.evaluate(() => window.fixture.calls.some(
+    (call) => call.command === "llm_list_remote_models",
+  )), false);
   const dialog = page.locator('[data-slot="settings-layout"]');
   await dialog.getByRole("button", { name: "通用", exact: true }).click();
   await dialog.getByRole("button", { name: "服务连接", exact: true }).click();
   assert.equal(await name.inputValue(), "测试连接");
   assert.equal(await key.inputValue(), "fixture-secret");
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "退出设置", exact: true }).click();
   await page.getByRole("button", { name: "设置", exact: true }).first().click();
   await page.locator('[data-slot="settings-layout"]').getByRole("button", { name: "服务连接", exact: true }).click();
   assert.equal(await name.inputValue(), "测试连接");
@@ -40,19 +46,22 @@ try {
   assert.equal(await page.evaluate(() => JSON.stringify({ local: localStorage, session: sessionStorage }).includes("fixture-secret")), false);
   await page.evaluate(() => { window.fixture.failLlmSave = false; });
   await page.getByRole("button", { name: "重试原保存" }).click();
-  await page.getByRole("button", { name: "添加连接", exact: true }).waitFor();
+  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
   const writes = await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "llm_update_connection"));
   assert.deepEqual(writes.map((call) => call.args.change.credential), [{ kind: "replace", value: "fixture-secret" }, { kind: "replace", value: "fixture-secret" }]);
   assert.equal(writes[0].args.operationId, writes[1].args.operationId);
+  await page.getByRole("button", { name: "返回连接列表", exact: true }).click();
   await page.getByRole("button", { name: "添加连接", exact: true }).click();
+  await page.getByRole("radio", { name: "自定义连接", exact: true }).click();
   assert.equal(await page.getByLabel("API 密钥").inputValue(), "");
   await page.getByLabel("连接名称").fill("回执丢失测试");
+  await endpoint.fill("http://localhost:1234/v1");
   await page.evaluate(() => { window.fixture.loseLlmReply = true; });
   await page.getByRole("button", { name: "保存连接" }).click();
   await page.getByRole("button", { name: "重试原保存" }).waitFor();
   assert.equal(await page.getByLabel("连接名称").isDisabled(), true);
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), true);
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "退出设置", exact: true }).click();
   await page.waitForFunction(() => typeof window.fixture.fireWindowClose === "function");
   await page.evaluate(() => window.fixture.fireWindowClose());
   const close = page.getByRole("alertdialog", { name: "关闭 CastGlean？" });
@@ -61,7 +70,7 @@ try {
   await page.getByRole("button", { name: "设置", exact: true }).first().click();
   await page.locator('[data-slot="settings-layout"]').getByRole("button", { name: "服务连接", exact: true }).click();
   await page.getByRole("button", { name: "重试原保存" }).click();
-  await page.getByRole("button", { name: "添加连接", exact: true }).waitFor();
+  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
   const replay = await page.evaluate(() => ({ calls: window.fixture.calls.filter((call) => call.command === "llm_update_connection"), writes: window.fixture.llmWrites }));
   assert.equal(replay.writes, 2);
   assert.deepEqual(replay.calls[2].args, replay.calls[3].args);

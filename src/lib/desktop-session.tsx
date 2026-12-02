@@ -12,11 +12,50 @@ import { PendingAiStarts } from "@/lib/ai";
 import { BindingOperationRegistry } from "@/lib/binding-operations";
 import { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import { SegmentEditRegistry } from "@/lib/segment-edit-registry";
+import { settingsSection } from "@/lib/settings-navigation";
 import { StructureOperationRegistry } from "@/lib/structure-operation";
 import { StudioOperationRegistry } from "@/lib/studio-operations";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 
 type WorkspaceValues = Record<string, unknown>;
+
+interface SettingsOrigin {
+  href: string;
+  tag: string;
+  opener: string | null;
+  id: string;
+  label: string | null;
+  text: string;
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    settingsOrigin?: SettingsOrigin;
+  }
+}
+
+function settingsOrigin(href: string, trigger?: HTMLElement) {
+  const element = trigger ?? document.activeElement;
+  if (
+    !(element instanceof HTMLElement) ||
+    !element.matches(
+      "button, a[href], input, select, textarea, [role=combobox]",
+    )
+  )
+    return;
+  const label = element.getAttribute("aria-label");
+  return {
+    href,
+    tag: element.tagName,
+    opener: element.getAttribute("data-settings-opener"),
+    id: element.id,
+    label,
+    text:
+      label || element.id
+        ? ""
+        : (element.textContent?.trim().slice(0, 120) ?? ""),
+  };
+}
 
 interface DesktopSession {
   openIds: string[];
@@ -40,7 +79,7 @@ interface DesktopSession {
    *  由 restoreSettingsFocus 归还焦点。 */
   openSettings: (section?: string, returnFocusTo?: HTMLElement) => void;
   /** 焦点归还：回到打开设置前的元素（对应对话框时代的关闭归还焦点）。 */
-  restoreSettingsFocus: () => (() => void) | undefined;
+  restoreSettingsFocus: (origin: SettingsOrigin) => () => void;
 }
 const SessionContext: Context<DesktopSession | null> =
   import.meta.hot?.data.desktopContext ??
@@ -164,59 +203,56 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [hasUnsavedStructure]);
-  const settingsOpener = useRef<{
-    element: HTMLElement;
-    id: string;
-    label: string | null;
-    text: string;
-  } | null>(null);
+  const lastSettingsSection = useRef(settingsSection(undefined));
+  useEffect(() => {
+    if (onSettingsPage) {
+      lastSettingsSection.current = settingsSection(location.search.section);
+    }
+  }, [onSettingsPage, location.search.section]);
   const openSettings = useCallback(
-    (section = "general", returnFocusTo?: HTMLElement) => {
-      if (!onSettingsPage) {
-        const element = returnFocusTo ?? document.activeElement;
-        settingsOpener.current =
-          element instanceof HTMLElement
-            ? {
-                element,
-                id: element.id,
-                label: element.getAttribute("aria-label"),
-                text: element.textContent ?? "",
-              }
-            : null;
-      }
+    (section?: string, returnFocusTo?: HTMLElement) => {
+      if (onSettingsPage && section === undefined) return;
       void navigate({
         to: "/settings",
         // 保留既有参数（fixture/主题等透传），section 指向目标分区
-        search: (previous) => ({ ...previous, section }),
+        search: (previous) => ({
+          ...previous,
+          section: section ?? lastSettingsSection.current,
+        }),
+        state: (previous) => ({
+          settingsOrigin: onSettingsPage
+            ? previous.settingsOrigin
+            : settingsOrigin(location.href, returnFocusTo),
+        }),
         // 已在设置页时只替换分区：后退一次离开设置，
         // 不逐个回退分区。
         replace: onSettingsPage,
       });
     },
-    [navigate, onSettingsPage],
+    [location.href, navigate, onSettingsPage],
   );
-  const restoreSettingsFocus = useCallback(() => {
-    const opener = settingsOpener.current;
-    settingsOpener.current = null;
-    if (!opener) return;
+  const restoreSettingsFocus = useCallback((opener: SettingsOrigin) => {
     let focused: HTMLElement | undefined;
     const focusOpener = (): boolean => {
       if (focused?.isConnected) return true;
       if (focused && document.activeElement !== document.body) return true;
       const matches = (element: HTMLElement): boolean => {
         if (element.getClientRects().length === 0) return false;
+        if (opener.opener)
+          return element.getAttribute("data-settings-opener") === opener.opener;
         // Generated component IDs can be reused by a different control after remount.
         if (opener.label)
           return element.getAttribute("aria-label") === opener.label;
         if (opener.id) return element.id === opener.id;
-        return !!opener.text && element.textContent === opener.text;
+        return (
+          !!opener.text &&
+          element.textContent?.trim().slice(0, 120) === opener.text
+        );
       };
-      const target =
-        opener.element.isConnected && matches(opener.element)
-          ? opener.element
-          : Array.from(
-              document.querySelectorAll<HTMLElement>(opener.element.tagName),
-            ).find(matches);
+      const target = Array.from(document.getElementsByTagName(opener.tag)).find(
+        (element): element is HTMLElement =>
+          element instanceof HTMLElement && matches(element),
+      );
       if (!target) return false;
       target.focus({ preventScroll: true });
       if (document.activeElement === target) focused = target;
@@ -277,12 +313,21 @@ export function useDesktopSession() {
 export function useOpenSettings(): DesktopSession["openSettings"] {
   const session = useContext(SessionContext);
   const navigate = useNavigate();
+  const href = useLocation({ select: (location) => location.href });
   return useCallback(
-    (section = "general", returnFocusTo?: HTMLElement) => {
+    (section?: string, returnFocusTo?: HTMLElement) => {
       if (session) session.openSettings(section, returnFocusTo);
-      else void navigate({ to: "/settings", search: { section } });
+      else
+        void navigate({
+          to: "/settings",
+          search: (previous) => ({
+            ...previous,
+            section: settingsSection(section),
+          }),
+          state: { settingsOrigin: settingsOrigin(href, returnFocusTo) },
+        });
     },
-    [session, navigate],
+    [href, session, navigate],
   );
 }
 

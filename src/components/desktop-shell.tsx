@@ -42,6 +42,7 @@ import { WorkspaceChromeContext } from "@/components/workspace-chrome";
 import { useDesktopWindow } from "@/hooks/use-desktop-window";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { useLocalProjects } from "@/lib/local-projects";
+import { settingsSection } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 
 export function DesktopShell({ children }: { children: ReactNode }) {
@@ -88,7 +89,13 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   const canGoForward = location.state.__TSR_index < lastHistoryIndex;
   function goBack() {
     if (canGoBack) history.back();
-    else if (onSettings) void navigate({ to: "/" });
+    else if (onSettings) {
+      void navigate({
+        to: "/",
+        replace: true,
+        search: (previous) => ({ ...previous, section: undefined }),
+      });
+    }
   }
   const backLabel = t({
     comment: "窗口顶栏导航历史的后退按钮",
@@ -98,13 +105,18 @@ export function DesktopShell({ children }: { children: ReactNode }) {
     comment: "窗口顶栏导航历史的前进按钮",
     message: "前进",
   });
-  // 焦点归还：离开设置页时把焦点还给打开设置前的元素（对话框时代语义）。
-  const wasOnSettings = useRef(false);
+  const exitSettingsLabel = t({
+    comment: "退出应用设置，回到进入前的页面",
+    message: "退出设置",
+  });
+  const previousLocation = useRef(location);
   useEffect(() => {
-    const leavingSettings = wasOnSettings.current && !onSettings;
-    wasOnSettings.current = onSettings;
-    if (leavingSettings) return restoreSettingsFocus();
-  }, [onSettings, restoreSettingsFocus]);
+    const previous = previousLocation.current;
+    previousLocation.current = location;
+    if (previous.pathname !== "/settings" || onSettings) return;
+    const origin = previous.state.settingsOrigin;
+    if (origin?.href === location.href) return restoreSettingsFocus(origin);
+  }, [location, onSettings, restoreSettingsFocus]);
   const currentId = location.pathname.startsWith("/project/")
     ? decodeURIComponent(location.pathname.slice(9))
     : undefined;
@@ -244,16 +256,19 @@ export function DesktopShell({ children }: { children: ReactNode }) {
                 render={
                   <Button
                     variant="ghost"
-                    size="icon-sm"
-                    aria-label={backLabel}
+                    size={onSettings ? "sm" : "icon-sm"}
+                    aria-label={onSettings ? exitSettingsLabel : backLabel}
                     disabled={!canGoBack && !onSettings}
                     onClick={goBack}
                   />
                 }
               >
-                <ChevronLeftIcon />
+                <ChevronLeftIcon data-icon="inline-start" aria-hidden />
+                {onSettings ? exitSettingsLabel : null}
               </TooltipTrigger>
-              <TooltipContent>{backLabel}</TooltipContent>
+              <TooltipContent>
+                {onSettings ? exitSettingsLabel : backLabel}
+              </TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger
@@ -339,15 +354,15 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             {onSettings && <LibrarySidebar />}
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden workspace-surface">
               <SettingsPanel
-                section={
-                  typeof location.search.section === "string"
-                    ? location.search.section
-                    : "general"
-                }
+                active={onSettings}
+                section={settingsSection(location.search.section)}
                 onSectionChange={(section) => {
                   void navigate({
                     to: "/settings",
                     search: (previous) => ({ ...previous, section }),
+                    state: (previous) => ({
+                      settingsOrigin: previous.settingsOrigin,
+                    }),
                     replace: true,
                   });
                 }}

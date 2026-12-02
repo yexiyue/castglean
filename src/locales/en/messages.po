@@ -36,6 +36,11 @@ msgstr " (file {fileNumber})"
 msgid "（未就绪）"
 msgstr "(not ready)"
 
+#. placeholder {0}: filtered.length
+#: src/components/settings/llm-model-catalog.tsx
+msgid "{0, plural, one {# 个模型} other {# 个模型}}"
+msgstr "{0, plural, one {# model} other {# models}}"
+
 #. placeholder {0}: result.counts.pending
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "{0, plural, one {# 处归属待核对} other {# 处归属待核对}}"
@@ -50,6 +55,11 @@ msgstr "{0, plural, one {# generation issue remaining} other {# generation issue
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "{0, plural, one {已标注 # 个片段} other {已标注 # 个片段}}"
 msgstr "{0, plural, one {# segment annotated} other {# segments annotated}}"
+
+#. placeholder {0}: autoAdded.added
+#: src/components/settings/llm-settings.tsx
+msgid "{0, plural, one {已自动加入 # 个模型} other {已自动加入 # 个模型}}"
+msgstr "{0, plural, one {Automatically added # model} other {Automatically added # models}}"
 
 #. placeholder {0}: selectedRows.length
 #: src/components/analysis/group-attribution-dialog.tsx
@@ -70,6 +80,11 @@ msgstr "{0, plural, one {Redo # unit} other {Redo # units}}"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "{0, plural, one {重录 # 段} other {重录 # 段}}"
 msgstr "{0, plural, one {Redid # unit} other {Redid # units}}"
+
+#. placeholder {0}: autoAdded.omitted
+#: src/components/settings/llm-settings.tsx
+msgid "{0, plural, one {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。} other {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。}}"
+msgstr "{0, plural, one {The connection reached its limit. # more model is available in the picker.} other {The connection reached its limit. # more models are available in the picker.}}"
 
 #. 模型目录中的预置音色数量
 #. placeholder {0}: entry.voices
@@ -192,9 +207,17 @@ msgstr "{candidateCount} candidates"
 #~ msgid "{completedUnits}/{unitCount} 个单元"
 #~ msgstr "{completedUnits}/{unitCount} units"
 
+#: src/components/settings/llm-connection-browser.tsx
+msgid "{count, plural, one {# 个模型} other {# 个模型}}"
+msgstr "{count, plural, one {# model} other {# models}}"
+
 #: src/components/assistant-ui/elements/tool-group.aui.tsx
 msgid "{count, plural, one {# 次工具调用} other {# 次工具调用}}"
 msgstr "{count, plural, one {# tool call} other {# tool calls}}"
+
+#: src/components/settings/llm-model-catalog.tsx
+msgid "{count, plural, one {已选 # 个} other {已选 # 个}}"
+msgstr "{count, plural, one {# selected} other {# selected}}"
 
 #: src/components/voices/audition-panel.tsx
 msgid "{count} / 500 字符"
@@ -251,6 +274,11 @@ msgstr "{seconds} seconds"
 #: src/components/projects/chapter-audio-track.tsx
 msgid "{seconds} 秒，每次调整 0.01 秒"
 msgstr "{seconds} seconds, in steps of 0.01 seconds"
+
+#. 同一个测试按钮在运行期间展示当前步骤，点击可停止测试
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "{stepNumber}/3 · {stepLabel} · 停止"
+msgstr "{stepNumber}/3 · {stepLabel} · Stop"
 
 #. 模型试听文本的字符数及上限
 #: src/components/voices/audition-panel.tsx
@@ -372,6 +400,26 @@ msgstr "Enter to send · Shift + Enter for a new line"
 msgid "Google Gemini API 官方端点或兼容代理。"
 msgstr "The official Google Gemini API endpoint or a compatible proxy."
 
+#. Kimi Code 中国区订阅连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "Kimi Code（中国）"
+msgstr "Kimi Code (China)"
+
+#. Kimi Code 国际区订阅连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "Kimi Code（国际）"
+msgstr "Kimi Code (Global)"
+
+#. 月之暗面按量 API 的中国区连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "Kimi 开放平台（中国）"
+msgstr "Kimi API (China)"
+
+#. 月之暗面按量 API 的国际区连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "Kimi 开放平台（国际）"
+msgstr "Kimi API (Global)"
+
 #. 模型中心的可选 NVIDIA 章节生成加速设置
 #: src/components/models/cuda-runtime-control.tsx
 msgid "NVIDIA CUDA 加速"
@@ -419,16 +467,25 @@ msgstr "Previous page"
 
 #. 模型列表中服务商提供的上下文或输入容量
 #: src/components/settings/llm-settings.tsx
-msgid "上下文"
-msgstr "Context"
+#~ msgid "上下文"
+#~ msgstr "Context"
+
+#. 厂商返回的模型上下文容量
+#. 模型简表中显示已配置上下文容量
+#. 模型简表中显示已配置上下文容量
+#. placeholder {0}: compactTokens(contextWindow)
+#. placeholder {0}: compactTokens(model.contextWindow)
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-model-probe-row.tsx
+#: src/components/settings/llm-settings.tsx
+msgid "上下文 {0}"
+msgstr "Context {0}"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "上下文用量"
 msgstr "Context usage"
 
-#. 模型上下文容量徽章说明
 #: src/components/assistant-ui/input/context-usage.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "上下文窗口"
 msgstr "Context window"
 
@@ -679,6 +736,11 @@ msgstr "Only TXT files are supported. Check the files you dropped or selected."
 msgid "仅看变化"
 msgstr "Changes only"
 
+#. 模型选择器筛选选中的未添加项目
+#: src/components/settings/llm-model-catalog.tsx
+msgid "仅看已选"
+msgstr "Selected only"
+
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "今天想做什么？"
@@ -837,8 +899,8 @@ msgid "使用统计"
 msgstr "Usage"
 
 #: src/components/settings/settings-panel.tsx
-msgid "使用键盘在工作区中快速移动。"
-msgstr "Move quickly around the workspace with your keyboard."
+#~ msgid "使用键盘在工作区中快速移动。"
+#~ msgstr "Move quickly around the workspace with your keyboard."
 
 #. Screen-reader title for the mobile workspace sidebar
 #: src/components/ui/sidebar.tsx
@@ -1131,8 +1193,14 @@ msgstr "Stop checking and continue editing"
 
 #. 停止当前模型能力测试
 #: src/components/settings/llm-model-probe-row.tsx
-msgid "停止测试"
-msgstr "Stop test"
+#~ msgid "停止测试"
+#~ msgstr "Stop test"
+
+#. 停止模型测试按钮，变量为模型显示名和正在测试的类别
+#. placeholder {0}: model.name
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "停止测试 {0}（{stepLabel}）"
+msgstr "Stop testing {0} ({stepLabel})"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/input/session-input.tsx
@@ -1230,6 +1298,11 @@ msgstr "Select search results"
 #: src/components/models/model-select.tsx
 msgid "全部模型"
 msgstr "All models"
+
+#. 本轮模型探测的三个步骤全部通过
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "全部通过"
+msgstr "All checks passed"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "全部问题"
@@ -1651,7 +1724,7 @@ msgid "初稿已保存"
 msgstr "Draft saved"
 
 #. 删除 LLM 连接
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-browser.tsx
 msgid "删除"
 msgstr "Delete"
 
@@ -1686,14 +1759,18 @@ msgstr "Delete book"
 msgid "删除未完成。请等待试听、生成或导入导出任务结束后重试，并检查存储权限。"
 msgstr "Deletion did not complete. Wait for playback, generation, and import or export tasks to finish, check storage permissions, then try again."
 
-#: src/components/settings/llm-settings.tsx
-msgid "删除此连接及其密钥？已有诊断记录会保留。"
-msgstr "Delete this connection and its key? Existing diagnostic records will be kept."
+#: src/components/settings/llm-connection-browser.tsx
+#~ msgid "删除此连接及其密钥？已有诊断记录会保留。"
+#~ msgstr "Delete this connection and its key? Existing diagnostic records will be kept."
+
+#: src/components/settings/llm-connection-browser.tsx
+msgid "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
+msgstr "Delete this connection and its API key? Its model settings and test results will also be deleted."
 
 #. placeholder {0}: connection.name
 #: src/components/settings/llm-settings.tsx
-msgid "删除连接 {0}"
-msgstr "Delete connection {0}"
+#~ msgid "删除连接 {0}"
+#~ msgstr "Delete connection {0}"
 
 #. 库内音色的永久删除操作
 #: src/components/voices/library-voice-editor.tsx
@@ -1728,6 +1805,11 @@ msgstr "Production results"
 msgid "刷新"
 msgstr "Refresh"
 
+#. 用当前草稿重新获取厂商模型列表
+#: src/components/settings/llm-model-catalog.tsx
+msgid "刷新列表"
+msgstr "Refresh list"
+
 #: src/components/projects/structure-actions.tsx
 msgid "前往"
 msgstr "Go"
@@ -1760,9 +1842,20 @@ msgid "剩余容量"
 msgstr "Remaining capacity"
 
 #. 从远程列表选择模型加入配置
+#. 从远程列表选择模型加入配置
 #: src/components/settings/llm-settings.tsx
-msgid "加入"
-msgstr "Add"
+#~ msgid "加入"
+#~ msgstr "Add"
+
+#. 将选择器勾选项加入当前连接草稿
+#: src/components/settings/llm-model-catalog.tsx
+msgid "加入所选模型"
+msgstr "Add selected"
+
+#. 将指定的厂商文档候选模型加入草稿，变量为模型 ID
+#: src/components/settings/llm-settings.tsx
+#~ msgid "加入预设模型 {modelId}"
+#~ msgstr "Add preset model {modelId}"
 
 #. Second scene direction in the sample chapter
 #: src/components/workspace/chapter-workspace.tsx
@@ -1793,6 +1886,10 @@ msgstr "The assistant request did not finish. Existing results are preserved; op
 #: src/components/settings/shortcut-help.tsx
 msgid "助手输入框聚焦时"
 msgstr "When the assistant input is focused"
+
+#: src/components/settings/llm-model-catalog.tsx
+msgid "勾选要加入此连接的模型。"
+msgstr "Choose the models to add to this connection."
 
 #. 音色包中录音的参考文本
 #. placeholder {0}: entry.voice.transcript
@@ -1861,6 +1958,11 @@ msgstr "Historical segments"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "历史版本"
 msgstr "Earlier version"
+
+#. 本轮未执行的步骤仍可查看历史结果，变量为历史状态
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "历史记录 · {status} · "
+msgstr "Previous run · {status} · "
 
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/split-proposal.tsx
@@ -1979,6 +2081,11 @@ msgstr "The original request was recovered. Your input and reference are still h
 msgid "去正文选择"
 msgstr "Select in the text"
 
+#. 展开单个文本模型的思考强度和容量设置
+#: src/components/settings/llm-settings.tsx
+#~ msgid "参数"
+#~ msgstr "Parameters"
+
 #. 从参考录音创建声音的模型能力
 #. 是否支持参考录音克隆声音
 #: src/components/models/model-center.tsx
@@ -2043,6 +2150,7 @@ msgstr "Send assistant message"
 msgid "发送消息…"
 msgstr "Send a message…"
 
+#. 关闭模型选择器并丢弃此次勾选
 #. 关闭资源准备确认，不发起下载
 #. 取消删除连接
 #. 取消手动添加模型
@@ -2056,6 +2164,8 @@ msgstr "Send a message…"
 #: src/components/projects/delete-book-dialog.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/structure-actions.tsx
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-model-catalog.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "取消"
 msgstr "Cancel"
@@ -2110,8 +2220,8 @@ msgstr "Cancel listening"
 
 #. 关闭连接编辑表单并丢弃未保存修改
 #: src/components/settings/llm-settings.tsx
-msgid "取消编辑"
-msgstr "Discard edits"
+#~ msgid "取消编辑"
+#~ msgstr "Discard edits"
 
 #. 试听播放器恢复声音
 #: src/components/waves-cn/wave-player.tsx
@@ -2187,6 +2297,11 @@ msgstr "Possible duplicate"
 #~ msgid "可试听"
 #~ msgstr "Ready to audition"
 
+#. 模型选择对话框内的复选框组名称
+#: src/components/settings/llm-model-catalog.tsx
+msgid "可选模型"
+msgstr "Available models"
+
 #: src/components/analysis/candidate-review.tsx
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
@@ -2258,6 +2373,10 @@ msgstr "Background tasks are still running. Install the update after they finish
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "向用户提问"
 msgstr "Ask the user"
+
+#: src/components/settings/llm-settings.tsx
+msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
+msgstr "Start Magpie on this device, then fetch the model list. The default port is 3425 and can be changed in Advanced settings."
 
 #. 确认并启用 CUDA，可触发首次下载运行库
 #: src/components/models/cuda-runtime-control.tsx
@@ -2488,8 +2607,8 @@ msgstr "Reuse an existing identity…"
 
 #. 通用设置中的外观分组
 #: src/components/settings/settings-panel.tsx
-msgid "外观"
-msgstr "Appearance"
+#~ msgid "外观"
+#~ msgstr "Appearance"
 
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "多角色"
@@ -2603,6 +2722,10 @@ msgstr "Locate and fix"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "审阅选角建议"
 #~ msgstr "Review casting suggestions"
+
+#: src/components/settings/llm-settings.tsx
+#~ msgid "密钥保存在系统凭据库。"
+#~ msgstr "Your key is stored in the system credential store."
 
 #: src/components/settings/llm-settings.tsx
 msgid "密钥保存在系统凭据库。本地服务可留空。"
@@ -2822,7 +2945,11 @@ msgstr "Not analyzed"
 msgid "尚未批准此试听。"
 msgstr "This preview was not approved."
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-browser.tsx
+msgid "尚未添加模型。编辑连接可获取或手动添加模型。"
+msgstr "No models added. Edit the connection to fetch or manually add models."
+
+#: src/components/settings/llm-connection-browser.tsx
 msgid "尚未添加连接"
 msgstr "No connections yet"
 
@@ -2864,8 +2991,8 @@ msgstr "Peak additional space"
 
 #. 工具测试类别简称
 #: src/components/settings/llm-model-probe-row.tsx
-msgid "工具"
-msgstr "Tools"
+#~ msgid "工具"
+#~ msgstr "Tools"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "工具已取消"
@@ -2883,7 +3010,9 @@ msgstr "Tool failed"
 #~ msgid "工具测试"
 #~ msgstr "Tool test"
 
+#. 大模型工具往返探测的步骤名称
 #: src/components/assistant-ui/tools/tool-presentation.ts
+#: src/components/settings/llm-model-probe-row.tsx
 msgid "工具调用"
 msgstr "Tool call"
 
@@ -3047,7 +3176,9 @@ msgstr "The saved profile changed. Your draft is kept; review it or use the curr
 msgid "已保留原来的界面语言，请检查连接后重试。"
 msgstr "Your previous language is still active. Check the connection and try again."
 
+#. 模型探测已被停止
 #: src/components/listening/batch-progress.tsx
+#: src/components/settings/llm-model-probe-row.tsx
 msgid "已停止"
 msgstr "Stopped"
 
@@ -3215,6 +3346,11 @@ msgstr "A character already has this name. You can create a separate character o
 #~ msgid "已校验窗口会保留；继续将重新请求未完成的窗口，可能产生费用。"
 #~ msgstr "Validated windows are kept. Continuing requests unfinished windows again and may incur costs."
 
+#. 此模型已在连接草稿中
+#: src/components/settings/llm-model-catalog.tsx
+msgid "已添加"
+msgstr "Added"
+
 #. placeholder {0}: cacheFeedback.items
 #: src/components/settings/engine-storage-settings.tsx
 msgid "已清理 {0} 项：旧试听临时文件和设备校准数据。"
@@ -3265,6 +3401,7 @@ msgstr "Changed chapter"
 msgid "已跳过"
 msgstr "Skipped"
 
+#. 配置变化后旧测试失效
 #. 配置变化后旧测试失效
 #: src/components/projects/split-proposal.tsx
 #: src/components/settings/llm-model-probe-row.tsx
@@ -3336,6 +3473,11 @@ msgstr "Settings were read again. Your draft remains available for review."
 #: src/components/settings/llm-settings.tsx
 msgid "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
 msgstr "Connections reloaded. This list cannot confirm the credential or whether this save completed."
+
+#. 普通 API 厂商预设分组
+#: src/components/settings/llm-provider-picker.tsx
+msgid "常用供应商"
+msgstr "Popular providers"
 
 #. First scene direction in the sample chapter
 #: src/components/workspace/chapter-workspace.tsx
@@ -3653,6 +3795,12 @@ msgstr "missing from the current catalog"
 #: src/components/chapter-structure/recovery.tsx
 msgid "当前目录版本为 {0}；读取结果不能确认原操作是否完成。停止核对不会撤销可能已完成的修改，之后无法按原身份重试。"
 msgstr "The current structure is at revision {0}. Reading it cannot confirm whether the original operation completed. Stopping will not undo changes that may have been applied, and the original operation cannot be retried afterward."
+
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-settings.tsx
+msgid "当前筛选下没有匹配的模型。"
+msgstr "No models match this filter."
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "当前紧凑校对，点击恢复原样显示"
@@ -4083,6 +4231,16 @@ msgstr "Suggest characters"
 msgid "搜索会话"
 msgstr "Search conversations"
 
+#. 过滤文本模型供应商预设的搜索框
+#: src/components/settings/llm-provider-picker.tsx
+msgid "搜索供应商"
+msgstr "Search providers"
+
+#. 厂商预设搜索框提示
+#: src/components/settings/llm-provider-picker.tsx
+msgid "搜索供应商、域名或套餐…"
+msgstr "Search providers, domains, or plans…"
+
 #: src/components/voices/my-voice-library.tsx
 msgid "搜索名称或描述…"
 msgstr "Search names or descriptions…"
@@ -4105,10 +4263,25 @@ msgid "搜索我的音色"
 msgstr "Search my voices"
 
 #. 按名称或用途筛选模型
+#. 按显示名称或模型 ID 筛选文本模型
+#. 按显示名称或模型 ID 筛选文本模型
+#. 按显示名称或模型 ID 筛选文本模型
 #: src/components/assistant-ui/elements/model-selector.tsx
 #: src/components/models/model-center.tsx
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-settings.tsx
 msgid "搜索模型"
 msgstr "Search models"
+
+#. 模型列表搜索框提示
+#. 模型列表搜索框提示
+#. 模型列表搜索框提示
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-settings.tsx
+msgid "搜索模型名称或 ID…"
+msgstr "Name or ID…"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 #: src/components/projects/character-target-list.tsx
@@ -4122,7 +4295,7 @@ msgstr "Search characters…"
 #. 设置分类搜索输入提示
 #: src/components/settings/settings-panel.tsx
 msgid "搜索设置…"
-msgstr "Search settings…"
+msgstr "Search…"
 
 #. 筛选完整设置左侧的分类导航
 #: src/components/settings/settings-panel.tsx
@@ -4308,8 +4481,8 @@ msgstr "Play result"
 
 #. 暂不可用的播放偏好项
 #: src/components/settings/settings-panel.tsx
-msgid "播放跟随与完成提醒"
-msgstr "Playback follow & completion alerts"
+#~ msgid "播放跟随与完成提醒"
+#~ msgstr "Playback follow & completion alerts"
 
 #: src/components/settings/settings-panel.tsx
 #~ msgid "播放跟随与完成提醒暂不可用。"
@@ -4711,6 +4884,10 @@ msgstr "Couldn’t open the browser"
 #~ msgid "无法打开浏览器，请手动访问 {failedUrl}。"
 #~ msgstr "Could not open the browser. Visit {failedUrl} manually."
 
+#: src/components/settings/llm-settings.tsx
+msgid "无法打开系统浏览器，可复制此地址。"
+msgstr "Could not open your browser. You can copy this address."
+
 #: src/components/models/open-model-cache-button.tsx
 msgid "无法打开缓存目录，请检查目录权限后重试。"
 msgstr "Could not open the cache folder. Check its permissions and try again."
@@ -4951,10 +5128,15 @@ msgstr "Show options"
 msgid "普通草稿已保留"
 msgstr "Message draft kept"
 
+#. 智谱 GLM 按量 API 的连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "智谱开放平台"
+msgstr "Zhipu API"
+
 #. 功能尚未提供
 #: src/components/settings/settings-panel.tsx
-msgid "暂不可用。"
-msgstr "Not available yet."
+#~ msgid "暂不可用。"
+#~ msgstr "Not available yet."
 
 #. 试听播放器暂停按钮
 #. 试听播放器暂停按钮
@@ -5119,6 +5301,7 @@ msgstr "Service URL"
 msgid "服务未完成所需能力测试，可以检查模型或更换服务。"
 msgstr "The service has not passed the required capability test. Check the model or choose another service."
 
+#: src/components/settings/llm-model-catalog.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "服务未返回模型，可手动添加。"
 msgstr "The service returned no models. You can add one manually."
@@ -5202,6 +5385,7 @@ msgstr "Unassigned"
 #~ msgid "未检查"
 #~ msgstr "Not reviewed"
 
+#. 模型能力尚无测试记录
 #. 模型能力尚无测试记录
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "未测试"
@@ -5352,6 +5536,11 @@ msgstr "Local voice library"
 #~ msgid "本地音色库（{0}）"
 #~ msgstr "Some voices lack a description; fill it in or mark them as skipped before importing."
 
+#. 本机运行的 Magpie 模型网关连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "本机 Magpie"
+msgstr "Local Magpie"
+
 #. 音色导入本设备音色库的时间
 #: src/components/voices/voice-detail-content.tsx
 msgid "本机入库时间"
@@ -5361,6 +5550,11 @@ msgstr "Added on this device"
 #: src/components/models/model-properties.tsx
 msgid "本机可用"
 msgstr "Available locally"
+
+#. 本地模型网关的预设分组
+#: src/components/settings/llm-provider-picker.tsx
+#~ msgid "本机服务"
+#~ msgstr "Local services"
 
 #: src/components/voices/design-resources.tsx
 msgid "本机没有可用设备"
@@ -5395,6 +5589,11 @@ msgstr "This save was rejected because settings changed. Read them again and rev
 #: src/components/casting/suggestion-panel.tsx
 msgid "本次建议未覆盖此目标，可能是生成后身份有变化。"
 msgstr "This run's suggestions do not cover this target; identities may have changed since it was generated."
+
+#. 顺序诊断的本轮测试未执行到此步骤
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "本次未运行"
+msgstr "Not run this time"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "本轮执行达到限制，已有内容保留。"
@@ -5563,6 +5762,12 @@ msgstr "View my voices"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看方案"
 #~ msgstr "Review proposal"
+
+#. 打开已保存模型的操作与详情，变量是模型名
+#. placeholder {0}: model.name
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "查看模型 {0}"
+msgstr "View model {0}"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "查看模型确认"
@@ -5739,13 +5944,17 @@ msgstr "Check voice packages"
 msgid "检查章节"
 msgstr "Check the chapters"
 
-#. 当前连接中的模型列表
 #. 语音合成模型卡片目录
 #: src/components/models/model-center.tsx
-#: src/components/settings/llm-settings.tsx
 #: src/components/voices/audition-panel.tsx
 msgid "模型"
 msgstr "Model"
+
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-settings.tsx
+msgctxt "LLM service model list"
+msgid "模型"
+msgstr "Models"
 
 #: src/components/settings/llm-settings.tsx
 msgid "模型 ID"
@@ -5803,6 +6012,12 @@ msgstr "Model failed to load"
 #: src/components/settings/llm-settings.tsx
 #~ msgid "模型参数"
 #~ msgstr "Model settings"
+
+#. 展开该模型的思考强度和容量参数，变量为模型显示名
+#. placeholder {0}: model.name
+#: src/components/settings/llm-settings.tsx
+msgid "模型参数 {0}"
+msgstr "Model parameters for {0}"
 
 #. 使用指南开头说明
 #: src/components/settings/guide-settings.tsx
@@ -6012,6 +6227,11 @@ msgstr "Saving voice bundle"
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 msgid "正在停止"
 msgstr "Stopping"
+
+#. 等待当前模型探测停止
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "正在停止…"
+msgstr "Stopping…"
 
 #. Percentage of WAV audio frames already written to the temporary output.
 #: src/components/projects/chapter-wav-export.tsx
@@ -6264,6 +6484,12 @@ msgstr "Checking for updates…"
 msgid "正在检查生成条件…"
 msgstr "Checking generation requirements…"
 
+#. 向读屏宣布当前模型测试步骤，变量为测试类别
+#. placeholder {0}: t(stepLabels[progress.step])
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "正在测试{0}"
+msgstr "Testing {0}"
+
 #: src/components/projects/chapter-audio-track.tsx
 msgid "正在生成…"
 msgstr "Generating…"
@@ -6318,6 +6544,11 @@ msgstr "Waiting for the model to stop and release its resources."
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "正在缓冲 · 停止"
 msgstr "Buffering · Stop"
+
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-settings.tsx
+msgid "正在获取模型列表…"
+msgstr "Fetching models…"
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "正在读取…"
@@ -6471,6 +6702,10 @@ msgstr "This build does not include voice design models."
 msgid "此结果暂不支持预览。"
 msgstr "Preview is unavailable for this result type."
 
+#: src/components/settings/llm-connection-browser.tsx
+msgid "此连接已不存在。"
+msgstr "This connection no longer exists."
+
 #: src/components/assistant-ui/tools/agent-question-group.tsx
 msgid "此问题的回答形式暂不支持，已保留任务。"
 msgstr "This answer format is not supported yet. The task is kept."
@@ -6530,6 +6765,10 @@ msgstr "Rows per page"
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "比较分章规则"
 msgstr "Compare chapter rules"
+
+#: src/components/settings/llm-provider-picker.tsx
+msgid "没有匹配的供应商。"
+msgstr "No providers match your search."
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "没有匹配的命令"
@@ -6627,8 +6866,18 @@ msgid "浅色"
 msgstr "Light"
 
 #: src/components/settings/settings-panel.tsx
-msgid "浅色适合日间制作，深色适合长时间专注。"
-msgstr "Use light mode for daytime work or dark mode for focused sessions."
+#~ msgid "浅色适合日间制作，深色适合长时间专注。"
+#~ msgstr "Use light mode for daytime work or dark mode for focused sessions."
+
+#. 当前模型探测正在运行
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "测试中"
+msgstr "Testing"
+
+#. 本轮模型探测有步骤失败
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "测试未通过"
+msgstr "Test failed"
 
 #. placeholder {0}: model.name
 #: src/components/settings/llm-model-probe-row.tsx
@@ -6692,6 +6941,10 @@ msgstr "Add alias"
 #~ msgid "添加备注"
 #~ msgstr "Add a note"
 
+#: src/components/settings/llm-connection-browser.tsx
+msgid "添加文本模型连接后，工程助手可使用模型进行章节分析。"
+msgstr "Add a text model connection to use the project assistant for chapter analysis."
+
 #. 手动添加模型弹窗标题
 #. 打开手动添加模型弹窗
 #: src/components/settings/llm-settings.tsx
@@ -6702,8 +6955,7 @@ msgstr "Add model"
 msgid "添加规则"
 msgstr "Add rule"
 
-#. 新建文本模型服务连接的表单标题
-#. 添加 LLM 服务配置
+#. 新增文本模型服务连接
 #. 添加 LLM 服务配置
 #: src/components/settings/llm-settings.tsx
 msgid "添加连接"
@@ -7020,8 +7272,8 @@ msgid "界面语言"
 msgstr "Interface language"
 
 #: src/components/settings/llm-settings.tsx
-msgid "留空不设置应用上限。窗口容量用于显示和章节分窗估计；部分协议要求输出参数，实际限制由服务商决定。"
-msgstr "Leave blank for no application limit. Context capacity is used for display and chapter window estimates. Some protocols require an output parameter; provider limits still apply."
+#~ msgid "留空不设置应用上限。窗口容量用于显示和章节分窗估计；部分协议要求输出参数，实际限制由服务商决定。"
+#~ msgstr "Leave blank for no application limit. Context capacity is used for display and chapter window estimates. Some protocols require an output parameter; provider limits still apply."
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "留空以保留现有凭据"
@@ -7030,6 +7282,11 @@ msgstr "Leave blank to keep the existing credential"
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "留空保留现有凭据；新凭据仅保存在本机应用配置目录，不会写入工程或日志。"
 #~ msgstr "Leave blank to keep the existing credential. New credentials are saved only in the local application configuration, not in projects or logs."
+
+#. 阿里云百炼中国区编程套餐连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "百炼 Coding Plan（中国）"
+msgstr "Alibaba Cloud Coding Plan (China)"
 
 #. 存储设置的目录分组标题
 #: src/components/projects/imported-workspace.tsx
@@ -7092,6 +7349,11 @@ msgstr "Play the saved recording directly, without loading a model."
 msgid "知道了"
 msgstr "Got it"
 
+#. SiliconFlow 中国区按量 API 的连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "硅基流动"
+msgstr "SiliconFlow"
+
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "确定说话人后可设置声音。"
 msgstr "Choose a speaker to set their voice."
@@ -7114,7 +7376,7 @@ msgid "确认准备"
 msgstr "Confirm preparation"
 
 #. 确认删除 LLM 连接
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-browser.tsx
 msgid "确认删除"
 msgstr "Confirm deletion"
 
@@ -7498,12 +7760,17 @@ msgstr "The bound voice is no longer valid (missing from the catalog)"
 
 #. 结构化测试类别简称
 #: src/components/settings/llm-model-probe-row.tsx
-msgid "结构化"
-msgstr "Structured"
+#~ msgid "结构化"
+#~ msgstr "Structured"
 
 #: src/components/settings/llm-settings.tsx
 #~ msgid "结构化测试"
 #~ msgstr "Structured output test"
+
+#. 大模型结构化响应探测的步骤名称
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "结构化输出"
+msgstr "Structured output"
 
 #: src/components/chapter-structure/recovery.tsx
 msgid "结构操作已确认，但目录读取失败。"
@@ -7624,6 +7891,11 @@ msgstr "Cache error"
 #~ msgid "编码"
 #~ msgstr "Encoding"
 
+#. Coding Plan 预设分组，和按量付费 API 区分
+#: src/components/settings/llm-provider-picker.tsx
+msgid "编程套餐"
+msgstr "Coding plans"
+
 #. 编辑 LLM 连接
 #: src/components/settings/llm-settings.tsx
 #~ msgid "编辑"
@@ -7639,15 +7911,17 @@ msgstr "Cache error"
 msgid "编辑设计草稿"
 msgstr "Edit design draft"
 
+#. 编辑当前已保存的 LLM 连接
 #. 编辑现有文本模型服务连接的表单标题
+#: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "编辑连接"
 msgstr "Edit connection"
 
 #. placeholder {0}: connection.name
 #: src/components/settings/llm-settings.tsx
-msgid "编辑连接 {0}"
-msgstr "Edit connection {0}"
+#~ msgid "编辑连接 {0}"
+#~ msgstr "Edit connection {0}"
 
 #: src/components/projects/chapter-directory.tsx
 #: src/components/projects/structure-actions.tsx
@@ -7723,6 +7997,11 @@ msgstr "Automatic (recommended)"
 msgid "自定义规则"
 msgstr "Custom rules"
 
+#. 手动配置一个没有供应商预设的文本模型服务
+#: src/components/settings/llm-provider-picker.tsx
+msgid "自定义连接"
+msgstr "Custom connection"
+
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "范围 0–10 秒，步长 0.01 秒；失焦或按 Enter 保存。"
 msgstr "Range: 0–10 seconds, in 0.01-second increments. Leave the field or press Enter to save."
@@ -7731,10 +8010,19 @@ msgstr "Range: 0–10 seconds, in 0.01-second increments. Leave the field or pre
 #~ msgid "草案已变化或正文重复，请重新读取。"
 #~ msgstr "The draft has changed or the source is a duplicate. Reload and retry."
 
+#. 打开当前服务商或套餐的密钥获取页面
+#: src/components/settings/llm-settings.tsx
+msgid "获取密钥"
+msgstr "Get API key"
+
 #. 使用当前连接表单的地址和凭据获取模型列表
 #: src/components/settings/llm-settings.tsx
 msgid "获取模型列表"
 msgstr "Fetch model list"
+
+#: src/components/settings/llm-settings.tsx
+msgid "获取此连接的模型或手动添加模型 ID。"
+msgstr "Fetch models for this connection or enter a model ID manually."
 
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "补充说明的接收者"
@@ -7954,6 +8242,17 @@ msgstr "Access token (optional)"
 msgid "诊断正在使用草案，请先停止诊断。"
 msgstr "Diagnostics are using this draft. Stop them before editing."
 
+#. 模型分项诊断结果列表名称
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "诊断记录"
+msgstr "Diagnostics"
+
+#. 展开该模型的分项诊断，变量为模型显示名称
+#. placeholder {0}: model.name
+#: src/components/settings/llm-model-probe-row.tsx
+#~ msgid "诊断记录 {0}"
+#~ msgstr "Diagnostics for {0}"
+
 #: src/components/casting/suggestion-panel.tsx
 #: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/character-voice-picker.tsx
@@ -8136,6 +8435,10 @@ msgstr "Suggest suitable voices from the existing catalog for the unbound charac
 msgid "请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。"
 msgstr "Design new voices for the unbound characters and narrator in this project. Show me the design drafts for review."
 
+#: src/components/settings/llm-settings.tsx
+msgid "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean 中使用。"
+msgstr "Use a key for this plan and check that the plan permits use in CastGlean."
+
 #: src/components/casting/design-form.tsx
 msgid "请先准备所选引擎资源。"
 msgstr "Prepare the selected engine resources first."
@@ -8308,6 +8611,10 @@ msgstr "Enter a valid line number."
 #: src/components/projects/structure-actions.tsx
 msgid "请输入标题。"
 msgstr "Enter a title."
+
+#: src/components/settings/llm-settings.tsx
+msgid "请输入此服务的 API 密钥。"
+msgstr "Enter an API key for this service."
 
 #: src/components/casting/design-form.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -8594,6 +8901,10 @@ msgstr "Converting"
 msgid "输入 tokens"
 msgstr "Input tokens"
 
+#: src/components/settings/llm-settings.tsx
+msgid "输入密钥后会自动获取并加入模型。密钥保存在系统凭据库。"
+msgstr "Entering a key automatically fetches and adds models. Your key is stored in the system credential store."
+
 #. placeholder {0}: savedDurationMs / 1000
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "输入尚未保存，当前为 {0} 秒"
@@ -8609,12 +8920,24 @@ msgstr "Output tokens"
 
 #. 模型列表中服务商提供的输出能力上限，不是请求参数
 #: src/components/settings/llm-settings.tsx
-msgid "输出上限"
-msgstr "Output limit"
+#~ msgid "输出上限"
+#~ msgstr "Output limit"
+
+#. 厂商返回的输出能力上限，仅用于显示
+#. placeholder {0}: compactTokens(outputLimit)
+#: src/components/settings/llm-model-catalog.tsx
+msgid "输出上限 {0}"
+msgstr "Max output {0}"
 
 #: src/components/settings/llm-settings.tsx
 msgid "输出上限（tokens，可选）"
 msgstr "Output limit (tokens, optional)"
+
+#. 用户为模型配置的请求输出限制
+#. placeholder {0}: compactTokens(model.maxOutputTokens)
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "输出限制 {0}"
+msgstr "Output limit {0}"
 
 #: src/components/projects/split-proposal.tsx
 msgid "边界变化可能使相关分析失效；历史与人工记录保留，不会自动迁移。"
@@ -8652,6 +8975,11 @@ msgstr "Back to AI assistant"
 #: src/components/projects/imported-workspace.tsx
 msgid "返回会话"
 msgstr "Back to conversation"
+
+#. 取消当前草稿并返回供应商选择
+#: src/components/settings/llm-settings.tsx
+#~ msgid "返回供应商选择"
+#~ msgstr "Back to providers"
 
 #: src/routes/new.tsx
 #~ msgid "返回分章检查"
@@ -8700,6 +9028,16 @@ msgstr "Return to playback position"
 #: src/components/analysis/version-history.tsx
 msgid "返回记录"
 msgstr "Back to history"
+
+#. 从添加连接返回已保存的连接列表
+#: src/components/settings/llm-settings.tsx
+msgid "返回连接列表"
+msgstr "Back to connections"
+
+#. 取消编辑并返回服务连接详情
+#: src/components/settings/llm-settings.tsx
+msgid "返回连接详情"
+msgstr "Back to connection details"
 
 #: src/components/projects/novel-import-dialog.tsx
 msgid "返回章节"
@@ -8783,7 +9121,7 @@ msgstr "In progress"
 msgid "远端缺失"
 msgstr "Remote file not found"
 
-#. 连接测试类别简称
+#. 模型文本连接探测的步骤名称
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "连接"
 msgstr "Connection"
@@ -8834,6 +9172,11 @@ msgstr "Add source files"
 #~ msgid "追加文件"
 #~ msgstr "Add files"
 
+#. 退出应用设置，回到进入前的页面
+#: src/components/desktop-shell.tsx
+msgid "退出设置"
+msgstr "Exit settings"
+
 #: src/components/projects/source-actions.tsx
 msgid "选中的原文"
 msgstr "Selected source text"
@@ -8867,6 +9210,11 @@ msgstr "Choose TXT files"
 #: src/components/settings/about-settings.tsx
 msgid "选择位置并导出"
 msgstr "Choose location and export"
+
+#. 添加文本模型连接时的供应商预设单选组
+#: src/components/settings/llm-provider-picker.tsx
+msgid "选择供应商"
+msgstr "Choose a provider"
 
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "选择全部可试听项"
@@ -8916,6 +9264,14 @@ msgstr "Select all voices on this page"
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "选择模型"
 msgstr "Select model"
+
+#. 打开已经获取的模型列表再次选择
+#. 批量选择要加入连接草稿的文本模型
+#: src/components/settings/llm-model-catalog.tsx
+#: src/components/settings/llm-settings.tsx
+msgctxt "LLM service model selection"
+msgid "选择模型"
+msgstr "Select models"
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "选择模型缓存目录"
@@ -9039,13 +9395,23 @@ msgstr "Partially ready"
 msgid "部分已标注"
 msgstr "Partially attributed"
 
+#. 模型只有部分能力已有当前配置的测试结果
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "部分已测试"
+msgstr "Partially tested"
+
 #: src/components/settings/llm-settings.tsx
 msgid "部分旧密钥尚未清理，请解锁系统凭据库后重试。"
 msgstr "Some old keys could not be removed. Unlock the system credential store and retry."
 
 #: src/components/settings/llm-settings.tsx
-msgid "配置 OpenAI 兼容、Anthropic 或 Gemini 服务的地址与密钥；本地小说导入不需要配置模型。"
-msgstr "Add the address and key of an OpenAI-compatible, Anthropic, or Gemini service. Importing a local novel does not require a model."
+#~ msgid "配置 OpenAI 兼容、Anthropic 或 Gemini 服务的地址与密钥；本地小说导入不需要配置模型。"
+#~ msgstr "Add the address and key of an OpenAI-compatible, Anthropic, or Gemini service. Importing a local novel does not require a model."
+
+#. 打开当前模型的思考强度与容量编辑表单
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "配置参数"
+msgstr "Edit parameters"
 
 #: src/lib/llm.ts
 msgid "配置已变化，请重新读取后再操作。"
@@ -9566,6 +9932,11 @@ msgstr "Report an issue"
 #~ msgid "阶段未知"
 #~ msgstr "Stage unknown"
 
+#. 阿里云百炼按量 API 的中国区连接预设
+#: src/components/settings/llm-provider-presets.ts
+msgid "阿里云百炼（中国）"
+msgstr "Alibaba Cloud Model Studio (China)"
+
 #. 可选的音色生成随机种子
 #: src/components/voices/voice-studio-page.tsx
 msgid "随机种子（可选）"
@@ -9574,6 +9945,11 @@ msgstr "Random seed (optional)"
 #: src/components/voices/voice-studio-page.tsx
 msgid "随机种子请输入 0 到 4294967295 之间的整数。"
 msgstr "Enter a random seed from 0 to 4294967295."
+
+#. 模型摘要状态，至少一项能力测试失败
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "需检查"
+msgstr "Needs attention"
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "需要受支持的 NVIDIA 显卡和兼容驱动。"
@@ -10028,6 +10404,10 @@ msgstr "The samples overlap in the source."
 msgid "预计剩余"
 msgstr "Time remaining"
 
+#: src/components/settings/llm-model-catalog.tsx
+msgid "预设候选来自厂商文档，实际可用性取决于套餐和账号。"
+msgstr "Suggested by the provider. Availability depends on your plan and account."
+
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "额外停顿（秒）"
 msgstr "Extra pause (seconds)"
@@ -10059,6 +10439,11 @@ msgstr "Verify availability"
 msgid "高"
 msgstr "High"
 
+#. 展开名称、协议、服务地址等文本模型连接设置
+#: src/components/settings/llm-settings.tsx
+msgid "高级设置"
+msgstr "Advanced settings"
+
 #. 音色制作中较少调整的设备与随机种子
 #: src/components/voices/voice-studio-page.tsx
 msgid "高级选项"
@@ -10068,6 +10453,12 @@ msgstr "Advanced options"
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "默认"
 msgstr "Default"
+
+#. 服务连接摘要中显示当前全局默认模型
+#. placeholder {0}: defaultModel.name
+#: src/components/settings/llm-connection-browser.tsx
+msgid "默认 · {0}"
+msgstr "Default · {0}"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "默认使用旁白音色"

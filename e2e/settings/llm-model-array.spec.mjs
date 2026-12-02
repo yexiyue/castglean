@@ -5,7 +5,8 @@ test("llm-model-array", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
 page.setDefaultTimeout(15000);
 try {
-  await page.goto("http://localhost:1437/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
+  await page.goto("/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
+  await page.getByRole("button", { name: /^本地服务/ }).click();
   await page.getByRole("button", { name: "编辑连接" }).click();
   await page.getByRole("button", { name: "添加模型", exact: true }).click();
   const addDialog = page.getByRole("dialog", { name: "添加模型" });
@@ -28,6 +29,7 @@ try {
   await addDialog.getByLabel("模型显示名称").fill("模型乙");
   await addDialog.getByRole("button", { name: "添加", exact: true }).click();
   await addDialog.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "模型参数 模型乙" }).click();
   const context = page.getByLabel("上下文窗口（tokens，可选）").last();
   const output = page.getByLabel("输出上限（tokens，可选）").last();
   await context.fill("12345");
@@ -39,9 +41,12 @@ try {
   assert.equal(await output.inputValue(), "0");
   assert.equal(await page.getByText("模型甲", { exact: true }).count(), 1);
   assert.equal(await page.getByText("new-a", { exact: true }).count(), 1);
+  await page.getByRole("button", { name: "模型参数 模型甲" }).click();
   await page.getByRole("button", { name: "移除模型 模型甲" }).click();
+  await page.getByRole("button", { name: "模型参数 模型乙" }).click();
   assert.equal(await page.getByLabel("上下文窗口（tokens，可选）").last().inputValue(), "12345");
   assert.equal(await page.getByLabel("输出上限（tokens，可选）").last().inputValue(), "0");
+  await page.getByRole("button", { name: "模型参数 模型乙" }).click();
   await page.getByRole("button", { name: "保存连接" }).click();
   await page.getByText("请输入 1 至 4294967295 的整数，或留空。").waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "llm_update_connection").length), 0);
@@ -54,7 +59,7 @@ try {
   }));
   await activeOutput.fill("");
   await page.getByRole("button", { name: "保存连接" }).click();
-  await page.getByRole("button", { name: "添加连接", exact: true }).waitFor();
+  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
   const change = await page.evaluate(() => window.fixture.calls.find((call) => call.command === "llm_update_connection").args.change);
   assert.deepEqual(change.models.map((model) => model.modelId), ["example-model", "new-b"]);
   assert.equal(change.models[0].id, "model-1");

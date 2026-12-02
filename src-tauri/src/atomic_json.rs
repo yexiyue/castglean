@@ -3,6 +3,10 @@
 use serde::Serialize;
 use std::{io::Write, path::Path};
 
+#[derive(Debug, thiserror::Error)]
+#[error("JSON document too large")]
+pub(crate) struct SizeLimitExceeded;
+
 pub(crate) fn save(
     path: &Path,
     value: &impl Serialize,
@@ -15,11 +19,10 @@ pub(crate) fn save(
     std::fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     serde_json::to_writer(&mut temp, value)?;
-    if let Some(limit) = max_bytes {
-        anyhow::ensure!(
-            temp.as_file().metadata()?.len() <= limit,
-            "JSON document too large"
-        );
+    if let Some(limit) = max_bytes
+        && temp.as_file().metadata()?.len() > limit
+    {
+        return Err(SizeLimitExceeded.into());
     }
     temp.flush()?;
     temp.as_file().sync_all()?;

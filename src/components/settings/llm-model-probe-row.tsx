@@ -1,150 +1,336 @@
+import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { LoaderCircleIcon } from "@/components/icons";
+import {
+  ChevronDownIcon,
+  SlidersHorizontalIcon,
+  SquareIcon,
+} from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import type { LlmConnection, LlmModel, ProbeKind } from "@/lib/bindings";
 import { llmErrors } from "@/lib/llm";
+import { compactTokens, LlmModelLabel } from "./llm-model-label";
 
-/** 阶梯测试顺序：任一步失败即停，后续能力不再发起。 */
 export const probeKinds = ["connection", "tools", "structured"] as const;
 
+const stepLabels = {
+  connection: msg({ message: "连接", comment: "模型文本连接探测的步骤名称" }),
+  tools: msg({ message: "工具调用", comment: "大模型工具往返探测的步骤名称" }),
+  structured: msg({
+    message: "结构化输出",
+    comment: "大模型结构化响应探测的步骤名称",
+  }),
+};
+
+const progressLabels = {
+  running: msg({ message: "测试中", comment: "当前模型探测正在运行" }),
+  stopping: msg({ message: "正在停止…", comment: "等待当前模型探测停止" }),
+  stopped: msg({ message: "已停止", comment: "模型探测已被停止" }),
+  failed: msg({ message: "测试未通过", comment: "本轮模型探测有步骤失败" }),
+  passed: msg({
+    message: "全部通过",
+    comment: "本轮模型探测的三个步骤全部通过",
+  }),
+};
+
+export type ProbeProgress = {
+  step: ProbeKind;
+  received: readonly ProbeKind[];
+  outcome: keyof typeof progressLabels;
+};
+
+export function LlmProbeAnnouncement({
+  progress,
+}: {
+  progress: ProbeProgress | null;
+}) {
+  const { t } = useLingui();
+  return (
+    <span role="status" className="sr-only">
+      {progress &&
+        (progress.outcome === "running"
+          ? t({
+              message: `正在测试${t(stepLabels[progress.step])}`,
+              comment: "向读屏宣布当前模型测试步骤，变量为测试类别",
+            })
+          : t(progressLabels[progress.outcome]))}
+    </span>
+  );
+}
+
 export function LlmModelProbeRow({
+  id,
   connection,
   model,
+  open,
+  onOpenChange,
   isDefault,
-  isProbingThis,
+  progress,
   busy,
   onDefault,
+  onEdit,
   onCancel,
   onTest,
 }: {
+  id: string;
   connection: LlmConnection;
   model: LlmModel;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   isDefault: boolean;
-  isProbingThis: boolean;
+  progress: ProbeProgress | null;
   busy: boolean;
   onDefault: () => void;
+  onEdit: () => void;
   onCancel: () => void;
   onTest: () => void;
 }) {
   const { t, i18n } = useLingui();
-  function kindLabel(kind: ProbeKind) {
-    return kind === "connection"
-      ? t({ comment: "连接测试类别简称", message: "连接" })
-      : kind === "tools"
-        ? t({ comment: "工具测试类别简称", message: "工具" })
-        : t({ comment: "结构化测试类别简称", message: "结构化" });
-  }
-  const failures = connection.probes.filter(
-    (probe) =>
-      probe.modelId === model.id &&
-      probe.revision === connection.revision &&
-      probe.failure,
+  const running =
+    progress?.outcome === "running" || progress?.outcome === "stopping";
+  const stopping = progress?.outcome === "stopping";
+  const results = connection.probes.filter(
+    (probe) => probe.modelId === model.id,
   );
+  const stepLabel = progress ? t(stepLabels[progress.step]) : "";
+  const stepNumber = progress ? probeKinds.indexOf(progress.step) + 1 : 0;
+
+  const current = results.filter(
+    (result) => result.revision === connection.revision,
+  );
+  const failed =
+    progress?.outcome === "failed" ||
+    current.some((result) => result.failure && result.failure !== "cancelled");
+  const stopped =
+    progress?.outcome === "stopped" ||
+    current.some((result) => result.failure === "cancelled");
+  const needsAttention = t({
+    message: "需检查",
+    comment: "模型摘要状态，至少一项能力测试失败",
+  });
+  const summary = (() => {
+    if (progress && progress.outcome !== "failed") {
+      return t(progressLabels[progress.outcome]);
+    }
+    if (failed) return needsAttention;
+    if (stopped) return t(progressLabels.stopped);
+    if (current.length === probeKinds.length) return t(progressLabels.passed);
+    if (results.length > current.length) {
+      return t({ comment: "配置变化后旧测试失效", message: "已过期" });
+    }
+    return current.length
+      ? t({
+          message: "部分已测试",
+          comment: "模型只有部分能力已有当前配置的测试结果",
+        })
+      : t({ comment: "模型能力尚无测试记录", message: "未测试" });
+  })();
+
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
-        <span className="min-w-0 break-all">{model.name}</span>
-        {model.modelId !== model.name && (
-          <code className="text-xs break-all text-muted-foreground">
-            {model.modelId}
-          </code>
-        )}
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger
+        id={id}
+        render={<Button variant="ghost" />}
+        disabled={busy}
+        aria-label={t({
+          message: `查看模型 ${model.name}`,
+          comment: "打开已保存模型的操作与详情，变量是模型名",
+        })}
+        className="group/model h-auto min-h-13 w-full justify-start gap-2.5 rounded-none px-2.5 py-2 text-left whitespace-normal"
+      >
+        <LlmModelLabel model={model} className="flex-1" />
         {isDefault ? (
           <Badge variant="secondary">
             <Trans comment="当前全局默认模型标记">默认</Trans>
           </Badge>
-        ) : (
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={busy}
-            aria-label={t`将 ${model.name} 设为默认模型`}
-            onClick={onDefault}
-          >
-            <Trans comment="设为全局默认 LLM">设为默认</Trans>
-          </Button>
-        )}
-        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-          {probeKinds.map((kind) => {
-            const result = connection.probes.find(
-              (probe) => probe.modelId === model.id && probe.kind === kind,
-            );
-            const status = !result
-              ? t({
-                  comment: "模型能力尚无测试记录",
-                  message: "未测试",
-                })
-              : result.revision !== connection.revision
-                ? t({
-                    comment: "配置变化后旧测试失效",
-                    message: "已过期",
-                  })
-                : result.failure
-                  ? t({
-                      comment: "模型测试未通过",
-                      message: "失败",
-                    })
-                  : t({
-                      comment: "模型测试通过",
-                      message: "通过",
-                    });
-            const variant = !result
-              ? "outline"
-              : result.revision !== connection.revision
-                ? "outline"
-                : result.failure
-                  ? "destructive"
-                  : "secondary";
-            return (
-              <Badge
-                key={kind}
-                variant={variant}
-                title={
-                  result
-                    ? `${status}${result.failure ? `：${i18n._(llmErrors[result.failure])}` : ""} · ${new Date(Number(result.testedAt) * 1000).toLocaleString()}`
-                    : undefined
-                }
-              >
-                {kindLabel(kind)} · {status}
-              </Badge>
-            );
-          })}
-          {isProbingThis ? (
-            <Button variant="outline" size="sm" onClick={onCancel}>
-              <span
-                data-icon="inline-start"
-                className="motion-safe:animate-spin"
-              >
-                <LoaderCircleIcon />
+        ) : null}
+        <span
+          className={
+            failed && !running && !stopped
+              ? "text-xs font-normal text-destructive"
+              : "text-xs font-normal text-muted-foreground"
+          }
+        >
+          {summary}
+        </span>
+        <ChevronDownIcon
+          className="text-muted-foreground group-data-[panel-open]/model:rotate-180"
+          aria-hidden
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="bg-muted/35 px-2.5 py-3">
+        {model.contextWindow || model.maxOutputTokens ? (
+          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            {model.contextWindow ? (
+              <span>
+                <Trans comment="模型简表中显示已配置上下文容量">
+                  上下文 {compactTokens(model.contextWindow)}
+                </Trans>
               </span>
-              <Trans comment="停止当前模型能力测试">停止测试</Trans>
-            </Button>
-          ) : (
+            ) : null}
+            {model.maxOutputTokens ? (
+              <span>
+                <Trans comment="用户为模型配置的请求输出限制">
+                  输出限制 {compactTokens(model.maxOutputTokens)}
+                </Trans>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>
+            <SlidersHorizontalIcon data-icon="inline-start" aria-hidden />
+            <Trans comment="打开当前模型的思考强度与容量编辑表单">
+              配置参数
+            </Trans>
+          </Button>
+          {!isDefault ? (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               disabled={busy}
-              aria-label={t`测试模型 ${model.name}`}
-              onClick={onTest}
+              aria-label={t`将 ${model.name} 设为默认模型`}
+              onClick={onDefault}
             >
+              <Trans comment="设为全局默认 LLM">设为默认</Trans>
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            disabled={busy && !running}
+            aria-disabled={stopping || undefined}
+            aria-label={
+              running
+                ? stopping
+                  ? t(progressLabels.stopping)
+                  : t({
+                      message: `停止测试 ${model.name}（${stepLabel}）`,
+                      comment:
+                        "停止模型测试按钮，变量为模型显示名和正在测试的类别",
+                    })
+                : t`测试模型 ${model.name}`
+            }
+            onClick={() => {
+              if (stopping) return;
+              if (running) onCancel();
+              else onTest();
+            }}
+          >
+            {running ? (
+              <>
+                <SquareIcon data-icon="inline-start" aria-hidden />
+                {stopping ? (
+                  t(progressLabels.stopping)
+                ) : (
+                  <Trans comment="同一个测试按钮在运行期间展示当前步骤，点击可停止测试">
+                    {stepNumber}/3 · {stepLabel} · 停止
+                  </Trans>
+                )}
+              </>
+            ) : (
               <Trans comment="对单个模型运行连接、工具与结构化阶梯测试">
                 运行测试
               </Trans>
-            </Button>
-          )}
+            )}
+          </Button>
         </div>
-      </div>
-      {failures.length ? (
-        <ul className="space-y-0.5">
-          {failures.map((probe) => (
-            <li key={probe.kind} className="text-xs text-destructive">
-              {kindLabel(probe.kind)}：
-              {probe.failure ? i18n._(llmErrors[probe.failure]) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+        {progress && !running ? (
+          <p className="pt-2 text-xs font-medium">
+            {t(progressLabels[progress.outcome])}
+          </p>
+        ) : null}
+        {results.length || progress ? (
+          <ul
+            aria-label={t({
+              message: "诊断记录",
+              comment: "模型分项诊断结果列表名称",
+            })}
+            className="list-disc divide-y divide-border pt-2 text-xs marker:text-transparent"
+          >
+            {probeKinds.map((kind) => {
+              const result = results.find((probe) => probe.kind === kind);
+              const expired = result && result.revision !== connection.revision;
+              const historical =
+                result && progress && !progress.received.includes(kind);
+              let status: string;
+              if (!result) {
+                status = t({
+                  comment: "模型能力尚无测试记录",
+                  message: "未测试",
+                });
+              } else if (expired) {
+                status = t({
+                  comment: "配置变化后旧测试失效",
+                  message: "已过期",
+                });
+              } else if (result.failure === "cancelled") {
+                status = t(progressLabels.stopped);
+              } else if (result.failure) {
+                status = t({ comment: "模型测试未通过", message: "失败" });
+              } else {
+                status = t({ comment: "模型测试通过", message: "通过" });
+              }
+              const currentStep = running && progress.step === kind;
+              const statusText = currentStep
+                ? t(progressLabels[progress.outcome])
+                : progress && !progress.received.includes(kind)
+                  ? t({
+                      comment: "顺序诊断的本轮测试未执行到此步骤",
+                      message: "本次未运行",
+                    })
+                  : status;
+              const testedAt =
+                result && new Date(Number(result.testedAt) * 1000);
+              return (
+                <li
+                  key={kind}
+                  aria-current={currentStep ? "step" : undefined}
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5"
+                >
+                  <span className="flex-1 font-medium">
+                    {t(stepLabels[kind])}
+                  </span>
+                  <span
+                    className={
+                      result?.failure &&
+                      !currentStep &&
+                      !expired &&
+                      !historical &&
+                      result.failure !== "cancelled"
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {statusText}
+                  </span>
+                  {result && testedAt && !currentStep ? (
+                    <span className="basis-full text-muted-foreground">
+                      {historical ? (
+                        <Trans comment="本轮未执行的步骤仍可查看历史结果，变量为历史状态">
+                          历史记录 · {status} ·{" "}
+                        </Trans>
+                      ) : null}
+                      <time dateTime={testedAt.toISOString()}>
+                        {testedAt.toLocaleString(i18n.locale)}
+                      </time>
+                      {result.failure && result.failure !== "cancelled" ? (
+                        <> · {i18n._(llmErrors[result.failure])}</>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

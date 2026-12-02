@@ -6,7 +6,8 @@ try {
   for (const mode of ["keep", "replace", "remove", "cancel"]) {
     const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
     page.setDefaultTimeout(15000);
-    await page.goto("http://localhost:1437/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
+    await page.goto("/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
+    await page.getByRole("button", { name: /^本地服务/ }).click();
     await page.getByRole("button", { name: "编辑连接" }).click();
     if (mode === "replace" || mode === "cancel") await page.getByLabel("API 密钥").fill("fixture-replacement");
     if (mode === "remove") await page.getByRole("checkbox", { name: "移除密钥，改用无密钥连接" }).check();
@@ -17,7 +18,7 @@ try {
       assert.equal(await page.getByLabel("API 密钥").inputValue(), "");
     } else {
       await page.getByRole("button", { name: "保存连接", exact: true }).click();
-      await page.getByRole("button", { name: "添加连接", exact: true }).waitFor();
+      await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
       const call = await page.evaluate(() => window.fixture.calls.find((entry) => entry.command === "llm_update_connection"));
       const expected = mode === "replace" ? { kind: "replace", value: "fixture-replacement" } : { kind: mode };
       assert.deepEqual(call.args.change.credential, expected);

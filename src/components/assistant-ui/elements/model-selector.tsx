@@ -79,6 +79,7 @@ export function ModelSelector({
         ref={trigger}
         render={<Button size="sm" variant="ghost" />}
         data-slot="model-selector-trigger"
+        data-settings-opener="assistant-model"
         className="min-w-0 gap-1 px-2 text-xs font-normal text-muted-foreground"
         aria-label={label}
         aria-description={note}

@@ -29,8 +29,9 @@ try {
   await dialog.getByRole("combobox", { name: "界面语言" }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.locator('[data-slot="settings-layout"]').waitFor();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Exit settings", exact: true }).click();
   await page.locator('main[data-chapter-id="chapter-1"]').waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Settings");
   await page.close();
 
   const models = await browser.newPage();
@@ -64,15 +65,15 @@ try {
   await draft.goto("http://localhost:1437/?fixture=desktop&unfinishedProject=1");
   const draftGuide = draft.getByRole("region", { name: "首次使用引导" });
   await draftGuide.waitFor();
-  await draftGuide.getByRole("link", { name: "继续导入", exact: true }).waitFor();
-  assert.equal(await draftGuide.getByRole("link", { name: "新建工程", exact: true }).count(), 0);
+  await draftGuide.getByRole("button", { name: "继续导入", exact: true }).waitFor();
+  assert.equal(await draftGuide.getByRole("button", { name: "导入小说", exact: true }).count(), 0);
   await draft.close();
   // 使用指南常驻设置内，与首启状态无关。
   const usage = await browser.newPage();
   await usage.goto("http://localhost:1437/settings?fixture=desktop&section=guide");
   const usageDialog = usage.locator('[data-slot="settings-layout"]');
   await usageDialog.waitFor();
-  await usageDialog.getByRole("link", { name: "新建工程", exact: true }).waitFor();
+  await usageDialog.getByRole("button", { name: "新建工程", exact: true }).waitFor();
   await usageDialog.getByRole("link", { name: "模型中心", exact: true }).waitFor();
   await usageDialog.getByRole("link", { name: "音色中心", exact: true }).waitFor();
   await usage.close();

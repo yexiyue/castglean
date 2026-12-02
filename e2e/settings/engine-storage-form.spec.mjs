@@ -38,7 +38,7 @@ try {
     window.dispatchEvent(event);
     return event.defaultPrevented;
   }), true);
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "退出设置", exact: true }).click();
   await page.waitForFunction(() => typeof window.fixture.fireWindowClose === "function");
   await page.evaluate(() => window.fixture.fireWindowClose());
   const close = page.getByRole("alertdialog", { name: "关闭 CastGlean？" });

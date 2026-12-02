@@ -11,6 +11,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+const MAX_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_MODEL_ID_CHARS: usize = 256;
+pub(super) const MAX_MODEL_NAME_CHARS: usize = 120;
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StoredConnection {
@@ -111,7 +115,7 @@ impl Drop for ConnectionLease {
     }
 }
 
-fn valid_text(value: &str, limit: usize) -> bool {
+pub(super) fn valid_text(value: &str, limit: usize) -> bool {
     !value.trim().is_empty()
         && value.chars().count() <= limit
         && !value.chars().any(char::is_control)
@@ -147,9 +151,9 @@ fn validate_models(
             || model.max_output_tokens == Some(0)
             || !valid_text(&model.id, 128)
             || !ids.insert(&model.id)
-            || !valid_text(&model.model_id, 256)
+            || !valid_text(&model.model_id, MAX_MODEL_ID_CHARS)
             || !provider_ids.insert(&model.model_id)
-            || !valid_text(&model.name, 120)
+            || !valid_text(&model.name, MAX_MODEL_NAME_CHARS)
         {
             return Err(LlmError::InvalidConfiguration);
         }
@@ -177,10 +181,10 @@ fn load(path: &std::path::Path) -> Result<Config, LlmError> {
         Err(_) => return Err(LlmError::ReadFailed),
     };
     let mut bytes = Vec::new();
-    file.take(4 * 1024 * 1024 + 1)
+    file.take(MAX_CONFIG_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| LlmError::ReadFailed)?;
-    if bytes.len() > 4 * 1024 * 1024 {
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
         return Err(LlmError::TooLarge);
     }
     let config: Config = serde_json::from_slice(&bytes).map_err(|_| LlmError::ReadFailed)?;
@@ -275,7 +279,13 @@ impl LlmState {
             .generation
             .checked_add(1)
             .ok_or(LlmError::WriteFailed)?;
-        crate::atomic_json::save(&self.path, &next, None).map_err(|_| LlmError::WriteFailed)?;
+        crate::atomic_json::save(&self.path, &next, Some(MAX_CONFIG_BYTES)).map_err(|error| {
+            if error.is::<crate::atomic_json::SizeLimitExceeded>() {
+                LlmError::TooLarge
+            } else {
+                LlmError::WriteFailed
+            }
+        })?;
         inner.config = next;
         Ok(())
     }

@@ -1,13 +1,47 @@
 //! Thin IPC commands; credentials and filesystem work never run on the WebView thread.
 use super::{LlmState, providers, types::*};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
 };
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 #[derive(Default)]
-pub(crate) struct ProbeTasks(Mutex<HashMap<String, CancellationToken>>);
+pub(crate) struct ProbeTasks(Mutex<ProbeRegistry>);
+
+#[derive(Default)]
+struct ProbeRegistry {
+    active: HashMap<Uuid, CancellationToken>,
+    early_stops: VecDeque<Uuid>,
+}
+
+impl ProbeRegistry {
+    fn register(&mut self, id: Uuid) -> Result<CancellationToken, LlmError> {
+        if self.active.len() >= 4 || self.active.contains_key(&id) {
+            return Err(LlmError::Busy);
+        }
+        let token = CancellationToken::new();
+        if let Some(index) = self.early_stops.iter().position(|pending| *pending == id) {
+            self.early_stops.remove(index);
+            token.cancel();
+        }
+        self.active.insert(id, token.clone());
+        Ok(token)
+    }
+
+    fn stop(&mut self, id: Uuid) {
+        if let Some(token) = self.active.get(&id) {
+            token.cancel();
+        } else if !self.early_stops.contains(&id) {
+            // The stop command can reach the host before the matching probe.
+            if self.early_stops.len() >= 32 {
+                self.early_stops.pop_front();
+            }
+            self.early_stops.push_back(id);
+        }
+    }
+}
 
 #[tauri::command]
 #[specta::specta]
@@ -91,24 +125,20 @@ pub(crate) async fn llm_probe(
     use tauri::Manager;
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _admission = crate::desktop_updates::admit(gate.inner()).map_err(|()| LlmError::Busy)?;
-    if uuid::Uuid::parse_str(&request_id).is_err() {
-        return Err(LlmError::InvalidConfiguration);
-    }
+    let request_id = Uuid::parse_str(&request_id).map_err(|_| LlmError::InvalidConfiguration)?;
     let lease = state.acquire(&selected)?;
-    let token = CancellationToken::new();
     let tasks = app.state::<ProbeTasks>();
-    {
-        let mut active = tasks.0.lock().map_err(|_| LlmError::ReadFailed)?;
-        if active.len() >= 4 || active.contains_key(&request_id) {
-            return Err(LlmError::Busy);
-        }
-        active.insert(request_id.clone(), token.clone());
-    }
+    let token = tasks
+        .0
+        .lock()
+        .map_err(|_| LlmError::ReadFailed)?
+        .register(request_id)?;
     let result = providers::probe_cancellable(&lease, kind, &token).await;
     tasks
         .0
         .lock()
         .map_err(|_| LlmError::ReadFailed)?
+        .active
         .remove(&request_id);
     let probe = ProbeResult {
         model_id: selected.model_id.clone(),
@@ -129,15 +159,28 @@ pub(crate) fn llm_cancel_probe(
     tasks: tauri::State<'_, ProbeTasks>,
     request_id: String,
 ) -> Result<(), LlmError> {
-    if let Some(token) = tasks
+    let request_id = Uuid::parse_str(&request_id).map_err(|_| LlmError::InvalidConfiguration)?;
+    tasks
         .0
         .lock()
         .map_err(|_| LlmError::ReadFailed)?
-        .get(&request_id)
-    {
-        token.cancel();
-    }
+        .stop(request_id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn early_stop_cancels_only_the_matching_probe() {
+        let mut registry = ProbeRegistry::default();
+        let id = Uuid::new_v4();
+        registry.stop(id);
+        assert!(!registry.register(Uuid::new_v4()).unwrap().is_cancelled());
+        assert!(registry.register(id).unwrap().is_cancelled());
+        assert!(registry.early_stops.is_empty());
+    }
 }
 
 #[tauri::command]

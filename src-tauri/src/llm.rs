@@ -47,6 +47,43 @@ mod tests {
         use serde_json::json;
 
         #[tokio::test]
+        async fn catalog_items_can_be_saved_with_connection_limits() {
+            let long_id = format!("usable-{}", "界".repeat(140));
+            let fixture = Fixture::new({
+                let long_id = long_id.clone();
+                move |_, _, _| {
+                    (
+                        200,
+                        json!({
+                            "data": [
+                                {"id": long_id, "display_name": "a".repeat(121)},
+                                {"id": "x".repeat(257), "display_name": "Invalid"}
+                            ],
+                            "has_more": false
+                        }),
+                    )
+                }
+            });
+            let protocol = LlmProtocol::Anthropic;
+            let listed = super::super::providers::list(protocol, &fixture.endpoint, "")
+                .await
+                .unwrap();
+            assert_eq!(listed.len(), 1);
+            let mut model = listed.into_iter().next().unwrap().model;
+            assert_eq!(model.model_id, long_id);
+            assert_eq!(model.name.chars().count(), 120);
+            let dir = tempfile::tempdir().unwrap();
+            let state =
+                LlmState::open(dir.path().join("llm.json"), Arc::new(Vault::default())).unwrap();
+            model.id = "local-row".into();
+            let mut connection = change();
+            connection.protocol = protocol;
+            connection.endpoint = fixture.endpoint.clone();
+            connection.models = vec![model];
+            state.update(connection).unwrap();
+        }
+
+        #[tokio::test]
         async fn local_model_lists_follow_native_pages_without_changing_manual_configuration() {
             for protocol in [
                 LlmProtocol::Openai,
@@ -1195,6 +1232,38 @@ mod tests {
             }],
             credential: CredentialChange::Replace("private-test-key".into()),
         }
+    }
+
+    #[test]
+    fn oversized_catalog_update_leaves_the_saved_connections_readable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("llm.json");
+        let vault = Arc::new(Vault::default());
+        let state = LlmState::open(path.clone(), vault.clone()).unwrap();
+        let template = change().models.remove(0);
+        let models: Vec<_> = (0..256)
+            .map(|index| LlmModel {
+                id: format!("{}-{index}", "行".repeat(120)),
+                model_id: format!("{}-{index}", "型".repeat(250)),
+                name: "名".repeat(120),
+                ..template.clone()
+            })
+            .collect();
+        let mut accepted = 0;
+        loop {
+            match state.update(ConnectionChange {
+                credential: CredentialChange::Keep,
+                models: models.clone(),
+                ..change()
+            }) {
+                Ok(snapshot) => accepted = snapshot.connections.len(),
+                Err(LlmError::TooLarge) => break,
+                Err(error) => panic!("unexpected catalog write error: {error:?}"),
+            }
+        }
+        assert!(accepted > 0 && accepted < 63);
+        let reopened = LlmState::open(path, vault).unwrap();
+        assert_eq!(reopened.snapshot().unwrap().connections.len(), accepted);
     }
 
     fn configured(
