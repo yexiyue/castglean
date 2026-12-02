@@ -3,15 +3,15 @@ import { useState } from "react";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, Link } from "@tanstack/react-router";
+
+import { AppState } from "@/components/app-state";
+import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import {
   ArrowRightIcon,
   BookOpenIcon,
   PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
-
-import { AppState } from "@/components/app-state";
-import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
+  TrashIcon,
+} from "@/components/icons";
 import { FirstRunGuide } from "@/components/onboarding/first-run-guide";
 import { PageShell } from "@/components/page-shell";
 import { ContinueListening } from "@/components/projects/continue-listening";
@@ -197,7 +197,7 @@ function HomePage() {
                     aria-label={t`删除《${project.title}》`}
                     onClick={() => setDeleting(project)}
                   >
-                    <Trash2Icon />
+                    <TrashIcon />
                   </Button>
                 </div>
               ))}

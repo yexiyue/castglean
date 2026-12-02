@@ -3,7 +3,7 @@
 import { Combobox as ComboboxPrimitive } from "@animate-ui/react/primitives/base-ui";
 import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, XIcon } from "@/components/icons";
 import {
   InputGroup,
   InputGroupAddon,

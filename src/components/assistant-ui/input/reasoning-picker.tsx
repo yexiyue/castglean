@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { BrainIcon, ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ReasoningIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -45,7 +45,7 @@ export function ReasoningPicker({
           />
         }
       >
-        <BrainIcon className="size-3.5 opacity-70" />
+        <ReasoningIcon className="size-3.5 opacity-70" />
         <span className="max-w-28 truncate text-xs @max-[21rem]:sr-only">
           {value ? labels[value] : t`默认思考`}
         </span>

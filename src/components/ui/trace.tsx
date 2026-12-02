@@ -1,6 +1,6 @@
-import { ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 
+import { ChevronRightIcon } from "@/components/icons";
 import {
   Collapsible,
   CollapsibleContent,

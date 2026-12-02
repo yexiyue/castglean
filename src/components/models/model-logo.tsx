@@ -1,10 +1,10 @@
-import { CpuIcon } from "lucide-react";
 import cosyvoice3 from "@/assets/models/cosyvoice3.jpg";
 import indextts from "@/assets/models/indextts.jpg";
 import kokoro from "@/assets/models/kokoro.png";
 import moss from "@/assets/models/moss.png";
 import qwen from "@/assets/models/qwen.png";
 import voxcpm from "@/assets/models/voxcpm.png";
+import { AiModelIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // 新增 logo：放入 src/assets/models/{backend}.png 并在此登记即可（见该目录 README）。
@@ -36,7 +36,7 @@ export function ModelLogo({
   const src = logos[logoKey(backend)];
   if (!src)
     return (
-      <CpuIcon
+      <AiModelIcon
         aria-hidden="true"
         data-slot="model-logo"
         className={cn(

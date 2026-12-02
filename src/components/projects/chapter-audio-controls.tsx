@@ -1,16 +1,16 @@
 import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  type AppIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
   HeadphonesIcon,
   HistoryIcon,
   LocateFixedIcon,
-  type LucideIcon,
   SquareIcon,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -174,7 +174,7 @@ function AudioIconButton({
   action,
 }: {
   action?: string;
-  icon: LucideIcon;
+  icon: AppIcon;
   label: string;
   onClick: () => void;
   disabled?: boolean;
@@ -1068,6 +1068,7 @@ export function ChapterAudioControls({
                     <Button
                       size="icon-sm"
                       variant="ghost"
+                      className="group/clip-track"
                       data-action="toggle-clip-track"
                       aria-label={toggleLabel}
                     />
@@ -1075,7 +1076,7 @@ export function ChapterAudioControls({
                 />
               }
             >
-              {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
+              <ChevronDownIcon className="group-aria-expanded/clip-track:rotate-180 motion-safe:transition-transform motion-safe:duration-150" />
             </TooltipTrigger>
             <TooltipContent>{toggleLabel}</TooltipContent>
           </Tooltip>

@@ -3,9 +3,9 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLinkIcon, FileDownIcon } from "lucide-react";
 import { useState } from "react";
 import { DesktopUpdateSettings } from "./desktop-update-settings";
+import { ExternalLinkIcon, FileDownloadIcon } from "@/components/icons";
 import { commands, type DiagnosticsInventory } from "@/lib/bindings";
 import logoUrl from "../../../assets/brand/logo.png";
 import mascotUrl from "../../../assets/brand/mascot.png";
@@ -152,7 +152,7 @@ export function AboutSettings() {
               disabled={exportState.kind === "busy"}
               onClick={() => void exportDiagnostics()}
             >
-              <FileDownIcon aria-hidden="true" className="size-3.5" />
+              <FileDownloadIcon aria-hidden="true" className="size-3.5" />
               {t({ comment: "确认导出诊断包按钮", message: "选择位置并导出" })}
             </button>
           ) : (
@@ -162,7 +162,7 @@ export function AboutSettings() {
               disabled={!isTauri() || exportState.kind === "busy"}
               onClick={() => void loadInventory()}
             >
-              <FileDownIcon aria-hidden="true" className="size-3.5" />
+              <FileDownloadIcon aria-hidden="true" className="size-3.5" />
               {t({ comment: "导出诊断信息入口按钮", message: "导出诊断信息" })}
             </button>
           )}

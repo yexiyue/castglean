@@ -1,7 +1,7 @@
 import { Dialog as SheetPrimitive } from "@animate-ui/react/primitives/base-ui/dialog";
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import type * as React from "react";
+import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {

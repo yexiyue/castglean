@@ -2,20 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import {
-  BookOpenIcon,
-  ChevronDownIcon,
-  FilePlusIcon,
-  FileTextIcon,
-  BookPlusIcon,
-  Trash2Icon,
-  FilesIcon,
-  FolderTreeIcon,
-  ListFilterIcon,
-  LocateFixedIcon,
-  PencilIcon,
-  Undo2Icon,
-} from "lucide-react";
-import {
   useEffect,
   useId,
   useMemo,
@@ -25,6 +11,20 @@ import {
 } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import {
+  BookOpenIcon,
+  BookPlusIcon,
+  ChevronDownIcon,
+  FilePlusIcon,
+  FilesIcon,
+  FileTextIcon,
+  FolderTreeIcon,
+  ListFilterIcon,
+  LocateFixedIcon,
+  PencilIcon,
+  TrashIcon,
+  UndoIcon,
+} from "@/components/icons";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { importModeLocked, useLocalProjects } from "@/lib/local-projects";
 import { HeadingRulesEditor } from "@/components/projects/heading-rules-editor";
@@ -339,7 +339,7 @@ export function StructureActions({
                 <DropdownMenuGroup>
                   {onUndoAttribution && (
                     <DropdownMenuItem onClick={onUndoAttribution}>
-                      <Undo2Icon />
+                      <UndoIcon />
                       <Trans>撤回本章上次归属修改</Trans>
                     </DropdownMenuItem>
                   )}
@@ -401,7 +401,7 @@ export function StructureActions({
                     variant="destructive"
                     onClick={() => setDeleting(true)}
                   >
-                    <Trash2Icon />
+                    <TrashIcon />
                     <Trans>删除小说</Trans>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>

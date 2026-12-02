@@ -5,7 +5,6 @@ import {
   useAui,
 } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ArrowUpIcon, Loader2Icon, SquareIcon, XIcon } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -14,6 +13,12 @@ import {
   useState,
 } from "react";
 import { QuoteBlock } from "@/components/assistant-ui/elements/quote-block";
+import {
+  ArrowUpIcon,
+  LoaderCircleIcon,
+  SquareIcon,
+  XIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -311,7 +316,7 @@ export function SessionInput({
                 onClick={() => void stop()}
               >
                 {stopPending ? (
-                  <Loader2Icon className="animate-spin motion-reduce:animate-none" />
+                  <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />
                 ) : (
                   <SquareIcon className="size-3.5 fill-current" />
                 )}

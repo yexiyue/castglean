@@ -1,6 +1,5 @@
 import { Trans } from "@lingui/react/macro";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { AudioLines, X } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -13,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AudioLinesIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { commands } from "@/lib/bindings";
@@ -160,7 +160,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         >
           <div className="flex items-start gap-4">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <AudioLines className="size-5" />
+              <AudioLinesIcon className="size-5" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">
@@ -169,7 +169,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
               <p className="truncate text-sm font-medium">{source?.label}</p>
             </div>
             <Button variant="ghost" size="sm" onClick={stop}>
-              <X data-icon="inline-start" />
+              <XIcon data-icon="inline-start" />
               <Trans comment="停止音色试听并释放音频">停止</Trans>
             </Button>
           </div>

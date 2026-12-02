@@ -1,8 +1,8 @@
 // Adapted from assistant-ui registry: elements-thread-list.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CheckIcon } from "lucide-react";
 import type { Ref } from "react";
 import { AppState } from "@/components/app-state";
+import { CheckIcon } from "@/components/icons";
 import {
   Combobox,
   ComboboxEmpty,

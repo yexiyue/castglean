@@ -1,13 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import {
   ListMusicIcon,
   PlayIcon,
   SkipBackIcon,
   SkipForwardIcon,
-  Volume2Icon,
-} from "lucide-react";
-import { useEffect, useRef } from "react";
+  VolumeIcon,
+} from "@/components/icons";
 import {
   BatchSummary,
   useChapterStageLabel,
@@ -129,7 +129,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
               onClick={() => void choose(chapter.id)}
             >
               {current ? (
-                <Volume2Icon
+                <VolumeIcon
                   aria-hidden
                   className="size-3.5 shrink-0 text-playback"
                 />

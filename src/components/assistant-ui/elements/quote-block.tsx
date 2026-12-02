@@ -1,6 +1,6 @@
 // Adapted from assistant-ui registry: quote (presentational QuoteBlock).
-import { QuoteIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { QuoteIcon } from "@/components/icons";
 
 export function QuoteBlock({
   title,

@@ -1,12 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
-import { FileUpIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { FileUploadIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -659,7 +659,7 @@ export function NovelImportDialog({ request }: { request: ImportRequest }) {
                 className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-foreground/30"
               >
                 <div className="rounded-xl border-2 border-dashed border-ring/70 bg-card px-8 py-6 text-center shadow-lg">
-                  <FileUpIcon className="mx-auto size-6" />
+                  <FileUploadIcon className="mx-auto size-6" />
                   <p className="mt-2 text-sm font-medium">
                     <Trans comment="拖放悬停提示">松开以导入 TXT</Trans>
                   </p>

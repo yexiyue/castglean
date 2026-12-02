@@ -1,13 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, SparklesIcon } from "lucide-react";
 import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
+import { AiVoiceIcon, ArrowLeftIcon, AudioLinesIcon } from "@/components/icons";
 import { PageShell } from "@/components/page-shell";
 import { Button } from "@/components/ui/button";
 import {
@@ -536,7 +536,7 @@ export function VoiceStudioPage() {
             <StudioJobs studio={studio} scope={designScope} />
             {!designCandidates.length && (
               <AppState
-                icon={SparklesIcon}
+                icon={draft.method === "design" ? AiVoiceIcon : AudioLinesIcon}
                 title={<Trans>还没有候选音色</Trans>}
                 description={
                   draft.method === "design" ? (

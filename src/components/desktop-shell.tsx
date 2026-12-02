@@ -7,16 +7,16 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
+// 设置入口固定在最左侧栏底部（app-header-actions 的 RailFooter）；模型中心在首页侧栏顶部导航区。
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpenIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   XIcon,
-} from "lucide-react";
-// 设置入口固定在最左侧栏底部（app-header-actions 的 RailFooter）；模型中心在首页侧栏顶部导航区。
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+} from "@/components/icons";
 import { LibrarySidebar } from "@/components/library-sidebar";
 import { ChapterPlaybackBar } from "@/components/projects/chapter-playback-bar";
 import { useChapterPlayback } from "@/components/projects/chapter-playback-provider";

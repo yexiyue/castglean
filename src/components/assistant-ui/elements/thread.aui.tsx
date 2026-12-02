@@ -16,22 +16,6 @@ import {
 } from "@assistant-ui/react";
 import { useLingui } from "@lingui/react/macro";
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  DownloadIcon,
-  Loader2Icon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  PlayIcon,
-  RefreshCwIcon,
-  SquareIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
-import {
   type ComponentType,
   createContext,
   type FC,
@@ -51,6 +35,22 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  LoaderCircleIcon,
+  PencilIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SquareIcon,
+  TriangleAlertIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -574,7 +574,7 @@ const MessageError: FC = () => {
     <MessagePrimitive.Error>
       <ErrorPrimitive.Root className="aui-message-error-root group/error mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 py-1 text-sm text-destructive data-[run-state=in-progress]:text-muted-foreground data-[run-state=stale]:text-warning-foreground">
         <TriangleAlertIcon className="hidden size-4 shrink-0 group-data-[run-state=stale]/error:block" />
-        <Loader2Icon className="hidden size-4 shrink-0 animate-spin group-data-[run-state=in-progress]/error:block motion-reduce:animate-none" />
+        <LoaderCircleIcon className="hidden size-4 shrink-0 animate-spin group-data-[run-state=in-progress]/error:block motion-reduce:animate-none" />
         <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2 min-w-0 flex-1" />
         <ActionBarPrimitive.Resume asChild>
           <Button
@@ -730,10 +730,10 @@ const AssistantActionBar: FC<{
         <ActionBarPrimitive.Copy asChild>
           <TooltipIconButton tooltip={t`复制`}>
             <AuiIf condition={(s) => s.message.isCopied}>
-              <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
+              <CheckIcon className="zoom-in-50 fade-in duration-200 ease-out motion-safe:animate-in" />
             </AuiIf>
             <AuiIf condition={(s) => !s.message.isCopied}>
-              <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
+              <CopyIcon className="zoom-in-75 fade-in duration-150 motion-safe:animate-in" />
             </AuiIf>
           </TooltipIconButton>
         </ActionBarPrimitive.Copy>
@@ -749,7 +749,7 @@ const AssistantActionBar: FC<{
             tooltip={t`更多`}
             className="data-[state=open]:bg-accent"
           >
-            <MoreHorizontalIcon />
+            <EllipsisIcon />
           </TooltipIconButton>
         </ActionBarMorePrimitive.Trigger>
         <ActionBarMorePrimitive.Content

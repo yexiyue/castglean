@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import { DetailHero } from "@/components/detail-hero";
 import { SectionTag } from "@/components/detail-properties";
+import { ChevronRightIcon, SlidersHorizontalIcon } from "@/components/icons";
 import type { ListView } from "@/components/list-view-menu";
 import { ModelLogo } from "@/components/models/model-logo";
 import {

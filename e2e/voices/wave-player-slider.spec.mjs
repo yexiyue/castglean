@@ -9,6 +9,14 @@ try {
   const progress = page.getByRole("slider", { name: "播放进度" });
   const volume = page.getByRole("slider", { name: "音量" });
   await page.waitForFunction(() => !document.querySelector('input[aria-label="音量"]')?.disabled);
+  for (const label of ["播放", "从头播放", "静音"]) {
+    await page.getByRole("button", { name: label, exact: true }).hover();
+    await expect(
+      page.locator('[data-slot="tooltip-content"]').filter({
+        hasText: new RegExp(`^${label}$`),
+      }),
+    ).toBeVisible();
+  }
   assert.equal(await progress.getAttribute("min"), "0");
   assert.equal(await progress.getAttribute("max"), "1");
   assert.equal(await progress.getAttribute("step"), "0.001");

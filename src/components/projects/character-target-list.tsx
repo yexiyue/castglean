@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AudioLinesIcon } from "lucide-react";
 import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
 import { AppState } from "@/components/app-state";
+import { AudioLinesIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import type {

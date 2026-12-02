@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useLocation } from "@tanstack/react-router";
-import { SettingsIcon } from "lucide-react";
+import { SettingsIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,

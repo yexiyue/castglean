@@ -13,14 +13,6 @@ import {
 } from "@assistant-ui/react";
 import { useLingui } from "@lingui/react/macro";
 import {
-  AlertCircleIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CircleMinusIcon,
-  LoaderIcon,
-  XCircleIcon,
-} from "lucide-react";
-import {
   forwardRef,
   memo,
   useCallback,
@@ -29,6 +21,14 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CircleMinusIcon,
+  CircleXIcon,
+  LoaderIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -100,8 +100,8 @@ type ToolStatus = ToolCallMessagePartStatus["type"];
 const statusIconMap: Record<ToolStatus, React.ElementType> = {
   running: LoaderIcon,
   complete: CheckIcon,
-  incomplete: XCircleIcon,
-  "requires-action": AlertCircleIcon,
+  incomplete: CircleXIcon,
+  "requires-action": CircleAlertIcon,
 };
 
 const formatToolDuration = (ms: number) => {
@@ -183,7 +183,7 @@ function ToolFallbackTrigger({
     <CollapsibleTrigger
       data-slot="tool-fallback-trigger"
       className={cn(
-        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1.5 text-sm transition-[color,scale] active:scale-[0.98]",
+        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1.5 text-sm transition-[color,scale] motion-safe:active:scale-[0.98]",
         className,
       )}
       {...props}
@@ -194,7 +194,7 @@ function ToolFallbackTrigger({
         className={cn(
           "aui-tool-fallback-trigger-icon size-4 shrink-0",
           isCancelled && "text-muted-foreground",
-          isRunning && "animate-spin [animation-duration:0.6s]",
+          isRunning && "[animation-duration:0.6s] motion-safe:animate-spin",
         )}
       />
       <span
@@ -478,7 +478,7 @@ const approvalReceipt = (
 
 const receiptIcons = {
   allowed: CheckIcon,
-  refused: XCircleIcon,
+  refused: CircleXIcon,
   closed: CircleMinusIcon,
 } satisfies Record<ApprovalReceipt["outcome"], React.ElementType>;
 

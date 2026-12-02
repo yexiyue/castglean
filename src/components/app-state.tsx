@@ -1,12 +1,12 @@
-import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import {
-  AlertCircleIcon,
+  type AppIcon,
+  CircleAlertIcon,
   InboxIcon,
   LoaderCircleIcon,
   SearchIcon,
   UnplugIcon,
-} from "lucide-react";
-import type { ReactNode } from "react";
+} from "@/components/icons";
 import {
   Empty,
   EmptyContent,
@@ -18,10 +18,10 @@ import {
 import { cn } from "@/lib/utils";
 
 type StateKind = "empty" | "search" | "error" | "unavailable" | "loading";
-const icons: Record<StateKind, LucideIcon> = {
+const icons: Record<StateKind, AppIcon> = {
   empty: InboxIcon,
   search: SearchIcon,
-  error: AlertCircleIcon,
+  error: CircleAlertIcon,
   unavailable: UnplugIcon,
   loading: LoaderCircleIcon,
 };
@@ -41,7 +41,7 @@ export function AppState({
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  icon?: LucideIcon;
+  icon?: AppIcon;
   compact?: boolean;
   /** start 用于页面主区空态（跟随内容列左对齐），center 用于面板与局部区块。 */
   align?: "center" | "start";

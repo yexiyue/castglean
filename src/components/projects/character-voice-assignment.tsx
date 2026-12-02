@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AudioLinesIcon, BarChart3Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { AudioLinesIcon, BarChartIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -155,7 +155,7 @@ export function CharacterVoiceAssignment({
                   />
                 }
               >
-                <BarChart3Icon className="size-4" />
+                <BarChartIcon className="size-4" />
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-64 overflow-y-auto">
                 {usage ? (

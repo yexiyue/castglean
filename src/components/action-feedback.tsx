@@ -1,5 +1,5 @@
-import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { CircleAlertIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Popover,

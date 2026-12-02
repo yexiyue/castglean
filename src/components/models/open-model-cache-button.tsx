@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
-import { FolderOpenIcon, RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
+import { FolderOpenIcon, RotateCcwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { commands } from "@/lib/bindings";
 

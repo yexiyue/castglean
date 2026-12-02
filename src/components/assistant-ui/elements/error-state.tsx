@@ -1,7 +1,7 @@
 // Adapted from assistant-ui registry: elements-error-state.
 "use client";
 
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, RefreshCwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 export function ErrorState({

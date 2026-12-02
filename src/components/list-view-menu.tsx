@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import { ChevronDownIcon, LayoutGridIcon, Rows3Icon } from "lucide-react";
+import { ChevronDownIcon, LayoutGridIcon, RowsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -44,7 +44,7 @@ export function ListViewMenu({
             className="whitespace-nowrap"
             closeOnClick
           >
-            <Rows3Icon />
+            <RowsIcon />
             <Trans comment="以紧凑表格浏览列表">表格视图</Trans>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>

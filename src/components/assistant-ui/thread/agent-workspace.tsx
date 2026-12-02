@@ -8,7 +8,6 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import { useLingui } from "@lingui/react/macro";
-import { GitForkIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -22,7 +21,6 @@ import {
   ThreadAssistantMessage,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { AgentQuestionGroup } from "@/components/assistant-ui/tools/agent-question-group";
-import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfaces/chapter-audio-result";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
   AgentToolUI,
@@ -33,15 +31,17 @@ import {
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
-  type WorkspaceDomainContext,
   DomainToolContext,
   type DomainToolContextValue,
   DomainToolProvider,
+  type WorkspaceDomainContext,
 } from "@/components/assistant-ui/tools/domain-tool-context";
+import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfaces/chapter-audio-result";
 import {
   StartRecovered,
   StartRecovery,
 } from "@/components/assistant-ui/tools/start-recovery";
+import { ChatBranchIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { useAiSession } from "@/hooks/use-ai-session";
 
@@ -201,7 +201,7 @@ function AssistantMessageWithResults() {
               void ai.forkSession(id).finally(() => setForking(false));
             }}
           >
-            <GitForkIcon className="size-4" />
+            <ChatBranchIcon className="size-4" />
             {t`从此回复分叉会话`}
           </ActionBarMorePrimitive.Item>
         ) : null

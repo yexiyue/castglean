@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
 import type { Ref } from "react";
+import { PauseIcon, PlayIcon, RotateCcwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,

@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { MessageSquarePlusIcon, MessagesSquareIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ThreadList } from "@/components/assistant-ui/elements/thread-list";
+import { MessageSquarePlusIcon, MessagesSquareIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

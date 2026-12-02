@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   CollapsibleContent,
@@ -13,6 +12,7 @@ import {
 } from "@/components/assistant-ui/tools/casting-design";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
+import { ChevronRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBindingOperations } from "@/hooks/use-binding-operations";

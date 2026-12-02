@@ -1,13 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
-  AlertCircleIcon,
-  CheckCircle2Icon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  EllipsisIcon,
-  PencilIcon,
-} from "lucide-react";
-import {
   useCallback,
   useEffect,
   useId,
@@ -17,6 +9,13 @@ import {
   useState,
 } from "react";
 import { AppState } from "@/components/app-state";
+import {
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  EllipsisIcon,
+  PencilIcon,
+} from "@/components/icons";
 import { ProjectSearch } from "@/components/projects/project-search";
 import { Button } from "@/components/ui/button";
 import {
@@ -319,7 +318,7 @@ export function ChapterDirectory({
             aria-label={t`待检查`}
             title={t`待检查`}
           >
-            <AlertCircleIcon />
+            <CircleAlertIcon />
             {issueCount > 0 && (
               <span
                 aria-hidden
@@ -340,7 +339,7 @@ export function ChapterDirectory({
               <AppState
                 compact
                 kind={review?.failed ? "error" : "empty"}
-                icon={review?.failed ? AlertCircleIcon : CheckCircle2Icon}
+                icon={review?.failed ? CircleAlertIcon : CircleCheckIcon}
                 title={review?.emptyTitle ?? t`暂无本地检查项`}
                 description={review?.emptyDescription}
               />
@@ -503,10 +502,13 @@ export function ChapterDirectory({
                     <span className="w-8 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                       {row.ordinal}
                     </span>
-                  ) : collapsed.has(row.key) ? (
-                    <ChevronRightIcon className="size-4 shrink-0" />
                   ) : (
-                    <ChevronDownIcon className="size-4 shrink-0" />
+                    <ChevronRightIcon
+                      className={cn(
+                        "size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150",
+                        !collapsed.has(row.key) && "rotate-90",
+                      )}
+                    />
                   )}
                   <span className="line-clamp-2 min-w-0 leading-5 wrap-break-word">
                     {row.title}

@@ -1,13 +1,13 @@
 "use client";
 
+import { Children, type ComponentProps, type ReactNode } from "react";
 import {
-  Ban,
+  BanIcon,
   CheckIcon,
   ChevronRightIcon,
-  Loader2Icon,
+  LoaderCircleIcon,
   XIcon,
-} from "lucide-react";
-import { Children, type ComponentProps, type ReactNode } from "react";
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -51,7 +51,7 @@ export function TaskStateIcon({
   }
   if (state === "cancelled") {
     return (
-      <Ban
+      <BanIcon
         aria-hidden
         className={cn("text-muted-foreground size-3.5 shrink-0", className)}
       />
@@ -59,7 +59,7 @@ export function TaskStateIcon({
   }
   if (state === "working") {
     return (
-      <Loader2Icon
+      <LoaderCircleIcon
         aria-hidden
         className={cn(
           "text-muted-foreground size-3.5 shrink-0 animate-spin motion-reduce:animate-none",

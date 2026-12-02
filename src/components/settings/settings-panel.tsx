@@ -1,15 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useState } from "react";
+import { AppState } from "@/components/app-state";
 import {
   CompassIcon,
-  CpuIcon,
   FolderIcon,
   GlobeIcon,
   InfoIcon,
+  IntegrationPlugIcon,
   KeyboardIcon,
   MonitorIcon,
-} from "lucide-react";
-import { useState } from "react";
-import { AppState } from "@/components/app-state";
+} from "@/components/icons";
 import { AboutSettings } from "@/components/settings/about-settings";
 import { EngineStorageSettings } from "@/components/settings/engine-storage-settings";
 import { GuideSettings } from "@/components/settings/guide-settings";
@@ -86,7 +86,7 @@ export function SettingsPanel({
         comment: "设置类别，仅管理远程端点与凭据，不管理模型资源",
         message: "服务连接",
       }),
-      icon: CpuIcon,
+      icon: IntegrationPlugIcon,
     },
     {
       id: "storage",

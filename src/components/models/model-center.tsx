@@ -1,6 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { AppState } from "@/components/app-state";
+import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
+import { DetailHero } from "@/components/detail-hero";
+import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
 import {
   ChevronRightIcon,
   DownloadIcon,
@@ -9,12 +14,7 @@ import {
   PlayIcon,
   RotateCcwIcon,
   SquareIcon,
-} from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
-import { AppState } from "@/components/app-state";
-import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
-import { DetailHero } from "@/components/detail-hero";
-import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
+} from "@/components/icons";
 import { type ListView, ListViewMenu } from "@/components/list-view-menu";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelProperties } from "@/components/models/model-properties";

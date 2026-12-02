@@ -1,6 +1,6 @@
 // Adapted from assistant-ui registry: elements-run-activity.
-import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ChevronRightIcon } from "@/components/icons";
 import {
   CollapsibleContent,
   CollapsibleRoot as Collapsible,

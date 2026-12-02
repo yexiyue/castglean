@@ -9,11 +9,11 @@ import {
   useIsMarkdownCodeBlock,
 } from "@assistant-ui/react-markdown";
 import { useLingui } from "@lingui/react/macro";
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { type FC, memo, useMemo, useState } from "react";
 import remarkGfm from "remark-gfm";
 
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { CheckIcon, CopyIcon } from "@/components/icons";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 
@@ -84,10 +84,10 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
       </span>
       <TooltipIconButton tooltip={t`复制`} onClick={onCopy}>
         {!isCopied && (
-          <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
+          <CopyIcon className="zoom-in-75 fade-in duration-150 motion-safe:animate-in" />
         )}
         {isCopied && (
-          <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
+          <CheckIcon className="zoom-in-50 fade-in duration-200 ease-out motion-safe:animate-in" />
         )}
       </TooltipIconButton>
     </div>

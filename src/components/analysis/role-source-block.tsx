@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { CircleHelpIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { CircleHelpIcon } from "@/components/icons";
 import type { Segment, TextLine } from "@/lib/bindings";
 import { segmentPending } from "@/lib/chapter-audio";
 import { cn } from "@/lib/utils";

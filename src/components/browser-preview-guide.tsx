@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, MonitorIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ArrowRightIcon, MonitorIcon } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ export function BrowserPreviewGuide({
       )}
     >
       <div className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-foreground">
-        <MonitorIcon className="size-5" strokeWidth={1.75} />
+        <MonitorIcon className="size-5" strokeWidth={1.2} />
       </div>
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="text-sm font-medium">

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { SearchIcon, XIcon } from "lucide-react";
 import { type ComponentProps, useImperativeHandle, useRef } from "react";
+import { SearchIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";

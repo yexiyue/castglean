@@ -99,7 +99,7 @@ export function useWorkspacePanes(
   };
   // 回调随渲染同步，无需 ref；IME/输入框语义由库处理，重复按键由清单 requireReset 防护
   useHotkey(appHotkeys["workspace.toggleDirectory"], toggleDirectory, {
-    enabled: visible,
+    enabled: visible && !inCharacterCenter,
   });
   function openChapterPanel(view: "assistant" | "inspector") {
     setPanel(view);

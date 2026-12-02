@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { InfoIcon } from "lucide-react";
 import { useState } from "react";
+import { InfoIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import { StudioJobs } from "@/components/voices/studio-jobs";

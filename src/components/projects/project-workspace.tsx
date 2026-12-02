@@ -1,11 +1,11 @@
 import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { HeadphonesIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppState } from "@/components/app-state";
+import { HeadphonesIcon } from "@/components/icons";
 import { ImportedWorkspace } from "@/components/projects/imported-workspace";
 import {
   type ReadingLocation,

@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AudioLinesIcon, FileAudioIcon, FingerprintIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import {
@@ -7,6 +6,11 @@ import {
   PropertyGroup,
   SectionTag,
 } from "@/components/detail-properties";
+import {
+  AudioLinesIcon,
+  FileAudioIcon,
+  FingerprintIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { LibraryVoice } from "@/lib/bindings";
 import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";

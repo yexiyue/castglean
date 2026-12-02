@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
-import { BookOpenIcon, FileTextIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
+import { BookOpenIcon, FileTextIcon, SearchIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,

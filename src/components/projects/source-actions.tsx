@@ -1,15 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
 import {
-  BookOpenIcon,
-  PauseIcon,
-  PencilIcon,
-  PlayIcon,
-  QuoteIcon,
-  ScissorsIcon,
-  SparklesIcon,
-  UserRoundCheckIcon,
-} from "lucide-react";
-import {
   type ComponentProps,
   type RefObject,
   useEffect,
@@ -24,6 +14,16 @@ import {
   speakerLabel,
 } from "@/components/analysis/role-source-block";
 import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
+import {
+  AiCommentIcon,
+  BookOpenIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  QuoteIcon,
+  ScissorsIcon,
+  UserRoundCheckIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
@@ -473,7 +473,7 @@ export function SourceActions({
                       onSuggestAttribution(target.range, target.selection);
                     }}
                   >
-                    <SparklesIcon />
+                    <AiCommentIcon />
                   </SourceTool>
                 )}
               {target.kind === "selection" && target.selection && (

@@ -1,8 +1,8 @@
 // Adapted from assistant-ui registry: elements-model-selector.
 // Base UI Combobox provides the searchable popup and keyboard interaction.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { SettingsIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { IntegrationPlugIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -148,7 +148,7 @@ export function ModelSelector({
               onOpenSettings(trigger.current ?? undefined);
             }}
           >
-            <SettingsIcon aria-hidden />
+            <IntegrationPlugIcon aria-hidden />
             <Trans>服务连接</Trans>
           </Button>
         </div>

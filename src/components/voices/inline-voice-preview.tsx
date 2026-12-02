@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
+import { useEffect, useRef, useState } from "react";
 import {
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
   RotateCcwIcon,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useVoicePlayer } from "./voice-player";
 

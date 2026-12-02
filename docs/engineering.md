@@ -125,9 +125,15 @@ cargo test                  # 含 specta_export，刷新 src/lib/bindings.ts
 
 ## 依赖选择
 
-类型安全 IPC 由 tauri-specta 提供（`tauri-specta =2.0.0-rc.26`、`specta =2.0.0-rc.26`、`specta-typescript =0.0.13`，三者必须同源配套，见 `src-tauri/Cargo.toml` 注释）；错误处理用 Throw 模式，前端经 `src/lib/bindings.ts` 调用命令。国际化用 Lingui 6（`.po` 格式，源语言 zh）。路由用 TanStack Router（v1，vite 插件 `@tanstack/router-plugin`）。样式用 Tailwind CSS v4（`@tailwindcss/vite` 插件，`src/index.css` 引入）；界面组件采用 shadcn/ui `base-nova` 源码组件与 `@base-ui/react` 原语，基础图标为 `lucide-react`，具体组件随工作流添加。
+类型安全 IPC 由 tauri-specta 提供（`tauri-specta =2.0.0-rc.26`、`specta =2.0.0-rc.26`、`specta-typescript =0.0.13`，三者必须同源配套，见 `src-tauri/Cargo.toml` 注释）；错误处理用 Throw 模式，前端经 `src/lib/bindings.ts` 调用命令。国际化用 Lingui 6（`.po` 格式，源语言 zh）。路由用 TanStack Router（v1，vite 插件 `@tanstack/router-plugin`）。样式用 Tailwind CSS v4（`@tailwindcss/vite` 插件，`src/index.css` 引入）；界面组件采用 shadcn/ui `base-nova` 源码组件与 `@base-ui/react` 原语，具体组件随工作流添加。
 
 前端 lint 与格式化用 **Biome**（`biome.json`），不用 ESLint：项目明确不引入 ESLint，而 Tailwind 类排序、冲突类合并与 v4 遗留类检测这三条规则 Biome 2.6 内置（`nursery` 组，oxlint 无对应规则）。Biome 作用域只覆盖 `src/` 与根配置文件，docs、openspec、`.agents` 与自动生成的 `bindings.ts` 不在格式化范围。其余为 Tauri 脚手架依赖（`tauri`、`tauri-plugin-opener`、`serde`、`serde_json` 及 React/Vite 前端工具链）。模型接入使用 Rig 与宿主 Tokio 运行时，持久化使用 SeaORM/SQLite，调度使用 Apalis；额外依赖按实际工作流引入；重启前的选择与验证记录见归档文档。
+
+## IconMCP 图标
+
+界面图标从 `@/components/icons` 按名称导入。新增图标时先复用现有组件，需要新形状时用 IconMCP 搜索并获取 16 单位线框 SVG，保留上游名称以便追溯。SVG 随前端打包，继承文字颜色并隐藏于辅助技术，纯图标控件在按钮或链接上提供无障碍名称。shadcn 4.23 的 CLI 会为 IconMCP 保留 `IconPlaceholder`，引入注册表组件时将占位符改为本地图标组件，并保留组件的 `className`、`data-slot` 和 `data-icon`。许可随前端产物发布。[图标模块](../src/components/icons.tsx) · [IconMCP 许可](../public/licenses/iconmcp.txt)
+
+2026-12-02，Motion 14.14 的 `useReducedMotion` 在组件挂载时读取一次偏好。工作台面板箭头用项目的 `useMediaQuery` 订阅偏好变化。浏览器回归在同一工作台切换减少动态效果，检查箭头分别即时切换和恢复动画。[回归用例](../e2e/workspace/panel-toggle-motion.spec.mjs)
 
 ## 音色搬运的模块边界
 

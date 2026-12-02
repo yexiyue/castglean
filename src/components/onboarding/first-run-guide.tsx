@@ -1,7 +1,7 @@
 import { useLocalProjects } from "@/lib/local-projects";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ArrowRightIcon, BookOpenIcon } from "lucide-react";
 
+import { ArrowRightIcon, BookOpenIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { FirstRunStep } from "@/lib/first-run-step";
 

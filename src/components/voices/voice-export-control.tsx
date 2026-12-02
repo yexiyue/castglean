@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CheckIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { CheckIcon, RotateCwIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   activeVoiceTask,

@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   CollapsibleContent,
@@ -7,6 +6,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/assistant-ui/elements/collapsible-root";
 import { CharacterDesignForm } from "@/components/casting/design-form";
+import { ChevronRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import { StudioJobs } from "@/components/voices/studio-jobs";

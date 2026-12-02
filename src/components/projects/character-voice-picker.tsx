@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { LibraryIcon } from "lucide-react";
 import { Fragment, type JSX, type ReactNode } from "react";
 import { AppState } from "@/components/app-state";
+import { LibraryIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
 import { Button } from "@/components/ui/button";
 import {

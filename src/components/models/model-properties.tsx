@@ -1,6 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { AudioWaveformIcon, CpuIcon, HardDriveIcon } from "lucide-react";
 import { Property, PropertyGroup } from "@/components/detail-properties";
+import { AudioWaveformIcon, CpuIcon, HardDriveIcon } from "@/components/icons";
 import type { InferenceDevice, ModelEntry } from "@/lib/bindings";
 import { formatBytes, missingBytes, stateLabel, variantOf } from "@/lib/models";
 

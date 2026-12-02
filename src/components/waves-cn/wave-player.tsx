@@ -1,7 +1,14 @@
 // Adapted from waves-cn Wave Player (MIT):
 // https://github.com/Ziane-Badreddine/waves-cn
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import {
+  type AppIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  VolumeIcon,
+  VolumeOffIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,6 +21,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   formatTime,
   useWavePlayer,
   type WavePlayerOptions,
@@ -22,6 +34,41 @@ import {
 export type WavePlayerProps = WavePlayerOptions;
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+function WavePlayerAction({
+  icon: Icon,
+  label,
+  onClick,
+  disabled,
+  primary = false,
+}: {
+  icon: AppIcon;
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+  primary?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size={primary ? "icon-lg" : "icon-sm"}
+            variant={primary ? "default" : "ghost"}
+            disabled={disabled}
+            aria-label={label}
+            onClick={onClick}
+          />
+        }
+      >
+        <Icon />
+      </TooltipTrigger>
+      <TooltipContent side={primary ? "inline-end" : "bottom"}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function WavePlayer({
   src,
@@ -35,18 +82,17 @@ export default function WavePlayer({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-4">
-        <Button
-          size="icon-lg"
+        <WavePlayerAction
+          primary
+          icon={player.isPlaying ? PauseIcon : PlayIcon}
           disabled={!player.isReady}
           onClick={player.togglePlay}
-          aria-label={
+          label={
             player.isPlaying
               ? t({ comment: "试听播放器暂停按钮", message: "暂停" })
               : t({ comment: "试听播放器播放按钮", message: "播放" })
           }
-        >
-          {player.isPlaying ? <Pause /> : <Play />}
-        </Button>
+        />
         <div className="min-w-0 flex-1">
           <div className="relative h-12">
             {!player.isReady && <Skeleton className="absolute inset-0" />}
@@ -58,18 +104,15 @@ export default function WavePlayer({
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <WavePlayerAction
+          icon={RotateCcwIcon}
           disabled={!player.isReady}
-          aria-label={t({
+          label={t({
             comment: "试听播放器回到音频开头",
             message: "从头播放",
           })}
           onClick={player.restart}
-        >
-          <RotateCcw />
-        </Button>
+        />
         <Slider
           className="min-w-24 flex-1"
           value={[player.progress]}
@@ -116,19 +159,16 @@ export default function WavePlayer({
           </SelectContent>
         </Select>
         <div className="flex w-28 items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <WavePlayerAction
+            icon={player.isMuted ? VolumeOffIcon : VolumeIcon}
             disabled={!player.isReady}
             onClick={player.toggleMute}
-            aria-label={
+            label={
               player.isMuted
                 ? t({ comment: "试听播放器恢复声音", message: "取消静音" })
                 : t({ comment: "试听播放器关闭声音", message: "静音" })
             }
-          >
-            {player.isMuted ? <VolumeX /> : <Volume2 />}
-          </Button>
+          />
           <Slider
             value={[player.isMuted ? 0 : player.volume]}
             min={0}

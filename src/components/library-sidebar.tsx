@@ -1,7 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { AudioWaveformIcon, CpuIcon, type LucideIcon } from "lucide-react";
 import { RailFooter, RailHomeLink } from "@/components/app-header-actions";
+import {
+  AiModelIcon,
+  type AppIcon,
+  AudioWaveformIcon,
+} from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,
@@ -25,7 +29,7 @@ function NavItem({
   active?: NavId;
   id: NavId;
   to: "/voices" | "/models";
-  icon: LucideIcon;
+  icon: AppIcon;
   label: string;
 }) {
   const selected = active === id;
@@ -63,7 +67,7 @@ export function LibrarySidebar({ active }: { active?: NavId }) {
     id: NavId;
     to: "/voices" | "/models";
     label: string;
-    icon: LucideIcon;
+    icon: AppIcon;
   }[] = [
     {
       id: "voices",
@@ -75,7 +79,7 @@ export function LibrarySidebar({ active }: { active?: NavId }) {
       id: "models",
       to: "/models" as const,
       label: t({ comment: "共享模型资源导航", message: "模型中心" }),
-      icon: CpuIcon,
+      icon: AiModelIcon,
     },
   ];
   return (

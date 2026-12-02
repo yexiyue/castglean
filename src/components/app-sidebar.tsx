@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { BookOpenIcon, HeadphonesIcon, UsersIcon } from "lucide-react";
 import { RailFooter, RailHomeLink } from "@/components/app-header-actions";
+import { BookOpenIcon, HeadphonesIcon, UsersIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,

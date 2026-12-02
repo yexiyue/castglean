@@ -1,5 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
-import { CopyIcon, MinusIcon, SquareIcon, XIcon } from "lucide-react";
+import {
+  MinusIcon,
+  SquareIcon,
+  WindowRestoreIcon,
+  XIcon,
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /** Only Windows draws buttons; macOS keeps native traffic lights and Linux its frame. */
@@ -31,7 +36,7 @@ export function WindowControls({
             comment: "Windows 标题栏：最大化当前应用窗口",
             message: "最大化窗口",
           }),
-      Icon: maximized ? CopyIcon : SquareIcon,
+      Icon: maximized ? WindowRestoreIcon : SquareIcon,
     },
     {
       action: "close" as const,

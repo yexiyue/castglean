@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { LocateFixedIcon, SquareIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { LocateFixedIcon, SquareIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { usePlaybackQueue } from "@/hooks/use-playback-queue";
 import { ChapterSeekBar } from "./chapter-seek-bar";

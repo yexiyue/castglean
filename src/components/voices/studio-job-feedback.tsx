@@ -1,13 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
+import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import {
-  AlertTriangleIcon,
   LoaderCircleIcon,
   PauseIcon,
   PlayIcon,
+  TriangleAlertIcon,
   XIcon,
-} from "lucide-react";
-import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
+} from "@/components/icons";
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
@@ -384,7 +384,7 @@ export function StudioJobFeedback({
             className="flex items-start gap-3 rounded-xl border border-destructive/25 p-3"
             data-slot="studio-failure"
           >
-            <AlertTriangleIcon className="mt-1 size-4 shrink-0 text-destructive" />
+            <TriangleAlertIcon className="mt-1 size-4 shrink-0 text-destructive" />
             <div className="min-w-0 space-y-2">
               <p className="text-sm font-medium">
                 <Trans>音色任务未能完成</Trans>

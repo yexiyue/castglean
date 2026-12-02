@@ -1,14 +1,14 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { type ComponentProps, useId, useState } from "react";
 import {
   CheckIcon,
-  Loader2Icon,
+  LoaderCircleIcon,
   MinusIcon,
   PauseIcon,
   XIcon,
-} from "lucide-react";
-import { type ComponentProps, useId, useState } from "react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { clamp } from "../utils/range";
 import { ghostButton, mono } from "./surfaces";
@@ -150,7 +150,7 @@ export function TodoList({
                 ) : item.status === "waiting" ? (
                   <PauseIcon className="size-3.5 text-muted-foreground" />
                 ) : item.status === "active" ? (
-                  <Loader2Icon className="size-3.5 animate-spin text-blue-500 motion-reduce:animate-none dark:text-blue-400" />
+                  <LoaderCircleIcon className="size-3.5 animate-spin text-blue-500 motion-reduce:animate-none dark:text-blue-400" />
                 ) : (
                   <span className="border-foreground/15 size-3.5 rounded-[5px] border" />
                 )}

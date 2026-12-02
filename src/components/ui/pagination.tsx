@@ -1,10 +1,10 @@
 import { cn } from "cn";
+import type * as React from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  MoreHorizontalIcon,
-} from "lucide-react";
-import type * as React from "react";
+  EllipsisIcon,
+} from "@/components/icons";
 
 /**
  * 数字分页（shadcn blocks 形态）：上一页/下一页 + 页码按钮 + 省略号。
@@ -139,7 +139,7 @@ function PaginationEllipsis({
       )}
       {...props}
     >
-      <MoreHorizontalIcon className="size-4" />
+      <EllipsisIcon className="size-4" />
     </span>
   );
 }

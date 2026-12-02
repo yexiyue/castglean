@@ -2,9 +2,9 @@ import { Dialog as DialogPrimitive } from "@animate-ui/react/primitives/base-ui/
 import { Trans } from "@lingui/react/macro";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import type * as React from "react";
 import { useId, useState } from "react";
+import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 function Dialog({

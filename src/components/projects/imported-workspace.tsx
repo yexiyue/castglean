@@ -1,24 +1,6 @@
-import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  ArrowLeftIcon,
-  AudioLinesIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  EllipsisIcon,
-  FilterIcon,
-  HistoryIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
-  PanelRightCloseIcon,
-  PanelRightOpenIcon,
-  SlidersHorizontalIcon,
-  SparklesIcon,
-  UsersRoundIcon,
-  WandSparklesIcon,
-} from "lucide-react";
 import {
   Activity,
   type CSSProperties,
@@ -31,6 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { ActionFeedback } from "@/components/action-feedback";
 import { BoundaryEditor } from "@/components/analysis/boundary-editor";
 import {
   ManualAttributionDialog,
@@ -41,13 +24,27 @@ import { AppState } from "@/components/app-state";
 import { AgentWorkspace } from "@/components/assistant-ui/thread/agent-workspace";
 import { SessionPalette } from "@/components/assistant-ui/thread/session-palette";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
+import {
+  AiChatIcon,
+  AiDocumentScanIcon,
+  AiVoiceIcon,
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  FileSplitIcon,
+  HistoryIcon,
+  SlidersHorizontalIcon,
+  UsersRoundIcon,
+  UserVoiceIcon,
+} from "@/components/icons";
 import { BatchResult } from "@/components/listening/batch-progress";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
 import { ChapterAudioSettings } from "@/components/projects/chapter-audio-settings";
 import { ChapterAudioTrack } from "@/components/projects/chapter-audio-track";
 import { ChapterDirectory } from "@/components/projects/chapter-directory";
-import { ChapterPlaybackHint } from "@/components/projects/chapter-playback-hint";
 import { ChapterGenerationCheck } from "@/components/projects/chapter-generation-check";
+import { ChapterPlaybackHint } from "@/components/projects/chapter-playback-hint";
 import {
   type ChapterBoundaryRequest,
   ChapterStructureConfirm,
@@ -109,8 +106,8 @@ import {
   type ByteRange,
   commands,
   type LocalProjectSnapshot_Serialize,
-  type Progress,
   type PlaybackMode,
+  type Progress,
   type ResultReference,
   type Segment,
   type SelectionAttributionTarget,
@@ -133,6 +130,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
 import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
+import { PanelToggleIcon } from "./panel-toggle-icon";
 import { useWorkspacePaneGeometry } from "./use-workspace-pane-geometry";
 import { useWorkspacePanes } from "./use-workspace-panes";
 import {
@@ -145,7 +143,6 @@ function IconAction({
   label,
   children,
   onClick,
-  pressed,
   disabled,
   expanded,
   controls,
@@ -156,7 +153,6 @@ function IconAction({
   label: string;
   children: React.ReactNode;
   onClick?: () => void;
-  pressed?: boolean;
   disabled?: boolean;
   expanded?: boolean;
   controls?: string;
@@ -173,7 +169,6 @@ function IconAction({
             size="icon-sm"
             ref={buttonRef}
             aria-label={label}
-            aria-pressed={pressed}
             aria-expanded={expanded}
             aria-controls={controls}
             disabled={disabled}
@@ -846,7 +841,7 @@ export function ImportedWorkspace({
     });
   }
 
-  const leading = (
+  const leading = !inCharacterCenter && (
     <IconAction
       label={t`目录`}
       hint={directoryVisible ? t`收起目录` : t`显示目录`}
@@ -857,9 +852,8 @@ export function ImportedWorkspace({
         if (small && !directoryVisible) rememberInspectorFocus();
       }}
       onClick={toggleDirectory}
-      pressed={directoryVisible}
     >
-      {directoryVisible ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+      <PanelToggleIcon side="left" expanded={directoryVisible} />
     </IconAction>
   );
   const rightPanelLabel = t`右侧面板`;
@@ -890,9 +884,8 @@ export function ImportedWorkspace({
       expanded={assistantColumnOpen}
       controls={`${panelId}-assistant`}
       onClick={toggleRightPanelAfterSave}
-      pressed={assistantColumnOpen}
     >
-      {assistantColumnOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+      <PanelToggleIcon side="right" expanded={assistantColumnOpen} />
     </IconAction>
   );
   const localIssues = issues.rows;
@@ -1359,7 +1352,7 @@ export function ImportedWorkspace({
             comment:
               "Assistant shortcut to suggest existing voices for unbound roles.",
           }),
-          Icon: AudioLinesIcon,
+          Icon: UserVoiceIcon,
           execute: () =>
             runCastingRequest(
               t`请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。`,
@@ -1372,7 +1365,7 @@ export function ImportedWorkspace({
             comment:
               "Assistant shortcut to propose original voices for unbound roles.",
           }),
-          Icon: WandSparklesIcon,
+          Icon: AiVoiceIcon,
           execute: () =>
             runCastingRequest(
               t`请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。`,
@@ -1383,7 +1376,7 @@ export function ImportedWorkspace({
         {
           id: "analyze",
           label: analysisLabel,
-          Icon: SparklesIcon,
+          Icon: AiDocumentScanIcon,
           execute: runChapterAnalysis,
           title:
             snapshot?.versionId && snapshot.humanRevision > 0
@@ -1393,7 +1386,7 @@ export function ImportedWorkspace({
         {
           id: "split",
           label: splitLabel,
-          Icon: FilterIcon,
+          Icon: FileSplitIcon,
           execute: runSplitCheck,
         },
       ];
@@ -2161,7 +2154,7 @@ export function ImportedWorkspace({
                       {
                         value: "assistant",
                         label: assistantTabLabel,
-                        Icon: SparklesIcon,
+                        Icon: AiChatIcon,
                         ref: assistantTab,
                       },
                       {
@@ -2403,7 +2396,7 @@ export function ImportedWorkspace({
                       welcome={
                         <AppState
                           anchored
-                          icon={SparklesIcon}
+                          icon={AiChatIcon}
                           title={<Trans>今天想做什么？</Trans>}
                           actions={assistantSuggestions}
                         />

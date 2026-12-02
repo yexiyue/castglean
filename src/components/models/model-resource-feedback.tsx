@@ -1,6 +1,6 @@
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AlertTriangleIcon } from "lucide-react";
+import { TriangleAlertIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { ResourceState } from "@/lib/bindings";
@@ -89,7 +89,7 @@ export function ModelFailureNotice({
       data-slot="model-failure"
       className="flex items-start gap-3 rounded-xl border border-destructive/25 p-3"
     >
-      <AlertTriangleIcon className="mt-1 size-4 shrink-0 text-destructive" />
+      <TriangleAlertIcon className="mt-1 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 space-y-2">
         <p className="text-sm font-medium">{t(guidance.title)}</p>
         <p className="text-sm leading-6 text-muted-foreground">

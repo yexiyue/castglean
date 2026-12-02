@@ -1,5 +1,4 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { AudioLinesIcon } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -12,6 +11,7 @@ import { Controller, useForm } from "react-hook-form";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { DetailHero } from "@/components/detail-hero";
+import { AudioLinesIcon } from "@/components/icons";
 import type { ListView } from "@/components/list-view-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

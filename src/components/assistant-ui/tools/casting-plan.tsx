@@ -1,6 +1,5 @@
 import type { Interrupt } from "@ag-ui/core";
 import { useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon } from "lucide-react";
 import {
   CollapsibleContent,
   CollapsibleRoot,
@@ -12,6 +11,7 @@ import {
   type TodoStatus,
 } from "@/components/assistant-ui/elements/todo-list";
 import { CastingApproval } from "@/components/assistant-ui/tools/casting-approval";
+import { ChevronRightIcon } from "@/components/icons";
 import type { CastingProgress } from "@/lib/bindings";
 
 function terminalTodoStatus(status?: string): TodoStatus | undefined {

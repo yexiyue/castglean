@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ScanTextIcon } from "lucide-react";
 import { CandidateReview } from "@/components/analysis/candidate-review";
 import { GroupAttributionDialog } from "@/components/analysis/group-attribution-dialog";
 import { SegmentInspector } from "@/components/analysis/segment-inspector";
 import { AppState } from "@/components/app-state";
+import { ScanTextIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";

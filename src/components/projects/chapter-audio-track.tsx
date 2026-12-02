@@ -3,13 +3,6 @@ import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
 import {
-  CircleAlertIcon,
-  ClockIcon,
-  LoaderCircleIcon,
-  PauseIcon,
-  PlayIcon,
-} from "lucide-react";
-import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,6 +11,13 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import {
+  CircleAlertIcon,
+  ClockIcon,
+  LoaderCircleIcon,
+  PauseIcon,
+  PlayIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import {

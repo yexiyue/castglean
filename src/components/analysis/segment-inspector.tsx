@@ -1,9 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon, LocateFixedIcon } from "lucide-react";
 import { type JSX, useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { ChevronRightIcon, LocateFixedIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,

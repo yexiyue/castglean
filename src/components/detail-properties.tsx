@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import type { AppIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /** 属性分区的小标签胶囊：图标 + 11px 文字，自带底色，作为分组锚点。 */
@@ -7,7 +7,7 @@ export function SectionTag({
   icon: Icon,
   children,
 }: {
-  icon: LucideIcon;
+  icon: AppIcon;
   children: ReactNode;
 }) {
   return (
@@ -54,7 +54,7 @@ export function PropertyGroup({
   children,
 }: {
   title: ReactNode;
-  icon: LucideIcon;
+  icon: AppIcon;
   children: ReactNode;
 }) {
   return (
