@@ -71,7 +71,7 @@
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
 | [专业任务工具收敛与效率验证](../desktop-studio/task-efficiency-validation.md) | 领域纯试算、原子候选与直接交接；类型化评测、独立输入绑定及完整计量，含双轴审查和真实对照边界 |
 | [工程助手与专业任务](decisions/professional-ai-tasks.md) | 历史执行架构。现行单助手规格保留专业任务输入隔离、领域恢复和评测边界 |
-| [分章Agent规范化](decisions/normalize-splitting-agent.md) | typed 分章工具、作用域、失败事实、SSE 错误与取消、原子候选发布。2026-11-18 外层迁入 Rust 状态机与共享 Hook |
+| [分章Agent规范化](decisions/normalize-splitting-agent.md) | typed 分章工具、作用域、失败事实、SSE 错误与取消、原子候选发布。历史：2026-11-18 外层改为 Rust 状态机。2026-12-02 状态机由[工程助手直接分章工具](../../openspec/changes/replace-assistant-with-rig-ecs/design.md#工程助手的领域工具)替代 |
 | [后端类型边界](decisions/typed-backend-boundaries.md) | 工具参数/Schema同源、typed Tool拒绝计数、格式6阶段检查点、SeaORM查询与原子JSON保存 |
 | [选角试听工具校验回归](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md#选角工具-schema-与修复回归) | 2026-11-18 候选对象 Schema 同源、错误位置与示例、三次失败停止。复用章节归属分析的工具验证经验 |
 | [正式架构收敛](decisions/production-architecture.md) | 删除退役JSON/ECS、一次性脚本与归档；按纯核心/运行时/阶段/发布/观察收敛，保留正式评测 |
@@ -121,6 +121,10 @@
 在解决问题的同一改动里更新记录与索引。新结论替代旧结论时，标明替代关系并更新现行文档；跨功能复用的做法提炼到 `docs/engineering.md`，长期必须遵守的短规则再提炼到 `AGENTS.md`。不把案例全文复制成规范，不用新增笔记代替修复源码。
 
 不收录密钥、私人小说、模型文件、运行产物和整段日志。证据尽量链接公开合成测试、源码、规格、提交或经过整理的验收报告。
+
+## 助手执行架构
+
+- [Rig ECS 替换设计](../../openspec/changes/replace-assistant-with-rig-ecs/design.md)（2026-12-02）。采用官方会话日志、子 agent 与压缩插件，Tauri 保有领域权限和播放调度，SQLite Store 与 AG-UI 适配留在应用内。分章、归属、选角和收听直接注册给工程助手。日志续写使用同一宿主租约，领域结果与发布事务绑定。验证进度以变更任务为准。
 
 ## 当前边界
 

@@ -1,4 +1,4 @@
-//! The tool lease, candidate, durable tool result and checkpoint commit together.
+//! Publish a validated split candidate and its authoritative tool receipt.
 use crate::{
     ai::{
         self,
@@ -42,14 +42,13 @@ pub(crate) async fn publish(
         .one(&tx)
         .await?
         .ok_or(ProjectError::NotFound)?;
-    if !matches!(
-        session.task_kind.as_str(),
-        "chapter_splitting" | "project_assistant"
-    ) || !proposed.matches_scope(
-        &session.project_id,
-        run.base_revision as u32,
-        &run.source_hashes,
-    )? {
+    if session.task_kind != "project_assistant"
+        || !proposed.matches_scope(
+            &session.project_id,
+            run.base_revision as u32,
+            &run.source_hashes,
+        )?
+    {
         return Err(ProjectError::Conflict.into());
     }
     let fact = ai::tools::fact(&tx, lease, message_id, call_id)
@@ -107,7 +106,6 @@ pub(crate) async fn publish(
         }),
     )
     .await?;
-    super::tool_committed(&tx, lease, message_id, call_id).await?;
     ai::runs::commit(tx, lease).await?;
     Ok(output)
 }

@@ -30,13 +30,6 @@ fn response(text: &str) -> Vec<u8> {
     format!("data: {first}\n\ndata: {end}\n\ndata: [DONE]\n\n").into_bytes()
 }
 
-fn finished_split_response() -> Vec<u8> {
-    let arguments = serde_json::json!({"plan": {"kind": "rules", "rules": crate::project::detection::builtin()}});
-    let first = serde_json::json!({"id":"fixture","object":"chat.completion.chunk","model":"test","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"finish-call","type":"function","function":{"name":"finish_splitting","arguments":arguments.to_string()}}]},"finish_reason":null}]});
-    let end = serde_json::json!({"id":"fixture","object":"chat.completion.chunk","model":"test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
-    format!("data: {first}\n\ndata: {end}\n\ndata: [DONE]\n\n").into_bytes()
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn heartbeat_failure_restarts_consumer_without_replaying_an_active_model_request() {
     use sea_orm::{ConnectionTrait, DbBackend, Statement};
@@ -50,13 +43,13 @@ async fn heartbeat_failure_restarts_consumer_without_replaying_an_active_model_r
         while !gate.load(Ordering::SeqCst) && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
         }
-        (200, "text/event-stream", finished_split_response())
+        (200, "text/event-stream", response("已检查目录。"))
     });
     let second_calls = Arc::new(AtomicUsize::new(0));
     let second_observed = second_calls.clone();
     let second_server = Fixture::raw(move |_, _, _| {
         second_observed.fetch_add(1, Ordering::SeqCst);
-        (200, "text/event-stream", finished_split_response())
+        (200, "text/event-stream", response("已检查目录。"))
     });
     let (root, db, project) = fixture().await;
     store::save(&db, root.path(), &project, None).await.unwrap();
@@ -177,7 +170,7 @@ async fn queued(db: &DatabaseConnection, config: Configuration) -> String {
         CreateSession {
             id: uuid::Uuid::new_v4().to_string(),
             project_id: "project".into(),
-            task_kind: "chapter_splitting".into(),
+            task_kind: "project_assistant".into(),
             chapter_id: None,
             title: "分章".into(),
         },
@@ -188,7 +181,12 @@ async fn queued(db: &DatabaseConnection, config: Configuration) -> String {
         db,
         StartRun {
             resume: Vec::new(),
-            workspace_context: None,
+            workspace_context: Some(ai::WorkspaceContext {
+                action: ai::WorkspaceAction::Auto,
+                chapter_id: None,
+                analysis_base_revision: None,
+                selection: None,
+            }),
             session_id: session.id,
             request_id: uuid::Uuid::new_v4().to_string(),
             configuration: config,
@@ -301,7 +299,7 @@ async fn sqlite_worker_dispatches_saved_intent_and_duplicate_delivery_never_call
     assert_eq!(wait_terminal(&db, &id).await.status, "succeeded");
     wait_idle(&runtime).await;
     runtime.handle(RunJob { run_id: id.clone() }).await.unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(
         crate::database::entity::split_proposal::Entity::find()
             .count(&db)
@@ -317,19 +315,24 @@ async fn sqlite_worker_dispatches_saved_intent_and_duplicate_delivery_never_call
         .unwrap()
         .unwrap();
     let budget: ai::budget::Ledger = serde_json::from_value(run.budget).unwrap();
-    assert_eq!(budget.total().unwrap().requests, 1);
+    assert_eq!(budget.total().unwrap().requests, 2);
     assert_eq!(budget.total().unwrap().tool_calls, 1);
     // Wire accounting replaced the generic reservation rather than adding it.
     assert_eq!(
         budget.total().unwrap().input_bytes as usize,
         wire_bytes.load(Ordering::SeqCst)
     );
-    assert_eq!(run.checkpoint.as_ref().unwrap()["phase"], "review");
+    assert!(run.checkpoint.is_none());
     let next = ai::start_run(
         &db,
         StartRun {
             resume: Vec::new(),
-            workspace_context: None,
+            workspace_context: Some(ai::WorkspaceContext {
+                action: ai::WorkspaceAction::Auto,
+                chapter_id: None,
+                analysis_base_revision: None,
+                selection: None,
+            }),
             session_id: run.session_id.clone(),
             request_id: uuid::Uuid::new_v4().to_string(),
             configuration: serde_json::from_value(run.configuration).unwrap(),
@@ -352,12 +355,12 @@ async fn sqlite_worker_dispatches_saved_intent_and_duplicate_delivery_never_call
         .await
         .unwrap();
     assert_eq!(wait_terminal(&db, &next.id).await.status, "succeeded");
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
     assert!(runtime.admitted.lock().unwrap().is_empty());
     let page = ai::history_page(&db, &run.session_id, None, 20)
         .await
         .unwrap();
-    assert_eq!(page.session.budget.requests, 2);
+    assert_eq!(page.session.budget.requests, 3);
     assert_eq!(page.messages.len(), 4);
     assert_eq!(
         crate::database::entity::split_proposal::Entity::find()
@@ -729,7 +732,7 @@ async fn queued_cancel_and_config_failures_do_not_retry_and_old_quotas_allow_wor
 }
 
 #[tokio::test]
-async fn old_worker_late_writes_and_orphan_redelivery_are_fenced_before_explicit_continue() {
+async fn old_worker_is_fenced_before_the_same_run_resumes() {
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     let release = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -752,7 +755,7 @@ async fn old_worker_late_writes_and_orphan_redelivery_are_fenced_before_explicit
         selection,
         revision,
     };
-    let id = queued(&db, config.clone()).await;
+    let id = queued(&db, config).await;
     let runtime = Runtime::new(
         super::super::acquire_owner(root.path()).unwrap(),
         db.clone(),
@@ -771,67 +774,31 @@ async fn old_worker_late_writes_and_orphan_redelivery_are_fenced_before_explicit
     })
     .await
     .unwrap();
-    // Equivalent to a new owner fencing a previous process. Keep the old
-    // executor alive deliberately to prove its late writes cannot win.
+    // Fence the in-flight request and allow its delayed response to arrive.
     ai::runs::interrupt_previous(&db, &uuid::Uuid::new_v4().to_string())
         .await
         .unwrap();
-    assert_eq!(wait_terminal(&db, &id).await.status, "interrupted");
     release.store(true, Ordering::SeqCst);
     wait_idle(&runtime).await;
-    assert_eq!(
-        ai_run::Entity::find_by_id(&id)
-            .one(&db)
-            .await
-            .unwrap()
-            .unwrap()
-            .status,
-        "interrupted"
-    );
-    queue
-        .push_task(
-            TaskBuilder::new(RunJob { run_id: id.clone() })
-                .max_attempts(1)
-                .build(),
-        )
-        .await
-        .unwrap();
-    let old = ai_run::Entity::find_by_id(&id)
+    let queued = ai_run::Entity::find_by_id(&id)
         .one(&db)
         .await
         .unwrap()
         .unwrap();
-    let next = ai::start_run(
-        &db,
-        StartRun {
-            resume: Vec::new(),
-            workspace_context: None,
-            session_id: old.session_id.clone(),
-            request_id: uuid::Uuid::new_v4().to_string(),
-            configuration: config,
-            confirm_rebind: false,
-            expected_project_revision: 1,
-            trigger: Trigger::Continue {
-                run_id: id.clone(),
-                message: "明确继续".into(),
-            },
-        },
-        None,
-    )
-    .await
-    .unwrap();
+    assert_eq!(queued.status, "queued");
+    assert!(queued.owner_instance.is_none());
     runtime.dispatch(&mut queue).await.unwrap();
-    assert_eq!(wait_terminal(&db, &next.id).await.status, "succeeded");
+    let resumed = wait_terminal(&db, &id).await;
+    assert_eq!(resumed.status, "succeeded");
+    assert_eq!(resumed.generation, 2);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
-    let page = ai::history_page(&db, &old.session_id, None, 20)
+    let page = ai::history_page(&db, &resumed.session_id, None, 20)
         .await
         .unwrap();
     assert_eq!(page.session.budget.requests, 2);
-    assert!(
-        page.messages
-            .iter()
-            .any(|m| m.run_id.as_deref() == Some(&id) && m.status == "interrupted")
-    );
+    assert_eq!(page.messages.len(), 2);
+    assert_eq!(page.messages[1].run_id.as_deref(), Some(id.as_str()));
+    assert_eq!(page.messages[1].status, "complete");
     assert_eq!(
         crate::database::entity::split_proposal::Entity::find()
             .count(&db)
@@ -942,7 +909,7 @@ async fn chapter_analysis_dispatches_through_sqlite_worker_once_without_a_subscr
 }
 
 #[tokio::test]
-async fn project_assistant_routes_analysis_tool_then_publishes_once_in_same_session() {
+async fn project_assistant_continues_after_published_analysis_in_same_session() {
     use serde_json::json;
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = calls.clone();
@@ -963,6 +930,17 @@ async fn project_assistant_routes_analysis_tool_then_publishes_once_in_same_sess
                 "text/event-stream",
                 format!("data: {first}\n\ndata: {end}\n\ndata: [DONE]\n\n").into_bytes(),
             );
+        }
+        if index == 3 {
+            assert!(
+                body["messages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|message| message["role"] == "tool"
+                        && message["content"].to_string().contains("chapter_analysis"))
+            );
+            return (200, "text/event-stream", response("分析已保存。"));
         }
         let messages = body["messages"].to_string();
         assert!(!messages.contains("请求已受理，等待完整分析结果。"));
@@ -1030,7 +1008,7 @@ async fn project_assistant_routes_analysis_tool_then_publishes_once_in_same_sess
         })
         .await
         .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
     assert_eq!(
         crate::database::entity::analysis_state::Entity::find()
             .count(&db)
@@ -1073,7 +1051,6 @@ async fn project_assistant_routes_analysis_tool_then_publishes_once_in_same_sess
 }
 
 mod casting;
-mod splitting;
 
 #[tokio::test]
 async fn invalid_reasoning_override_settles_the_run_and_releases_admission_without_network() {

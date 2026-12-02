@@ -17,9 +17,11 @@ pub struct Model {
     pub base_revision: i32,
     pub source_hashes: Json,
     pub budget: Json,
-    pub agent_checkpoint: Option<String>,
+    #[sea_orm(default_value = false)]
+    pub runtime_started: bool,
     pub checkpoint: Option<Json>,
     pub workspace_context: Option<Json>,
+    pub tool_intents: Option<Json>,
     pub dispatch_after: i64,
     pub dispatched_at: Option<i64>,
     pub generation: i64,

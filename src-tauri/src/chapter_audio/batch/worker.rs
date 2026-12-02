@@ -34,6 +34,26 @@ pub(super) async fn produce(
     batch: &mut Record,
     token: &CancellationToken,
 ) -> anyhow::Result<()> {
+    let result = produce_ordered(app, db, batch, token).await;
+    if token.is_cancelled() || result.is_err() {
+        for item in &batch.items {
+            if item.chapter.stage == ChapterStage::Analyzing
+                && let Some(id) = &item.analysis_id
+            {
+                let _ = ai::runs::cancel(db, id).await;
+                app.state::<Arc<crate::jobs::Runtime>>().cancel(id);
+            }
+        }
+    }
+    result
+}
+
+async fn produce_ordered(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    token: &CancellationToken,
+) -> anyhow::Result<()> {
     for index in 0..batch.items.len() {
         if token.is_cancelled() {
             break;
@@ -41,7 +61,9 @@ pub(super) async fn produce(
         if batch.items[index].chapter.stage.ready() {
             continue;
         }
-        checkpoint(db, batch, index, ChapterStage::Checking).await?;
+        if batch.items[index].chapter.stage != ChapterStage::Analyzing {
+            checkpoint(db, batch, index, ChapterStage::Checking).await?;
+        }
         if let Err(error) = chapter(app, db, batch, index, token).await {
             if token.is_cancelled() {
                 break;
@@ -61,13 +83,23 @@ pub(super) async fn produce(
     }
     Ok(())
 }
-async fn analyze(
+async fn start_analysis(
     app: &tauri::AppHandle,
     db: &DatabaseConnection,
     batch: &mut Record,
     index: usize,
-    token: &CancellationToken,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<String> {
+    if let Some(id) = batch.items[index].analysis_id.clone() {
+        let previous = ai_run::Entity::find_by_id(&id).one(db).await?;
+        if batch.items[index].chapter.stage == ChapterStage::Analyzing
+            || previous.is_some_and(|run| {
+                matches!(run.status.as_str(), "running" | "queued" | "cancelling")
+            })
+        {
+            checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
+            return Ok(id);
+        }
+    }
     let config = batch
         .configuration
         .clone()
@@ -81,34 +113,32 @@ async fn analyze(
         "configuration_changed"
     );
     drop(lease);
-    let mut id = batch.items[index].analysis_id.clone().unwrap_or_default();
-    let previous = ai_run::Entity::find_by_id(&id).one(db).await?;
-    if previous.is_some_and(|r| matches!(r.status.as_str(), "running" | "queued" | "cancelling")) {
-        checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
-    } else {
-        id = uuid::Uuid::new_v4().to_string();
-        let chapter = &batch.items[index].chapter;
-        let session = ai::create_session(
-            db,
-            ai::CreateSession {
-                id: id.clone(),
-                project_id: batch.project.clone(),
-                chapter_id: Some(chapter.chapter_id.clone()),
-                task_kind: "chapter_analysis".into(),
-                title: chapter.title.chars().take(120).collect(),
-            },
-        )
-        .await?;
-        admit_analysis(db, batch, index, &session.id, &id, config).await?;
-        app.state::<Arc<crate::jobs::Runtime>>().wake();
-    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let chapter = &batch.items[index].chapter;
+    let session = ai::create_session(
+        db,
+        ai::CreateSession {
+            id: id.clone(),
+            project_id: batch.project.clone(),
+            chapter_id: Some(chapter.chapter_id.clone()),
+            task_kind: "chapter_analysis".into(),
+            title: chapter.title.chars().take(120).collect(),
+        },
+    )
+    .await?;
+    admit_analysis(db, batch, index, &session.id, &id, config).await?;
+    app.state::<Arc<crate::jobs::Runtime>>().wake();
+    Ok(id)
+}
+
+async fn await_analysis(
+    db: &DatabaseConnection,
+    id: &str,
+    token: &CancellationToken,
+) -> anyhow::Result<()> {
     loop {
-        if token.is_cancelled() {
-            let _ = ai::runs::cancel(db, &id).await;
-            app.state::<Arc<crate::jobs::Runtime>>().cancel(&id);
-            anyhow::bail!("stopped")
-        }
-        let row = ai_run::Entity::find_by_id(&id)
+        anyhow::ensure!(!token.is_cancelled(), "stopped");
+        let row = ai_run::Entity::find_by_id(id)
             .one(db)
             .await?
             .ok_or_else(|| anyhow::anyhow!("analysis_failed"))?;
@@ -216,7 +246,8 @@ async fn chapter(
         };
         let mut preflight = check().await?;
         if audio::needs_analysis(&preflight) {
-            analyze(app, db, batch, index, token).await?;
+            let id = start_analysis(app, db, batch, index).await?;
+            await_analysis(db, &id, token).await?;
             preflight = check().await?
         }
         if !preflight.ready {
@@ -264,6 +295,13 @@ async fn chapter(
         }
         return Err(error);
     }
+    if !token.is_cancelled()
+        && batch.mode == ChapterAudioMode::MultiRole
+        && let Err(error) = prepare_next_analysis(app, db, batch, index + 1, input).await
+    {
+        // The next iteration owns failures and retries for this chapter.
+        tracing::debug!(%error, "deferred next chapter analysis");
+    }
     loop {
         if token.is_cancelled() {
             if owned {
@@ -294,6 +332,34 @@ async fn chapter(
             _ => anyhow::bail!("generation_failed"),
         }
     }
+}
+
+async fn prepare_next_analysis(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    index: usize,
+    input: ChapterAudioInput,
+) -> anyhow::Result<()> {
+    let Some(item) = batch
+        .items
+        .get(index)
+        .filter(|item| !item.chapter.stage.ready())
+    else {
+        return Ok(());
+    };
+    let preflight = commands::chapter_audio_check(
+        app.clone(),
+        batch.project.clone(),
+        item.source.chapter_id.clone(),
+        input,
+        None,
+    )
+    .await?;
+    if audio::needs_analysis(&preflight) {
+        start_analysis(app, db, batch, index).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

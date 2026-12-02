@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { chapterChanges } from "../../src/lib/projects/split-review.ts";
-import { sourcePrompt, utf8Excerpt } from "../../src/lib/projects/source-context.ts";
 const chapter = (id, sourceId, start, end, title = "第一章", extra = {}) => ({ id, sourceId, start, end, title, heading: start, volumeId: null, predecessorIds: [], ...extra });
 
 test("regenerated candidate ids do not imply new chapters; changed ranges remain reviewable", () => {
@@ -29,16 +28,4 @@ test("large directories compare without quadratic source discovery", () => {
   const before = Array.from({ length: 10000 }, (_, i) => chapter(`${i}`, `source-${i % 3}`, i, i + 1));
   const after = before.map(item => ({ ...item, id: `new-${item.id}` }));
   assert.equal(chapterChanges(before, after, [], []).filter(item => item.kind !== "unchanged").length, 0);
-});
-test("source previews respect Unicode boundaries and long prompts preserve the complete input and reference", () => {
-  assert.equal(utf8Excerpt("中🙂文", 6), "中");
-  const input = "正文".repeat(1000);
-  const context = { sourceId: "source", line: 21, text: "🙂中文é".repeat(1000) };
-  const prompt = sourcePrompt(input, context, "合成小说.txt", "原文引用");
-  assert.ok(new TextEncoder().encode(prompt).length > 8192);
-  assert.ok(prompt.endsWith(context.text));
-  assert.ok(prompt.startsWith(input));
-  assert.ok(prompt.includes("line=21"));
-  assert.ok(!prompt.includes("\uFFFD"));
-  assert.equal(sourcePrompt(input, null, "", ""), input);
 });

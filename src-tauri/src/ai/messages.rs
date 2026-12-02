@@ -163,6 +163,9 @@ pub(crate) enum MessagePart {
     Result {
         reference: ResultReference,
     },
+    Subagent {
+        task: SubagentView,
+    },
     Tool {
         id: String,
         name: String,
@@ -175,6 +178,17 @@ pub(crate) enum MessagePart {
         output: Option<serde_json::Value>,
         result: Option<ResultReference>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SubagentView {
+    pub id: String,
+    pub agent: String,
+    pub title: String,
+    pub state: ToolState,
+    pub text: String,
+    pub tool_call_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

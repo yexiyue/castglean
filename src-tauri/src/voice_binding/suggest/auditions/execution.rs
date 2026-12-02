@@ -77,7 +77,7 @@ async fn continuation(
     })
 }
 
-async fn approval_for_run(
+pub(crate) async fn approval_for_run(
     db: &sea_orm::DatabaseConnection,
     run_id: &str,
     session_id: &str,
@@ -371,10 +371,6 @@ async fn persist_retry_gate(
     gate["metadata"]["retry"] = serde_json::json!(true);
     output
         .text("试听未完成，等待选择重试的条目。")
-        .await
-        .map_err(|_| RunFailure::StorageFailed)?;
-    output
-        .complete()
         .await
         .map_err(|_| RunFailure::StorageFailed)?;
     let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;

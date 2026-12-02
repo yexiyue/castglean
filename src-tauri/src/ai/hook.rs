@@ -1,21 +1,8 @@
 //! Shared Rig bookkeeping. Policies own redaction, domain checkpoints and stop decisions.
-use super::{AiError, RunFailure, agent::valid_response, dispatch::ToolDispatch, output::Output};
-use rig_agent::{
-    agent::{
-        AgentHook, DispatchAction, DispatchEvent, HookContext, OutcomeAction, OutcomeEvent,
-        StepEventKind,
-    },
-    run::policy::{InvalidToolCallAction, InvalidToolCallContext},
-};
-use rig_core::{
-    completion::{CompletionRequest, Usage},
-    effect::EffectKind,
-};
-use serde_json::{Value, json};
-use std::{
-    future::Future,
-    sync::{Arc, Mutex},
-};
+use super::{AiError, RunFailure, dispatch::ToolDispatch, failure::valid_response, output::Output};
+use rig_core::completion::{CompletionRequest, Usage};
+use serde_json::Value;
+use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
@@ -23,7 +10,6 @@ pub(crate) struct Hook<P> {
     pub policy: P,
     facts: Option<(Output, ToolDispatch)>,
     token: CancellationToken,
-    failure: Arc<Mutex<Option<RunFailure>>>,
 }
 
 pub(crate) struct ToolOutcome<'a> {
@@ -56,10 +42,6 @@ pub(crate) trait Policy: Send + Sync {
         input.clone()
     }
 
-    fn invalid_input(&self, _: &InvalidToolCallContext) -> Option<Value> {
-        None
-    }
-
     fn before_request(
         &self,
         _: &CompletionRequest,
@@ -89,6 +71,137 @@ pub(crate) trait Policy: Send + Sync {
 }
 
 impl<P: Policy> Hook<P> {
+    pub(super) async fn ecs_model_started(
+        &self,
+        request: &CompletionRequest,
+    ) -> Result<(), RunFailure> {
+        if self.token.is_cancelled() {
+            return Err(RunFailure::Cancelled);
+        }
+        if self.policy.count_request() {
+            let bytes = serde_json::to_vec(request).map_err(|_| RunFailure::InvalidResponse)?;
+            self.policy.before_request(request, &bytes).await?;
+            if let Some((output, _)) = &self.facts {
+                let bytes = bytes
+                    .len()
+                    .try_into()
+                    .map_err(|_| RunFailure::BudgetExhausted)?;
+                output
+                    .start(bytes)
+                    .await
+                    .map_err(|e| self.policy.storage_failure(e))?;
+            }
+        }
+        self.policy.dispatched(false).await
+    }
+
+    pub(super) async fn ecs_model_finished(
+        &self,
+        response: &rig_core::completion::CompletionResponse,
+    ) -> Result<(), RunFailure> {
+        if let Some((output, _)) = &self.facts {
+            output
+                .usage(&response.usage)
+                .await
+                .map_err(|e| self.policy.storage_failure(e))?;
+        }
+        let invalid = !valid_response(response);
+        self.policy.completion(response.usage, invalid).await;
+        self.policy.recorded(None).await?;
+        if invalid {
+            Err(RunFailure::InvalidResponse)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(super) async fn ecs_tool_started(
+        &self,
+        id: &str,
+        name: &str,
+        args: &Value,
+    ) -> Result<Option<(rig_core::effect::Answered, bool)>, RunFailure> {
+        use rig_core::{
+            effect::Answered,
+            tool::{ToolExecutionError, ToolOutput, ToolResult},
+        };
+        if self.token.is_cancelled() {
+            return Err(RunFailure::Cancelled);
+        }
+        if let Some(name) = self.policy.tool_name(name)
+            && let Some((output, dispatch)) = &self.facts
+        {
+            let message = output
+                .id()
+                .await
+                .map_err(|e| self.policy.storage_failure(e))?;
+            if let Some((saved, failed)) = dispatch
+                .begin_or_replay(&message, id, name, self.policy.tool_input(args))
+                .await
+                .map_err(|e| self.policy.storage_failure(e))?
+            {
+                let outcome = ToolOutcome {
+                    name,
+                    #[cfg(test)]
+                    args,
+                    value: &saved,
+                    failed,
+                    transport_failed: false,
+                };
+                let terminal =
+                    self.policy.recorded(Some(&outcome)).await?.is_some() || self.policy.terminal();
+                let output = ToolOutput::json(saved);
+                let result = if failed {
+                    ToolResult::failed(
+                        ToolExecutionError::refused("tool_failed").with_model_output(output),
+                    )
+                } else {
+                    ToolResult::success(output)
+                };
+                return Ok(Some((Answered::ToolResult { result }, terminal)));
+            }
+        }
+        self.policy.dispatched(true).await?;
+        Ok(None)
+    }
+
+    pub(super) async fn ecs_tool_finished(
+        &self,
+        id: &str,
+        name: &str,
+        args: &Value,
+        result: &Result<rig_core::effect::Answered, rig_core::error::ErrorReport>,
+    ) -> Result<bool, RunFailure> {
+        let Some(name) = self.policy.tool_name(name) else {
+            return Ok(self.policy.terminal());
+        };
+        let tool = match result {
+            Ok(rig_core::effect::Answered::ToolResult { result }) => Some(result),
+            _ => None,
+        };
+        let transport_failed = tool.is_none_or(|result| result.is_error());
+        let value = tool
+            .and_then(|result| result.output().as_json())
+            .unwrap_or(&Value::Null);
+        let outcome = ToolOutcome {
+            name,
+            #[cfg(test)]
+            args,
+            value,
+            failed: transport_failed || value["ok"] == false,
+            transport_failed,
+        };
+        let (value, failed) = self.policy.tool_result(&outcome).await;
+        if let Some((_, dispatch)) = &self.facts {
+            dispatch
+                .complete(id, name, &self.policy.tool_input(args), value, failed)
+                .await
+                .map_err(|e| self.policy.storage_failure(e))?;
+        }
+        let recorded = self.policy.recorded(Some(&outcome)).await?;
+        Ok(recorded.is_some() || self.policy.terminal())
+    }
+
     pub(crate) fn new(
         policy: P,
         facts: Option<(Output, ToolDispatch)>,
@@ -98,191 +211,6 @@ impl<P: Policy> Hook<P> {
             policy,
             facts,
             token,
-            failure: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    pub(crate) fn failure(&self) -> Option<RunFailure> {
-        self.failure
-            .lock()
-            .map_or(Some(RunFailure::StorageFailed), |value| *value)
-    }
-
-    fn fail(&self, error: RunFailure) {
-        if let Ok(mut failure) = self.failure.lock() {
-            *failure = Some(error);
-        }
-    }
-
-    async fn dispatch(&self, event: DispatchEvent<'_>) -> Result<(), RunFailure> {
-        let mut tool = false;
-        if let EffectKind::Completion { request, .. } = event.kind
-            && self.policy.count_request()
-        {
-            let bytes = serde_json::to_vec(request).map_err(|_| RunFailure::InvalidResponse)?;
-            self.policy.before_request(request, &bytes).await?;
-            if let Some((output, _)) = &self.facts {
-                let len = bytes
-                    .len()
-                    .try_into()
-                    .map_err(|_| RunFailure::BudgetExhausted)?;
-                output
-                    .start(len)
-                    .await
-                    .map_err(|e| self.policy.storage_failure(e))?;
-            }
-        } else if let Some(name) = event
-            .tool_name()
-            .and_then(|name| self.policy.tool_name(name))
-        {
-            let args = event
-                .tool_args()
-                .and_then(|args| serde_json::from_str(args).ok())
-                .ok_or(RunFailure::ToolFailed)?;
-            if let Some((output, dispatch)) = &self.facts {
-                let message = output
-                    .id()
-                    .await
-                    .map_err(|e| self.policy.storage_failure(e))?;
-                let id = event.call_id.map(ToString::to_string).unwrap_or_default();
-                dispatch
-                    .begin(&message, &id, name, self.policy.tool_input(&args))
-                    .await
-                    .map_err(|e| self.policy.storage_failure(e))?;
-            }
-            tool = true;
-        }
-        self.policy.dispatched(tool).await
-    }
-
-    async fn outcome(&self, event: OutcomeEvent<'_>) -> Result<Option<&'static str>, RunFailure> {
-        let mut invalid = false;
-        if let Some(response) = event.completion() {
-            if let Some((output, _)) = &self.facts {
-                output
-                    .usage(&response.usage)
-                    .await
-                    .map_err(|e| self.policy.storage_failure(e))?;
-            }
-            invalid = !valid_response(response);
-            self.policy.completion(response.usage, invalid).await;
-        }
-        let tool_stop = if let Some(name) = event
-            .tool_name()
-            .and_then(|name| self.policy.tool_name(name))
-        {
-            let args = event
-                .tool_args()
-                .and_then(|args| serde_json::from_str(args).ok())
-                .ok_or(RunFailure::ToolFailed)?;
-            let result = event.tool_result();
-            let transport_failed = result.is_none_or(|result| result.is_error());
-            let value = result
-                .and_then(|result| result.output().as_json())
-                .unwrap_or(&Value::Null);
-            let failed = transport_failed || value["ok"] == false;
-            let outcome = ToolOutcome {
-                name,
-                #[cfg(test)]
-                args: &args,
-                value,
-                failed,
-                transport_failed,
-            };
-            let (output, failed) = self.policy.tool_result(&outcome).await;
-            if let Some((_, dispatch)) = &self.facts {
-                let id = event.call_id.map(ToString::to_string).unwrap_or_default();
-                dispatch
-                    .complete(&id, name, &self.policy.tool_input(&args), output, failed)
-                    .await
-                    .map_err(|e| self.policy.storage_failure(e))?;
-            }
-            self.policy.recorded(Some(&outcome)).await?
-        } else {
-            self.policy.recorded(None).await?
-        };
-        if invalid {
-            return Err(RunFailure::InvalidResponse);
-        }
-        Ok(tool_stop.or_else(|| self.policy.terminal().then_some(DOMAIN_TERMINAL)))
-    }
-}
-
-pub(super) const DOMAIN_TERMINAL: &str = "domain_terminal";
-
-impl<P: Policy> AgentHook for Hook<P> {
-    fn observes(&self, kind: StepEventKind) -> bool {
-        matches!(
-            kind,
-            StepEventKind::CompletionDispatch | StepEventKind::ToolDispatch
-        )
-    }
-
-    async fn on_dispatch(&self, _: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
-        if self.token.is_cancelled() {
-            return DispatchAction::stop("cancelled");
-        }
-        if self.policy.terminal() {
-            return DispatchAction::stop("domain_terminal");
-        }
-        match self.dispatch(event).await {
-            Ok(()) => DispatchAction::proceed(),
-            Err(error) => {
-                self.fail(error);
-                DispatchAction::stop("execution_rejected")
-            }
-        }
-    }
-
-    async fn on_invalid_tool_call(
-        &self,
-        _: &HookContext,
-        event: &InvalidToolCallContext,
-    ) -> Option<InvalidToolCallAction> {
-        let input = self.policy.invalid_input(event)?;
-        let result = async {
-            if let Some((output, dispatch)) = &self.facts {
-                let name = self
-                    .policy
-                    .tool_name(&event.tool_name)
-                    .ok_or(AiError::InvalidRequest)?;
-                let id = event
-                    .tool_call_id
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-                dispatch
-                    .begin(&output.id().await?, &id, name, input.clone())
-                    .await?;
-                dispatch
-                    .complete(
-                        &id,
-                        name,
-                        &input,
-                        json!({"error":"invalid_tool_call"}),
-                        true,
-                    )
-                    .await?;
-            }
-            Ok::<(), AiError>(())
-        }
-        .await;
-        self.fail(
-            result
-                .err()
-                .map_or(RunFailure::ToolFailed, |e| self.policy.storage_failure(e)),
-        );
-        Some(InvalidToolCallAction::stop("invalid_tool_call"))
-    }
-
-    async fn on_outcome(&self, _: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
-        match self.outcome(event).await {
-            Ok(Some(reason)) => OutcomeAction::stop(reason),
-            Ok(None) => OutcomeAction::proceed(),
-            Err(error) => {
-                self.fail(error);
-                OutcomeAction::stop("outcome_rejected")
-            }
         }
     }
 }

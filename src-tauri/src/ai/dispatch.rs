@@ -27,16 +27,26 @@ pub(crate) struct Call {
     pub input: Value,
 }
 
+const CONVERSATION: &str = "project-assistant";
+
+pub(super) fn conversation_call_id(run_id: &str, position: &str) -> Result<String, AiError> {
+    call_id(run_id, CONVERSATION, position)
+}
+
+fn call_id(run_id: &str, agent_id: &str, provider_id: &str) -> Result<String, AiError> {
+    if provider_id.is_empty() || provider_id.len() > 256 {
+        return Err(AiError::InvalidRequest);
+    }
+    Ok(crate::project::hash(
+        &serde_json::to_vec(&(run_id, agent_id, provider_id))
+            .map_err(|_| AiError::InvalidRequest)?,
+    ))
+}
 impl ToolDispatch {
     fn identity(&self, provider_id: &str) -> Result<String, AiError> {
-        if provider_id.is_empty() || provider_id.len() > 256 {
-            return Err(AiError::InvalidRequest);
-        }
-        Ok(crate::project::hash(
-            &serde_json::to_vec(&(self.lease.run_id(), &self.agent_id, provider_id))
-                .map_err(|_| AiError::InvalidRequest)?,
-        ))
+        call_id(self.lease.run_id(), &self.agent_id, provider_id)
     }
+
     pub(crate) fn new(db: DatabaseConnection, lease: Lease) -> Self {
         Self {
             db,
@@ -55,12 +65,12 @@ impl ToolDispatch {
     /// The persisted root run owns this namespace across process lifetimes.
     pub(super) fn for_conversation(&self) -> Self {
         let mut dispatch = self.for_agent();
-        dispatch.agent_id = "project-assistant".into();
+        dispatch.agent_id = CONVERSATION.into();
         dispatch
     }
 
-    /// A terminal fact is the receipt. A running fact has no committed domain
-    /// mutation: writable tools complete their fact in the domain transaction.
+    /// A terminal fact is the receipt. A running fact re-enters the tool,
+    /// which can recover a committed intent or domain result by the same ID.
     pub(super) async fn begin_or_replay(
         &self,
         message_id: &str,
@@ -112,6 +122,7 @@ impl ToolDispatch {
 
     /// Called before Rig executes a tool. A duplicate is refused rather than
     /// silently repeating a side effect. The runner must use tool_concurrency(1).
+    #[cfg(test)]
     pub(crate) async fn begin(
         &self,
         message_id: &str,

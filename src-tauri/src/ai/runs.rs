@@ -10,7 +10,6 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
     EntityTrait, IntoActiveModel, QueryFilter, QueryOrder, Set, TransactionTrait,
 };
-use serde::Deserialize;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Lease {
@@ -195,7 +194,7 @@ pub(crate) async fn message(
     parts: messages::MessageParts,
     state: MessageState,
 ) -> Result<(), AiError> {
-    let run = lock(tx, lease, false).await?;
+    lock(tx, lease, false).await?;
     if id.is_empty() || id.len() > 128 {
         return Err(AiError::InvalidRequest);
     }
@@ -212,12 +211,6 @@ pub(crate) async fn message(
     {
         return Err(AiError::InvalidRequest);
     }
-    // The host can still append a validated domain result after a model stage ends.
-    let state = if state == MessageState::Complete && domain_workflow(&run)? {
-        MessageState::Streaming
-    } else {
-        state
-    };
     let existing = ai_message::Entity::find_by_id(id).one(tx).await?;
     if let Some(existing) = existing {
         if existing.session_id != lease.session_id
@@ -327,7 +320,7 @@ pub(crate) async fn finish(
         .as_str()
         .ok_or(AiError::InvalidRequest)?
         .to_owned();
-    active.agent_checkpoint = Set(None);
+    active.runtime_started = Set(false);
     active.status = Set(status);
     active.error = Set(error
         .map(|e| {
@@ -395,12 +388,12 @@ pub(crate) async fn cancel(db: &DatabaseConnection, run_id: &str) -> Result<RunI
     super::history::require_current(&tx, &row.session_id).await?;
     let session_id = row.session_id.clone();
     let queued = row.status == "queued";
-    let recovered = row.agent_checkpoint.is_some();
+    let recovered = row.runtime_started;
     let mut active = row.into_active_model();
     active.cancel_requested = Set(true);
     active.status = Set(if queued { "cancelled" } else { "cancelling" }.into());
     if queued {
-        active.agent_checkpoint = Set(None);
+        active.runtime_started = Set(false);
         active.finished_at = Set(Some(crate::timestamp::unix_seconds()));
     }
     let saved = active.update(&tx).await?;
@@ -426,11 +419,19 @@ async fn interrupt_messages(tx: &impl ConnectionTrait, run_id: &str) -> Result<(
             .iter()
             .cloned()
             .map(|mut part| {
-                if let messages::MessagePart::Tool { state, result, .. } = &mut part
-                    && *state == messages::ToolState::Running
-                {
-                    *state = messages::ToolState::Interrupted;
-                    *result = None;
+                match &mut part {
+                    messages::MessagePart::Tool { state, result, .. }
+                        if *state == messages::ToolState::Running =>
+                    {
+                        *state = messages::ToolState::Interrupted;
+                        *result = None;
+                    }
+                    messages::MessagePart::Subagent { task }
+                        if task.state == messages::ToolState::Running =>
+                    {
+                        task.state = messages::ToolState::Interrupted;
+                    }
+                    _ => {}
                 }
                 part
             })
@@ -445,29 +446,25 @@ async fn interrupt_messages(tx: &impl ConnectionTrait, run_id: &str) -> Result<(
     Ok(())
 }
 
-fn domain_workflow(run: &ai_run::Model) -> Result<bool, AiError> {
-    let Some(context) = &run.workspace_context else {
-        return Ok(false);
-    };
-    let action =
-        WorkspaceAction::deserialize(&context["action"]).map_err(|_| AiError::StorageFailed)?;
-    Ok(action.is_domain_workflow())
+/// The Rig log owns continuation. This flag keeps the application job eligible
+/// to reopen it until the model stage has returned to its domain owner.
+pub(super) fn can_resume_agent(run: &ai_run::Model) -> bool {
+    run.runtime_started
 }
 
-/// A routed tool can already have a receipt while Rig still awaits its answer.
-/// Once the root checkpoint finishes, only an explicit retry may enter the domain again.
-pub(super) fn can_resume_agent(run: &ai_run::Model) -> Result<bool, AiError> {
-    let Some(checkpoint) = &run.agent_checkpoint else {
-        return Ok(false);
-    };
-    if !domain_workflow(run)? {
-        return Ok(true);
-    }
-    #[derive(serde::Deserialize)]
-    struct Phase<'a> {
-        state: &'a str,
-    }
-    Ok(serde_json::from_str::<Phase>(checkpoint).is_ok_and(|phase| phase.state == "running"))
+pub(super) async fn mark_runtime_started(
+    db: &DatabaseConnection,
+    lease: &Lease,
+) -> Result<(), AiError> {
+    let tx = db.begin().await?;
+    lock(&tx, lease, false).await?;
+    ai_run::Entity::update_many()
+        .col_expr(ai_run::Column::RuntimeStarted, Expr::value(true))
+        .filter(ai_run::Column::Id.eq(lease.run_id()))
+        .exec(&tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub(crate) async fn interrupt_previous(
@@ -500,7 +497,7 @@ pub(crate) async fn interrupt_previous(
         let run_id = row.id.clone();
         let session_id = row.session_id.clone();
         let recoverable =
-            row.status == "running" && !row.cancel_requested && can_resume_agent(&row)?;
+            row.status == "running" && !row.cancel_requested && can_resume_agent(&row);
         let mut active = row.into_active_model();
         if recoverable {
             active.status = Set("queued".into());
@@ -511,7 +508,7 @@ pub(crate) async fn interrupt_previous(
             bump(&tx, &session_id).await?;
             continue;
         }
-        active.agent_checkpoint = Set(None);
+        active.runtime_started = Set(false);
         active.status = Set("interrupted".into());
         active.error = Set(Some("interrupted".into()));
         active.finished_at = Set(Some(crate::timestamp::unix_seconds()));

@@ -109,6 +109,7 @@ pub(crate) async fn call(
     call_with_deadline(model, request, Duration::from_secs(120)).await
 }
 
+#[cfg(test)]
 pub(crate) async fn call_run(
     model: &DynModel<Completion>,
     request: CompletionRequest,

@@ -49,6 +49,23 @@ test("Enter sends a multiline draft once and leaves IME confirmation alone", asy
   await expect(viewport.locator(".aui-thread-viewport-footer")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
 
+test("the split shortcut sends a normal assistant message", async ({ page }) => {
+  await page.goto(projectUrl);
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("/split");
+  await expect(page.getByRole("option", { name: "检查分章" })).toBeVisible();
+  await input.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(({ command }) => command === "agent_start")
+    .map(({ args }) => ({
+      action: args.request.workspaceContext.action,
+      message: args.request.input.messages.at(-1).content,
+    })),
+  )).toEqual([{ action: "auto", message: "请检查全书分章结构，提出可审阅的修复方案。" }]);
+  await expect(page.getByRole("log").getByText("已生成分章候选，等待审阅。")).toBeVisible();
+});
+
 test("the draft includes only the source excerpt explicitly quoted", async ({ page }) => {
   await page.goto(projectUrl);
   const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
@@ -257,7 +274,7 @@ for (const [locale, theme, platform] of [
     await expect.poll(() => page.evaluate(() => window.fixture.calls
       .filter(({ command }) => command === "agent_start")
       .map(({ args }) => args.request.workspaceContext.action),
-    )).toEqual(["auto", "split"]);
+    )).toEqual(["auto", "auto"]);
     await expect(panel.getByRole("log").getByText("已生成分章候选，等待审阅。")).toBeVisible();
 
     const viewport = panel.getByRole("log");

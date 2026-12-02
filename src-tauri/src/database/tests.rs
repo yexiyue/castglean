@@ -43,22 +43,6 @@ async fn run(
 }
 
 #[tokio::test]
-async fn v16_upgrade_adds_an_empty_deletion_journal_and_preserves_books() {
-    let (root, db) = fixture().await;
-    execute(&db, "DROP TABLE project_deletion_cleanup")
-        .await
-        .unwrap();
-    execute(&db, "PRAGMA user_version = 16").await.unwrap();
-    db.close().await.unwrap();
-    let reopened = open(&root.path().join("test.sqlite3")).await.unwrap();
-    let row = reopened.query_one_raw(Statement::from_string(DbBackend::Sqlite,
-        "SELECT (SELECT count(*) FROM projects) AS books, (SELECT count(*) FROM project_deletion_cleanup) AS pending"))
-        .await.unwrap().unwrap();
-    assert_eq!(row.try_get::<i64>("", "books").unwrap(), 2);
-    assert_eq!(row.try_get::<i64>("", "pending").unwrap(), 0);
-}
-
-#[tokio::test]
 async fn initialization_is_idempotent_and_persistent() {
     let (root, db) = fixture().await;
     schema::initialize(&db).await.unwrap();
@@ -209,7 +193,7 @@ async fn current_schema_enforces_chapter_audio_constraints() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 19);
+    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 20);
     // 新列在全新库上同样带默认值：既有插入语句不必列全。
     let defaults = db
         .query_one_raw(Statement::from_string(
@@ -264,142 +248,6 @@ async fn current_schema_enforces_chapter_audio_constraints() {
 }
 
 /// 把当前结构的库退回 v12 的形状，用于验证增量升级。
-async fn strip_v13(db: &DatabaseConnection) {
-    for sql in [
-        "DROP TABLE chapter_group_voices",
-        "ALTER TABLE chapter_audio_units DROP COLUMN config",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN models",
-        "DROP INDEX chapter_audio_adopted",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN parent_run_id",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN inherited_units",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN dropped_pauses",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN kind",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN adoption",
-        "ALTER TABLE chapter_audio_runs DROP COLUMN redo_indexes",
-    ] {
-        execute(db, sql).await.unwrap();
-    }
-}
-
-#[tokio::test]
-async fn v12_audio_runs_adopt_the_latest_success_per_chapter_and_mode() {
-    let (root, db) = fixture().await;
-    strip_v13(&db).await;
-    execute(&db, "PRAGMA user_version = 12").await.unwrap();
-    let old = |id: &str, chapter: &str, mode: &str, status: &str| {
-        format!(
-            "INSERT INTO chapter_audio_runs (id, project_id, chapter_id, analysis_version_id, mode, source_id, source_sha256, backend, model, device, text_semantics, status, stage, unit_count, completed_units, revision, current_index, failed_index, error, error_detail, final_media_id, final_duration_ms, created_at, finished_at) VALUES ('{id}', 'p', '{chapter}', 'v', '{mode}', 'source', 'sha', 'kokoro', \
-             '1.1-zh', 'cpu', 'test', '{status}', 'finished', 1, 1, 0, NULL, NULL, NULL, NULL, NULL, NULL, \
-             '1', NULL)"
-        )
-    };
-    for (id, chapter, mode, status) in [
-        ("z-multi", "c", "multi_role", "succeeded"),
-        ("a-multi", "c", "multi_role", "succeeded"),
-        ("failed-multi", "c", "multi_role", "failed"),
-        ("narrator", "c", "narrator", "succeeded"),
-        ("other-chapter", "c2", "multi_role", "succeeded"),
-    ] {
-        execute(&db, &old(id, chapter, mode, status)).await.unwrap();
-    }
-    db.close().await.unwrap();
-    let db = open(&root.path().join("test.sqlite3")).await.unwrap();
-
-    for (id, expected) in [
-        ("a-multi", "none"),
-        ("z-multi", "adopted"),
-        ("failed-multi", "none"),
-        ("narrator", "adopted"),
-        ("other-chapter", "adopted"),
-    ] {
-        let row = db
-            .query_one_raw(Statement::from_string(
-                DbBackend::Sqlite,
-                format!("SELECT adoption, kind, inherited_units, dropped_pauses, parent_run_id FROM chapter_audio_runs WHERE id = '{id}'"),
-            ))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            row.try_get::<String>("", "adoption").unwrap(),
-            expected,
-            "{id}"
-        );
-        assert_eq!(row.try_get::<String>("", "kind").unwrap(), "generation");
-        assert_eq!(row.try_get::<i32>("", "inherited_units").unwrap(), 0);
-        assert_eq!(row.try_get::<i32>("", "dropped_pauses").unwrap(), 0);
-        assert!(
-            row.try_get::<Option<String>>("", "parent_run_id")
-                .unwrap()
-                .is_none()
-        );
-    }
-    let version = db
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA user_version",
-        ))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 19);
-    assert!(
-        execute(
-            &db,
-            "UPDATE chapter_audio_runs SET adoption = 'adopted' WHERE id = 'a-multi'"
-        )
-        .await
-        .is_err(),
-        "the adopted index is created by the upgrade"
-    );
-}
-
-#[tokio::test]
-async fn v11_chat_and_running_checkpoint_survive_the_summary_column_upgrade() {
-    let (root, db) = fixture().await;
-    session(&db, "s").await;
-    run(&db, "r", "s", "request", "running").await.unwrap();
-    execute(
-        &db,
-        "UPDATE ai_runs SET agent_checkpoint = 'saved' WHERE id = 'r'",
-    )
-    .await
-    .unwrap();
-    execute(&db, "INSERT INTO ai_messages (id, session_id, run_id, ordinal, role, version, parts, status, usage, created_at) VALUES ('message', 's', 'r', 0, 'user', 1, '[]', 'complete', NULL, '1')").await.unwrap();
-
-    execute(&db, "ALTER TABLE ai_sessions DROP COLUMN context_summary")
-        .await
-        .unwrap();
-    strip_v13(&db).await;
-    execute(&db, "PRAGMA user_version = 11").await.unwrap();
-    db.close().await.unwrap();
-    let db = open(&root.path().join("test.sqlite3")).await.unwrap();
-
-    let row = db.query_one_raw(Statement::from_string(DbBackend::Sqlite,
-        "SELECT m.id, r.agent_checkpoint, s.context_summary FROM ai_messages m JOIN ai_runs r ON r.id = m.run_id JOIN ai_sessions s ON s.id = m.session_id",
-    )).await.unwrap().unwrap();
-    assert_eq!(row.try_get::<String>("", "id").unwrap(), "message");
-    assert_eq!(
-        row.try_get::<String>("", "agent_checkpoint").unwrap(),
-        "saved"
-    );
-    assert_eq!(
-        row.try_get::<Option<String>>("", "context_summary")
-            .unwrap(),
-        None
-    );
-    // v11 逐级升到当前版本，不停在中间版本。
-    let version = db
-        .query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "PRAGMA user_version",
-        ))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 19);
-}
-
 #[tokio::test]
 async fn older_schema_versions_are_rejected_without_rewriting() {
     for version in 1..11 {
@@ -566,46 +414,62 @@ async fn reset_leaves_the_database_in_place_if_version_or_destination_changed() 
 }
 
 #[tokio::test]
-async fn v15_group_voice_migration_backfills_only_unambiguous_sources() {
+async fn version_19_cutover_discards_assistant_rows_and_keeps_the_project() {
     let (root, db) = fixture().await;
-    execute(
-        &db,
-        "ALTER TABLE chapter_group_voices DROP COLUMN source_sha256",
-    )
-    .await
-    .unwrap();
-    execute(&db, "PRAGMA user_version = 15").await.unwrap();
-    execute(
-        &db,
-        r#"INSERT INTO analysis_versions (id, project_id, chapter_id, content, created_at)
-           VALUES ('v1', 'p', 'chapter', '{"dependencies":{"source":{"sha256":"old"}},"segments":[{"attribution":{"group":{"id":"a"}}},{"attribution":{"group":{"id":"b"}}}]}', '1'),
-                  ('v2', 'p', 'chapter', '{"dependencies":{"source":{"sha256":"new"}},"segments":[{"attribution":{"group":{"id":"b"}}}]}', '2')"#,
-    )
-    .await
-    .unwrap();
-    execute(
-        &db,
-        r#"INSERT INTO chapter_group_voices
-           (project_id, chapter_id, group_id, range_start, range_end, voice)
-           VALUES ('p', 'chapter', 'a', -1, -1, '{"kind":"library","id":"voice"}'),
-                  ('p', 'chapter', 'b', -1, -1, '{"kind":"library","id":"voice"}'),
-                  ('p', 'chapter', 'c', -1, -1, '{"kind":"library","id":"voice"}')"#,
-    )
-    .await
-    .unwrap();
-    db.close().await.unwrap();
-
-    let db = open(&root.path().join("test.sqlite3")).await.unwrap();
-    let rows = db
-        .query_all_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "SELECT source_sha256 FROM chapter_group_voices ORDER BY group_id",
-        ))
+    execute(&db, "INSERT INTO sources VALUES ('s', 'p', 0, 'novel.txt', 'utf-8', 'hash', 'raw', 1, 'hash', 'text', 1)").await.unwrap();
+    execute(&db, "DROP TABLE rig_session_storage")
         .await
         .unwrap();
-    let digests: Vec<String> = rows
-        .iter()
-        .map(|row| row.try_get("", "source_sha256").unwrap())
-        .collect();
-    assert_eq!(digests, ["old", "", ""]);
+    execute(
+        &db,
+        "ALTER TABLE ai_sessions RENAME COLUMN context_compaction_run_id TO context_summary",
+    )
+    .await
+    .unwrap();
+    execute(&db, "ALTER TABLE ai_runs DROP COLUMN runtime_started")
+        .await
+        .unwrap();
+    execute(&db, "ALTER TABLE ai_runs DROP COLUMN tool_intents")
+        .await
+        .unwrap();
+    execute(
+        &db,
+        "INSERT INTO listening_batches VALUES ('batch', 'p', '{}')",
+    )
+    .await
+    .unwrap();
+    execute(&db, "ALTER TABLE ai_runs ADD COLUMN agent_checkpoint TEXT")
+        .await
+        .unwrap();
+    session(&db, "legacy").await;
+    run(&db, "old-run", "legacy", "old-request", "queued")
+        .await
+        .unwrap();
+    execute(&db, "PRAGMA user_version = 19").await.unwrap();
+    db.close().await.unwrap();
+
+    let reopened = open(&root.path().join("test.sqlite3")).await.unwrap();
+    let row = reopened
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT (SELECT COUNT(*) FROM projects) AS projects,
+                (SELECT COUNT(*) FROM sources) AS sources,
+                (SELECT COUNT(*) FROM ai_sessions) AS sessions,
+                (SELECT COUNT(*) FROM ai_runs) AS runs,
+                (SELECT COUNT(*) FROM rig_session_storage) AS logs,
+                (SELECT COUNT(*) FROM listening_batches) AS batches",
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    for (key, expected) in [
+        ("projects", 2),
+        ("sources", 1),
+        ("sessions", 0),
+        ("runs", 0),
+        ("logs", 0),
+        ("batches", 1),
+    ] {
+        assert_eq!(row.try_get::<i64>("", key).unwrap(), expected, "{key}");
+    }
 }

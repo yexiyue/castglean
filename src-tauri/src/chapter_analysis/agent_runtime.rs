@@ -2,13 +2,12 @@
 use super::agent_core::{self, SharedDraft};
 use crate::ai::{
     RunFailure,
-    agent::{ModelStage, Role},
     dispatch::ToolDispatch,
     hook::{Hook, Policy, ToolOutcome},
     output::Output,
     runs::Lease,
 };
-use rig_agent::{agent::AgentBuilder, run::policy::InvalidToolCallContext};
+use rig_agent::tool::ToolSet;
 use rig_core::{
     DynModel,
     completion::{CompletionRequest, Usage},
@@ -110,10 +109,6 @@ impl Policy for AnalysisPolicy {
 
     fn tool_input(&self, input: &Value) -> Value {
         summary(input)
-    }
-
-    fn invalid_input(&self, event: &InvalidToolCallContext) -> Option<Value> {
-        Some(summary(&json!(event.args)))
     }
 
     async fn before_request(
@@ -223,6 +218,7 @@ pub(super) async fn run(
         .as_ref()
         .map(|p| (p.output.clone(), p.dispatch.clone()));
     let output = facts.as_ref().map(|(output, _)| output.clone());
+    let streaming = output.is_some() && stage != "review";
     let hook = Hook::new(
         AnalysisPolicy {
             draft: draft.clone(),
@@ -238,33 +234,30 @@ pub(super) async fn run(
             .map_err(|_| RunFailure::InvalidResponse)?
             .input()
             .to_string();
-        let builder = AgentBuilder::new(model).preamble(agent_core::prompt());
-        #[cfg(test)]
-        let builder = if let Ok(experiment) = crate::ai::efficiency::CURRENT.try_with(Arc::clone) {
-            builder.add_hook(experiment.hook(if stage == "review" {
-                "review"
-            } else {
-                "attribution"
-            }))
-        } else {
-            builder
-        };
-        let builder = agent_core::register_tools(builder.add_hook(hook.clone()), draft.clone())
+        let mut tools = ToolSet::default();
+        agent_core::register_tools(&mut tools, draft.clone())
             .map_err(|_| RunFailure::ToolFailed)?;
-        let role = if stage == "review" {
-            Role::Review
-        } else {
-            Role::Attribution
-        };
-        let agent = ModelStage::new(builder, role, max_output);
-        let outcome = match &output {
-            Some(_) if stage == "review" => agent.run(input, token).await,
-            Some(output) => agent.stream(input, vec![], output, token).await,
-            None => agent.run(input, token).await,
-        };
-        if let Some(error) = hook.failure() {
-            return Err(error);
-        }
+        let outcome = crate::ai::ecs::execute(
+            crate::ai::ecs::Request {
+                model,
+                tools,
+                instructions: agent_core::prompt().into(),
+                prompt: input,
+                history: Vec::new(),
+                session: None,
+                run_id: None,
+                output: output.filter(|_| stage != "review"),
+                token: token.child_token(),
+                max_output,
+                max_requests: 40,
+                subagents: false,
+                compact: false,
+                streaming,
+                context_window: None,
+            },
+            hook,
+        )
+        .await;
         if token.is_cancelled() {
             return Err(RunFailure::Cancelled);
         }

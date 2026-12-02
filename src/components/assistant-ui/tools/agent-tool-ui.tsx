@@ -1,9 +1,16 @@
-import type {
-  ToolCallMessagePartComponent,
-  ToolCallMessagePartProps,
+import {
+  MessagePartPrimitive,
+  MessagePrimitive,
+  type ToolCallMessagePartComponent,
+  type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useContext } from "react";
+import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
+import {
+  TaskCard,
+  type TaskCardState,
+} from "@/components/assistant-ui/elements/task-card";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
@@ -27,9 +34,54 @@ export function stripFailedToolBody<T extends ToolCallMessagePartProps>(
   return part.isError ? { ...part, result: undefined } : part;
 }
 
+function DelegatedTask({ part }: { part: ToolCallMessagePartProps }) {
+  const { args, isError, messages, result, status } = part;
+  const { t } = useLingui();
+  const outcome =
+    result && typeof result === "object" && "status" in result
+      ? result.status
+      : null;
+  const state: TaskCardState =
+    outcome === "interrupted"
+      ? "cancelled"
+      : isError || outcome === "failed"
+        ? "failed"
+        : outcome === "completed"
+          ? "done"
+          : status?.type === "running"
+            ? "working"
+            : "waiting";
+  return (
+    <TaskCard
+      label={
+        typeof args.description === "string" ? args.description : t`子任务`
+      }
+      state={state}
+    >
+      {messages?.some((message) => message.content.length > 0) && (
+        <MessagePartPrimitive.Messages>
+          {({ message }) =>
+            message.role === "assistant" && (
+              <MessagePrimitive.Parts>
+                {({ part }) => {
+                  if (part.type === "text") return <MarkdownText />;
+                  if (part.type === "tool-call")
+                    return <AgentToolUI {...part} />;
+                  return null;
+                }}
+              </MessagePrimitive.Parts>
+            )
+          }
+        </MessagePartPrimitive.Messages>
+      )}
+    </TaskCard>
+  );
+}
+
 /** Renders host tool calls through Thread's tool slot. */
 export const AgentToolUI: ToolCallMessagePartComponent = (part) => {
   const { t } = useLingui();
+  if (part.toolName === "task") return <DelegatedTask part={part} />;
   if (domainToolNames.includes(part.toolName))
     return <DomainToolCard {...part} />;
 

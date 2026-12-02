@@ -3,9 +3,9 @@ use super::*;
 use crate::{
     ai::{
         self,
+        assistant::tools::splitting::{SplitError, publish},
         messages::{MessagePart, ToolState},
         runs::Lease,
-        split_execution::publication::{SplitError, publish},
         *,
     },
     database::entity::{ai_message, command_receipt},
@@ -54,47 +54,27 @@ async fn pending(db: &DatabaseConnection, state: &LocalProject, lease: &Lease) -
 }
 
 #[tokio::test]
-async fn corrupted_source_prevents_pipeline_from_requesting_the_model() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
-    let requests = Arc::new(AtomicUsize::new(0));
-    let observed = requests.clone();
-    let fixture = crate::llm::test_support::Fixture::raw(move |_, _, _| {
-        observed.fetch_add(1, Ordering::SeqCst);
-        let chunk = json!({"id":"test","object":"chat.completion.chunk","model":"test","choices":[{"index":0,"delta":{"role":"assistant","content":"无需修改。"},"finish_reason":"stop"}]});
-        (
-            200,
-            "text/event-stream",
-            format!("data: {chunk}\n\ndata: [DONE]\n\n").into_bytes(),
-        )
-    });
+async fn corrupted_source_cannot_publish_a_split_candidate() {
     let (root, db, state, lease) = fixture_saved().await;
     let source = &state.document.project.sources[0];
     let path = root.path().join(format!("{}.txt", source.sha256));
     std::fs::write(&path, "损坏的正文").unwrap();
-    let model = rig_core::providers::openai::OpenAIConfig::new("test")
-        .with_base_url(format!("{}/v1", fixture.endpoint))
-        .connect(crate::llm::TestHttp::new(&fixture.endpoint).unwrap())
-        .chat("test")
-        .erase();
-    let result = ai::split_execution::execute(&db, root.path(), &lease, || {
-        ai::assistant::execute(
-            tool_context(root.path(), &db, &lease),
-            model.clone(),
-            None,
-            None,
-        )
-    })
-    .await;
-    assert_eq!(result, Err(RunFailure::StorageFailed));
-    assert_eq!(requests.load(Ordering::SeqCst), 0);
-    let page = ai::history_page(&db, lease.session_id(), None, 20)
+    let tools = tool_context(root.path(), &db, &lease);
+    let args = json!({"plan":{"kind":"rules","rules":crate::project::detection::builtin()}});
+    tools
+        .dispatch
+        .begin("assistant", "call", "finish_splitting", args.clone())
         .await
         .unwrap();
-    assert_eq!(page.session.budget.requests, 0);
-    assert_eq!(page.messages.len(), 1);
+    let result = tools.run_tool("finish_splitting", args).await.unwrap();
+    assert_eq!(result.as_json().unwrap()["ok"], false);
+    assert!(
+        split_proposal::Entity::find()
+            .all(&db)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(std::fs::read_to_string(path).unwrap(), "损坏的正文");
 }
 
@@ -136,9 +116,7 @@ async fn real_pipeline_loop_streams_tools_and_candidate_into_shared_history() {
             .erase();
         tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            ai::split_execution::execute(&db, root.path(), &lease, || {
-                ai::assistant::execute(context.clone(), model.clone(), limit, None)
-            }),
+            ai::assistant::execute(context, model, limit, None),
         )
         .await
         .unwrap()
@@ -146,7 +124,7 @@ async fn real_pipeline_loop_streams_tools_and_candidate_into_shared_history() {
         let page = ai::history_page(&db, lease.session_id(), None, 20)
             .await
             .unwrap();
-        assert_eq!(page.session.budget.requests, 1);
+        assert_eq!(page.session.budget.requests, 2);
         assert_eq!(page.session.budget.tool_calls, 1);
         assert_eq!(page.messages.len(), 2);
         assert!(page.messages.iter().all(|m| m.status == "complete"));
@@ -159,7 +137,8 @@ async fn real_pipeline_loop_streams_tools_and_candidate_into_shared_history() {
                 _ => None,
             })
             .collect();
-        assert_eq!(text, ["检查分章", "检查标题"]);
+        assert_eq!(text[0], "检查分章");
+        assert_eq!(text[1..].concat(), "检查标题已生成方案，请审阅。");
         let refs: Vec<_> = page
             .messages
             .iter()
@@ -185,7 +164,6 @@ async fn real_pipeline_loop_streams_tools_and_candidate_into_shared_history() {
                 .revision,
             state.document.project.revision
         );
-        assert!(ai::model_input(&db, lease.session_id()).await.is_ok());
     }
 }
 
@@ -760,7 +738,12 @@ async fn a_natural_language_agreement_never_adopts_a_candidate() {
         &db,
         StartRun {
             resume: Vec::new(),
-            workspace_context: None,
+            workspace_context: Some(WorkspaceContext {
+                action: WorkspaceAction::Auto,
+                chapter_id: None,
+                analysis_base_revision: None,
+                selection: None,
+            }),
             session_id: lease.session_id().into(),
             request_id: uuid::Uuid::new_v4().to_string(),
             configuration: Configuration {

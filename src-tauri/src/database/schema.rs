@@ -2,59 +2,21 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 19;
+const VERSION: i64 = 20;
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
 
+const RIG_SESSION_STORAGE: &str = "CREATE TABLE IF NOT EXISTS rig_session_storage (
+    session_id TEXT NOT NULL REFERENCES ai_sessions(id) ON DELETE CASCADE,
+    is_log INTEGER NOT NULL CHECK(is_log IN (0, 1)),
+    name TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (session_id, is_log, name)
+) WITHOUT ROWID";
+
 const DELETION_CLEANUP: &str = "CREATE TABLE IF NOT EXISTS project_deletion_cleanup (
     project_id TEXT PRIMARY KEY NOT NULL, run_ids TEXT NOT NULL)";
-const UPGRADE_17: [&str; 2] = [DELETION_CLEANUP, "PRAGMA user_version = 17"];
-
-const GROUP_VOICES: &str = "CREATE TABLE IF NOT EXISTS chapter_group_voices (    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, chapter_id TEXT NOT NULL,     group_id TEXT NOT NULL, range_start INTEGER NOT NULL, range_end INTEGER NOT NULL,     voice JSON NOT NULL, PRIMARY KEY (project_id, chapter_id, group_id, range_start, range_end))";
-
-const UPGRADE_15: [&str; 2] = [GROUP_VOICES, "PRAGMA user_version = 15"];
-
-const UPGRADE_16: [&str; 3] = [
-    "ALTER TABLE chapter_group_voices ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT ''",
-    "UPDATE chapter_group_voices AS voice SET source_sha256 = COALESCE((
-        SELECT MIN(json_extract(version.content, '$.dependencies.source.sha256'))
-        FROM analysis_versions AS version, json_each(version.content, '$.segments') AS segment
-        WHERE version.project_id = voice.project_id AND version.chapter_id = voice.chapter_id
-          AND json_extract(segment.value, '$.attribution.group.id') = voice.group_id
-        HAVING COUNT(DISTINCT json_extract(version.content, '$.dependencies.source.sha256')) = 1
-    ), '')",
-    "PRAGMA user_version = 16",
-];
-
-const UPGRADE_14: [&str; 3] = [
-    "ALTER TABLE chapter_audio_units ADD COLUMN config TEXT",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN models TEXT",
-    "PRAGMA user_version = 14",
-];
-
-/// v11 → v12：会话摘要列。
-const UPGRADE_12: [&str; 2] = [
-    "ALTER TABLE ai_sessions ADD COLUMN context_summary JSON",
-    "PRAGMA user_version = 12",
-];
-/// v12 → v13：章节音频任务的沿用来源、种类与采用状态。
-/// 按旧版成功任务的排序初始化每章每种制作方式的采用指针。
-const UPGRADE_13: [&str; 9] = [
-    "ALTER TABLE chapter_audio_runs ADD COLUMN parent_run_id TEXT",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN inherited_units INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN dropped_pauses INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'generation'",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN adoption TEXT NOT NULL DEFAULT 'none'",
-    "ALTER TABLE chapter_audio_runs ADD COLUMN redo_indexes TEXT NOT NULL DEFAULT '[]'",
-    "UPDATE chapter_audio_runs SET adoption = 'adopted' WHERE status = 'succeeded' AND id IN \
-     (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY project_id, chapter_id, mode \
-     ORDER BY created_at DESC, id DESC) AS rank FROM chapter_audio_runs WHERE status = 'succeeded') \
-     WHERE rank = 1)",
-    "CREATE UNIQUE INDEX chapter_audio_adopted ON chapter_audio_runs(project_id, chapter_id, mode) WHERE adoption = 'adopted'",
-    "PRAGMA user_version = 13",
-];
-
 pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     let transaction = db.begin().await?;
     let row = transaction
@@ -69,37 +31,32 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         transaction.commit().await?;
         return Ok(());
     }
-    if version != 0 {
-        // 逐级增量升级，任一步失败都在同一事务内整体回滚。
-        let mut current = version;
-        for (from, statements) in [
-            (11, UPGRADE_12.as_slice()),
-            (12, UPGRADE_13.as_slice()),
-            (13, UPGRADE_14.as_slice()),
-            (14, UPGRADE_15.as_slice()),
-            (15, UPGRADE_16.as_slice()),
-            (16, UPGRADE_17.as_slice()),
-            (17, ["PRAGMA user_version = 18"].as_slice()),
-            (
-                18,
-                [LISTENING_BATCHES, "PRAGMA user_version = 19"].as_slice(),
-            ),
+    if version == 19 {
+        // Discard the former assistant ledger while preserving domain data in
+        // the same database. Already-applied splits live in the directory.
+        for sql in [
+            "DELETE FROM ai_interrupts",
+            "DELETE FROM ai_messages",
+            "DELETE FROM split_proposals",
+            "DELETE FROM ai_runs",
+            "DELETE FROM ai_sessions",
+            "ALTER TABLE ai_runs DROP COLUMN agent_checkpoint",
+            "ALTER TABLE ai_runs ADD COLUMN runtime_started BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE ai_runs ADD COLUMN tool_intents JSON",
+            "ALTER TABLE ai_sessions DROP COLUMN context_summary",
+            "ALTER TABLE ai_sessions ADD COLUMN context_compaction_run_id TEXT",
+            RIG_SESSION_STORAGE,
+            "PRAGMA user_version = 20",
         ] {
-            if current != from {
-                continue;
-            }
-            for sql in statements {
-                transaction
-                    .execute_raw(Statement::from_string(DbBackend::Sqlite, *sql))
-                    .await?;
-            }
-            current += 1;
-        }
-        if current != VERSION {
-            return Err(UnsupportedSchema { version }.into());
+            transaction
+                .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
+                .await?;
         }
         transaction.commit().await?;
         return Ok(());
+    }
+    if version != 0 {
+        return Err(UnsupportedSchema { version }.into());
     }
     db.get_schema_builder()
         .register(project::Entity)
@@ -159,7 +116,8 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         "CREATE UNIQUE INDEX chapter_audio_adopted ON chapter_audio_runs(project_id, chapter_id, mode) WHERE adoption = 'adopted'",
         DELETION_CLEANUP,
         LISTENING_BATCHES,
-        "PRAGMA user_version = 19",
+        RIG_SESSION_STORAGE,
+        "PRAGMA user_version = 20",
     ] {
         transaction
             .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))

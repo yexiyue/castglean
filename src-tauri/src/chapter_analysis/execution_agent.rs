@@ -441,7 +441,6 @@ pub(super) async fn execute(
         segments,
         local.into_values().collect(),
         text,
-        &output,
     )
     .await
 }

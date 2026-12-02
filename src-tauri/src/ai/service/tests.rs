@@ -363,37 +363,6 @@ async fn unknown_error_content_is_never_returned_by_history() {
 }
 
 #[tokio::test]
-async fn model_history_includes_more_than_256_messages_without_text_truncation() {
-    let (_root, db, session) = fixture().await;
-    let body = "原文".repeat(512);
-    for ordinal in 0..300 {
-        ai_message::ActiveModel {
-            id: Set(uuid::Uuid::new_v4().to_string()),
-            session_id: Set(session.id.clone()),
-            run_id: Set(None),
-            ordinal: Set(ordinal),
-            role: Set("user".into()),
-            version: Set(1),
-            parts: Set(
-                messages::MessageParts::new(vec![messages::MessagePart::Text {
-                    text: body.clone(),
-                }])
-                .unwrap(),
-            ),
-            status: Set("complete".into()),
-            usage: Set(None),
-            created_at: Set("1".into()),
-        }
-        .insert(&db)
-        .await
-        .unwrap();
-    }
-    let history = super::super::model_input(&db, &session.id).await.unwrap();
-    assert_eq!(history.len(), 300);
-    assert!(serde_json::to_vec(&history).unwrap().len() > 128 * 1024);
-}
-
-#[tokio::test]
 async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
     let (_root, db, _) = fixture().await;
     sql(

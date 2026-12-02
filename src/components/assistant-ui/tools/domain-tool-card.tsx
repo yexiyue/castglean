@@ -14,7 +14,6 @@ import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
 
 export const domainToolNames: readonly string[] = [
   "analyze_chapter",
-  "check_splitting",
   "cast_voices",
 ];
 

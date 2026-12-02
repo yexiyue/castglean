@@ -52,7 +52,7 @@ pub(crate) async fn create(
         return Err(AiError::NotFound);
     }
     if let Some(old) = ai_session::Entity::find_by_id(&request.id).one(&tx).await? {
-        if old.protocol_version != 1 {
+        if old.protocol_version != super::PROTOCOL_VERSION {
             return Err(AiError::InvalidRequest);
         }
         if old.project_id != request.project_id
@@ -77,13 +77,13 @@ pub(crate) async fn create(
     let saved = ai_session::ActiveModel {
         id: Set(request.id),
         project_id: Set(request.project_id),
-        protocol_version: Set(1),
+        protocol_version: Set(super::PROTOCOL_VERSION),
         task_kind: Set(request.task_kind),
         chapter_id: Set(request.chapter_id),
         title: Set(request.title),
         configuration: Set(serde_json::Value::Null),
         budget: Set(encode(&Budget::default())?),
-        context_summary: Set(None),
+        context_compaction_run_id: Set(None),
         next_sequence: Set(0),
         created_at: Set(now.clone()),
         updated_at: Set(now),
@@ -117,7 +117,7 @@ pub(super) async fn lock_session(
         .one(tx)
         .await?
         .ok_or(AiError::NotFound)?;
-    if session.protocol_version != 1 {
+    if session.protocol_version != super::PROTOCOL_VERSION {
         return Err(AiError::InvalidRequest);
     }
     Ok(session)
@@ -203,12 +203,14 @@ async fn consume_interrupt_answers(
     tx: &impl ConnectionTrait,
     request: &StartRun,
     resources: Option<&crate::voice_binding::suggest::auditions::ApprovalInventory>,
-) -> Result<(), AiError> {
+) -> Result<bool, AiError> {
     use crate::voice_binding::suggest::auditions::{APPROVAL_REASON, approval_receipt};
 
+    let mut casting = false;
     for (interrupt, answer) in super::interrupts::match_answers(tx, request).await? {
         let mut response = serde_json::to_value(answer).map_err(|_| AiError::InvalidRequest)?;
         if interrupt.request["reason"] == APPROVAL_REASON {
+            casting = true;
             response["castingReceipt"] = approval_receipt(
                 resources.ok_or(AiError::InvalidRequest)?,
                 tx,
@@ -219,7 +221,7 @@ async fn consume_interrupt_answers(
         }
         super::interrupts::consume(tx, &interrupt.id, &request.request_id, response).await?;
     }
-    Ok(())
+    Ok(casting)
 }
 
 async fn start_inner(
@@ -245,11 +247,8 @@ async fn start_inner(
     {
         return Err(AiError::Busy);
     }
-    consume_interrupt_answers(&tx, &request, resources).await?;
+    let casting_continuation = consume_interrupt_answers(&tx, &request, resources).await?;
     let budget: Budget = decode(session.budget.clone())?;
-    // Validate persisted history before accepting another execution. The worker
-    // reads the same authoritative projection rather than trusting frontend history.
-    super::history::model_input(&tx, &session.id).await?;
     let configuration = run_configuration(&tx, &request).await?;
     if !session.configuration.is_null() && !matches!(request.trigger, Trigger::Retry { .. }) {
         let previous: Configuration = decode(session.configuration.clone())?;
@@ -259,9 +258,16 @@ async fn start_inner(
     }
     let scope = load_project_scope(&tx, &session, request.expected_project_revision).await?;
     let project = &scope.project;
-    let prior = resolve_prior_run(&tx, &request, &session, &scope).await?;
-    let workspace_context =
-        resolve_workspace_context(&tx, &request, &session, project, prior.id.as_deref()).await?;
+    let prior = resolve_prior_run(&tx, &request, &session, &scope, casting_continuation).await?;
+    let workspace_context = resolve_workspace_context(
+        &tx,
+        &request,
+        &session,
+        project,
+        prior.id.as_deref(),
+        casting_continuation,
+    )
+    .await?;
     let PriorRun {
         id: retry_of,
         checkpoint,
@@ -282,9 +288,10 @@ async fn start_inner(
         base_revision: Set(project.revision),
         source_hashes: Set(encode(&scope.hashes)?),
         budget: Set(encode(&budget::Ledger::new(budget.clone()))?),
-        agent_checkpoint: Set(None),
+        runtime_started: Set(false),
         checkpoint: Set(checkpoint),
         workspace_context: Set(workspace_context.as_ref().map(encode).transpose()?),
+        tool_intents: Set(None),
         dispatch_after: Set(0),
         dispatched_at: Set(None),
         generation: Set(0),
@@ -309,7 +316,20 @@ async fn start_inner(
         },
     )
     .await?;
-    record_accepted_turn(&tx, &request, &session, &configuration, message_id, now).await?;
+    let accepted_message = if casting_continuation {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        message_id
+    };
+    record_accepted_turn(
+        &tx,
+        &request,
+        &session,
+        &configuration,
+        accepted_message,
+        now,
+    )
+    .await?;
     tx.commit().await?;
     super::history::run_info(saved)
 }
@@ -405,6 +425,7 @@ async fn resolve_prior_run(
     request: &StartRun,
     session: &ai_session::Model,
     scope: &ProjectScope,
+    casting_continuation: bool,
 ) -> Result<PriorRun, AiError> {
     let mut retry_of = None;
     let mut checkpoint = None;
@@ -428,18 +449,16 @@ async fn resolve_prior_run(
         };
         if old.session_id != session.id
             || !valid
-            || (!matches!(
-                session.task_kind.as_str(),
-                "chapter_analysis" | "project_assistant"
-            ) && (old.base_revision != scope.project.revision
-                || old.source_hashes != encode(&scope.hashes)?))
+            || (matches!(request.trigger, Trigger::Retry { .. })
+                && (old.base_revision != scope.project.revision
+                    || old.source_hashes != encode(&scope.hashes)?))
         {
             return Err(AiError::Conflict);
         }
-        if matches!(request.trigger, Trigger::Retry { .. }) || !request.resume.is_empty() {
+        if matches!(request.trigger, Trigger::Retry { .. }) || casting_continuation {
             original_message = Some(old.trigger_message_id);
         }
-        // Split retries retain the previous durable stage after the scope check.
+        // Chapter attribution retries retain a checkpoint for the same source snapshot.
         if (session.task_kind != "project_assistant" || !request.resume.is_empty())
             && matches!(request.trigger, Trigger::Continue { .. })
             || (matches!(request.trigger, Trigger::Retry { .. })
@@ -464,6 +483,7 @@ async fn resolve_workspace_context(
     session: &ai_session::Model,
     project: &project::Model,
     retry_of: Option<&str>,
+    casting_continuation: bool,
 ) -> Result<Option<WorkspaceContext>, AiError> {
     let mut workspace_context = request.workspace_context.clone();
     if session.task_kind == "project_assistant" {
@@ -476,6 +496,14 @@ async fn resolve_workspace_context(
                 .await?
                 .ok_or(AiError::NotFound)?;
             workspace_context = old.workspace_context.map(decode).transpose()?;
+        }
+        if casting_continuation {
+            workspace_context = Some(WorkspaceContext {
+                action: WorkspaceAction::Cast,
+                chapter_id: None,
+                analysis_base_revision: None,
+                selection: None,
+            });
         }
         let context = workspace_context.as_mut().ok_or(AiError::InvalidRequest)?;
         if resumed_context.is_none() {
@@ -561,20 +589,10 @@ async fn freeze_run_inputs(
             } else {
                 None
             };
-        // A routed analysis has a frozen input even when its original action was auto.
-        let resumed_analysis = if let Some(id) = resume {
-            crate::database::entity::analysis_input::Entity::find_by_id(id)
-                .one(tx)
-                .await?
-                .is_some()
-        } else {
-            false
-        };
         if matches!(
             context.action,
             WorkspaceAction::Analyze | WorkspaceAction::Listen
-        ) || resumed_analysis
-        {
+        ) {
             crate::chapter_analysis::freeze_input(
                 tx,
                 project_id,
@@ -589,15 +607,7 @@ async fn freeze_run_inputs(
             )
             .await?;
         }
-        let resumed_casting = if let Some(id) = resume {
-            crate::database::entity::casting_input::Entity::find_by_id(id)
-                .one(tx)
-                .await?
-                .is_some()
-        } else {
-            false
-        };
-        if context.action == WorkspaceAction::Cast || resumed_casting {
+        if context.action == WorkspaceAction::Cast {
             // The triggering message text rides along as frozen instructions;
             // the resume branch inside freeze ignores it for retried runs.
             let casting_instructions = match &request.trigger {
@@ -675,11 +685,7 @@ async fn record_accepted_turn(
             m.ordinal.checked_add(1).ok_or(AiError::StorageFailed)
         })?;
         ai_message::ActiveModel {
-            id: Set(if request.resume.is_empty() {
-                message_id
-            } else {
-                uuid::Uuid::new_v4().to_string()
-            }),
+            id: Set(message_id),
             session_id: Set(session.id.clone()),
             run_id: Set(Some(request.request_id.clone())),
             ordinal: Set(ordinal),

@@ -8,101 +8,12 @@ use crate::{
     llm::test_support::Fixture,
     project::{store, test_support::fixture},
 };
-use rig_core::message::UserContent;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use sea_orm::DatabaseConnection;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const OLD_USER: &str = "unrelated-user-context-marker";
 const OLD_ASSISTANT: &str = "unrelated-assistant-context-marker";
 const OLD_FACT: &str = "unrelated-tool-fact-marker";
-const SPLIT_TRIGGER: &str = "请检查分章 split-trigger-marker";
-
-#[tokio::test]
-async fn delegated_split_excludes_parent_facts_from_prior_attempts() {
-    let (root, db, project) = fixture().await;
-    store::save(&db, root.path(), &project, None).await.unwrap();
-    let session = session(&db).await;
-    let first = start(&db, &session, WorkspaceAction::Auto, message(OLD_USER)).await;
-    fact(&db, &first, OLD_ASSISTANT, OLD_FACT, false).await;
-    finish(&db, &first, RunStatus::Failed).await;
-    let retry = start(
-        &db,
-        &session,
-        WorkspaceAction::Auto,
-        Trigger::Retry {
-            run_id: first.run_id().into(),
-        },
-    )
-    .await;
-    let tools = tool_context(root.path(), &db, &retry);
-    let output = Output::new(db.clone(), retry.clone());
-    output.start(1).await.unwrap();
-    let input = json!({"instruction":"独立分章约束：保留序章"});
-    tools
-        .dispatch
-        .begin(
-            &output.id().await.unwrap(),
-            "delegate",
-            "check_splitting",
-            input.clone(),
-        )
-        .await
-        .unwrap();
-    let accepted = tools
-        .run_tool("check_splitting", input.clone())
-        .await
-        .unwrap();
-    assert_eq!(accepted.as_json().unwrap()["status"], "accepted");
-    tools
-        .dispatch
-        .complete(
-            "delegate",
-            "check_splitting",
-            &input,
-            accepted.as_json().unwrap().clone(),
-            false,
-        )
-        .await
-        .unwrap();
-    output.text("父Agent受理后的说明").await.unwrap();
-    let child_input = json!({});
-    tools
-        .dispatch
-        .begin(
-            &output.id().await.unwrap(),
-            "child",
-            "directory",
-            child_input.clone(),
-        )
-        .await
-        .unwrap();
-    tools
-        .dispatch
-        .complete(
-            "child",
-            "directory",
-            &child_input,
-            json!({"child":true}),
-            false,
-        )
-        .await
-        .unwrap();
-    let projected = ai::task_input(&db, &retry).await.unwrap();
-    let wire = serde_json::to_string(&projected).unwrap();
-    for marker in [
-        OLD_USER,
-        OLD_ASSISTANT,
-        OLD_FACT,
-        "父Agent受理后的说明",
-        "check_splitting",
-    ] {
-        assert!(!wire.contains(marker), "parent context leaked: {marker}");
-    }
-    assert!(wire.contains("独立分章约束：保留序章"));
-    assert!(wire.contains("directory"));
-    assert_eq!(projected.len(), 3);
-    assert_ui_history(&db, &session).await;
-}
 
 async fn session(db: &DatabaseConnection) -> String {
     ai::create_session(
@@ -219,340 +130,6 @@ async fn fact(
     id
 }
 
-async fn prior_history(db: &DatabaseConnection, session: &str) -> String {
-    let lease = start(db, session, WorkspaceAction::Auto, message(OLD_USER)).await;
-    let id = fact(db, &lease, OLD_ASSISTANT, OLD_FACT, true).await;
-    finish(db, &lease, RunStatus::WaitingForInput).await;
-    id
-}
-
-async fn assert_ui_history(db: &DatabaseConnection, session: &str) {
-    let page = ai::history_page(db, session, None, 100).await.unwrap();
-    assert_eq!(page.session.task_kind, "project_assistant");
-    assert!(page.before.is_none());
-    for (role, marker) in [("user", OLD_USER), ("assistant", OLD_ASSISTANT)] {
-        assert!(
-            page.messages.iter().any(|m| {
-                m.role == role
-                    && m.parts
-                        .parts()
-                        .iter()
-                        .any(|p| matches!(p, MessagePart::Text { text } if text == marker))
-            }),
-            "UI history lost {marker}"
-        );
-    }
-    assert!(page.messages.iter().flat_map(|m| m.parts.parts()).any(|p| {
-        matches!(p, MessagePart::Tool {
-            name, state: ToolState::Completed, output: Some(value), ..
-        } if name == "directory" && value["marker"] == OLD_FACT)
-    }));
-}
-
-#[tokio::test]
-async fn explicit_split_excludes_unrelated_history_and_analysis_tools_on_every_request() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let seen = calls.clone();
-    let server = Fixture::raw(move |index, _, body| {
-        seen.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(body["stream"], true);
-        let wire = body["messages"].to_string();
-        assert!(wire.contains(SPLIT_TRIGGER));
-        for marker in [OLD_USER, OLD_ASSISTANT, OLD_FACT] {
-            assert!(!wire.contains(marker), "split leaked {marker}: {wire}");
-        }
-        let tools = body["tools"].as_array().unwrap();
-        assert!(tools.iter().any(|t| t["function"]["name"] == "directory"));
-        assert!(
-            tools
-                .iter()
-                .all(|t| t["function"]["name"] != "analyze_chapter"
-                    && t["function"]["name"] != "cast_voices")
-        );
-        let (delta, tool) = match index {
-            0 => {
-                assert_eq!(
-                    body["messages"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .filter(|m| m["role"] != "system")
-                        .count(),
-                    1
-                );
-                (
-                    json!({"role":"assistant","tool_calls":[{"index":0,"id":"current-directory","type":"function","function":{"name":"directory","arguments":"{}"}}]}),
-                    true,
-                )
-            }
-            1 => {
-                let results: Vec<_> = body["messages"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .filter(|m| m["role"] == "tool")
-                    .collect();
-                assert_eq!(results.len(), 1);
-                assert_eq!(results[0]["tool_call_id"], "current-directory");
-                assert!(results[0]["content"].to_string().contains("source"));
-                (
-                    json!({"role":"assistant","content":"目录已检查，等待讨论。"}),
-                    false,
-                )
-            }
-            _ => panic!("unexpected extra split request"),
-        };
-        (200, "text/event-stream", sse(index, delta, tool))
-    });
-    let (root, db, project) = fixture().await;
-    store::save(&db, root.path(), &project, None).await.unwrap();
-    let session = session(&db).await;
-    prior_history(&db, &session).await;
-    let before = ai::history_page(&db, &session, None, 100).await.unwrap();
-    let lease = start(
-        &db,
-        &session,
-        WorkspaceAction::Split,
-        message(SPLIT_TRIGGER),
-    )
-    .await;
-    execute(
-        tool_context(root.path(), &db, &lease),
-        model(&server.endpoint),
-        None,
-        None,
-    )
-    .await
-    .unwrap();
-    finish(&db, &lease, RunStatus::WaitingForInput).await;
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert_ui_history(&db, &session).await;
-    let after = ai::history_page(&db, &session, None, 100).await.unwrap();
-    assert_eq!(after.messages.len(), before.messages.len() + 2);
-    // Isolating model input must not rewrite or remove visible earlier messages.
-    assert_eq!(
-        serde_json::to_value(&after.messages[..before.messages.len()]).unwrap(),
-        serde_json::to_value(&before.messages).unwrap()
-    );
-}
-
-#[tokio::test]
-async fn auto_conversation_keeps_prior_user_assistant_and_tool_history() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let seen = calls.clone();
-    let server = Fixture::raw(move |index, _, body| {
-        seen.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(index, 0);
-        assert_eq!(body["stream"], true);
-        let messages = body["messages"].as_array().unwrap();
-        for (role, marker) in [
-            ("user", OLD_USER),
-            ("assistant", OLD_ASSISTANT),
-            ("tool", OLD_FACT),
-            ("user", "auto-followup-marker"),
-        ] {
-            assert!(
-                messages
-                    .iter()
-                    .any(|m| m["role"] == role && m["content"].to_string().contains(marker)),
-                "Auto lost {role} history: {marker}"
-            );
-        }
-        let tool = messages.iter().find(|m| m["role"] == "tool").unwrap();
-        assert!(
-            messages
-                .iter()
-                .filter_map(|m| m["tool_calls"].as_array())
-                .flatten()
-                .any(|call| call["id"] == tool["tool_call_id"]
-                    && call["function"]["name"] == "directory")
-        );
-        assert!(
-            body["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|t| t["function"]["name"] == "analyze_chapter")
-        );
-        (
-            200,
-            "text/event-stream",
-            sse(
-                index,
-                json!({"role":"assistant","content":"我能看到先前的讨论。"}),
-                false,
-            ),
-        )
-    });
-    let (root, db, project) = fixture().await;
-    store::save(&db, root.path(), &project, None).await.unwrap();
-    let session = session(&db).await;
-    prior_history(&db, &session).await;
-    let lease = start(
-        &db,
-        &session,
-        WorkspaceAction::Auto,
-        message("auto-followup-marker"),
-    )
-    .await;
-    execute(
-        tool_context(root.path(), &db, &lease),
-        model(&server.endpoint),
-        None,
-        None,
-    )
-    .await
-    .unwrap();
-    finish(&db, &lease, RunStatus::WaitingForInput).await;
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_ui_history(&db, &session).await;
-}
-
-#[tokio::test]
-async fn split_retry_projects_all_same_trigger_attempts_with_complete_tool_pairs_only() {
-    let (root, db, project) = fixture().await;
-    store::save(&db, root.path(), &project, None).await.unwrap();
-    let session = session(&db).await;
-    prior_history(&db, &session).await;
-    let first = start(
-        &db,
-        &session,
-        WorkspaceAction::Split,
-        message(SPLIT_TRIGGER),
-    )
-    .await;
-    let first_id = fact(
-        &db,
-        &first,
-        "partial-first-attempt",
-        "first-task-fact",
-        false,
-    )
-    .await;
-    finish(&db, &first, RunStatus::Failed).await;
-
-    // Interleave a different professional task in the SAME session. Filtering by
-    // session, action, or an ordinal range would incorrectly retain this task.
-    let other = start(
-        &db,
-        &session,
-        WorkspaceAction::Split,
-        message("other-task-trigger"),
-    )
-    .await;
-    fact(&db, &other, "other-task-answer", "other-task-fact", true).await;
-    finish(&db, &other, RunStatus::WaitingForInput).await;
-
-    let retry = start(
-        &db,
-        &session,
-        WorkspaceAction::Auto,
-        Trigger::Retry {
-            run_id: first.run_id().into(),
-        },
-    )
-    .await;
-    let retry_id = fact(
-        &db,
-        &retry,
-        "partial-retry-attempt",
-        "retry-task-fact",
-        false,
-    )
-    .await;
-    finish(&db, &retry, RunStatus::Failed).await;
-    let current = start(
-        &db,
-        &session,
-        WorkspaceAction::Auto,
-        Trigger::Retry {
-            run_id: retry.run_id().into(),
-        },
-    )
-    .await;
-    let rows = [first.run_id(), retry.run_id(), current.run_id()];
-    let mut trigger = None;
-    for id in rows {
-        let run = crate::database::entity::ai_run::Entity::find_by_id(id)
-            .one(&db)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(run.workspace_context.as_ref().unwrap()["action"], "split");
-        if let Some(expected) = &trigger {
-            assert_eq!(&run.trigger_message_id, expected);
-        } else {
-            trigger = Some(run.trigger_message_id);
-        }
-    }
-    let projected = ai::task_input(&db, &current).await.unwrap();
-    assert_eq!(
-        projected.len(),
-        5,
-        "one trigger plus two completed call/result pairs"
-    );
-    let Message::User { content } = &projected[0] else {
-        panic!("missing immutable trigger")
-    };
-    let UserContent::Text(text) = &content[0] else {
-        panic!("trigger must remain text")
-    };
-    assert_eq!(text.text, SPLIT_TRIGGER);
-    for (pair, (id, marker)) in projected[1..]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .zip([(first_id, "first-task-fact"), (retry_id, "retry-task-fact")])
-    {
-        let Message::Assistant(turn) = &pair[0] else {
-            panic!("missing tool call")
-        };
-        assert_eq!(turn.tool_calls().count(), 1);
-        let call = turn.tool_calls().next().unwrap();
-        let Message::User { content } = &pair[1] else {
-            panic!("missing tool result")
-        };
-        assert_eq!(content.len(), 1);
-        let UserContent::ToolResult(result) = &content[0] else {
-            panic!("unpaired tool result")
-        };
-        assert_eq!(call.id.to_string(), id);
-        assert_eq!(result.call, call.id);
-        assert!(!result.is_error);
-        assert!(serde_json::to_string(result).unwrap().contains(marker));
-    }
-    let wire = serde_json::to_string(&projected).unwrap();
-    for marker in [
-        OLD_USER,
-        OLD_ASSISTANT,
-        OLD_FACT,
-        "other-task-trigger",
-        "other-task-answer",
-        "other-task-fact",
-        "partial-first-attempt",
-        "partial-retry-attempt",
-    ] {
-        assert!(!wire.contains(marker), "retry leaked {marker}");
-    }
-    assert_ui_history(&db, &session).await;
-    let page = ai::history_page(&db, &session, None, 100).await.unwrap();
-    assert_eq!(
-        page.messages.len(),
-        7,
-        "retry must reuse its original user message"
-    );
-    let visible = serde_json::to_string(&page.messages).unwrap();
-    for marker in [
-        "other-task-trigger",
-        "other-task-answer",
-        "other-task-fact",
-        "partial-first-attempt",
-        "partial-retry-attempt",
-    ] {
-        assert!(visible.contains(marker), "UI lost {marker}");
-    }
-}
-
 #[tokio::test]
 async fn selection_attribution_uses_only_bounded_source_and_does_not_write() {
     use crate::chapter_analysis::{self, ByteRange, SelectionAttributionTarget};
@@ -660,190 +237,25 @@ async fn selection_attribution_uses_only_bounded_source_and_does_not_write() {
 }
 
 #[tokio::test]
-async fn casting_registry_hands_off_with_distinct_parent_and_child_messages() {
+async fn a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop() {
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = calls.clone();
     let server = Fixture::raw(move |index, _, body| {
         seen.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(
-            index, 0,
-            "casting acceptance must immediately leave the parent agent"
-        );
-        assert!(
-            body["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|tool| { tool["function"]["name"] == "cast_voices" })
-        );
-        (
-            200,
-            "text/event-stream",
-            sse(
-                index,
-                json!({"role":"assistant","tool_calls":[{"index":0,"id":"casting-delegate","type":"function","function":{"name":"cast_voices","arguments":"{\"requirements\":\"只配主角\"}"}}]}),
-                true,
-            ),
-        )
-    });
-    let (root, db, project) = fixture().await;
-    store::save(&db, root.path(), &project, None).await.unwrap();
-    let session = session(&db).await;
-    let lease = start(
-        &db,
-        &session,
-        WorkspaceAction::Auto,
-        message("请选角，只配主角"),
-    )
-    .await;
-    let mut tools = tool_context(root.path(), &db, &lease);
-    tools.catalog = Some(Arc::new(|| {
-        Ok(crate::voice_binding::CatalogSnapshot {
-            library: vec![],
-            presets: vec![],
-        })
-    }));
-    execute(tools, model(&server.endpoint), None, None)
-        .await
-        .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    let run = crate::database::entity::ai_run::Entity::find_by_id(lease.run_id())
-        .one(&db)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(run.workspace_context.unwrap()["action"], "cast");
-    let frozen = crate::database::entity::casting_input::Entity::find_by_id(lease.run_id())
-        .one(&db)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(frozen.content["instructions"], "只配主角");
-    let page = ai::history_page(&db, &session, None, 20).await.unwrap();
-    assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part| {
-        matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. }
-            if name == "cast_voices" && value["status"] == "accepted")
-    }));
-    let parent = page
-        .messages
-        .iter()
-        .find(|message| message.role == "assistant")
-        .unwrap();
-    assert_eq!(parent.status, "streaming");
-    let output = Output::resume(db.clone(), lease).await.unwrap();
-    output.start(1).await.unwrap();
-    assert_eq!(output.id().await.unwrap(), parent.id);
-}
-
-#[tokio::test]
-async fn professional_task_acceptance_rejects_every_second_task_symmetrically() {
-    let tasks = [
-        ("analyze_chapter", json!({"chapter_id":"chapter"})),
-        ("check_splitting", json!({"instruction":"保留序章"})),
-        ("cast_voices", json!({"requirements":"只配主角"})),
-    ];
-    for (first_name, first_args) in &tasks {
-        for (second_name, second_args) in &tasks {
-            let (root, db, project) = fixture().await;
-            store::save(&db, root.path(), &project, None).await.unwrap();
-            let session = session(&db).await;
-            let lease = start(
-                &db,
-                &session,
-                WorkspaceAction::Auto,
-                message("执行专业任务"),
-            )
-            .await;
-            let mut tools = tool_context(root.path(), &db, &lease);
-            tools.catalog = Some(Arc::new(|| {
-                Ok(crate::voice_binding::CatalogSnapshot {
-                    library: vec![],
-                    presets: vec![],
-                })
-            }));
-            let output = Output::new(db.clone(), lease.clone());
-            output.start(1).await.unwrap();
-            let message = output.id().await.unwrap();
-            tools
-                .dispatch
-                .begin(&message, "first", first_name, first_args.clone())
-                .await
-                .unwrap();
-            let accepted = tools
-                .run_tool(first_name, first_args.clone())
-                .await
-                .unwrap();
-            assert_eq!(
-                accepted.as_json().unwrap()["status"],
-                "accepted",
-                "first {first_name}"
-            );
-            tools
-                .dispatch
-                .complete(
-                    "first",
-                    first_name,
-                    first_args,
-                    accepted.as_json().unwrap().clone(),
+        if index == 1 {
+            let last = body["messages"].as_array().unwrap().last().unwrap();
+            assert_eq!(last["role"], "user");
+            assert!(last["content"].to_string().contains("只用数字标题"));
+            return (
+                200,
+                "text/event-stream",
+                sse(
+                    index,
+                    json!({"role":"assistant","content":"按数字标题检查。"}),
                     false,
-                )
-                .await
-                .unwrap();
-            let before = crate::database::entity::ai_run::Entity::find_by_id(lease.run_id())
-                .one(&db)
-                .await
-                .unwrap()
-                .unwrap()
-                .workspace_context;
-            tools
-                .dispatch
-                .begin(&message, "second", second_name, second_args.clone())
-                .await
-                .unwrap();
-            let rejected = tools
-                .run_tool(second_name, second_args.clone())
-                .await
-                .unwrap();
-            assert_eq!(
-                rejected.as_json().unwrap()["error"],
-                "conflict",
-                "{first_name} then {second_name}"
+                ),
             );
-            tools
-                .dispatch
-                .complete(
-                    "second",
-                    second_name,
-                    second_args,
-                    rejected.as_json().unwrap().clone(),
-                    true,
-                )
-                .await
-                .unwrap();
-            let after = crate::database::entity::ai_run::Entity::find_by_id(lease.run_id())
-                .one(&db)
-                .await
-                .unwrap()
-                .unwrap()
-                .workspace_context;
-            assert_eq!(
-                before, after,
-                "rejection must preserve the first task target"
-            );
-            let page = ai::history_page(&db, &session, None, 20).await.unwrap();
-            assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part| {
-                matches!(part, MessagePart::Tool { name, state: ToolState::Failed, .. } if name == *second_name)
-            }));
         }
-    }
-}
-
-#[tokio::test]
-async fn a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let seen = calls.clone();
-    let server = Fixture::raw(move |index, _, _| {
-        seen.fetch_add(1, Ordering::SeqCst);
         (
             200,
             "text/event-stream",
@@ -911,5 +323,256 @@ async fn a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop(
             .unwrap()
             .iter()
             .all(|event| !event["type"].as_str().unwrap().starts_with("TOOL_CALL_"))
+    );
+
+    let run = native.run.unwrap();
+    let response =
+        ag_ui::ResumeEntry::resolved(native.interrupts[0]["id"].as_str().unwrap(), "只用数字标题");
+    let config = native.session.configuration.unwrap();
+    let resumed = ai::start_run(
+        &db,
+        StartRun {
+            resume: vec![response],
+            workspace_context: Some(WorkspaceContext {
+                action: WorkspaceAction::Auto,
+                chapter_id: Some("chapter".into()),
+                analysis_base_revision: None,
+                selection: None,
+            }),
+            session_id: session.clone(),
+            request_id: uuid::Uuid::new_v4().to_string(),
+            configuration: config,
+            confirm_rebind: false,
+            expected_project_revision: 1,
+            trigger: Trigger::Continue {
+                run_id: run.id,
+                message: "只用数字标题".into(),
+            },
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    let lease = ai::runs::claim(&db, &resumed.id, &uuid::Uuid::new_v4().to_string())
+        .await
+        .unwrap()
+        .unwrap();
+    execute(
+        tool_context(root.path(), &db, &lease),
+        model(&server.endpoint),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn project_conversation_restores_rig_history_for_a_new_run() {
+    let server = Fixture::raw(|index, _, body| {
+        let wire = body["messages"].to_string();
+        assert!(wire.contains("rig-persistent-first-user"));
+        if index == 1 {
+            assert!(wire.contains("rig-persistent-first-reply"));
+            assert!(wire.contains("rig-persistent-followup"));
+        }
+        assert!(index < 2);
+        (
+            200,
+            "text/event-stream",
+            sse(
+                index,
+                json!({"content": "rig-persistent-first-reply"}),
+                false,
+            ),
+        )
+    });
+    let (root, db, project) = fixture().await;
+    store::save(&db, root.path(), &project, None).await.unwrap();
+    let session = session(&db).await;
+    for prompt in ["rig-persistent-first-user", "rig-persistent-followup"] {
+        let lease = start(&db, &session, WorkspaceAction::Auto, message(prompt)).await;
+        tokio::time::timeout(
+            Duration::from_secs(8),
+            execute(
+                tool_context(root.path(), &db, &lease),
+                model(&server.endpoint),
+                None,
+                None,
+            ),
+        )
+        .await
+        .expect("Rig finishes a text turn")
+        .unwrap();
+        finish(&db, &lease, RunStatus::WaitingForInput).await;
+    }
+}
+
+#[tokio::test]
+async fn official_subagents_report_to_root_and_project_stable_ag_ui_attribution() {
+    let parent_received = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let observed = parent_received.clone();
+    let server = Fixture::raw(move |index, _, body| {
+        let messages = body["messages"].as_array().unwrap();
+        let tools = body["tools"].as_array();
+        let is_parent =
+            tools.is_some_and(|tools| tools.iter().any(|t| t["function"]["name"] == "task"));
+        let (delta, tool) = if index == 0 {
+            assert!(is_parent);
+            let calls: Vec<_> = ["first", "second"].into_iter().enumerate().map(|(i, name)| {
+                let args = json!({"description": name, "prompt": format!("inspect-{name}"), "tools":["directory"]});
+                json!({"index":i,"id":format!("delegate-{name}"),"type":"function",
+                    "function":{"name":"task","arguments":args.to_string()}})
+            }).collect();
+            (json!({"role":"assistant","tool_calls":calls}), true)
+        } else if is_parent {
+            if body["messages"].to_string().contains("first-report") {
+                observed.store(true, Ordering::Release);
+            }
+            (json!({"content":"parent-report"}), false)
+        } else {
+            assert!(!tools.is_some_and(|tools| {
+                tools
+                    .iter()
+                    .any(|t| t["function"]["name"] == "listen_to_chapter")
+            }));
+            let prompt = messages
+                .iter()
+                .find(|message| message["role"] == "user")
+                .unwrap();
+            if !prompt["content"].to_string().contains("inspect-first") {
+                return (
+                    401,
+                    "application/json",
+                    br#"{"error":{"message":"fixture failure"}}"#.to_vec(),
+                );
+            }
+            if messages.iter().any(|message| message["role"] == "tool") {
+                (json!({"content":"first-report"}), false)
+            } else {
+                (
+                    json!({"tool_calls":[{"index":0,"id":"child-directory","type":"function",
+                    "function":{"name":"directory","arguments":"{}"}}]}),
+                    true,
+                )
+            }
+        };
+        (200, "text/event-stream", sse(index, delta, tool))
+    });
+    let (root, db, project) = fixture().await;
+    store::save(&db, root.path(), &project, None).await.unwrap();
+    let session = session(&db).await;
+    let lease = start(
+        &db,
+        &session,
+        WorkspaceAction::Auto,
+        message("委派两个独立的只读任务"),
+    )
+    .await;
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        execute(
+            tool_context(root.path(), &db, &lease),
+            model(&server.endpoint),
+            None,
+            None,
+        ),
+    )
+    .await
+    .expect("parent and subagents finish")
+    .unwrap();
+    finish(&db, &lease, RunStatus::WaitingForInput).await;
+    let page = ai::history_page(&db, &session, None, 20).await.unwrap();
+    let page = ai::protocol::page(&db, page).await.unwrap();
+    let children: Vec<_> = page
+        .records
+        .iter()
+        .flat_map(|record| &record.subagents)
+        .collect();
+    assert_eq!(children.len(), 2);
+    assert!(parent_received.load(Ordering::Acquire));
+    let first = children
+        .iter()
+        .find(|child| child.title == "first")
+        .unwrap();
+    let second = children
+        .iter()
+        .find(|child| child.title == "second")
+        .unwrap();
+    assert_eq!(first.state, ToolState::Completed);
+    assert_eq!(second.state, ToolState::Failed);
+    assert_eq!(first.tool_call_ids.len(), 1);
+    let events = ai::protocol::restore(&page).unwrap();
+    for child in [first, second] {
+        assert!(
+            events
+                .iter()
+                .any(|event| event["type"] == "SUBAGENT_STARTED"
+                    && event["subagentRunId"] == child.id
+                    && event["parentToolCallId"] == child.id)
+        );
+    }
+    for kind in ["TOOL_CALL_START", "TOOL_CALL_RESULT"] {
+        assert!(events.iter().any(|event| event["type"] == kind
+            && event["subagentRunId"] == first.id
+            && event["toolCallId"] == first.tool_call_ids[0]));
+    }
+    assert!(
+        events
+            .iter()
+            .any(|event| event["type"] == "TEXT_MESSAGE_CONTENT"
+                && event["subagentRunId"] == first.id
+                && event["delta"] == "first-report")
+    );
+    assert!(events.iter().any(|event| event["type"] == "SUBAGENT_FINISHED" && event["subagentRunId"] == first.id));
+    assert!(
+        events
+            .iter()
+            .any(|event| event["type"] == "SUBAGENT_ERROR" && event["subagentRunId"] == second.id)
+    );
+}
+
+#[tokio::test]
+async fn manual_compaction_of_a_short_session_finishes_without_a_request() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let server = Fixture::new(move |_, _, _| {
+        seen.fetch_add(1, Ordering::Relaxed);
+        (500, json!({"error":"unexpected request"}))
+    });
+    let (root, db, project) = fixture().await;
+    store::save(&db, root.path(), &project, None).await.unwrap();
+    let session = session(&db).await;
+    let lease = start_with_context(
+        &db,
+        &session,
+        Trigger::Compact,
+        WorkspaceContext {
+            action: WorkspaceAction::Compact,
+            chapter_id: None,
+            analysis_base_revision: None,
+            selection: None,
+        },
+    )
+    .await;
+    tokio::time::timeout(
+        Duration::from_secs(8),
+        execute(
+            tool_context(root.path(), &db, &lease),
+            model(&server.endpoint),
+            None,
+            None,
+        ),
+    )
+    .await
+    .expect("Rig compaction settles")
+    .unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    let page = ai::history_page(&db, &session, None, 20).await.unwrap();
+    assert!(page.messages.is_empty());
+    assert_eq!(
+        page.session.context_compaction_run_id.as_deref(),
+        Some(lease.run_id())
     );
 }

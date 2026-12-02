@@ -1,8 +1,5 @@
 //! Test-only, explicit task-efficiency experiments. No application defaults or user database writes.
 use super::RunFailure;
-use rig_agent::agent::{
-    AgentHook, DispatchAction, DispatchEvent, HookContext, OutcomeAction, OutcomeEvent,
-};
 use rig_core::completion::Usage;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -180,7 +177,7 @@ impl Probe {
             let r = &mut state.requests[index];
             r.elapsed_ms = Some(start.elapsed().as_millis() as u64);
             r.usage = response.map(|r| r.usage);
-            r.complete = response.is_some_and(super::agent::valid_response);
+            r.complete = response.is_some_and(super::failure::valid_response);
         }
         self.experiment
             .save()
@@ -189,22 +186,6 @@ impl Probe {
     }
 }
 
-impl AgentHook for Probe {
-    async fn on_dispatch(&self, _: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
-        if let rig_core::effect::EffectKind::Completion { request, .. } = event.kind
-            && self.started(request).await.is_err()
-        {
-            return DispatchAction::stop("experiment_request_rejected");
-        }
-        DispatchAction::proceed()
-    }
-    async fn on_outcome(&self, _: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
-        if event.tool_name().is_none() && self.completed(event.completion()).await.is_err() {
-            return OutcomeAction::stop("experiment_storage");
-        }
-        OutcomeAction::proceed()
-    }
-}
 tokio::task_local! { pub(crate) static CURRENT: Arc<Experiment>; }
 mod bridge;
 mod contract;

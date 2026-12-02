@@ -29,7 +29,6 @@ import {
 } from "@/components/assistant-ui/tools/agent-tool-ui";
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
-import { DomainToolCard } from "@/components/assistant-ui/tools/domain-tool-card";
 import {
   type WorkspaceDomainContext,
   DomainToolContext,
@@ -64,11 +63,6 @@ const toolConfig = AuiConfig({
       analyze_chapter: {
         type: "backend",
         render: () => null,
-        display: "standalone",
-      },
-      check_splitting: {
-        type: "backend",
-        render: DomainToolCard,
         display: "standalone",
       },
     }),

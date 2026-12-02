@@ -64,7 +64,6 @@ pub(super) struct AnalyzeChapter {
     #[serde(default, deserialize_with = "crate::ai::tool_input::present")]
     pub chapter_id: Option<String>,
 }
-pub(super) use crate::ai::split_execution::SplittingRequest as CheckSplitting;
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CastVoices {
@@ -116,52 +115,8 @@ pub(super) enum Command {
     CompareRules(CompareRules),
     ReadAnalysis(ReadAnalysis),
     AnalyzeChapter(AnalyzeChapter),
-    CheckSplitting(CheckSplitting),
     CastVoices(CastVoices),
     SuggestSelectionAttribution(SuggestSelectionAttribution),
-}
-impl Command {
-    pub(super) fn name(&self) -> &'static str {
-        use super::adapter::Arguments;
-        match self {
-            Self::RequestInput(_) => RequestInput::NAME,
-            Self::ListenToChapter(_) => ListenToChapter::NAME,
-            Self::Directory(_) => Directory::NAME,
-            Self::SearchHeadings(_) => SearchHeadings::NAME,
-            Self::ReadContext(_) => ReadContext::NAME,
-            Self::FinishSplitting(_) => FinishSplitting::NAME,
-            Self::CompareRules(_) => CompareRules::NAME,
-            Self::ReadAnalysis(_) => ReadAnalysis::NAME,
-            Self::AnalyzeChapter(_) => AnalyzeChapter::NAME,
-            Self::CheckSplitting(_) => CheckSplitting::NAME,
-            Self::CastVoices(_) => CastVoices::NAME,
-            Self::SuggestSelectionAttribution(_) => SuggestSelectionAttribution::NAME,
-        }
-    }
-    #[cfg(test)]
-    pub(super) fn decode(name: &str, args: &Value) -> Result<Self, crate::project::ProjectError> {
-        fn parse<T: serde::de::DeserializeOwned>(
-            v: &Value,
-        ) -> Result<T, crate::project::ProjectError> {
-            serde_json::from_value(v.clone())
-                .map_err(|_| crate::project::ProjectError::InvalidProject)
-        }
-        match name {
-            "request_input" => parse(args).map(Self::RequestInput),
-            "listen_to_chapter" => parse(args).map(Self::ListenToChapter),
-            "directory" => parse(args).map(Self::Directory),
-            "search_headings" => parse(args).map(Self::SearchHeadings),
-            "read_context" => parse(args).map(Self::ReadContext),
-            "finish_splitting" => parse(args).map(Self::FinishSplitting),
-            "compare_rules" => parse(args).map(Self::CompareRules),
-            "read_analysis" => parse(args).map(Self::ReadAnalysis),
-            "analyze_chapter" => parse(args).map(Self::AnalyzeChapter),
-            "check_splitting" => parse(args).map(Self::CheckSplitting),
-            "cast_voices" => parse(args).map(Self::CastVoices),
-            "suggest_selection_attribution" => parse(args).map(Self::SuggestSelectionAttribution),
-            _ => Err(crate::project::ProjectError::InvalidProject),
-        }
-    }
 }
 #[cfg(test)]
 mod tests {

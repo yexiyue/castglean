@@ -52,7 +52,7 @@ pub(super) struct Item {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Record {
-    #[serde(rename = "formatVersion", default = "record_version")]
+    #[serde(rename = "formatVersion")]
     pub format_version: u32,
     pub id: String,
     pub project: String,

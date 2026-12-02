@@ -3,13 +3,13 @@ use super::{input, query, review, store, types::*};
 use crate::{
     ai::{
         RunFailure,
-        messages::{MessagePart, MessageParts, ResultNotice, ResultReference},
+        messages::{ResultNotice, ResultReference},
         output::Output,
-        runs::{self, Lease, MessageState},
+        runs::{self, Lease},
     },
-    database::entity::{ai_message, analysis_candidate, analysis_edit, character},
+    database::entity::{analysis_candidate, analysis_edit, character},
 };
-use sea_orm::{ActiveModelTrait, DatabaseConnection, EntityTrait, Set, TransactionTrait};
+use sea_orm::{ActiveModelTrait, DatabaseConnection, Set, TransactionTrait};
 
 use super::execution::failure;
 
@@ -20,7 +20,6 @@ pub(super) async fn publish(
     segments: Vec<Segment>,
     new_characters: Vec<Character>,
     text: &str,
-    output: &Output,
 ) -> Result<(), RunFailure> {
     let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
     runs::lock(&tx, lease, false)
@@ -63,7 +62,6 @@ pub(super) async fn publish(
     store::insert_version(&tx, &version, text)
         .await
         .map_err(failure)?;
-    let mut published_revision = current.as_ref().map_or(1, |s| s.revision as u32);
     let mut replaced_human = false;
     let result_id = if let Some(state) = current {
         let old = query::version(&tx, &b.project_id, &state.current_version_id)
@@ -129,7 +127,7 @@ pub(super) async fn publish(
                     .await
                     .map_err(failure)?;
                 let edit_id = uuid::Uuid::new_v4().to_string();
-                published_revision = store::set_current(
+                let published_revision = store::set_current(
                     &tx,
                     &merged,
                     state.revision as u32,
@@ -177,58 +175,17 @@ pub(super) async fn publish(
             .map_err(failure)?;
         version.id.clone()
     };
-    let message_id = match output.id().await {
-        Ok(id) => id,
-        Err(_) => uuid::Uuid::new_v4().to_string(),
-    };
-    let row = ai_message::Entity::find_by_id(&message_id)
-        .one(&tx)
-        .await
-        .map_err(|_| RunFailure::StorageFailed)?;
-    let mut parts = row.as_ref().map_or(vec![], |m| m.parts.parts().to_vec());
-    parts.push(MessagePart::Result {
-        reference: ResultReference {
+    Output::commit_result(
+        tx,
+        lease,
+        ResultReference {
             kind: "chapter_analysis".into(),
-            id: result_id.clone(),
+            id: result_id,
             summary: "章节分析已保存，可直接修改归属和设置声音。".into(),
             notice: replaced_human.then_some(ResultNotice::ManualAttributionUpdated),
         },
-    });
-    runs::message(
-        &tx,
-        lease,
-        &message_id,
-        row.map(|r| r.version as u32),
-        MessageParts::new(parts).map_err(|_| RunFailure::StorageFailed)?,
-        MessageState::Complete,
     )
     .await
-    .map_err(|_| RunFailure::StorageFailed)?;
-    let fingerprint = crate::project::receipts::fingerprint(
-        "chapter_analysis_publish",
-        &(lease.run_id(), &input.dependencies),
-    )
-    .map_err(|_| RunFailure::StorageFailed)?;
-    crate::project::receipts::record(
-        &tx,
-        lease.run_id(),
-        "chapter_analysis_publish",
-        &fingerprint,
-        &crate::project::receipts::CommandResult {
-            version: 1,
-            project_id: b.project_id.clone(),
-            revision: published_revision,
-            result_id: Some(result_id),
-        },
-    )
-    .await
-    .map_err(|_| RunFailure::StorageFailed)?;
-    terminal(tx, lease).await
-}
-
-async fn terminal(tx: sea_orm::DatabaseTransaction, lease: &Lease) -> Result<(), RunFailure> {
-    // Publishing a domain candidate does not finish its owning application run.
-    runs::commit(tx, lease)
-        .await
-        .map_err(|_| RunFailure::StorageFailed)
+    .map(|_| ())
+    .map_err(|_| RunFailure::StorageFailed)
 }

@@ -1,4 +1,4 @@
-//! Source-backed runtime fixtures shared by candidate and graph tests.
+//! Source-backed runtime fixtures for the assistant and split candidates.
 use crate::{
     ai::{self, runs::Lease, *},
     project::{
@@ -14,7 +14,7 @@ pub(crate) async fn running(db: &DatabaseConnection, state: &LocalProject) -> Le
         CreateSession {
             id: uuid::Uuid::new_v4().to_string(),
             project_id: state.document.project.id.clone(),
-            task_kind: "chapter_splitting".into(),
+            task_kind: "project_assistant".into(),
             chapter_id: None,
             title: "分章检查".into(),
         },
@@ -25,7 +25,12 @@ pub(crate) async fn running(db: &DatabaseConnection, state: &LocalProject) -> Le
         db,
         StartRun {
             resume: Vec::new(),
-            workspace_context: None,
+            workspace_context: Some(ai::WorkspaceContext {
+                action: ai::WorkspaceAction::Auto,
+                chapter_id: None,
+                analysis_base_revision: None,
+                selection: None,
+            }),
             session_id: session.id,
             request_id: uuid::Uuid::new_v4().to_string(),
             configuration: Configuration {
@@ -68,6 +73,8 @@ pub(crate) fn tool_context(
     lease: &Lease,
 ) -> crate::ai::assistant::tools::WorkspaceTools {
     crate::ai::assistant::tools::WorkspaceTools {
+        model: None,
+        app: None,
         catalog: None,
         experiment: None,
         root: root.into(),
@@ -79,20 +86,11 @@ pub(crate) fn tool_context(
     }
 }
 
-/// Run the production phase machine with a native Rig diagnosis fixture.
-pub(crate) async fn run_splitting(
+pub(crate) async fn run_assistant(
     tools: crate::ai::assistant::tools::WorkspaceTools,
     model: rig_core::DynModel<rig_core::operation::Completion>,
     max_output_tokens: Option<u32>,
     context_window: Option<u32>,
 ) -> Result<(), RunFailure> {
-    ai::split_execution::execute(&tools.db, &tools.root, &tools.lease, || {
-        ai::assistant::execute(
-            tools.clone(),
-            model.clone(),
-            max_output_tokens,
-            context_window,
-        )
-    })
-    .await
+    ai::assistant::execute(tools, model, max_output_tokens, context_window).await
 }

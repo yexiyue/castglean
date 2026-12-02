@@ -402,10 +402,6 @@ msgstr "TXT import mode"
 msgid "一次选择多个 .voice 文件，检查后选择要导入的音色。无需下载模型。"
 msgstr "Select multiple .voice files, then choose which voices to import after validation. No model download is required."
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "一起检查章节划分"
-msgstr "Check the chapter structure"
-
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "上一片段"
 msgstr "Previous clip"
@@ -422,7 +418,6 @@ msgid "上一页"
 msgstr "Previous page"
 
 #. 模型列表中服务商提供的上下文或输入容量
-#: src/components/projects/chapter-diagnostics.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "上下文"
 msgstr "Context"
@@ -433,7 +428,6 @@ msgstr "Context usage"
 
 #. 模型上下文容量徽章说明
 #: src/components/assistant-ui/input/context-usage.tsx
-#: src/components/projects/chapter-diagnostics.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "上下文窗口"
 msgstr "Context window"
@@ -446,10 +440,6 @@ msgstr "Context window (tokens, optional)"
 #~ msgid "上次执行未完成，已有结果保留。"
 #~ msgstr "The last run did not finish. Existing results are preserved."
 
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "上次执行未完成，已有结果和用量已保留。"
-#~ msgstr "The last run did not finish. Results and usage are preserved."
-
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "上次请求"
 msgstr "Last request"
@@ -457,10 +447,6 @@ msgstr "Last request"
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "上次请求的结果尚未确认。请先核对，避免重复启动。"
 msgstr "The previous request has not been confirmed. Check it before starting another."
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "上次运行已中断，等待继续"
-#~ msgstr "Previous run interrupted. Resume when ready."
 
 #: src/components/voices/library-voice-actions.tsx
 #~ msgid "上次音色修改的结果尚未确认。请先读取当前音色，避免重复提交。"
@@ -787,10 +773,6 @@ msgstr "The task needs your answer"
 #: src/components/assistant-ui/elements/thread-list.tsx
 msgid "会话"
 msgstr "Sessions"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "会话信息"
-msgstr "Conversation info"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "会话历史"
@@ -1575,10 +1557,6 @@ msgstr "Analysis result read incomplete; existing content may be stale."
 #~ msgid "分章"
 #~ msgstr "Chapter splitting"
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "分章助手"
-msgstr "Chapter assistant"
-
 #: src/components/settings/shortcut-help.tsx
 #~ msgid "分章工作台"
 #~ msgstr "Chapter splitting workbench"
@@ -1602,18 +1580,6 @@ msgstr "Split proposal read incomplete; existing content may be stale."
 #: src/components/projects/split-proposal.tsx
 msgid "分章规则"
 msgstr "Chapter rules"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "分章诊断"
-msgstr "Chapter diagnostics"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "分章诊断对话"
-msgstr "Chapter diagnostics conversation"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "分章问题或补充说明"
-msgstr "Chapter issue or additional details"
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
@@ -1942,7 +1908,6 @@ msgstr "Source information"
 msgid "原文工具"
 msgstr "Reading tools"
 
-#: src/components/projects/chapter-diagnostics.tsx
 #: src/components/projects/imported-workspace.tsx
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "原文引用"
@@ -2059,10 +2024,6 @@ msgstr "Send assistant message"
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "发送消息…"
 msgstr "Send a message…"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "发送目录摘要及按需正文，方案经确认后采用。"
-msgstr "Sends the directory summary and requested excerpts. Changes require your approval."
 
 #. 关闭资源准备确认，不发起下载
 #. 取消删除连接
@@ -2555,6 +2516,10 @@ msgstr "Night Beacon · Demo"
 #: src/lib/voice-messages.ts
 msgid "失败"
 msgstr "Failed"
+
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "子任务"
+msgstr "Subtask"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "子任务与预审"
@@ -4076,10 +4041,6 @@ msgstr "Description saved."
 msgid "描述未保存，请检查存储位置后重试。"
 msgstr "The description was not saved. Check the storage location and try again."
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "描述问题，或从原文添加上下文…"
-msgstr "Describe a problem, or add a source excerpt…"
-
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "提交候选方案"
 msgstr "Submit a proposal"
@@ -4558,10 +4519,6 @@ msgstr "Voice design"
 msgid "文本模型连接"
 msgstr "Text model connections"
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "新会话"
-msgstr "New session"
-
 #: src/components/projects/structure-actions.tsx
 msgid "新卷标题"
 msgstr "New volume title"
@@ -4610,10 +4567,6 @@ msgstr "New group"
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "新建角色"
 msgstr "Create character"
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "新建诊断"
-#~ msgstr "New diagnostic session"
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "新的 Kokoro 章节生成任务将使用 CUDA。"
@@ -5050,10 +5003,6 @@ msgstr "No new data has arrived, but the task is still running. Wait, or pause a
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "更多"
 msgstr "More"
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "更多会话"
-#~ msgstr "More sessions"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "更多播放与制作操作"
@@ -5693,10 +5642,6 @@ msgstr "Check complete, select voices to import"
 msgid "检查归属草稿"
 msgstr "Check attribution draft"
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "检查当前分章"
-msgstr "Check current chapters"
-
 #. 正在完整检查音色包和录音
 #: src/lib/voice-messages.ts
 msgid "检查文件"
@@ -5718,10 +5663,6 @@ msgstr "Check model resources"
 #: src/components/analysis/annotated-line.tsx
 #~ msgid "检查此片段"
 #~ msgstr "Inspect this segment"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "检查漏章、目录误识别或标题规则。你也可以从原文中选择一处，告诉助手哪里不对。"
-msgstr "Check for missing chapters, table-of-contents matches, or heading rules. You can also select a source passage to discuss."
 
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "检查生成条件"
@@ -5904,10 +5845,6 @@ msgstr "Model cache unavailable"
 #: src/components/settings/engine-storage-settings.tsx
 msgid "模型缓存目录"
 msgstr "Model cache directory"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "模型设置"
-msgstr "Model settings"
 
 #. 用所选模型合成新文字，与原始参考区分
 #: src/components/voices/audition-panel.tsx
@@ -6337,10 +6274,6 @@ msgstr "Waiting for the model to stop and release its resources."
 msgid "正在缓冲 · 停止"
 msgstr "Buffering · Stop"
 
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "正在诊断"
-#~ msgstr "Diagnosing"
-
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "正在读取…"
 #~ msgstr "Loading…"
@@ -6390,10 +6323,6 @@ msgstr "Loading model catalog…"
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "正在读取结果状态…"
 msgstr "Reading result status…"
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "正在读取诊断记录…"
-msgstr "Loading diagnostic history…"
 
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "正在读取选角建议…"
@@ -7161,11 +7090,6 @@ msgstr "Confirm alias"
 msgid "确认撤回"
 msgstr "Confirm undo"
 
-#. placeholder {0}: ready.endpoint
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "确认改用当前配置，后续内容将发送到 {0}。"
-msgstr "Confirm the new configuration. Future content will be sent to {0}."
-
 #: src/components/projects/character-target-detail.tsx
 msgid "确认更名"
 msgstr "Confirm rename"
@@ -7376,10 +7300,6 @@ msgstr "Waiting for {0}"
 msgid "等待前面的任务结束后开始。"
 msgstr "Waiting for earlier tasks to finish."
 
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "等待审阅或继续讨论"
-#~ msgstr "Awaiting review or follow-up"
-
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "等待工具输入"
 msgstr "Waiting on tool"
@@ -7391,10 +7311,6 @@ msgstr "Waiting to start"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "等待引擎"
 msgstr "Waiting for the engine"
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "等待执行"
-#~ msgstr "Queued"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "等待模型响应"
@@ -7982,33 +7898,9 @@ msgstr "Design draft"
 msgid "访问凭据（可选）"
 msgstr "Access token (optional)"
 
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "诊断历史"
-#~ msgstr "Diagnostic history"
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "诊断已完成"
-#~ msgstr "Diagnosis completed"
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "诊断未完成，请检查后继续"
-#~ msgstr "Diagnostics incomplete. Review before continuing."
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "诊断模型"
-msgstr "Diagnostic model"
-
 #: src/components/projects/novel-import-dialog.tsx
 msgid "诊断正在使用草案，请先停止诊断。"
 msgstr "Diagnostics are using this draft. Stop them before editing."
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "诊断请求失败，已有记录仍保留。请检查连接后继续。"
-msgstr "The diagnostic request failed. Saved history remains available. Check the connection before continuing."
-
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "诊断配置读取未完成，请检查服务连接。"
-msgstr "Could not read the diagnostic configuration. Check the service connection."
 
 #: src/components/casting/suggestion-panel.tsx
 #: src/components/projects/character-voice-assignment.tsx
@@ -8208,10 +8100,6 @@ msgstr "Finish or cancel the current voice task before continuing."
 msgid "请先结束这本小说的任务，再重试删除。"
 msgstr "Finish the active tasks for this book, then try deleting it again."
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "请先选择模型并完成连接与工具测试。人工分章仍可使用。"
-msgstr "Select a model and complete connection and tool tests first. Manual chapter editing is still available."
-
 #: src/components/listening/batch-progress.tsx
 msgid "请准备旁白音色"
 msgstr "Set up a narrator voice"
@@ -8268,10 +8156,6 @@ msgstr "Check the download source and storage location, then try again."
 msgid "请检查全书分章结构，提出可审阅的修复方案。"
 msgstr "Check the book’s chapter structure and propose changes for review."
 
-#: src/components/projects/chapter-diagnostics.tsx
-msgid "请检查当前分章，找出遗漏或误识别，并提出可检查的修复方案。"
-msgstr "Check the chapter list for missing or false headings and propose a repair for review."
-
 #: src/components/voices/studio-jobs.tsx
 #~ msgid "请检查输入与当前任务状态后重试。已完成的结果仍保留。"
 #~ msgstr "Check your input and current tasks, then try again. Completed results are retained."
@@ -8299,10 +8183,6 @@ msgstr "The request or result exceeds the size limit."
 #: src/components/projects/use-workspace-assistant.ts
 msgid "请求未完成，已有分析与修改保留。"
 msgstr "The request did not finish. Existing analyses and edits are kept."
-
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "请求未完成，输入与已有记录仍保留。请检查连接后重试。"
-#~ msgstr "The request did not finish. Your input and history are preserved. Check the connection and try again."
 
 #: src/lib/llm.ts
 msgid "请求超时，请稍后重试。"
@@ -8808,10 +8688,6 @@ msgstr "No custom voices yet"
 msgid "还没有角色"
 msgstr "No characters yet"
 
-#: src/components/projects/chapter-diagnostics.tsx
-#~ msgid "还没有诊断记录"
-#~ msgstr "No conversations yet"
-
 #: src/components/voices/voice-candidate-card.tsx
 msgid "这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。"
 msgstr "This candidate has not been saved and cannot be recovered after removal. You can cancel and save it to your voice library first."
@@ -8981,7 +8857,6 @@ msgstr "Select all voices on this page"
 #: src/components/assistant-ui/elements/model-selector.tsx
 #: src/components/models/model-select.tsx
 #: src/components/projects/chapter-audio-settings.tsx
-#: src/components/projects/chapter-diagnostics.tsx
 msgid "选择模型"
 msgstr "Select model"
 

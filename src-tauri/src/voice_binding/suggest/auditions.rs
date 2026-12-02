@@ -5,6 +5,7 @@ mod retention;
 pub(super) use retention::mark_published;
 pub(crate) use retention::recover_assets;
 
+pub(crate) use execution::approval_for_run;
 pub(super) use execution::{Resume, resume};
 
 use super::super::{catalog::CatalogView, types::*};
@@ -601,22 +602,21 @@ pub(super) struct ApprovalTool {
 }
 
 pub(super) fn register(
-    builder: rig_agent::agent::AgentBuilder,
+    tools: &mut rig_agent::tool::ToolSet,
     app: Option<&tauri::AppHandle>,
     db: &sea_orm::DatabaseConnection,
     lease: &crate::ai::runs::Lease,
     draft: &super::draft::SharedDraft,
     dispatch: &crate::ai::dispatch::ToolDispatch,
-) -> rig_agent::agent::AgentBuilder {
-    match app {
-        Some(app) => builder.tool(ApprovalTool {
+) {
+    if let Some(app) = app {
+        tools.add_tool(ApprovalTool {
             app: Some(app.clone()),
             db: db.clone(),
             lease: lease.clone(),
             draft: draft.clone(),
             dispatch: dispatch.clone(),
-        }),
-        None => builder,
+        });
     }
 }
 

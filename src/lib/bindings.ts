@@ -1829,6 +1829,7 @@ export type Record_Deserialize = {
 	usage?: TokenUsage_Deserialize | null,
 	results: ResultReference_Deserialize[],
 	tools: { [key in string]: ResultReference_Deserialize },
+	subagents: SubagentView[],
 };
 
 export type Record_Serialize = {
@@ -1838,6 +1839,7 @@ export type Record_Serialize = {
 	usage: TokenUsage_Serialize | null,
 	results: ResultReference_Serialize[],
 	tools: { [key in string]: ResultReference_Serialize },
+	subagents: SubagentView[],
 };
 
 /**  A suggested entry the host rejected, kept for honest reporting. */
@@ -2181,6 +2183,15 @@ export type StudioUpdate_Deserialize = StudioJob_Deserialize;
 
 export type StudioUpdate_Serialize = StudioJob_Serialize;
 
+export type SubagentView = {
+	id: string,
+	agent: string,
+	title: string,
+	state: ToolState,
+	text: string,
+	toolCallIds: string[],
+};
+
 /**  A suggested voice candidate with its live catalog validity. */
 export type SuggestedVoiceView = {
 	voice: VoiceRef,
@@ -2269,6 +2280,8 @@ export type TokenUsage_Serialize = {
 	outputTokens: number | null,
 	cachedInputTokens: number | null,
 };
+
+export type ToolState = "running" | "completed" | "failed" | "interrupted";
 
 export type UnitSummary = {
 	index: number,
@@ -2521,7 +2534,7 @@ export type WindowCloseContext = {
 
 export type WindowCloseRequested = null;
 
-export type WorkspaceAction = "auto" | "split" | "analyze" | "listen" | { listen_range: {
+export type WorkspaceAction = "auto" | "analyze" | "listen" | { listen_range: {
 	count: number,
 } } | "cast" | "compact";
 

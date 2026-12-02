@@ -146,11 +146,14 @@ pub(crate) async fn start_batch(
     if slot.is_some() {
         return Err(Error::Busy);
     }
-    let prefs =
+    let mut prefs =
         crate::app_state::book_audio::book_audio_settings(app.clone(), project.clone(), None)
             .await
             .map_err(|_| Error::ReadFailed)?
             .preferences;
+    if assistant.is_some() && request.count == 1 {
+        prefs.mode = Some(ChapterAudioMode::MultiRole);
+    }
     let record = admit_batch(db.inner(), request, prefs, assistant).await?;
     let view = record
         .view(db.inner())
@@ -252,7 +255,11 @@ async fn publish_result(
         ai::messages::ResultReference {
             kind: "listening_batch".into(),
             id: record.id.clone(),
-            summary: format!("连续收听 {} 章", record.items.len()),
+            summary: if record.items.len() == 1 {
+                "本章多角色收听".into()
+            } else {
+                format!("连续收听 {} 章", record.items.len())
+            },
             notice: None,
         },
     )

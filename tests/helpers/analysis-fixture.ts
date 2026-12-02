@@ -259,7 +259,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    const status = ["nested","result","analysis-result","unknown-stage","global-split","global-cast","casting-card"].includes(scenario) ? "succeeded" : scenario;
    history.session.configuration = r.configuration; history.session.sequence++;
    history.run = {id:r.input.runId,sessionId:r.input.threadId,configuration:r.configuration,status,error:status === "failed" ? "timeout" : null,retryOf:history.run?.id??null,budget:history.session.budget,baseRevision:1,workspaceContext:{action:r.workspaceContext?.action === "listen" ? "listen" : "analyze",chapterId:"chapter-0"}};
-   if(scenario==="global-split") history.run.workspaceContext={action:"split",chapterId:"chapter-0"};
+   if(scenario==="global-split") history.run.workspaceContext={action:"auto",chapterId:"chapter-0"};
    if(scenario==="global-cast") history.run.workspaceContext={action:"cast",chapterId:null};
    history.runs = [...history.runs, history.run]; history.contexts[r.input.runId] = history.run.workspaceContext;
    history.messages = [{id:"scenario-user",role:"user",content:"分析当前章"},{id:"scenario-result",role:"assistant",content:"合成任务说明，已有内容保留。"}];
@@ -272,7 +272,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    if(scenario === "result") {
      const state=fixtureParams.get("proposalState")??"pending";
-     history.run.workspaceContext.action="split";
+     history.run.workspaceContext.action="auto";
      splitProposal={id:"task-proposal",projectId:analysisProject.id,runId:r.input.runId,baseRevision:state==="pending"?analysisProject.revision:0,status:state==="stale"?"pending":state,content:{chapters:analysisProject.chapters,volumes:[],rules:[],corrections:[],issues:[],addedLines:[],removedLines:[]}};
      history.records[1].results=[{kind:"chapter_split_proposal",id:splitProposal.id,summary:"合成分章结果"}];
    }
@@ -320,28 +320,30 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
      history.records=history.messages.filter((m:any)=>m.role!=="tool").map((m:any)=>({id:m.id,runId:r.input.runId,status:"complete",usage:null,results:[],tools:{}}));
    value=history.run; break;
  }
+ const latestUser = r.input.messages?.findLast((message: any) => message.role === "user");
+ const splitting = /请检查全书分章结构|Check the book’s chapter structure/.test(JSON.stringify(latestUser?.content ?? ""));
  const id = r.workspaceContext?.chapterId ?? history.session.chapterId; const analyzing = command === "chapter_analysis_start" || r.workspaceContext?.action === "analyze"; history.session.configuration = r.configuration; history.session.sequence++; serial++; const runId = r.input.runId; const versionId = `version-${serial}`; if (analyzing) { const segments = makeSegments(id); versions.set(versionId, segments); const old = states.get(id); if (!old) states.set(id, { versionId, revision: 1, humanRevision: 0 }); else { const candidateId = `candidate-${serial}`; candidates.set(candidateId, { id: candidateId, chapterId: id, versionId, baseVersionId: old.versionId, baseRevision: old.revision, status: "pending", stale: false, differences: [{ id: "change", range: binding(id), current: versions.get(old.versionId), suggested: segments, conflict: old.humanRevision > 0 }] }); } }
- if(r.workspaceContext?.action === "split") splitProposal={id:"split-candidate",projectId:analysisProject.id,runId,baseRevision:analysisProject.revision,status:"pending",stale:false,content:{chapters:analysisProject.chapters.map((c,i)=>i===0?{...c,title:"第一章 校正标题"}:c),volumes:analysisProject.volumes,rules:analysisProject.rules,corrections:[],issues:[],addedLines:[],removedLines:[]}};
+ if(splitting) splitProposal={id:"split-candidate",projectId:analysisProject.id,runId,baseRevision:analysisProject.revision,status:"pending",stale:false,content:{chapters:analysisProject.chapters.map((c,i)=>i===0?{...c,title:"第一章 校正标题"}:c),volumes:analysisProject.volumes,rules:analysisProject.rules,corrections:[],issues:[],addedLines:[],removedLines:[]}};
  history.contexts ??= {}; if(r.workspaceContext) history.contexts[runId]=r.workspaceContext;
  history.run = { workspaceContext: r.workspaceContext ?? null, id: runId, sessionId: r.input.threadId, configuration: r.configuration, status: "succeeded", error: null, retryOf: null, budget: history.session.budget, baseRevision: analysisProject.revision };
  const replyId = `reply-${serial}`;
  const results = analyzing ? [{ kind: "chapter_analysis", id: versionId, summary: "待审阅初稿" }]
-  : r.workspaceContext?.action === "split" ? [{kind:"chapter_split_proposal",id:"split-candidate",summary:"分章候选"}] : [];
+  : splitting ? [{kind:"chapter_split_proposal",id:"split-candidate",summary:"分章候选"}] : [];
  if (fixtureParams.has("batchFromAssistant")) {
    const fixture = (window as any).fixture;
    fixture.listeningBatchId = runId;
    fixture.notifyListeningBatch(runId);
    results.push({ kind: "listening_batch", id: runId, summary: "连续收听 3 章" });
  }
- history.messages.push({ id: replyId, role: "assistant", content: analyzing ? "合成章节初稿已保存，等待人工审阅。" : r.workspaceContext?.action === "split" ? "已生成分章候选，等待审阅。" : "这是解释建议，没有修改已保存分析。" });
- if (fixtureParams.has("longAssistantReply") && r.workspaceContext?.action === "auto") {
+ history.messages.push({ id: replyId, role: "assistant", content: analyzing ? "合成章节初稿已保存，等待人工审阅。" : splitting ? "已生成分章候选，等待审阅。" : "这是解释建议，没有修改已保存分析。" });
+ if (fixtureParams.has("longAssistantReply") && r.workspaceContext?.action === "auto" && !splitting) {
    history.messages.at(-1).content = Array.from({ length: 32 }, (_, index) =>
      `Reading sample ${index + 1}`,
    ).join("\n\n");
  }
  history.runs.push(history.run);
  history.records.push({ id: replyId, runId, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
- if (fixtureParams.has("splitToolReview") && r.workspaceContext?.action === "split") {
+ if (fixtureParams.has("splitToolReview") && splitting) {
    const reference = results[0];
    const callId = `finish-splitting-${serial}`;
    const reply = history.messages.at(-1);
@@ -350,7 +352,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    history.records.at(-1).results = [];
    history.records.at(-1).tools = { [callId]: reference };
  }
- if (fixtureParams.has("splitReplay") && r.workspaceContext?.action === "split") {
+ if (fixtureParams.has("splitReplay") && splitting) {
    history.run.status = "running";
    const reply = history.messages.find((message: any) => message.id === replyId);
    history.messages.unshift({ id: "split-trigger", role: "user", content: "请检查全书分章结构。" });
@@ -385,7 +387,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    if(history.nativeEvents){a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events:history.nativeEvents});value=null;break;}
    const events: any[] = history.run ? [{type:"RUN_STARTED",threadId:a.sessionId,runId:history.run.id}] : [];
-   if (fixtureParams.has("splitReplay") && history.run?.workspaceContext?.action === "split") {
+   if (fixtureParams.has("splitReplay") && history.run?.id === splitProposal?.runId) {
      const live = sessions.get(a.sessionId);
      const reply = history.messages.find((message: any) => message.role === "assistant");
      const reasoning = history.messages.find((message: any) => message.role === "reasoning");

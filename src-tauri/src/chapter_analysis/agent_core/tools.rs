@@ -92,9 +92,9 @@ impl<A: Arguments + 'static> Tool for DraftTool<A> {
 }
 
 pub(in crate::chapter_analysis) fn register_tools(
-    builder: rig_agent::agent::AgentBuilder,
+    tools: &mut rig_agent::tool::ToolSet,
     draft: SharedDraft,
-) -> Result<rig_agent::agent::AgentBuilder> {
+) -> Result<()> {
     let review = draft
         .lock()
         .map_err(|_| Code::DraftLock)?
@@ -102,12 +102,13 @@ pub(in crate::chapter_analysis) fn register_tools(
         .evaluation_task
         == "review";
     if review {
-        return Ok(builder.tool(DraftTool::<Finish>::new(draft)?));
+        tools.add_tool(DraftTool::<Finish>::new(draft)?);
+    } else {
+        tools.add_tool(DraftTool::<ReadSource>::new(draft.clone())?);
+        tools.add_tool(DraftTool::<Patch>::new(draft.clone())?);
+        tools.add_tool(DraftTool::<compact::Partition>::new(draft)?);
     }
-    Ok(builder
-        .tool(DraftTool::<ReadSource>::new(draft.clone())?)
-        .tool(DraftTool::<Patch>::new(draft.clone())?)
-        .tool(DraftTool::<compact::Partition>::new(draft)?))
+    Ok(())
 }
 
 #[cfg(test)]

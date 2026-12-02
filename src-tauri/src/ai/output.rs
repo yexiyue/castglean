@@ -2,7 +2,7 @@
 use super::{
     AiError,
     budget::Charge,
-    messages::{MessagePart, MessageParts},
+    messages::{MessagePart, MessageParts, SubagentView},
     runs::{self, Lease, MessageState},
 };
 use crate::database::entity::ai_message;
@@ -13,19 +13,6 @@ use sea_orm::{
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-pub(super) struct Cursor {
-    parts: usize,
-    trailing_text_bytes: usize,
-}
-
-fn trailing_text(parts: &[MessagePart]) -> Option<&str> {
-    match parts.last() {
-        Some(MessagePart::Text { text } | MessagePart::Reasoning { text }) => Some(text),
-        _ => None,
-    }
-}
-
 #[derive(Clone)]
 pub(crate) struct Output {
     db: DatabaseConnection,
@@ -33,6 +20,7 @@ pub(crate) struct Output {
     current: Arc<Mutex<Option<String>>>,
 }
 impl Output {
+    #[cfg(test)]
     pub(crate) fn new(db: DatabaseConnection, lease: Lease) -> Self {
         Self {
             db,
@@ -58,63 +46,79 @@ impl Output {
     pub(crate) async fn id(&self) -> Result<String, AiError> {
         self.current.lock().await.clone().ok_or(AiError::Conflict)
     }
-    pub(super) async fn cursor(&self) -> Result<Cursor, AiError> {
-        let id = self.current.lock().await.clone();
-        let Some(id) = id else {
-            return Ok(Cursor {
-                parts: 0,
-                trailing_text_bytes: 0,
-            });
-        };
-        let row = ai_message::Entity::find_by_id(id)
-            .one(&self.db)
-            .await?
-            .ok_or(AiError::StorageFailed)?;
-        let parts = row.parts.parts();
-        Ok(Cursor {
-            parts: parts.len(),
-            trailing_text_bytes: trailing_text(parts).map_or(0, str::len),
-        })
+
+    pub(super) async fn domain_result(
+        &self,
+        kind: &str,
+    ) -> Result<Option<super::messages::ResultReference>, AiError> {
+        let row = Self::assistant_message(&self.lease).one(&self.db).await?;
+        Ok(row.and_then(|row| {
+            row.parts.parts().iter().find_map(|part| match part {
+                MessagePart::Result { reference } if reference.kind == kind => {
+                    Some(reference.clone())
+                }
+                _ => None,
+            })
+        }))
     }
 
-    pub(super) async fn rewind(&self, cursor: Cursor) -> Result<(), AiError> {
-        let current = self.current.lock().await;
-        let Some(id) = current.as_deref() else {
-            return if cursor.parts == 0 {
-                Ok(())
-            } else {
-                Err(AiError::StorageFailed)
-            };
+    pub(super) async fn subagents(&self) -> Result<Vec<SubagentView>, AiError> {
+        let Some(row) = Self::assistant_message(&self.lease).one(&self.db).await? else {
+            return Ok(Vec::new());
         };
-        let tx = self.db.begin().await?;
-        runs::lock(&tx, &self.lease, false).await?;
-        let row = ai_message::Entity::find_by_id(id)
-            .one(&tx)
-            .await?
-            .ok_or(AiError::StorageFailed)?;
-        let mut parts = row
+        Ok(row
             .parts
             .parts()
-            .get(..cursor.parts)
-            .ok_or(AiError::StorageFailed)?
-            .to_vec();
-        if let Some(MessagePart::Text { text } | MessagePart::Reasoning { text }) = parts.last_mut()
-        {
-            if !text.is_char_boundary(cursor.trailing_text_bytes) {
-                return Err(AiError::StorageFailed);
+            .iter()
+            .filter_map(|part| match part {
+                MessagePart::Subagent { task } => Some(task.clone()),
+                _ => None,
+            })
+            .collect())
+    }
+
+    pub(super) async fn subagent(&self, view: SubagentView) -> Result<(), AiError> {
+        self.update_parts(move |parts| {
+            if let Some(MessagePart::Subagent { task }) = parts
+                .iter_mut()
+                .find(|part| matches!(part, MessagePart::Subagent { task } if task.id == view.id))
+            {
+                *task = view;
+            } else {
+                parts.push(MessagePart::Subagent { task: view });
             }
-            text.truncate(cursor.trailing_text_bytes);
+            Ok(())
+        })
+        .await
+    }
+    pub(super) async fn restore_reply(&self, restored: Vec<MessagePart>) -> Result<(), AiError> {
+        let Some(row) = Self::assistant_message(&self.lease).one(&self.db).await? else {
+            return Ok(());
+        };
+        if row.status != "streaming" {
+            return Ok(());
         }
-        runs::message(
-            &tx,
-            &self.lease,
-            id,
-            Some(row.version as u32),
-            MessageParts::new(parts).map_err(|_| AiError::StorageFailed)?,
-            MessageState::Streaming,
-        )
-        .await?;
-        runs::commit(tx, &self.lease).await
+        let is_reply = |part: &MessagePart| {
+            matches!(
+                part,
+                MessagePart::Text { .. } | MessagePart::Reasoning { .. }
+            )
+        };
+        if row
+            .parts
+            .parts()
+            .iter()
+            .filter(|part| is_reply(part))
+            .eq(restored.iter())
+        {
+            return Ok(());
+        }
+        self.update_parts(move |parts| {
+            parts.retain(|part| !is_reply(part));
+            parts.extend(restored);
+            Ok(())
+        })
+        .await
     }
 
     pub(crate) async fn start(&self, input_bytes: u32) -> Result<(), AiError> {

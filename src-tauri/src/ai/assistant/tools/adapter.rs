@@ -53,7 +53,7 @@ impl Arguments for ReadContext {
 }
 impl Arguments for FinishSplitting {
     const NAME: &'static str = "finish_splitting";
-    const DESCRIPTION: &'static str = "Compute, validate and atomically publish ONE final unadopted splitting candidate. plan.kind is rules or boundaries; manual corrections stay protected. Success finishes this task; do not call another submission tool or generate a final prose reply.";
+    const DESCRIPTION: &'static str = "Compute, validate and atomically publish ONE final unadopted splitting candidate. plan.kind is rules or boundaries; manual corrections stay protected. Use the published proposal ID to explain the result and that adoption requires the user.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::FinishSplitting(self)
@@ -80,7 +80,7 @@ impl Arguments for ReadAnalysis {
 }
 impl Arguments for AnalyzeChapter {
     const NAME: &'static str = "analyze_chapter";
-    const DESCRIPTION: &'static str = "Analyze characters, narration, speech, thoughts and speaker attribution for ONE chapter, only when the user explicitly asks. Omit chapter_id to use the frozen current chapter. Queues validated analysis after this agent turn; never applies a candidate or changes source text. Only available to project_assistant sessions.";
+    const DESCRIPTION: &'static str = "Analyze characters, narration, speech, thoughts and speaker attribution for ONE chapter, only when the user explicitly asks. Omit chapter_id to use the frozen current chapter. Returns the published chapter analysis reference; never applies a candidate or changes source text. Only available to project_assistant sessions.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::AnalyzeChapter(self)
@@ -98,19 +98,10 @@ impl Arguments for ListenToChapter {
 
 impl Arguments for CastVoices {
     const NAME: &'static str = "cast_voices";
-    const DESCRIPTION: &'static str = "Prepare voice suggestions for the narrator and confirmed characters when the user requests casting. Pass their requirements verbatim, or omit them for a full cast. The host continues this run and publishes candidates for review.";
+    const DESCRIPTION: &'static str = "Prepare voice suggestions for the narrator and confirmed characters when the user requests casting. Pass their requirements verbatim, or omit them for a full cast. Returns a published suggestion or waits for explicit audition approval.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::CastVoices(self)
-    }
-}
-
-impl Arguments for CheckSplitting {
-    const NAME: &'static str = "check_splitting";
-    const DESCRIPTION: &'static str = "Start a chapter-structure check in this run when the user requests one. Preserve the user's constraints in instruction. The host validates the resulting candidate for review.";
-    const READ_ONLY: bool = false;
-    fn command(self) -> Command {
-        Command::CheckSplitting(self)
     }
 }
 
@@ -125,7 +116,6 @@ impl Arguments for SuggestSelectionAttribution {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ai::assistant) enum Scope {
-    Split,
     Project,
     Selection,
 }
@@ -135,37 +125,15 @@ impl Scope {
         context: Option<&ai::WorkspaceContext>,
     ) -> Result<Self, ai::AiError> {
         match task {
-            "chapter_splitting" => Ok(Self::Split),
-            "project_assistant" if context.is_some() => Ok(
-                if context.is_some_and(|c| c.action == ai::WorkspaceAction::Split) {
-                    Self::Split
-                } else if context.is_some_and(|c| c.selection.is_some()) {
+            "project_assistant" if context.is_some() => {
+                Ok(if context.is_some_and(|c| c.selection.is_some()) {
                     Self::Selection
                 } else {
                     Self::Project
-                },
-            ),
+                })
+            }
             _ => Err(ai::AiError::InvalidRequest),
         }
-    }
-    pub(super) fn allows(self, name: &str) -> bool {
-        if self == Self::Selection {
-            return name == SuggestSelectionAttribution::NAME;
-        }
-        match name {
-            "finish_splitting" | "compare_rules" => self == Self::Split,
-            "directory" | "search_headings" | "read_context" | "request_input" => true,
-            "listen_to_chapter" | "read_analysis" | "analyze_chapter" | "check_splitting"
-            | "cast_voices" => self == Self::Project,
-            _ => false,
-        }
-    }
-}
-pub(in crate::ai::assistant) fn safe_name(name: &str) -> &str {
-    if Scope::Project.allows(name) || Scope::Split.allows(name) || Scope::Selection.allows(name) {
-        name
-    } else {
-        "invalid_tool"
     }
 }
 
@@ -244,49 +212,27 @@ impl<A: Arguments + 'static> Tool for WorkspaceTool<A> {
 impl WorkspaceTools {
     pub(in crate::ai::assistant) fn tool_server(
         &self,
-        scope: Option<Scope>,
+        scope: Scope,
     ) -> rig_agent::tool::server::ToolServerHandle {
         use rig_agent::tool::server::ToolServer;
-        if scope == Some(Scope::Selection) {
-            return ToolServer::new()
-                .tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
-                    self.clone(),
-                ))
-                .run();
-        }
-        let mut server = ToolServer::new()
-            .tool(WorkspaceTool::<RequestInput>::new(self.clone()))
-            .tool(WorkspaceTool::<Directory>::new(self.clone()))
-            .tool(WorkspaceTool::<SearchHeadings>::new(self.clone()))
-            .tool(WorkspaceTool::<ReadContext>::new(self.clone()));
-        if scope.is_none_or(|scope| scope == Scope::Project) {
-            server = server
+        let server = ToolServer::new();
+        match scope {
+            Scope::Selection => server.tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
+                self.clone(),
+            )),
+            Scope::Project => server
+                .tool(WorkspaceTool::<RequestInput>::new(self.clone()))
+                .tool(WorkspaceTool::<Directory>::new(self.clone()))
+                .tool(WorkspaceTool::<SearchHeadings>::new(self.clone()))
+                .tool(WorkspaceTool::<ReadContext>::new(self.clone()))
                 .tool(WorkspaceTool::<ListenToChapter>::new(self.clone()))
                 .tool(WorkspaceTool::<ReadAnalysis>::new(self.clone()))
                 .tool(WorkspaceTool::<AnalyzeChapter>::new(self.clone()))
-                .tool(WorkspaceTool::<CheckSplitting>::new(self.clone()))
-                .tool(WorkspaceTool::<CastVoices>::new(self.clone()));
-        }
-        if scope.is_none_or(|scope| scope == Scope::Split) {
-            server = server
+                .tool(WorkspaceTool::<CastVoices>::new(self.clone()))
                 .tool(WorkspaceTool::<FinishSplitting>::new(self.clone()))
-                .tool(WorkspaceTool::<CompareRules>::new(self.clone()));
+                .tool(WorkspaceTool::<CompareRules>::new(self.clone())),
         }
-        #[cfg(test)]
-        if scope.is_none() {
-            server = server.tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
-                self.clone(),
-            ));
-        }
-        server.run()
-    }
-
-    pub(in crate::ai::assistant) fn register(
-        &self,
-        builder: rig_agent::agent::AgentBuilder,
-        scope: Scope,
-    ) -> rig_agent::agent::AgentBuilder {
-        builder.tool_server_handle(self.tool_server(Some(scope)))
+        .run()
     }
 
     #[cfg(test)]
@@ -295,7 +241,12 @@ impl WorkspaceTools {
         name: &str,
         args: Value,
     ) -> Result<rig_core::tool::ToolOutput, rig_core::tool::ToolExecutionError> {
-        let registered = self.tool_server(None).toolset();
+        let scope = if name == SuggestSelectionAttribution::NAME {
+            Scope::Selection
+        } else {
+            Scope::Project
+        };
+        let registered = self.tool_server(scope).toolset();
         let tool = registered
             .get(name)
             .ok_or_else(|| rig_core::tool::ToolExecutionError::invalid_args("tool_not_offered"))?;

@@ -1,5 +1,5 @@
 //! AG-UI is the only UI protocol. Domain facts remain authoritative in SQLite.
-use super::messages::{MessagePart, ResultReference, ToolState};
+use super::messages::{MessagePart, ResultReference, SubagentView, ToolState};
 use super::{
     AiError, Configuration, HistoryPage, RunInfo, RunStatus, SessionInfo, WorkspaceContext,
 };
@@ -101,6 +101,7 @@ pub(crate) struct Record {
     pub usage: Option<super::types::TokenUsage>,
     pub results: Vec<ResultReference>,
     pub tools: BTreeMap<String, ResultReference>,
+    pub subagents: Vec<SubagentView>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -165,6 +166,20 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
         let metadata = json!({
             "runId": message.run_id, "status": message.status, "usage": message.usage
         });
+        let owners: BTreeMap<_, _> = message
+            .parts
+            .parts()
+            .iter()
+            .filter_map(|part| match part {
+                MessagePart::Subagent { task } => Some(task),
+                _ => None,
+            })
+            .flat_map(|task| {
+                task.tool_call_ids
+                    .iter()
+                    .map(|call| (call.as_str(), task.id.as_str()))
+            })
+            .collect();
         let calls: Vec<_> = message
             .parts
             .parts()
@@ -172,7 +187,14 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             .filter_map(|part| match part {
                 MessagePart::Tool {
                     id, name, input, ..
-                } => Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string())),
+                } if !owners.contains_key(id.as_str()) => {
+                    Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string()))
+                }
+                MessagePart::Subagent { task } => Some(ToolCall::new(
+                    task.id.as_str(),
+                    "task",
+                    json!({"description": task.title}).to_string(),
+                )),
                 _ => None,
             })
             .collect();
@@ -188,6 +210,37 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             ..Default::default()
         }));
         for part in message.parts.parts() {
+            if let MessagePart::Subagent { task } = part {
+                let calls: Vec<_> = message
+                    .parts
+                    .parts()
+                    .iter()
+                    .filter_map(|part| match part {
+                        MessagePart::Tool {
+                            id, name, input, ..
+                        } if task.tool_call_ids.contains(id) => {
+                            Some(ToolCall::new(id.as_str(), name.as_str(), input.to_string()))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                messages.push(WireMessage::Assistant(AssistantMessage {
+                    id: child_message_id(task).into(),
+                    content: Some(task.text.clone()),
+                    tool_calls: (!calls.is_empty()).then_some(calls),
+                    subagent_run_id: Some(task.id.as_str().into()),
+                    ..Default::default()
+                }));
+                if task.state != ToolState::Running {
+                    messages.push(WireMessage::Tool(ToolMessage {
+                        id: format!("{}:tool:{}", message.id, task.id).into(),
+                        tool_call_id: task.id.as_str().into(),
+                        content: json!({"status": task.state}).to_string().into(),
+                        error: (task.state != ToolState::Completed).then(|| "tool_failed".into()),
+                        ..Default::default()
+                    }));
+                }
+            }
             if let MessagePart::Tool {
                 id,
                 state,
@@ -205,6 +258,7 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
                         .into(),
 
                     error: (*state != ToolState::Completed).then(|| "tool_failed".into()),
+                    subagent_run_id: owners.get(id.as_str()).copied().map(Into::into),
                     ..Default::default()
                 }));
             }
@@ -224,9 +278,11 @@ pub(crate) async fn page(
         .map(|message| {
             let mut results = Vec::new();
             let mut tools = BTreeMap::new();
+            let mut subagents = Vec::new();
             for part in message.parts.parts() {
                 match part {
                     MessagePart::Result { reference } => results.push(reference.clone()),
+                    MessagePart::Subagent { task } => subagents.push(task.clone()),
                     MessagePart::Tool {
                         id,
                         result: Some(reference),
@@ -245,6 +301,7 @@ pub(crate) async fn page(
                 usage: message.usage.clone(),
                 results,
                 tools,
+                subagents,
             }
         })
         .collect();
@@ -402,7 +459,62 @@ fn append_stream(events: &mut Vec<Event>, previous: Option<&AgentPage>, page: &A
             owned.push(Event::text_message_end(record.id.clone()));
         }
         append_tools(&mut owned, previous, page, message);
+        for task in &record.subagents {
+            let prior =
+                old_record.and_then(|old| old.subagents.iter().find(|old| old.id == task.id));
+            append_subagent(&mut owned, previous, page, &record.id, task, prior);
+        }
         events.extend(owned);
+    }
+}
+
+fn child_message_id(task: &SubagentView) -> String {
+    format!("{}:reply", task.id)
+}
+
+fn append_subagent(
+    events: &mut Vec<Event>,
+    previous_page: Option<&AgentPage>,
+    page: &AgentPage,
+    parent: &str,
+    task: &SubagentView,
+    previous: Option<&SubagentView>,
+) {
+    let id = task.id.as_str();
+    let message = child_message_id(task);
+    if previous.is_none() {
+        events.push(Event::SubagentStarted(
+            ag_ui::SubagentStartedEvent::new(id, task.title.as_str())
+                .with_parent_tool_call(id)
+                .with_parent_message(parent),
+        ));
+        events.push(
+            Event::text_message_start(message.as_str(), ag_ui::TextMessageRole::Assistant)
+                .with_subagent_run_id(id),
+        );
+    }
+    if let Some(delta) = content_delta(previous.map(|old| old.text.as_str()), &task.text) {
+        events.push(Event::text_message_content(message.as_str(), delta).with_subagent_run_id(id));
+    }
+    if let Some(child) = assistant_message(page, &message) {
+        append_tools(events, previous_page, page, child);
+    }
+    if task.state != ToolState::Running
+        && previous.is_none_or(|old| old.state == ToolState::Running)
+    {
+        events.push(Event::text_message_end(message.as_str()).with_subagent_run_id(id));
+        events.push(match task.state {
+            ToolState::Completed => Event::SubagentFinished(ag_ui::SubagentFinishedEvent::new(id)),
+            ToolState::Interrupted => {
+                Event::SubagentError(ag_ui::SubagentErrorEvent::new(id, "cancelled"))
+            }
+            _ => Event::SubagentError(ag_ui::SubagentErrorEvent::new(id, "task_failed")),
+        });
+        events.push(Event::tool_call_result(
+            format!("{parent}:tool:{id}"),
+            id,
+            json!({"status": task.state}).to_string(),
+        ));
     }
 }
 
@@ -464,15 +576,26 @@ fn append_tools(
     page: &AgentPage,
     message: &AssistantMessage,
 ) {
+    let tag = |event: Event| {
+        if let Some(child) = &message.subagent_run_id {
+            event.with_subagent_run_id(child.clone())
+        } else {
+            event
+        }
+    };
     for call in message.tool_calls.iter().flatten() {
         let id = call.id.as_str();
         let known = previous.is_some_and(|old| {
-            old.messages.iter().any(|message| match message {
-                WireMessage::Assistant(message) => message
-                    .tool_calls
-                    .iter()
-                    .flatten()
-                    .any(|old| old.id == call.id),
+            old.messages.iter().any(|wire| match wire {
+                WireMessage::Assistant(previous)
+                    if previous.subagent_run_id == message.subagent_run_id =>
+                {
+                    previous
+                        .tool_calls
+                        .iter()
+                        .flatten()
+                        .any(|old| old.id == call.id)
+                }
                 _ => false,
             })
         });
@@ -480,10 +603,13 @@ fn append_tools(
             let start = ToolCallStartEvent::new(id, call.function.name.as_str())
                 .with_parent_message_id(message.id.as_str());
             events.extend([
-                Event::ToolCallStart(start),
-                Event::tool_call_args(id, call.function.arguments.as_str()),
-                Event::tool_call_end(id),
+                tag(Event::ToolCallStart(start)),
+                tag(Event::tool_call_args(id, call.function.arguments.as_str())),
+                tag(Event::tool_call_end(id)),
             ]);
+        }
+        if call.function.name == "task" {
+            continue;
         }
         if let Some(result) = page.messages.iter().find_map(|message| match message {
             WireMessage::Tool(tool) if tool.tool_call_id == call.id => Some(tool),
@@ -491,13 +617,13 @@ fn append_tools(
         }) && !previous.is_some_and(|old| {
             old.messages
                 .iter()
-                .any(|message| message.id() == &result.id)
+                .any(|message| matches!(message, WireMessage::Tool(tool) if tool.id == result.id && tool.subagent_run_id == result.subagent_run_id))
         }) {
-            events.push(Event::tool_call_result(
+            events.push(tag(Event::tool_call_result(
                 result.id.as_str(),
                 id,
                 result.content.clone(),
-            ));
+            )));
         }
     }
 }

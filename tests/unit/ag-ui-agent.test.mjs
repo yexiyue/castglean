@@ -144,6 +144,40 @@ test("loading older native history keeps its task identity on read-only replay",
   assert.ok(received.every(event=>event.type !== "SUBAGENT_FINISHED"));
 });
 
+test("a read-only reconnect replays older subagent attribution before the merged snapshot", async () => {
+  const current = page(10, "succeeded");
+  current.before = 20;
+  const old = page(4, "succeeded");
+  old.messages = [
+    { id: "older", role: "assistant", toolCalls: [{ id: "child", type: "function", function: { name: "task", arguments: "{}" } }] },
+    { id: "child:reply", role: "assistant", subagentRunId: "child", content: "已检查目录" },
+  ];
+  old.records = [{
+    id: "older", runId: "older-run", status: "complete", results: [], tools: {},
+    subagents: [{ id: "child", title: "核对目录", state: "completed" }],
+  }];
+  mockIPC((name, args) => {
+    if (name === "agent_history") return old;
+    if (name === "agent_subscribe") args.channel.onmessage(frame(current));
+    if (name === "agent_start") assert.fail("reconnecting must leave work untouched");
+  });
+  const client = agent();
+  client.restore(current);
+  await client.loadOlder();
+  const events = [];
+  await new Promise((resolve, reject) => client.connect().subscribe({
+    next: (event) => events.push(event),
+    complete: resolve,
+    error: reject,
+  }));
+  const start = events.findIndex((event) => event.type === "SUBAGENT_STARTED");
+  const snapshot = events.findIndex((event) => event.type === "MESSAGES_SNAPSHOT");
+  assert.ok(start >= 0 && start < snapshot);
+  assert.equal(events[start].parentToolCallId, "child");
+  assert.equal(events[start].parentMessageId, "older");
+  assert.ok(events[snapshot].messages.some((message) => message.subagentRunId === "child"));
+});
+
 test("an official answer validation rejection releases the acceptance waiter without creating a request", async () => {
   const calls = [];
   mockIPC((name) => {calls.push(name);});

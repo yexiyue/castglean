@@ -70,7 +70,6 @@ async fn range_and_reference_share_one_commit_and_one_root_message() {
     let out = Output::new(db.clone(), lease.clone());
     out.start(12).await.unwrap();
     let message_id = out.id().await.unwrap();
-    out.complete().await.unwrap();
     let page = || ai::history_page(&db, lease.session_id(), None, 10);
     let before = page().await.unwrap();
     assert_eq!(before.messages.last().unwrap().status, "streaming");

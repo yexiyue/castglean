@@ -538,11 +538,12 @@ impl Tool for CastingTool {
 }
 
 pub(super) fn register_tools(
-    builder: rig_agent::agent::AgentBuilder,
+    tools: &mut rig_agent::tool::ToolSet,
     draft: SharedDraft,
-) -> Result<rig_agent::agent::AgentBuilder> {
+) -> Result<()> {
     ensure!(!draft.lock().map_err(|_| Code::DraftLock)?.terminal());
-    Ok(builder.tool(CastingTool::new(draft)?))
+    tools.add_tool(CastingTool::new(draft)?);
+    Ok(())
 }
 
 pub(super) fn shared(input: StoredCastingInput) -> SharedDraft {

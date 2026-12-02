@@ -15,7 +15,7 @@ use crate::ai::{
     runs::Lease,
 };
 use crate::database::entity::{casting_input, character, character_alias};
-use rig_agent::agent::AgentBuilder;
+use rig_agent::tool::ToolSet;
 use rig_core::{DynModel, completion::Usage, operation::Completion};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
@@ -319,26 +319,37 @@ pub(crate) async fn execute(
         Some((output.clone(), dispatch.clone())),
         token.clone(),
     );
-    let builder = AgentBuilder::new(model)
-        .preamble(preamble)
-        .add_hook(hook.clone());
-    let builder = auditions::register(
-        builder,
+    let mut tools = ToolSet::default();
+    auditions::register(
+        &mut tools,
         app.filter(|_| allow_proposal),
         db,
         lease,
         &draft,
         &dispatch,
     );
-    let builder =
-        draft::register_tools(builder, draft.clone()).map_err(|_| RunFailure::ToolFailed)?;
-    let agent = ai::agent::ModelStage::new(builder, ai::agent::Role::Casting, max_output);
-    let outcome = agent
-        .stream(payload.to_string(), history, &output, token)
-        .await;
-    if let Some(error) = hook.failure() {
-        return Err(error);
-    }
+    draft::register_tools(&mut tools, draft.clone()).map_err(|_| RunFailure::ToolFailed)?;
+    let outcome = ai::ecs::execute(
+        ai::ecs::Request {
+            model,
+            tools,
+            instructions: preamble,
+            prompt: payload.to_string(),
+            history,
+            session: None,
+            run_id: None,
+            output: Some(output.clone()),
+            token: token.child_token(),
+            max_output,
+            max_requests: 40,
+            subagents: false,
+            compact: false,
+            streaming: true,
+            context_window: None,
+        },
+        hook,
+    )
+    .await;
     if crate::ai::interrupts::pending(db, lease.session_id())
         .await
         .map_err(|_| RunFailure::StorageFailed)?
@@ -359,7 +370,7 @@ pub(crate) async fn execute(
         },
         Err(_) => return Err(RunFailure::ToolFailed),
     };
-    publish(db, lease, &suggestion, &output).await
+    publish(db, lease, &suggestion).await
 }
 
 #[cfg(test)]

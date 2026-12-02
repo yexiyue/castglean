@@ -1,29 +1,13 @@
 //! Host-owned professional tasks. Agents choose tools; the host owns phase transitions.
 use super::{RunFailure, assistant::tools::WorkspaceTools, dispatch::ToolDispatch, runs::Lease};
-use crate::database::entity::{ai_session, analysis_input};
+use crate::database::entity::{ai_run, ai_session};
 use rig_core::{DynModel, operation::Completion};
 use sea_orm::{DatabaseConnection, EntityTrait};
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) async fn splitting_accepted(
-    db: &DatabaseConnection,
-    lease: &Lease,
-) -> Result<bool, RunFailure> {
-    let run = crate::database::entity::ai_run::Entity::find_by_id(lease.run_id())
-        .one(db)
-        .await
-        .map_err(|_| RunFailure::StorageFailed)?
-        .ok_or(RunFailure::StorageFailed)?;
-    let context: Option<super::WorkspaceContext> = run
-        .workspace_context
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|_| RunFailure::StorageFailed)?;
-    Ok(context.is_some_and(|context| context.action == super::WorkspaceAction::Split))
-}
-
+#[derive(Clone)]
 pub(crate) struct Model {
     pub client: DynModel<Completion>,
     pub generation: crate::chapter_analysis::Generation,
@@ -42,22 +26,6 @@ pub(crate) struct Execution<'a> {
     pub app: Option<&'a tauri::AppHandle>,
 }
 impl Execution<'_> {
-    async fn analysis_accepted(&self) -> Result<bool, RunFailure> {
-        analysis_input::Entity::find_by_id(self.lease.run_id())
-            .one(self.db)
-            .await
-            .map(|input| input.is_some())
-            .map_err(|_| RunFailure::StorageFailed)
-    }
-
-    async fn casting_accepted(&self) -> Result<bool, RunFailure> {
-        crate::database::entity::casting_input::Entity::find_by_id(self.lease.run_id())
-            .one(self.db)
-            .await
-            .map(|input| input.is_some())
-            .map_err(|_| RunFailure::StorageFailed)
-    }
-
     pub(super) async fn attribution(&self, model: Model) -> Result<(), RunFailure> {
         crate::chapter_analysis::execute(
             self.db,
@@ -72,7 +40,7 @@ impl Execution<'_> {
         .await
     }
 
-    async fn casting(&self, model: Model) -> Result<(), RunFailure> {
+    pub(super) async fn casting(&self, model: Model) -> Result<(), RunFailure> {
         crate::voice_binding::suggest::execute(
             self.app,
             self.db,
@@ -85,40 +53,77 @@ impl Execution<'_> {
         .await
     }
 
-    async fn run_model(&self, model: &Model, splitting: bool) -> Result<(), RunFailure> {
-        let lease = self.lease;
+    async fn run_model(&self, model: Model) -> Result<(), RunFailure> {
         let tools = WorkspaceTools {
+            model: Some(model.clone()),
+            app: self.app.cloned(),
             #[cfg(test)]
             experiment: self.experiment.clone(),
             catalog: self.catalog.clone(),
             db: self.db.clone(),
             root: self.root.into(),
-            lease: lease.clone(),
-            dispatch: ToolDispatch::new(self.db.clone(), lease.clone()),
+            lease: self.lease.clone(),
+            dispatch: ToolDispatch::new(self.db.clone(), self.lease.clone()),
             token: self.token.clone(),
             workers: self.workers.clone(),
         };
-        let respond = || {
-            super::assistant::execute(
-                tools.clone(),
-                model.client.clone(),
-                model.generation.model.max_output_tokens,
-                model.generation.model.context_window,
-            )
-        };
-        let stage = async {
-            if splitting {
-                super::split_execution::execute(self.db, self.root, lease, respond).await
-            } else {
-                respond().await
-            }
-        };
+        let stage = super::assistant::execute(
+            tools,
+            model.client,
+            model.generation.model.max_output_tokens,
+            model.generation.model.context_window,
+        );
+        tokio::pin!(stage);
         tokio::select! {
-            biased;
-            () = self.token.cancelled() => Err(RunFailure::Cancelled),
-            result = tokio::time::timeout(Duration::from_secs(600), stage) =>
-                result.unwrap_or(Err(RunFailure::Timeout)),
+            result = &mut stage => result,
+            () = tokio::time::sleep(Duration::from_secs(600)) => {
+                self.token.cancel();
+                let _ = stage.await;
+                Err(RunFailure::Timeout)
+            }
         }
+    }
+
+    async fn continue_casting(&self, model: Model, run: &ai_run::Model) -> Result<(), RunFailure> {
+        use crate::voice_binding::suggest::auditions::approval_for_run;
+        if approval_for_run(self.db, &run.id, &run.session_id)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .is_none()
+        {
+            return self.casting(model).await;
+        }
+        super::runs::mark_runtime_started(self.db, self.lease)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?;
+        let output = super::output::Output::resume(self.db.clone(), self.lease.clone())
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?;
+        if output
+            .domain_result("casting_suggestion")
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .is_none()
+        {
+            if super::interrupts::pending(self.db, &run.session_id)
+                .await
+                .map_err(|_| RunFailure::StorageFailed)?
+                .iter()
+                .any(|row| row.run_id == run.id)
+            {
+                return Ok(());
+            }
+            self.casting(model.clone()).await?;
+            if output
+                .domain_result("casting_suggestion")
+                .await
+                .map_err(|_| RunFailure::StorageFailed)?
+                .is_none()
+            {
+                return Ok(());
+            }
+        }
+        self.run_model(model).await
     }
 
     pub(crate) async fn execute(self, model: Model) -> Result<(), RunFailure> {
@@ -127,89 +132,33 @@ impl Execution<'_> {
             .await
             .map_err(|_| RunFailure::StorageFailed)?
             .ok_or(RunFailure::StorageFailed)?;
-        if session.protocol_version != 1
-            || !matches!(
-                session.task_kind.as_str(),
-                "chapter_splitting" | "chapter_analysis" | "project_assistant"
-            )
-        {
+        if session.protocol_version != super::PROTOCOL_VERSION {
             return Err(RunFailure::ToolFailed);
         }
-        let run = crate::database::entity::ai_run::Entity::find_by_id(self.lease.run_id())
+        match session.task_kind.as_str() {
+            "chapter_analysis" => return self.attribution(model).await,
+            "project_assistant" => {}
+            _ => return Err(RunFailure::ToolFailed),
+        }
+        let run = ai_run::Entity::find_by_id(self.lease.run_id())
             .one(self.db)
             .await
             .map_err(|_| RunFailure::StorageFailed)?
             .ok_or(RunFailure::StorageFailed)?;
-        let recovering_conversation = session.task_kind == "project_assistant"
-            && super::runs::can_resume_agent(&run).map_err(|_| RunFailure::StorageFailed)?;
-        let context: Option<super::WorkspaceContext> = run
-            .workspace_context
-            .map(serde_json::from_value)
-            .transpose()
-            .map_err(|_| RunFailure::StorageFailed)?;
-        if session.task_kind == "project_assistant"
-            && context
-                .as_ref()
-                .is_some_and(|context| context.action == super::WorkspaceAction::Compact)
-        {
-            return super::assistant::compaction::Compactor {
-                db: self.db,
-                lease: self.lease,
-                model: &model.client,
-                token: self.token,
-                window: model.generation.model.context_window,
-                #[cfg(test)]
-                probe: None,
-            }
-            .manual()
-            .await;
-        }
-        if !recovering_conversation {
-            if let Some(target) = context.as_ref().filter(|ctx| {
-                matches!(
-                    ctx.action,
-                    super::WorkspaceAction::Listen | super::WorkspaceAction::ListenRange { .. }
-                )
-            }) {
-                return self.listen(&session.project_id, target, model).await;
-            }
-            if session.task_kind == "chapter_analysis" || self.analysis_accepted().await? {
-                return self.attribution(model).await;
-            }
-            if self.casting_accepted().await? {
-                return self.casting(model).await;
-            }
-        }
-        let was_splitting =
-            !recovering_conversation && splitting_accepted(self.db, self.lease).await?;
-        self.run_model(
-            &model,
-            session.task_kind == "chapter_splitting" || was_splitting,
+        let context: super::WorkspaceContext = serde_json::from_value(
+            run.workspace_context
+                .clone()
+                .ok_or(RunFailure::InvalidResponse)?,
         )
-        .await?;
-        let current = crate::database::entity::ai_run::Entity::find_by_id(self.lease.run_id())
-            .one(self.db)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?
-            .and_then(|row| row.workspace_context)
-            .map(serde_json::from_value::<super::WorkspaceContext>)
-            .transpose()
-            .map_err(|_| RunFailure::StorageFailed)?;
-        if let Some(target) = current.as_ref().filter(|ctx| {
-            matches!(
-                ctx.action,
-                super::WorkspaceAction::Listen | super::WorkspaceAction::ListenRange { .. }
-            )
-        }) {
-            self.listen(&session.project_id, target, model).await
-        } else if session.task_kind == "project_assistant" && self.analysis_accepted().await? {
-            self.attribution(model).await
-        } else if self.casting_accepted().await? {
-            self.casting(model).await
-        } else if !was_splitting && splitting_accepted(self.db, self.lease).await? {
-            self.run_model(&model, true).await
-        } else {
-            Ok(())
+        .map_err(|_| RunFailure::StorageFailed)?;
+        match context.action {
+            super::WorkspaceAction::Listen | super::WorkspaceAction::ListenRange { .. } => self
+                .listen(&session.project_id, &context, model)
+                .await
+                .map(|_| ()),
+            super::WorkspaceAction::Analyze => self.attribution(model).await,
+            super::WorkspaceAction::Cast => self.continue_casting(model, &run).await,
+            _ => self.run_model(model).await,
         }
     }
 }

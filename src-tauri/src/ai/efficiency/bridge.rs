@@ -33,13 +33,13 @@ fn implementation_hash() -> String {
             include_str!("bridge.rs"),
             include_str!("contract.rs"),
             include_str!("../assistant.rs"),
-            include_str!("../assistant/durable.rs"),
-            include_str!("../assistant/compaction.rs"),
+            include_str!("../ecs/runner.rs"),
+            include_str!("../ecs/effects.rs"),
             include_str!("../assistant/tools.rs"),
             include_str!("../assistant/tools/adapter.rs"),
             include_str!("../assistant/tools/arguments.rs"),
             include_str!("../assistant/tools/read.rs"),
-            include_str!("../agent.rs"),
+            include_str!("../failure.rs"),
             include_str!("../hook.rs"),
             include_str!("../listening.rs"),
             include_str!("../interrupts.rs"),
@@ -49,10 +49,9 @@ fn implementation_hash() -> String {
             include_str!("../tasks.rs"),
             include_str!("../dispatch.rs"),
             include_str!("../history.rs"),
-            include_str!("../projection.rs"),
             include_str!("../output.rs"),
             include_str!("../../novel_import/splitting.rs"),
-            include_str!("../split_execution.rs"),
+            include_str!("../assistant/tools/splitting.rs"),
             include_str!("../../novel_import/splitting/store.rs"),
             include_str!("../../project/partition.rs"),
             include_str!("../../project/detection.rs")
@@ -353,10 +352,6 @@ async fn new_profiles_use_real_tasks_preserve_candidates_and_meter_every_request
         let observed = calls.clone();
         let server = crate::llm::test_support::Fixture::raw(move |index, _, body| {
             observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let tools = body["tools"].as_array().unwrap();
-            let project = tools
-                .iter()
-                .any(|t| t["function"]["name"] == "check_splitting");
             let results = body["messages"]
                 .as_array()
                 .unwrap()
@@ -364,15 +359,12 @@ async fn new_profiles_use_real_tasks_preserve_candidates_and_meter_every_request
                 .filter(|m| m["role"] == "tool")
                 .collect::<Vec<_>>();
             let rules = json!([{"name":"chapter","pattern":"^第[一二三四五六七八九十]+章(?:\\s|$)","kind":"chapter"}]);
-            let action = if project {
-                if results.is_empty() {
-                    Some((
-                        "check_splitting",
-                        json!({"instruction":"实际比较两套不同标题规则并提交待采用候选"}),
-                    ))
-                } else {
-                    None
-                }
+            let action = if results.iter().any(|result| {
+                result["content"]
+                    .as_str()
+                    .is_some_and(|content| content.contains("proposal_id"))
+            }) {
+                None
             } else if results.is_empty() {
                 Some(("directory", json!({})))
             } else if profile == Profile::Atomic && results.len() <= 2 {
@@ -444,7 +436,7 @@ async fn new_profiles_use_real_tasks_preserve_candidates_and_meter_every_request
         assert_eq!(result["meter"]["outputTokens"], expected * 10);
         assert_eq!(
             result["meter"]["continuations"].as_array().unwrap().len(),
-            2
+            0
         );
     }
 }

@@ -401,7 +401,7 @@ export function useAiSession({
       threadState.isRunning);
   async function send(
     text: string,
-    action: boolean | "split" | "cast" | "listen" = false,
+    action: boolean | "cast" | "listen" = false,
     selection?: SelectionAttributionTarget,
   ) {
     if (readOnly) throw new Error("sample_read_only");

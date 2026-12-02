@@ -92,6 +92,13 @@ pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result
         Regex::new(r"(?i)大概|大约|差不多|至少|最多|至多|不少于|不超过|\b(about|around|approximately|at (least|most)|more than|less than|or (more|less|so))\b")
             .expect("approximate chapter quantity")
     });
+    static NEGATED_PLAYBACK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(不要|别|不用|不必|停止|取消)\s*(先\s*)?(播放|朗读|读|听)|\b(do not|don['’]t|never|stop)\s+(play|listen|read)(ing)?\b")
+            .expect("negated playback expression")
+    });
+    if NEGATED_PLAYBACK.is_match(message) {
+        return Err(());
+    }
     // “这一章” and “this chapter” identify the starting chapter in a range.
     let mut quantities = COUNT.captures_iter(message).filter(|capture| {
         let quantity = capture.get(0).unwrap();
@@ -175,6 +182,10 @@ mod count_tests {
         }
         for message in [
             "连续听几章",
+            "先不要播放这章",
+            "别读三章",
+            "Don’t play three chapters",
+            "Do not read this chapter",
             "读三章左右",
             "至少读两章",
             "大概听三章",

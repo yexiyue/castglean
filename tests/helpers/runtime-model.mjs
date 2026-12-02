@@ -33,15 +33,11 @@ createServer(async (request, response) => {
     if (body.stream && fail && !failedOnce) { failedOnce = true; response.writeHead(500).end("fixture failure"); return; }
     const probe = body.tools?.some((tool) => tool.function?.name === "connection_probe") || messages.some((message) => message.tool_calls?.some((tool) => tool.function?.name === "connection_probe"));
     const followup = latest?.role === "tool";
-    const project = body.tools?.some((tool) => tool.function?.name === "check_splitting");
     let name;
     let args;
     if (probe) {
       name = "connection_probe";
       args = {};
-    } else if (project) {
-      name = "check_splitting";
-      args = { instruction: "检查分章并提出待人工采用方案" };
     } else {
       name = "finish_splitting";
       args = { plan: { kind: "rules", rules } };

@@ -42,7 +42,7 @@ impl Execution<'_> {
         project: &str,
         context: &WorkspaceContext,
         model: Model,
-    ) -> Result<(), RunFailure> {
+    ) -> Result<serde_json::Value, RunFailure> {
         let app = self.app.ok_or(RunFailure::ConfigurationUnavailable)?;
         let chapter = context
             .chapter_id
@@ -64,7 +64,9 @@ impl Execution<'_> {
                     .map_err(|_| RunFailure::StorageFailed)?,
             };
             return match audio::batch::start_batch(app.clone(), request, Some(self.lease)).await {
-                Ok(_) => Ok(()),
+                Ok(batch) => Ok(
+                    serde_json::json!({"status":"accepted", "batch_id":batch.id, "batch_status":batch.status}),
+                ),
                 Err(audio::ChapterAudioError::Conflict) => Err(RunFailure::StaleProject),
                 Err(audio::ChapterAudioError::WriteFailed) => Err(RunFailure::StorageFailed),
                 Err(error) => {
@@ -189,7 +191,7 @@ impl Execution<'_> {
                 return Err(RunFailure::ToolFailed);
             }
         }
-        Ok(())
+        Ok(serde_json::json!({"status":"completed", "audio_id":job.id}))
     }
 
     async fn listen_message(&self, text: &str) -> Result<(), RunFailure> {
@@ -199,7 +201,7 @@ impl Execution<'_> {
         out.text(text)
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
-        out.complete().await.map_err(|_| RunFailure::StorageFailed)
+        Ok(())
     }
 }
 

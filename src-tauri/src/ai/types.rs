@@ -109,7 +109,6 @@ pub(crate) enum Trigger {
 pub(crate) enum WorkspaceAction {
     #[default]
     Auto,
-    Split,
     Analyze,
     Listen,
     ListenRange {
@@ -117,17 +116,6 @@ pub(crate) enum WorkspaceAction {
     },
     Cast,
     Compact,
-}
-
-impl WorkspaceAction {
-    pub(super) fn is_domain_workflow(self) -> bool {
-        match self {
-            Self::Split | Self::Analyze | Self::Listen | Self::ListenRange { .. } | Self::Cast => {
-                true
-            }
-            Self::Auto | Self::Compact => false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

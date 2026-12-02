@@ -28,11 +28,9 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 ## 技术栈
 
-2026-11-21：工程助手的用量面板支持手动压缩，配置模型窗口后接近上限会自动压缩。完整聊天继续可查，摘要随会话保留。[压缩设计](openspec/changes/archive/2026-11-23-compact-assistant-context/design.md)
+2026-12-02：工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过自定义 SQLite Store 保存 Rig 会话，通过 Tauri IPC 投影 AG-UI。工程助手可委派独立只读任务，子任务结果随发起调用展示。多角色连播可在当前章合成时提前准备下一章归属。[替换规格](openspec/changes/replace-assistant-with-rig-ecs/design.md)
 
-2026-11-21：数据库版本不兼容时，启动弹窗可选择「备份并重置」，应用归档旧库后重启并打开空工程列表。[数据格式与备份位置](docs/data-format.md#本地数据库)
-
-2026-11-21：宿主使用 Rig 0.47.0。工程助手主运行持久化 AgentRun，进程重启后从已提交的模型轮和工具回执接着执行。专业任务继续走领域恢复。数据库 v12 可从 v11 增量升级。[恢复设计](openspec/changes/archive/2026-11-23-persist-assistant-agent-run/design.md)
+数据库 v20 由 v19 切换时清空旧助手会话、旧分章候选及连播批次，工程目录、人工修正和已生成的音频保留在领域存储中。更早的数据库可在启动提示中选择「备份并重置」。[数据格式](docs/data-format.md#本地数据库)
 
 2026-11-17：桌面工程助手与专业任务前后端已切换为 AG-UI + assistant-ui，继续使用 Tauri IPC。SQLite v9 保留工程和领域结果、隔离旧任务。2026-11-30，Rust 升级到 `ag-ui = 1.0.0`，关闭默认特性并使用类型化消息投影。类型实测见[调研](docs/research/ag-ui-adoption.md)，实施范围见 [OpenSpec](openspec/changes/rewrite-agent-ag-ui/tasks.md)，自动化、真实模型和原生桌面边界见[验证记录](openspec/changes/rewrite-agent-ag-ui/validation.md)。
 
@@ -80,7 +78,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 
 示例页面使用隔离的只读数据，不写入真实工程。整书导入与辅助分章已完成本机验收：桌面宿主冻结 TXT 来源、确认 UTF-8/GB18030/GBK 编码、本地 regex 检测并支持人工标题/起点/分卷调整；不依赖 LLM 或 TTS 准备。浏览器仅提供示例预览；真实工程的打开、校验、读取和保存均由桌面宿主处理。旧版 v1 不再支持，原文件保持不变。
 
-服务连接设置已加入多连接/多模型、系统凭据、默认与任务模型选择、分项能力探测，本地服务也可显式获取模型列表。 新建或编辑时可使用当前地址与凭据获取模型列表，无需先保存；部分服务返回的容量显示在列表中，输出能力上限不会自动设为请求参数。 OpenAI 兼容网关返回的可编码思考档位随模型记录，重新获取会更新已有模型；ultra 暂不支持。分章诊断通过 Rig 工具循环提出规则和行补丁，宿主状态机管理外层检查点，正式采用须点击确认。宿主测试、bindings、前端构建、真实桌面主链、故障恢复及 128 MiB／10000 章容量往返已通过；指定 Magpie 网关的 OpenAI、Anthropic、Gemini 三协议均完成列表、文本、工具、Schema 与流式验证。**其他平台、原生厂商端点和发布包性能仍需分别验收，尚未发布**，见[分章验证记录](docs/desktop-studio/chapter-splitting-validation.md)。
+服务连接设置已加入多连接/多模型、系统凭据、默认与任务模型选择、分项能力探测，本地服务也可显式获取模型列表。 新建或编辑时可使用当前地址与凭据获取模型列表，无需先保存；部分服务返回的容量显示在列表中，输出能力上限不会自动设为请求参数。 OpenAI 兼容网关返回的可编码思考档位随模型记录，重新获取会更新已有模型；ultra 暂不支持。分章诊断通过工程助手调用规则试算和候选提交，正式采用须点击确认。宿主测试、bindings、前端构建、真实桌面主链、故障恢复及 128 MiB／10000 章容量往返已通过；指定 Magpie 网关的 OpenAI、Anthropic、Gemini 三协议均完成列表、文本、工具、Schema 与流式验证。**其他平台、原生厂商端点和发布包性能仍需分别验收，尚未发布**，见[分章验证记录](docs/desktop-studio/chapter-splitting-validation.md)。
 
 本地工程在 SQLite 中保存目录与编辑状态，原始字节和精确 UTF-8 正文单独按摘要保存。提交成功后自动保存，工程通过本地 id 打开；不读取或迁移旧 `.castglean` 文件及恢复目录。来源范围与限额见[数据格式](docs/data-format.md#本地工程与来源)。音色设计、原始参考与模型试听已接宿主，独立验收边界见音色验证记录。章节音频第一阶段（整章生成与播放）已在 macOS 单章样本实测；远程语音服务和系统通知仍待接入。修改归属或音色后的局部重做、重录与版本采用见[单章收尾变更](openspec/changes/add-chapter-audio-redo-and-adoption/tasks.md)。底部轨道、归属范围及停顿导出进展见 [章节音频工作台](openspec/changes/chapter-audio-workbench/tasks.md)。
 

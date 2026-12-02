@@ -76,7 +76,6 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
     use crate::{
         ai::{
             self,
-            agent::{ModelStage, Role},
             dispatch::ToolDispatch,
             hook::Hook,
             messages::{MessagePart, ToolState},
@@ -84,7 +83,7 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
         },
         novel_import::splitting::test_support::fixture_saved,
     };
-    use rig_agent::agent::AgentBuilder;
+    use rig_agent::tool::ToolSet;
     use rig_core::test_utils::{MockCompletionModel, MockTurn};
     use tokio_util::sync::CancellationToken;
 
@@ -106,19 +105,34 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
         Some((output, dispatch.clone())),
         token.clone(),
     );
-    let builder = AgentBuilder::new(model.clone().erase())
-        .add_hook(hook.clone())
-        .tool(ApprovalTool {
-            app: None,
-            db: db.clone(),
-            lease: lease.clone(),
-            draft: draft.clone(),
-            dispatch,
-        });
-    let _ = ModelStage::new(builder, Role::Casting, None)
-        .run("提交试听计划", &token)
-        .await;
-    assert_eq!(hook.failure(), None);
+    let tools = ToolSet::from_tools(vec![ApprovalTool {
+        app: None,
+        db: db.clone(),
+        lease: lease.clone(),
+        draft: draft.clone(),
+        dispatch,
+    }]);
+    let _ = ai::ecs::execute(
+        ai::ecs::Request {
+            model: model.clone().erase(),
+            tools,
+            instructions: "提交试听计划。".into(),
+            prompt: "提交试听计划".into(),
+            history: Vec::new(),
+            session: None,
+            run_id: None,
+            output: None,
+            token: token.child_token(),
+            max_output: None,
+            max_requests: 40,
+            subagents: false,
+            compact: false,
+            streaming: false,
+            context_window: None,
+        },
+        hook,
+    )
+    .await;
     assert!(draft.lock().unwrap().failed());
     assert_eq!(model.request_count(), 3);
     assert!(

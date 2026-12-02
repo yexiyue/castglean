@@ -1332,7 +1332,7 @@ export function ImportedWorkspace({
   function runSplitCheck() {
     if (analysisUnavailable) return;
     void ai
-      .send(t`请检查全书分章结构，提出可审阅的修复方案。`, "split")
+      .send(t`请检查全书分章结构，提出可审阅的修复方案。`)
       .catch(() => {
         // The assistant renders the scoped request error.
       });

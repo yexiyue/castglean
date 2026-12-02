@@ -26,7 +26,7 @@ pub(crate) async fn sessions(
     use sea_orm::Condition;
     let mut query = ai_session::Entity::find()
         .filter(ai_session::Column::ProjectId.eq(project))
-        .filter(ai_session::Column::ProtocolVersion.eq(1))
+        .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
         .filter(ai_session::Column::TaskKind.eq(task));
     query = if let Some(chapter) = chapter {
         query.filter(ai_session::Column::ChapterId.eq(chapter))
@@ -75,7 +75,7 @@ pub(crate) async fn sessions(
 }
 
 pub(super) fn session_info(row: ai_session::Model) -> Result<SessionInfo, AiError> {
-    if row.protocol_version != 1 {
+    if row.protocol_version != super::PROTOCOL_VERSION {
         return Err(AiError::InvalidRequest);
     }
     Ok(SessionInfo {
@@ -89,11 +89,7 @@ pub(super) fn session_info(row: ai_session::Model) -> Result<SessionInfo, AiErro
         } else {
             Some(decode(row.configuration)?)
         },
-        context_compaction_run_id: row
-            .context_summary
-            .as_ref()
-            .and_then(|value| value["runId"].as_str())
-            .map(str::to_owned),
+        context_compaction_run_id: row.context_compaction_run_id,
         budget: decode(row.budget)?,
         sequence: row
             .next_sequence
@@ -229,116 +225,25 @@ fn message_info(row: ai_message::Model) -> Result<Message, AiError> {
     })
 }
 
-pub(crate) async fn model_input(
+pub(crate) async fn trigger_text(
     db: &impl sea_orm::ConnectionTrait,
     session: &str,
-) -> Result<Vec<rig_core::message::Message>, AiError> {
-    let rows = ai_message::Entity::find()
-        .filter(ai_message::Column::SessionId.eq(session))
-        .order_by_asc(ai_message::Column::Ordinal)
-        .all(db)
-        .await?;
-    let messages = rows
-        .into_iter()
-        .map(message_info)
-        .collect::<Result<Vec<_>, _>>()?;
-    super::projection::history(&messages)
-}
-
-/// A professional task sees only its immutable trigger and subsequent task facts.
-/// Retries retain completed tool pairs; unrelated earlier conversation stays UI-only.
-pub(crate) async fn task_input(
-    db: &impl sea_orm::ConnectionTrait,
-    lease: &super::runs::Lease,
-) -> Result<Vec<rig_core::message::Message>, AiError> {
-    let run = ai_run::Entity::find_by_id(lease.run_id())
+    message_id: &str,
+) -> Result<String, AiError> {
+    let trigger = ai_message::Entity::find_by_id(message_id)
         .one(db)
         .await?
-        .ok_or(AiError::NotFound)?;
-    if run.session_id != lease.session_id() {
-        return Err(AiError::Conflict);
-    }
-    let trigger = ai_message::Entity::find_by_id(run.trigger_message_id)
-        .one(db)
-        .await?
-        .ok_or(AiError::NotFound)?;
-    if trigger.session_id != lease.session_id() || trigger.role != "user" {
-        return Err(AiError::Conflict);
-    }
-    let attempts = ai_run::Entity::find()
-        .filter(ai_run::Column::SessionId.eq(lease.session_id()))
-        .filter(ai_run::Column::TriggerMessageId.eq(&trigger.id))
-        .select_only()
-        .column(ai_run::Column::Id)
-        .into_tuple::<String>()
-        .all(db)
-        .await?;
-    let rows = ai_message::Entity::find()
-        .filter(ai_message::Column::SessionId.eq(lease.session_id()))
-        .filter(
-            sea_orm::Condition::any()
-                .add(ai_message::Column::Id.eq(trigger.id))
-                .add(ai_message::Column::RunId.is_in(attempts)),
-        )
-        .order_by_asc(ai_message::Column::Ordinal)
-        .all(db)
-        .await?;
-    let mut messages = rows
-        .into_iter()
-        .map(message_info)
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut instruction = None;
-    let mut split_start_ordinal = None;
-    for message in &mut messages {
-        if message.role != "assistant" {
-            continue;
-        }
-        let mut parts = Vec::new();
-        for part in message.parts.parts() {
-            if let messages::MessagePart::Tool {
-                name,
-                state: messages::ToolState::Completed,
-                input,
-                ..
-            } = part
-                && name == "check_splitting"
-            {
-                let request: super::split_execution::SplittingRequest =
-                    serde_json::from_value(input.clone()).map_err(|_| AiError::StorageFailed)?;
-                instruction = Some(request.instruction);
-                split_start_ordinal = Some(message.ordinal);
-                parts.clear();
-            } else if instruction.is_some() {
-                if let messages::MessagePart::Tool { name, .. } = part
-                    && matches!(
-                        name.as_str(),
-                        "directory"
-                            | "search_headings"
-                            | "read_context"
-                            | "compare_rules"
-                            | "finish_splitting"
-                    )
-                {
-                    parts.push(part.clone());
-                }
-            } else {
-                parts.push(part.clone());
-            }
-        }
-        message.parts = messages::MessageParts::new(parts).map_err(|_| AiError::StorageFailed)?;
-    }
-    if let Some(ordinal) = split_start_ordinal {
-        // Resume splitting from its accepted instruction and subsequent tool history.
-        messages.retain(|message| message.role == "user" || message.ordinal >= ordinal);
-    }
-    let mut history = super::projection::history(&messages)?;
-    if let Some(instruction) = instruction {
-        let Some(first) = history.first_mut() else {
-            return Err(AiError::StorageFailed);
-        };
-        *first = rig_core::message::Message::user(instruction);
-    }
-    Ok(history)
+        .filter(|message| message.session_id == session && message.role == "user")
+        .ok_or(AiError::InvalidRequest)?;
+    Ok(trigger
+        .parts
+        .parts()
+        .iter()
+        .filter_map(|part| match part {
+            messages::MessagePart::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect())
 }
 
 pub(crate) async fn require_current(
@@ -349,7 +254,7 @@ pub(crate) async fn require_current(
         .one(db)
         .await?
         .ok_or(AiError::NotFound)?;
-    if session.protocol_version != 1 {
+    if session.protocol_version != super::PROTOCOL_VERSION {
         return Err(AiError::InvalidRequest);
     }
     Ok(())
@@ -359,6 +264,6 @@ pub(crate) fn current_sessions() -> sea_orm::sea_query::SelectStatement {
     ai_session::Entity::find()
         .select_only()
         .column(ai_session::Column::Id)
-        .filter(ai_session::Column::ProtocolVersion.eq(1))
+        .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
         .into_query()
 }

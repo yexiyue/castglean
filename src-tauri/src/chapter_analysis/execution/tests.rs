@@ -17,10 +17,8 @@ async fn publish_and_finish(
     segments: Vec<Segment>,
     characters: Vec<Character>,
     text: &str,
-    output: &Output,
 ) -> Result<(), ai::RunFailure> {
-    super::super::publication::publish(db, lease, input, segments, characters, text, output)
-        .await?;
+    super::super::publication::publish(db, lease, input, segments, characters, text).await?;
     runs::finish(db, lease, ai::RunStatus::Succeeded, None)
         .await
         .map(|_| ())
@@ -30,7 +28,7 @@ async fn publish_and_finish(
 #[tokio::test]
 async fn chapter_progress_rejects_an_unknown_run() {
     let (_root, db, session) = fixture().await;
-    let (run, _, _) = start(&db, &session).await;
+    let (run, _) = start(&db, &session).await;
     let progress = super::super::observation::progress;
     assert!(progress(&db, run.run_id()).await.is_ok());
     assert!(matches!(
@@ -59,7 +57,7 @@ async fn progress_reports_review_before_counting_the_window_complete() {
     let connection = state.acquire_for_run(&selection).unwrap();
     let model = crate::llm::configured_model(&connection, None, None).unwrap();
     let (root, db, session) = fixture().await;
-    let (lease, _, _) = start(&db, &session).await;
+    let (lease, _) = start(&db, &session).await;
     let run_id = lease.run_id().to_owned();
     let worker_db = db.clone();
     let worker = tokio::spawn(async move {
@@ -175,7 +173,7 @@ async fn imported_fixture_with_text(
     .unwrap();
     (root, db, id)
 }
-async fn start(db: &DatabaseConnection, session: &str) -> (Lease, input::Input, Output) {
+async fn start(db: &DatabaseConnection, session: &str) -> (Lease, input::Input) {
     let run = ai::start_analysis_run(
         db,
         StartRun {
@@ -214,7 +212,7 @@ async fn start(db: &DatabaseConnection, session: &str) -> (Lease, input::Input, 
     let input = input::read(db, &run.id).await.unwrap();
     let output = Output::new(db.clone(), lease.clone());
     output.start(1).await.unwrap();
-    (lease, input, output)
+    (lease, input)
 }
 fn segment(binding: &SourceBinding) -> Segment {
     Segment {
@@ -240,7 +238,7 @@ fn segment(binding: &SourceBinding) -> Segment {
 #[tokio::test]
 async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
     let (root, db, session) = imported_fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     publish_and_finish(
         &db,
@@ -249,7 +247,6 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
         vec![segment(&input.dependencies.source)],
         vec![],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -294,7 +291,7 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
             .pending_count,
         0
     );
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     publish_and_finish(
         &db,
         &lease,
@@ -302,7 +299,6 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
         vec![segment(&input.dependencies.source)],
         vec![],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -369,20 +365,12 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
         voice_binding::{self, BindingTarget, VoiceRef},
     };
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let source = &input.dependencies.source;
     let text = query::read_text(root.path(), source).unwrap();
-    publish_and_finish(
-        &db,
-        &lease,
-        &input,
-        vec![segment(source)],
-        vec![],
-        &text,
-        &output,
-    )
-    .await
-    .unwrap();
+    publish_and_finish(&db, &lease, &input, vec![segment(source)], vec![], &text)
+        .await
+        .unwrap();
     let voice = |name: &str| VoiceRef::Preset {
         backend: "kokoro".into(),
         model: "unavailable-model".into(),
@@ -462,7 +450,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         "夕阳落在河面上，木船慢慢靠近岸边。旅人收起手中的信，沿着石阶走向远处的灯火。".repeat(4)
     );
     let (root, db, session) = imported_fixture_with_text(Some(&source)).await;
-    let (lease, input, _output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     let server = crate::llm::test_support::Fixture::new(|index, _, body| {
         (200, crate::chapter_analysis::fixture_response(body, index))
@@ -560,7 +548,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
 #[tokio::test]
 async fn failed_publication_has_no_draft_or_success_reference() {
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     db.execute_raw(sea_orm::Statement::from_string(sea_orm::DbBackend::Sqlite,"CREATE TRIGGER reject_analysis BEFORE INSERT ON analysis_versions BEGIN SELECT RAISE(FAIL, 'injected'); END")).await.unwrap();
     assert!(
@@ -570,8 +558,7 @@ async fn failed_publication_has_no_draft_or_success_reference() {
             &input,
             vec![segment(&input.dependencies.source)],
             vec![],
-            &text,
-            &output
+            &text
         )
         .await
         .is_err()
@@ -642,7 +629,7 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
     let connection = state.acquire_for_run(&selection).unwrap();
     let model = crate::llm::configured_model(&connection, None, None).unwrap();
     let (root, db, session) = fixture().await;
-    let (lease, input, _output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let error = execute(
         &db,
         root.path(),
@@ -844,7 +831,7 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
 #[tokio::test]
 async fn normal_followup_discusses_instead_of_resuming_analysis() {
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     publish_and_finish(
         &db,
@@ -853,7 +840,6 @@ async fn normal_followup_discusses_instead_of_resuming_analysis() {
         vec![segment(&input.dependencies.source)],
         vec![],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -885,7 +871,7 @@ async fn normal_followup_discusses_instead_of_resuming_analysis() {
 async fn identities_are_explicit_shared_metadata_and_chapter_local_reuse() {
     use super::super::characters::{self, CharacterEdit};
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let b = &input.dependencies.source;
     let text = query::read_text(root.path(), b).unwrap();
     let make = |id: &str| Character {
@@ -914,7 +900,6 @@ async fn identities_are_explicit_shared_metadata_and_chapter_local_reuse() {
         vec![s],
         vec![make("candidate-a"), make("candidate-b")],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -1028,7 +1013,7 @@ async fn identities_are_explicit_shared_metadata_and_chapter_local_reuse() {
     )
     .await
     .unwrap();
-    let (_next, new_input, _output) = start(&db, &session).await;
+    let (_next, new_input) = start(&db, &session).await;
     assert_eq!(new_input.characters.len(), 2);
     assert!(new_input.characters.iter().any(|c| c.id == "candidate-b"));
     assert!(
@@ -1103,7 +1088,7 @@ async fn selected_real_model_public_chapter_acceptance() {
     )
     .await
     .unwrap();
-    let (lease, _input, _output) = start(&db, &session.id).await;
+    let (lease, _input) = start(&db, &session.id).await;
     let started = std::time::Instant::now();
     let outcome = crate::llm::test_support::PUBLIC_ACCEPTANCE
         .scope(
@@ -1164,7 +1149,7 @@ async fn selected_real_model_public_chapter_acceptance() {
 #[tokio::test]
 async fn concurrent_first_results_preserve_the_newer_human_revision() {
     let (root, db, session) = fixture().await;
-    let (a, input_a, out_a) = start(&db, &session).await;
+    let (a, input_a) = start(&db, &session).await;
     let second = ai::create_session(
         &db,
         CreateSession {
@@ -1177,7 +1162,7 @@ async fn concurrent_first_results_preserve_the_newer_human_revision() {
     )
     .await
     .unwrap();
-    let (b, input_b, out_b) = start(&db, &second.id).await;
+    let (b, input_b) = start(&db, &second.id).await;
     let text = query::read_text(root.path(), &input_a.dependencies.source).unwrap();
     publish_and_finish(
         &db,
@@ -1186,7 +1171,6 @@ async fn concurrent_first_results_preserve_the_newer_human_revision() {
         vec![segment(&input_a.dependencies.source)],
         vec![],
         &text,
-        &out_a,
     )
     .await
     .unwrap();
@@ -1219,7 +1203,6 @@ async fn concurrent_first_results_preserve_the_newer_human_revision() {
         vec![segment(&input_b.dependencies.source)],
         vec![],
         &text,
-        &out_b,
     )
     .await
     .unwrap();
@@ -1244,7 +1227,7 @@ async fn cancellation_never_publishes_or_sends_another_window() {
     let connection = state.acquire_for_run(&selection).unwrap();
     let model = crate::llm::configured_model(&connection, None, None).unwrap();
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let token = CancellationToken::new();
     token.cancel();
     assert_eq!(
@@ -1270,8 +1253,7 @@ async fn cancellation_never_publishes_or_sends_another_window() {
             &input,
             vec![segment(&input.dependencies.source)],
             vec![],
-            &text,
-            &output
+            &text
         )
         .await
         .unwrap_err(),
@@ -1291,7 +1273,7 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
     use crate::chapter_analysis::{candidates, edits};
     use sea_orm::IntoActiveModel;
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     publish_and_finish(
         &db,
@@ -1300,7 +1282,6 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
         vec![segment(&input.dependencies.source)],
         vec![],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -1339,7 +1320,7 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
         .await
         .unwrap();
     assert!(stale.stale);
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     publish_and_finish(
         &db,
         &lease,
@@ -1347,7 +1328,6 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
         vec![segment(&input.dependencies.source)],
         vec![],
         &text,
-        &output,
     )
     .await
     .unwrap();
@@ -1419,20 +1399,12 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
 async fn damaged_source_is_rejected_before_waiting_for_the_writer_and_receipts_still_replay() {
     use crate::chapter_analysis::edits::{self, Edit};
     let (root, db, session) = fixture().await;
-    let (lease, input, output) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
     let segment = segment(&input.dependencies.source);
-    publish_and_finish(
-        &db,
-        &lease,
-        &input,
-        vec![segment.clone()],
-        vec![],
-        &text,
-        &output,
-    )
-    .await
-    .unwrap();
+    publish_and_finish(&db, &lease, &input, vec![segment.clone()], vec![], &text)
+        .await
+        .unwrap();
     let command = uuid::Uuid::new_v4().to_string();
     let edit = Edit::Segment {
         id: segment.id,
@@ -1496,7 +1468,7 @@ async fn damaged_source_is_rejected_before_waiting_for_the_writer_and_receipts_s
 async fn retired_analysis_inputs_are_rejected_without_deleting_current_results() {
     use crate::database::entity::analysis_input;
     let (_root, db, session) = fixture().await;
-    let (lease, input, _) = start(&db, &session).await;
+    let (lease, input) = start(&db, &session).await;
     let current = serde_json::to_value(&input).unwrap();
     for (version, protocol) in [(1, 0), (2, 1), (99, 2)] {
         let mut retired = current.clone();
@@ -1542,11 +1514,11 @@ async fn retired_analysis_inputs_are_rejected_without_deleting_current_results()
 async fn reanalysis_publishes_unprotected_changes_without_a_confirmation() {
     let (root, db, session) = imported_fixture().await;
     for kind in [SegmentKind::Speech, SegmentKind::Thought] {
-        let (lease, input, output) = start(&db, &session).await;
+        let (lease, input) = start(&db, &session).await;
         let text = query::read_text(root.path(), &input.dependencies.source).unwrap();
         let mut next = segment(&input.dependencies.source);
         next.kind = kind;
-        publish_and_finish(&db, &lease, &input, vec![next], vec![], &text, &output)
+        publish_and_finish(&db, &lease, &input, vec![next], vec![], &text)
             .await
             .unwrap();
     }
@@ -1585,7 +1557,7 @@ async fn reanalysis_publishes_unprotected_changes_without_a_confirmation() {
 async fn manual_attribution_older_ai_preserves_new_edits_and_later_ai_updates_with_notice() {
     use super::super::edits::{self, Edit, ManualSpeaker};
     let (root, db, session) = imported_fixture().await;
-    let (lease, frozen, output) = start(&db, &session).await;
+    let (lease, frozen) = start(&db, &session).await;
     let source = frozen.dependencies.source.clone();
     let text = query::read_text(root.path(), &source).unwrap();
     let start = source.start;
@@ -1611,17 +1583,9 @@ async fn manual_attribution_older_ai_preserves_new_edits_and_later_ai_updates_wi
     let mut ai = segment(&source);
     ai.kind = SegmentKind::Narration;
     ai.attribution = Attribution::Narrator;
-    publish_and_finish(
-        &db,
-        &lease,
-        &frozen,
-        vec![ai.clone()],
-        vec![],
-        &text,
-        &output,
-    )
-    .await
-    .unwrap();
+    publish_and_finish(&db, &lease, &frozen, vec![ai.clone()], vec![], &text)
+        .await
+        .unwrap();
     let current = store::state(&db, "project", "chapter")
         .await
         .unwrap()
@@ -1633,8 +1597,8 @@ async fn manual_attribution_older_ai_preserves_new_edits_and_later_ai_updates_wi
         .await
         .unwrap();
     assert_eq!(protected.segments[0], initial.segments[0]);
-    let (lease, frozen, output) = self::start(&db, &session).await;
-    publish_and_finish(&db, &lease, &frozen, vec![ai], vec![], &text, &output)
+    let (lease, frozen) = self::start(&db, &session).await;
+    publish_and_finish(&db, &lease, &frozen, vec![ai], vec![], &text)
         .await
         .unwrap();
     let published = query::snapshot(&db, root.path(), "project", "chapter")

@@ -32,9 +32,9 @@
 
 通用 AI 用例目前由 `ai/service.rs` 直接拥有跨表事务，`ai/history.rs` 做有界分页读取，`agent_commands.rs` 仅处理 IPC 与当前模型绑定。接受发送时，用户消息和 queued run 同时提交，重复 request_id 比较请求摘要；重试新建 run，不覆盖旧记录。SQLite 写用例先取得写锁再读判定状态，避免读快照升级写事务时的竞争；不把短事务扩展到模型请求或文件解码。消息工具 JSON 在绑定中使用 `unknown`，业务结果引用有独立类型，不为通用 JSON 放宽全局 BigInt 检查。相关行为以[会话测试](../src-tauri/src/ai/service/tests.rs)为证据；Worker 已接入共享执行；前端通过 `DesktopAgent`、官方 AG-UI runtime 和 `use-ai-session` 接入。
 
-`ai/runs.rs` 拥有执行租约和事务写入边界：`claim` 条件领取，`Lease` 的身份字段私有，后续消息、计数和检查点先在同一事务校验 owner/generation。领域用例可在此事务内同时提交候选，基础模块不反向依赖分章类型。`ai/budget.rs` 只执行确定性计数规则，`ai/projection.rs` 只把合法消息事实投影到模型历史；不增加模型审计表或复制工具输出。`jobs.rs` 负责宿主所有者锁及启动恢复，`jobs/runtime.rs` 负责准入、可恢复派发和执行入口，`jobs/consumer.rs` 创建并监督 Worker。WorkerBuilder 在 spawn 前构造，运行在宿主 runtime；队列 payload 仅含 run_id，不把模型对象、正文或候选塞进队列。模型调用与工具扫描不占数据库写事务，handler 不自动重试已开始的执行。`ai/split_execution.rs` 保存阶段、CAS 版本和最后完成的工具位置。候选与工具完成位置共同提交，阶段写入保留该工具位置。恢复 Validate 阶段直接校验，Review 后的新诊断轮从 Prepare 开始。
+`ai/runs.rs` 拥有执行租约和事务写入边界：`claim` 条件领取，`Lease` 的身份字段私有，后续消息、计数和检查点先在同一事务校验 owner/generation。领域用例可在此事务内同时提交候选，基础模块不反向依赖分章类型。`ai/budget.rs` 只执行确定性计数规则，模型对话由 Rig 会话日志持久化。`jobs.rs` 负责宿主所有者锁及启动恢复，`jobs/runtime.rs` 负责准入、可恢复派发和执行入口，`jobs/consumer.rs` 创建并监督 Worker。WorkerBuilder 在 spawn 前构造，运行在宿主 runtime；队列 payload 仅含 run_id，不把模型对象、正文或候选塞进队列。模型调用与工具扫描不占数据库写事务，handler 不自动重试已开始的执行。工具受理由宿主租约保护。专业工具以原调用身份冻结输入，退出写事务后进入领域服务。
 
-跨表用例由最外层事务发布一次会话 cursor，不能由消息、预算、检查点 helper 各自递增，避免一次业务提交产生不存在的回放序号。执行写入通过 `ai/runs::commit` 统一发布 cursor；`ai/tools.rs` 只保存一次工具事实，通用完成回调不得覆盖领域已提交的结果引用。`project/partition.rs` 是人工编辑与模型建议共用的纯目录计算，`novel_import/splitting` 拥有候选校验、查询和人工决定，`ai/split_execution/publication.rs` 持有分章工具的发布事务；`project/store::prepare` 在事务外完成来源验证和撤销元数据编码，`write` 可加入候选/回执事务。撤销序列化直接构造来源引用，不先复制全文再删除字段。具体故障回归见[候选事务测试](../src-tauri/src/novel_import/splitting/store/tests.rs)。
+跨表用例由最外层事务发布一次会话 cursor，不能由消息、预算、检查点 helper 各自递增，避免一次业务提交产生不存在的回放序号。执行写入通过 `ai/runs::commit` 统一发布 cursor；`ai/tools.rs` 只保存一次工具事实，通用完成回调不得覆盖领域已提交的结果引用。`project/partition.rs` 是人工编辑与模型建议共用的纯目录计算，`novel_import/splitting` 拥有候选校验、查询和人工决定，`ai/assistant/tools/splitting.rs` 持有分章工具的发布事务；`project/store::prepare` 在事务外完成来源验证和撤销元数据编码，`write` 可加入候选/回执事务。撤销序列化直接构造来源引用，不先复制全文再删除字段。具体故障回归见[候选事务测试](../src-tauri/src/novel_import/splitting/store/tests.rs)。
 
 `ai/stream.rs` 只维护有界交付缓冲和订阅：提交包按 cursor 排序，`ai/protocol.rs` 从权威消息投影标准 AG-UI 生命周期与快照。执行租约在提交后通知 Hub，通知失败不能回滚已提交业务；缺口要求 resync，慢消费者由确认窗口隔离。Channel 的发送泵不持有执行事务或调度许可。`src/lib/ai/agent.ts` 与 `use-ai-session` 是可丢弃投影，恢复、取消阅读和重连不得重新启动模型；首次发送才创建空会话，StrictMode 清理只解除订阅。旧 AI SDK transport、流解码与专用 DTO 已移除。
 
@@ -181,13 +181,13 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 ## 整书分章与诊断模块
 
-`project/document.rs` 只负责内存工程及来源、UTF-8 范围和完整分区校验，不读取或写入便携文件。`project/{assets,store,edits,query,local,text,receipts}.rs` 分别拥有不可变来源、工程事务、编辑/撤销用例、元数据投影、IPC、正文分页和幂等回执。`project/{encoding,detection,partition}.rs` 负责严格解码、标题检测与纯目录分区，供工程编辑与导入共用。`novel_import/{selection,confirm}.rs` 冻结与确认导入，`novel_import/splitting/store.rs` 持有候选查询和写入。`ai/split_execution.rs` 管理分章阶段及检查点，子模块 `publication.rs` 在单事务发布候选、工具事实、预算回执与已提交检查点。`ai/{tasks,assistant,agent}.rs` 分别负责专业任务派发、助手/分章子代理上下文和公共 Rig 执行，工程工具位于 `ai/assistant/tools`。正式采用只有应用命令可执行，模型工具不具有采用权限。旧 `Recovery`、`novel_import/storage.rs`、`diagnostics/` 与 `project/commands.rs` 已删除，不提供旧文件打开/保存或兼容 facade。
+`project/document.rs` 只负责内存工程及来源、UTF-8 范围和完整分区校验，不读取或写入便携文件。`project/{assets,store,edits,query,local,text,receipts}.rs` 分别拥有不可变来源、工程事务、编辑/撤销用例、元数据投影、IPC、正文分页和幂等回执。`project/{encoding,detection,partition}.rs` 负责严格解码、标题检测与纯目录分区，供工程编辑与导入共用。`novel_import/{selection,confirm}.rs` 冻结与确认导入，`novel_import/splitting/store.rs` 持有候选查询和写入。`ai/assistant/tools/splitting.rs` 在单个事务发布待审阅候选和工具结果。`ai/tasks.rs` 接入宿主作业，`ai/assistant.rs` 装配工程助手，`ai/ecs/` 接入 Rig ECS。工程工具位于 `ai/assistant/tools`。正式采用只有应用命令可执行，模型工具不具有采用权限。旧 `Recovery`、`novel_import/storage.rs`、`diagnostics/` 与 `project/commands.rs` 已删除，不提供旧文件打开/保存或兼容 facade。
 
 共享助手编排位于 `components/assistant-ui/thread/agent-workspace.tsx`，任务索引由 `lib/ai/task-index.ts` 只读派生；`session-{messages,input}.tsx` 负责安全消息与普通输入，`agent-question-group.tsx` 使用官方 AG-UI runtime 整组提交文字回答，`agent-result.tsx` 仅查询领域状态并派发既有审阅入口，不拥有采用决定。根任务唯一承载整轮停止/重试；普通回复无专业任务时由 composer 承载停止，不建立旧交互兼容渲染器。`components/projects/split-proposal.tsx` 按宿主 kind/id 查询候选和实时状态，未知类型仅显示摘要，React 按普通文本转义。`lib/local-projects.tsx` 仅保留工程列表摘要和未提交表单，正文和完整目录由工程路由按 id 请求；列表不持有所有工程全文/章节。导入页面离开时释放未确认选择，不删除已提交来源。
 
 `llm/{config,credentials,providers,transport,commands}.rs` 隔离非密钥配置、系统凭据、协议归一化、有界网络和 IPC。模型参数固定在连接租约中；错误不保留远程正文。前端只接应用 DTO，不接 Rig、graph-flow 或系统凭据实现类型。
 
-锁定 rig-core、rig-agent 和 rig-reqwest 0.47.0，沿用 Tokio 宿主 runtime。工程助手主运行显式驱动并持久化 AgentRun。专业任务使用 AgentRunner 及领域检查点。宿主工具事务同时提交领域结果和工具回执，恢复先核对回执再补交 Rig 应答。参见[恢复设计](../openspec/changes/archive/2026-11-23-persist-assistant-agent-run/design.md)。AG-UI + assistant-ui 使用 Tauri AbstractAgent / Channel，无 HTTP/Node 应用后端。当前验收边界见[分章验证](desktop-studio/chapter-splitting-validation.md)。
+锁定 Rig 0.47.1，沿用 Tokio 宿主 runtime。工程助手使用 Rig ECS 会话日志、子 agent 与上下文压缩插件。SQLite 适配按会话隔离日志及附件，复合键与日志长度 CAS 由同一条 SQL 维护。AG-UI 和 assistant-ui 经 Tauri IPC 接收宿主消息与领域事实。见[运行时替换设计](../openspec/changes/replace-assistant-with-rig-ecs/design.md)。
 
 
 ## 官方实践在本仓库的落点（2026-11-07）
@@ -202,7 +202,7 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 ## 章节分析的职责边界
 
-只维护正式Rig Agent驱动的章节归属分析，不保留退役实现或为了历史实验新增兼容分流。`chapter_analysis/agent_core`只拥有草稿、源范围、身份和纯校验；`agent_runtime`拥有章节归属分析领域hook及脱敏事件，模型执行复用`ai/agent`；`execution`负责冻结输入校验与派发，`execution_agent`负责阶段检查点和领域转换；`publication`拥有一次结果发布事务；`observation`只做进度、只读预审和诊断投影；`query`只做工程标注查询。模型调用不持有SQLite写事务，工具不拥有采用权限。
+只维护正式Rig Agent驱动的章节归属分析，不保留退役实现或为了历史实验新增兼容分流。`chapter_analysis/agent_core`只拥有草稿、源范围、身份和纯校验；`agent_runtime`拥有章节归属分析领域hook及脱敏事件，模型执行复用`ai/ecs`；`execution`负责冻结输入校验与派发，`execution_agent`负责阶段检查点和领域转换；`publication`拥有一次结果发布事务；`observation`只做进度、只读预审和诊断投影；`query`只做工程标注查询。模型调用不持有SQLite写事务，工具不拥有采用权限。
 
 抽象、封装、模块化和信息隐藏落在这些实际职责上；同时以KISS/YAGNI/DRY/SOLID检查是否有重复逻辑、无用抽象或跨层依赖，不为了形式增加trait、facade或框架。评测复用正式代码且只在测试目标编译；删除专用脚本时同步删除对应测试与过期导航，但保留可复用公开用例及当前机制。兼容性取消不等于删除用户数据或重写Git提交。
 
@@ -220,21 +220,21 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 
 `ai/assistant/tools/{arguments,adapter,read}.rs`分别拥有工程工具参数/Schema和命令、Rig装配与权限、无副作用的有界读取投影；分章纯试算、提案与原子发布由分章域负责；只读比较仅计算内容及摘要，最终提交才绑定原始准入参数和候选元数据。工具目录与执行都校验会话/冻结上下文；不能仅靠模型看不到工具防止越权。所有候选仍待人工采用，分章普通会话不照搬章节归属分析专属的32/3防空转约束。
 
-流式和非流式Agent使用 `ai/failure`的同一安全分类；关闭内容遥测，流等待阶段也响应CancellationToken。分章的外层阶段由宿主状态机管理；取消的终态仍由job owner在本地工具退出后发布。
+流式和非流式Agent使用 `ai/failure`的同一安全分类；关闭内容遥测，流等待阶段也响应CancellationToken。工具的生命周期由 Rig 管理，宿主作业在本地工具退出后发布取消终态。
 
 ## 工程助手与专业任务
 
-一个工程会话不意味着共享全部模型历史。普通交互使用合法会话投影，显式分章使用`ai/history::task_input`按同会话触发身份筛选任务尝试；不能按时间/ordinal截取而混入其他任务。章节归属分析与预审各用独立草稿与输入。`ai/agent`只统一Rig装配、执行策略、流式输出、取消和响应校验；`ai/hook` 统一模型记账和工具事实，领域策略负责投影、检查点和停止判定。快捷操作直接由`ai/tasks`派发，不增加固定模型路由/总结回合。供应商call ID只在独立Agent执行内有意义；`ToolDispatch`克隆共享该执行身份，新子Agent必须创建独立身份，不能仅用run加call ID导致父/子或分析/预审碰撞。共享执行和身份桥代码改动必须进入章节归属分析实现摘要和正式评测链路。详见[专业任务决定](knowledge/decisions/professional-ai-tasks.md)。
+工程助手平铺分章、归属、选角和收听工具，复用同一 Rig 对话。章节归属分析与预审使用各自的草稿、冻结输入和窗口。宿主 Hook 负责模型记账和工具事实，领域策略负责校验、检查点和中断。工具身份从原调用及运行范围派生，独立领域执行和只读子 agent 使用自己的身份。
 
 
 ## Agent 执行骨架
 
 1. 任务进入执行前冻结来源、修订和用户指令。助手使用工作区上下文与触发消息，分章使用 run 上的修订与来源摘要，归属和选角使用各自领域输入。
 2. 宿主以普通 Rust 组织确定性阶段。需要模型决策的阶段使用 Rig 循环，入口统一为 `execute`，独立输入构建使用 `freeze`，领域恢复入口使用 `resume`。
-3. 归属窗口和选角审批按领域需要持久化，分章的小型阶段状态写入 run。工具副作用与结果引用由领域事务原子提交。
+3. 归属窗口和选角审批按领域需要持久化。工具副作用与结果引用由领域事务原子提交。
 4. 执行成功后由宿主检查待答复中断。有中断则 run 为 `waiting_for_input`，对应 invocation 为 `suspended`。否则 run 为 `succeeded`，领域候选可继续待审阅。
 5. 订阅重连只读持久事实，队列重投保持执行身份，由领取 CAS 去重。人工决定按中断身份消费并继续原任务，显式重试建立关联原执行的新 run，复用冻结输入与已确认事实，禁止盲目重放结果不明的远程请求。
-6. 专业任务使用 `ai_invocation` 归属，`ai/hook` 通过 `ToolDispatch` 和 `Output` 记录工具和用量。归属只保存参数与结果摘要。选角在任务入口记录一次冻结输入，审批记录工具回执后挂起，最终建议在领域事务中发布。新增差异需在变更设计的对齐审计中说明。
+6. 领域事实通过同一应用运行归属，`ai/hook` 通过 `ToolDispatch` 和 `Output` 记录工具和用量。归属只保存参数与结果摘要。选角在任务入口记录一次冻结输入，审批记录工具回执后挂起，最终建议在领域事务中发布。新增差异需在变更设计的对齐审计中说明。
 
 归属窗口用 `WINDOW_VERSION` 管理恢复兼容。改变分析或预审语义、工具契约、提示词或持久产物形状时，检查并递增该版本。执行器仍校验来源、窗口计划、冻结角色、别名及配置。窗口内去重由内存草稿负责，恢复只采纳完整分析和预审结果。
 
@@ -244,7 +244,7 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 
 ## 已确认任务的确定性继续
 
-委派受理与领域完成是不同终态。工具已经原子受理明确任务时，宿主直接派发专业任务，不再增加仅复述受理的模型回合；最终候选工具成功后直接交付其权威结果，人工采用仍独立。批量确定性试算只返回有界摘要，不提前发布候选或自动选择。移除旧协议时同步更新Schema、宿主权限、历史重放、UI工具标签和原生协议夹具，不在正式代码保留实验基线路由。
+分章、归属和选角的工具回复复用已提交的候选或结果引用。收听工具返回宿主已受理的批次，实际进度从批次查询。选择工具及后续回答由工程助手处理，审批和人工采用由宿主校验。批量试算返回有界摘要。
 
 评测计量hook须先于可能停止链路的领域hook观察响应，保留被拒响应已返回的真实usage。全任务总量存在未知时保持未知，同时累计逐请求已知成本，不能把部分失败任务的已知费用归零。对照以预先冻结的程序/实现身份校验响应；输入摘要须独立从冻结正文、请求与规范人工修正计算，不能只相信首组自报。requestCount与逐请求列表须完整一致，缺失计量不得当零或以旧聚合字段回退；缺失身份不得通过可比性门禁。快照编码和原子写盘在既有blocking worker执行，释放状态锁后等待落盘确认。相关回归及真实结果见[任务效率验证](desktop-studio/task-efficiency-validation.md)。
 

@@ -1,6 +1,7 @@
 import { AbstractAgent } from "@ag-ui/client";
 import type {
   BaseEvent,
+  EventType,
   Message,
   RunAgentInput,
 } from "@ag-ui/core";
@@ -126,7 +127,7 @@ export class DesktopAgent extends AbstractAgent {
     | undefined;
   private stopRequested = false;
   private cancelling: { id: string; promise: Promise<RunInfo> } | undefined;
-  private intent: "message" | "retry" | "analyze" | "split" | "cast" | "listen" =
+  private intent: "message" | "retry" | "analyze" | "cast" | "listen" =
     "message";
   private selection: SelectionAttributionTarget | undefined;
   private historyAnchor:
@@ -137,7 +138,7 @@ export class DesktopAgent extends AbstractAgent {
     super({ threadId: options.sessionId });
   }
   setIntent(
-    intent: "message" | "retry" | "analyze" | "split" | "cast" | "listen",
+    intent: "message" | "retry" | "analyze" | "cast" | "listen",
     selection?: SelectionAttributionTarget,
   ) {
     this.intent = intent;
@@ -239,7 +240,6 @@ export class DesktopAgent extends AbstractAgent {
                 ...(intent === "cast" ? { chapterId: null } : {}),
                 action:
                   intent === "analyze" ||
-                  intent === "split" ||
                   intent === "listen" || intent === "cast"
                     ? intent
                     : context.action,
@@ -310,6 +310,7 @@ export class DesktopAgent extends AbstractAgent {
     const subscription = crypto.randomUUID();
     let closed = false;
     let cursor: number | undefined;
+    const announcedChildren = new Set<string>();
     const detach = () => {
       if (closed) return;
       closed = true;
@@ -336,9 +337,39 @@ export class DesktopAgent extends AbstractAgent {
       this.options.onPage(page);
       for (const value of frame.events) {
         const event = value as BaseEvent;
-        if (event.type === "MESSAGES_SNAPSHOT")
+        if (event.type === "SUBAGENT_STARTED" && "subagentRunId" in event)
+          announcedChildren.add(String(event.subagentRunId));
+        if (event.type === "MESSAGES_SNAPSHOT") {
+          // assistant-ui joins snapshot messages via the accompanying subagent
+          // declarations. Older pages can be present only on this client.
+          for (const record of page.records) {
+            for (const child of record.subagents ?? []) {
+              if (announcedChildren.has(child.id)) continue;
+              announcedChildren.add(child.id);
+              const start = {
+                type: "SUBAGENT_STARTED" as EventType.SUBAGENT_STARTED,
+                subagentRunId: child.id,
+                parentToolCallId: child.id,
+                parentMessageId: record.id,
+                name: child.title,
+              };
+              subscriber.next(start);
+              const end = {
+                subagentRunId: child.id,
+                ...(child.state === "completed"
+                  ? { type: "SUBAGENT_FINISHED" as EventType.SUBAGENT_FINISHED }
+                  : {
+                      type: "SUBAGENT_ERROR" as EventType.SUBAGENT_ERROR,
+                      message: child.state === "interrupted" ? "cancelled" : "task_failed",
+                    }),
+              };
+              if (child.state !== "running") subscriber.next(end);
+            }
+          }
           subscriber.next({ ...event, messages: page.messages as Message[] });
-        else subscriber.next(event);
+        } else {
+          subscriber.next(event);
+        }
       }
       void commands
         .agentAcknowledge(this.threadId, subscription, frame.cursor)

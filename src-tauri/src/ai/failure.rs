@@ -17,6 +17,7 @@ pub(crate) fn provider(error: crate::llm::LlmError) -> RunFailure {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn prompt(error: rig_agent::run::PromptError) -> RunFailure {
     use rig_agent::run::PromptError;
     use rig_core::error::{ErrorKind, ProviderError};
@@ -34,4 +35,12 @@ pub(crate) fn prompt(error: rig_agent::run::PromptError) -> RunFailure {
         PromptError::UnknownToolCall { .. } => RunFailure::ToolFailed,
         _ => RunFailure::InvalidResponse,
     }
+}
+
+pub(crate) fn valid_response(response: &rig_core::completion::CompletionResponse) -> bool {
+    response.error.is_none()
+        && response.aborted.is_none()
+        && !response
+            .finish_reason()
+            .is_some_and(|reason| reason.truncated_output())
 }
