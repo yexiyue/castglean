@@ -69,6 +69,10 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
 
 export const MarkdownText = memo(MarkdownTextImpl);
 
+export function MarkdownReasoning() {
+  return <MarkdownText />;
+}
+
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
   const { t } = useLingui();
   const { isCopied, copyToClipboard } = useCopyToClipboard();

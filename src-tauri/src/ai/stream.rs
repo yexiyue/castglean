@@ -239,6 +239,13 @@ mod tests {
     };
     use sea_orm::TransactionTrait;
 
+    fn types(events: &[serde_json::Value]) -> Vec<&str> {
+        events
+            .iter()
+            .map(|event| event["type"].as_str().unwrap())
+            .collect()
+    }
+
     async fn received(subscription: &mut Subscription) -> Arc<AgentFrame> {
         tokio::time::timeout(std::time::Duration::from_secs(2), subscription.next())
             .await
@@ -316,18 +323,50 @@ mod tests {
         hub.acknowledge(&session.id, &id, frame.cursor())
             .await
             .unwrap();
+        let message_id = output.id().await.unwrap();
+        let AgentFrame::Events { events, .. } = frame.as_ref() else {
+            panic!("expected events")
+        };
+        // The empty identity event binds interactive prompts to the reply before
+        // the snapshot arrives.
+        let frame_types = types(events);
+        let binder = frame_types
+            .iter()
+            .position(|kind| *kind == "TEXT_MESSAGE_START")
+            .unwrap();
+        assert_eq!(events[binder]["messageId"], message_id);
+        assert!(
+            frame_types[..binder].is_empty(),
+            "nothing streams before the reply's id: {frame_types:?}"
+        );
+        assert_eq!(
+            frame_types[binder..],
+            [
+                "TEXT_MESSAGE_START",
+                "TEXT_MESSAGE_END",
+                "MESSAGES_SNAPSHOT",
+                "STATE_SNAPSHOT"
+            ]
+        );
         output.text("🙂中文").await.unwrap();
         let frame = received(&mut subscription).await;
         let AgentFrame::Events { events, page, .. } = frame.as_ref() else {
             panic!("expected events")
         };
+        assert_eq!(types(events), ["MESSAGES_SNAPSHOT", "STATE_SNAPSHOT"]);
         let snapshot = events
             .iter()
             .find(|event| event["type"] == "MESSAGES_SNAPSHOT")
             .unwrap();
+        let wire = snapshot["messages"].as_array().unwrap();
+        assert!(
+            wire.iter().any(|message| message["content"] == "🙂中文"),
+            "the text is a snapshot record: {wire:?}"
+        );
         assert_eq!(
-            snapshot["messages"].as_array().unwrap().last().unwrap()["content"],
-            "🙂中文"
+            wire.last().unwrap()["content"],
+            "",
+            "the reply's records end with the empty closing record"
         );
         assert_eq!(
             page.records.last().unwrap().run_id.as_deref(),
@@ -339,7 +378,6 @@ mod tests {
         hub.publish(&session.id).await.unwrap();
         assert!(subscription.queue.try_recv().is_err());
         let dispatch = ToolDispatch::new(db.clone(), lease.clone());
-        let message_id = output.id().await.unwrap();
         let input = serde_json::json!({"page": 0});
         dispatch
             .begin(&message_id, "wire-test", "directory", input.clone())
@@ -349,12 +387,15 @@ mod tests {
         let AgentFrame::Events { events, .. } = frame.as_ref() else {
             panic!("expected tool start");
         };
-        let start = events
+        assert_eq!(types(events), ["MESSAGES_SNAPSHOT", "STATE_SNAPSHOT"]);
+        let call = events[0]["messages"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|e| e["type"] == "TOOL_CALL_START")
+            .flat_map(|record| record["toolCalls"].as_array().into_iter().flatten())
+            .find(|call| call["function"]["name"] == "directory")
             .unwrap();
-        assert_eq!(start["parentMessageId"], message_id);
-        let call_id = start["toolCallId"].as_str().unwrap().to_owned();
+        let call_id = call["id"].as_str().unwrap().to_owned();
         hub.acknowledge(&session.id, &id, frame.cursor())
             .await
             .unwrap();
@@ -372,10 +413,7 @@ mod tests {
         let AgentFrame::Events { events, .. } = frame.as_ref() else {
             panic!("expected tool result");
         };
-        let result = events
-            .iter()
-            .find(|e| e["type"] == "TOOL_CALL_RESULT")
-            .unwrap();
+        assert_eq!(types(events), ["MESSAGES_SNAPSHOT", "STATE_SNAPSHOT"]);
         let snapshot = events
             .iter()
             .find(|e| e["type"] == "MESSAGES_SNAPSHOT")
@@ -386,13 +424,9 @@ mod tests {
             .iter()
             .find(|message| message["role"] == "tool")
             .unwrap();
-        assert_eq!(result["toolCallId"], call_id);
         assert_eq!(tool["toolCallId"], call_id);
-        assert_eq!(result["messageId"], tool["id"]);
-        assert_eq!(result["content"], tool["content"]);
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(result["content"].as_str().unwrap()).unwrap()
-                ["output"],
+            serde_json::from_str::<serde_json::Value>(tool["content"].as_str().unwrap()).unwrap()["output"],
             serde_json::json!({"count": 1})
         );
         hub.acknowledge(&session.id, &id, frame.cursor())

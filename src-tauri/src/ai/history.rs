@@ -152,15 +152,17 @@ pub(crate) async fn page(
     } else {
         None
     };
+    // ai_runs is a SQLite rowid table. Insertion order also covers retries
+    // that have not produced a message and is independent of the clock.
     let run = ai_run::Entity::find()
         .filter(ai_run::Column::SessionId.eq(&session.id))
-        .order_by_desc(ai_run::Column::CreatedAt)
+        .order_by_desc(sea_orm::sea_query::Expr::cust("ai_runs.rowid"))
         .one(&tx)
         .await?;
     let ids: std::collections::BTreeSet<_> =
         messages.iter().filter_map(|m| m.run_id.clone()).collect();
     let mut contexts = std::collections::BTreeMap::new();
-    let mut runs = Vec::new();
+    let mut by_id: std::collections::BTreeMap<String, RunInfo> = std::collections::BTreeMap::new();
     if !ids.is_empty() {
         for row in ai_run::Entity::find()
             .filter(ai_run::Column::SessionId.eq(&session.id))
@@ -171,13 +173,24 @@ pub(crate) async fn page(
             if let Some(value) = row.workspace_context.clone() {
                 contexts.insert(row.id.clone(), decode(value)?);
             }
-            runs.push(run_info(row)?);
+            by_id.insert(row.id.clone(), run_info(row)?);
         }
     }
-    if let Some(row) = &run
-        && !runs.iter().any(|item| item.id == row.id)
-    {
-        runs.push(run_info(row.clone())?);
+    // Removing by ID yields each run once at its first message. The
+    // current run comes last even when it has no message in this page.
+    let current_id = run.as_ref().map(|row| row.id.as_str());
+    let mut runs: Vec<_> = messages
+        .iter()
+        .filter_map(|message| message.run_id.as_deref())
+        .filter(|id| Some(*id) != current_id)
+        .filter_map(|id| by_id.remove(id))
+        .collect();
+    let run = run.map(run_info).transpose()?;
+    if let Some(info) = &run {
+        if let Some(context) = &info.workspace_context {
+            contexts.insert(info.id.clone(), context.clone());
+        }
+        runs.push(info.clone());
     }
     let interrupts = super::interrupts::pending(&tx, &session.id)
         .await?
@@ -207,7 +220,7 @@ pub(crate) async fn page(
         session: session_info(session)?,
         messages,
         runs,
-        run: run.map(run_info).transpose()?,
+        run,
         before,
     })
 }

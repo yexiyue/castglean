@@ -15,10 +15,17 @@ import {
   useMemo,
   useState,
 } from "react";
+import {
+  ActivityGroup,
+  type ToolCallPart,
+} from "@/components/assistant-ui/elements/activity-group";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { TaskTranscript } from "@/components/assistant-ui/elements/task-card.aui";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
 import {
   Thread,
   ThreadAssistantMessage,
+  type ThreadGroupPart,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { AgentQuestionGroup } from "@/components/assistant-ui/tools/agent-question-group";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
@@ -27,6 +34,7 @@ import {
   DelegatedAnalysisTool,
   SelectionAttributionTool,
   SplitProposalTool,
+  useAgentToolPresentation,
 } from "@/components/assistant-ui/tools/agent-tool-ui";
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
@@ -36,12 +44,20 @@ import {
   DomainToolProvider,
   type WorkspaceDomainContext,
 } from "@/components/assistant-ui/tools/domain-tool-context";
+import {
+  DomainToolResult,
+  domainToolNames,
+} from "@/components/assistant-ui/tools/domain-tool-card";
 import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfaces/chapter-audio-result";
 import {
   StartRecovered,
   StartRecovery,
 } from "@/components/assistant-ui/tools/start-recovery";
-import { ChatBranchIcon } from "@/components/icons";
+import {
+  ChatBranchIcon,
+  MessageCircleQuestionIcon,
+  SquareIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { useAiSession } from "@/hooks/use-ai-session";
 
@@ -151,6 +167,7 @@ export function AgentWorkspace({
               composer={composer}
               components={{
                 ToolFallback: AgentToolUI,
+                ActivityGroup: WorkspaceActivityGroup,
                 AssistantMessage: AssistantMessageWithResults,
                 EarlierLoader: ThreadEarlierLoader,
                 Trailing: ThreadTrailing,
@@ -162,6 +179,65 @@ export function AgentWorkspace({
         </DomainToolProvider>
       </AgentWorkspaceContext.Provider>
     </AssistantRuntimeProvider>
+  );
+}
+
+function activityResult(part: ToolCallPart) {
+  return domainToolNames.includes(part.toolName) ? (
+    <DomainToolResult result={part.result} isError={part.isError} />
+  ) : null;
+}
+
+function SubagentActions({ id }: { id: string }) {
+  const { ai } = useWorkspace();
+  const { t } = useLingui();
+  const [stopping, setStopping] = useState(false);
+  const collaboration = ai.collaboration;
+  const task = collaboration.runningTask(id);
+  if (!task) return null;
+  const title = task.title;
+  return (
+    <>
+      <TooltipIconButton
+        size="icon-xs"
+        tooltip={t`追问 ${title}`}
+        aria-pressed={collaboration.target?.task.id === id}
+        onClick={() => collaboration.focusTask(id)}
+      >
+        <MessageCircleQuestionIcon />
+      </TooltipIconButton>
+      <TooltipIconButton
+        size="icon-xs"
+        tooltip={stopping ? t`正在停止 ${title}` : t`停止 ${title}`}
+        disabled={stopping}
+        onClick={async () => {
+          setStopping(true);
+          try {
+            await collaboration.stopTask(id);
+          } catch {
+            // The session renders the host's rejection.
+            setStopping(false);
+          }
+        }}
+      >
+        <SquareIcon />
+      </TooltipIconButton>
+    </>
+  );
+}
+
+function WorkspaceActivityGroup({ group }: { group: ThreadGroupPart }) {
+  const present = useAgentToolPresentation();
+  return (
+    <ActivityGroup
+      group={group}
+      present={present}
+      nested={(messages) => (
+        <TaskTranscript messages={messages} tools={AgentToolUI} />
+      )}
+      result={activityResult}
+      trailing={(part) => <SubagentActions id={part.toolCallId} />}
+    />
   );
 }
 

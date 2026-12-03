@@ -33,6 +33,7 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   FileSplitIcon,
+  HeadphonesIcon,
   HistoryIcon,
   SlidersHorizontalIcon,
   UsersRoundIcon,
@@ -1390,6 +1391,19 @@ export function ImportedWorkspace({
           execute: runSplitCheck,
         },
       ];
+  const suggestedActions = inCharacterCenter
+    ? assistantCommands
+    : analysisVersion
+      ? [
+          {
+            id: "listen",
+            label: t`收听本章多角色版`,
+            Icon: HeadphonesIcon,
+            execute: listenToChapter,
+          },
+          ...assistantCommands.filter(({ id }) => id === "split"),
+        ]
+      : assistantCommands;
   const assistantSuggestions = (
     <div
       data-slot={
@@ -1397,14 +1411,18 @@ export function ImportedWorkspace({
       }
       className="flex flex-wrap gap-2"
     >
-      {assistantCommands.map(({ id, label, Icon, execute, title }) => (
+      {suggestedActions.map(({ id, label, Icon, execute, title }) => (
         <Button
           key={id}
           variant={
-            id === "analyze" && !snapshot?.versionId ? "secondary" : "outline"
+            id === "split" || inCharacterCenter ? "outline" : "secondary"
           }
           size="sm"
-          disabled={analysisUnavailable}
+          disabled={
+            id === "listen" && !selectedModel
+              ? reader.readOnly
+              : analysisUnavailable
+          }
           data-action={id === "analyze" ? "analyze-chapter" : undefined}
           title={title}
           onClick={execute}
@@ -2181,7 +2199,7 @@ export function ImportedWorkspace({
                       </Tooltip>
                     ))}
                   </TabsList>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex min-w-0 items-center gap-1">
                     {rightView === "assistant" ? (
                       listeningDetails ? (
                         <IconAction

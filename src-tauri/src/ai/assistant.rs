@@ -960,21 +960,12 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-            let page = ai::protocol::page(
-                &db,
-                ai::history_page(&db, &session, None, 20).await.unwrap(),
-            )
-            .await
-            .unwrap();
-            let children: Vec<_> = page
-                .records
-                .iter()
-                .flat_map(|record| &record.subagents)
-                .collect();
+            let history = ai::history_page(&db, &session, None, 20).await.unwrap();
+            let children: Vec<_> = saved_subagents(&history).collect();
             assert_eq!(children.len(), 1);
             assert!(
-                children[0].text.contains("first-child-report")
-                    && children[0].text.contains("second-child-report")
+                children[0].text().contains("first-child-report")
+                    && children[0].text().contains("second-child-report")
             );
         }
 
@@ -1111,6 +1102,34 @@ mod tests {
                         && event["toolCallId"] == children[1].id
                         && event["subagentRunId"] == children[0].id)
             );
+            let reply = page.records.iter().find(|record| record.forkable).unwrap();
+            let fork = ai::ecs::fork(&db, &session, &reply.id).await.unwrap();
+            let inherited = ai::protocol::page(
+                &db,
+                ai::history_page(&db, &fork.id, None, 20).await.unwrap(),
+            )
+            .await
+            .unwrap();
+            assert!(inherited.run.is_none());
+            let events = ai::protocol::restore(&inherited).unwrap();
+            let kinds: Vec<_> = events
+                .iter()
+                .map(|event| event["type"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                kinds,
+                [
+                    "RUN_STARTED",
+                    "SUBAGENT_STARTED",
+                    "SUBAGENT_FINISHED",
+                    "SUBAGENT_STARTED",
+                    "SUBAGENT_FINISHED",
+                    "MESSAGES_SNAPSHOT",
+                    "STATE_SNAPSHOT",
+                    "RUN_FINISHED",
+                ]
+            );
+            assert_eq!(events[0]["runId"], events.last().unwrap()["runId"]);
         }
 
         #[tokio::test]
@@ -1460,24 +1479,21 @@ mod tests {
             .await
             .unwrap();
             let events = ai::protocol::restore(&native).unwrap();
-            for kind in [
-                "TOOL_CALL_START",
-                "TOOL_CALL_ARGS",
-                "TOOL_CALL_END",
-                "TOOL_CALL_RESULT",
-            ] {
-                assert!(
-                    events.iter().any(|event| event["type"] == kind),
-                    "tool-only interrupt replay lost {kind}"
-                );
-            }
+            let messages = events
+                .iter()
+                .find(|event| event["type"] == "MESSAGES_SNAPSHOT")
+                .unwrap()["messages"]
+                .as_array()
+                .unwrap();
+            let call = messages
+                .iter()
+                .flat_map(|record| record["toolCalls"].as_array().into_iter().flatten())
+                .find(|call| call["function"]["name"] == "request_input")
+                .unwrap();
+            assert!(messages.iter().any(|message| message["role"] == "tool"
+                && message["toolCallId"] == call["id"]));
             assert_eq!(events.last().unwrap()["outcome"]["type"], "interrupt");
-            assert!(
-                ai::protocol::update(&native, &native)
-                    .unwrap()
-                    .iter()
-                    .all(|event| !event["type"].as_str().unwrap().starts_with("TOOL_CALL_"))
-            );
+            assert!(ai::protocol::update(&native, &native).unwrap().is_empty());
 
             let run = native.run.unwrap();
             let response = ag_ui::ResumeEntry::resolved(
@@ -1608,7 +1624,7 @@ mod tests {
                         (json!({"content":"first-report"}), false)
                     } else {
                         (
-                            json!({"tool_calls":[{"index":0,"id":"child-directory","type":"function",
+                            json!({"content":"first-inspecting","tool_calls":[{"index":0,"id":"child-directory","type":"function",
                     "function":{"name":"directory","arguments":"{}"}}]}),
                             true,
                         )
@@ -1639,13 +1655,9 @@ mod tests {
             .expect("parent and subagents finish")
             .unwrap();
             finish(&db, &lease, RunStatus::WaitingForInput).await;
-            let page = ai::history_page(&db, &session, None, 20).await.unwrap();
-            let page = ai::protocol::page(&db, page).await.unwrap();
-            let children: Vec<_> = page
-                .records
-                .iter()
-                .flat_map(|record| &record.subagents)
-                .collect();
+            let history = ai::history_page(&db, &session, None, 20).await.unwrap();
+            let page = ai::protocol::page(&db, history.clone()).await.unwrap();
+            let children: Vec<_> = saved_subagents(&history).collect();
             assert_eq!(children.len(), 2);
             assert!(parent_received.load(Ordering::Acquire));
             let first = children
@@ -1657,8 +1669,45 @@ mod tests {
                 .find(|child| child.title == "second")
                 .unwrap();
             assert_eq!(first.state, ToolState::Completed);
+            let timing = first
+                .timing
+                .as_ref()
+                .expect("the host records delegation time");
+            assert!(
+                timing
+                    .completed_at_ms
+                    .as_ref()
+                    .is_some_and(|end| end >= &timing.started_at_ms)
+            );
             assert_eq!(second.state, ToolState::Failed);
-            assert_eq!(first.tool_call_ids.len(), 1);
+            assert!(
+                second
+                    .timing
+                    .as_ref()
+                    .and_then(|timing| timing.completed_at_ms.as_ref())
+                    .is_some()
+            );
+            let transcript: Vec<_> = first
+                .entries
+                .iter()
+                .filter(|entry| {
+                    !matches!(
+                        entry,
+                        crate::ai::messages::SubagentEntry::ModelBoundary { .. }
+                    )
+                })
+                .collect();
+            assert!(
+                matches!(
+                    &transcript[..],
+                    [crate::ai::messages::SubagentEntry::Text { text }, crate::ai::messages::SubagentEntry::Tool { name, .. }, crate::ai::messages::SubagentEntry::Text { text: report }]
+                        if text == "first-inspecting" && name == "directory" && report == "first-report"
+                ),
+                "{:?}",
+                first.entries
+            );
+            let read = first.tool_call_ids().next().unwrap().to_owned();
+            assert_eq!(first.tool_call_ids().count(), 1);
             let events = ai::protocol::restore(&page).unwrap();
             for child in [first, second] {
                 assert!(
@@ -1669,18 +1718,18 @@ mod tests {
                             && event["parentToolCallId"] == child.id)
                 );
             }
-            for kind in ["TOOL_CALL_START", "TOOL_CALL_RESULT"] {
-                assert!(events.iter().any(|event| event["type"] == kind
-                    && event["subagentRunId"] == first.id
-                    && event["toolCallId"] == first.tool_call_ids[0]));
-            }
-            assert!(
-                events
-                    .iter()
-                    .any(|event| event["type"] == "TEXT_MESSAGE_CONTENT"
-                        && event["subagentRunId"] == first.id
-                        && event["delta"] == "first-report")
-            );
+            let snapshot = events
+                .iter()
+                .find(|event| event["type"] == "MESSAGES_SNAPSHOT")
+                .unwrap()["messages"]
+                .as_array()
+                .unwrap();
+            assert!(snapshot.iter().any(|message| message["role"] == "tool"
+                && message["subagentRunId"] == first.id
+                && message["toolCallId"] == read));
+            assert!(snapshot.iter().any(|message| message["role"] == "assistant"
+                && message["subagentRunId"] == first.id
+                && message["content"] == "first-report"));
             assert!(
                 events
                     .iter()
@@ -1738,17 +1787,37 @@ mod tests {
         }
     }
 
+    fn saved_subagents(
+        history: &ai::HistoryPage,
+    ) -> impl Iterator<Item = &ai::messages::SubagentView> {
+        history
+            .messages
+            .iter()
+            .flat_map(|message| message.parts.parts())
+            .filter_map(|part| match part {
+                MessagePart::Subagent { task } => Some(task),
+                _ => None,
+            })
+    }
+
     #[tokio::test]
-    async fn committed_tool_survives_process_exit_before_rig_answer() {
-        for (tool, args, terminal) in [
-            ("request_input", json!({"message":"选哪一章？"}), true),
+    async fn committed_transcript_and_tools_survive_process_exit_before_rig_answer() {
+        for (tool, args, terminal, partial) in [
+            (
+                "request_input",
+                json!({"message":"选哪一章？"}),
+                true,
+                false,
+            ),
             (
                 "finish_splitting",
                 json!({"plan":{"kind":"rules","rules":crate::project::detection::builtin()}}),
                 false,
+                false,
             ),
-            ("directory", json!({}), false),
-            ("analyze_chapter", json!({}), false),
+            ("directory", json!({}), false, false),
+            ("analyze_chapter", json!({}), false, false),
+            ("directory", json!({}), false, true),
         ] {
             let domain = tool == "analyze_chapter";
             let (root, db, saved) = crate::project::test_support::fixture().await;
@@ -1802,7 +1871,7 @@ mod tests {
                     let reply = crate::chapter_analysis::fixture_response(body, index);
                     return crate::llm::test_support::completion_response(200, body, reply);
                 }
-                let delta = json!({"role":"assistant","tool_calls":[{"index":0,"id":"original_call",
+                let delta = json!({"role":"assistant","content":"先查询工程。","tool_calls":[{"index":0,"id":"original_call",
                 "type":"function","function":{"name":tool,"arguments":args.to_string()}}]});
                 (200, "text/event-stream", sse(0, delta, true))
             });
@@ -1816,7 +1885,9 @@ mod tests {
                 .env("CASTGLEAN_CRASH_FIXTURE_RUN", &run.id)
                 .env("CASTGLEAN_CRASH_FIXTURE_ENDPOINT", &first_fixture.endpoint)
                 .env(
-                    if domain {
+                    if partial {
+                        "CASTGLEAN_CRASH_AFTER_TRANSCRIPT"
+                    } else if domain {
                         "CASTGLEAN_CRASH_AFTER_DOMAIN_PUBLICATION"
                     } else {
                         "CASTGLEAN_CRASH_FIXTURE_ENABLED"
@@ -1832,7 +1903,13 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 status.code(),
-                Some(if domain { 78 } else { 77 }),
+                Some(if partial {
+                    79
+                } else if domain {
+                    78
+                } else {
+                    77
+                }),
                 "worker did not reach the post-commit crash"
             );
             db.close().await.unwrap();
@@ -1841,6 +1918,15 @@ mod tests {
                 .await
                 .unwrap();
             let before = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+            let before_reply = before
+                .messages
+                .iter()
+                .find(|message| message.role == "assistant")
+                .expect("the original reply was committed");
+            assert!(matches!(
+                before_reply.parts.parts().iter().find(|part| !matches!(part, MessagePart::ModelBoundary { .. })),
+                Some(MessagePart::Text { text }) if text == "先查询工程。"
+            ));
             let receipt = before
             .messages
             .iter()
@@ -1854,8 +1940,8 @@ mod tests {
                     }
                 },
             )
-            .expect("the authoritative result must already be committed")
-            .clone();
+                .cloned();
+            assert_eq!(receipt.is_some(), !partial);
             let gates = ai::interrupts::pending(&db, &session.id).await.unwrap();
             assert_eq!(gates.len(), usize::from(tool == "request_input"));
 
@@ -1869,6 +1955,17 @@ mod tests {
             let tracker = attempts.clone();
             let second_fixture = crate::llm::test_support::Fixture::raw(move |_, _, body| {
                 tracker.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if partial {
+                    return (
+                        200,
+                        "text/event-stream",
+                        sse(
+                            1,
+                            json!({"role":"assistant","content":"先查询工程。已读取目录。"}),
+                            false,
+                        ),
+                    );
+                }
                 let paired = body["messages"].as_array().unwrap().iter().any(|entry| {
                     entry["role"] == "tool" && entry["tool_call_id"] == "original_call"
                 });
@@ -1895,28 +1992,57 @@ mod tests {
             .expect("Rig continues the original turn")
             .unwrap();
             let page = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+            let restored = page
+                .messages
+                .iter()
+                .find(|message| message.id == before_reply.id)
+                .expect("recovery continues the same reply");
+            let first_text = restored.parts.parts().iter().find_map(|part| match part {
+                MessagePart::Text { text } => Some(text.as_str()),
+                _ => None,
+            });
+            assert_eq!(
+                first_text,
+                Some(if partial {
+                    "先查询工程。已读取目录。"
+                } else {
+                    "先查询工程。"
+                }),
+                "recovery duplicated or reordered the committed transcript",
+            );
             assert_eq!(
                 attempts.load(std::sync::atomic::Ordering::SeqCst),
                 usize::from(!terminal)
             );
-            assert_eq!(page.session.budget.tool_calls, if domain { 3 } else { 1 });
+            assert_eq!(
+                page.session.budget.tool_calls,
+                if partial {
+                    0
+                } else if domain {
+                    3
+                } else {
+                    1
+                }
+            );
             assert_eq!(
                 page.session.budget.requests,
                 1 + u32::from(!terminal) + if domain { 2 } else { 0 }
             );
             if domain {
-                let MessagePart::Result { reference } = &receipt else {
+                let Some(MessagePart::Result { reference }) = &receipt else {
                     unreachable!()
                 };
                 assert!(page.messages.iter().flat_map(|message| message.parts.parts()).any(|part|
                 matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. }
                     if name == tool && value["id"] == reference.id)));
             }
-            assert!(
-                page.messages
-                    .iter()
-                    .any(|message| message.parts.parts().contains(&receipt))
-            );
+            if let Some(receipt) = receipt {
+                assert!(
+                    page.messages
+                        .iter()
+                        .any(|message| message.parts.parts().contains(&receipt))
+                );
+            }
             assert_eq!(
                 ai::interrupts::pending(&db, &session.id)
                     .await

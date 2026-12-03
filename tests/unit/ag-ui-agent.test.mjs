@@ -144,7 +144,9 @@ test("loading older native history keeps its task identity on read-only replay",
   assert.ok(received.every(event=>event.type !== "SUBAGENT_FINISHED"));
 });
 
-test("a read-only reconnect replays older subagent attribution before the merged snapshot", async () => {
+test.each(["pagination", "window advance"])(
+  "a read-only reconnect preserves subagent attribution after %s",
+  async (source) => {
   const current = page(10, "succeeded");
   current.before = 20;
   const old = page(4, "succeeded");
@@ -153,17 +155,27 @@ test("a read-only reconnect replays older subagent attribution before the merged
     { id: "child:reply", role: "assistant", subagentRunId: "child", content: "已检查目录" },
   ];
   old.records = [{
-    id: "older", runId: "older-run", status: "complete", results: [], tools: {},
+    id: "older", role: "assistant", runId: "older-run", status: "complete", results: [], tools: {},
     subagents: [{ id: "child", title: "核对目录", state: "completed" }],
   }];
+  // The host derives a page's declarations; the client forwards them, it does not rebuild them.
+  old.declarations = [
+    { type: "SUBAGENT_STARTED", subagentRunId: "child", parentToolCallId: "child", parentMessageId: "older", name: "核对目录" },
+    { type: "SUBAGENT_FINISHED", subagentRunId: "child" },
+  ];
   mockIPC((name, args) => {
     if (name === "agent_history") return old;
     if (name === "agent_subscribe") args.channel.onmessage(frame(current));
     if (name === "agent_start") assert.fail("reconnecting must leave work untouched");
   });
   const client = agent();
-  client.restore(current);
-  await client.loadOlder();
+  if (source === "pagination") {
+    client.restore(current);
+    await client.loadOlder();
+  } else {
+    client.restore(old);
+    client.restore(current);
+  }
   const events = [];
   await new Promise((resolve, reject) => client.connect().subscribe({
     next: (event) => events.push(event),
@@ -176,7 +188,8 @@ test("a read-only reconnect replays older subagent attribution before the merged
   assert.equal(events[start].parentToolCallId, "child");
   assert.equal(events[start].parentMessageId, "older");
   assert.ok(events[snapshot].messages.some((message) => message.subagentRunId === "child"));
-});
+  },
+);
 
 test("an official answer validation rejection releases the acceptance waiter without creating a request", async () => {
   const calls = [];
@@ -286,12 +299,13 @@ test("a disjoint reconnect window reopens paging so the middle history gap can b
   emptyClient.restore(slice(61,80));
   assert.equal(emptyClient.snapshot().before,61);
   const client = agent();
-  client.restore(slice(1,40,40));
+  client.restore(slice(1,20,20));
+  client.restore(slice(26,45,45));
   client.restore(slice(61,80));
   assert.equal(client.snapshot().before,61);
   assert.equal(client.snapshot().messages.length,60);
   await client.loadOlder();
-  assert.equal(client.snapshot().messages.length,80);
+  assert.equal(client.snapshot().messages.length,75);
   while (client.snapshot().before !== null) await client.loadOlder();
   assert.deepEqual(requested,[61,41,21]);
   assert.deepEqual(client.snapshot().messages.map(message=>message.id),Array.from({length:80},(_,index)=>`message-${index+1}`));

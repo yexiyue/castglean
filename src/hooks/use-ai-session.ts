@@ -1,5 +1,6 @@
+import { useAssistantCollaboration } from "@/hooks/use-assistant-collaboration";
 import type { Message } from "@ag-ui/core";
-import { fromAgUiMessages, useAgUiRuntime } from "@assistant-ui/react-ag-ui";
+import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   useCallback,
@@ -14,6 +15,7 @@ import {
   AiRequestError,
   activeRun,
   DesktopAgent,
+  HOST_RUNTIME_OPTIONS,
   type ModelBinding,
   PendingAiStarts,
 } from "@/lib/ai";
@@ -87,7 +89,7 @@ export function useAiSession({
   const [pendingStatus, setPendingStatus] = useState<"unknown" | "missing">(
     "unknown",
   );
-  const [reconnect, setReconnect] = useState(0);
+  const [reconnect, setReconnect] = useState<{ sessionId: string }>();
   const [, updatePending] = useState(0);
   const latest = useRef({
     binding,
@@ -173,7 +175,7 @@ export function useAiSession({
         onResync: () => {
           setTimeout(() => {
             if (view.current === selected.id)
-              setReconnect((value) => value + 1);
+              setReconnect({ sessionId: selected.id });
           }, 0);
         },
         pending,
@@ -254,14 +256,15 @@ export function useAiSession({
         reportFailure(error);
     },
     autoCancelPendingToolCalls: false,
+    ...HOST_RUNTIME_OPTIONS,
   });
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const restoreRuntime = useCallback((page: AgentPage) => {
     following.current = true;
     const thread = runtimeRef.current.thread;
-    thread.reset(page.run ? [] : fromAgUiMessages(page.messages as Message[]));
-    if (page.run) {
+    thread.reset([]);
+    if (page.run || page.messages.length > 0) {
       // The runtime reports replay failures through onError before rejecting.
       void Promise.resolve(thread.resumeRun({ parentId: null })).catch(
         () => {},
@@ -332,7 +335,7 @@ export function useAiSession({
     if (
       isTauri() &&
       !readOnly &&
-      (selectedRef.current.known || reconnect > 0)
+      (selectedRef.current.known || reconnect?.sessionId === selected.id)
     ) {
       setLoading(true);
       void commands
@@ -436,6 +439,11 @@ export function useAiSession({
       throw error;
     }
   }
+  const collaboration = useAssistantCollaboration(
+    visible,
+    controlAgent,
+    readOnly,
+  );
   async function forkSession(messageId: string) {
     if (readOnly || active || taskKind !== "project_assistant") return;
     setFailure(null);
@@ -589,7 +597,7 @@ export function useAiSession({
     hasOlder: visible?.before != null,
     hasMoreSessions: sessionCursor != null,
     send,
-    controlAgent,
+    collaboration,
     forkSession,
     compactContext,
     refresh,

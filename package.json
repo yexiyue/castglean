@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test:ai": "vitest run tests/unit/ag-ui-agent.test.mjs tests/unit/ai-pending-starts.test.mjs tests/unit/ai-components.test.mjs tests/unit/split-review.test.mjs",
+    "test:ai": "vitest run tests/unit/ag-ui-agent.test.mjs tests/unit/agent-host-frames.test.mjs tests/unit/agent-session-regressions.test.mjs tests/unit/ai-pending-starts.test.mjs tests/unit/ai-components.test.mjs tests/unit/split-review.test.mjs",
     "test:source": "vitest run tests/unit/source-window.test.mjs tests/unit/source-whitespace.test.mjs",
     "test:playback": "vitest run tests/unit/voice-playback.test.mjs tests/unit/voice-audition.test.mjs tests/unit/voice-candidate.test.mjs tests/unit/chapter-audio.test.mjs",
     "test:binding": "vitest run tests/unit/binding-operations.test.mjs",

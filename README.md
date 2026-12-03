@@ -28,9 +28,9 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 ## 技术栈
 
-2026-12-02，工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过自定义 SQLite Store 保存 Rig 会话，并经 Tauri IPC 投影 AG-UI。工程助手可按章节并行委派、追问子任务和接收结果，每轮最多派发 8 项任务，同时执行 4 个模型请求。助手输入框可在运行中选择接收者并补充说明或停止所选子任务。已完成的对话回复可从「更多」分叉会话。[子任务协作规格](openspec/changes/expand-rig-subagent-workflows/design.md)
+工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过 SQLite 保存 Rig 日志和消息转录，并经 Tauri IPC 投影 AG-UI 快照。工程助手每轮最多派发 8 项任务，同时执行 4 个模型请求。回复中的活动组按发生顺序显示思考、工具与子任务。运行中的子任务在活动行提供追问和停止，输入区显示追问接收者。点击会话标题可搜索、切换或新建会话。已完成的回复可从「更多」分叉。[活动时间线规格](openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)
 
-数据库 v20 由 v19 切换时清空旧助手会话、旧分章候选及连播批次，工程目录、人工修正和已生成的音频保留在领域存储中。更早的数据库可在启动提示中选择「备份并重置」。[数据格式](docs/data-format.md#本地数据库)
+数据库 v20 升级到 v21 时会清空旧助手会话和运行记录，以切换到有序转录。v19 直接升级到 v21，沿用清理待审阅分章候选的策略。工程、人工修正、归属版本、音色绑定、连播批次和已生成音频由各领域保管。更早的数据库可在启动提示中选择「备份并重置」。[数据格式](docs/data-format.md#本地数据库)
 
 2026-11-17：桌面工程助手与专业任务前后端已切换为 AG-UI + assistant-ui，继续使用 Tauri IPC。SQLite v9 保留工程和领域结果、隔离旧任务。2026-11-30，Rust 升级到 `ag-ui = 1.0.0`，关闭默认特性并使用类型化消息投影。类型实测见[调研](docs/research/ag-ui-adoption.md)，实施范围见 [OpenSpec](openspec/changes/rewrite-agent-ag-ui/tasks.md)，自动化、真实模型和原生桌面边界见[验证记录](openspec/changes/rewrite-agent-ag-ui/validation.md)。
 
@@ -99,6 +99,8 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 前端逻辑测试使用 Vitest，浏览器测试使用 Playwright Test 并按功能分组。执行方式与原生验收边界见[工程文档](docs/engineering.md)。
 
 ## 路线图
+
+- [x] 工程助手活动时间线。宿主持久化有序转录，实时与恢复共用快照。侧栏已接入活动组、子任务就地操作、会话搜索与章节空态。浏览器通过 380×600 回归，macOS 最小窗口通过中英亮暗的隔离工程验收。[任务与验证记录](openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/tasks.md)
 
 2026-11-07 本地 AI 任务运行时重构：数据库工程、不可变来源、通用会话、Apalis 调度和 graph-flow 检查点已接入；当时主界面使用新 IPC 与 AI SDK 共享 transport（2026-11-17 已由 AG-UI 替代）。旧 Recovery、便携工程打开/保存和分章专用诊断协议已移除，既有用户文件不扫描、不导入、不删除。Windows 真实桌面已验证导入、后台执行、历史恢复、候选采用、明确重试、正常重启、长历史分页、双会话及最小窗口的中英文亮暗主题；协议使用本机可控夹具，不代表真实模型质量或其他平台验收。完整检查通过：184 项宿主库测试、2 项集成测试、12 项 AI 测试和 9 项播放测试；6 项外部条件测试按原配置忽略。进度见[任务清单](openspec/specs/background-ai-execution/spec.md)，证据见[存储重构验证记录](docs/knowledge/lessons/local-storage-windows-validation.md)。
 

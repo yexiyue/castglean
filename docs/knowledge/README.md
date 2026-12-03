@@ -129,6 +129,8 @@
 
 - [Rig ECS 替换设计](../../openspec/changes/replace-assistant-with-rig-ecs/design.md)（2026-12-02）。采用官方会话日志、子 agent 与压缩插件，Tauri 保有领域权限和播放调度，SQLite Store 与 AG-UI 适配留在应用内。分章、归属、选角和收听直接注册给工程助手。日志续写使用同一宿主租约，领域结果与发布事务绑定。验证进度以变更任务为准。
 
+- [工程助手活动时间线](../../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)（2026-12-03）。在 Rig 阶段间保存有序转录，重启复用原回复。实时与恢复共用 AG-UI 快照，子任务协议生命周期随根运行结清。跨层帧回放和 macOS 中英亮暗原生矩阵已验。[验证记录](../../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/tasks.md#验证记录)
+
 ## 当前边界
 
 - 已交付：本地导入/分章、章节角色与归属闭环、统一工程助手。现行要求见主规格，验证入口见本索引；较早 UI 记录保留当时证据，已标明后继方案。

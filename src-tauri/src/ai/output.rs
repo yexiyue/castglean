@@ -13,6 +13,26 @@ use sea_orm::{
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+/// A streamed model fragment, before it becomes a message part.
+#[derive(Clone, Debug)]
+pub(crate) enum Streamed<'a> {
+    Reasoning(&'a str),
+    Text(&'a str),
+    BeginModel(String),
+}
+
+impl Streamed<'_> {
+    pub(crate) fn text(&self) -> &str {
+        match self {
+            Streamed::Reasoning(text) | Streamed::Text(text) => text,
+            Streamed::BeginModel(_) => "",
+        }
+    }
+    pub(crate) fn is_reasoning(&self) -> bool {
+        matches!(self, Streamed::Reasoning(_))
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Output {
     db: DatabaseConnection,
@@ -92,19 +112,9 @@ impl Output {
         }))
     }
 
+    #[cfg(test)]
     pub(super) async fn subagent(&self, view: SubagentView) -> Result<(), AiError> {
-        self.update_parts(move |parts| {
-            if let Some(MessagePart::Subagent { task }) = parts
-                .iter_mut()
-                .find(|part| matches!(part, MessagePart::Subagent { task } if task.id == view.id))
-            {
-                *task = view;
-            } else {
-                parts.push(MessagePart::Subagent { task: view });
-            }
-            Ok(())
-        })
-        .await
+        self.append_transcript(&[], [&view]).await
     }
 
     /// Rig drops the tool future when its turn stops, bypassing its completion hook.
@@ -145,39 +155,6 @@ impl Output {
             tx.commit().await?;
         }
         Ok(())
-    }
-
-    pub(super) async fn restore_reply(&self, restored: Vec<MessagePart>) -> Result<(), AiError> {
-        let Some(row) = Self::assistant_message(self.lease.session_id(), self.lease.run_id())
-            .one(&self.db)
-            .await?
-        else {
-            return Ok(());
-        };
-        if row.status != "streaming" {
-            return Ok(());
-        }
-        let is_reply = |part: &MessagePart| {
-            matches!(
-                part,
-                MessagePart::Text { .. } | MessagePart::Reasoning { .. }
-            )
-        };
-        if row
-            .parts
-            .parts()
-            .iter()
-            .filter(|part| is_reply(part))
-            .eq(restored.iter())
-        {
-            return Ok(());
-        }
-        self.update_parts(move |parts| {
-            parts.retain(|part| !is_reply(part));
-            parts.extend(restored);
-            Ok(())
-        })
-        .await
     }
 
     pub(crate) async fn start(&self, input_bytes: u32) -> Result<(), AiError> {
@@ -237,17 +214,36 @@ impl Output {
         Ok(total.requests)
     }
     pub(crate) async fn text(&self, text: &str) -> Result<(), AiError> {
-        self.append(text, false).await
+        self.append_all(&[Streamed::Text(text)]).await
     }
+    #[cfg(test)]
     pub(crate) async fn reasoning(&self, text: &str) -> Result<(), AiError> {
-        self.append(text, true).await
+        self.append_all(&[Streamed::Reasoning(text)]).await
     }
-    async fn append(&self, text: &str, reasoning: bool) -> Result<(), AiError> {
-        if text.is_empty() {
+    pub(crate) async fn append_all(&self, fragments: &[Streamed<'_>]) -> Result<(), AiError> {
+        self.append_transcript(fragments, []).await
+    }
+
+    /// Applies one observation of the root and its children to the same reply.
+    /// The lease protects both the ordered transcript and the tool facts that
+    /// other writers may have committed in that reply.
+    pub(super) async fn append_transcript<'a>(
+        &self,
+        fragments: &[Streamed<'_>],
+        children: impl IntoIterator<Item = &'a SubagentView>,
+    ) -> Result<(), AiError> {
+        let mut children = children.into_iter().peekable();
+        if children.peek().is_none()
+            && fragments
+                .iter()
+                .all(|fragment| matches!(fragment, Streamed::Text("") | Streamed::Reasoning("")))
+        {
             return Ok(());
         }
-        self.update_parts(|parts| {
-            let total: usize = parts
+        // A cancelling run still owns observations already emitted by Rig.
+        // This path records transcript facts without starting any effect.
+        self.update_parts(true, |parts| {
+            let mut total: usize = parts
                 .iter()
                 .filter_map(|p| match p {
                     MessagePart::Text { text } | MessagePart::Reasoning { text } => {
@@ -256,14 +252,60 @@ impl Output {
                     _ => None,
                 })
                 .sum();
-            if total.saturating_add(text.len()) > 16 * 1024 * 1024 {
-                return Err(AiError::BudgetExhausted);
+            for fragment in fragments {
+                if let Streamed::BeginModel(anchor) = fragment {
+                    if let Some(index) = parts
+                        .iter()
+                        .rposition(|part| matches!(part, MessagePart::ModelBoundary { .. }))
+                    {
+                        let replayed = matches!(&parts[index],
+                            MessagePart::ModelBoundary { anchor: saved } if saved == anchor);
+                        parts.remove(index);
+                        if replayed {
+                            let mut tail = parts.split_off(index);
+                            tail.retain(|part| match part {
+                                MessagePart::Text { text } | MessagePart::Reasoning { text } => {
+                                    total -= text.len();
+                                    false
+                                }
+                                _ => true,
+                            });
+                            parts.extend(tail);
+                        }
+                    }
+                    parts.push(MessagePart::ModelBoundary {
+                        anchor: anchor.clone(),
+                    });
+                    continue;
+                }
+                let text = fragment.text();
+                if text.is_empty() {
+                    continue;
+                }
+                total = total.saturating_add(text.len());
+                if total > 16 * 1024 * 1024 {
+                    return Err(AiError::BudgetExhausted);
+                }
+                let reasoning = fragment.is_reasoning();
+                match parts.last_mut() {
+                    Some(MessagePart::Text { text: saved }) if !reasoning => saved.push_str(text),
+                    Some(MessagePart::Reasoning { text: saved }) if reasoning => {
+                        saved.push_str(text)
+                    }
+                    _ if reasoning => parts.push(MessagePart::Reasoning { text: text.into() }),
+                    _ => parts.push(MessagePart::Text { text: text.into() }),
+                }
             }
-            match parts.last_mut() {
-                Some(MessagePart::Text { text: saved }) if !reasoning => saved.push_str(text),
-                Some(MessagePart::Reasoning { text: saved }) if reasoning => saved.push_str(text),
-                _ if reasoning => parts.push(MessagePart::Reasoning { text: text.into() }),
-                _ => parts.push(MessagePart::Text { text: text.into() }),
+            for child in children {
+                if let Some(MessagePart::Subagent { task }) = parts.iter_mut().find(
+                    |part| matches!(part, MessagePart::Subagent { task } if task.id == child.id),
+                ) {
+                    task.clone_from(child);
+                } else {
+                    parts.push(MessagePart::Subagent {
+                        task: child.clone(),
+                    });
+                }
             }
             Ok(())
         })
@@ -276,7 +318,7 @@ impl Output {
         target: Option<String>,
         text: String,
     ) -> Result<(), AiError> {
-        self.update_parts(|parts| {
+        self.update_parts(false, |parts| {
             parts.push(MessagePart::Supervision { id, target, text });
             Ok(())
         })
@@ -313,16 +355,17 @@ impl Output {
             return Ok(existing.id.clone());
         }
         parts.push(MessagePart::Result { reference });
-        Self::commit_parts(tx, lease, row, parts).await
+        Self::commit_parts(tx, lease, row, parts, false).await
     }
 
     async fn update_parts(
         &self,
+        allow_cancelling: bool,
         edit: impl FnOnce(&mut Vec<MessagePart>) -> Result<(), AiError>,
     ) -> Result<(), AiError> {
         let mut current = self.current.lock().await;
         let tx = self.db.begin().await?;
-        runs::lock(&tx, &self.lease, false).await?;
+        runs::lock(&tx, &self.lease, allow_cancelling).await?;
         let row = if let Some(id) = current.as_ref() {
             Some(
                 ai_message::Entity::find_by_id(id)
@@ -337,7 +380,7 @@ impl Output {
             .as_ref()
             .map_or_else(Vec::new, |row| row.parts.parts().to_vec());
         edit(&mut parts)?;
-        *current = Some(Self::commit_parts(tx, &self.lease, row, parts).await?);
+        *current = Some(Self::commit_parts(tx, &self.lease, row, parts, allow_cancelling).await?);
         Ok(())
     }
 
@@ -346,19 +389,21 @@ impl Output {
         lease: &Lease,
         row: Option<ai_message::Model>,
         parts: Vec<MessagePart>,
+        allow_cancelling: bool,
     ) -> Result<String, AiError> {
         let version = row.as_ref().map(|row| row.version as u32);
         let id = row.map_or_else(|| uuid::Uuid::new_v4().to_string(), |row| row.id);
-        runs::message(
+        runs::write_message(
             &tx,
             lease,
             &id,
             version,
             MessageParts::new(parts).map_err(|_| AiError::InvalidRequest)?,
             MessageState::Streaming,
+            allow_cancelling,
         )
         .await?;
-        runs::commit(tx, lease).await?;
+        runs::commit_locked(tx, lease).await?;
         Ok(id)
     }
     pub(crate) async fn usage(&self, usage: &rig_core::completion::Usage) -> Result<(), AiError> {
@@ -507,5 +552,102 @@ mod tests {
             .unwrap();
         let page = ai::history_page(&db, &session.id, None, 20).await.unwrap();
         assert!(page.messages.last().unwrap().usage.is_none());
+    }
+    #[tokio::test]
+    async fn fragments_keep_their_order_and_touching_ones_of_a_kind_merge() {
+        let (_root, db, session) = fixture().await;
+        let run = ai::start_run(&db, request(&session), None).await.unwrap();
+        let lease = runs::claim(&db, &run.id, &uuid::Uuid::new_v4().to_string())
+            .await
+            .unwrap()
+            .unwrap();
+        let output = Output::new(db.clone(), lease);
+        output.start(100).await.unwrap();
+        let shape = |output: &Output| {
+            let db = output.db.clone();
+            let session = session.id.clone();
+            async move {
+                ai::history_page(&db, &session, None, 20)
+                    .await
+                    .unwrap()
+                    .messages
+                    .last()
+                    .unwrap()
+                    .parts
+                    .parts()
+                    .iter()
+                    .filter_map(|part| match part {
+                        MessagePart::Text { text } => Some(("text", text.clone())),
+                        MessagePart::Reasoning { text } => Some(("reasoning", text.clone())),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            }
+        };
+        output
+            .append_all(&[
+                Streamed::Text("先看"),
+                Streamed::Reasoning("想想"),
+                Streamed::Text("目录"),
+            ])
+            .await
+            .unwrap();
+        // A later batch continues the part the last fragment left open.
+        output
+            .append_all(&[Streamed::Text("有两章")])
+            .await
+            .unwrap();
+        output
+            .append_all(&[Streamed::Reasoning(""), Streamed::Text("")])
+            .await
+            .unwrap();
+        assert_eq!(
+            shape(&output).await,
+            [
+                ("text", "先看".into()),
+                ("reasoning", "想想".into()),
+                ("text", "目录有两章".into()),
+            ]
+        );
+        // Anything that lands between two fragments ends the passage: what the
+        // model says after a tool call is a new passage, after it.
+        let id = output.id().await.unwrap();
+        let tx = db.begin().await.unwrap();
+        super::super::tools::begin(
+            &tx,
+            &output.lease,
+            &id,
+            "directory",
+            "directory",
+            serde_json::json!({}),
+        )
+        .await
+        .unwrap();
+        runs::commit(tx, &output.lease).await.unwrap();
+        output
+            .append_all(&[Streamed::Text("看完了")])
+            .await
+            .unwrap();
+        let page = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+        let parts = page.messages.last().unwrap().parts.parts();
+        assert_eq!(
+            parts
+                .iter()
+                .map(|part| match part {
+                    MessagePart::Text { text } => ("text", Some(text.as_str())),
+                    MessagePart::Reasoning { text } => ("reasoning", Some(text.as_str())),
+                    MessagePart::Tool { .. } => ("tool", None),
+                    MessagePart::Result { .. } => ("result", None),
+                    _ => ("other", None),
+                })
+                .collect::<Vec<_>>(),
+            [
+                ("text", Some("先看")),
+                ("reasoning", Some("想想")),
+                ("text", Some("目录有两章")),
+                ("tool", None),
+                ("text", Some("看完了")),
+            ]
+        );
     }
 }

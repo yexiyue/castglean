@@ -199,9 +199,9 @@ for (const [locale, theme, platform] of [
     const tabs = header.getByRole("tablist");
     const assistant = tabs.getByRole("tab", { name: en ? "AI assistant" : "AI 助手", exact: true });
     const inspector = tabs.getByRole("tab", { name: en ? "Clip properties" : "片段属性", exact: true });
-    const session = header.getByRole("button", { name: en ? "Switch conversation" : "切换会话", exact: true });
+    const session = header.getByRole("button", { name: en ? /^Switch conversation:/ : /^切换会话：/ });
     const newSessionLabel = en ? "New conversation" : "新建会话";
-    const newSession = header.getByRole("button", { name: newSessionLabel, exact: true });
+    const newSession = page.getByRole("button", { name: newSessionLabel, exact: true });
     const sessionDialog = page.getByRole("dialog", { name: en ? "Switch conversation" : "切换会话" });
     const history = header.getByRole("button", { name: en ? "Analysis versions" : "分析版本历史", exact: true });
     await expect(rail.getByRole("button")).toHaveCount(1);
@@ -229,7 +229,7 @@ for (const [locale, theme, platform] of [
     await assistant.press("Enter");
     await expect(assistant).toHaveAttribute("aria-selected", "true");
     await expect(history).toHaveCount(0);
-    await checkHeader(newSession, session);
+    await checkHeader(session);
 
     if (platform === "windows") {
       const controls = top.getByRole("group", { name: en ? "Window controls" : "窗口控制" });
@@ -240,6 +240,7 @@ for (const [locale, theme, platform] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
     await session.click();
     await expect(sessionDialog).toBeVisible();
+    await expect(newSession).toBeVisible();
     await expect(sessionDialog.getByRole("option", { name: newSessionLabel, exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(session).toBeFocused();
@@ -316,6 +317,7 @@ for (const [locale, theme, platform] of [
     await expect(assistant).toHaveAttribute("aria-selected", "true");
     await expectDraftAndScroll();
 
+    await session.click();
     await newSession.click();
     await expect(sessionDialog).toBeHidden();
     await expect(input).toHaveValue("");
@@ -326,29 +328,38 @@ for (const [locale, theme, platform] of [
   });
 }
 
-test("an active subagent receives a follow-up and can be stopped on its own", async ({ page }) => {
+test("follow-up routes to a running subagent, clears after send, and preserves a draft when stopped", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto(projectUrl + "&subagentControls=1");
   await openRightView(page, "assistant");
   const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
   await input.fill("并行分析两章");
   await input.press("Enter");
-  const recipient = page.getByLabel("补充说明的接收者");
-  await expect(recipient).toBeVisible();
-  await recipient.selectOption("child-1");
+  const activity = page.locator('[data-slot="activity-group"]');
+  await expect(activity).toHaveCount(1);
+  await activity.locator('[data-slot="activity-trigger"]').click();
+  const ask = activity.getByRole("button", { name: "追问 第二章分析", exact: true });
+  const stop = activity.getByRole("button", { name: "停止 第二章分析", exact: true });
+  const recipient = page.locator('[data-slot="composer-recipient"]');
+  await ask.click();
+  await expect(input).toBeFocused();
+  await expect(recipient).toContainText("第二章分析");
   await input.fill("请复核引号内说话人。");
   await input.press("Enter");
   await expect(input).toHaveValue("");
-  const stop = page.getByRole("button", { name: "停止所选子任务" });
+  await expect(recipient).toHaveCount(0);
+  await input.fill("保留这份草稿");
+  await ask.click();
   await stop.click();
+  await expect(recipient).toHaveCount(0);
+  await expect(input).toHaveValue("保留这份草稿");
+  await expect(stop).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.fixture.calls
     .filter(({ command }) => command === "agent_control")
     .map(({ args }) => ({ target: args.subagentId, action: args.action })))).toEqual([
     { target: "child-1", action: { kind: "message", text: "请复核引号内说话人。" } },
     { target: "child-1", action: { kind: "stop" } },
   ]);
-  await expect(stop).toBeDisabled();
-  await recipient.selectOption("");
   await expect(page.getByRole("button", { name: "停止生成" })).toBeEnabled();
 });
 
@@ -373,19 +384,91 @@ test("forking a completed reply opens the independent conversation", async ({ pa
     .map(({ args }) => args.messageId))).toEqual(["reply-1", "forked-session/reply-1"]);
 });
 
-test("subagent controls fit the narrow English dark-mode composer", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 720 });
-  await page.goto(projectUrl + "&subagentControls=1&locale=en&theme=dark");
+test("a new conversation stays writable after the previous stream reconnects", async ({ page }) => {
+  await page.goto(projectUrl + "&subagentControls=1");
   await openRightView(page, "assistant");
-  const input = page.getByRole("textbox", { name: "Project question or additional details" });
-  await input.fill("Analyze two chapters independently");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("并行分析两章");
   await input.press("Enter");
-  const recipient = page.getByLabel("Follow-up recipient");
-  await expect(recipient).toBeVisible();
-  await expect(recipient).toHaveValue("");
-  const form = input.locator("xpath=ancestor::form");
-  const bounds = await form.boundingBox();
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(1024);
-  await recipient.selectOption("child-1");
-  await expect(form.getByRole("button", { name: "Stop selected subtask" })).toBeVisible();
+  await expect(page.locator('[data-slot="activity-group"]')).toHaveCount(1);
+
+  const historyReads = () => page.evaluate(() => window.fixture.calls
+    .filter(({ command }) => command === "agent_history").length);
+  const beforeReset = await historyReads();
+  await page.evaluate(() => window.fixture.resetAgent());
+  await expect.poll(historyReads).toBeGreaterThan(beforeReset);
+  await expect(page.locator('[data-slot="activity-group"]')).toHaveCount(1);
+
+  const beforeNew = await historyReads();
+  await page.getByRole("button", { name: /^切换会话：/ }).click();
+  await page.getByRole("button", { name: "新建会话", exact: true }).click();
+  await input.fill("检查当前章");
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+  expect(await historyReads()).toBe(beforeNew);
 });
+
+for (const ready of [false, true]) {
+  test(`empty assistant puts the chapter's next action first (analysis ready: ${ready})`, async ({ page }) => {
+    await page.goto(projectUrl + (ready ? "&groupSpeech=1" : ""));
+    await openRightView(page, "assistant");
+    const buttons = page.locator('[data-slot="chapter-suggestions"]').getByRole("button");
+    await expect(buttons.first()).toHaveText(ready ? "收听本章多角色版" : "分析本章角色");
+    await expect(buttons.last()).toHaveText("检查分章");
+  });
+}
+
+for (const [locale, theme] of [["zh", "light"], ["zh", "dark"], ["en", "light"], ["en", "dark"]]) {
+  test(`activity list and recipient fit a 380px window (${locale}, ${theme})`, async ({ page }) => {
+    const english = locale === "en";
+    await page.setViewportSize({ width: 380, height: 600 });
+    await page.goto(`${projectUrl}&subagentControls=1&compactActivityReply=1&locale=${locale}&theme=${theme}`);
+    await openRightView(page, "assistant");
+    const input = page.getByRole("textbox", { name: english ? "Project question or additional details" : "工程问题或补充说明" });
+    await input.fill("Analyze two chapters independently");
+    await input.press("Enter");
+    const heading = page.getByRole("heading", { level: 2, name: "阅读摘要" });
+    await expect(heading).toHaveCSS("font-size", "16px");
+    const table = page.locator(".aui-md-table-wrapper");
+    await expect.poll(() => table.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    const activity = page.locator('[data-slot="activity-group"]');
+    await expect(activity).toHaveCount(1);
+    const trigger = activity.locator('[data-slot="activity-trigger"]');
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.focus();
+    await trigger.press("Enter");
+    await expect(trigger).toBeFocused();
+    const list = activity.locator('[data-slot="activity-list"]');
+    await expect.poll(() => list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const first = activity.getByRole("button", { name: english ? "Reasoning" : "思考", exact: true });
+    await first.click();
+    await expect(activity.getByText("先检查原文。")).toBeVisible();
+    const taskRow = activity.locator('[data-tool-call-id="child-1"]');
+    await expect(taskRow.locator('[data-slot="activity-row-elapsed"]')).toHaveText(/s$/);
+    const child = taskRow.getByRole("button", { name: /^第二章分析/ });
+    await child.click();
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await expect(activity.getByText("正在阅读第二章。")).toBeVisible();
+    const ask = activity.getByRole("button", { name: english ? "Ask 第二章分析" : "追问 第二章分析", exact: true });
+    await ask.click();
+    const chip = page.locator('[data-slot="composer-recipient"]');
+    await expect(chip).toBeVisible();
+    expect((await chip.boundingBox()).x + (await chip.boundingBox()).width).toBeLessThanOrEqual(380);
+    await chip.getByRole("button", { name: english ? "Remove follow-up recipient" : "移除追问目标" }).click();
+    await expect(input).toBeFocused();
+    await expect(chip).toHaveCount(0);
+    const failure = activity.locator('[data-tool-call-id="failed-read"]').getByRole("button");
+    await failure.scrollIntoViewIfNeeded();
+    const readerPosition = () => page.getByRole("log").evaluate((element) => ({
+      scrollTop: element.scrollTop,
+      width: element.clientWidth,
+      pageScrollTop: window.scrollY,
+    }));
+    const failurePoint = await failure.boundingBox();
+    const before = await readerPosition();
+    await page.mouse.click(failurePoint.x + failurePoint.width / 2, failurePoint.y + failurePoint.height / 2);
+    await expect(child).toHaveAttribute("aria-expanded", "false");
+    await expect(activity.getByText("PRIVATE_PROVIDER_RESPONSE")).toHaveCount(0);
+    expect(await readerPosition()).toEqual(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
+  });
+}

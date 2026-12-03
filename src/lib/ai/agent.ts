@@ -1,5 +1,12 @@
 import { AbstractAgent } from "@ag-ui/client";
-import type { BaseEvent, EventType, Message, RunAgentInput } from "@ag-ui/core";
+import type {
+  BaseEvent,
+  Message,
+  RunAgentInput,
+  SubagentErrorEvent,
+  SubagentFinishedEvent,
+  SubagentStartedEvent,
+} from "@ag-ui/core";
 import { Channel } from "@tauri-apps/api/core";
 import { Observable } from "rxjs";
 import type {
@@ -35,19 +42,51 @@ function insertBeforeId<T extends { id: string }>(
   loaded: T[],
   anchor: string | undefined,
 ): T[] {
-  const loadedById = new Map(loaded.map((value) => [value.id, value]));
-  const historyIds = new Set(history.map((value) => value.id));
-  const remaining = loaded.filter((value) => !historyIds.has(value.id));
-  const position = Math.max(
-    0,
-    remaining.findIndex((value) => value.id === anchor),
-  );
-  return [
-    ...remaining.slice(0, position),
-    ...history.map((value) => loadedById.get(value.id) ?? value),
-    ...remaining.slice(position),
-  ];
+  if (loaded.length === 0) return history;
+  const positions = new Map<string, number>();
+  for (const [index, value] of loaded.entries()) {
+    if (!positions.has(value.id)) positions.set(value.id, index);
+  }
+  let insertion = anchor === undefined ? 0 : positions.get(anchor) ?? 0;
+  const additions = new Map<number, T[]>();
+  for (const value of [...history].reverse()) {
+    const overlap = positions.get(value.id);
+    if (overlap !== undefined) {
+      insertion = overlap;
+      continue;
+    }
+    const group = additions.get(insertion) ?? [];
+    group.push(value);
+    additions.set(insertion, group);
+  }
+  return loaded.flatMap((value, index) => [
+    ...(additions.get(index)?.reverse() ?? []),
+    value,
+  ]);
 }
+
+function snapshotMessages(page: AgentPage): Message[] {
+  const boundaries = new Set(
+    page.records
+      .filter((record, index) => record.role === "assistant" &&
+        page.records[index - 1]?.role === "assistant")
+      .map((record) => record.id),
+  );
+  return (page.messages as Message[]).flatMap((message) => {
+    if (!boundaries.delete(message.id)) return [message];
+    // The runtime otherwise joins all adjacent assistant records, including a
+    // retry and its predecessor. This empty system record is a display fence.
+    return [
+      { id: `${message.id}:boundary`, role: "system", content: "" },
+      message,
+    ];
+  });
+}
+
+type SubagentDeclaration =
+  | SubagentStartedEvent
+  | SubagentFinishedEvent
+  | SubagentErrorEvent;
 
 function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
   if (!earlier || earlier.session.id !== newer.session.id) return newer;
@@ -63,6 +102,10 @@ function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
     else if (earlier.before != null)
       before = Math.min(earlier.before, newer.before);
   }
+  const declarations = newer.declarations as SubagentDeclaration[];
+  const updatedChildren = new Set(
+    declarations.map((event) => event.subagentRunId),
+  );
   return {
     ...newer,
     messages: mergeById(
@@ -73,6 +116,12 @@ function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
     runs: mergeById(earlier.runs, newer.runs),
     castingProgress: { ...earlier.castingProgress, ...newer.castingProgress },
     contexts: { ...earlier.contexts, ...newer.contexts },
+    declarations: [
+      ...(earlier.declarations as SubagentDeclaration[]).filter(
+        (event) => !updatedChildren.has(event.subagentRunId),
+      ),
+      ...declarations,
+    ],
     before,
   };
 }
@@ -98,6 +147,12 @@ export class AiRequestError extends Error {
         : null;
   }
 }
+
+/** Fold the host's ordered records into one reply and its nested transcripts. */
+export const HOST_RUNTIME_OPTIONS = {
+  joinAdjacentAssistantMessages: true,
+  joinStrategy: "concat-content",
+} as const;
 
 type Options = {
   sessionId: string;
@@ -128,7 +183,6 @@ export class DesktopAgent extends AbstractAgent {
   private historyAnchor:
     | { message: string | undefined; record: string | undefined }
     | undefined;
-
   constructor(private readonly options: Options) {
     super({ threadId: options.sessionId });
   }
@@ -336,41 +390,19 @@ export class DesktopAgent extends AbstractAgent {
         if (event.type === "SUBAGENT_STARTED" && "subagentRunId" in event)
           announcedChildren.add(String(event.subagentRunId));
         if (event.type === "MESSAGES_SNAPSHOT") {
-          // assistant-ui joins snapshot messages via the accompanying subagent
-          // declarations. Older pages can be present only on this client.
-          for (const record of page.records) {
-            for (const child of record.subagents ?? []) {
-              if (announcedChildren.has(child.id)) continue;
-              announcedChildren.add(child.id);
-              const start = {
-                type: "SUBAGENT_STARTED" as EventType.SUBAGENT_STARTED,
-                subagentRunId: child.id,
-                parentToolCallId: child.id,
-                parentMessageId: child.parent
-                  ? `${child.parent}:reply`
-                  : record.id,
-                name: child.title,
-              };
-              subscriber.next(start);
-              const end = {
-                subagentRunId: child.id,
-                ...(child.state === "completed"
-                  ? { type: "SUBAGENT_FINISHED" as EventType.SUBAGENT_FINISHED }
-                  : {
-                      type: "SUBAGENT_ERROR" as EventType.SUBAGENT_ERROR,
-                      message:
-                        child.state === "interrupted"
-                          ? "cancelled"
-                          : "task_failed",
-                    }),
-              };
-              if (child.state !== "running") subscriber.next(end);
+          // Retain declarations for every loaded reply, including replies that
+          // have since moved outside the host's window.
+          let alreadyAnnounced = false;
+          for (const declaration of page.declarations as SubagentDeclaration[]) {
+            if (declaration.type === "SUBAGENT_STARTED") {
+              const id = declaration.subagentRunId;
+              alreadyAnnounced = announcedChildren.has(id);
+              announcedChildren.add(id);
             }
+            if (!alreadyAnnounced) subscriber.next(declaration);
           }
-          subscriber.next({ ...event, messages: page.messages as Message[] });
-        } else {
-          subscriber.next(event);
-        }
+          subscriber.next({ ...event, messages: snapshotMessages(page) });
+        } else subscriber.next(event);
       }
       void commands
         .agentAcknowledge(this.threadId, subscription, frame.cursor)

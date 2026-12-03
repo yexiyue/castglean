@@ -1,16 +1,11 @@
-import {
-  MessagePartPrimitive,
-  MessagePrimitive,
-  type ToolCallMessagePartComponent,
-  type ToolCallMessagePartProps,
+import type {
+  ToolCallMessagePartComponent,
+  ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useContext } from "react";
-import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import {
-  TaskCard,
-  type TaskCardState,
-} from "@/components/assistant-ui/elements/task-card";
+import { TaskCard } from "@/components/assistant-ui/elements/task-card";
+import { TaskCardLane } from "@/components/assistant-ui/elements/task-card.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
@@ -20,8 +15,10 @@ import {
 import { DomainToolContext } from "@/components/assistant-ui/tools/domain-tool-context";
 import { toolPresentation } from "@/components/assistant-ui/tools/tool-presentation";
 import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
+import { taskStateOf } from "@/components/assistant-ui/utils/task";
 
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { selectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 
 /**
@@ -34,73 +31,55 @@ export function stripFailedToolBody<T extends ToolCallMessagePartProps>(
   return part.isError ? { ...part, result: undefined } : part;
 }
 
-function DelegatedTask({ part }: { part: ToolCallMessagePartProps }) {
-  const { args, isError, messages, result, status } = part;
+/** A `task` call without a nested conversation yet still shows its outcome. */
+const DelegatedTask: ToolCallMessagePartComponent = (part) => {
   const { t } = useLingui();
-  const outcome =
-    result && typeof result === "object" && "status" in result
-      ? result.status
-      : null;
-  const state: TaskCardState =
-    outcome === "interrupted"
-      ? "cancelled"
-      : isError || outcome === "failed"
-        ? "failed"
-        : outcome === "completed"
-          ? "done"
-          : status?.type === "running"
-            ? "working"
-            : "waiting";
   return (
     <TaskCard
+      data-tool-call-id={part.toolCallId}
       label={
-        typeof args.description === "string" ? args.description : t`子任务`
+        typeof part.args.description === "string"
+          ? part.args.description
+          : t`子任务`
       }
-      state={state}
-    >
-      {messages?.some((message) => message.content.length > 0) && (
-        <MessagePartPrimitive.Messages>
-          {({ message }) =>
-            message.role === "assistant" && (
-              <MessagePrimitive.Parts>
-                {({ part }) => {
-                  if (part.type === "text") return <MarkdownText />;
-                  if (part.type === "tool-call")
-                    return <AgentToolUI {...part} />;
-                  return null;
-                }}
-              </MessagePrimitive.Parts>
-            )
-          }
-        </MessagePartPrimitive.Messages>
-      )}
-    </TaskCard>
-  );
-}
-
-/** Renders host tool calls through Thread's tool slot. */
-export const AgentToolUI: ToolCallMessagePartComponent = (part) => {
-  const { t } = useLingui();
-  if (part.toolName === "task") return <DelegatedTask part={part} />;
-  if (domainToolNames.includes(part.toolName))
-    return <DomainToolCard {...part} />;
-
-  const { title, icon, detail } = toolPresentation(part.toolName);
-  const line = part.args.line;
-  const pattern = part.args.pattern;
-  const summary =
-    part.toolName === "read_context" && typeof line === "number"
-      ? t`第 ${line + 1} 行`
-      : part.toolName === "search_headings" && typeof pattern === "string"
-        ? pattern
-        : detail;
-  return (
-    <ToolFallback
-      {...stripFailedToolBody(part)}
-      presentation={{ title: t(title), icon, detail: summary }}
+      state={taskStateOf(part)}
     />
   );
 };
+
+/** Renders host tool calls through Thread's tool slot. */
+export const AgentToolUI: ToolCallMessagePartComponent = (part) => {
+  const present = useAgentToolPresentation();
+  if (part.toolName === "task")
+    return part.messages === undefined ? (
+      <DelegatedTask {...part} />
+    ) : (
+      <TaskCardLane
+        part={{ ...part, messages: part.messages }}
+        tools={AgentToolUI}
+      />
+    );
+  if (domainToolNames.includes(part.toolName))
+    return <DomainToolCard {...part} />;
+
+  return (
+    <ToolFallback {...stripFailedToolBody(part)} presentation={present(part)} />
+  );
+};
+
+export function useAgentToolPresentation() {
+  const { t } = useLingui();
+  return (part: Pick<ToolCallMessagePartProps, "toolName" | "args">) => {
+    const { title, icon, detail } = toolPresentation(part.toolName);
+    const { line, pattern } = part.args;
+    let summary = detail;
+    if (part.toolName === "read_context" && typeof line === "number")
+      summary = t`第 ${line + 1} 行`;
+    if (part.toolName === "search_headings" && typeof pattern === "string")
+      summary = pattern;
+    return { title: t(title), icon, detail: summary };
+  };
+}
 
 export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
   const context = useContext(DomainToolContext);
@@ -186,35 +165,40 @@ export const SelectionAttributionTool: ToolCallMessagePartComponent = (
           })
         : undefined;
   return (
-    <div
-      className="space-y-2 rounded-md border p-3 text-sm"
+    <Card
+      size="sm"
+      variant="muted"
       data-slot="selection-attribution-suggestion"
     >
-      <p className="font-medium">
-        <Trans>AI 建议归属</Trans>
-      </p>
-      {suggestion.speaker?.type === "narrator" && (
-        <p>
-          <Trans>旁白</Trans>
+      <CardHeader>
+        <CardTitle className="font-semibold">
+          <Trans>AI 建议归属</Trans>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {suggestion.speaker?.type === "narrator" && (
+          <p>
+            <Trans>旁白</Trans>
+          </p>
+        )}
+        {name && <p>{name}</p>}
+        <p className="wrap-break-word text-muted-foreground">
+          {suggestion.reason}
         </p>
-      )}
-      {name && <p>{name}</p>}
-      <p className="wrap-break-word text-muted-foreground">
-        {suggestion.reason}
-      </p>
-      {inChapter && context.onReviewSelection ? (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => context.onReviewSelection?.(suggestion)}
-        >
-          <Trans>核对选区归属</Trans>
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          <Trans>返回原章节可核对这条建议。</Trans>
-        </p>
-      )}
-    </div>
+        {inChapter && context.onReviewSelection ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => context.onReviewSelection?.(suggestion)}
+          >
+            <Trans>核对选区归属</Trans>
+          </Button>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            <Trans>返回原章节可核对这条建议。</Trans>
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 };

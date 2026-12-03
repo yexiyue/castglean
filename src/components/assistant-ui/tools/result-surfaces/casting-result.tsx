@@ -96,11 +96,7 @@ export function CastingResultSurface({
     ? suggestion.charactersStale || suggestion.catalogStale
     : false;
   return (
-    <Card
-      size="sm"
-      data-casting-review={reference.id}
-      className="gap-2 bg-muted/50 ring-0"
-    >
+    <Card size="sm" data-casting-review={reference.id} variant="muted">
       <CardHeader>
         <CardTitle className="font-semibold">
           <Trans>选角建议</Trans>

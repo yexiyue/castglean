@@ -9,26 +9,32 @@ async function open(browser, scenario) {
   return page;
 }
 
-test("an empty unsaved conversation keeps the sole saved conversation reachable", async ({ flowBrowser }) => {
+test("the session popover creates and switches conversations with the keyboard", async ({ flowBrowser }) => {
   const page = await open(flowBrowser, "history");
-  const switcher = page.getByRole("button", { name: "切换会话", exact: true });
-  const dialog = page.getByRole("dialog", { name: "切换会话" });
-  await page.getByRole("button", { name: "新建会话", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  const switcher = page.getByRole("button", { name: /^切换会话：/ });
+  const palette = page.getByRole("dialog", { name: "切换会话", exact: true });
+  await expect(switcher).toHaveText("已有会话");
+  await switcher.click();
+  await palette.getByRole("button", { name: "新建会话", exact: true }).click();
+  await expect(palette).toBeHidden();
   await expect(page.getByLabel("当前会话")).not.toHaveText("session");
   await switcher.click();
-  const search = dialog.getByRole("combobox", { name: "搜索会话" });
+  const search = palette.getByRole("combobox", { name: "搜索会话" });
   await expect(search).toBeFocused();
-  await expect(dialog.getByRole("option", { name: "新建会话", exact: true })).toHaveCount(0);
   await search.fill("无匹配结果");
   await expect(page.getByText("未找到会话")).toBeVisible();
   await search.fill("已有");
-  await expect(page.getByRole("option", { name: "已有会话", exact: true })).toBeVisible();
+  await expect(palette.getByRole("option", { name: "已有会话", exact: true })).toBeVisible();
   await search.press("ArrowDown");
   await search.press("Enter");
-  await expect(page.getByRole("dialog", { name: "切换会话" })).toBeHidden();
+  await expect(palette).toBeHidden();
   await expect(switcher).toBeFocused();
   await expect(page.getByLabel("当前会话")).toHaveText("session");
+  await switcher.click();
+  await expect(search).toBeFocused();
+  await search.press("Escape");
+  await expect(palette).toBeHidden();
+  await expect(switcher).toBeFocused();
   expect(await page.evaluate(() => window.agentRegression.calls.filter(c => c === "agent_start"))).toEqual([]);
 });
 

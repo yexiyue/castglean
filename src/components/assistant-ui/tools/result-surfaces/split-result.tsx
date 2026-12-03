@@ -79,11 +79,7 @@ export function SplitResultSurface({
     !!proposal &&
     (proposal.stale || proposal.baseRevision !== context.projectRevision);
   return (
-    <Card
-      size="sm"
-      data-split-review-card={reference.id}
-      className="gap-2 bg-muted/50 ring-0"
-    >
+    <Card size="sm" data-split-review-card={reference.id} variant="muted">
       <CardHeader>
         <CardTitle className="font-semibold">
           <Trans>候选分章方案</Trans>

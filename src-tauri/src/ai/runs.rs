@@ -212,7 +212,19 @@ pub(crate) async fn message(
     parts: messages::MessageParts,
     state: MessageState,
 ) -> Result<(), AiError> {
-    lock(tx, lease, false).await?;
+    write_message(tx, lease, id, expected_version, parts, state, false).await
+}
+
+pub(super) async fn write_message(
+    tx: &impl ConnectionTrait,
+    lease: &Lease,
+    id: &str,
+    expected_version: Option<u32>,
+    parts: messages::MessageParts,
+    state: MessageState,
+    allow_cancelling: bool,
+) -> Result<(), AiError> {
+    lock(tx, lease, allow_cancelling).await?;
     if id.is_empty() || id.len() > 128 {
         return Err(AiError::InvalidRequest);
     }
@@ -298,6 +310,11 @@ pub(crate) async fn checkpoint(
 /// many message, budget, tool and candidate rows it changed.
 pub(crate) async fn commit(tx: DatabaseTransaction, lease: &Lease) -> Result<(), AiError> {
     lock(&tx, lease, false).await?;
+    commit_locked(tx, lease).await
+}
+
+/// Applies the cursor and publishes a transaction that already owns a run lease.
+pub(super) async fn commit_locked(tx: DatabaseTransaction, lease: &Lease) -> Result<(), AiError> {
     bump(&tx, &lease.session_id).await?;
     tx.commit().await?;
     lease.published().await;
@@ -350,32 +367,12 @@ pub(crate) async fn finish(
     if matches!(saved.status.as_str(), "failed" | "cancelled") {
         super::interrupts::close(&tx, &lease.run_id).await?;
     }
-    if matches!(saved.status.as_str(), "succeeded" | "waiting_for_input") {
-        let rows = ai_message::Entity::find()
-            .filter(ai_message::Column::RunId.eq(lease.run_id()))
-            .filter(ai_message::Column::Status.eq("streaming"))
-            .all(&tx)
-            .await?;
-        for row in rows {
-            if row.parts.parts().iter().any(|part| {
-                matches!(
-                    part,
-                    messages::MessagePart::Tool {
-                        state: messages::ToolState::Running | messages::ToolState::Interrupted,
-                        ..
-                    }
-                )
-            }) {
-                continue;
-            }
-            let version = row.version.checked_add(1).ok_or(AiError::StorageFailed)?;
-            let mut message = row.into_active_model();
-            message.version = Set(version);
-            message.status = Set("complete".into());
-            message.update(&tx).await?;
-        }
-    }
-    interrupt_messages(&tx, &lease.run_id).await?;
+    settle_messages(
+        &tx,
+        lease.run_id(),
+        matches!(saved.status.as_str(), "succeeded" | "waiting_for_input"),
+    )
+    .await?;
     bump(&tx, &lease.session_id).await?;
     tx.commit().await?;
     lease.published().await;
@@ -430,49 +427,69 @@ async fn cancel_in(tx: DatabaseTransaction, row: ai_run::Model) -> Result<RunInf
     let saved = active.update(&tx).await?;
     if queued && recovered {
         super::interrupts::close(&tx, &saved.id).await?;
-        interrupt_messages(&tx, &saved.id).await?;
+        settle_messages(&tx, &saved.id, false).await?;
     }
     bump(&tx, &session_id).await?;
     tx.commit().await?;
     super::history::run_info(saved)
 }
 
-async fn interrupt_messages(tx: &impl ConnectionTrait, run_id: &str) -> Result<(), AiError> {
+/// Closes unfinished effects in the same transaction that ends their run.
+async fn settle_messages(
+    tx: &impl ConnectionTrait,
+    run_id: &str,
+    success: bool,
+) -> Result<(), AiError> {
+    use messages::{MessagePart, ToolState};
     let rows = ai_message::Entity::find()
         .filter(ai_message::Column::RunId.eq(run_id))
-        .filter(ai_message::Column::Status.eq("streaming"))
+        .filter(ai_message::Column::Role.eq("assistant"))
         .all(tx)
         .await?;
     for row in rows {
-        let parts = row
-            .parts
-            .parts()
-            .iter()
-            .cloned()
-            .map(|mut part| {
-                match &mut part {
-                    messages::MessagePart::Tool { state, result, .. }
-                        if *state == messages::ToolState::Running =>
-                    {
-                        *state = messages::ToolState::Interrupted;
-                        *result = None;
-                    }
-                    messages::MessagePart::Subagent { task }
-                        if task.state == messages::ToolState::Running =>
-                    {
-                        task.state = messages::ToolState::Interrupted;
-                    }
-                    _ => {}
+        let mut parts = row.parts.parts().to_vec();
+        let mut changed = false;
+        for part in &mut parts {
+            match part {
+                MessagePart::Tool { state, .. } if *state == ToolState::Running => {
+                    *state = ToolState::Interrupted;
+                    changed = true;
                 }
-                part
-            })
-            .collect();
+                MessagePart::Subagent { task } if task.state == ToolState::Running => {
+                    changed |= task.set_state(ToolState::Interrupted);
+                }
+                _ => {}
+            }
+        }
+        let streaming = row.status == "streaming";
+        if !streaming && !changed {
+            continue;
+        }
+        let has_interrupted_tool = parts.iter().any(|part| {
+            matches!(
+                part,
+                MessagePart::Tool {
+                    state: ToolState::Interrupted,
+                    ..
+                }
+            )
+        });
         let version = row.version.checked_add(1).ok_or(AiError::StorageFailed)?;
-        let mut active = row.into_active_model();
-        active.parts = Set(messages::MessageParts::new(parts).map_err(|_| AiError::StorageFailed)?);
-        active.status = Set("interrupted".into());
-        active.version = Set(version);
-        active.update(tx).await?;
+        let mut message = row.into_active_model();
+        if changed {
+            message.parts =
+                Set(messages::MessageParts::new(parts).map_err(|_| AiError::StorageFailed)?);
+        }
+        if streaming {
+            let status = if success && !has_interrupted_tool {
+                "complete"
+            } else {
+                "interrupted"
+            };
+            message.status = Set(status.into());
+        }
+        message.version = Set(version);
+        message.update(tx).await?;
     }
     Ok(())
 }
@@ -544,7 +561,7 @@ pub(crate) async fn interrupt_previous(
         active.error = Set(Some("interrupted".into()));
         active.finished_at = Set(Some(crate::timestamp::unix_seconds()));
         active.update(&tx).await?;
-        interrupt_messages(&tx, &run_id).await?;
+        settle_messages(&tx, &run_id, false).await?;
         bump(&tx, &session_id).await?;
     }
     tx.commit().await?;

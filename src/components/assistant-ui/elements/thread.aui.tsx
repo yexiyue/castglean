@@ -99,6 +99,8 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
  */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
+  /** Renders a reply-wide activity group at the first grouped activity. */
+  ActivityGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   /** A component, or plain content rendered as-is in the empty thread. */
   Welcome?: ComponentType | ReactNode | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
@@ -365,6 +367,7 @@ const ThreadMessage: FC = () => {
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
+  if (role === "system") return null;
   if (isEditing) return <EditComposer />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessageComponent />;
@@ -612,6 +615,7 @@ const AssistantMessage: FC<{
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     ReasoningGroup,
+    ActivityGroup: ActivityGroupComponent,
     TaskGroup: TaskGroupComponent,
   } = useContext(ThreadComponentsContext);
   const hasReply = useAuiState((s) =>
@@ -637,13 +641,17 @@ const AssistantMessage: FC<{
     >
       <div
         data-slot="aui_assistant-message-content"
-        className="min-w-0 space-y-1.5 leading-relaxed wrap-break-word text-foreground"
+        className="min-w-0 space-y-1 text-sm wrap-break-word text-foreground [&_.aui-md-h1]:text-base [&_.aui-md-h2]:text-base [&_.aui-md-h3]:text-sm"
       >
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
             switch (part.type) {
               case "group-chainOfThought":
-                return <div data-slot="aui_chain-of-thought">{children}</div>;
+                return ActivityGroupComponent ? (
+                  <ActivityGroupComponent group={part} />
+                ) : (
+                  <div data-slot="aui_chain-of-thought">{children}</div>
+                );
               case "group-task":
                 return TaskGroupComponent ? (
                   <TaskGroupComponent group={part} />
@@ -779,7 +787,7 @@ const UserMessage: FC = () => {
       data-role="user"
     >
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-lg px-3 py-2 leading-relaxed wrap-break-word empty:hidden">
+        <div className="aui-user-message-content peer bg-muted text-foreground rounded-lg px-2.5 py-1.5 text-sm wrap-break-word empty:hidden">
           <MessagePrimitive.Parts components={{}} />
         </div>
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
@@ -796,6 +804,7 @@ const UserMessage: FC = () => {
 };
 
 const UserActionBar: FC = () => {
+  const { t } = useLingui();
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
@@ -803,7 +812,13 @@ const UserActionBar: FC = () => {
       className="aui-user-action-bar-root flex flex-col items-end"
     >
       <ActionBarPrimitive.Edit asChild>
-        <TooltipIconButton tooltip="Edit" className="aui-user-action-edit">
+        <TooltipIconButton
+          tooltip={t({
+            message: "编辑消息",
+            comment: "Edit the user’s message in the assistant thread",
+          })}
+          className="aui-user-action-edit"
+        >
           <PencilIcon />
         </TooltipIconButton>
       </ActionBarPrimitive.Edit>
@@ -812,6 +827,7 @@ const UserActionBar: FC = () => {
 };
 
 const EditComposer: FC = () => {
+  const { t } = useLingui();
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
@@ -825,12 +841,12 @@ const EditComposer: FC = () => {
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
           <ComposerPrimitive.Cancel asChild>
             <Button variant="ghost" size="sm" className="h-8 px-3">
-              Cancel
+              {t`取消`}
             </Button>
           </ComposerPrimitive.Cancel>
           <ComposerPrimitive.Send asChild>
             <Button size="sm" className="h-8 px-3">
-              Update
+              {t`更新消息`}
             </Button>
           </ComposerPrimitive.Send>
         </div>
@@ -843,6 +859,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
   className,
   ...rest
 }) => {
+  const { t } = useLingui();
   return (
     <BranchPickerPrimitive.Root
       hideWhenSingleBranch
@@ -853,7 +870,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
       {...rest}
     >
       <BranchPickerPrimitive.Previous asChild>
-        <TooltipIconButton tooltip="Previous">
+        <TooltipIconButton tooltip={t`上一个回复版本`}>
           <ChevronLeftIcon />
         </TooltipIconButton>
       </BranchPickerPrimitive.Previous>
@@ -861,7 +878,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
         <BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count />
       </span>
       <BranchPickerPrimitive.Next asChild>
-        <TooltipIconButton tooltip="Next">
+        <TooltipIconButton tooltip={t`下一个回复版本`}>
           <ChevronRightIcon />
         </TooltipIconButton>
       </BranchPickerPrimitive.Next>
