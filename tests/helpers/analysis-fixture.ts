@@ -195,7 +195,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }
  case "agent_sessions": value = { sessions: [...sessions.values()].filter(s => s.session.taskKind === a.taskKind && (a.taskKind === "project_assistant" || s.session.chapterId === a.chapterId)).map(s => s.session), before: null }; break;
- case "agent_session_create": { if (!sessions.has(a.request.id)) sessions.set(a.request.id, { session: { ...a.request, configuration: null, budget: { requests: 0, inputBytes: 0, toolCalls: 0, toolBytes: 0 }, sequence: 0 }, messages: [], records: [], runs: [], castingProgress: {}, interrupts: [], contexts: {}, run: null, before: null }); value = sessions.get(a.request.id).session; break; }
+ case "agent_session_create": { if (!sessions.has(a.request.id)) sessions.set(a.request.id, { session: { ...a.request, configuration: null, budget: { requests: 0, inputBytes: 0, toolCalls: 0, toolBytes: 0 }, sequence: 0 }, messages: [], records: [], runs: [], castingProgress: {}, interrupts: [], contexts: {}, declarations: [], run: null, before: null }); value = sessions.get(a.request.id).session; break; }
  case "agent_history": if((window as any).fixture.failAgentHistory) throw "storage_failed"; value = sessions.get(a.sessionId); break;
  case "agent_fork": {
    const source = sessions.get(a.sessionId);
@@ -220,10 +220,15 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    const child = history.records.flatMap((row: any) => row.subagents ?? [])
      .find((task: any) => task.id === a.subagentId);
    if (history.run.id !== a.runId || (a.subagentId && !child)) throw "invalid_request";
-   if (a.action.kind === "stop") child.state = "interrupted";
+   if (a.action.kind === "stop") {
+     child.state = "interrupted";
+     const receipt = history.messages.find((message: any) => message.role === "tool" && message.toolCallId === child.id);
+     child.timing.completedAtMs = String(Date.now());
+     receipt.content = JSON.stringify({status: child.state, timing: child.timing});
+   }
    const channel = agentChannels.get(a.sessionId);
    channel?.onmessage({type:"events",cursor:++history.session.sequence,restore:false,
-     page:structuredClone(history),events:[]});
+     page:structuredClone(history),events:[{type:"MESSAGES_SNAPSHOT",messages:structuredClone(history.messages)}]});
    value = null;
    break;
  }
@@ -286,14 +291,17 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  }
  const scenario = fixtureParams.get("agentScenario");
  if (scenario) {
-   const status = ["nested","result","analysis-result","unknown-stage","global-split","global-cast","casting-card"].includes(scenario) ? "succeeded" : scenario;
+   const status = ["nested","result","analysis-result","unknown-stage","global-split","global-cast","casting-card","adjacent-replies"].includes(scenario) ? "succeeded" : scenario;
    history.session.configuration = r.configuration; history.session.sequence++;
    history.run = {id:r.input.runId,sessionId:r.input.threadId,configuration:r.configuration,status,error:status === "failed" ? "timeout" : null,retryOf:history.run?.id??null,budget:history.session.budget,baseRevision:1,workspaceContext:{action:r.workspaceContext?.action === "listen" ? "listen" : "analyze",chapterId:"chapter-0"}};
    if(scenario==="global-split") history.run.workspaceContext={action:"auto",chapterId:"chapter-0"};
    if(scenario==="global-cast") history.run.workspaceContext={action:"cast",chapterId:null};
    history.runs = [...history.runs, history.run]; history.contexts[r.input.runId] = history.run.workspaceContext;
    history.messages = [{id:"scenario-user",role:"user",content:"分析当前章"},{id:"scenario-result",role:"assistant",content:"合成任务说明，已有内容保留。"}];
-   history.records = history.messages.map((m:any)=>({id:m.id,runId:r.input.runId,status:"complete",usage:null,results:[],tools:{}}));
+   if (scenario === "adjacent-replies") {
+     history.messages.splice(1, 0, { id: "prior-reply", role: "assistant", content: "前一次回复。" });
+   }
+   history.records = history.messages.map((m:any)=>({id:m.id,role:m.role,runId:r.input.runId,status:"complete",usage:null,results:[],tools:{},subagents:[]}));
    if (fixtureParams.has("analysisTaskReasoning")) {
      history.messages.splice(1, 0, {
        id: "scenario-result:reasoning", role: "reasoning",
@@ -372,15 +380,40 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    ).join("\n\n");
  }
  history.runs.push(history.run);
- history.records.push({ id: replyId, runId, forkable: r.workspaceContext?.action === "auto" && !r.workspaceContext.selection, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
+ history.records.push({ id: replyId, role:"assistant", subagents:[], runId, forkable: r.workspaceContext?.action === "auto" && !r.workspaceContext.selection, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
  if (fixtureParams.has("subagentControls")) {
    history.run.status = "running";
-   history.records.at(-1).status = "streaming";
-   history.records.at(-1).subagents = [{id:"child-1",agent:"child",parent:null,
-     title:"第二章分析",state:"running",text:"",toolCallIds:[]}];
-   history.messages.at(-1).toolCalls = [{id:"child-1",type:"function",
-     function:{name:"task",arguments:'{"description":"第二章分析"}'}}];
-   history.messages.push({id:"child-1:reply",role:"assistant",subagentRunId:"child-1",content:"正在阅读第二章。"});
+   const record = history.records.at(-1);
+   record.role = "assistant";
+   record.status = "streaming";
+   record.subagents = [{id:"child-1",agent:"child",parent:null,
+     title:"第二章分析",state:"running",timing:{startedAtMs:String(Date.now()-5000),completedAtMs:null},entries:[{type:"text",text:"正在阅读第二章。"}]}];
+   const failedId = "failed-read";
+   const options = Array.from({ length: 18 }, (_, index) => ({
+     id: `read-${index}`, type: "function", function: {
+       name: "read_context", arguments: JSON.stringify({line: index}),
+     },
+   }));
+   const reply = history.messages.at(-1);
+   if (fixtureParams.has("compactActivityReply")) {
+     reply.content = "## 阅读摘要\n\n- 已查看原文\n\n| 原文 | 归属 |\n| --- | --- |\n| " + "Transcript".repeat(60) + " | 阿岚 |";
+   }
+   history.messages.pop();
+   history.messages.push(
+     {id:replyId,role:"reasoning",content:"先检查原文。"},
+     {id:replyId,role:"assistant",toolCalls:options.slice(0,2)},
+     reply,
+     {id:replyId,role:"assistant",toolCalls:[{id:"child-1",type:"function",
+       function:{name:"task",arguments:'{"description":"第二章分析"}'}}]},
+     {id:replyId,role:"assistant",toolCalls:[...options.slice(2),{id:failedId,type:"function",
+       function:{name:"chapter_lookup",arguments:'{"id":"chapter"}'}}]},
+     {id:replyId,role:"assistant",content:""},
+     {id:"child-1:reply",role:"assistant",subagentRunId:"child-1",content:"正在阅读第二章。"},
+     {id:`${replyId}:tool:child-1`,role:"tool",toolCallId:"child-1",content:JSON.stringify({ status:"running", timing:record.subagents[0].timing })},
+     ...options.map((tool) => ({id:`${replyId}:tool:${tool.id}`,role:"tool",toolCallId:tool.id,content:'{"output":{"lines":2}}'})),
+     {id:`${replyId}:tool:${failedId}`,role:"tool",toolCallId:failedId,content:"PRIVATE_PROVIDER_RESPONSE",error:"tool_failed"},
+   );
+   history.declarations = [{type:"SUBAGENT_STARTED",subagentRunId:"child-1",parentToolCallId:"child-1",parentMessageId:replyId,name:"第二章分析"}];
  }
  if (fixtureParams.has("splitToolReview") && splitting) {
    const reference = results[0];
@@ -397,9 +430,13 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    history.messages.unshift({ id: "split-trigger", role: "user", content: "请检查全书分章结构。" });
    const record = history.records.find((message: any) => message.id === replyId);
    record.status = "streaming";
-   const reasoning = { id: `${replyId}:reasoning`, role: "reasoning",
-     content: "先核对标题规则。" };
-   history.messages.splice(history.messages.indexOf(reply), 0, reasoning);
+   const { toolCalls, ...text } = reply;
+   history.messages.splice(history.messages.indexOf(reply), 1,
+     { id:replyId, role:"reasoning", content:"先核对标题规则。" },
+     text,
+     { id:replyId, role:"assistant", toolCalls },
+     { id:replyId, role:"assistant", content:"" },
+   );
  }
  if((window as any).fixture.resumeReplyPending){(window as any).fixture.resumeReplyPending=false;throw new Error("synthetic resume reply lost")}
  value = history.run; break; }
@@ -425,61 +462,54 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
      };
    }
    if(history.nativeEvents){a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events:history.nativeEvents});value=null;break;}
-   const events: any[] = history.run ? [{type:"RUN_STARTED",threadId:a.sessionId,runId:history.run.id}] : [];
+   const replayId = history.run?.id ?? `history:${a.sessionId}`;
+   const events: any[] = [{type:"RUN_STARTED",threadId:a.sessionId,runId:replayId}];
+   if (fixtureParams.has("subagentControls") && history.declarations?.length) {
+     const reply = history.records.at(-1);
+     events.push(
+       {type:"TEXT_MESSAGE_START",messageId:reply.id,role:"assistant"},
+       {type:"TEXT_MESSAGE_END",messageId:reply.id},
+       ...history.declarations,
+       {type:"MESSAGES_SNAPSHOT",messages:history.messages},
+     );
+     a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events});
+     value = null; break;
+   }
+
    if (fixtureParams.has("splitReplay") && history.run?.id === splitProposal?.runId) {
      const live = sessions.get(a.sessionId);
-     const reply = history.messages.find((message: any) => message.role === "assistant");
-     const reasoning = history.messages.find((message: any) => message.role === "reasoning");
-     const start = { type: "TEXT_MESSAGE_START", messageId: reply.id, role: "assistant" };
-     const content = [
-       { type: "REASONING_START", messageId: reasoning.id },
-       { type: "REASONING_MESSAGE_START", messageId: reasoning.id, role: "reasoning" },
-       { type: "REASONING_MESSAGE_CONTENT", messageId: reasoning.id, delta: reasoning.content },
-       { type: "TEXT_MESSAGE_CONTENT", messageId: reply.id, delta: reply.content },
+     const reply = history.records.at(-1);
+     const boundary = [
+       ...events,
+       { type:"TEXT_MESSAGE_START", messageId:reply.id, role:"assistant" },
+       { type:"TEXT_MESSAGE_END", messageId:reply.id },
      ];
-     const tools = reply.toolCalls.flatMap((call: any) => [
-       { type: "TOOL_CALL_START", parentMessageId: reply.id, toolCallId: call.id, toolCallName: call.function.name },
-       { type: "TOOL_CALL_ARGS", toolCallId: call.id, delta: call.function.arguments },
-       { type: "TOOL_CALL_END", toolCallId: call.id },
-     ]);
-     const terminal = [
-       { type: "REASONING_MESSAGE_END", messageId: reasoning.id },
-       { type: "REASONING_END", messageId: reasoning.id },
-       { type: "TEXT_MESSAGE_END", messageId: reply.id },
-     ];
-     const results = history.messages.filter((message: any) => message.role === "tool").map((message: any) =>
-       ({ type: "TOOL_CALL_RESULT", toolCallId: message.toolCallId, messageId: message.id, content: message.content }));
-     const send = (restore: boolean, page: any, events: any[], outcome: any[] = []) =>
-       a.channel.onmessage({ type: "events", cursor: page.session.sequence, restore, page, events: [
-         ...events, { type: "MESSAGES_SNAPSHOT", messages: page.messages }, ...outcome,
+     const terminal = { type:"RUN_FINISHED", threadId:a.sessionId, runId:history.run.id, outcome:{type:"success"} };
+     const send = (restore: boolean, page: any, events: any[] = [], finished = false) =>
+       a.channel.onmessage({ type:"events", cursor:page.session.sequence, restore, page, events:[
+         ...events,
+         { type:"MESSAGES_SNAPSHOT", messages:page.messages },
+         ...(finished ? [terminal] : []),
        ] });
-     const outcome = [
-       { type: "RUN_FINISHED", threadId: a.sessionId, runId: history.run.id, outcome: { type: "success" } },
-     ];
      if (history.run.status === "succeeded") {
-       send(true, history, [...events, start, ...content, ...terminal, ...tools, ...results], outcome);
+       send(true, history, boundary, true);
      } else {
-       const empty = { ...reply, content: "", toolCalls: [] };
        const user = history.messages.find((message: any) => message.role === "user");
-       send(true, { ...history, messages: [user, empty] }, [...events, start]);
+       send(true, { ...history, messages:[user, {id:reply.id,role:"assistant",content:""}] }, boundary);
        window.fixture.advanceSplit = () => {
+         live.session.sequence++;
          const partial = structuredClone(live);
-         partial.session.sequence = ++live.session.sequence;
-         partial.messages = [user, reasoning, { ...reply, toolCalls: [] }];
-         send(false, partial, content);
-         const withTools = structuredClone(live);
-         withTools.session.sequence = ++live.session.sequence;
-         withTools.messages = [user, reasoning, reply];
-         send(false, withTools, tools);
+         partial.messages = partial.messages.filter((message: any) => message.role !== "tool");
+         send(false, partial);
        };
        window.fixture.completeSplit = () => {
          live.session.sequence++;
          live.run.status = "succeeded";
          live.records.find((record: any) => record.id === reply.id).status = "complete";
-         send(false, structuredClone(live), [...terminal, ...results], outcome);
+         send(false, structuredClone(live), [], true);
        };
      }
-     return { handled: true, value: null };
+     return { handled:true, value:null };
    }
    if(history.messages.some((m:any)=>m.id==="parent")) events.push({type:"TEXT_MESSAGE_START",messageId:"parent",role:"assistant"},{type:"TEXT_MESSAGE_CONTENT",messageId:"parent",delta:history.messages.find((m:any)=>m.id==="parent")?.content||""},{type:"TEXT_MESSAGE_END",messageId:"parent"});
    for(const message of history.messages) for(const call of message.toolCalls??[]) {
@@ -490,6 +520,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    events.push({type:"MESSAGES_SNAPSHOT",messages:history.messages});
    if(history.run && !["queued","running","cancelling"].includes(history.run.status)) events.push({type:"RUN_FINISHED",threadId:a.sessionId,runId:history.run.id,outcome:history.interrupts.length?{type:"interrupt",interrupts:history.interrupts}:{type:"success"}});
+   if (!history.run) events.push({type:"RUN_FINISHED",threadId:a.sessionId,runId:replayId,outcome:{type:"success"}});
    a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events});
    value = null; break;
  }

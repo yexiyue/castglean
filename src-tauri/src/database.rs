@@ -65,7 +65,7 @@ pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    use sea_orm::{ConnectionTrait, DbBackend, EntityTrait, Statement};
 
     async fn execute(db: &DatabaseConnection, sql: &str) -> Result<(), sea_orm::DbErr> {
         db.execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
@@ -259,7 +259,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 20);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 21);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(
@@ -477,6 +477,56 @@ mod tests {
             10
         );
         drop(owner);
+    }
+
+    #[tokio::test]
+    async fn version_20_cutover_keeps_candidates_after_discarding_their_runs() {
+        let (root, db) = fixture().await;
+        session(&db, "legacy").await;
+        run(&db, "old-run", "legacy", "old-request", "succeeded")
+            .await
+            .unwrap();
+        execute(&db, "DROP TABLE split_proposals").await.unwrap();
+        execute(
+            &db,
+            "CREATE TABLE split_proposals (
+            id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id),
+            run_id TEXT NOT NULL REFERENCES ai_runs(id), base_revision INTEGER NOT NULL,
+            source_hashes JSON NOT NULL, version INTEGER NOT NULL, content JSON NOT NULL,
+            status TEXT NOT NULL
+        )",
+        )
+        .await
+        .unwrap();
+        execute(&db, "INSERT INTO split_proposals VALUES ('candidate', 'p', 'old-run', 1, '{}', 1, '{}', 'pending')").await.unwrap();
+        execute(&db, "PRAGMA user_version = 20").await.unwrap();
+        db.close().await.unwrap();
+
+        let reopened = open(&root.path().join("test.sqlite3")).await.unwrap();
+        let row = entity::split_proposal::Entity::find_by_id("candidate")
+            .one(&reopened)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.run_id, "old-run");
+        assert_eq!(row.status, "pending");
+        assert!(
+            entity::ai_run::Entity::find_by_id("old-run")
+                .one(&reopened)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            reopened
+                .query_all_raw(Statement::from_string(
+                    DbBackend::Sqlite,
+                    "PRAGMA foreign_key_check",
+                ))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

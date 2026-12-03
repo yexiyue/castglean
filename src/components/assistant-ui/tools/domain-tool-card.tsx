@@ -1,4 +1,7 @@
-import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
+import type {
+  ToolCallMessagePartComponent,
+  ToolCallMessagePartProps,
+} from "@assistant-ui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useContext, useEffect, useState } from "react";
 import {
@@ -24,10 +27,7 @@ export const DomainToolCard: ToolCallMessagePartComponent = ({
   result,
   argsText,
 }) => {
-  const context = useContext(DomainToolContext);
   const { t } = useLingui();
-  const parsed = isError ? null : parseToolResult(result);
-  const reference = parsed?.reference;
   const { title, icon } = toolPresentation(toolName);
   const isRequiresAction = status?.type === "requires-action";
   const [open, setOpen] = useState(isRequiresAction);
@@ -52,14 +52,24 @@ export const DomainToolCard: ToolCallMessagePartComponent = ({
           ) : null}
         </ToolFallbackContent>
       </ToolFallbackRoot>
-      {reference && context ? (
-        <AgentResult
-          projectId={context.projectId}
-          version={context.version}
-          reference={reference}
-          onReview={context.onReview}
-        />
-      ) : null}
+      <DomainToolResult result={result} isError={isError} />
     </>
   );
 };
+
+export function DomainToolResult({
+  result,
+  isError,
+}: Pick<ToolCallMessagePartProps, "result" | "isError">) {
+  const context = useContext(DomainToolContext);
+  const reference = isError ? undefined : parseToolResult(result)?.reference;
+  if (!reference || !context) return null;
+  return (
+    <AgentResult
+      projectId={context.projectId}
+      version={context.version}
+      reference={reference}
+      onReview={context.onReview}
+    />
+  );
+}

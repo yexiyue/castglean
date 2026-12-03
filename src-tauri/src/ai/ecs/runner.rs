@@ -6,8 +6,8 @@ use super::{
 };
 use crate::ai::{
     AiError, RunFailure,
-    messages::{MessagePart, SubagentView, ToolState},
-    output::Output,
+    messages::{SubagentTiming, SubagentView, ToolState},
+    output::{Output, Streamed},
 };
 use bevy_app::{App, AppExit, Last, Startup, TaskPoolPlugin, Update};
 use bevy_ecs::prelude::*;
@@ -43,12 +43,12 @@ use rig_ecs::{
     session_log::{SessionLog, SessionLogPlugin, open_session},
     spawn::spawn_root,
     stage::{
-        AgentPass, Decision, Effect, ForAgent, Outcome, PrepareSystems, ReadyToStart, Settled,
-        Stage,
+        AgentPass, BetweenStages, Decision, Effect, ForAgent, Outcome, PrepareSystems,
+        ReadyToStart, Settled, Stage,
     },
     tasks::Wake,
     tools::{InReply, ToolOptions, ToolRequest, WorldToolsExt},
-    turn::{ModelRequest, StreamDelta},
+    turn::{ModelRequest, StreamDelta, TurnCall},
 };
 use rig_harness::{
     agent_title::AgentTitle, ask::AskPlugin, clock::ClockPlugin, commands::CommandPlugin,
@@ -114,7 +114,16 @@ struct Execution {
     resuming: bool,
     compact: bool,
     children: HashMap<String, SubagentView>,
-    dirty_children: std::collections::HashSet<String>,
+    dirty_children: Vec<String>,
+    model_anchors: HashMap<Entity, String>,
+}
+
+impl Execution {
+    fn mark_child_dirty(&mut self, id: &str) {
+        if !self.dirty_children.iter().any(|dirty| dirty == id) {
+            self.dirty_children.push(id.to_owned());
+        }
+    }
 }
 
 pub(super) async fn execute(run: Run) -> Result<(), RunFailure> {
@@ -253,6 +262,7 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         compact: run.compact,
         children: collaboration.children,
         dirty_children: Default::default(),
+        model_anchors: HashMap::new(),
     });
     app.add_systems(Startup, init.before(StartupSystems::FirstAgent))
         .add_systems(
@@ -264,18 +274,16 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         .add_systems(
             AgentPass,
             (
-                (prepare, retry_interrupted).in_set(PrepareSystems::Edit),
+                (retry_interrupted, prepare_models, prepare_tools)
+                    .chain()
+                    .in_set(PrepareSystems::Edit),
                 carry_on.in_set(Stage::Gate),
             ),
         )
         .add_observer(turn_finished)
         .add_observer(child_lifecycle_changed)
-        .add_systems(
-            Update,
-            (publish_stream, publish_children, cancel)
-                .chain()
-                .after(rig_ecs::stage::AgentLoop),
-        )
+        .add_systems(BetweenStages, publish_stream)
+        .add_systems(Update, cancel.after(rig_ecs::stage::AgentLoop))
         .add_systems(Last, finish)
         .add_systems(Persist, persistent_failure.after(WriteLogs));
     let wake = app.world().resource::<Wake>().clone();
@@ -358,44 +366,11 @@ fn init(world: &mut World) {
             .entries()
             .find(|entry| entry.author.and_then(|author| author.request.as_ref()) == Some(request))
     });
-    if let Some(entry) = request {
+    if request.is_some() {
         let terminal = history.turns().next_back().and_then(|(_, turn)| turn.end);
-        let restored = history
-            .entries()
-            .skip(entry.index + 1)
-            .filter_map(|entry| {
-                let ModelMessage::Assistant(reply) = entry.message else {
-                    return None;
-                };
-                Some(reply.content.iter())
-            })
-            .flatten()
-            .filter_map(|part| {
-                use rig_core::message::AssistantContent;
-                match part {
-                    AssistantContent::Text(value) => Some(MessagePart::Text {
-                        text: value.text.clone(),
-                    }),
-                    AssistantContent::Reasoning(value)
-                        if !value.redacted && !value.text.is_empty() =>
-                    {
-                        Some(MessagePart::Reasoning {
-                            text: value.text.clone(),
-                        })
-                    }
-                    _ => None,
-                }
-            })
-            .collect();
+        // The Rig log resumes execution. The committed message is already
+        // the transcript and must retain its interleaving with tool facts.
         let mut state = world.resource_mut::<Execution>();
-        if let Some(output) = &state.output
-            && state
-                .runtime
-                .block_on(output.restore_reply(restored))
-                .is_err()
-        {
-            state.effects.fail(RunFailure::StorageFailed);
-        }
         state.resuming = true;
         state.end = terminal.map(|end| match end {
             TurnEnd::Answered { .. } => Ok(()),
@@ -479,19 +454,32 @@ fn limit_delegations(
     }
 }
 
-fn prepare(
+type ModelRequestData = (
+    Entity,
+    &'static Effect,
+    &'static ForAgent,
+    &'static mut ModelRequest,
+    Has<TurnCall>,
+);
+
+fn prepare_models(
     mut state: ResMut<Execution>,
-    start: Res<Start>,
     schemas: Res<ToolSchemas>,
-    mut requests: Query<(&Effect, &ForAgent, &mut ModelRequest), Added<rig_ecs::stage::Admitted>>,
-    tool_calls: Query<
-        (&Effect, &InReply, &ForAgent, &ToolRequest),
-        Added<rig_ecs::stage::Admitted>,
-    >,
-    agents: Query<&AgentId>,
+    mut requests: Query<ModelRequestData, Added<rig_ecs::stage::Admitted>>,
     connections: Query<&Connection>,
+    conversations: Query<&Conversation>,
 ) {
-    for (effect, agent, mut model) in &mut requests {
+    for (entity, effect, agent, mut model, turn_call) in &mut requests {
+        if turn_call
+            && let Ok(conversation) = conversations.get(agent.0)
+            && let Some(entry) = conversation.entries().next_back()
+        {
+            // Rig saves the input conversation before it starts the effect.
+            // A rerun after a crash has this same anchor even with a new entity.
+            state
+                .model_anchors
+                .insert(entity, format!("{}:{}", entry.made, entry.id));
+        }
         let request = model.request_mut();
         if let Some(max) = connections
             .get(agent.0)
@@ -509,6 +497,18 @@ fn prepare(
             state.effects.identify_child_model(effect.id());
         }
     }
+}
+
+fn prepare_tools(
+    mut state: ResMut<Execution>,
+    start: Res<Start>,
+    schemas: Res<ToolSchemas>,
+    tool_calls: Query<
+        (&Effect, &InReply, &ForAgent, &ToolRequest),
+        Added<rig_ecs::stage::Admitted>,
+    >,
+    agents: Query<&AgentId>,
+) {
     // Unlike the per-process EffectId, the call position survives restoration.
     let mut identities = HashMap::new();
     let mut has_child_calls = false;
@@ -521,11 +521,13 @@ fn prepare(
                 && let Some(run_id) = &start.request_id
                 && let Ok(id) = crate::ai::dispatch::conversation_call_id(&run_id.0, &position)
                 && let Some(child) = state.children.get_mut(&agent_id.0)
-                && !child.tool_call_ids.contains(&id)
             {
-                child.tool_call_ids.push(id);
+                if !child.record_tool(id, request.call.function.name.to_string()) {
+                    state.effects.fail(RunFailure::ToolFailed);
+                    continue;
+                }
                 has_child_calls = true;
-                state.dirty_children.insert(agent_id.0.clone());
+                state.mark_child_dirty(&agent_id.0);
             }
             identities.insert(
                 effect.id(),
@@ -538,7 +540,7 @@ fn prepare(
     }
     if has_child_calls {
         // Persist attribution before a tool starts publishing its own receipt.
-        save_children(&mut state);
+        save_transcript(&mut state, &[]);
     }
     state.effects.identify(identities);
 }
@@ -568,22 +570,24 @@ fn turn_finished(
     } else if let Ok(agent) = agents.get(*agent)
         && let Some(child) = state.children.get_mut(&agent.0)
     {
-        child.state = match outcome {
+        child.set_state(match outcome {
             TurnOutcome::Answered(_) => ToolState::Completed,
             TurnOutcome::Failed(_) => ToolState::Failed,
             TurnOutcome::Stopped(_) => ToolState::Interrupted,
-        };
+        });
         if child.state == ToolState::Interrupted
             && !state.token.is_cancelled()
             && let Some(output) = &state.output
             && state
                 .runtime
-                .block_on(output.cancel_subagent_calls(&child.tool_call_ids))
+                .block_on(output.cancel_subagent_calls(
+                    &child.tool_call_ids().map(Into::into).collect::<Vec<_>>(),
+                ))
                 .is_err()
         {
             state.effects.fail(RunFailure::StorageFailed);
         }
-        state.dirty_children.insert(agent.0.clone());
+        state.mark_child_dirty(&agent.0);
     }
 }
 
@@ -600,30 +604,64 @@ fn child_spawned(
     let (Ok(agent), Some(run)) = (ids.get(spawned.0), &start.request_id) else {
         return;
     };
-    let parent = ids
-        .get(parent.0)
-        .ok()
-        .and_then(|id| state.children.get(&id.0));
-    let task = child_view(run, agent, &request.title, parent);
-    state.dirty_children.insert(agent.0.clone());
-    state.children.insert(agent.0.clone(), task);
+    if state.children.contains_key(&agent.0) {
+        return;
+    }
+    let delegator = ids.get(parent.0).ok().map(|id| id.0.clone());
+    let parent = attach(&mut state, delegator, run, agent);
+    state.mark_child_dirty(&agent.0);
+    state.children.insert(
+        agent.0.clone(),
+        child_view(run, agent, &request.title, parent),
+    );
+}
+
+/// A child's identity survives restoration: it is derived from the request
+/// the run belongs to and from the child itself, never from this process.
+fn child_id(run: &RequestId, agent: &AgentId) -> String {
+    crate::project::hash(format!("rig-child:{}:{}", run.0, agent.0).as_bytes())
 }
 
 fn child_view(
     run: &RequestId,
     agent: &AgentId,
     title: &str,
-    parent: Option<&SubagentView>,
+    parent: Option<String>,
 ) -> SubagentView {
     SubagentView {
-        id: crate::project::hash(format!("rig-child:{}:{}", run.0, agent.0).as_bytes()),
+        id: child_id(run, agent),
         agent: agent.0.clone(),
-        parent: parent.map(|task| task.id.clone()),
+        parent,
         title: title.chars().take(120).collect(),
         state: ToolState::Running,
-        text: String::new(),
-        tool_call_ids: Vec::new(),
+        timing: Some(SubagentTiming {
+            started_at_ms: crate::timestamp::unix_milliseconds(),
+            completed_at_ms: None,
+        }),
+        entries: Vec::new(),
     }
+}
+
+/// Registers a delegation with the agent that made it. Delegating is a step
+/// of the delegator's own transcript, recorded where it happened, so a nested
+/// child can be shown between the text and tool calls around it. Returns the
+/// parent's id; the root delegates too, but it is not a transcript of its own.
+fn attach(
+    state: &mut Execution,
+    delegator: Option<String>,
+    run: &RequestId,
+    agent: &AgentId,
+) -> Option<String> {
+    let delegator = delegator?;
+    let parent = state.children.get_mut(&delegator)?;
+    let parent_id = parent.id.clone();
+    let call = child_id(run, agent);
+    if parent.record_tool(call, "task".into()) {
+        state.mark_child_dirty(&delegator);
+    } else {
+        state.effects.fail(RunFailure::ToolFailed);
+    }
+    Some(parent_id)
 }
 
 fn child_started(
@@ -638,64 +676,60 @@ fn child_started(
         return;
     };
     if let Some(task) = state.children.get_mut(&agent.0) {
-        task.state = ToolState::Running;
+        task.set_state(ToolState::Running);
     } else {
-        let parent = children
+        let delegator = children
             .get(lineage.parent())
             .ok()
-            .and_then(|(id, _, _)| state.children.get(&id.0));
-        let task = child_view(run, agent, &title.0, parent);
-        state.children.insert(agent.0.clone(), task);
+            .map(|(id, _, _)| id.0.clone());
+        let parent = attach(&mut state, delegator, run, agent);
+        state
+            .children
+            .insert(agent.0.clone(), child_view(run, agent, &title.0, parent));
     }
-    state.dirty_children.insert(agent.0.clone());
+    state.mark_child_dirty(&agent.0);
 }
 
 fn publish_stream(
     mut events: MessageReader<StreamDelta>,
     ids: Query<&AgentId>,
-    mut state: ResMut<Execution>,
+    state: ResMut<Execution>,
 ) {
-    let Some(output) = state.output.clone() else {
+    let state = state.into_inner();
+    if state.output.is_none() {
         return;
-    };
-    let mut text = String::new();
-    let mut reasoning = String::new();
+    }
+    // Rig runs BetweenStages after producing deltas and before it can start
+    // the following tool calls. Flushing at the end of Update was too late:
+    // a tool could already have written its receipt ahead of these fragments.
+    let mut streamed = Vec::new();
     for event in events.read() {
-        if event.agent != state.root {
-            if let Some(agent) = event.agent.and_then(|entity| ids.get(entity).ok())
-                && let Some(child) = state.children.get_mut(&agent.0)
-                && let StreamEvent::Text { text, .. } = &event.event
-                && child.text.len().saturating_add(text.len()) <= 256 * 1024
-            {
-                child.text.push_str(text);
-                state.dirty_children.insert(agent.0.clone());
+        let fragment = match &event.event {
+            StreamEvent::Text { text, .. } if !text.is_empty() => Streamed::Text(text),
+            StreamEvent::Reasoning { text, .. } if !text.is_empty() => Streamed::Reasoning(text),
+            _ => continue,
+        };
+        let anchor = state.model_anchors.remove(&event.effect);
+        if event.agent == state.root {
+            if let Some(anchor) = anchor {
+                streamed.push(Streamed::BeginModel(anchor));
             }
+            streamed.push(fragment);
             continue;
         }
-        match &event.event {
-            StreamEvent::Text { text: delta, .. } => text.push_str(delta),
-            StreamEvent::Reasoning { text: delta, .. } => reasoning.push_str(delta),
-            _ => {}
+        let Some(agent) = event.agent.and_then(|entity| ids.get(entity).ok()) else {
+            continue;
+        };
+        let Some(child) = state.children.get_mut(&agent.0) else {
+            continue;
+        };
+        if let Some(anchor) = anchor {
+            child.begin_model(&anchor);
         }
+        child.push_fragment(fragment.is_reasoning(), fragment.text());
+        state.mark_child_dirty(&agent.0);
     }
-    if text.is_empty() && reasoning.is_empty() {
-        return;
-    }
-    if state
-        .runtime
-        .block_on(async {
-            if !reasoning.is_empty() {
-                output.reasoning(&reasoning).await?;
-            }
-            if !text.is_empty() {
-                output.text(&text).await?;
-            }
-            Ok::<(), crate::ai::AiError>(())
-        })
-        .is_err()
-    {
-        state.effects.fail(RunFailure::StorageFailed);
-    }
+    save_transcript(state, &streamed);
 }
 
 fn child_lifecycle_changed(
@@ -721,29 +755,52 @@ fn child_lifecycle_changed(
         }
         Lifecycle::Finished(_) => return,
     };
-    if child.state != next {
-        child.state = next;
-        state.dirty_children.insert(agent.0.clone());
+    if child.set_state(next) {
+        state.mark_child_dirty(&agent.0);
     }
 }
 
-fn publish_children(mut state: ResMut<Execution>) {
-    save_children(&mut state);
+fn delegation_depth(children: &HashMap<String, SubagentView>, task: &SubagentView) -> usize {
+    let mut parent = task.parent.as_deref();
+    let mut depth = 0;
+    while let Some(id) = parent.filter(|_| depth < children.len()) {
+        depth += 1;
+        parent = children
+            .values()
+            .find(|task| task.id == id)
+            .and_then(|task| task.parent.as_deref());
+    }
+    depth
 }
 
-fn save_children(state: &mut Execution) {
-    let Some(output) = state.output.clone() else {
+fn save_transcript(state: &mut Execution, fragments: &[Streamed<'_>]) {
+    let Some(output) = &state.output else {
         return;
     };
-    for id in std::mem::take(&mut state.dirty_children) {
-        if let Some(task) = state.children.get(&id)
-            && state
-                .runtime
-                .block_on(output.subagent(task.clone()))
-                .is_err()
-        {
-            state.effects.fail(RunFailure::StorageFailed);
-        }
+    let mut children: Vec<_> = state
+        .dirty_children
+        .iter()
+        .filter_map(|id| state.children.get(id))
+        .collect();
+    // Parents are addressed by persisted task ID, not by the Rig AgentId
+    // that keys the in-memory map. New parents must precede their children.
+    children.sort_by_key(|task| delegation_depth(&state.children, task));
+    let saved = state
+        .runtime
+        .block_on(output.append_transcript(fragments, children));
+    if saved.is_err() {
+        state.effects.fail(RunFailure::StorageFailed);
+    } else {
+        state.dirty_children.clear();
+    }
+    #[cfg(test)]
+    if saved.is_ok()
+        && fragments
+            .iter()
+            .any(|fragment| matches!(fragment, Streamed::Text(_)))
+        && std::env::var_os("CASTGLEAN_CRASH_AFTER_TRANSCRIPT").is_some()
+    {
+        std::process::exit(79);
     }
 }
 
@@ -835,7 +892,7 @@ fn persistent_failure(state: Res<Execution>, log: Option<Res<SessionLog>>) {
 }
 
 fn finish(
-    state: Res<Execution>,
+    state: ResMut<Execution>,
     active: Query<(), With<ActiveTurn>>,
     awaiting: Query<&Awaiting>,
     incoming: Query<(), (With<Incoming>, Without<Settled>)>,
@@ -870,6 +927,11 @@ fn finish(
     } else {
         return;
     };
+    // Flush the last observations before the run owner settles the message
+    // and unfinished calls together with the terminal run status.
+    let state = state.into_inner();
+    save_transcript(state, &[]);
+    let answer = answer.and_then(|()| state.effects.failure().map_or(Ok(()), Err));
     if let Ok(mut result) = state.result.lock() {
         *result = Some(answer);
     }
@@ -882,7 +944,7 @@ mod tests {
     use crate::ai::{
         self,
         hook::{Hook, Policy},
-        messages::ResultReference,
+        messages::{MessagePart, ResultReference, SubagentEntry},
         runs::{self, Lease},
         test_support::{fixture, request},
         tools,
@@ -983,11 +1045,12 @@ mod tests {
                 compact: false,
                 children: HashMap::new(),
                 dirty_children: Default::default(),
+                model_anchors: HashMap::new(),
             })
             .add_observer(turn_finished)
             .add_observer(child_lifecycle_changed)
             .add_observer(child_started)
-            .add_systems(Update, publish_children.after(rig_ecs::stage::AgentLoop));
+            .add_systems(BetweenStages, publish_stream);
             app.finish();
             app.update();
             Self {
@@ -1134,7 +1197,13 @@ mod tests {
                 .children
                 .get_mut(agent)
                 .unwrap()
-                .tool_call_ids = calls.iter().map(|id| (*id).to_owned()).collect();
+                .entries = calls
+                .iter()
+                .map(|id| SubagentEntry::Tool {
+                    call_id: (*id).to_owned(),
+                    name: "inspect".into(),
+                })
+                .collect();
         }
         world.trigger(StopTurn::new(child));
         world.trigger(StopTurn::new(child));
@@ -1290,5 +1359,250 @@ mod tests {
                 "{agent}"
             );
         }
+    }
+    fn text(part: u32, text: &str) -> StreamEvent {
+        StreamEvent::Text {
+            part: rig_core::streaming::Part::new(part),
+            text: text.into(),
+        }
+    }
+
+    fn reasoning(part: u32, text: &str) -> StreamEvent {
+        StreamEvent::Reasoning {
+            part: rig_core::streaming::Part::new(part),
+            text: text.into(),
+        }
+    }
+
+    /// Runs one frame's streamed fragments through `publish_stream`, in the
+    /// order given.
+    fn stream(session: &mut Session, deltas: &[(Entity, StreamEvent)]) {
+        let world = session.app.world_mut();
+        world.init_resource::<Messages<StreamDelta>>();
+        let mut deltas_of = world.resource_mut::<Messages<StreamDelta>>();
+        for (agent, event) in deltas {
+            deltas_of.write(StreamDelta {
+                effect: Entity::PLACEHOLDER,
+                agent: Some(*agent),
+                event: event.clone(),
+            });
+        }
+        session
+            .app
+            .world_mut()
+            .run_system_cached(publish_stream)
+            .unwrap();
+    }
+
+    /// What the root streamed, in order.
+    fn reply(message: &ai::Message) -> Vec<(&str, &str)> {
+        message
+            .parts
+            .parts()
+            .iter()
+            .filter_map(|part| match part {
+                MessagePart::Text { text } => Some(("text", text.as_str())),
+                MessagePart::Reasoning { text } => Some(("reasoning", text.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What a child streamed and dispatched, in order.
+    fn entries<'a>(message: &'a ai::Message, agent: &str) -> Vec<(&'a str, &'a str)> {
+        message
+            .parts
+            .parts()
+            .iter()
+            .find_map(|part| match part {
+                MessagePart::Subagent { task } if task.agent == agent => {
+                    Some(task.entries.iter().filter_map(|entry| match entry {
+                        SubagentEntry::Text { text } => Some(("text", text.as_str())),
+                        SubagentEntry::Reasoning { text } => Some(("reasoning", text.as_str())),
+                        SubagentEntry::Tool { name, .. } => Some(("tool", name.as_str())),
+                        SubagentEntry::ModelBoundary { .. } => None,
+                    }))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing child {agent}"))
+            .collect()
+    }
+
+    fn task_of(message: &ai::Message, agent: &str) -> SubagentView {
+        message
+            .parts
+            .parts()
+            .iter()
+            .find_map(|part| match part {
+                MessagePart::Subagent { task } if task.agent == agent => Some(task.clone()),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing child {agent}"))
+    }
+
+    #[test]
+    fn a_frame_keeps_the_order_of_what_the_root_and_a_child_streamed() {
+        let mut session = Session::new();
+        let child = session.child(session.root, "reader");
+        session.app.update();
+        let root = session.root;
+        // Two agents stream in the same frame, and each one switches between
+        // text and reasoning more than once.
+        stream(
+            &mut session,
+            &[
+                (root, text(0, "先看")),
+                (child, text(0, "先读")),
+                (root, text(0, "目录")),
+                (child, text(0, "窗口")),
+                (root, reasoning(1, "想想")),
+                (child, reasoning(1, "考虑")),
+                (root, text(2, "有两章")),
+                (child, text(2, "读完了")),
+            ],
+        );
+        // The next frame continues where this one ended.
+        stream(
+            &mut session,
+            &[(root, text(2, "，开始")), (child, text(2, "。"))],
+        );
+        let message = session.message();
+        assert_eq!(
+            reply(&message),
+            [
+                ("text", "先看目录"),
+                ("reasoning", "想想"),
+                ("text", "有两章，开始"),
+            ]
+        );
+        assert_eq!(
+            entries(&message, "reader"),
+            [
+                ("text", "先读窗口"),
+                ("reasoning", "考虑"),
+                ("text", "读完了。"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_nested_delegation_is_one_step_of_its_delegators_transcript() {
+        let mut session = Session::new();
+        let outer = session.child(session.root, "outer");
+        let inner = session.child(outer, "inner");
+        session.answer(inner);
+        // A later turn announces the child again; that is not a second
+        // delegation.
+        let world = session.app.world_mut();
+        world.spawn(TurnOf(inner));
+        session.app.update();
+        let message = session.message();
+        let (delegator, delegate) = (task_of(&message, "outer"), task_of(&message, "inner"));
+        assert_eq!(delegate.parent.as_deref(), Some(delegator.id.as_str()));
+        assert_eq!(entries(&message, "outer"), [("tool", "task")]);
+        assert_eq!(delegate.state, ToolState::Running);
+        session.answer(inner);
+        let message = session.message();
+        assert_eq!(task_of(&message, "inner").state, ToolState::Completed);
+        assert_eq!(entries(&message, "outer"), [("tool", "task")]);
+    }
+
+    #[test]
+    fn run_finalization_settles_a_child_that_never_got_a_turn() {
+        let mut session = Session::new();
+        // Delegated, recorded in memory, never started and never persisted.
+        let mut state = session.app.world_mut().resource_mut::<Execution>();
+        state.mark_child_dirty("idle");
+        state.children.insert(
+            "idle".into(),
+            SubagentView {
+                id: "idle".into(),
+                agent: "idle".into(),
+                parent: None,
+                title: "分析第三章".into(),
+                state: ToolState::Running,
+                timing: None,
+                entries: Vec::new(),
+            },
+        );
+        let world = session.app.world_mut();
+        world.spawn(TurnOf(session.root));
+        session.answer(session.root);
+        session.check_exit(Some(Ok(())));
+        session
+            .runtime
+            .block_on(runs::finish(
+                &session.db,
+                &session.lease,
+                ai::RunStatus::Succeeded,
+                None,
+            ))
+            .unwrap();
+        let message = session.message();
+        assert_eq!(task_of(&message, "idle").state, ToolState::Interrupted);
+        assert_eq!(
+            message
+                .parts
+                .parts()
+                .iter()
+                .filter(|part| matches!(part, MessagePart::Subagent { .. }))
+                .count(),
+            1,
+            "the child is recorded once"
+        );
+    }
+
+    #[test]
+    fn cancelling_before_flush_keeps_delegations_in_dispatch_order() {
+        let mut session = Session::new();
+        let mut state = session.app.world_mut().resource_mut::<Execution>();
+        for id in ["task-z", "task-a"] {
+            state.children.insert(
+                id.into(),
+                SubagentView {
+                    id: id.into(),
+                    agent: id.into(),
+                    parent: None,
+                    title: id.into(),
+                    state: ToolState::Running,
+                    timing: None,
+                    entries: Vec::new(),
+                },
+            );
+            state.mark_child_dirty(id);
+        }
+        let cancelled = session
+            .runtime
+            .block_on(runs::cancel(&session.db, session.lease.run_id()))
+            .unwrap();
+        assert_eq!(cancelled.status, ai::RunStatus::Cancelling);
+        save_transcript(&mut state, &[]);
+        session
+            .runtime
+            .block_on(runs::finish(
+                &session.db,
+                &session.lease,
+                ai::RunStatus::Cancelled,
+                None,
+            ))
+            .unwrap();
+        let message = session.message();
+        let tasks: Vec<_> = message
+            .parts
+            .parts()
+            .iter()
+            .filter_map(|part| match part {
+                MessagePart::Subagent { task } => Some((task.id.as_str(), task.state)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            tasks,
+            [
+                ("task-z", ToolState::Interrupted),
+                ("task-a", ToolState::Interrupted)
+            ]
+        );
     }
 }

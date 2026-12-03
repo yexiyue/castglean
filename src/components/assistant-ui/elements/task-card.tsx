@@ -86,6 +86,7 @@ export function TaskCard({
   elapsed,
   actions,
   result,
+  trailing,
   open,
   onOpenChange,
   children,
@@ -101,6 +102,8 @@ export function TaskCard({
   elapsed?: string | undefined;
   actions?: ReactNode | undefined;
   result?: ReactNode | undefined;
+  /** Row-end controls that sit beside the disclosure instead of inside it. */
+  trailing?: ReactNode | undefined;
   open?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
   children?: ReactNode | undefined;
@@ -115,34 +118,48 @@ export function TaskCard({
       {...props}
     >
       <Collapsible className="contents" open={open} onOpenChange={onOpenChange}>
-        <CollapsibleTrigger
-          render={<Button variant="ghost" />}
-          disabled={!hasTranscript || (open !== undefined && !onOpenChange)}
-          className="group/task-card h-auto justify-start gap-2 rounded-md px-1 py-1.5 text-start disabled:opacity-100"
-        >
-          <TaskStateIcon state={state} />
-          <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
-          {meta !== undefined && (
-            <span
-              className={cn("text-muted-foreground max-w-24 shrink-0 truncate")}
+        <div data-slot="task-card-header" className="flex min-w-0 items-center">
+          <CollapsibleTrigger
+            render={<Button variant="ghost" />}
+            disabled={!hasTranscript || (open !== undefined && !onOpenChange)}
+            className="group/task-card h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1 py-1.5 text-start disabled:opacity-100"
+          >
+            <TaskStateIcon state={state} />
+            <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
+            {meta !== undefined && (
+              <span
+                className={cn(
+                  "text-muted-foreground max-w-24 shrink-0 truncate",
+                )}
+              >
+                {meta}
+              </span>
+            )}
+            {elapsed !== undefined && (
+              <span
+                className={
+                  "text-muted-foreground shrink-0 text-xs tabular-nums"
+                }
+              >
+                {elapsed}
+              </span>
+            )}
+            {hasTranscript && (
+              <ChevronRightIcon
+                aria-hidden
+                className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-aria-expanded/task-card:rotate-90 motion-reduce:transition-none"
+              />
+            )}
+          </CollapsibleTrigger>
+          {isRenderable(trailing) && (
+            <div
+              data-slot="task-card-trailing"
+              className="flex shrink-0 items-center gap-0.5 pe-1"
             >
-              {meta}
-            </span>
+              {trailing}
+            </div>
           )}
-          {elapsed !== undefined && (
-            <span
-              className={"text-muted-foreground shrink-0 text-xs tabular-nums"}
-            >
-              {elapsed}
-            </span>
-          )}
-          {hasTranscript && (
-            <ChevronRightIcon
-              aria-hidden
-              className="size-3 shrink-0 text-muted-foreground transition-transform duration-200 group-aria-expanded/task-card:rotate-90 motion-reduce:transition-none"
-            />
-          )}
-        </CollapsibleTrigger>
+        </div>
         {isRenderable(actions) && (
           <div data-slot="task-card-actions" className="py-1 ps-6">
             {actions}

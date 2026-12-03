@@ -2,7 +2,7 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 20;
+const VERSION: i64 = 21;
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
@@ -17,6 +17,16 @@ const RIG_SESSION_STORAGE: &str = "CREATE TABLE IF NOT EXISTS rig_session_storag
 
 const DELETION_CLEANUP: &str = "CREATE TABLE IF NOT EXISTS project_deletion_cleanup (
     project_id TEXT PRIMARY KEY NOT NULL, run_ids TEXT NOT NULL)";
+
+async fn apply(connection: &impl ConnectionTrait, statements: &[&str]) -> anyhow::Result<()> {
+    for &sql in statements {
+        connection
+            .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
+            .await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     let transaction = db.begin().await?;
     let row = transaction
@@ -31,27 +41,47 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         transaction.commit().await?;
         return Ok(());
     }
-    if version == 19 {
-        // Discard the former assistant ledger while preserving domain data in
-        // the same database. Already-applied splits live in the directory.
-        for sql in [
+    if matches!(version, 19 | 20) {
+        if version == 19 {
+            // The legacy candidate format was retired with the pre-Rig ledger.
+            apply(
+                &transaction,
+                &[
+                    "DELETE FROM split_proposals",
+                    "ALTER TABLE ai_runs DROP COLUMN agent_checkpoint",
+                    "ALTER TABLE ai_runs ADD COLUMN runtime_started BOOLEAN NOT NULL DEFAULT FALSE",
+                    "ALTER TABLE ai_runs ADD COLUMN tool_intents JSON",
+                    "ALTER TABLE ai_sessions DROP COLUMN context_summary",
+                    "ALTER TABLE ai_sessions ADD COLUMN context_compaction_run_id TEXT",
+                    RIG_SESSION_STORAGE,
+                ],
+            )
+            .await?;
+        }
+        // Domain candidates keep their source run ID even after the assistant
+        // ledger has been discarded. The project still owns their lifetime.
+        apply(&transaction, &[
+            "CREATE TABLE split_proposals_v21 (
+                id TEXT PRIMARY KEY NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(id),
+                run_id TEXT NOT NULL,
+                base_revision INTEGER NOT NULL,
+                source_hashes JSON NOT NULL,
+                version INTEGER NOT NULL,
+                content JSON NOT NULL,
+                status TEXT NOT NULL
+            )",
+            "INSERT INTO split_proposals_v21
+                SELECT id, project_id, run_id, base_revision, source_hashes, version, content, status
+                FROM split_proposals",
+            "DROP TABLE split_proposals",
+            "ALTER TABLE split_proposals_v21 RENAME TO split_proposals",
             "DELETE FROM ai_interrupts",
             "DELETE FROM ai_messages",
-            "DELETE FROM split_proposals",
             "DELETE FROM ai_runs",
             "DELETE FROM ai_sessions",
-            "ALTER TABLE ai_runs DROP COLUMN agent_checkpoint",
-            "ALTER TABLE ai_runs ADD COLUMN runtime_started BOOLEAN NOT NULL DEFAULT FALSE",
-            "ALTER TABLE ai_runs ADD COLUMN tool_intents JSON",
-            "ALTER TABLE ai_sessions DROP COLUMN context_summary",
-            "ALTER TABLE ai_sessions ADD COLUMN context_compaction_run_id TEXT",
-            RIG_SESSION_STORAGE,
-            "PRAGMA user_version = 20",
-        ] {
-            transaction
-                .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
-                .await?;
-        }
+            "PRAGMA user_version = 21",
+        ]).await?;
         transaction.commit().await?;
         return Ok(());
     }
@@ -89,7 +119,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         .register(chapter_audio_arrangement::Entity)
         .apply(&transaction)
         .await?;
-    for sql in [
+    apply(&transaction, &[
         "CREATE UNIQUE INDEX source_project_identity ON sources(id, project_id)",
         "CREATE UNIQUE INDEX volume_source_identity ON volumes(id, source_id)",
         "CREATE UNIQUE INDEX run_session_identity ON ai_runs(id, session_id)",
@@ -117,12 +147,8 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         DELETION_CLEANUP,
         LISTENING_BATCHES,
         RIG_SESSION_STORAGE,
-        "PRAGMA user_version = 20",
-    ] {
-        transaction
-            .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
-            .await?;
-    }
+        "PRAGMA user_version = 21",
+    ]).await?;
     transaction.commit().await?;
     Ok(())
 }

@@ -122,6 +122,18 @@ test("tool calls show action names and keep unknown tool failures inspectable", 
   await expect(group.getByText("PRIVATE_PROVIDER_RESPONSE")).toHaveCount(0);
 });
 
+test("adjacent replies keep their own rows without displaying a boundary row", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&agentScenario=adjacent-replies");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("重试上一条问题");
+  await input.press("Enter");
+  const replies = page.getByRole("log").locator('[data-slot="aui_assistant-message-root"]');
+  await expect(replies).toHaveCount(2);
+  await expect(replies.first()).toContainText("前一次回复。");
+  await expect(replies.last()).toContainText("合成任务说明，已有内容保留。");
+});
+
 test("a direct split reply and its result appear once during streaming and replay", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&splitToolReview=1&splitReplay=1");
   await openRightView(page, "assistant");

@@ -184,7 +184,7 @@ export function AnalysisResultSurface({
         </p>
       )}
       {(result.kind !== "reading" || context.onReview) && (
-        <Card size="sm" className="gap-2 bg-muted/50 ring-0">
+        <Card size="sm" variant="muted">
           <CardHeader>
             <CardTitle className="font-semibold">
               <Trans>角色归属</Trans>

@@ -218,6 +218,13 @@ export type AgentPage_Deserialize = {
 	runs: RunInfo_Deserialize[],
 	run?: RunInfo_Deserialize | null,
 	before?: number | null,
+	/**
+	 *  The subagent events that introduce every subagent the page shows. A
+	 *  runtime nests a subagent's transcript under the call it declares before
+	 *  the records arrive, so a page read on its own, such as an older one a
+	 *  client merges into what it holds, has to carry them with it.
+	 */
+	declarations: unknown[],
 };
 
 export type AgentPage_Serialize = {
@@ -230,6 +237,13 @@ export type AgentPage_Serialize = {
 	runs: RunInfo_Serialize[],
 	run: RunInfo_Serialize | null,
 	before: number | null,
+	/**
+	 *  The subagent events that introduce every subagent the page shows. A
+	 *  runtime nests a subagent's transcript under the call it declares before
+	 *  the records arrive, so a page read on its own, such as an older one a
+	 *  client merges into what it holds, has to carry them with it.
+	 */
+	declarations: unknown[],
 };
 
 export type AgentProgress = AgentProgress_Serialize | AgentProgress_Deserialize;
@@ -1829,23 +1843,25 @@ export type Record = Record_Serialize | Record_Deserialize;
 export type Record_Deserialize = {
 	forkable: boolean,
 	id: string,
+	role: string,
 	runId?: string | null,
 	status: string,
 	usage?: TokenUsage_Deserialize | null,
 	results: ResultReference_Deserialize[],
 	tools: { [key in string]: ResultReference_Deserialize },
-	subagents: SubagentView_Deserialize[],
+	subagents: SubagentStatus_Deserialize[],
 };
 
 export type Record_Serialize = {
 	forkable: boolean,
 	id: string,
+	role: string,
 	runId: string | null,
 	status: string,
 	usage: TokenUsage_Serialize | null,
 	results: ResultReference_Serialize[],
 	tools: { [key in string]: ResultReference_Serialize },
-	subagents: SubagentView_Serialize[],
+	subagents: SubagentStatus_Serialize[],
 };
 
 /**  A suggested entry the host rejected, kept for honest reporting. */
@@ -2189,26 +2205,49 @@ export type StudioUpdate_Deserialize = StudioJob_Deserialize;
 
 export type StudioUpdate_Serialize = StudioJob_Serialize;
 
-export type SubagentView = SubagentView_Serialize | SubagentView_Deserialize;
+/**
+ *  The application's collaboration state. Transcript entries travel through
+ *  the ordered AG-UI snapshot, not through a second IPC representation.
+ */
+export type SubagentStatus = SubagentStatus_Serialize | SubagentStatus_Deserialize;
 
-export type SubagentView_Deserialize = {
+/**
+ *  The application's collaboration state. Transcript entries travel through
+ *  the ordered AG-UI snapshot, not through a second IPC representation.
+ */
+export type SubagentStatus_Deserialize = {
 	id: string,
-	agent: string,
 	parent?: string | null,
 	title: string,
 	state: ToolState,
-	text: string,
-	toolCallIds: string[],
+	timing?: SubagentTiming_Deserialize | null,
 };
 
-export type SubagentView_Serialize = {
+/**
+ *  The application's collaboration state. Transcript entries travel through
+ *  the ordered AG-UI snapshot, not through a second IPC representation.
+ */
+export type SubagentStatus_Serialize = {
 	id: string,
-	agent: string,
 	parent: string | null,
 	title: string,
 	state: ToolState,
-	text: string,
-	toolCallIds: string[],
+	timing?: SubagentTiming_Serialize,
+};
+
+/**  Wall-clock interval from delegation through its latest terminal turn. */
+export type SubagentTiming = SubagentTiming_Serialize | SubagentTiming_Deserialize;
+
+/**  Wall-clock interval from delegation through its latest terminal turn. */
+export type SubagentTiming_Deserialize = {
+	startedAtMs: string,
+	completedAtMs?: string | null,
+};
+
+/**  Wall-clock interval from delegation through its latest terminal turn. */
+export type SubagentTiming_Serialize = {
+	startedAtMs: string,
+	completedAtMs: string | null,
 };
 
 /**  A suggested voice candidate with its live catalog validity. */

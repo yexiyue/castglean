@@ -16,6 +16,7 @@ import { QuoteBlock } from "@/components/assistant-ui/elements/quote-block";
 import {
   ArrowUpIcon,
   LoaderCircleIcon,
+  MessageCircleQuestionIcon,
   SquareIcon,
   XIcon,
 } from "@/components/icons";
@@ -51,10 +52,9 @@ export function SessionInput({
   stopping,
   onSend,
   onStop,
-  stopText,
-  stopDisabled,
   toolbar,
   reference,
+  recipient,
   focusToken,
   answering,
   answerTarget,
@@ -73,8 +73,6 @@ export function SessionInput({
   stopping?: boolean;
   onSend: (text: string) => Promise<void>;
   onStop: () => Promise<void>;
-  stopText?: string;
-  stopDisabled?: boolean;
   toolbar?: ReactNode;
   reference?: {
     title: string;
@@ -82,6 +80,7 @@ export function SessionInput({
     text: string;
     onRemove: () => void;
   };
+  recipient?: { title: string; onRemove: () => void } | undefined;
   focusToken?: object | null;
 }) {
   const { t } = useLingui();
@@ -94,7 +93,7 @@ export function SessionInput({
   const [inputFocused, setInputFocused] = useState(false);
   const [requestingStop, setRequestingStop] = useState(false);
   const stopPending = stopping || requestingStop;
-  const stopLabel = stopPending ? t`正在停止` : (stopText ?? t`停止生成`);
+  const stopLabel = stopPending ? t`正在停止` : t`停止生成`;
   const canSend = !disabled && (!active || activeSend);
   const composing = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -275,6 +274,30 @@ export function SessionInput({
               }
             />
           )}
+          {recipient && (
+            <div
+              data-slot="composer-recipient"
+              className="mx-2 mt-2 flex max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-muted px-1.5 text-xs"
+            >
+              <MessageCircleQuestionIcon
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+              <span className="min-w-0 truncate" title={recipient.title}>
+                <Trans>追问 {recipient.title}</Trans>
+              </span>
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t`移除追问目标`}
+                onClick={() => {
+                  recipient.onRemove();
+                  textarea.current?.focus({ preventScroll: true });
+                }}
+              >
+                <XIcon />
+              </InputGroupButton>
+            </div>
+          )}
           <ComposerPrimitive.Input
             render={<InputGroupTextarea />}
             ref={textarea}
@@ -312,7 +335,7 @@ export function SessionInput({
                 className="shrink-0"
                 aria-label={stopLabel}
                 title={stopLabel}
-                disabled={stopPending || stopDisabled}
+                disabled={stopPending}
                 onClick={() => void stop()}
               >
                 {stopPending ? (

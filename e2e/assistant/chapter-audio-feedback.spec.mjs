@@ -32,6 +32,7 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   await expect(bar.getByRole("progressbar")).toHaveAccessibleName("「山雨」的生成进度");
   await openRightView(page, "assistant");
   const newSession = page.getByRole("button", { name: "新建会话", exact: true });
+  await page.getByRole("button", { name: /^切换会话：/ }).click();
   await newSession.click();
   const log = page.getByRole("log");
   await expect(log.getByText("今天想做什么？")).toBeVisible();
@@ -56,6 +57,7 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   });
   const play = bar.getByRole("button", { name: "暂停", exact: true });
   await expect(play).toBeEnabled();
+  await page.getByRole("button", { name: /^切换会话：/ }).click();
   await newSession.click();
   await expect(log.getByText("今天想做什么？")).toBeVisible();
   await expect(log.getByRole("region", { name: "最近章节生成任务" })).toHaveCount(0);

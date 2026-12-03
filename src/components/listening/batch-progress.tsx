@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
 import type {
   ListeningBatch_Serialize as Batch,
@@ -78,29 +79,32 @@ export function BatchResult({
       ? batch.analysisRuns[current.chapterId]
       : undefined;
   return (
-    <div
+    <Card
       data-slot="listening-batch-card"
       data-batch-id={batch.id}
-      className="grid gap-1"
+      size="sm"
+      variant="muted"
     >
-      <BatchSummary batch={batch} />
-      {current && (
-        <>
-          <div className="text-xs wrap-break-word">
-            {current.title}
-            {!analysisRun && ` · ${stageLabel(current, batch.status)}`}
-          </div>
-          {analysisRun && (
-            <ChapterAnalysisTask
-              key={analysisRun.id}
-              runId={analysisRun.id}
-              runStatus={analysisRun.status}
-              chapterTitle={current.title}
-              poll
-            />
-          )}
-        </>
-      )}
-    </div>
+      <CardContent className="grid gap-1">
+        <BatchSummary batch={batch} />
+        {current && (
+          <>
+            <div className="text-xs wrap-break-word">
+              {current.title}
+              {!analysisRun && ` · ${stageLabel(current, batch.status)}`}
+            </div>
+            {analysisRun && (
+              <ChapterAnalysisTask
+                key={analysisRun.id}
+                runId={analysisRun.id}
+                runStatus={analysisRun.status}
+                chapterTitle={current.title}
+                poll
+              />
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

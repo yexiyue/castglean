@@ -11,7 +11,7 @@ try {
  assert.equal(await page.getByRole("main").count(),1);
  assert.equal(await page.getByRole("button",{name:"归属分析",exact:true}).count(),0);
  await openRightView(page, "assistant");
- await page.getByRole("complementary", { name: "AI 助手与检查器" }).getByRole("button", { name: "切换会话", exact: true }).waitFor();
+ await page.getByRole("complementary", { name: "AI 助手与检查器" }).getByRole("button", { name: /^切换会话：/ }).waitFor();
  const input=page.getByRole("textbox",{name:"工程问题或补充说明",exact:true});
  await input.fill("先检查结构，再分析人物\n");
  const starts=()=>page.evaluate(()=>window.fixture.calls.filter(c=>c.command==="agent_start").length);

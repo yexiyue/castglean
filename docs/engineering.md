@@ -80,6 +80,8 @@ Biome 使用 `src/index.css` 识别 Tailwind 主题。业务界面采用官方�
 
 模型和音色设计资源列表共用 `resource-card-columns`，各自的表头与行分别共用 `resource-model-columns`、`resource-design-columns`；窄屏双列使用 `resource-compact-columns`。详情弹窗使用 `DialogContent` 的 `padding="none"` 接口。外观边界由 Biome 的两条 Tailwind 规则（`noTailwindRawColors`、`useTailwindStaticClassStrings`）和 `scripts/check-visual-boundaries.mjs` 检查：业务代码不得使用语义主题以外的原始色值与 black/white 工具类、任意视觉值、内联视觉属性和无法静态检查的 JSX 展开；`src/components/ui/**` 与收录的助手元素目录是定义层，按目录豁免，已有的展开按文件登记在 `scripts/visual-prop-spreads.json` 并限制数量。
 
+助手侧栏的 `elements/task-card.aui.tsx` 与 `utils/task.ts` 源自 assistant-ui 任务卡 registry。任务卡沿用共享元素定义层的视觉豁免，图标由 IconMCP 提供。工作台活动槽位复用任务卡的只读转录，结果和操作由业务组件注入。
+
 需要内部滚动区域的弹窗使用 `DialogContent` 的 `scrollable="standard"` 或 `scrollable="large"`，由共享原语统一高度与列布局；页面不得重新指定相同高度。分章方案的等宽对比使用标准双列布局。
 
 Switch 的标准高度和选中滑块位移在主题与共享原语中定义；调用方通过 `size` 选择，不在页面重复计算控件尺寸。
@@ -283,6 +285,8 @@ UI/UX 设计、审计与打磨以项目内 `impeccable` 为主；`shadcn` 负责
 
 ## AG-UI 执行边界（2026-11-17）
 
-宿主 `ai/{protocol,stream,invocations,interrupts}` 分别拥有 UI 协议投影、有界交付、子任务归因和持久回答；`agent_*` 为唯一 agent IPC。父/子及只读预审各自持有独立 Output/ToolDispatch 身份，候选发布事务只提交领域结果，任务执行器先关闭子任务，再统一关闭 run。取消仍先记录 cancelling、等本地任务退出后收尾；重连/StrictMode teardown 不发送 cancel。旧协议记录排除在当前准入和派发之外。工程助手主运行重启时按持久检查点续跑，可重新请求尚未完成的模型轮。工具执行以原持久回执为准。不得把数据库错误当作旧版本忽略。
+宿主 `ai/protocol/transcript` 投影有序消息快照，`ai/protocol` 投影运行生命周期，`ai/stream` 负责有界交付，`ai/interrupts` 持久化回答。`agent_*` 为唯一 agent IPC。父任务、子任务和只读预审各自持有独立的 Output 与 ToolDispatch 身份，领域结果经各自事务发布。取消先记录 cancelling，等待本地任务退出后收尾。重连和 StrictMode 卸载只解除订阅。工程助手重启时按持久检查点续跑，可重新请求尚未完成的模型轮。工具执行沿用持久回执，数据库错误按实际原因处理。
+
+Rig 阶段间先写入有序转录，后续工具在各自事务写入调用事实。恢复时 Rig 日志续跑，已提交的转录从 SQLite 原序读取。运行终态与未结束的子任务一起提交，AG-UI 子任务生命周期在根运行边界关闭。规格与回放验证见[活动时间线](../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)。
 
 接收库类型不等于授予业务权限：直接使用 ag-ui 类型，不维护命名修复或通用 schema 拦截；前端完整消息历史不能伪造系统/工具事实，宿主仍校验来源、修订、配置、租约、幂等和人工采用。AG-UI runId 是不透明字符串，不能假定官方 runtime 使用 UUID。runtime append 是不等待受理的 API，产品发送流程通过 DesktopAgent.submit 等待受理结果后才清空对应会话草稿，迟到失败/核对结果不得污染新会话。

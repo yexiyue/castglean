@@ -855,6 +855,19 @@ mod tests {
         let retried = start(&db, next, None).await.unwrap();
         assert_ne!(retried.id, original.id);
         assert_eq!(retried.retry_of.as_deref(), Some(original.id.as_str()));
+        sql(&db, "UPDATE ai_runs SET created_at = '1'").await;
+        let history = super::super::history::page(&db, &session.id, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(history.run.unwrap().id, retried.id);
+        assert_eq!(
+            history
+                .runs
+                .iter()
+                .map(|run| run.id.as_str())
+                .collect::<Vec<_>>(),
+            [original.id.as_str(), retried.id.as_str()],
+        );
         assert_eq!(retried.budget, budget);
         assert_eq!(
             ai_run::Entity::find_by_id(&original.id)

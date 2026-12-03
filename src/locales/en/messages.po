@@ -175,6 +175,11 @@ msgstr "{0} chapters failed"
 #~ msgid "{0} 项待检查"
 #~ msgstr "{0} items to review"
 
+#. placeholder {0}: summary.failed
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "{0} 项未完成"
+msgstr "{0} unfinished"
+
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
 #: src/components/projects/chapter-audio-controls.tsx
@@ -292,6 +297,11 @@ msgstr "Voice profile for {title}"
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "{value} 像素每秒"
 #~ msgstr "{value} pixels per second"
+
+#. placeholder {0}: summary.finished
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "{what} · 已完成 {0} 步"
+msgstr "{what} · {0, plural, one {# step complete} other {# steps complete}}"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "{who} 尚未绑定声音"
@@ -450,6 +460,10 @@ msgstr "TXT import mode"
 msgid "一次选择多个 .voice 文件，检查后选择要导入的音色。无需下载模型。"
 msgstr "Select multiple .voice files, then choose which voices to import after validation. No model download is required."
 
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "上一个回复版本"
+msgstr "Previous reply version"
+
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "上一片段"
 #~ msgstr "Previous clip"
@@ -513,6 +527,10 @@ msgstr "The previous request has not been confirmed. Check it before starting an
 #: src/components/voices/library-voice-actions.tsx
 msgid "上次音色修改的结果尚未确认。重试会使用原操作身份。"
 msgstr "The previous voice edit is unconfirmed. Retrying uses the same operation ID."
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "下一个回复版本"
+msgstr "Next reply version"
 
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "下一片段"
@@ -676,14 +694,22 @@ msgstr "Choose a voice for {name}"
 msgid "为「{targetLabel}」设计音色"
 msgstr "Design a voice for “{targetLabel}”"
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "为你的决定添加说明"
+msgstr "Add a note to your decision"
+
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "主助手"
-msgstr "Main assistant"
+#~ msgid "主助手"
+#~ msgstr "Main assistant"
 
 #. 外观选择框标签
 #: src/components/settings/settings-panel.tsx
 msgid "主题"
 msgstr "Theme"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "也可输入回答"
+msgstr "Or type an answer"
 
 #. 首页书籍列表
 #: src/routes/index.tsx
@@ -871,6 +897,14 @@ msgstr "Low"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "作为新音色导入"
 msgstr "Import as a new voice"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "作出决定前已取消"
+msgstr "Cancelled before a decision"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "作出决定前已过期"
+msgstr "Expired before a decision"
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "你"
@@ -1146,6 +1180,10 @@ msgstr "Candidate voice"
 msgid "停止"
 msgstr "Stop"
 
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "停止 {title}"
+msgstr "Stop {title}"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "停止中"
 msgstr "Stopping"
@@ -1175,8 +1213,8 @@ msgid "停止恢复原请求"
 msgstr "Stop recovering this request"
 
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "停止所选子任务"
-msgstr "Stop selected subtask"
+#~ msgid "停止所选子任务"
+#~ msgstr "Stop selected subtask"
 
 #: src/components/projects/chapter-playback-bar.tsx
 msgid "停止播放"
@@ -1246,6 +1284,15 @@ msgstr "Use increments of 0.01 seconds."
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "停顿未保存，请刷新状态后重试，输入已保留。"
 #~ msgstr "Pause not saved. Refresh and retry; your input is preserved."
+
+#. Approve this execution of the assistant tool
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "允许"
+msgstr "Allow"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "允许工具执行"
+msgstr "Allow tool execution"
 
 #: src/components/projects/character-target-list.tsx
 #~ msgid "先分析章节，角色身份会出现在这里。"
@@ -1376,6 +1423,10 @@ msgstr "Dismiss results"
 #~ msgid "关闭详情面板"
 #~ msgstr "Close details panel"
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "关闭问题"
+msgstr "Dismiss question"
+
 #: src/components/projects/split-proposal.tsx
 msgid "其余变更可在方案列表中查看。"
 msgstr "See the proposal list for the remaining changes."
@@ -1458,6 +1509,10 @@ msgstr "Writing package"
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "决定未能提交。请核对试听文本、音色与模型状态后重试。"
 msgstr "Could not submit your decision. Check the preview text, voice, and model, then try again."
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "决定说明"
+msgstr "Decision note"
 
 #: src/components/models/model-center.tsx
 msgid "准备任务未能发起，请重试。"
@@ -1675,6 +1730,11 @@ msgstr "Chapter rules"
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
 msgstr "Switch conversation"
+
+#. Accessible name of the history popover trigger, including the active conversation title
+#: src/components/assistant-ui/thread/session-palette.tsx
+msgid "切换会话：{title}"
+msgstr "Switch conversation: {title}"
 
 #. Button to collapse or expand the workspace sidebar
 #. Button to collapse or expand the workspace sidebar
@@ -2081,10 +2141,9 @@ msgstr "The original request was recovered. Your input and reference are still h
 msgid "去正文选择"
 msgstr "Select in the text"
 
-#. 展开单个文本模型的思考强度和容量设置
-#: src/components/settings/llm-settings.tsx
-#~ msgid "参数"
-#~ msgstr "Parameters"
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "参数"
+msgstr "Parameters"
 
 #. 从参考录音创建声音的模型能力
 #. 是否支持参考录音克隆声音
@@ -2138,6 +2197,7 @@ msgid "发言方式"
 msgstr "Speech mode"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "发送"
 msgstr "Send"
@@ -2157,6 +2217,7 @@ msgstr "Send a message…"
 #. 取消编辑 LLM 连接
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
+#: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/models/model-center.tsx
 #: src/components/projects/chapter-structure-confirm.tsx
@@ -2411,6 +2472,10 @@ msgstr "Reply queued, not sent yet"
 msgid "回答未能提交，输入已保留。受理未确认时请先核对原请求。"
 msgstr "Could not submit answers. Your input is kept. Check the original request if acceptance is unknown."
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "回答问题"
+msgstr "Answer the question"
+
 #: src/components/analysis/boundary-editor.tsx
 msgid "在光标处拆分"
 msgstr "Split at cursor"
@@ -2654,6 +2719,14 @@ msgstr "Night Beacon · Demo"
 msgid "失败"
 msgstr "Failed"
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "始终允许"
+msgstr "Always allow"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "始终拒绝"
+msgstr "Always deny"
+
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "子任务"
 msgstr "Subtask"
@@ -2661,6 +2734,14 @@ msgstr "Subtask"
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "子任务与预审"
 #~ msgstr "Subtasks and review"
+
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "子任务失败"
+msgstr "Subtask failed"
+
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "子任务已停止"
+msgstr "Subtask stopped"
 
 #. 下载缓存所在目录
 #. 设置类别，工程与模型文件目录
@@ -3014,6 +3095,14 @@ msgstr "Tool failed"
 msgid "工具调用"
 msgstr "Tool call"
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "工具调用失败"
+msgstr "Tool call failed"
+
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "工具调用已取消"
+msgstr "Tool call cancelled"
+
 #. 已保存工程列表
 #: src/components/projects/project-search.tsx
 #: src/routes/index.tsx
@@ -3182,6 +3271,14 @@ msgstr "Stopped"
 msgid "已停止核对。原任务仍可能启动；输入和引用保留，请检查后再发送。"
 msgstr "Recovery stopped. The original task may still start; your input and reference remain. Check them before sending."
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已允许"
+msgstr "Allowed"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已关闭问题"
+msgstr "Question dismissed"
+
 #: src/components/voices/my-voice-library.tsx
 msgid "已删除音色「{deletedName}」。"
 msgstr "Deleted voice “{deletedName}”."
@@ -3221,6 +3318,10 @@ msgstr "Deletion cancelled. The voice remains in your library."
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "已取消生成"
 #~ msgstr "Generation cancelled"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已回答"
+msgstr "Answered"
 
 #. Completed preview attempts, including failed attempts, out of approved previews.
 #. placeholder {0}: progress.finished
@@ -3302,11 +3403,25 @@ msgstr "{0}/{1} chapters ready"
 #~ msgid "已就绪 {ready} 个模型"
 #~ msgstr "Models ready: {ready}"
 
+#. placeholder {0}: counts.reasoning
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "已思考 {0} 次"
+msgstr "{0, plural, one {# reasoning step} other {# reasoning steps}}"
+
 #. 一个标签对应一个小说制作工程
 #. 打开工程切换下拉框的按钮名称
 #: src/components/desktop-shell.tsx
 msgid "已打开的工程"
 msgstr "Open projects"
+
+#. placeholder {0}: counts.run
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "已执行 {0} 步"
+msgstr "{0, plural, one {# step run} other {# steps run}}"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已拒绝"
+msgstr "Denied"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "已排队"
@@ -3338,9 +3453,19 @@ msgstr "Paused"
 msgid "已有同名角色。保存会创建独立角色，也可以在列表中选择已有角色。"
 msgstr "A character already has this name. You can create a separate character or select the existing one from the list."
 
+#. placeholder {0}: counts.read
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "已查看 {0} 项"
+msgstr "{0, plural, one {# item reviewed} other {# items reviewed}}"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "已校验窗口会保留；继续将重新请求未完成的窗口，可能产生费用。"
 #~ msgstr "Validated windows are kept. Continuing requests unfinished windows again and may incur costs."
+
+#. placeholder {0}: counts.task
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "已派发 {0} 个子任务"
+msgstr "{0, plural, one {# subtask delegated} other {# subtasks delegated}}"
 
 #. 此模型已在连接草稿中
 #: src/components/settings/llm-model-catalog.tsx
@@ -3386,6 +3511,22 @@ msgstr "Cached input"
 #: src/components/projects/local-project-status.tsx
 #~ msgid "已自动保存"
 #~ msgstr "Saved automatically"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已自动允许"
+msgstr "Automatically allowed"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已自动关闭问题"
+msgstr "Question automatically dismissed"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已自动回答"
+msgstr "Automatically answered"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "已自动拒绝"
+msgstr "Automatically denied"
 
 #: src/components/analysis/version-history.tsx
 #: src/components/projects/character-target-detail.tsx
@@ -3941,6 +4082,10 @@ msgstr "Extra high"
 msgid "快捷键"
 msgstr "Keyboard shortcuts"
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "思考"
+msgstr "Reasoning"
+
 #. 模型生成回答时的推理强度设置
 #: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/settings/llm-settings.tsx
@@ -4125,6 +4270,15 @@ msgstr "Model not found. Check the model ID and endpoint."
 #: src/components/settings/settings-panel.tsx
 #~ msgid "折叠或展开一级菜单"
 #~ msgstr "Collapse or expand navigation"
+
+#. Decline to let the assistant execute the tool
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "拒绝"
+msgstr "Deny"
+
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "拒绝工具执行"
+msgstr "Deny tool execution"
 
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "拒绝试听的反馈"
@@ -4565,6 +4719,10 @@ msgstr "The operation is unconfirmed. Read the candidate state first."
 #: src/components/models/model-properties.tsx
 msgid "支持"
 msgstr "Supported"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "收听本章多角色版"
+msgstr "Listen to this chapter with character voices"
 
 #. Final scene direction in the sample chapter
 #: src/components/workspace/chapter-workspace.tsx
@@ -5077,6 +5235,11 @@ msgstr "Older turns were compacted. The full chat is still available."
 #~ msgid "显示助手（⌘ / Ctrl + Alt + B）"
 #~ msgstr "Show assistant (⌘ / Ctrl + Alt + B)"
 
+#. placeholder {0}: Math.min(hidden, 4)
+#: src/components/assistant-ui/elements/task-card.aui.tsx
+msgid "显示另外 {0} 项"
+msgstr "Show {0} more"
+
 #: src/components/projects/imported-workspace.tsx
 msgid "显示右侧面板"
 msgstr "Show right panel"
@@ -5258,6 +5421,10 @@ msgstr "The update is downloaded. You can install it later."
 #: src/components/settings/desktop-update-settings.tsx
 msgid "更新文件的签名校验失败。"
 msgstr "The update's signature could not be verified."
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "更新消息"
+msgstr "Update message"
 
 #: src/components/analysis/version-history.tsx
 msgid "更早的分析"
@@ -6181,6 +6348,10 @@ msgstr "Regular expression"
 msgid "正则规则无效或超过限制。请使用不含前后向断言的规则。"
 msgstr "The pattern is invalid or exceeds the limit. Lookaround is not supported."
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "正在{title}"
+msgstr "In progress · {title}"
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "正在下载更新…"
 msgstr "Downloading the update…"
@@ -6221,6 +6392,10 @@ msgstr "Saving voice bundle"
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 msgid "正在停止"
 msgstr "Stopping"
+
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "正在停止 {title}"
+msgstr "Stopping {title}"
 
 #. 等待当前模型探测停止
 #: src/components/settings/llm-model-probe-row.tsx
@@ -6348,6 +6523,10 @@ msgstr "Cancelling export"
 msgid "正在处理删除…"
 msgstr "Processing deletion…"
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "正在处理子任务：{title}"
+msgstr "Working on subtask: {title}"
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "正在安装更新…"
 msgstr "Installing the update…"
@@ -6365,6 +6544,7 @@ msgid "正在导出音色包"
 msgstr "Exporting voice bundle"
 
 #. Assistant has started streaming a visible reasoning part.
+#: src/components/assistant-ui/elements/activity-group.tsx
 #: src/components/assistant-ui/elements/reasoning.tsx
 msgid "正在思考…"
 msgstr "Thinking…"
@@ -7352,6 +7532,10 @@ msgstr "SiliconFlow"
 msgid "确定说话人后可设置声音。"
 msgstr "Choose a speaker to set their voice."
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "确认"
+msgstr "Confirm"
+
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "确认为新角色"
 #~ msgstr "Confirm as a new character"
@@ -7530,6 +7714,10 @@ msgstr "Remove rule {0}"
 msgid "移除这个候选？"
 msgstr "Remove this candidate?"
 
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "移除追问目标"
+msgstr "Remove follow-up recipient"
+
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "窗口容量未知，可在模型设置中填写。应用默认不设置输出上限。"
 msgstr "Window capacity is unknown. Set it in model settings. The application sets no output limit by default."
@@ -7600,6 +7788,10 @@ msgstr "{from}–{to} of {total} items"
 #: src/components/projects/playback-queue.tsx
 msgid "等待 {0}"
 msgstr "Waiting for {0}"
+
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "等待你的回答"
+msgstr "Waiting for your answer"
 
 #: src/components/voices/studio-job-feedback.tsx
 msgid "等待前面的任务结束后开始。"
@@ -7774,6 +7966,7 @@ msgstr "The structure operation was confirmed, but the directory could not be re
 msgid "结构操作结果尚未确认，原请求已保留。"
 msgstr "The structure operation is not yet confirmed. The original request has been retained."
 
+#: src/components/assistant-ui/elements/activity-group.tsx
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "结果"
 msgstr "Result"
@@ -7900,6 +8093,11 @@ msgstr "Coding plans"
 #~ msgid "编辑「{name}」的片段属性"
 #~ msgstr "Edit clip properties for {name}"
 
+#. Edit the user’s message in the assistant thread
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "编辑消息"
+msgstr "Edit message"
+
 #: src/components/assistant-ui/tools/casting-design.tsx
 #: src/components/casting/suggestion-panel.tsx
 msgid "编辑设计草稿"
@@ -8019,8 +8217,8 @@ msgid "获取此连接的模型或手动添加模型 ID。"
 msgstr "Fetch models for this connection or enter a model ID manually."
 
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "补充说明的接收者"
-msgstr "Follow-up recipient"
+#~ msgid "补充说明的接收者"
+#~ msgstr "Follow-up recipient"
 
 #. 以紧凑表格浏览列表
 #: src/components/list-view-menu.tsx
@@ -8900,6 +9098,10 @@ msgstr "Converting"
 msgid "输入 tokens"
 msgstr "Input tokens"
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "输入回答"
+msgstr "Type your answer"
+
 #: src/components/settings/llm-settings.tsx
 msgid "输入密钥后会自动获取并加入模型。密钥保存在系统凭据库。"
 msgstr "Entering a key automatically fetches and adds models. Your key is stored in the system credential store."
@@ -9038,6 +9240,10 @@ msgstr "Back to connections"
 msgid "返回连接详情"
 msgstr "Back to connection details"
 
+#: src/components/assistant-ui/elements/tool-fallback.aui.tsx
+msgid "返回选项"
+msgstr "Back to options"
+
 #: src/components/projects/novel-import-dialog.tsx
 msgid "返回章节"
 msgstr "Back to chapter"
@@ -9170,6 +9376,15 @@ msgstr "Add source files"
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "追加文件"
 #~ msgstr "Add files"
+
+#. placeholder {0}: recipient.title
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "追问 {0}"
+msgstr "Ask {0}"
+
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "追问 {title}"
+msgstr "Ask {title}"
 
 #. 退出应用设置，回到进入前的页面
 #: src/components/desktop-shell.tsx

@@ -11,6 +11,7 @@ import {
   useAuiState,
   useToolCallElapsed,
 } from "@assistant-ui/react";
+import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
   forwardRef,
@@ -380,12 +381,20 @@ function ToolFallbackError({
 const APPROVED_RESULT = "Approved by user";
 const DENIED_RESULT = "User denied tool execution";
 
-const APPROVAL_OPTION_DEFAULT_LABELS: Record<string, string> = {
-  "allow-once": "Allow",
-  "allow-always": "Always allow",
-  "reject-once": "Deny",
-  "reject-always": "Always deny",
+const APPROVAL_OPTION_DEFAULT_LABELS = {
+  "allow-once": msg({
+    message: "允许",
+    comment: "Approve this execution of the assistant tool",
+  }),
+  "allow-always": msg`始终允许`,
+  "reject-once": msg({
+    message: "拒绝",
+    comment: "Decline to let the assistant execute the tool",
+  }),
+  "reject-always": msg`始终拒绝`,
 };
+
+type Translate = ReturnType<typeof useLingui>["t"];
 
 const isKnownKind = (kind: string) =>
   Object.hasOwn(APPROVAL_OPTION_DEFAULT_LABELS, kind);
@@ -393,12 +402,14 @@ const isKnownKind = (kind: string) =>
 const isAllowKind = (kind: string) =>
   kind === "allow-once" || kind === "allow-always";
 
-const approvalOptionLabel = (option: ToolApprovalOption) =>
-  option.label ??
-  (isKnownKind(option.kind)
-    ? APPROVAL_OPTION_DEFAULT_LABELS[option.kind]
-    : undefined) ??
-  option.id;
+const approvalOptionLabel = (option: ToolApprovalOption, t: Translate) => {
+  if (option.label) return option.label;
+  const label =
+    APPROVAL_OPTION_DEFAULT_LABELS[
+      option.kind as keyof typeof APPROVAL_OPTION_DEFAULT_LABELS
+    ];
+  return label ? t(label) : option.id;
+};
 
 /**
  * A request that declares how it wants to be presented is asking a question,
@@ -439,14 +450,15 @@ type ApprovalReceipt = {
  */
 const approvalReceipt = (
   approval: NonNullable<ToolCallMessagePart["approval"]>,
+  t: Translate,
 ): ApprovalReceipt => {
   if (approval.resolution !== undefined)
     return {
       outcome: "closed",
       label:
         approval.resolution === "cancelled"
-          ? "Cancelled before a decision"
-          : "Expired before a decision",
+          ? t(msg`作出决定前已取消`)
+          : t(msg`作出决定前已过期`),
     };
 
   const chosen =
@@ -455,23 +467,29 @@ const approvalReceipt = (
       : approval.options?.find((option) => option.id === approval.optionId);
   const option =
     chosen !== undefined
-      ? approvalOptionLabel(chosen)
+      ? approvalOptionLabel(chosen, t)
       : approval.optionId === undefined
         ? undefined
         : approval.optionId;
   const answered =
     isQuestion(approval) || (chosen !== undefined && !isKnownKind(chosen.kind));
-  const automatic = approval.isAutomatic ? " automatically" : "";
-
-  if (approval.approved)
-    return {
-      outcome: "allowed",
-      label: `${answered ? "Answered" : "Allowed"}${automatic}`,
-      option,
-    };
   return {
-    outcome: "refused",
-    label: `${answered ? "Dismissed" : "Denied"}${automatic}`,
+    outcome: approval.approved ? "allowed" : "refused",
+    label: approval.approved
+      ? answered
+        ? approval.isAutomatic
+          ? t(msg`已自动回答`)
+          : t(msg`已回答`)
+        : approval.isAutomatic
+          ? t(msg`已自动允许`)
+          : t(msg`已允许`)
+      : answered
+        ? approval.isAutomatic
+          ? t(msg`已自动关闭问题`)
+          : t(msg`已关闭问题`)
+        : approval.isAutomatic
+          ? t(msg`已自动拒绝`)
+          : t(msg`已拒绝`),
     option,
   };
 };
@@ -499,7 +517,8 @@ function ToolFallbackApprovalReceipt({
     if (shouldFocus) receiptRef.current?.focus({ preventScroll: true });
   }, [approval.id, focusReceiptRef, receiptRef]);
 
-  const receipt = approvalReceipt(approval);
+  const { t } = useLingui();
+  const receipt = approvalReceipt(approval, t);
   const Icon = receiptIcons[receipt.outcome];
   const notes = [
     ...new Set(
@@ -579,6 +598,7 @@ function ToolFallbackApprovalQuestions({
   onSend: (answers: Record<string, ToolApprovalAnswer>) => void;
   onDismiss: () => void;
 }) {
+  const { t } = useLingui();
   const [selected, setSelected] = useState<
     ReadonlyMap<string, readonly string[]>
   >(() => new Map());
@@ -692,9 +712,7 @@ function ToolFallbackApprovalQuestions({
                 disabled={locked}
                 aria-label={question.prompt}
                 placeholder={
-                  question.options?.length
-                    ? "Or type an answer"
-                    : "Type your answer"
+                  question.options?.length ? t`也可输入回答` : t`输入回答`
                 }
               />
             ) : null}
@@ -708,7 +726,7 @@ function ToolFallbackApprovalQuestions({
           onClick={send}
           disabled={locked || !complete}
         >
-          Send
+          {t`发送`}
         </Button>
         {dismissible ? (
           <Button
@@ -718,7 +736,7 @@ function ToolFallbackApprovalQuestions({
             onClick={onDismiss}
             disabled={locked}
           >
-            Dismiss
+            {t`关闭问题`}
           </Button>
         ) : null}
       </div>
@@ -777,6 +795,7 @@ function ToolFallbackApprovalImpl({
   forwardedRef: React.ForwardedRef<HTMLDivElement>;
   carryFocusRef: React.MutableRefObject<boolean>;
 }) {
+  const { t } = useLingui();
   const [submitted, setSubmitted] = useState(false);
   const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
@@ -992,7 +1011,7 @@ function ToolFallbackApprovalImpl({
       onClick={dismiss}
       disabled={locked}
     >
-      Dismiss
+      {t`关闭问题`}
     </Button>
   ) : null;
 
@@ -1011,10 +1030,8 @@ function ToolFallbackApprovalImpl({
         value={answer}
         onChange={(event) => setAnswer(event.target.value)}
         disabled={locked}
-        aria-label={question ? (approval?.prompt ?? "Answer") : "Note"}
-        placeholder={
-          question ? "Type your answer" : "Add a note to your decision"
-        }
+        aria-label={question ? (approval?.prompt ?? t`回答问题`) : t`决定说明`}
+        placeholder={question ? t`输入回答` : t`为你的决定添加说明`}
       />
       {question && (
         <div className="flex items-center gap-2">
@@ -1024,7 +1041,7 @@ function ToolFallbackApprovalImpl({
             onClick={submitAnswer}
             disabled={locked}
           >
-            Send
+            {t`发送`}
           </Button>
           {dismissButton}
         </div>
@@ -1074,7 +1091,7 @@ function ToolFallbackApprovalImpl({
         ref={setPendingGroup}
       >
         <p className="aui-tool-fallback-approval-confirm-title font-semibold">
-          {confirmMeta?.title ?? `${approvalOptionLabel(confirming)}?`}
+          {confirmMeta?.title ?? `${approvalOptionLabel(confirming, t)}?`}
         </p>
         {confirmDescription && (
           <p className="aui-tool-fallback-approval-confirm-description text-muted-foreground whitespace-pre-line">
@@ -1099,7 +1116,7 @@ function ToolFallbackApprovalImpl({
             onClick={() => respondWithOption(confirming)}
             disabled={locked}
           >
-            Confirm
+            {t`确认`}
           </Button>
           <Button
             size="sm"
@@ -1111,7 +1128,7 @@ function ToolFallbackApprovalImpl({
             }}
             disabled={locked}
           >
-            Back
+            {t`返回选项`}
           </Button>
         </div>
       </div>
@@ -1147,7 +1164,7 @@ function ToolFallbackApprovalImpl({
                 onClick={() => handleOption(option)}
                 disabled={locked}
               >
-                {approvalOptionLabel(option)}
+                {approvalOptionLabel(option, t)}
               </Button>
             ),
           )}
@@ -1159,7 +1176,7 @@ function ToolFallbackApprovalImpl({
               onClick={() => respond(false)}
               disabled={locked}
             >
-              Deny
+              {t`拒绝工具执行`}
             </Button>
           )}
           {!acceptsText && dismissButton}
@@ -1213,7 +1230,7 @@ function ToolFallbackApprovalImpl({
           onClick={() => respond(true)}
           disabled={locked}
         >
-          Allow
+          {t`允许工具执行`}
         </Button>
         <Button
           size="sm"
@@ -1222,7 +1239,7 @@ function ToolFallbackApprovalImpl({
           onClick={() => respond(false)}
           disabled={locked}
         >
-          Deny
+          {t`拒绝工具执行`}
         </Button>
       </div>
       {answerField}
