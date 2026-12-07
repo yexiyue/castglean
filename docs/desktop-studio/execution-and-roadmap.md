@@ -28,6 +28,8 @@
 
 2026-11-10 审查增量：声音绑定与角色中心、选角会话入口及按运行思考档位已完成本轮审查修复；证据冻结、任务互斥和配置传递见[审查决定](../knowledge/decisions/voice-binding-review.md)。macOS 原生公开样例已用配置的 GLM 完成选角与推理/重试验收，并用 VoxCPM Metal 完成设计入库绑定与重启恢复；建议撤回和显式忽略仍缺实现，不能宣告规格全部通过，见[真实验收](voice-binding-acceptance-2026-11-10.md)。
 
+2026-12-07 按配音性别自动选角。多角色听书需要新合成时，宿主以有效归属、设备可用音色和全书绑定计算本章分配；同来源范围的完整采用录音可直接回听。角色中心可查看自动绑定依据和覆盖分析值。 [规格和验证](../../openspec/changes/auto-cast-voices-by-gender/validation.md)
+
 工程助手在同一运行中调用分章、归属、复核与选角。运行阶段使用领域检查点。[单助手设计](../../openspec/changes/archive/2026-11-30-assistant-guided-production/design.md)
 
 2026-11-09增量：章节归属分析正式使用Rig Agent与紧凑工具协议，具备只读预审、可观测与正式代码评测。2026-11-18 将恢复边界收敛到完整窗口；思考强度按供应商能力默认最低且前端可调，见[接入与验证](../knowledge/decisions/chapter-agent-production.md)。

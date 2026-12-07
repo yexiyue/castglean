@@ -89,7 +89,7 @@ export function useWorkspaceChapterAudio({
     generationEnabled:
       !!settings.snapshot && !settings.failed && !settings.saving,
     analysisVersion,
-    defaultNarrator: narratorVoice,
+    narratorCatalogPreview: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
   });
   const followListeningRequest = useEffectEvent(() => {

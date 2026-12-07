@@ -43,7 +43,7 @@ fn row_view(row: &voice_binding::Model) -> Result<BindingView, BindingError> {
         .ok_or(BindingError::InvalidData)?;
     let stored: StoredBinding =
         serde_json::from_value(row.content.clone()).map_err(|_| BindingError::InvalidData)?;
-    if stored.format_version != 1 {
+    if !matches!(stored.format_version, 1 | 2) {
         return Err(BindingError::InvalidData);
     }
     Ok(BindingView {
@@ -304,7 +304,7 @@ pub(super) async fn apply_locked(
         BindingEdit::Unbind { origin } => (None, origin.clone()),
     };
     let stored = StoredBinding {
-        format_version: 1,
+        format_version: 2,
         voice,
         origin: Some(origin),
         updated_at: crate::timestamp::unix_seconds(),
@@ -445,12 +445,23 @@ mod tests {
         let fill = |voices| {
             super::super::fill_missing(&db, &source, "listen", targets.clone(), voices, None)
         };
-        let insufficient = [preset("one")];
-        assert_eq!(
-            fill(&insufficient).await.unwrap_err(),
-            BindingError::InvalidVoiceRef
-        );
+        assert_eq!(fill(&[]).await.unwrap_err(), BindingError::InvalidVoiceRef);
         assert!(bindings(&db, "project").await.unwrap().is_empty());
+        fill(&[preset("one")]).await.unwrap();
+        assert!(
+            bindings(&db, "project")
+                .await
+                .unwrap()
+                .iter()
+                .any(|row| matches!(
+                    row.origin,
+                    Some(BindingOrigin::Automatic {
+                        basis: AutomaticBasis::NarratorFallback,
+                        ..
+                    })
+                ))
+        );
+        let (_root, db) = fixture_with_character("confirmed").await;
         apply(
             &db,
             "project",
@@ -467,8 +478,12 @@ mod tests {
         .await
         .unwrap();
         let choices = [preset("two")];
-        fill(&choices).await.unwrap();
-        fill(&choices).await.unwrap();
+        let only_hero = [targets[1].clone()];
+        for _ in 0..2 {
+            super::super::fill_missing(&db, &source, "listen", only_hero.to_vec(), &choices, None)
+                .await
+                .unwrap();
+        }
         let rows = bindings(&db, "project").await.unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|row| row.revision == 1));
@@ -479,9 +494,131 @@ mod tests {
         );
         assert!(rows.iter().any(|row| row.origin
             == Some(BindingOrigin::Automatic {
-                run_id: "listen".into()
+                run_id: "listen".into(),
+                basis: AutomaticBasis::Provisional,
+                reason: None,
             })
             && row.voice.as_ref() == choices.first()));
+    }
+
+    #[tokio::test]
+    async fn automatic_cast_rolls_back_every_binding_after_a_late_write_failure() {
+        let (_root, db) = fixture_with_character("confirmed").await;
+        db.execute_raw(sea_orm::Statement::from_string(
+            sea_orm::DbBackend::Sqlite,
+            "CREATE TRIGGER reject_character_binding BEFORE INSERT ON voice_bindings
+             WHEN NEW.target_kind = 'character' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END",
+        ))
+        .await
+        .unwrap();
+        let source = crate::chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap();
+        let narrator = VoiceRef::Preset {
+            backend: "kokoro".into(),
+            model: "1.1-zh-g2pw".into(),
+            voice: "zf_001".into(),
+        };
+        let result = super::super::fill_missing(
+            &db,
+            &source,
+            "listen",
+            vec![
+                BindingTarget::Narrator,
+                BindingTarget::Character {
+                    character_id: "hero".into(),
+                },
+            ],
+            &[narrator],
+            None,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), BindingError::WriteFailed);
+        assert!(bindings(&db, "project").await.unwrap().is_empty());
+        assert!(
+            voice_binding_edit::Entity::find()
+                .all(&db)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn v1_automatic_bindings_read_as_provisional() {
+        let stored: StoredBinding = serde_json::from_value(serde_json::json!({
+            "formatVersion": 1, "voice": null, "updatedAt": "1",
+            "origin": {"origin": "automatic", "run_id": "listen"}
+        }))
+        .unwrap();
+        assert_eq!(
+            stored.origin,
+            Some(BindingOrigin::Automatic {
+                run_id: "listen".into(),
+                basis: AutomaticBasis::Provisional,
+                reason: None
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn casting_needed_reports_missing_and_rematchable_bindings() {
+        use super::super::{CastingScope, presets::ReadyPresets};
+        let preset = |voice: &str| VoiceRef::Preset {
+            backend: "kokoro".into(),
+            model: "zh".into(),
+            voice: voice.into(),
+        };
+        let (_root, db) = fixture_with_character("confirmed").await;
+        let hero = BindingTarget::Character {
+            character_id: "hero".into(),
+        };
+        let two = ReadyPresets::from_voices(&[preset("one"), preset("two")]);
+        async fn needed(
+            db: &DatabaseConnection,
+            pool: &ReadyPresets,
+            targets: &[BindingTarget],
+        ) -> bool {
+            super::super::casting_needed(
+                db,
+                "project",
+                &CastingScope {
+                    version_id: None,
+                    targets: targets.to_vec(),
+                },
+                pool,
+                None,
+            )
+            .await
+            .unwrap()
+        }
+        async fn cast(db: &DatabaseConnection, voices: &[VoiceRef]) {
+            super::super::fill_missing(
+                db,
+                &crate::chapter_analysis::analysis_binding(db, "project", "chapter")
+                    .await
+                    .unwrap(),
+                "listen",
+                vec![BindingTarget::Character {
+                    character_id: "hero".into(),
+                }],
+                voices,
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        let hero_only = std::slice::from_ref(&hero);
+        assert!(!needed(&db, &two, &[]).await);
+        assert!(needed(&db, &two, hero_only).await);
+
+        // With a single voice narration takes it and the part falls back to
+        // narration, so a second voice later makes the binding worth revisiting.
+        cast(&db, &[preset("one")]).await;
+        assert!(needed(&db, &two, hero_only).await);
+
+        cast(&db, &[preset("one"), preset("two")]).await;
+        assert!(!needed(&db, &two, hero_only).await);
     }
 
     #[tokio::test]
@@ -503,6 +640,8 @@ mod tests {
         for origin in [
             BindingOrigin::Automatic {
                 run_id: "earlier".into(),
+                basis: AutomaticBasis::Provisional,
+                reason: None,
             },
             BindingOrigin::Manual,
             BindingOrigin::Suggestion {
@@ -552,7 +691,9 @@ mod tests {
                 assert_eq!(
                     narrator.origin,
                     Some(BindingOrigin::Automatic {
-                        run_id: "listen".into()
+                        run_id: "listen".into(),
+                        basis: AutomaticBasis::Narrator,
+                        reason: None,
                     })
                 );
                 assert_eq!(narrator.revision, 2);

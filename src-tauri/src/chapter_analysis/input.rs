@@ -40,6 +40,8 @@ pub(crate) struct Input {
     pub aliases: Vec<AliasContext>,
     #[serde(default)]
     pub groups: Vec<GroupSpeaker>,
+    #[serde(default)]
+    pub voice_genders: std::collections::BTreeMap<String, crate::voice_binding::EffectiveGender>,
     pub resume_input_id: Option<String>,
 }
 
@@ -147,6 +149,10 @@ pub(crate) async fn freeze(
             characters,
             aliases,
             groups: groups.into_values().collect(),
+            voice_genders: crate::voice_binding::character_genders(db, project_id)
+                .await
+                .map_err(|_| AiError::StorageFailed)?,
+
             resume_input_id: None,
         }
     };

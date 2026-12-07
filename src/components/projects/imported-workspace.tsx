@@ -2618,7 +2618,7 @@ export function ImportedWorkspace({
                   chapters: project.chapters,
                   chapterId: chapter.id,
                   mode: audioMode,
-                  narrator: currentNarrator,
+                  narrator: bookSettings.snapshot.preferences.voice,
                   configuration: selectedModel && !needsModelConfirmation ? {
                     selection: selectedModel.selection,
                     revision: selectedModel.revision,

@@ -33,6 +33,26 @@ async fn emit(
     }
 }
 
+async fn resolve_narrator(
+    app: &tauri::AppHandle,
+    input: ChapterAudioInput,
+) -> Result<ChapterAudioInput, ChapterAudioError> {
+    let ChapterAudioInput::Narrator {
+        voice: None,
+        device,
+    } = input
+    else {
+        return Ok(input);
+    };
+    let pool = crate::voice_binding::ready_presets(app, device)
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
+    Ok(ChapterAudioInput::Narrator {
+        voice: pool.default_narrator().cloned(),
+        device,
+    })
+}
+
 /// 生成前检查：只读，不产生任务；阻塞带定位信息。给出沿用来源时同时报告重做范围。
 #[tauri::command]
 #[specta::specta]
@@ -43,6 +63,7 @@ pub(crate) async fn chapter_audio_check(
     input: ChapterAudioInput,
     inherit_from: Option<String>,
 ) -> Result<ChapterAudioCheck, ChapterAudioError> {
+    let input = resolve_narrator(&app, input).await?;
     let db = db(&app)?;
     let root = sources(&app)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -99,6 +120,19 @@ pub(crate) async fn chapter_audio_start(
     input: ChapterAudioInput,
     request: ChapterAudioStart,
 ) -> Result<ChapterAudioStatusView, ChapterAudioError> {
+    if matches!(&request, ChapterAudioStart::Fresh { inherit_from: None })
+        && let ChapterAudioInput::Listening { device, narrator } = &input
+    {
+        return super::listening::start_chapter(
+            app,
+            project_id,
+            chapter_id,
+            *device,
+            narrator.clone(),
+        )
+        .await;
+    }
+    let input = resolve_narrator(&app, input).await?;
     start_audio(app, project_id, chapter_id, input, request, None)
         .await
         .map(|(status, _)| status)
@@ -120,6 +154,11 @@ pub(super) async fn start_audio(
         crate::desktop_updates::admit(gate.inner()).map_err(|()| ChapterAudioError::Busy)?;
     // 串行化“检查活动任务 → 写入新任务”，同一时间只允许一个启动路径。
     let _starting = state.starting.lock().await;
+    if let Some(source) = listening
+        && let Some(row) = store::reusable_recording(&db, &state, source, input.mode()).await?
+    {
+        return Ok((store::status_view(&db, &state, &row).await?, false));
+    }
     let fresh = matches!(&request, ChapterAudioStart::Fresh { .. });
     let plan = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
@@ -157,14 +196,6 @@ pub(super) async fn start_audio(
             || plan.units.last().map(|unit| unit.range.end) != Some(source.end))
     {
         return Err(ChapterAudioError::Conflict);
-    }
-    if listening.is_some()
-        && let Some(row) = store::adopted(&db, &project_id, &chapter_id, Some(plan.mode())).await?
-        && row.status == "succeeded"
-        && store::plan_matches(&row, &plan, &store::units(&db, &row.id).await?)
-        && store::complete(&db, &state, &row).await?
-    {
-        return Ok((store::status_view(&db, &state, &row).await?, false));
     }
     if listening.is_some()
         && let Some(row) =
@@ -231,7 +262,8 @@ pub(super) async fn start_audio(
     Ok((store::status_view(&db, &state, &row).await?, true))
 }
 
-/// 当前章节的任务与其单元；`complete_only` 读取当前版本（完整可播的采用版本）。
+/// 当前来源中的任务与单元。显式版本仍可查历史；播放调用要求来源匹配。
+/// 未指定版本且 `complete_only` 时读取完整可播的当前采用版本。
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn chapter_audio_status(
@@ -244,6 +276,7 @@ pub(crate) async fn chapter_audio_status(
 ) -> Result<Option<ChapterAudioStatusView>, ChapterAudioError> {
     let state = app.state::<ChapterAudioState>();
     let db = db(&app)?;
+    let current_source = run_id.is_none() || complete_only == Some(true);
     let row = if let Some(run_id) = run_id {
         match store::find(&db, &run_id).await {
             Ok(row)
@@ -258,12 +291,21 @@ pub(crate) async fn chapter_audio_status(
             Err(error) => return Err(error),
         }
     } else if complete_only.unwrap_or(false) {
-        store::latest_playable(&db, &state, &project_id, &chapter_id, mode).await?
+        if let Some(mode) = mode {
+            let source =
+                crate::chapter_analysis::analysis_binding(&db, &project_id, &chapter_id).await?;
+            store::reusable_recording(&db, &state, &source, mode).await?
+        } else {
+            store::latest_playable(&db, &state, &project_id, &chapter_id, mode).await?
+        }
     } else {
         store::latest_for_chapter(&db, &project_id, &chapter_id, mode).await?
     };
     match row {
-        Some(row) => Ok(Some(store::status_view(&db, &state, &row).await?)),
+        Some(row) if !current_source || store::matches_current_source(&db, &row).await? => {
+            Ok(Some(store::status_view(&db, &state, &row).await?))
+        }
+        Some(_) => Ok(None),
         None => Ok(None),
     }
 }
@@ -305,13 +347,12 @@ pub(crate) async fn chapter_audio_next(
     else {
         return Ok(None);
     };
-    let Some(row) = store::adopted(&database, &project_id, &next.id, Some(mode)).await? else {
+    let state = app.state::<ChapterAudioState>();
+    let source =
+        crate::chapter_analysis::analysis_binding(&database, &project_id, &next.id).await?;
+    let Some(row) = store::reusable_recording(&database, &state, &source, mode).await? else {
         return Ok(None);
     };
-    let state = app.state::<ChapterAudioState>();
-    if row.status != "succeeded" || !store::complete(&database, &state, &row).await? {
-        return Ok(None);
-    }
     Ok(Some(store::status_view(&database, &state, &row).await?))
 }
 

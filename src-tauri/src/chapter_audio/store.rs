@@ -3,7 +3,7 @@
 //! 数据库是任务与单元事实的权威；内存里只保留在途任务的取消信号与媒体
 //! 身份到文件的映射（启动时从数据库重建）。
 use super::{plan::Plan, types::*};
-use crate::chapter_analysis::ByteRange;
+use crate::chapter_analysis::{ByteRange, SourceBinding};
 use crate::database::entity::{
     chapter, chapter_audio_arrangement as arrangement, chapter_audio_run as run,
     chapter_audio_unit as unit, command_receipt as receipt,
@@ -260,10 +260,56 @@ pub(crate) async fn complete(
     row: &run::Model,
 ) -> Result<bool, ChapterAudioError> {
     let units = units(db, &row.id).await?;
-    Ok(units.iter().any(|unit| unit.status == "done")
+    Ok(complete_units(state, &units))
+}
+
+pub(super) fn complete_units(state: &ChapterAudioState, units: &[unit::Model]) -> bool {
+    units.iter().any(|unit| unit.status == "done")
         && units.iter().all(|unit| {
             unit.status == "empty" || (unit.status == "done" && state.readable_unit(unit))
-        }))
+        })
+}
+
+/// Select a playable recording by source identity and range, independent of the
+/// project's current casting and synthesis device.
+pub(crate) async fn reusable_recording(
+    db: &DatabaseConnection,
+    state: &ChapterAudioState,
+    source: &SourceBinding,
+    mode: ChapterAudioMode,
+) -> Result<Option<run::Model>, ChapterAudioError> {
+    let Some(row) = adopted(db, &source.project_id, &source.chapter_id, Some(mode)).await? else {
+        return Ok(None);
+    };
+    if row.status != "succeeded" {
+        return Ok(None);
+    }
+    let units = units(db, &row.id).await?;
+    if !covers_source(&row, &units, source) || !complete_units(state, &units) {
+        return Ok(None);
+    }
+    if crate::chapter_analysis::analysis_binding(db, &source.project_id, &source.chapter_id).await?
+        != *source
+    {
+        return Err(ChapterAudioError::Conflict);
+    }
+    Ok(Some(row))
+}
+
+fn covers_source(row: &run::Model, units: &[unit::Model], source: &SourceBinding) -> bool {
+    row.source_id == source.source_id
+        && row.source_sha256 == source.sha256
+        && units.first().map(|unit| unit.range_start as u32) == Some(source.start)
+        && units.last().map(|unit| unit.range_end as u32) == Some(source.end)
+}
+
+pub(super) async fn matches_current_source(
+    db: &DatabaseConnection,
+    row: &run::Model,
+) -> Result<bool, ChapterAudioError> {
+    let source =
+        crate::chapter_analysis::analysis_binding(db, &row.project_id, &row.chapter_id).await?;
+    Ok(covers_source(row, &units(db, &row.id).await?, &source))
 }
 
 /// 当前版本：完整可播的当前采用版本。没有时回退到最近的完整可播任务
@@ -1609,6 +1655,54 @@ mod tests {
         );
         std::fs::remove_file(path).unwrap();
         assert!(!complete(&db, &state, &adopted).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn listening_reuses_a_complete_adopted_recording_across_cast_changes() {
+        let (root, db) = db().await;
+        let state = ChapterAudioState::new(root.path().join("chapter-audio"));
+        current_plan(&db, 9).await;
+        insert(&db, "recording", "p", "c", &plan(3)).await.unwrap();
+        generated(&db, &state, "recording").await;
+        let mut recast = plan(3);
+        recast.units[1].voice = "zm_001".into();
+        let source = crate::chapter_analysis::SourceBinding {
+            project_id: "p".into(),
+            chapter_id: "c".into(),
+            source_id: "s".into(),
+            sha256: "sha".into(),
+            start: 0,
+            end: 9,
+        };
+        let mode = ChapterAudioMode::MultiRole;
+        let check = |mode| reusable_recording(&db, &state, &source, mode);
+        let reused = check(mode).await.unwrap().unwrap();
+        assert_eq!(reused.id, "recording");
+        assert!(!plan_matches(
+            &reused,
+            &recast,
+            &units(&db, &reused.id).await.unwrap()
+        ));
+        assert!(check(ChapterAudioMode::Narrator).await.unwrap().is_none());
+        let different_range = crate::chapter_analysis::SourceBinding {
+            end: 6,
+            ..source.clone()
+        };
+        assert!(
+            reusable_recording(&db, &state, &different_range, mode)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        std::fs::remove_file(state.unit_path("recording", 1)).unwrap();
+        assert!(check(mode).await.unwrap().is_none());
+        db.execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "UPDATE chapters SET end = 6 WHERE id = 'c'",
+        ))
+        .await
+        .unwrap();
+        assert!(!matches_current_source(&db, &reused).await.unwrap());
     }
 
     #[tokio::test]

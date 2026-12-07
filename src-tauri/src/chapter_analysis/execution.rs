@@ -161,7 +161,16 @@ mod tests {
         characters: Vec<Character>,
         text: &str,
     ) -> Result<(), ai::RunFailure> {
-        super::super::publication::publish(db, lease, input, segments, characters, text).await?;
+        super::super::publication::publish(
+            db,
+            lease,
+            input,
+            segments,
+            characters,
+            Default::default(),
+            text,
+        )
+        .await?;
         runs::finish(db, lease, ai::RunStatus::Succeeded, None)
             .await
             .map(|_| ())
@@ -1469,17 +1478,59 @@ mod tests {
             .await
             .unwrap();
         assert!(stale.stale);
-        let (lease, input) = start(&db, &session).await;
-        publish_and_finish(
-            &db,
-            &lease,
-            &input,
-            vec![segment(&input.dependencies.source)],
-            vec![],
-            &text,
-        )
-        .await
-        .unwrap();
+        use crate::voice_binding::{VoiceGender, character_genders};
+        for (id, discard) in [("discarded-hero", true), ("adopted-hero", false)] {
+            let (lease, input) = start(&db, &session).await;
+            let source = &input.dependencies.source;
+            let mut line = segment(source);
+            line.attribution = Attribution::Resolved {
+                character_id: id.into(),
+            };
+            let character = Character {
+                id: id.into(),
+                project_id: "project".into(),
+                display_name: "角色".into(),
+                status: CharacterStatus::Candidate,
+                revision: 1,
+                origin: source.clone(),
+                evidence: line.evidence.clone(),
+            };
+            super::super::publication::publish(
+                &db,
+                &lease,
+                &input,
+                vec![line],
+                vec![character],
+                std::collections::BTreeMap::from([(id.into(), VoiceGender::Female)]),
+                &text,
+            )
+            .await
+            .unwrap();
+            runs::finish(&db, &lease, ai::RunStatus::Succeeded, None)
+                .await
+                .unwrap();
+            assert!(character_genders(&db, "project").await.unwrap().is_empty());
+            if discard {
+                let pending = query::snapshot(&db, root.path(), "project", "chapter")
+                    .await
+                    .unwrap();
+                candidates::process(
+                    &db,
+                    root.path(),
+                    "project",
+                    &pending.candidate_ids[0],
+                    &uuid::Uuid::new_v4().to_string(),
+                    2,
+                    candidates::Decision {
+                        selected: None,
+                        allow_conflicts: vec![],
+                    },
+                )
+                .await
+                .unwrap();
+                assert!(character_genders(&db, "project").await.unwrap().is_empty());
+            }
+        }
         let saved = query::snapshot(&db, root.path(), "project", "chapter")
             .await
             .unwrap();
@@ -1530,6 +1581,12 @@ mod tests {
         assert!(!adopted.stale);
         assert_eq!(adopted.revision, 3);
         assert!(!adopted.can_undo);
+        let genders = character_genders(&db, "project").await.unwrap();
+        assert_eq!(genders.len(), 1);
+        assert_eq!(genders["adopted-hero"].value, VoiceGender::Female);
+        let (_next, next_input) = start(&db, &session).await;
+        assert_eq!(next_input.voice_genders, genders);
+
         assert_eq!(
             query::version(&db, "project", stale.version_id.as_deref().unwrap())
                 .await
@@ -1539,7 +1596,7 @@ mod tests {
             1
         );
         assert_eq!(
-            query::read_text(root.path(), &input.dependencies.source).unwrap(),
+            query::read_text(root.path(), &old_version.dependencies.source).unwrap(),
             text
         );
     }

@@ -343,6 +343,7 @@ async fn casting_approval_recovers_and_consumes_one_edited_selection() {
             compiled_devices: vec![InferenceDevice::Cpu],
             available_devices: vec![InferenceDevice::Cpu],
             voice_catalog: vec![],
+            default_voice: String::new(),
             capabilities: ModelCapabilities {
                 preset: true,
                 reference_cloning: false,

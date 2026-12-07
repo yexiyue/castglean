@@ -5,6 +5,7 @@ import type {
   LocalProjectSnapshot_Serialize,
   ManualBindingEdit,
   ProfileView_Serialize,
+  VoiceGender,
 } from "./bindings";
 
 export type BindingHost = {
@@ -30,6 +31,14 @@ export type BindingHost = {
     projectRevision: number,
     profileRevision: number,
     text: string,
+  ) => Promise<unknown>;
+  voiceBindingGenderSet: (
+    projectId: string,
+    target: BindingTarget,
+    commandId: string,
+    projectRevision: number,
+    profileRevision: number,
+    gender: VoiceGender | null,
   ) => Promise<unknown>;
   chapterAnalysisCharacterUsage: (
     projectId: string,
@@ -63,9 +72,13 @@ export type IdentityOperation = {
   error: "prepare" | "unknown" | "rejected" | "read" | null;
   abandonFailed: boolean;
 };
+type ProfileEdit =
+  | { field: "text"; value: string }
+  | { field: "gender"; value: VoiceGender | null };
+
 export type ProfileOperation = {
   target: BindingTarget;
-  text: string;
+  edit: ProfileEdit;
   commandId: string;
   projectRevision: number;
   profileRevision: number;
@@ -186,11 +199,37 @@ export class BindingOperationRegistry {
     projectRevision: number,
     profileRevision: number,
   ) {
+    return this.startProfileEdit(
+      target,
+      { field: "text", value: text },
+      projectRevision,
+      profileRevision,
+    );
+  }
+  async startGender(
+    target: BindingTarget,
+    gender: VoiceGender | null,
+    projectRevision: number,
+    profileRevision: number,
+  ) {
+    return this.startProfileEdit(
+      target,
+      { field: "gender", value: gender },
+      projectRevision,
+      profileRevision,
+    );
+  }
+  private async startProfileEdit(
+    target: BindingTarget,
+    edit: ProfileEdit,
+    projectRevision: number,
+    profileRevision: number,
+  ) {
     if (this.operation || this.profileOperation || this.identityOperation)
       return false;
     this.profileOperation = {
       target: structuredClone(target),
-      text,
+      edit,
       commandId: this.makeId(),
       projectRevision,
       profileRevision,
@@ -212,14 +251,18 @@ export class BindingOperationRegistry {
     this.notify();
     try {
       if (op.phase === "write") {
-        await this.host.voiceBindingProfileSet(
+        const identity = [
           this.projectId,
           op.target,
           op.commandId,
           op.projectRevision,
           op.profileRevision,
-          op.text,
-        );
+        ] as const;
+        if (op.edit.field === "text") {
+          await this.host.voiceBindingProfileSet(...identity, op.edit.value);
+        } else {
+          await this.host.voiceBindingGenderSet(...identity, op.edit.value);
+        }
         op.phase = "read";
         this.notify();
       }

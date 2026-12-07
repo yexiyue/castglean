@@ -136,6 +136,7 @@ mod tests {
             end: source.end,
         };
         let version = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: uuid::Uuid::new_v4().to_string(),
             parent_id: None,

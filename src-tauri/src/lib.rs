@@ -104,6 +104,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voice_binding::commands::voice_binding_references,
             voice_binding::commands::voice_binding_profiles,
             voice_binding::commands::voice_binding_profile_set,
+            voice_binding::commands::voice_binding_gender_set,
             voice_binding::commands::voice_binding_suggestion,
             voice_binding::commands::voice_binding_adopt_binding,
             voice_binding::commands::casting_preview_audio,

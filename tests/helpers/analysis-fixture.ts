@@ -36,8 +36,8 @@ const castModel = {
   capabilities: {}, voices: 1, resource: "Ready" as const, unavailable_reason: null,
 };
 const castProfiles = [
-  { target: { kind: "narrator" }, revision: 1, text: "沉稳男声", provenance: null, updatedAt: "" },
-  { target: { kind: "character", character_id: "character-a" }, revision: 1, text: "清亮少年", provenance: null, updatedAt: "" },
+  { target: { kind: "narrator" }, revision: 1, text: "沉稳男声", gender: { analysis: null, human: null }, effectiveGender: null, provenance: null, updatedAt: "" },
+  { target: { kind: "character", character_id: "character-a" }, revision: 1, text: "清亮少年", gender: { analysis: null, human: null }, effectiveGender: null, provenance: null, updatedAt: "" },
 ];
 const castSuggestion = {
   runId: "cast-run", createdAt: "", charactersStale: false, catalogStale: false,

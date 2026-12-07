@@ -1040,6 +1040,7 @@ mod tests {
             compiled_devices: vec![InferenceDevice::Cpu],
             available_devices: vec![InferenceDevice::Cpu],
             voice_catalog: vec![],
+            default_voice: String::new(),
             capabilities: ModelCapabilities {
                 preset: false,
                 reference_cloning: true,

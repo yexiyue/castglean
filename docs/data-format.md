@@ -168,7 +168,8 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 ## 声音绑定与选角建议
 
 - `voice_bindings` 每目标一行（`project_id` + `target_kind`(`narrator`/`character`) + `character_id`，旁白用空 character_id 保证 SQLite 唯一性）；`content` 为版本化 JSON：音色引用（`{"kind":"library","id"}` 或 `{"kind":"preset","backend","model","voice"}`）、来源（manual/建议 run）、时间戳，`voice: null` 表示保留历史的解绑状态。行内 `revision` 递增；`voice_binding_edits` 记录 before/after 与操作（bind/rebind/unbind），命令走 `command_receipts`（操作名 `voice_binding`、`voice_binding_profile`），携带期望工程修订与期望行修订，冲突即拒绝。
-- `character_voice_profiles.content`：画像建议层（文本、来源 human/suggestion、时间戳）；人工编辑不被建议直接改写，画像不属于角色身份数据。
+- `voice_bindings.content` 写入版本 2，仍可读取版本 1。自动来源含 `run_id`、`basis`（`narrator`、`matched`、`provisional`、`narrator_fallback`）和可空的 `reason`（`no_matching_voice`、`no_voice`）。旧记录没有依据时按待定读取。
+- `character_voice_profiles.content` 是画像建议层。版本 2 在文字和来源之外增加 `gender.analysis`（`value` 和原始归属 `versionId`）及 `gender.human`（可空取值），人工设置优先。版本 1 缺省为两者皆空。人工修改配音性别走 `voice_binding_gender` 回执，沿用画像行修订及工程修订。画像文字的来源独立维护，文字保存携带原有配音性别。
 - `casting_inputs` 以 run_id 为主键存冻结输入（已校验入库角色及别名（包括保留 AI 来源的 candidate）、`evidenceSources`（按角色保存原分析版本来源摘要与 UTF-8 字节范围）、当前绑定/画像快照、音色目录快照、角色摘要）；重试复用原冻结内容；证据文本在执行时从冻结坐标对应的不可变正文校验读取，不重新采样当前归属。旧中断输入缺少必要字段时明确失败，不迁移或删除记录。`casting_suggestions` 以 run_id 为主键存不可变建议记录（逐目标画像建议/候选音色排序/设计草稿、宿主剔除清单、角色与目录摘要），读取时按当前目录与角色摘要计算 stale，不存储失效状态。发布事务含 run 结果引用与 `casting_publish` 回执。
 - 音色入库要求非空描述：设计路径自动带出，导入路径逐项补填（决定携带 `description`，发布后经 `describe` 写入）；`VoiceLibrary::describe` 修改描述会重算资产摘要、不改身份。删除被工程引用的库音色在宿主侧被拒绝并返回引用清单（`voice_bindings` 全表按引用键过滤）。
 
@@ -253,4 +254,6 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 应用配置 `app-state.json` 的 `bookAudio` 按书籍 ID 保存朗读模式、合成设备和旁白音色引用。设备为空表示自动，由宿主在新任务中逐模型解析。助手开始多角色朗读时只更新该书的模式。预置音色引用包含后端、模型和音色 ID。`audioGuideSeen` 记录本机是否已打开朗读设置或确认其提示。
 
-个人朗读将来源哈希、章节及字节区间冻结在分析输入中，自动绑定保存 `origin=automatic` 与运行 ID。本次音色批量修改在同一工程锁和数据库事务中完成。个人朗读的旁白代读仅影响该音频计划，原文、归属版本与修订记录保持可审阅。
+个人朗读将来源哈希、章节及字节区间冻结在分析输入中。自动分配与重配在同一工程写锁和事务中持久化，角色旁白代读保存为工程绑定。普通开听优先读取与当前来源范围、模式一致的完整采用录音，显式重做使用当前合成计划。
+
+归属核心协议使用 `chapter-attribution-tools/3`。冻结输入存 `voiceGenders` 与来源，旧协议需重新发起。原始模型版本的可选 `genders` 按角色 ID 保存分析事实。待审候选在采用事务中才写入画像，原始版本保留来源。

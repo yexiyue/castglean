@@ -134,6 +134,14 @@ impl Draft {
                 end: source.len(),
             },
         )?;
+        ensure!(
+            analysis
+                .genders
+                .keys()
+                .all(|id| known.contains(id.as_str())),
+            Code::CheckpointCharacters
+        );
+        draft.genders = analysis.genders;
         draft.segments = analysis.segments;
         draft.revision = analysis.revision;
         draft.piece_revisions.fill(draft.revision);
@@ -163,6 +171,7 @@ impl Draft {
             character_refs: self.character_refs.clone(),
             aliases: self.state.aliases.clone(),
             segments: self.segments.clone(),
+            genders: self.genders.clone(),
             revision: self.revision,
         })
     }

@@ -92,7 +92,7 @@ export function useChapterAudioPreflight({
     desktop &&
     visible &&
     !active &&
-    (planInput.mode === "narrator" ? !!planInput.voice : !!analysisVersion);
+    (planInput.mode === "narrator" || !!analysisVersion);
   const preflightKey = canCheck ? validationKey : null;
   useEffect(() => {
     if (preflightKey !== null) checkSelection();

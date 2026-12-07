@@ -245,6 +245,23 @@ msgstr "{droppedPauses, plural, one {# 处停顿因边界变化未沿用} other 
 msgid "{duration} 秒"
 msgstr "{duration} 秒"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "{effectiveLabel} · 人工设置"
+msgstr "{effectiveLabel} · 人工设置"
+
+#. placeholder {0}: label(analyzed)
+#: src/components/projects/character-voice-gender.tsx
+#~ msgid "{effectiveLabel} · 人工设置（分析为{0}）"
+#~ msgstr "{effectiveLabel} · 人工设置（分析为{0}）"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "{effectiveLabel} · 人工设置（分析为{analyzedLabel}）"
+msgstr "{effectiveLabel} · 人工设置（分析为{analyzedLabel}）"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "{effectiveLabel} · 来自归属分析"
+msgstr "{effectiveLabel} · 来自归属分析"
+
 #. Elapsed seconds displayed on an assistant activity line.
 #: src/components/assistant-ui/elements/reasoning.tsx
 msgid "{elapsed} 秒"
@@ -285,6 +302,10 @@ msgstr "{seconds} 秒，每次调整 0.01 秒"
 msgid "{stepNumber}/3 · {stepLabel} · 停止"
 msgstr "{stepNumber}/3 · {stepLabel} · 停止"
 
+#: src/components/projects/binding-recovery.tsx
+msgid "{target} 的配音性别"
+msgstr "{target} 的配音性别"
+
 #. 模型试听文本的字符数及上限
 #: src/components/voices/audition-panel.tsx
 #~ msgid "{textLength} / 500 字符"
@@ -293,6 +314,10 @@ msgstr "{stepNumber}/3 · {stepLabel} · 停止"
 #: src/components/projects/character-target-detail.tsx
 msgid "{title} 的声音画像"
 msgstr "{title} 的声音画像"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "{title} 的配音性别"
+msgstr "{title} 的配音性别"
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "{value} 像素每秒"
@@ -2719,6 +2744,11 @@ msgstr "夜航灯 · 示例"
 msgid "失败"
 msgstr "失败"
 
+#. 按女声预置音色为角色选角
+#: src/components/projects/character-voice-gender.tsx
+msgid "女声"
+msgstr "女声"
+
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "始终允许"
 msgstr "始终允许"
@@ -3039,6 +3069,10 @@ msgstr "尚未添加连接"
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "尚未确认归属是否保存。重试会沿用原操作。"
 msgstr "尚未确认归属是否保存。重试会沿用原操作。"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "尚未识别配音性别"
+msgstr "尚未识别配音性别"
 
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "展开以切换"
@@ -4009,6 +4043,11 @@ msgstr "待准备资源"
 #~ msgid "待处理"
 #~ msgstr "待处理"
 
+#. 角色暂用一个独立音色，之后开听时会重新评估
+#: src/components/projects/character-voice-assignment.tsx
+msgid "待定音色"
+msgstr "待定音色"
+
 #: src/components/projects/character-target-list.tsx
 #~ msgid "待审"
 #~ msgstr "待审"
@@ -4322,6 +4361,11 @@ msgstr "按标题位置分组"
 #: src/components/projects/chapter-inspector.tsx
 msgid "按相同的声音重新合成这一段，完成后由你决定是否采用"
 msgstr "按相同的声音重新合成这一段，完成后由你决定是否采用"
+
+#. 角色已自动分配到同性别标签的音色
+#: src/components/projects/character-voice-assignment.tsx
+msgid "按配音性别匹配"
+msgstr "按配音性别匹配"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
@@ -4965,6 +5009,14 @@ msgstr "方案状态未能保存，请重新读取并检查工程修订。"
 #: src/components/voices/voice-binding-usage.tsx
 msgid "旁白"
 msgstr "旁白"
+
+#: src/components/projects/character-voice-assignment.tsx
+msgid "旁白代读 · 可用音色已用完"
+msgstr "旁白代读 · 可用音色已用完"
+
+#: src/components/projects/character-voice-assignment.tsx
+msgid "旁白代读 · 无可用的同性别音色"
+msgstr "旁白代读 · 无可用的同性别音色"
 
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
@@ -6638,6 +6690,10 @@ msgstr "正在核对结构操作…"
 msgid "正在核对角色身份…"
 msgstr "正在核对角色身份…"
 
+#: src/components/projects/binding-recovery.tsx
+msgid "正在核对配音性别…"
+msgstr "正在核对配音性别…"
+
 #: src/components/listening/batch-progress.tsx
 msgid "正在检查"
 msgstr "正在检查"
@@ -7422,6 +7478,11 @@ msgstr "用左侧的设计引擎生成候选；候选会保留在当前应用会
 #: src/components/voices/voice-candidate-card.tsx
 #~ msgid "用模型试声"
 #~ msgstr "用模型试声"
+
+#. 按男声预置音色为角色选角
+#: src/components/projects/character-voice-gender.tsx
+msgid "男声"
+msgstr "男声"
 
 #: src/components/projects/binding-recovery.tsx
 msgid "画像保存结果尚未确认，重试会沿用原操作；停止恢复不会撤销可能已保存的画像。"
@@ -9021,6 +9082,10 @@ msgstr "资源计划已变化，请查看更新后的需求并重新确认。"
 msgid "超过音色数量或文件大小限制，请分批处理。"
 msgstr "超过音色数量或文件大小限制，请分批处理。"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "跟随分析"
+msgstr "跟随分析"
+
 #: src/components/assistant-ui/input/reasoning-picker.tsx
 msgid "跟随模型默认"
 msgstr "跟随模型默认"
@@ -9642,6 +9707,23 @@ msgstr "配音"
 #~ msgid "配音对象需要使用同一模型"
 #~ msgstr "配音对象需要使用同一模型"
 
+#. 角色选角时用于筛选音色的性别，不是角色身份字段
+#: src/components/projects/character-voice-gender.tsx
+msgid "配音性别"
+msgstr "配音性别"
+
+#: src/components/projects/binding-recovery.tsx
+msgid "配音性别保存被拒绝或发生冲突，请重新读取。"
+msgstr "配音性别保存被拒绝或发生冲突，请重新读取。"
+
+#: src/components/projects/binding-recovery.tsx
+msgid "配音性别已保存，重新读取状态失败。"
+msgstr "配音性别已保存，重新读取状态失败。"
+
+#: src/components/projects/binding-recovery.tsx
+msgid "配音性别的保存结果尚未确认。"
+msgstr "配音性别的保存结果尚未确认。"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "采用"
 msgstr "采用"
@@ -9897,6 +9979,10 @@ msgstr "重新读取设置"
 msgid "重新读取连接"
 msgstr "重新读取连接"
 
+#: src/components/projects/binding-recovery.tsx
+msgid "重新读取配音性别"
+msgstr "重新读取配音性别"
+
 #: src/components/projects/prepare-narrator.tsx
 msgid "重新读取音色"
 msgstr "重新读取音色"
@@ -9963,6 +10049,10 @@ msgstr "重试保存停顿"
 #: src/components/voices/library-voice-editor.tsx
 msgid "重试保存描述"
 msgstr "重试保存描述"
+
+#: src/components/projects/binding-recovery.tsx
+msgid "重试保存配音性别"
+msgstr "重试保存配音性别"
 
 #: src/components/voices/candidate-mutation-recovery.tsx
 msgid "重试候选「{label}」的原操作"
@@ -10118,6 +10208,10 @@ msgstr "重试读取画像"
 #: src/components/projects/binding-recovery.tsx
 msgid "重试读取身份"
 msgstr "重试读取身份"
+
+#: src/components/projects/binding-recovery.tsx
+msgid "重试读取配音性别"
+msgstr "重试读取配音性别"
 
 #: src/components/listening/batch-progress.tsx
 #: src/components/projects/playback-queue.tsx

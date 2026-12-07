@@ -27,19 +27,33 @@ use serde_json::json;
 use std::{collections::BTreeMap, path::Path};
 use tokio_util::sync::CancellationToken;
 
-fn roles(input: &input::Input, local: &BTreeMap<String, Character>) -> Vec<CoreCharacter> {
+fn roles(
+    input: &input::Input,
+    local: &BTreeMap<String, Character>,
+    genders: &BTreeMap<String, crate::voice_binding::VoiceGender>,
+) -> Vec<CoreCharacter> {
     input
         .characters
         .iter()
         .chain(local.values())
-        .map(|c| CoreCharacter {
-            id: c.id.clone(),
-            name: c.display_name.clone(),
-            description: None,
-            extra: BTreeMap::from([
+        .map(|c| {
+            let mut extra = BTreeMap::from([
                 ("origin".into(), json!(c.origin)),
                 ("evidence".into(), json!(c.evidence)),
-            ]),
+            ]);
+            if let Some(gender) = input.voice_genders.get(&c.id) {
+                extra.insert("voiceGender".into(), json!(gender.value));
+                extra.insert("voiceGenderSource".into(), json!(gender.source));
+            } else if let Some(gender) = genders.get(&c.id) {
+                extra.insert("voiceGender".into(), json!(gender));
+                extra.insert("voiceGenderSource".into(), json!("analysis"));
+            }
+            CoreCharacter {
+                id: c.id.clone(),
+                name: c.display_name.clone(),
+                description: None,
+                extra,
+            }
         })
         .collect()
 }
@@ -76,6 +90,7 @@ fn convert(
     namespace: &str,
     local: &mut BTreeMap<String, Character>,
     groups: &mut BTreeMap<String, GroupSpeaker>,
+    genders: &mut BTreeMap<String, crate::voice_binding::VoiceGender>,
 ) -> Result<Vec<Segment>, RunFailure> {
     let mut map = BTreeMap::new();
     for c in &analysis.new_characters {
@@ -107,6 +122,9 @@ fn convert(
         }
     }
     let identity = |s: &String| map.get(s).unwrap_or(s).clone();
+    for (id, gender) in &analysis.genders {
+        genders.entry(identity(id)).or_insert(*gender);
+    }
     analysis
         .segments
         .iter()
@@ -204,6 +222,7 @@ pub(super) async fn execute(
         "characters": input.characters,
         "aliases": input.aliases,
         "groups": input.groups,
+        "voiceGenders": input.voice_genders,
     })
     .to_string();
     let plans =
@@ -269,6 +288,7 @@ pub(super) async fn execute(
         .await
         .map_err(|_| RunFailure::StorageFailed)?;
     let mut local = BTreeMap::new();
+    let mut genders = BTreeMap::new();
     let mut segments = vec![];
     let mut groups: BTreeMap<_, _> = input
         .groups
@@ -283,7 +303,7 @@ pub(super) async fn execute(
             .get(plan.owned.start as usize..plan.owned.end as usize)
             .ok_or(RunFailure::InvalidResponse)?;
         let aliases = json!({"confirmedAliases":input.aliases,"groups":groups.values().collect::<Vec<_>>(),"readOnlyBefore":text.get(plan.context.start as usize..plan.owned.start as usize),"readOnlyAfter":text.get(plan.owned.end as usize..plan.context.end as usize)});
-        let known = roles(input, &local);
+        let known = roles(input, &local, &genders);
         let id = format!("{origin}:{}", plan.id);
         let row = analysis_window::Entity::find_by_id(&id)
             .one(db)
@@ -323,6 +343,7 @@ pub(super) async fn execute(
                 &id,
                 &mut local,
                 &mut groups,
+                &mut genders,
             )?);
             continue;
         }
@@ -392,6 +413,7 @@ pub(super) async fn execute(
             &id,
             &mut local,
             &mut groups,
+            &mut genders,
         )?);
         if let Some(aliases) = analysis.aliases.as_object_mut() {
             aliases.remove("readOnlyBefore");
@@ -440,6 +462,7 @@ pub(super) async fn execute(
         input,
         segments,
         local.into_values().collect(),
+        genders,
         text,
     )
     .await
@@ -474,6 +497,7 @@ mod tests {
             "run1:w0",
             &mut one,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         )
         .unwrap();
         let second = convert(
@@ -483,6 +507,7 @@ mod tests {
             "run1:w0",
             &mut resumed,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         )
         .unwrap();
         let third = convert(
@@ -491,6 +516,7 @@ mod tests {
             0,
             "run2:w0",
             &mut other,
+            &mut BTreeMap::new(),
             &mut BTreeMap::new(),
         )
         .unwrap();

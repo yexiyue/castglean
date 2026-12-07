@@ -509,6 +509,7 @@ mod tests {
             reason: "测试片段".into(),
         };
         let version = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: uuid::Uuid::new_v4().to_string(),
             parent_id: None,

@@ -6,7 +6,7 @@ use crate::{
         self as audio, ChapterAudioInput, ChapterAudioMode, ChapterAudioStart, commands, store,
     },
     database::entity::ai_run,
-    voice_binding::{self, VoiceRef},
+    voice_binding,
 };
 use sea_orm::{DatabaseConnection, EntityTrait, TransactionTrait};
 use std::sync::Arc;
@@ -210,17 +210,20 @@ async fn chapter(
         chapter_analysis::analysis_binding(db, &batch.project, &source.chapter_id).await? == source,
         "source_changed"
     );
+    if let Some(row) = store::reusable_recording(
+        db,
+        app.state::<audio::ChapterAudioState>().inner(),
+        &source,
+        batch.mode,
+    )
+    .await?
+    {
+        batch.items[index].chapter.run_id = Some(row.id);
+        return checkpoint(db, batch, index, ChapterStage::Reused).await;
+    }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
         let choices = voice_binding::ready_presets(app, batch.device).await?;
-        let preferred = choices.iter().find(|voice| match voice {
-            VoiceRef::Preset {
-                backend,
-                model,
-                voice,
-            } => backend == "kokoro" && model.contains("zh") && voice == "zf_001",
-            _ => false,
-        });
-        batch.narrator = preferred.or(choices.first()).cloned();
+        batch.narrator = choices.default_narrator().cloned();
         anyhow::ensure!(batch.narrator.is_some(), "voice_required");
         batch.save(db).await?;
     }
@@ -252,18 +255,18 @@ async fn chapter(
         }
         if !preflight.ready {
             checkpoint(db, batch, index, ChapterStage::Casting).await?;
-            audio::complete_cast(
-                app,
-                &source,
-                &batch.id,
-                preflight,
-                batch.device,
-                batch.narrator.as_ref(),
-                token,
-            )
-            .await
-            .map_err(|_| anyhow::anyhow!("casting_blocked"))?;
         }
+        audio::complete_cast(
+            app,
+            &source,
+            &batch.id,
+            preflight,
+            batch.device,
+            batch.narrator.as_ref(),
+            token,
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("casting_blocked"))?;
     }
     let (status, owned) = loop {
         anyhow::ensure!(!token.is_cancelled(), "stopped");
@@ -348,6 +351,17 @@ async fn prepare_next_analysis(
     else {
         return Ok(());
     };
+    if store::reusable_recording(
+        db,
+        app.state::<audio::ChapterAudioState>().inner(),
+        &item.source,
+        batch.mode,
+    )
+    .await?
+    .is_some()
+    {
+        return Ok(());
+    }
     let preflight = commands::chapter_audio_check(
         app.clone(),
         batch.project.clone(),

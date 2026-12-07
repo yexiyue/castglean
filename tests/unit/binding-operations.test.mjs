@@ -151,3 +151,35 @@ test("preflight failure retains the draft and retry reads before submitting", as
   assert.equal(calls.length, 1);
   assert.equal(registry.operation, null);
 });
+
+test("gender settings use the profile receipt and refresh the authoritative setting", async () => {
+  let conflicting = false;
+  let value = null;
+  const calls = [];
+  const host = {
+    async localProjectSnapshot() { return { revision: 5 }; },
+    async voiceBindingBindings() { return []; },
+    async voiceBindingProfiles() {
+      return [{ target, revision: calls.length, gender: { analysis: null, human: value } }];
+    },
+    async voiceBindingGenderSet(...args) {
+      calls.push(args);
+      if (conflicting) throw "conflict";
+      value = args[5];
+    },
+  };
+  const registry = new BindingOperationRegistry("project", host, () => `gender-${calls.length}`);
+  await registry.startGender(target, "male", 5, 0);
+  assert.deepEqual(calls[0], ["project", target, "gender-0", 5, 0, "male"]);
+  assert.equal(registry.latestProfiles[0].gender.human, "male");
+  conflicting = true;
+  await registry.startGender(target, null, 5, 1);
+  assert.equal(registry.profileOperation.error, "rejected");
+  await registry.resumeProfile();
+  assert.equal(calls.length, 2);
+  await registry.abandonProfile();
+  assert.equal(registry.latestProfiles[0].gender.human, "male");
+  conflicting = false;
+  await registry.startGender(target, null, 5, 2);
+  assert.equal(registry.latestProfiles[0].gender.human, null);
+});

@@ -1,13 +1,19 @@
 //! Character-to-voice binding: targets, voice references, profiles and casting suggestions.
 mod adoption;
+mod assign;
 mod automatic;
-pub(crate) use automatic::{fill_missing, ready_presets};
+#[cfg(test)]
+pub(crate) use automatic::fill_missing;
+pub(crate) use automatic::{CastingScope, casting_needed, commit_cast};
+mod presets;
+pub(crate) use presets::ready_presets;
 mod catalog;
 pub(crate) mod commands;
 mod profile;
 mod query;
 mod store;
 pub(crate) mod suggest;
+mod tags;
 mod types;
 
 // Cross-module surface: only what other domains consume. Everything else stays
@@ -15,9 +21,12 @@ mod types;
 pub(crate) use catalog::{
     CatalogProvider, CatalogView, VoiceValidity, read as read_catalog, snapshot as catalog_snapshot,
 };
+pub(crate) use profile::{character_genders, save_analyzed_genders};
 pub(crate) use query::{VoiceReferenceView, references_with_titles};
 pub(crate) use store::{BindingView, bindings as project_bindings};
-pub(crate) use types::{BindingError, BindingTarget, CatalogSnapshot, VoiceRef};
+pub(crate) use types::{
+    BindingError, BindingTarget, CatalogSnapshot, EffectiveGender, VoiceGender, VoiceRef,
+};
 #[cfg(test)]
 pub(crate) use {
     catalog::CatalogView as TestCatalogView,

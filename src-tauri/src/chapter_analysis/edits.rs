@@ -379,6 +379,7 @@ mod tests {
             end: binding.end,
         };
         let original = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: uuid::Uuid::new_v4().to_string(),
             parent_id: None,
@@ -491,6 +492,7 @@ mod tests {
             end: binding.end,
         };
         let original = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: uuid::Uuid::new_v4().to_string(),
             parent_id: None,

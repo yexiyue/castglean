@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
+import { openVoiceProfile } from "./profile-form.mjs";
 
 test("profile-recovery", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
@@ -7,6 +8,7 @@ page.setDefaultTimeout(15000);
 try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&windowFixture=1&profileRecovery=1");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
+  await openVoiceProfile(page);
   await page.getByLabel("旁白 的声音画像").fill("原画像");
   await page.evaluate(() => { window.fixture.loseProfileReply = true; });
   await page.getByRole("button", { name: "保存画像" }).click();
@@ -21,6 +23,7 @@ try {
   assert.deepEqual(calls[0].args, calls[1].args);
   assert.equal(await page.evaluate(() => window.fixture.profileWrites), 1);
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
+  await openVoiceProfile(page);
   assert.equal(await page.getByLabel("旁白 的声音画像").inputValue(), "原画像");
   await page.getByLabel("旁白 的声音画像").fill("待确认画像");
   await page.evaluate(() => { window.fixture.failProfileReadAfterWrite = true; });

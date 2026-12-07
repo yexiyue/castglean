@@ -43,6 +43,7 @@ export function CharacterVoiceAssignment({
   onBindVoice,
   onDesign,
   designSlot,
+  genderSlot,
 }: {
   projectId: string;
   target: BindingTarget;
@@ -61,10 +62,14 @@ export function CharacterVoiceAssignment({
   onBindVoice: (target: BindingTarget, voice: VoiceRef | null) => void;
   onDesign: (target: BindingTarget) => void;
   designSlot: ReactNode;
+  /** The casting gender setting; it narrows what this section offers. */
+  genderSlot?: ReactNode;
 }) {
   const { t } = useLingui();
   const [usage, setUsage] = useState<TargetUsageView | null>(null);
   const voice = binding?.voice ?? null;
+  const origin = binding?.origin;
+  const automatic = origin?.origin === "automatic" ? origin : null;
   const invalid = voice && binding?.validity && binding.validity !== "valid";
   const player = useVoicePlayer();
   const canAuditionBound = !!voice && !invalid && presetPlayable(models, voice);
@@ -123,14 +128,18 @@ export function CharacterVoiceAssignment({
                   voiceName(voice)
                 )}
               </span>
-              {binding?.origin?.origin === "automatic" && <span className="shrink-0 text-xs text-muted-foreground"><Trans>朗读时自动绑定</Trans></span>}
-              {binding?.origin?.origin === "suggestion" ? (
+              {origin?.origin === "suggestion" ? (
                 <span className="shrink-0 text-xs text-muted-foreground">
                   <Trans>来自建议</Trans>
                 </span>
               ) : null}
             </div>
-            {!invalid && binding?.origin?.origin === "manual" && (
+            {automatic && (
+              <p className="text-xs text-muted-foreground">
+                {automaticBasisNote(target, automatic)}
+              </p>
+            )}
+            {!invalid && origin?.origin === "manual" && (
               <p className="text-xs text-muted-foreground">
                 <Trans>人工绑定 · 不会自动更换</Trans>
               </p>
@@ -221,6 +230,35 @@ export function CharacterVoiceAssignment({
       {catalogBlock}
       <StudioJobs studio={studio} scope={designScope} />
       {designSlot}
+      {genderSlot}
     </Section>
+  );
+}
+
+type AutomaticOrigin = Extract<
+  BindingStateView_Serialize["origin"],
+  { origin: "automatic" }
+>;
+
+/** Why an automatic binding holds this voice, for a person deciding whether to override it. */
+function automaticBasisNote(
+  target: BindingTarget,
+  origin: AutomaticOrigin,
+): ReactNode {
+  if (target.kind === "narrator") return <Trans>朗读时自动绑定</Trans>;
+  if (origin.basis === "matched") {
+    return (
+      <Trans comment="角色已自动分配到同性别标签的音色">按配音性别匹配</Trans>
+    );
+  }
+  if (origin.basis === "narrator_fallback") {
+    return origin.reason === "no_matching_voice" ? (
+      <Trans>旁白代读 · 无可用的同性别音色</Trans>
+    ) : (
+      <Trans>旁白代读 · 可用音色已用完</Trans>
+    );
+  }
+  return (
+    <Trans comment="角色暂用一个独立音色，之后开听时会重新评估">待定音色</Trans>
   );
 }

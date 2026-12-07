@@ -117,7 +117,7 @@ export function usePlaybackQueue(
         id,
         mode,
         batchRun ?? null,
-        !batchRun,
+        true,
       );
       if (!allowed()) return;
       const first = audio?.units.find((u) => u.status !== "empty");

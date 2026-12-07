@@ -42,6 +42,8 @@ pub(in crate::chapter_analysis) struct ValidatedAnalysis {
     pub character_refs: BTreeMap<String, String>,
     pub aliases: Value,
     pub segments: Vec<CoreSegment>,
+    #[serde(default)]
+    pub genders: BTreeMap<String, crate::voice_binding::VoiceGender>,
     pub revision: u64,
 }
 #[derive(Clone)]

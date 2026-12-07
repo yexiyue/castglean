@@ -17,6 +17,7 @@ use crate::{
 };
 
 use sea_orm::EntityTrait;
+use tauri::Manager;
 use tauri_specta::Event;
 
 /// Explicit playback commands are stable on both the first request and replay.
@@ -107,71 +108,87 @@ impl Execution<'_> {
         .await
         .map_err(|_| RunFailure::StorageFailed)?
         .preferences;
-        let input = || ChapterAudioInput::Listening {
-            device: settings.device,
-            narrator: settings.voice.clone(),
-        };
-        let check = || {
-            commands::chapter_audio_check(
-                app.clone(),
-                project.into(),
-                chapter.into(),
-                input(),
-                None,
-            )
-        };
-        let mut preflight = check().await.map_err(|_| RunFailure::ToolFailed)?;
-        let reused_analysis = !audio::needs_analysis(&preflight);
-        if !reused_analysis {
-            self.attribution(model).await?;
-            preflight = check().await.map_err(|_| RunFailure::ToolFailed)?;
-        }
-        if let Err(error) = audio::complete_cast(
-            app,
+        let existing = audio::store::reusable_recording(
+            self.db,
+            app.state::<audio::ChapterAudioState>().inner(),
             &source,
-            self.lease.run_id(),
-            preflight,
-            settings.device,
-            settings.voice.as_ref(),
-            self.token,
+            ChapterAudioMode::MultiRole,
         )
         .await
-        {
-            let message = match error {
-                audio::PrepareError::Cancelled => return Err(RunFailure::Cancelled),
-                audio::PrepareError::Assignment => {
-                    "未能补齐本章音色，请检查本机可用的预置音色及本书旁白设置。".into()
-                }
-                audio::PrepareError::Blocked(blocker) => {
-                    let reason = match blocker.kind {
-                        Blocker::VoiceMissing | Blocker::VoiceNotPreset => {
-                            "已绑定的声音无法用于整章合成"
-                        }
-                        Blocker::ResourceNotReady => "本机语音模型尚未就绪",
-                        Blocker::MetalUnavailable => "当前声音不支持本书选择的 Metal 设备",
-                        _ => "归属分析需要复核",
-                    };
-                    format!(
-                        "第 {} 行：{reason}。请查看章节生成前检查。",
-                        blocker.line + 1
-                    )
-                }
+        .map_err(|_| RunFailure::ToolFailed)?;
+        let (job, reused_analysis) = if let Some(row) = existing {
+            (
+                audio::ListeningJob::reuse(self.lease.run_id(), row.id),
+                true,
+            )
+        } else {
+            let input = || ChapterAudioInput::Listening {
+                device: settings.device,
+                narrator: settings.voice.clone(),
             };
-            self.listen_message(&message).await?;
-            return Err(RunFailure::ToolFailed);
-        }
-        if self.token.is_cancelled() {
-            return Err(RunFailure::Cancelled);
-        }
+            let check = || {
+                commands::chapter_audio_check(
+                    app.clone(),
+                    project.into(),
+                    chapter.into(),
+                    input(),
+                    None,
+                )
+            };
+            let mut preflight = check().await.map_err(|_| RunFailure::ToolFailed)?;
+            let reused_analysis = !audio::needs_analysis(&preflight);
+            if !reused_analysis {
+                self.attribution(model).await?;
+                preflight = check().await.map_err(|_| RunFailure::ToolFailed)?;
+            }
+            if let Err(error) = audio::complete_cast(
+                app,
+                &source,
+                self.lease.run_id(),
+                preflight,
+                settings.device,
+                settings.voice.as_ref(),
+                self.token,
+            )
+            .await
+            {
+                let message = match error {
+                    audio::PrepareError::Cancelled => return Err(RunFailure::Cancelled),
+                    audio::PrepareError::Assignment => {
+                        "未能补齐本章音色，请检查本机可用的预置音色及本书旁白设置。".into()
+                    }
+                    audio::PrepareError::Blocked(blocker) => {
+                        let reason = match blocker.kind {
+                            Blocker::VoiceMissing | Blocker::VoiceNotPreset => {
+                                "已绑定的声音无法用于整章合成"
+                            }
+                            Blocker::ResourceNotReady => "本机语音模型尚未就绪",
+                            Blocker::MetalUnavailable => "当前声音不支持本书选择的 Metal 设备",
+                            _ => "归属分析需要复核",
+                        };
+                        format!(
+                            "第 {} 行：{reason}。请查看章节生成前检查。",
+                            blocker.line + 1
+                        )
+                    }
+                };
+                self.listen_message(&message).await?;
+                return Err(RunFailure::ToolFailed);
+            }
+            if self.token.is_cancelled() {
+                return Err(RunFailure::Cancelled);
+            }
+            let job = audio::ListeningJob::start(app, &source, self.lease.run_id(), input())
+                .await
+                .map_err(|error| {
+                    tracing::info!(?error, "chapter audio admission failed");
+                    RunFailure::ToolFailed
+                })?;
+            (job, reused_analysis)
+        };
         let out = Output::resume(self.db.clone(), self.lease.clone())
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
-        let job = audio::ListeningJob::start(app, &source, self.lease.run_id(), input())
-            .await
-            .map_err(|error| {
-                tracing::info!(?error, "chapter audio admission failed");
-                RunFailure::ToolFailed
-            })?;
         if attach_chapter_results(self.db, &out, &job.id, reused_analysis)
             .await
             .is_err()

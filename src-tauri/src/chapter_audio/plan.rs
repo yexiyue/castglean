@@ -761,6 +761,71 @@ where
     })
 }
 
+fn listening_fallback(segment: &Segment, text: &str) -> bool {
+    matches!(
+        segment.attribution,
+        Attribution::Unknown | Attribution::Ambiguous { .. } | Attribution::Unassigned
+    ) && text[segment.range.start as usize..segment.range.end as usize]
+        .chars()
+        .any(|ch| !ch.is_whitespace())
+}
+
+fn casting_targets(
+    segments: &[Segment],
+    groups: &[GroupVoiceSetting],
+    text: &str,
+) -> Vec<BindingTarget> {
+    let mut seen = std::collections::HashSet::new();
+    segments
+        .iter()
+        .filter_map(|segment| {
+            let target = match &segment.attribution {
+                Attribution::Narrator => BindingTarget::Narrator,
+                Attribution::Resolved { character_id } => BindingTarget::Character {
+                    character_id: character_id.clone(),
+                },
+                Attribution::Group { group, .. }
+                    if group_voices::effective(groups, &group.id, Some(&segment.range), None)
+                        .0
+                        .is_none() =>
+                {
+                    BindingTarget::Narrator
+                }
+                _ if listening_fallback(segment, text) => BindingTarget::Narrator,
+                _ => return None,
+            };
+            seen.insert(target.clone()).then_some(target)
+        })
+        .collect()
+}
+
+pub(super) async fn casting_scope(
+    db: &impl ConnectionTrait,
+    root: &Path,
+    source: &crate::chapter_analysis::SourceBinding,
+) -> Result<crate::voice_binding::CastingScope, ChapterAudioError> {
+    let state = crate::chapter_analysis::analysis_state(db, &source.project_id, &source.chapter_id)
+        .await?
+        .ok_or(ChapterAudioError::Conflict)?;
+    let version = crate::chapter_analysis::analysis_version(
+        db,
+        &source.project_id,
+        &state.current_version_id,
+    )
+    .await?;
+    if version.dependencies.source != *source {
+        return Err(ChapterAudioError::Conflict);
+    }
+    let text = crate::chapter_analysis::read_analysis_text(root, source)?;
+    let characters = crate::chapter_analysis::analysis_characters(db, &source.project_id).await?;
+    validate_analysis(&version, &text, &characters)?;
+    let groups = group_voices::read(db, source).await?;
+    Ok(crate::voice_binding::CastingScope {
+        version_id: Some(state.current_version_id),
+        targets: casting_targets(&version.segments, &groups, &text),
+    })
+}
+
 /// 装配：采用分析 + 不可变来源 + 绑定 + 引擎目录 → 阻塞或计划。
 /// 在 blocking 上下文调用（读来源文件与磁盘盘点）。
 pub(crate) async fn build(
@@ -835,13 +900,7 @@ pub(crate) async fn build(
             bindings.retain(|binding| !binding.superseded_by_book_narrator(&preferred));
         }
         for segment in &mut version.segments {
-            if matches!(
-                segment.attribution,
-                Attribution::Unknown | Attribution::Ambiguous { .. } | Attribution::Unassigned
-            ) && text[segment.range.start as usize..segment.range.end as usize]
-                .chars()
-                .any(|ch| !ch.is_whitespace())
-            {
+            if listening_fallback(segment, &text) {
                 segment.attribution = Attribution::Narrator;
             }
         }
@@ -1699,6 +1758,11 @@ mod tests {
                 (ChapterAudioBlockerKind::AmbiguousAttribution, 1),
             ]
         );
+        assert_eq!(
+            casting_targets(&segments[..3], &[], text),
+            [BindingTarget::Narrator]
+        );
+        assert!(casting_targets(&segments[..3], &settings, text).is_empty());
         let prefix = &text[..segments[2].range.end as usize];
         let plan = ready(assemble(prefix, &segments[..3], &settings));
         assert_eq!(

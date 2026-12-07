@@ -79,6 +79,7 @@ fn to_entry(capabilities: &Capabilities, resource: super::ResourceState) -> Mode
             .filter_map(super::InferenceDevice::from_engine)
             .collect(),
         available_devices: vec![],
+        default_voice: capabilities.default_voice.clone(),
         voice_catalog: capabilities
             .voices
             .iter()

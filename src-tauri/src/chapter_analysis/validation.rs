@@ -174,6 +174,7 @@ mod tests {
             evidence: vec![evidence.clone()],
         };
         let version = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: "v".into(),
             parent_id: None,

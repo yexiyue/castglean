@@ -52,14 +52,14 @@ export function useChapterAudio(
     visible = true,
     displayedMode = input.mode,
     generationEnabled = true,
-    defaultNarrator,
+    narratorCatalogPreview,
     analysisVersion,
     workflowRevision,
   }: {
     visible?: boolean;
     displayedMode?: ChapterAudioInput["mode"];
     generationEnabled?: boolean;
-    defaultNarrator?: VoiceRef | null;
+    narratorCatalogPreview?: VoiceRef | null;
     analysisVersion?: string | null;
     workflowRevision?: string;
   } = {},
@@ -259,10 +259,8 @@ export function useChapterAudio(
         }
       : null;
   const planInput: ChapterAudioInput =
-    input.mode === "narrator" &&
-    !input.voice &&
-    (frozenNarrator || defaultNarrator)
-      ? { ...input, voice: frozenNarrator ?? defaultNarrator ?? null }
+    input.mode === "narrator" && !input.voice && frozenNarrator
+      ? { ...input, voice: frozenNarrator }
       : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
   const restartRequired =
@@ -288,6 +286,7 @@ export function useChapterAudio(
     inputKey,
     canGenerate,
     planInput,
+    narratorCatalogPreview,
     workflowRevision,
     redoKey,
   ]);
@@ -305,7 +304,7 @@ export function useChapterAudio(
     });
 
   const launch = useCallback(
-    async (request: ChapterAudioStart) => {
+    async (request: ChapterAudioStart, requestedInput = planInput) => {
       if (
         !desktop ||
         !canGenerate ||
@@ -321,7 +320,7 @@ export function useChapterAudio(
         const next = await commands.chapterAudioStart(
           projectId,
           chapterId,
-          planInput,
+          requestedInput,
           request,
         );
         if (scope.current !== key) return undefined;
@@ -379,9 +378,13 @@ export function useChapterAudio(
       if (restart) return launch({ kind: "fresh", inherit_from: inheritFrom });
       if (resumableRun)
         return launch({ kind: "resume", run_id: resumableRun.id });
-      return launch({ kind: "fresh", inherit_from: null });
+      const request = { kind: "fresh", inherit_from: null } as const;
+      if (planInput.mode === "multi_role") {
+        return launch(request, { mode: "listening", device: planInput.device, narrator: null });
+      }
+      return launch(request);
     },
-    [launch, inheritFrom, resumableRun],
+    [launch, inheritFrom, resumableRun, planInput],
   );
 
   /** 同输入重录当前采用版本中的指定单元；结果等待用户采用或放弃。 */

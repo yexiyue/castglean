@@ -188,6 +188,8 @@ pub(crate) struct AnalysisVersion {
     pub dependencies: Dependencies,
     pub segments: Vec<Segment>,
     pub protections: Vec<Protection>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub genders: std::collections::BTreeMap<String, crate::voice_binding::VoiceGender>,
 }
 
 impl AnalysisVersion {

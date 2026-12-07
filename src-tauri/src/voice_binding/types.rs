@@ -126,9 +126,34 @@ impl VoiceRef {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "origin", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum BindingOrigin {
-    Automatic { run_id: String },
+    Automatic {
+        run_id: String,
+        #[serde(default)]
+        basis: AutomaticBasis,
+        #[serde(default)]
+        reason: Option<NarratorFallbackReason>,
+    },
     Manual,
-    Suggestion { run_id: String },
+    Suggestion {
+        run_id: String,
+    },
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AutomaticBasis {
+    Narrator,
+    Matched,
+    #[default]
+    Provisional,
+    NarratorFallback,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum NarratorFallbackReason {
+    NoMatchingVoice,
+    NoVoice,
 }
 
 /// `voice_bindings.content`. `voice: None` marks an unbound target whose row and
@@ -151,6 +176,58 @@ pub(crate) enum ProfileProvenance {
     Suggestion { run_id: String },
 }
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum VoiceGender {
+    Female,
+    Male,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum VoiceGenderSource {
+    Human,
+    Analysis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EffectiveGender {
+    pub value: VoiceGender,
+    pub source: VoiceGenderSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AnalyzedGender {
+    pub value: VoiceGender,
+    pub version_id: String,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GenderSlots {
+    pub analysis: Option<AnalyzedGender>,
+    pub human: Option<VoiceGender>,
+}
+
+impl GenderSlots {
+    pub(crate) fn effective(&self) -> Option<EffectiveGender> {
+        if let Some(value) = self.human {
+            return Some(EffectiveGender {
+                value,
+                source: VoiceGenderSource::Human,
+            });
+        }
+        self.analysis.as_ref().map(|analysis| EffectiveGender {
+            value: analysis.value,
+            source: VoiceGenderSource::Analysis,
+        })
+    }
+}
+
 /// `character_voice_profiles.content`. Empty text means no profile; profiles are
 /// advice-layer data and never part of character identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +236,8 @@ pub(crate) struct StoredProfile {
     pub format_version: u32,
     pub text: String,
     pub provenance: Option<ProfileProvenance>,
+    #[serde(default)]
+    pub gender: GenderSlots,
     pub updated_at: String,
 }
 

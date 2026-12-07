@@ -52,6 +52,13 @@ pub(crate) enum ChapterAudioDeviceChoice {
 }
 
 impl ChapterAudioInput {
+    pub(super) fn mode(&self) -> ChapterAudioMode {
+        match self {
+            Self::Narrator { .. } => ChapterAudioMode::Narrator,
+            Self::Listening { .. } | Self::MultiRole { .. } => ChapterAudioMode::MultiRole,
+        }
+    }
+
     pub(crate) fn device(&self) -> Option<ChapterAudioDeviceChoice> {
         match self {
             Self::Narrator { device, .. }

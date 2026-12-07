@@ -34,6 +34,7 @@ pub(crate) struct ModelEntry {
     pub compiled_devices: Vec<InferenceDevice>,
     pub available_devices: Vec<InferenceDevice>,
     pub voice_catalog: Vec<PresetVoice>,
+    pub default_voice: String,
     pub capabilities: ModelCapabilities,
     /// 预置音色数量（含引擎目录中已导入的自定义音色）。
     pub voices: u32,

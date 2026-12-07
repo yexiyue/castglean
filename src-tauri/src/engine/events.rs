@@ -243,6 +243,7 @@ mod tests {
             compiled_devices: vec![],
             available_devices: vec![],
             voice_catalog: vec![],
+            default_voice: String::new(),
             capabilities: super::super::ModelCapabilities {
                 preset: false,
                 reference_cloning: false,

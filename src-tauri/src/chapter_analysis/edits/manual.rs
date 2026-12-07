@@ -17,6 +17,7 @@ pub(super) fn empty(source: SourceBinding) -> AnalysisVersion {
         end: source.end,
     };
     AnalysisVersion {
+        genders: Default::default(),
         format_version: 2,
         id: uuid::Uuid::new_v4().to_string(),
         parent_id: None,

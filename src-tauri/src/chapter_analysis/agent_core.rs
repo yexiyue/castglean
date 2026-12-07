@@ -29,7 +29,7 @@ mod context;
 mod tools;
 pub(super) use tools::register_tools;
 
-use crate::ai::tool_input::present;
+use crate::{ai::tool_input::present, voice_binding::VoiceGender};
 
 enum Command {
     Read(ReadSource),
@@ -71,7 +71,7 @@ pub(super) fn prompt() -> &'static str {
 }
 pub(super) const MAX_TOOL_CALLS: usize = 32;
 pub(super) const MAX_REPAIR_ROUNDS: usize = 3;
-pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/2";
+pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/3";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,6 +186,7 @@ struct Finish {
 }
 
 pub(super) struct Draft {
+    genders: BTreeMap<String, VoiceGender>,
     state: InputState,
     pub pieces: Vec<Piece>,
     pub revision: u64,
@@ -265,6 +266,7 @@ impl Draft {
             });
         }
         Ok(Self {
+            genders: BTreeMap::new(),
             piece_revisions: vec![0; pieces.len()],
             character_refs: BTreeMap::new(),
             state,
@@ -1114,6 +1116,55 @@ mod tests {
             assert!(d.result().is_err());
         }
     }
+    #[test]
+    fn partition_genders_resolve_existing_and_new_refs_and_survive_checkpoint() {
+        let shared = Draft::analysis(SOURCE, vec![character("existing", "乙")], json!({})).unwrap();
+        let mut draft = shared.lock().unwrap();
+        let mut args = full();
+        let new_ref = args["characters"][0]["ref"].as_str().unwrap().to_owned();
+        args["genders"] =
+            json!([{"ref": new_ref, "gender": "female"}, {"ref": "c0", "gender": "male"}]);
+        assert_eq!(draft.call("finish_analysis", args)["ok"], true);
+        let result = draft.result().unwrap();
+        let genders = BTreeMap::from([
+            (result.new_characters[0].id.clone(), VoiceGender::Female),
+            ("existing".into(), VoiceGender::Male),
+        ]);
+        assert_eq!(result.genders, genders);
+        let recovered = Draft::restore_analysis(SOURCE, result.clone()).unwrap();
+        assert_eq!(recovered.lock().unwrap().result().unwrap().genders, genders);
+        let review = Draft::review(SOURCE, result).unwrap();
+        assert_eq!(
+            review.lock().unwrap().call(
+                "finish_analysis",
+                json!({
+                    "expectedRevision": 1, "issues": [], "genders": []
+                })
+            )["ok"],
+            false
+        );
+    }
+
+    #[test]
+    fn invalid_gender_entries_do_not_publish_a_partial_partition() {
+        for genders in [
+            json!([{"ref": "c0", "gender": "unknown"}]),
+            json!([{"ref": "c0", "gender": "female"}, {"ref": "existing", "gender": "male"}]),
+            json!([{"ref": "missing", "gender": "female"}]),
+            json!([{"ref": "narrator", "gender": "female"}]),
+            json!([{"ref": "group:a", "gender": "female"}]),
+        ] {
+            let shared =
+                Draft::analysis(SOURCE, vec![character("existing", "乙")], json!({})).unwrap();
+            let mut draft = shared.lock().unwrap();
+            let mut args = full();
+            args["genders"] = genders;
+            assert_eq!(draft.call("finish_analysis", args)["ok"], false);
+            assert!(draft.genders.is_empty());
+            assert!(draft.state.new_characters.is_empty());
+        }
+    }
+
     #[test]
     fn source_piece_ids_reconstruct_unicode_and_exact_whitespace() {
         for text in [

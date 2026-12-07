@@ -92,7 +92,7 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
   expect(analysis).toHaveLength(1);
   expect(analysis[0].args.request.workspaceContext).toMatchObject({ action: "analyze", chapterId: "chapter-0" });
   expect(generation).toHaveLength(1);
-  expect(generation[0].args).toMatchObject({ chapterId: "chapter-0", input: { mode: "multi_role" } });
+  expect(generation[0].args).toMatchObject({ chapterId: "chapter-0", input: { mode: "listening" } });
 });
 
 test("returning to assistant listening opens the original task in a narrow workspace", async ({ page }) => {

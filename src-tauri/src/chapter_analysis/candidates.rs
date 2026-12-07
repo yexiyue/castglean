@@ -140,6 +140,7 @@ pub(crate) async fn process(
             return Err(AnalysisError::Conflict);
         }
         let old = query::version(&tx, project_id, &state.current_version_id).await?;
+        let raw = query::version(&tx, project_id, &candidate.version_id).await?;
         let mut next = if candidate.source_changed {
             let [group] = candidate.differences.as_slice() else {
                 return Err(AnalysisError::InvalidData);
@@ -147,7 +148,8 @@ pub(crate) async fn process(
             if selected != [group.id.clone()] || allow_conflicts != selected {
                 return Err(AnalysisError::Conflict);
             }
-            let mut version = query::version(&tx, project_id, &candidate.version_id).await?;
+            let mut version = raw.clone();
+            version.genders.clear();
             version.id = uuid::Uuid::new_v4().to_string();
             version.parent_id = Some(old.id.clone());
             version.run_id = None;
@@ -186,6 +188,12 @@ pub(crate) async fn process(
         .insert(&tx)
         .await
         .map_err(|_| AnalysisError::WriteFailed)?;
+        super::publication::apply_genders(
+            &tx,
+            &raw,
+            (!candidate.source_changed).then_some(next.segments.as_slice()),
+        )
+        .await?;
         result_id = next.id;
         "applied"
     } else {

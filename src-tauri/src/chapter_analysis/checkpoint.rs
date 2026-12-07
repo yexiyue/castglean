@@ -6,7 +6,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 
 // Bump for changes to persisted analysis semantics. See docs/engineering.md.
-pub(super) const WINDOW_VERSION: u32 = 8;
+pub(super) const WINDOW_VERSION: u32 = 9;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -84,7 +84,7 @@ mod tests {
         document["analysis"] = serde_json::json!({});
         assert!(serde_json::from_value::<WindowRecord>(document).is_err());
         let mut old = record;
-        old.format_version = 6;
+        old.format_version = 8;
         assert!(!old.validate());
     }
     #[test]

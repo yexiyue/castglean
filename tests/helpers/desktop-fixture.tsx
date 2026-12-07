@@ -74,7 +74,7 @@ if (params.get("fixture") === "desktop") {
   window.isTauri = true;
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
-  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
+  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
   if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
@@ -121,7 +121,26 @@ if (params.get("fixture") === "desktop") {
   const voiceProfiles = [];
   const profileReceipts = new Map();
   window.fixture.profileWrites = 0;
-  window.fixture.setProfile = (target, text) => { const key = JSON.stringify(target); const profile = voiceProfiles.find(entry => JSON.stringify(entry.target) === key); if (profile) { profile.text = text; profile.revision++; } else voiceProfiles.push({ target, text, revision: 1, provenance: { source: "human" }, updated_at: "1" }); };
+  const profileFor = (target) => voiceProfiles.find(entry => JSON.stringify(entry.target) === JSON.stringify(target));
+  const getOrAddProfile = (target) => {
+    const existing = profileFor(target);
+    if (existing) return existing;
+    const profile = { target, text: "", revision: 0, provenance: null, updatedAt: "1", gender: { analysis: null, human: null }, effectiveGender: null };
+    voiceProfiles.push(profile);
+    return profile;
+  };
+  window.fixture.setProfile = (target, text) => {
+    const profile = getOrAddProfile(target);
+    profile.text = text;
+    profile.provenance = { source: "human" };
+    profile.revision++;
+  };
+  window.fixture.setAnalyzedGender = (target, value) => {
+    const profile = getOrAddProfile(target);
+    profile.gender.analysis = { value, versionId: "analysis-version" };
+    profile.effectiveGender = { value, source: "analysis" };
+    profile.revision++;
+  };
   const bindingReceipts = new Map();
   window.fixture.bindingWrites = 0;
   let voiceInspection = null;
@@ -264,6 +283,20 @@ if (params.get("fixture") === "desktop") {
     if (params.has("windowFixture") && command === "confirm_window_close") return null;
     if (command === "voice_binding_bindings") { if (window.fixture.failBindingRead) throw "read_failed"; if (params.has("holdBindingReads")) return new Promise(() => {}); if (params.has("delayFirstBindingRead") && !window.fixture.delayedBindingRead) { window.fixture.delayedBindingRead = true; const snapshot = structuredClone(voiceBindings); return new Promise((resolve, reject) => { window.fixture.releaseInitialBindingRead = () => resolve(snapshot); window.fixture.rejectInitialBindingRead = () => reject("read_failed"); }); } return structuredClone([...voiceBindings, ...(window.fixture.castBindings ?? [])]); }
     if (command === "voice_binding_profiles") { if (window.fixture.failProfileRead) throw "read_failed"; return structuredClone(voiceProfiles); }
+    if (params.has("profileRecovery") && command === "voice_binding_gender_set") {
+      if (profileReceipts.has(args.commandId)) return structuredClone(profileReceipts.get(args.commandId));
+      const currentRevision = profileFor(args.target)?.revision ?? 0;
+      if (currentRevision !== args.expectedProfileRevision) throw "conflict";
+      const profile = getOrAddProfile(args.target);
+      profile.gender.human = args.gender;
+      profile.effectiveGender = args.gender
+        ? { value: args.gender, source: "human" }
+        : profile.gender.analysis && { value: profile.gender.analysis.value, source: "analysis" };
+      profile.revision++;
+      const receipt = { version: 1, projectId: args.projectId, revision: profile.revision, resultId: null };
+      profileReceipts.set(args.commandId, receipt);
+      return receipt;
+    }
     if (params.has("profileRecovery") && command === "voice_binding_profile_set") {
       if (profileReceipts.has(args.commandId)) return structuredClone(profileReceipts.get(args.commandId));
       if (window.fixture.conflictProfile) throw "conflict";
@@ -315,7 +348,7 @@ if (params.get("fixture") === "desktop") {
       if (window.fixture.loseImportReceipt === args.request.selectionId) { window.fixture.loseImportReceipt = null; throw window.fixture.loseImportError || new Error("response lost"); }
       return receipt;
     }
-    if (params.has("audio")) { const result = audioMock(command, args); if (result.handled) return result.value; }
+    if (params.has("audio")) { const result = audioMock(command, args, entries); if (result.handled) return result.value; }
     if (params.has("analysis") && command === "local_project_edit" && window.fixture.delayStructure) {
       window.fixture.delayStructure = false;
       return new Promise((resolve, reject) => { window.fixture.releaseStructure = () => { try { resolve(analysisMock(command, args).value); } catch (error) { reject(error); } }; });

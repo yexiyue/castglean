@@ -78,6 +78,7 @@ export const commands = {
 	voiceBindingReferences: (voice: VoiceRef) => __TAURI_INVOKE<VoiceReferenceView_Serialize[]>("voice_binding_references", { voice }),
 	voiceBindingProfiles: (projectId: string) => __TAURI_INVOKE<ProfileView_Serialize[]>("voice_binding_profiles", { projectId }),
 	voiceBindingProfileSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, text: string) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_profile_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, text }),
+	voiceBindingGenderSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, gender: VoiceGender | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_gender_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, gender }),
 	voiceBindingSuggestion: (projectId: string, runId: string | null) => __TAURI_INVOKE<SuggestionView_Serialize | null>("voice_binding_suggestion", { projectId, runId }),
 	voiceBindingAdoptBinding: (projectId: string, runId: string, target: BindingTarget, voice: VoiceRef, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_binding", { projectId, runId, target, voice, commandId, expectedProjectRevision, expectedBindingRevision }),
 	castingPreviewAudio: (projectId: string, runId: string, previewId: string) => __TAURI_INVOKE<string>("casting_preview_audio", { projectId, runId, previewId }),
@@ -335,6 +336,11 @@ export type AnalysisSnapshot_Serialize = {
 	canUndo: boolean,
 };
 
+export type AnalyzedGender = {
+	value: VoiceGender,
+	versionId: string,
+};
+
 export type AppStateError = "unavailable" | "write_failed";
 
 /**  前端可见的应用状态快照。 */
@@ -363,6 +369,8 @@ export type Arrangement = {
 };
 
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
+
+export type AutomaticBasis = "narrator" | "matched" | "provisional" | "narrator_fallback";
 
 export type BatchAnalysisRun = {
 	id: string,
@@ -413,7 +421,13 @@ export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
 export type BindingError = "invalid_target" | "invalid_voice_ref" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
 
 /**  How a binding came to be: direct human action or adoption of a suggestion run. */
-export type BindingOrigin = { origin: "automatic"; run_id: string } | { origin: "manual" } | { origin: "suggestion"; run_id: string };
+export type BindingOrigin = BindingOrigin_Serialize | BindingOrigin_Deserialize;
+
+/**  How a binding came to be: direct human action or adoption of a suggestion run. */
+export type BindingOrigin_Deserialize = { origin: "automatic"; run_id: string; basis?: AutomaticBasis; reason?: NarratorFallbackReason | null } | { origin: "manual" } | { origin: "suggestion"; run_id: string };
+
+/**  How a binding came to be: direct human action or adoption of a suggestion run. */
+export type BindingOrigin_Serialize = { origin: "automatic"; run_id: string; basis: AutomaticBasis; reason: NarratorFallbackReason | null } | { origin: "manual" } | { origin: "suggestion"; run_id: string };
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView = BindingStateView_Serialize | BindingStateView_Deserialize;
@@ -424,7 +438,7 @@ export type BindingStateView_Deserialize = {
 	target: BindingTarget,
 	revision: number,
 	voice?: VoiceRef | null,
-	origin?: BindingOrigin | null,
+	origin?: BindingOrigin_Deserialize | null,
 	updatedAt: string,
 	validity: VoiceValidity,
 };
@@ -435,7 +449,7 @@ export type BindingStateView_Serialize = {
 	target: BindingTarget,
 	revision: number,
 	voice: VoiceRef | null,
-	origin: BindingOrigin | null,
+	origin: BindingOrigin_Serialize | null,
 	updatedAt: string,
 	validity: VoiceValidity,
 };
@@ -1127,6 +1141,11 @@ export type DownloadTokenChange = { kind: "keep" } | { kind: "replace"; value: s
 
 export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
 
+export type EffectiveGender = {
+	value: VoiceGender,
+	source: VoiceGenderSource,
+};
+
 /**  引擎命令错误：类型化到前端可区分的程度。 */
 export type EngineCommandError =
 /**  引擎内部错误；可能含凭据的原始错误不跨 IPC 传播。 */
@@ -1216,6 +1235,18 @@ export type FilePreview = {
 	bytes: number,
 	samples: string[],
 	samplesOverlap: boolean,
+};
+
+export type GenderSlots = GenderSlots_Serialize | GenderSlots_Deserialize;
+
+export type GenderSlots_Deserialize = {
+	analysis?: AnalyzedGender | null,
+	human?: VoiceGender | null,
+};
+
+export type GenderSlots_Serialize = {
+	analysis: AnalyzedGender | null,
+	human: VoiceGender | null,
 };
 
 export type GroupEditOption = {
@@ -1571,6 +1602,7 @@ export type ModelEntry_Deserialize = {
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
 	voice_catalog: PresetVoice[],
+	default_voice: string,
 	capabilities: ModelCapabilities,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
 	voices: number,
@@ -1586,6 +1618,7 @@ export type ModelEntry_Serialize = {
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
 	voice_catalog: PresetVoice[],
+	default_voice: string,
 	capabilities: ModelCapabilities,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
 	voices: number,
@@ -1647,6 +1680,8 @@ export type ModelSelection = {
 };
 
 export type ModelUnavailableReason = "NoCompiledDevice" | "NoAvailableDevice";
+
+export type NarratorFallbackReason = "no_matching_voice" | "no_voice";
 
 export type Pause = {
 	afterIndex: number,
@@ -1751,6 +1786,8 @@ export type ProfileView_Deserialize = {
 	revision: number,
 	text: string,
 	provenance?: ProfileProvenance | null,
+	gender: GenderSlots_Deserialize,
+	effectiveGender?: EffectiveGender | null,
 	updatedAt: string,
 };
 
@@ -1760,6 +1797,8 @@ export type ProfileView_Serialize = {
 	revision: number,
 	text: string,
 	provenance: ProfileProvenance | null,
+	gender: GenderSlots_Serialize,
+	effectiveGender: EffectiveGender | null,
 	updatedAt: string,
 };
 
@@ -2419,6 +2458,10 @@ export type VoiceFileSelection = {
 	id: number,
 	files: SelectedVoiceFile[],
 };
+
+export type VoiceGender = "female" | "male";
+
+export type VoiceGenderSource = "human" | "analysis";
 
 export type VoiceImportAction = "Import" | "ImportAsNew" | "Skip";
 

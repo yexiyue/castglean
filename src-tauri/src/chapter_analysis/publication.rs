@@ -9,7 +9,8 @@ use crate::{
     },
     database::entity::{analysis_candidate, analysis_edit, character},
 };
-use sea_orm::{ActiveModelTrait, DatabaseConnection, Set, TransactionTrait};
+use sea_orm::{ActiveModelTrait, DatabaseConnection, DatabaseTransaction, Set, TransactionTrait};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::execution::failure;
 
@@ -19,6 +20,7 @@ pub(super) async fn publish(
     input: &input::Input,
     segments: Vec<Segment>,
     new_characters: Vec<Character>,
+    genders: BTreeMap<String, crate::voice_binding::VoiceGender>,
     text: &str,
 ) -> Result<(), RunFailure> {
     let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
@@ -57,6 +59,7 @@ pub(super) async fn publish(
         dependencies: input.dependencies.clone(),
         segments,
         protections: vec![],
+        genders,
     };
     version.update_format();
     store::insert_version(&tx, &version, text)
@@ -115,6 +118,9 @@ pub(super) async fn publish(
                 .map(|group| group.id.clone())
                 .collect();
             if selected.is_empty() {
+                apply_genders(&tx, &version, Some(&old.segments))
+                    .await
+                    .map_err(failure)?;
                 old.id
             } else {
                 replaced_human = !allow_conflicts.is_empty();
@@ -148,6 +154,9 @@ pub(super) async fn publish(
                 .insert(&tx)
                 .await
                 .map_err(|_| RunFailure::StorageFailed)?;
+                apply_genders(&tx, &version, Some(&merged.segments))
+                    .await
+                    .map_err(failure)?;
                 merged.id
             }
         } else {
@@ -173,6 +182,7 @@ pub(super) async fn publish(
         store::set_current(&tx, &version, 0, false, None)
             .await
             .map_err(failure)?;
+        apply_genders(&tx, &version, None).await.map_err(failure)?;
         version.id.clone()
     };
     Output::commit_result(
@@ -188,4 +198,53 @@ pub(super) async fn publish(
     .await
     .map(|_| ())
     .map_err(|_| RunFailure::StorageFailed)
+}
+
+/// Activate eligible facts from the raw model version. Partial adoption does
+/// not seed profiles for new identities excluded from the effective result.
+pub(super) async fn apply_genders(
+    tx: &DatabaseTransaction,
+    raw: &AnalysisVersion,
+    effective: Option<&[Segment]>,
+) -> Result<(), AnalysisError> {
+    if raw.genders.is_empty() {
+        return Ok(());
+    }
+    let filtered;
+    let genders = if let Some(segments) = effective {
+        let mut eligible: BTreeSet<_> = raw
+            .dependencies
+            .characters
+            .iter()
+            .map(|identity| identity.id.as_str())
+            .collect();
+        for segment in segments {
+            match &segment.attribution {
+                Attribution::Resolved { character_id } => {
+                    eligible.insert(character_id.as_str());
+                }
+                Attribution::Ambiguous { character_ids } => {
+                    eligible.extend(character_ids.iter().map(String::as_str))
+                }
+                _ => {}
+            }
+        }
+        filtered = raw
+            .genders
+            .iter()
+            .filter(|(id, _)| eligible.contains(id.as_str()))
+            .map(|(id, value)| (id.clone(), *value))
+            .collect();
+        &filtered
+    } else {
+        &raw.genders
+    };
+    crate::voice_binding::save_analyzed_genders(
+        tx,
+        &raw.dependencies.source.project_id,
+        &raw.id,
+        genders,
+    )
+    .await
+    .map_err(|_| AnalysisError::WriteFailed)
 }

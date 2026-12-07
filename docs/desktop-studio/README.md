@@ -38,6 +38,8 @@
 
 2026-11-30 角色中心：角色列表以实际绑定为准，选角建议在目标详情和会话结果卡内审阅。角色页助手的欢迎区与斜杠菜单提供「推荐绑定音色」和「AI 设计音色」，分别为工程中未绑定的角色和旁白请求目录候选或新音色设计草稿。用户显式采用后才更新绑定。[角色中心变更](../../openspec/changes/restructure-character-center/tasks.md)
 
+多角色听书先查当前章可复用的已采用录音。需生成时，宿主按角色的生效配音性别分配设备就绪的预置音色，角色中心可查看依据并覆盖分析值。场景群体缺音色时沿用工程旁白。仅有旁白模式也使用就绪模型登记的默认音色。 [自动选角规格](../../openspec/changes/auto-cast-voices-by-gender/specs/character-voice-binding/spec.md)
+
 2026-11-10 审查增量：声音绑定与角色中心、选角会话入口及按运行思考档位已完成本轮审查修复；证据冻结、任务互斥和配置传递见[审查决定](../knowledge/decisions/voice-binding-review.md)。macOS 原生公开样例已用配置的 GLM 完成选角与推理/重试验收，并用 VoxCPM Metal 完成设计入库绑定与重启恢复；建议撤回和显式忽略仍缺实现，不能宣告规格全部通过，见[真实验收](voice-binding-acceptance-2026-11-10.md)。
 
 工程助手在一个运行中调度分章、归属、选角和章节朗读。[单章多角色朗读](../../openspec/changes/archive/2026-11-30-assistant-guided-production/design.md)

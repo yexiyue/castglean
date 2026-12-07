@@ -166,7 +166,7 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
             item.chapterId,
             batch.mode,
             item.runId,
-            false,
+            true,
           );
           const first = status?.units.find((u) => u.status !== "empty");
           if (allowed() && status && first?.mediaId) {

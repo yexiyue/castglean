@@ -585,6 +585,7 @@ mod tests {
             ("second", annotations[120..].to_vec()),
         ] {
             let version = AnalysisVersion {
+                genders: Default::default(),
                 format_version: 1,
                 id: format!("v-{chapter}"),
                 parent_id: None,
@@ -775,6 +776,7 @@ mod tests {
             })
             .collect();
         let v = AnalysisVersion {
+            genders: Default::default(),
             format_version: 1,
             id: "version".into(),
             parent_id: None,

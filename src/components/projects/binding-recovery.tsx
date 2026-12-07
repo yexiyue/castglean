@@ -2,9 +2,27 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
-import type { BindingSnapshot } from "@/lib/binding-operations";
+import type {
+  BindingSnapshot,
+  ProfileOperation,
+} from "@/lib/binding-operations";
 import type { Character } from "@/lib/bindings";
 import { characterDisplayLabel, voiceLabel } from "@/lib/voice-audition";
+
+function profileStatusText(
+  operation: ProfileOperation,
+  labels: {
+    checking: string;
+    readFailed: string;
+    rejected: string;
+    unknown: string;
+  },
+) {
+  if (operation.busy) return labels.checking;
+  if (operation.error === "read") return labels.readFailed;
+  if (operation.error === "rejected") return labels.rejected;
+  return labels.unknown;
+}
 
 /** Kept above workspace panels so a pending operation remains recoverable after navigation. */
 export function BindingRecovery({
@@ -103,6 +121,10 @@ export function BindingRecovery({
   }
   const profile = operations.profileOperation;
   if (profile) {
+    const gender = profile.edit.field === "gender";
+    const retry = gender
+      ? { read: t`重试读取配音性别`, write: t`重试保存配音性别` }
+      : { read: t`重试读取画像`, write: t`重试原画像操作` };
     const target =
       profile.target.kind === "narrator"
         ? t`旁白`
@@ -117,19 +139,25 @@ export function BindingRecovery({
         role="status"
       >
         <div className="min-w-0 flex-1 wrap-anywhere">
-          <Trans>声音画像目标：{target}</Trans>
+          {gender ? (
+            <Trans>{target} 的配音性别</Trans>
+          ) : (
+            <Trans>声音画像目标：{target}</Trans>
+          )}
           <span className="block">
-            {profile.busy ? (
-              <Trans>正在核对声音画像…</Trans>
-            ) : profile.error === "read" ? (
-              <Trans>画像已保存，重新读取状态失败。</Trans>
-            ) : profile.error === "rejected" ? (
-              <Trans>画像保存被拒绝或发生冲突，请重新读取后核对。</Trans>
-            ) : (
-              <Trans>
-                画像保存结果尚未确认，重试会沿用原操作；停止恢复不会撤销可能已保存的画像。
-              </Trans>
-            )}
+            {gender
+              ? profileStatusText(profile, {
+                  checking: t`正在核对配音性别…`,
+                  readFailed: t`配音性别已保存，重新读取状态失败。`,
+                  rejected: t`配音性别保存被拒绝或发生冲突，请重新读取。`,
+                  unknown: t`配音性别的保存结果尚未确认。`,
+                })
+              : profileStatusText(profile, {
+                  checking: t`正在核对声音画像…`,
+                  readFailed: t`画像已保存，重新读取状态失败。`,
+                  rejected: t`画像保存被拒绝或发生冲突，请重新读取后核对。`,
+                  unknown: t`画像保存结果尚未确认，重试会沿用原操作；停止恢复不会撤销可能已保存的画像。`,
+                })}
           </span>
           {profile.abandonFailed && (
             <span className="block text-destructive">
@@ -143,11 +171,7 @@ export function BindingRecovery({
             variant="outline"
             onClick={() => void operations.resumeProfile()}
           >
-            {profile.phase === "read" ? (
-              <Trans>重试读取画像</Trans>
-            ) : (
-              <Trans>重试原画像操作</Trans>
-            )}
+            {profile.phase === "read" ? retry.read : retry.write}
           </Button>
         )}
         {!profile.busy && profile.phase !== "read" && (
@@ -156,7 +180,7 @@ export function BindingRecovery({
             variant="ghost"
             onClick={() => void operations.abandonProfile()}
           >
-            <Trans>重新读取并停止恢复画像</Trans>
+            {gender ? t`重新读取配音性别` : t`重新读取并停止恢复画像`}
           </Button>
         )}
       </div>

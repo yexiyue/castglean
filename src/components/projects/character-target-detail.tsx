@@ -34,6 +34,7 @@ import { CharacterCastingSuggestions } from "./character-casting-suggestions";
 import { CharacterDetailSection as Section } from "./character-detail-section";
 import type { CenterSelection } from "./character-target-list";
 import { CharacterVoiceAssignment } from "./character-voice-assignment";
+import { CharacterVoiceGender } from "./character-voice-gender";
 
 /**
  * Detail column of the character center: a stable tabbed frame (voice work vs
@@ -304,6 +305,23 @@ export function CharacterTargetDetail({
         onBindVoice={onBindVoice}
         onDesign={onDesign}
         designSlot={designSlot}
+        genderSlot={
+          target.kind === "character" && (
+            <CharacterVoiceGender
+              title={title}
+              profile={profile}
+              disabled={busy}
+              onChange={(gender) =>
+                void bindingOperations.startGender(
+                  target,
+                  gender,
+                  projectRevision,
+                  profile?.revision ?? 0,
+                )
+              }
+            />
+          )
+        }
       />
       {suggestion && (
         <CharacterCastingSuggestions
