@@ -1,8 +1,8 @@
 # 执行边界与实施路线
 
-正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，单本删除需确认书名。[个人听书规格](../../openspec/changes/simplify-personal-listening/specs/personal-listening/spec.md)
+正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，单本删除需确认书名。[个人听书规格](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/specs/personal-listening/spec.md)
 
-2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内，导出入口规划在制作结果页。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/simplify-personal-listening/validation.md)。
+2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内，导出入口规划在制作结果页。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
 
 2026-11-24 单章实测已走通局部重做、同音色重录、试听、采用、重启和导出。macOS 窗口实测使用 Kokoro CPU 与独立短篇工程，主观听感留待人工评价。见[章节音频验收](chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验)。
 
@@ -12,7 +12,7 @@
 
 2026-11-17 助手交互重写已实现：现有入口共用任务区段、身份归组、折叠过程、任务内整组文字回答与单一输入模式；领域审阅器继续拥有采用等决定。目标步骤和音频卡不纳入本轮，见 [实施记录](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)，中英亮暗/小窗口自动化与 macOS 隔离公开工程的真实模型、停止、重开回答及审阅往返已验；其他平台、屏幕阅读器与真实 IME 候选窗未验，见[验证记录](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)。
 
-2026-12-02，助手执行切到 Rig ECS，AG-UI 经 Tauri IPC 读取宿主状态。工程助手可把不同章节的归属分派给子任务，逐章返回已发布的结果或失败状态。接收者可在运行中定向接收用户输入，已完成的工程对话可以分叉。多角色连播按目录调度，当前章合成时可准备下一章归属。[子任务协作规格](../../openspec/changes/expand-rig-subagent-workflows/design.md)
+2026-12-02，助手执行切到 Rig ECS，AG-UI 经 Tauri IPC 读取宿主状态。工程助手可把不同章节的归属分派给子任务，逐章返回已发布的结果或失败状态。接收者可在运行中定向接收用户输入，已完成的工程对话可以分叉。多角色连播按目录调度，当前章合成时可准备下一章归属。[子任务协作规格](../../openspec/changes/archive/2026-12-07-expand-rig-subagent-workflows/design.md)
 
 2026-11-17：桌面 agent 前后端已重写为 AG-UI + assistant-ui，保留 Rust 领域与 Rig 执行；旧 agent 协议/AI SDK 链路移除，SQLite v9 保留领域数据并隔离旧任务。专业调用独立消息/归因，必要问题持久挂起并通过新 run 回答。自动化与真实模型/原生桌面未验边界见[验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)。
 

@@ -99,3 +99,11 @@ Rust 宿主库 476 项通过、12 项忽略，Specta 绑定导出与 Clippy 通�
 ## 2026-12-02 RC 13 Windows 发布构建超时
 
 Windows 发布 job 先以 Release 配置构建 CUDA worker，再构建 CPU 宿主和 NSIS 安装包。RC 13 首次运行的 worker 编译耗时 37 分 25 秒，CPU 宿主仍在构建时触及 job 的 65 分钟上限。macOS 产物已上传，汇总和发布因 Windows 超时而跳过。后续标签的 Windows 发布构建预算调整为 100 分钟，macOS 仍为 65 分钟。[Windows 首次构建日志](https://github.com/yexiyue/castglean/actions/runs/46904088664/job/143541485091)
+
+## 2026-12-03 RC 14 发布后复核未执行
+
+[RC 14 运行](https://github.com/yexiyue/castglean/actions/runs/47007863524)的 Windows、macOS 构建和草稿汇总通过。publish 任务先把草稿公开为 Pre-release 并比对 `latest.json`，随后在复核用的 `mkdir public` 处退出：目录名与仓库内 Vite 的 `public/` 重名，公开资产的匿名重下载校验没有执行。发布本身已生效。
+
+2026-12-07 修正：复核目录改为仓库中不存在的 `redownloaded`。本机抽取 publish 步骤脚本通过 `bash -n`；在含 `public/` 的沙箱里用 `file://` 地址执行下载校验段，旧写法复现 `File exists`，新写法通过，摘要不符和资产缺失分别以非零状态退出。本机校验工具为 `shasum -a 256`，CI 仍使用 GNU `sha256sum`。
+
+同日用匿名地址复核公开资产：`SHA256SUMS` 摘要与草稿任务输出一致，`CastGlean-LICENSE.txt` 一致；其余资产因下载超时未完成。完整的发布后复核随下一个候选标签验证。

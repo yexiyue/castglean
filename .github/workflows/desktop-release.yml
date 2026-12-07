@@ -238,9 +238,10 @@ jobs:
             sleep 10
           done
           cmp public-latest.json checked/latest.json
-          mkdir public
+          # The checkout already contains Vite's public/ directory.
+          mkdir redownloaded
           downloads="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           while read -r checksum name; do
-            curl --fail --silent --show-error --location --max-time 600 --retry 2 "$downloads/$name" -o "public/$name"
-            ( cd public; printf '%s  %s\n' "$checksum" "$name" | sha256sum --check --strict )
+            curl --fail --silent --show-error --location --max-time 600 --retry 2 "$downloads/$name" -o "redownloaded/$name"
+            ( cd redownloaded; printf '%s  %s\n' "$checksum" "$name" | sha256sum --check --strict )
           done < checked/SHA256SUMS

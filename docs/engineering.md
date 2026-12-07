@@ -195,7 +195,7 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 `llm/{config,credentials,providers,transport,commands}.rs` 隔离非密钥配置、系统凭据、协议归一化、有界网络和 IPC。模型参数固定在连接租约中；错误不保留远程正文。前端只接应用 DTO，不接 Rig、graph-flow 或系统凭据实现类型。
 
-锁定 Rig 0.47.1，沿用 Tokio 宿主 runtime。工程助手使用 Rig ECS 会话日志、子 agent 与上下文压缩插件。SQLite 适配按会话隔离日志及附件，复合键与日志长度 CAS 由同一条 SQL 维护。AG-UI 和 assistant-ui 经 Tauri IPC 接收宿主消息与领域事实。见[运行时替换设计](../openspec/changes/replace-assistant-with-rig-ecs/design.md)。
+锁定 Rig 0.47.1，沿用 Tokio 宿主 runtime。工程助手使用 Rig ECS 会话日志、子 agent 与上下文压缩插件。SQLite 适配按会话隔离日志及附件，复合键与日志长度 CAS 由同一条 SQL 维护。AG-UI 和 assistant-ui 经 Tauri IPC 接收宿主消息与领域事实。见[运行时替换设计](../openspec/changes/archive/2026-12-07-replace-assistant-with-rig-ecs/design.md)。
 
 
 ## 官方实践在本仓库的落点（2026-11-07）
@@ -232,7 +232,7 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 
 ## 工程助手与专业任务
 
-工程助手平铺分章、归属、选角和收听工具。子 agent 可继承工具或请求其子集。每个工具效果使用自己的稳定调用身份，受理后在任务局部传递，避免并发时按工具名字或参数推断归属。分派的章节分析持有独立运行租约，短事务冻结输入，发布后向原工具补交权威结果。父子和嵌套分析共用根运行的模型请求槽。所需隔离由宿主租约与既有领域校验负责。[子任务协作规格](../openspec/changes/expand-rig-subagent-workflows/design.md)
+工程助手平铺分章、归属、选角和收听工具。子 agent 可继承工具或请求其子集。每个工具效果使用自己的稳定调用身份，受理后在任务局部传递，避免并发时按工具名字或参数推断归属。分派的章节分析持有独立运行租约，短事务冻结输入，发布后向原工具补交权威结果。父子和嵌套分析共用根运行的模型请求槽。所需隔离由宿主租约与既有领域校验负责。[子任务协作规格](../openspec/changes/archive/2026-12-07-expand-rig-subagent-workflows/design.md)
 
 
 ## Agent 执行骨架
@@ -290,3 +290,7 @@ UI/UX 设计、审计与打磨以项目内 `impeccable` 为主；`shadcn` 负责
 Rig 阶段间先写入有序转录，后续工具在各自事务写入调用事实。恢复时 Rig 日志续跑，已提交的转录从 SQLite 原序读取。运行终态与未结束的子任务一起提交，AG-UI 子任务生命周期在根运行边界关闭。规格与回放验证见[活动时间线](../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)。
 
 接收库类型不等于授予业务权限：直接使用 ag-ui 类型，不维护命名修复或通用 schema 拦截；前端完整消息历史不能伪造系统/工具事实，宿主仍校验来源、修订、配置、租约、幂等和人工采用。AG-UI runId 是不透明字符串，不能假定官方 runtime 使用 UUID。runtime append 是不等待受理的 API，产品发送流程通过 DesktopAgent.submit 等待受理结果后才清空对应会话草稿，迟到失败/核对结果不得污染新会话。
+
+## OpenSpec 归档与规格同步（2026-12-07）
+
+主规格只包含已归档变更的增量，任务全部勾选的变更在归档前不更新主规格。归档时先按能力排出主规格与各变更增量的时间线，再决定每条是并入、替换还是三方合并。MODIFIED 块携带整条要求，主规格已有更新版本时不得整体覆盖；主规格前进后，仍在活动的旧变更要把 MODIFIED 块补齐为主规格当前内容加自己的场景，否则严格校验失败。移动目录后改写库内引用与归档目录内部的相对链接，并用链接检查对比前后的断链集合。步骤、案例与当前未处理清单见[归档规格层叠](knowledge/lessons/openspec-archive-spec-layering.md)。

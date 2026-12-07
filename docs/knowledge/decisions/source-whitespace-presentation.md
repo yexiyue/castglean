@@ -2,7 +2,7 @@
 
 日期：2026-11-08。状态：用户已确认并实现，经合成 IPC 浏览器验证；原生 WebView 另验。本决定落实并替代[空白呈现调研](../plans/source-whitespace-presentation.md)中未实施的候选状态。外部依据仍见调研记录，不将本应用数值当成通用规范。
 
-2026-11-30 更新。紧凑模式省略空白行的显示高度；原样显示保留空白间距。空白行无行号、高亮或操作入口。保留原始行坐标及跨空白的复制和引用。以下空白组与整组高亮是此前实现记录，现行行为见[正文显示规格](../../../openspec/changes/refine-source-reader-display/specs/continuous-source-reading/spec.md)。
+2026-11-30 更新。紧凑模式省略空白行的显示高度；原样显示保留空白间距。空白行无行号、高亮或操作入口。保留原始行坐标及跨空白的复制和引用。以下空白组与整组高亮是此前实现记录，现行行为见[正文显示规格](../../../openspec/changes/archive/2026-12-07-refine-source-reader-display/specs/continuous-source-reading/spec.md)。
 
 ## 显示规则与边界
 
