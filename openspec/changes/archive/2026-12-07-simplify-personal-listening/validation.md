@@ -35,4 +35,4 @@
 
 ## 助手与整书设备设置
 
-2026-11-30，macOS 原生窗口验证了助手开始朗读时同步耳机菜单、按模型自动选择 Metal、手选 CPU、恢复自动以及进程重开后的版本设备显示。[实测章节与结果](../archive/2026-11-30-assistant-guided-production/validation.md#本书设置与实际合成设备)
+2026-11-30，macOS 原生窗口验证了助手开始朗读时同步耳机菜单、按模型自动选择 Metal、手选 CPU、恢复自动以及进程重开后的版本设备显示。[实测章节与结果](../../archive/2026-11-30-assistant-guided-production/validation.md#本书设置与实际合成设备)

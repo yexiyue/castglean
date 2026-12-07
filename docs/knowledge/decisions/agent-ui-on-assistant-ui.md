@@ -52,4 +52,4 @@
 
 ## 2026-11-26 统一父子回复和思考展示
 
-主助手和专业子调用共用 assistant-ui 的消息、Markdown、工具组及 [Thinking Indicator](https://www.assistant-ui.com/elements/thinking-indicator)。AG-UI 快照使用持久消息 ID，assistant-ui 嵌套消息可使用子调用 ID，分析与预审按宿主归属找回同一份内容。属于同一次分析的已保存结果提供一处操作入口。归属、预审、选角改用 Rig 流式可见文本，领域工具的主动终止与用户取消分别处理。详见[设计](../../../openspec/changes/unify-assistant-conversations/design.md)与[验证](../../../openspec/changes/unify-assistant-conversations/validation.md)。
+主助手和专业子调用共用 assistant-ui 的消息、Markdown、工具组及 [Thinking Indicator](https://www.assistant-ui.com/elements/thinking-indicator)。AG-UI 快照使用持久消息 ID，assistant-ui 嵌套消息可使用子调用 ID，分析与预审按宿主归属找回同一份内容。属于同一次分析的已保存结果提供一处操作入口。归属、预审、选角改用 Rig 流式可见文本，领域工具的主动终止与用户取消分别处理。详见[设计](../../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/design.md)与[验证](../../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/validation.md)。

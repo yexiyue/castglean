@@ -2,7 +2,7 @@
 
 保存开发过程中可以复用的规划、决策和踩坑经验。当前功能状态以[根 README](../../README.md)为准，现行功能契约以 [OpenSpec 主规格](../../openspec/specs/) 为准；[活动变更](../../openspec/changes/)记录待完成工作，工程规范以 [AGENTS.md](../../AGENTS.md) 与[工程约定](../engineering.md)为准。
 
-[个人听书流程与职责](../../openspec/changes/simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
+[个人听书流程与职责](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
 
 [连续收听的计数与恢复](../../openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)记录宿主逐章回执、播放栏中统一的章节列表，以及本项目采用固定顺序执行的依据。 [连播受理后的消息收尾](lessons/ag-ui-runtime-restore.md#2026-11-30-连播受理后的消息收尾)记录批次与回复的事务边界及重启时的恢复条件。 [连播归属详情](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/design.md)记录播放列表和助手共用批次卡时的运行关联、焦点和进度来源。[连播实机验收](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/validation.md)记录真实模型的阶段、耗时和工具诊断。
 
@@ -10,16 +10,17 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
-| [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md) |
+| [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-03 的 RC 14 已公开，发布后的匿名复核因脚本目录重名未执行；脚本已修正，随下一候选标签验证 |
+| [原生窗口统一验收清单](plans/native-acceptance-checklist.md) | 2026-12-07 汇总，尚未执行：按流程步骤列出各变更仍未做的原生窗口、其他平台、读屏、输入法与人工听感验收，对应到变更任务；实现缺口单列在末尾 |
 | [Archify 架构变更验收](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/validation.md) | 2026-11-26：基线、双前端口径和宿主复测、自动化与 macOS 验证；[逐条清单](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/archify-reconciliation.md)记录原始 147 条和复测新增 20 条的逐项处置 |
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，包含三栏播放栏的章名、切章、制作进度与恢复操作的优先级，以及助手会话 |
 | [官方视觉基线](decisions/default-ui-baseline.md) | 2026-11-18 恢复 Base Nova + Neutral 和 assistant-ui Base UI，取代静阅青和旧间距档位 |
 | [Agent 会话区全面 assistant-ui 化](decisions/agent-ui-on-assistant-ui.md) | 2026-11-17 随 `rebuild-agent-ui-on-assistant-ui` 落地：task-index 零聚合删除、子代理消息原生嵌套、vendored elements 约定（豁免/登记/i18n）、threadList 引用稳定化死循环教训、快捷入口结果双路径；桌面真窗口验收未做 |
 | [单助手朗读与真实播放](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) | 2026-11-30，根消息生命周期、绑定修订与端到端桌面验收。 |
-| [历史方案，已由单助手朗读替代](../../openspec/changes/unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。 |
-| [正文显示与角色标记](../../openspec/changes/refine-source-reader-display/proposal.md) | 即时悬停、按需行号和省略空白行，保留精确行操作与归属显示偏好 |
-| [桌面导航历史](../../openspec/changes/desktop-navigation-history/design.md) | 常驻前进与后退、工程分区路由、停顿写入保护与工作台原位置往返 |
-| [设置从浮层改为路由页面](decisions/settings-as-route.md) | `/settings?section=` 独立页面保留会话草稿。2026-12-02 增补顶栏退出、连接内上一级、最近分区、原入口焦点、可调整的分类侧栏与共享布局，并记录偏好、存储、快捷键和关于的正文布局以及使用指南的移除。服务连接总览使用响应式摘要卡片，宽度取舍见[连接页设计](../../openspec/changes/polish-llm-service-connections/design.md) |
+| [历史方案，已由单助手朗读替代](../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。只读嵌套会话的设计未采用；变更本身于 2026-12-07 按已完成归档，交付与验证见[验证记录](../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/validation.md) |
+| [正文显示与角色标记](../../openspec/changes/archive/2026-12-07-refine-source-reader-display/proposal.md) | 即时悬停、按需行号和省略空白行，保留精确行操作与归属显示偏好 |
+| [桌面导航历史](../../openspec/changes/archive/2026-12-07-desktop-navigation-history/design.md) | 常驻前进与后退、工程分区路由、停顿写入保护与工作台原位置往返 |
+| [设置从浮层改为路由页面](decisions/settings-as-route.md) | `/settings?section=` 独立页面保留会话草稿。2026-12-02 增补顶栏退出、连接内上一级、最近分区、原入口焦点、可调整的分类侧栏与共享布局，并记录偏好、存储、快捷键和关于的正文布局以及使用指南的移除。服务连接总览使用响应式摘要卡片，宽度取舍见[连接页设计](../../openspec/changes/archive/2026-12-07-polish-llm-service-connections/design.md) |
 | [间距尺寸体系](decisions/spacing-system.md) | 历史方案，2026-11-18 被官方基线取代。2026-11-17 随 `introduce-spacing-system` 落地：业务代码半档清零、栏高对齐 44px、档位角色表入 DESIGN.md；相对差距阶梯（非线性）与密度轴分离的取舍见记录；该变更 2026-11-23 按已替代归档，见[替代说明](../../openspec/changes/archive/2026-11-23-introduce-spacing-system/tasks.md) |
 | [AG-UI 助手工作区交互重写方案](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) | 2026-11-17 已实现并完成本轮自动化与 macOS 原生闭环（其他平台/真实 IME 等边界见验证记录）：现有任务/状态/整组回答已切共享组件，详见[实施及来源](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)；审阅往返直接重写；[设计与边界](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/design.md)区分基础 UI 与 assistant-guided-production 的目标步骤、领域决定及音频卡，不保留旧交互兼容层 |
 | [桌面 AG-UI 重写调研与类型实测](../research/ag-ui-adoption.md) | 2026-11-17 完成桌面协议切换，2026-11-30 升级到 `ag-ui` 1.0.0，修正 `subagents` 字段并将宿主的消息投影改为类型化构造。[OpenSpec](../../openspec/changes/rewrite-agent-ag-ui/proposal.md)与[应用验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)区分自动化、真实模型和桌面验收 |
@@ -64,25 +65,25 @@
 | [工程助手上下文压缩](../../openspec/changes/archive/2026-11-23-compact-assistant-context/design.md) | 2026-11-21，Rig 0.47 手动及自动压缩，原聊天保留，摘要提交后可重启续跑 |
 | [工程助手 AgentRun 持久化](../../openspec/changes/archive/2026-11-23-persist-assistant-agent-run/design.md) | 2026-11-21，主运行通过同一 run 和工具回执续跑。写入和回执原子提交，Rig 应答可在重启后从回执补齐 |
 | [Rig 0.47 升级及 AgentRun 恢复边界](../../openspec/changes/archive/2026-11-23-upgrade-rig-agent-runtime/design.md) | 2026-11-21，模型轮由 Rig 驱动，领域阶段和会话由宿主保存。跨步骤工作流仍属助手驱动制作方案 |
-| [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
+| [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/archive/2026-12-07-scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
 | [助手驱动制作方案](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) | 单助手从本章归属和配音推进到生成、播放。2026-11-30 在 macOS 对照验证按书同步、多角色自动选 Metal 和手选 CPU。[原生验收](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) |
 | [多角色听书自动音色匹配](plans/chapter-production.md#听书待办) | 2026-12-02 待办。先验证中文 Kokoro 的角色与音色匹配，以及两章之间的音色一致性。 |
-| [选角 Todo List](../../openspec/changes/show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
+| [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
 | [专业任务工具收敛与效率验证](../desktop-studio/task-efficiency-validation.md) | 领域纯试算、原子候选与直接交接；类型化评测、独立输入绑定及完整计量，含双轴审查和真实对照边界 |
 | [工程助手与专业任务](decisions/professional-ai-tasks.md) | 历史执行架构。现行单助手规格保留专业任务输入隔离、领域恢复和评测边界 |
-| [分章Agent规范化](decisions/normalize-splitting-agent.md) | typed 分章工具、作用域、失败事实、SSE 错误与取消、原子候选发布。历史：2026-11-18 外层改为 Rust 状态机。2026-12-02 状态机由[工程助手直接分章工具](../../openspec/changes/replace-assistant-with-rig-ecs/design.md#工程助手的领域工具)替代 |
+| [分章Agent规范化](decisions/normalize-splitting-agent.md) | typed 分章工具、作用域、失败事实、SSE 错误与取消、原子候选发布。历史：2026-11-18 外层改为 Rust 状态机。2026-12-02 状态机由[工程助手直接分章工具](../../openspec/changes/archive/2026-12-07-replace-assistant-with-rig-ecs/design.md#工程助手的领域工具)替代 |
 | [后端类型边界](decisions/typed-backend-boundaries.md) | 工具参数/Schema同源、typed Tool拒绝计数、格式6阶段检查点、SeaORM查询与原子JSON保存 |
 | [选角试听工具校验回归](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md#选角工具-schema-与修复回归) | 2026-11-18 候选对象 Schema 同源、错误位置与示例、三次失败停止。复用章节归属分析的工具验证经验 |
 | [正式架构收敛](decisions/production-architecture.md) | 删除退役JSON/ECS、一次性脚本与归档；按纯核心/运行时/阶段/发布/观察收敛，保留正式评测 |
 | [章节归属分析正式接入](decisions/chapter-agent-production.md) | 已接入原生Rig Agent、独立只读预审、窗口级恢复、脱敏可观测和正式代码评测；思考按供应商能力默认最低、前端可改；真实两例冒烟/子agent复核，原生桌面另验 |
 | [单一章节工作台与工程助手](decisions/unified-project-assistant.md) | 单一阅读器与工程助手会话、固定运行目标、右栏视图切换与斜杠章节任务；验收边界见融合记录 |
 | [统一章节工作台与工程布局](decisions/unified-chapter-workspace.md) | 上一阶段：双模式与独立助手已由单一工程助手替代；工程侧栏和阅读保护继续适用 |
-| [选区 AI 归属建议](../../openspec/changes/add-selection-attribution-suggestion/design.md) | 原文选区进入工程会话草稿，发送后主助手限于选区及章内附近上下文，授权采用复用原有局部编辑。 |
-| [群体台词归属与配音](../../openspec/changes/add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体默认沿用工程旁白，可以显式覆盖。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
+| [选区 AI 归属建议](../../openspec/changes/archive/2026-12-07-add-selection-attribution-suggestion/design.md) | 原文选区进入工程会话草稿，发送后主助手限于选区及章内附近上下文，授权采用复用原有局部编辑。 |
+| [群体台词归属与配音](../../openspec/changes/archive/2026-12-07-add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体默认沿用工程旁白，可以显式覆盖。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
 | [正文手动归属](../../openspec/changes/add-manual-speaker-attribution/validation.md) | 原文 UTF-8 选区、原子建角和归属修订。后发分析覆盖时提示，过期分析保留新归属。 |
 | [章节归属工作流决定](decisions/chapter-attribution-workflow.md) | 首次初稿、重分析候选、角色身份与坐标/提示边界；原生和真实模型验收单独记录 |
 | [章节归属分析交付](../desktop-studio/chapter-analysis-validation.md) | 已实现并通过自动化与 macOS 原生公开样本闭环；含实际模型错误、Schema/prompt 修正、撤回/迟到保存修复、用量与未覆盖平台 |
@@ -105,6 +106,7 @@
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
 | [桌面上下文栏与任务流程减负](decisions/desktop-workflow-layout.md) | 已实现：替代标题说明式页头、集合操作集中、连续创建/选文件、紧凑表单/候选分区；含 Apple/Atlassian/Carbon 调研与取消/重试、键盘、128 组页面检查；分章已并入窗口顶栏，补充实际路由的两侧面板与 8 组布局验证；2026-11-14 侧栏收敛为纯目的地导航并统一「新建工程」命名 |
 | [会话模型、上下文用量与默认限制](decisions/ai-conversation-controls.md) | 已实现：移除正常会话固定配额、真实服务商 token 用量、可选窗口/输出参数和直接切换下次模型；190 项宿主测试/Clippy 与浏览器回归通过，原生 UI/真实厂商另验 |
+| [归档时增量规格与主规格的层叠](lessons/openspec-archive-spec-layering.md) | 2026-12-07：主规格只含已归档变更的增量；MODIFIED 整条替换，归档前按能力排时间线，逐条决定并入、替换或三方合并。列有 20 个活动变更里 31 处尚未对账的增量 |
 | [FigCraft 生态调研](../research/figcraft-ecosystem.md) | 2026-11-19 调研完成：库/server/插件机制、官方公共服务器限制、无社区库索引的现状与法律边界；headless 验证等待实测项。由此产生的独立项目企划在 [docs/initiatives](../initiatives/figcraft-library-registry.md)，不属本知识库 |
 
 前端测试迁移与验证边界见 [前端测试分层与迁移](decisions/frontend-test-organization.md)。
@@ -127,7 +129,7 @@
 
 ## 助手执行架构
 
-- [Rig ECS 替换设计](../../openspec/changes/replace-assistant-with-rig-ecs/design.md)（2026-12-02）。采用官方会话日志、子 agent 与压缩插件，Tauri 保有领域权限和播放调度，SQLite Store 与 AG-UI 适配留在应用内。分章、归属、选角和收听直接注册给工程助手。日志续写使用同一宿主租约，领域结果与发布事务绑定。验证进度以变更任务为准。
+- [Rig ECS 替换设计](../../openspec/changes/archive/2026-12-07-replace-assistant-with-rig-ecs/design.md)（2026-12-02）。采用官方会话日志、子 agent 与压缩插件，Tauri 保有领域权限和播放调度，SQLite Store 与 AG-UI 适配留在应用内。分章、归属、选角和收听直接注册给工程助手。日志续写使用同一宿主租约，领域结果与发布事务绑定。验证进度以变更任务为准。
 
 - [工程助手活动时间线](../../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)（2026-12-03）。在 Rig 阶段间保存有序转录，重启复用原回复。实时与恢复共用 AG-UI 快照，子任务协议生命周期随根运行结清。跨层帧回放和 macOS 中英亮暗原生矩阵已验。[验证记录](../../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/tasks.md#验证记录)
 
@@ -135,6 +137,7 @@
 
 - 已交付：本地导入/分章、章节角色与归属闭环、统一工程助手。现行要求见主规格，验证入口见本索引；较早 UI 记录保留当时证据，已标明后继方案。
 - 仍有未完成任务：音色中心、TaleChime 集成，以及各界面变更尚未执行的原生窗口验收，保留对应活动变更；不以其他功能验收代为勾选。被后续方案取代的变更（`redesign-visual-system`、`introduce-spacing-system`、`migrate-ai-elements-shadcn`）已于 2026-11-23 标注替代关系后归档，未执行的原生核验不代为勾选。
+- 2026-12-07 归档 14 个任务全部完成的变更（`archive/2026-12-07-*`），其增量规格已并入主规格，活动变更剩 20 个。尚未执行的原生窗口、其他平台、读屏、输入法与人工听感验收汇总在[统一验收清单](plans/native-acceptance-checklist.md)。归档时的规格层叠约束见[教训](lessons/openspec-archive-spec-layering.md)。
 - 声音绑定与 AI 选角建议已按 `bind-character-voices`（2026-11-10 归档）交付：schema v4、原子提交工具的选角任务、描述必填与反向引用。其上叠加 `restructure-character-center`：角色中心主从布局、列表绑定状态、选角会话入口（推荐绑定音色、AI 设计音色和自定义要求）、结果卡审阅直达与设计候选预选绑定；macOS 原生与真实模型主链已验；建议撤回与显式忽略尚未实现，原归档勾选已补纠正说明，活动重构变更保留未完成任务。
 - 整章顺序生成与连续播放：宿主和前端已实现；后端处理文本，续跑比较冻结的模型资源和文本算法身份。原生窗口与人工听感尚待验收，见[验证说明](../desktop-studio/chapter-audio-validation.md)。角色分段、底部轨道、停顿与 WAV 导出已按 `chapter-audio-workbench` 实现并通过自动化验证，原生待验。局部重做、重录与版本采用已按 `add-chapter-audio-redo-and-adoption`（2026-11-23）实现并通过宿主、浏览器和 macOS Kokoro 单章验收，取舍见[决定](decisions/chapter-audio-versions.md)。
 - 统一日志与诊断（`host-logging-and-diagnostics`，2026-11-11）：宿主/前端/引擎事件统一进平台日志目录的滚动文件（隐私红线：只记 id 与度量），设置页可导出诊断包；真实应用冒烟实证了落盘、log→tracing 汇入、panic 记录与 `--verbose` 性能事件，界面交互与"生成→导出"闭环待窗口验收。

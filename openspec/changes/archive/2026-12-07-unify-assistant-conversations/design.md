@@ -1,4 +1,4 @@
-2026-11-30 更新：本设计形成时采用的子 Agent 归因已由单助手运行取代。消息、工具和领域结果按各自持久身份恢复。现行执行边界见[工程助手规格](../../../openspec/specs/project-assistant/spec.md)。
+2026-11-30 更新：本设计形成时采用的子 Agent 归因已由单助手运行取代。消息、工具和领域结果按各自持久身份恢复。现行执行边界见[工程助手规格](../../../../openspec/specs/project-assistant/spec.md)。
 
 ## Context
 

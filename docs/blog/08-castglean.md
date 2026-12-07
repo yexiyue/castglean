@@ -30,7 +30,7 @@ sequenceDiagram
 
 **“让谁做？”** 父 agent 用原生 `task` 派发。每个子 agent 收到各自的任务说明，有自己的会话、工具可见范围和稳定身份。AG-UI 根据父子关系，把子任务及其工具结果归到正确的位置。用户可以向某个子 agent 追加说明，也可以单独停止它。[任务路由与状态](../../src-tauri/src/ai/ecs/runner.rs) · [AG-UI 投影](../../src-tauri/src/ai/protocol.rs)
 
-**“能不能分析这个版本？”** 子 agent 调用 `analyze_chapter` 后，宿主在数据库事务内核对目标章、在途分析以及适用的版本约束，受理时冻结本次输入。可以把冻结理解为“把本次工作的原文、修订和配置钉在一张工单上”。两个任务撞上同一章时，宿主会重放已有结果或明确拒绝冲突；人工修改造成的版本冲突也需要被识别。即使子 agent 为讨论选了另一模型，归属分析工具仍沿用根请求冻结的业务模型和推理配置。[工具准入](../../src-tauri/src/ai/assistant/tools/professional.rs) · [章节输入](../../src-tauri/src/chapter_analysis/input.rs) · [协作设计](../../openspec/changes/expand-rig-subagent-workflows/design.md)
+**“能不能分析这个版本？”** 子 agent 调用 `analyze_chapter` 后，宿主在数据库事务内核对目标章、在途分析以及适用的版本约束，受理时冻结本次输入。可以把冻结理解为“把本次工作的原文、修订和配置钉在一张工单上”。两个任务撞上同一章时，宿主会重放已有结果或明确拒绝冲突；人工修改造成的版本冲突也需要被识别。即使子 agent 为讨论选了另一模型，归属分析工具仍沿用根请求冻结的业务模型和推理配置。[工具准入](../../src-tauri/src/ai/assistant/tools/professional.rs) · [章节输入](../../src-tauri/src/chapter_analysis/input.rs) · [协作设计](../../openspec/changes/archive/2026-12-07-expand-rig-subagent-workflows/design.md)
 
 **“哪一章已经保存？”** 每章都有自己的执行租约和结果引用。租约标明此刻哪个执行者有权提交；结果引用让工具调用、项目记录和前端能指向同一份已发布结果。若第二章失败，第一章已经提交的结果仍有效。Rig 的会话日志通过应用自己的 SQLite Store 保存，用户界面经 Tauri 接收宿主投影。界面判断“已保存”应根据结果引用，单凭模型打印出“已完成”还差一次核对。[独立章节执行与结果回传](../../src-tauri/src/ai/assistant/tools/analysis.rs) · [自定义 Rig Store](../../src-tauri/src/ai/ecs/store.rs)
 

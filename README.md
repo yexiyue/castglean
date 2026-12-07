@@ -12,15 +12,15 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 正文支持框选原文，为选区选择已有角色或新建角色并保存，可在未配置 AI 时独立使用。多角色生成前检查会列出尚未标注的原文，也可在确认后将本章剩余未标注段设为旁白。分析以发起时的归属修订为基准，后发分析更新人工归属时会在结果中提示，用户可撤回。
 
-章节检查器支持把同一场景的多条台词归到群体，分别标记齐声和匿名发言。群体默认沿用工程旁白音色，可另设群体音色或单句覆盖。真正未知和歧义继续进入归属检查。[群体台词验证](openspec/changes/add-group-speaker-attribution/validation.md)
+章节检查器支持把同一场景的多条台词归到群体，分别标记齐声和匿名发言。群体默认沿用工程旁白音色，可另设群体音色或单句覆盖。真正未知和歧义继续进入归属检查。[群体台词验证](openspec/changes/archive/2026-12-07-add-group-speaker-attribution/validation.md)
 
-2026-11-26：主助手与分章、归属、预审和选角共用 AG-UI 回复与 assistant-ui 渲染。可见思考用行内状态显示，章节归属结果可从回复直达原文片段。验证范围见[统一助手会话](openspec/changes/unify-assistant-conversations/validation.md)。
+2026-11-26：主助手与分章、归属、预审和选角共用 AG-UI 回复与 assistant-ui 渲染。可见思考用行内状态显示，章节归属结果可从回复直达原文片段。验证范围见[统一助手会话](openspec/changes/archive/2026-12-07-unify-assistant-conversations/validation.md)。
 
-选角调用旁提供默认收起的步骤列表。展开可处理待确认的试听计划，批准后的计数与建议保存回执在同一列表更新。见[选角步骤](openspec/changes/show-casting-todo/design.md)。 选角结果的角色条目内可编辑设计草稿、查看宿主生成状态、试听和采用候选。见[助手界面层级](openspec/changes/refine-assistant-hierarchy/design.md)。
+选角调用旁提供默认收起的步骤列表。展开可处理待确认的试听计划，批准后的计数与建议保存回执在同一列表更新。见[选角步骤](openspec/changes/archive/2026-12-07-show-casting-todo/design.md)。 选角结果的角色条目内可编辑设计草稿、查看宿主生成状态、试听和采用候选。见[助手界面层级](openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)。
 
-助手正文、进度和结果共用内容边距，输入操作区固定在底部。长审批随会话滚动，「返回回答」可展开原选角任务并把焦点移到审批项。角色候选沿用共享折叠控件。模型选择支持搜索，用量和错误状态来自宿主。可审阅的结果与审批各用一层浅底卡片，回复和任务过程使用会话底色。见[助手界面层级](openspec/changes/refine-assistant-hierarchy/design.md)。
+助手正文、进度和结果共用内容边距，输入操作区固定在底部。长审批随会话滚动，「返回回答」可展开原选角任务并把焦点移到审批项。角色候选沿用共享折叠控件。模型选择支持搜索，用量和错误状态来自宿主。可审阅的结果与审批各用一层浅底卡片，回复和任务过程使用会话底色。见[助手界面层级](openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)。
 
-章节工作台通过右栏页头的标签切换 AI 助手和片段属性。新建会话、会话切换和分析版本等功能位于页头右侧，窗口顶栏负责收放右栏，左侧常驻前进和后退按钮，支持在章节制作、工程角色与制作结果之间往返。在助手输入框键入 `/` 可选择分析本章角色或检查分章。见[助手界面设计](openspec/changes/refine-assistant-hierarchy/design.md)。
+章节工作台通过右栏页头的标签切换 AI 助手和片段属性。新建会话、会话切换和分析版本等功能位于页头右侧，窗口顶栏负责收放右栏，左侧常驻前进和后退按钮，支持在章节制作、工程角色与制作结果之间往返。在助手输入框键入 `/` 可选择分析本章角色或检查分章。见[助手界面设计](openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)。
 
 在工作台播放列表里输入从当前阅读章起的章数，点击「生成并连播」，也可对助手说「从本章连续听三章」。宿主按目录复用或生成音频，首段可听就开始播放。播放栏左侧显示正在听的章名，制作期间附就绪章数，点击展开列表即可查看各章制作状态或直接换章。多角色批次的「查看分析」打开右侧助手，显示当前制作章的标注、预审与原文窗口进度。助手发起时，原回复显示同一批次卡。主播放键默认章末接播，本书音频设置可改为「播完本章停止」。普通播放仅接已有成品，暂停收听后制作仍可继续。[连续收听设计](openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)
 
@@ -42,7 +42,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 已实现（2026-11-21）：章节下一步整合进底部播放栏，根据归属、声音绑定和宿主预检给出可点的操作。切章后可回到原任务。[局部反馈设计](docs/knowledge/decisions/localized-feedback.md)
 
-2026-11-30：工程助手的消息流只显示当前会话内容。章节音频的生成进度和跨章查看入口位于播放栏，既有音频在所属章节播放，早期版本通过版本历史查看。定位与刷新失败在操作区域提供只读重试。[反馈与生成状态归属](openspec/changes/scope-workspace-feedback/design.md)
+2026-11-30：工程助手的消息流只显示当前会话内容。章节音频的生成进度和跨章查看入口位于播放栏，既有音频在所属章节播放，早期版本通过版本历史查看。定位与刷新失败在操作区域提供只读重试。[反馈与生成状态归属](openspec/changes/archive/2026-12-07-scope-workspace-feedback/design.md)
 
 已实现（2026-11-17）：[redesign-agent-workspace](openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) 已将两个现有助手入口切到共享任务流、整组回答与单一主要输入模式，停止/重试归根任务、结果状态按领域查询；旧逐题表单和重复操作已移除。整章目标推进、通用领域决定与对话内发起生成由 assistant-guided-production 跟踪。选角试听审批和确认采用已接入，macOS 隔离工程通过审批重启、部分批准、目录与设计试听及确认绑定实测。专项故障回归见[选角试听验收记录](openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md)。中英亮暗/小窗口自动化与 macOS 隔离公开工程的真实模型、停止、重开回答和审阅往返已验；其他平台、屏幕阅读器和真实 IME 候选窗仍未验，见[验证记录](openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)。
 
@@ -82,7 +82,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 
 本地工程在 SQLite 中保存目录与编辑状态，原始字节和精确 UTF-8 正文单独按摘要保存。提交成功后自动保存，工程通过本地 id 打开；不读取或迁移旧 `.castglean` 文件及恢复目录。来源范围与限额见[数据格式](docs/data-format.md#本地工程与来源)。音色设计、原始参考与模型试听已接宿主，独立验收边界见音色验证记录。章节音频第一阶段（整章生成与播放）已在 macOS 单章样本实测；远程语音服务和系统通知仍待接入。修改归属或音色后的局部重做、重录与版本采用见[单章收尾变更](openspec/changes/add-chapter-audio-redo-and-adoption/tasks.md)。底部轨道、归属范围及停顿导出进展见 [章节音频工作台](openspec/changes/chapter-audio-workbench/tasks.md)。
 
-选中正文后可从浮条将「AI 建议归属」的引用和提示词放入工程助手。发送后只分析该选区和附近原文，核对建议并保存后才修改选区归属。整章分析默认执行只读 AI 预审。[选区归属规格](openspec/changes/add-selection-attribution-suggestion/specs/chapter-attribution-analysis/spec.md)
+选中正文后可从浮条将「AI 建议归属」的引用和提示词放入工程助手。发送后只分析该选区和附近原文，核对建议并保存后才修改选区归属。整章分析默认执行只读 AI 预审。[选区归属规格](openspec/changes/archive/2026-12-07-add-selection-attribution-suggestion/specs/chapter-attribution-analysis/spec.md)
 
 ## 文档
 
@@ -127,7 +127,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] 章节音频工作台：可直接用单音色朗读整章，也可在完成角色归属和音色绑定后生成多角色音频。首次进入正文可从引导了解朗读方式。本书音频设置保存旁白音色、语音模型（随音色选择）、朗读模式及合成设备，切章和重启后沿用。助手开启多角色朗读时同步本书模式。合成设备默认自动，按模型优先使用可用的 Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。WAV 导出保留在宿主，制作结果页的入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
-- [ ] 首个桌面安装包与自动更新。RC 11 已通过 Apple Silicon DMG 与统一 Windows x64 NSIS 的构建和 Tauri 签名草稿汇总。Windows 默认使用 CPU，模型中心可为受支持的 Kokoro 模型按需启用 CUDA。RTX 5070 已用调试包验证 CUDA 生成、播放与 WAV 导出。RC 11 签名包的装包、更新和运行库复用，以及稳定平台签名仍待验收。[构建](https://github.com/yexiyue/castglean/actions/runs/45861689290) · [验收记录](openspec/changes/release-desktop-app/validation.md)
+- [ ] 首个桌面安装包与自动更新。RC 11 完成 Apple Silicon DMG 与统一 Windows x64 NSIS 的构建和 Tauri 签名草稿汇总，此后由版本标签自动发布；RC 14（2026-12-03）已公开为预发布，发布后的匿名复核因脚本目录重名没有跑完，脚本已于 2026-12-07 修正，随下一候选验证。Windows 默认使用 CPU，模型中心可为受支持的 Kokoro 模型按需启用 CUDA。RTX 5070 已用调试包验证 CUDA 生成、播放与 WAV 导出。签名候选包的装包、更新和运行库复用，以及稳定平台签名仍待验收。[构建](https://github.com/yexiyue/castglean/actions/runs/45861689290) · [验收记录](openspec/changes/release-desktop-app/validation.md)
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
 - [x] 助手结果卡就地领域操作（`agent-card-direct-operations`）：统一三段式工具卡（展示行/进度/结果面，结果区折叠态外可见），选角建议卡内逐目标试听与采用绑定/画像（复用角色中心面板）、分章候选卡内整套采用/放弃、归属候选卡内采用/放弃并保留检查器段级修正；全部走既有幂等命令、宿主零改动。浏览器已覆盖归属候选原命令重试、选角进度锚定、选角卡内采用和分章整套采用；桌面真窗口验收待做，见[验证](openspec/changes/agent-card-direct-operations/validation.md)
