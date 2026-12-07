@@ -99,7 +99,7 @@
 | [章节 WAV 原位导出](../desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出) | 2026-11-30：按条目计数会在长片段内停滞，改按 PCM 帧报告并缓冲写入；macOS 使用 AppKit 选中导出文件。已验证原位进度、取消重试和 Finder 选择 |
 | [展开与折叠的布局稳定分流原则](decisions/layout-disclosure-patterns.md) | 已定案：参考型→Popover、编辑型→就地替换、长文→accordion 带动画、异步→滚动流追加、状态→顶部横幅；角色中心已落地，含全站扫描结论与调研依据 |
 | [分章原文连续虚拟阅读](decisions/continuous-source-reading.md) | 已实现：章内前后自动补读、章末显式切章、可变高度块与有界缓存，保留跨块复制/引用和精确定位；11 项窗口测试与浏览器回归通过，原生另验 |
-| [目录、问题定位与稳定检查器](decisions/directory-and-inspectors.md) | 已实现：虚拟分卷树、柔和选中/对称留白/居中空状态、加宽目录与单行图标标签/常驻范围搜索（独立查询与滚动）、统一序号定位、紧凑章末、单行图标阅读工具/Info 元信息/正文显示选项集中在菜单与完整本地检查空状态、固定本地问题入口与全应用附加浮层；大目录及实际路由浏览器验证，原生另验 |
+| [目录、问题定位与稳定检查器](decisions/directory-and-inspectors.md) | 已实现：虚拟分卷树、柔和选中/对称留白/居中空状态、加宽目录与单行图标标签/常驻范围搜索（独立查询与滚动）、统一序号定位、紧凑章末、单行图标阅读工具/Info 元信息/正文显示选项集中在菜单与完整本地检查空状态、固定本地问题入口与全应用附加浮层；大目录及实际路由浏览器验证，原生另验。[目录首次点击焦点](decisions/directory-and-inspectors.md#2026-12-03-目录首次点击焦点) |
 | [分章工作台交互减负](decisions/chapter-workbench-interaction.md) | 已实现并经浏览器验证：一键检查、按需信息、明确行号跳转与阅读位置；含 NN/g、GOV.UK、Vercel 指南取舍 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |

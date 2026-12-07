@@ -1,5 +1,46 @@
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { test } from "../managed-browser.mjs";
+
+test("directory distinguishes pointer selection from keyboard focus", async ({ flowBrowser }) => {
+  for (const { width, locale, theme } of [
+    { width: 1440, locale: "zh", theme: "light" },
+    { width: 1024, locale: "en", theme: "dark" },
+  ]) {
+    const page = await flowBrowser.newPage({ viewport: { width, height: 780 } });
+    await page.goto(`/project/fixture-project?fixture=desktop&largeDirectory=1&locale=${locale}&theme=${theme}`);
+    const tree = page.getByRole("tree");
+    const selected = tree.getByRole("treeitem").nth(1);
+    const next = tree.getByRole("treeitem").nth(2);
+    await selected.click();
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(tree).toBeFocused();
+    await expect(tree).toHaveCSS("box-shadow", "none");
+    await expect(selected).toHaveCSS("box-shadow", "none");
+
+    await page.keyboard.press("ArrowDown");
+    const nextId = await next.getAttribute("id");
+    await expect(tree).toHaveAttribute("aria-activedescendant", nextId);
+    await expect(next).toHaveAttribute("aria-selected", "false");
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(next).not.toHaveCSS("box-shadow", "none");
+    await page.keyboard.press("Enter");
+    await expect(next).toHaveAttribute("aria-selected", "true");
+
+    await page.keyboard.press("Shift+Tab");
+    await expect(tree).not.toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(tree).toBeFocused();
+    await expect(next).not.toHaveCSS("box-shadow", "none");
+
+    await selected.click();
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(tree).toBeFocused();
+    await expect(tree).toHaveCSS("box-shadow", "none");
+    await expect(selected).toHaveCSS("box-shadow", "none");
+    await page.close();
+  }
+});
 
 test("directory-inspectors", async ({ flowBrowser: browser }) => {
 const errors = [];

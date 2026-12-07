@@ -492,7 +492,6 @@ export function ChapterDirectory({
                     row.key === activeRow?.key &&
                       "group-focus-visible/directory:ring-1 group-focus-visible/directory:ring-ring group-focus-visible/directory:ring-inset",
                   )}
-                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     viewport.current?.focus();
                     activate(row);
