@@ -14,13 +14,20 @@ export function useCandidateMutation(
     setStopFailed(false);
     void operations.startCandidate(id, name, "save");
   };
-  const remove = async () => {
+  const remove = async (onRemoved: () => void) => {
     setStopFailed(false);
     try {
       await stop();
-      await operations.startCandidate(id, name, "remove");
+      const started = await operations.startCandidate(
+        id,
+        name,
+        "remove",
+        onRemoved,
+      );
+      return started && !operations.candidates.has(id);
     } catch {
       setStopFailed(true);
+      return false;
     }
   };
   return { operation, auditionPending, stopFailed, save, remove };

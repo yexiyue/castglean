@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ImportRouteImport } from './routes/import'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as VoicesRouteImport } from './routes/voices'
@@ -20,6 +21,11 @@ import { Route as VoicesNewRouteImport } from './routes/voices.new'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImportRoute = ImportRouteImport.update({
+  id: '/import',
+  path: '/import',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ModelsRoute = ModelsRouteImport.update({
@@ -55,6 +61,7 @@ const VoicesNewRoute = VoicesNewRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
   '/models': typeof ModelsRoute
   '/settings': typeof SettingsRoute
   '/voices': typeof VoicesRouteWithChildren
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
   '/models': typeof ModelsRoute
   '/settings': typeof SettingsRoute
   '/project/$id': typeof ProjectIdRoute
@@ -73,6 +81,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/import': typeof ImportRoute
   '/models': typeof ModelsRoute
   '/settings': typeof SettingsRoute
   '/voices': typeof VoicesRouteWithChildren
@@ -84,6 +93,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/import'
     | '/models'
     | '/settings'
     | '/voices'
@@ -91,10 +101,18 @@ export interface FileRouteTypes {
     | '/voices/new'
     | '/voices/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/models' | '/settings' | '/project/$id' | '/voices/new' | '/voices'
+  to:
+    | '/'
+    | '/import'
+    | '/models'
+    | '/settings'
+    | '/project/$id'
+    | '/voices/new'
+    | '/voices'
   id:
     | '__root__'
     | '/'
+    | '/import'
     | '/models'
     | '/settings'
     | '/voices'
@@ -105,6 +123,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ImportRoute: typeof ImportRoute
   ModelsRoute: typeof ModelsRoute
   SettingsRoute: typeof SettingsRoute
   VoicesRoute: typeof VoicesRouteWithChildren
@@ -118,6 +137,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/import': {
+      id: '/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof ImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/models': {
@@ -180,6 +206,7 @@ const VoicesRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ImportRoute: ImportRoute,
   ModelsRoute: ModelsRoute,
   SettingsRoute: SettingsRoute,
   VoicesRoute: VoicesRouteWithChildren,

@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
+import { toast } from "@/components/ui/toast";
 import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
 import { commands } from "@/lib/bindings";
@@ -69,7 +70,6 @@ export function MyVoiceLibrary({
   const selection = useForm<{ ids: string[] }>({ defaultValues: { ids: [] } });
   const selected = new Set(selection.watch("ids"));
   const [detail, setDetail] = useState<string | null>(null);
-  const [deletedName, setDeletedName] = useState<string | null>(null);
   const [deletionCount, setDeletionCount] = useState(0);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -232,9 +232,6 @@ export function MyVoiceLibrary({
         ) : null}
         {viewControl}
       </div>
-      <p role="status" className="sr-only">
-        {deletedName && <Trans>已删除音色「{deletedName}」。</Trans>}
-      </p>
       {operations.unknownIds().map((id) => {
         const target = library.voices.find((item) => item.id === id);
         const label = target?.name ?? id;
@@ -396,7 +393,8 @@ export function MyVoiceLibrary({
               onDeleted={(name) => {
                 operations.clearDraft(voice.id);
                 setDetail(null);
-                setDeletedName(name);
+                // 音色随详情一起从列表消失，删除结果由顶部短暂提示回执。
+                toast.add({ type: "success", title: t`已删除音色「${name}」` });
                 setDeletionCount((count) => count + 1);
                 selection.setValue(
                   "ids",

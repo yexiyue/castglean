@@ -9,7 +9,7 @@ page.on("pageerror", (error) => errors.push(error.message));
 const calls = (command) => page.evaluate((command) => window.fixture.calls.filter((call) => call.command === command).length, command);
 try {
   await page.goto("http://localhost:1437/?empty=1&fixture=desktop&onboardingCompleted=1");
-  const importer = page.getByRole("dialog", { name: "导入小说" });
+  const importer = page.getByRole("main", { name: "导入小说" });
   const mode = importer.getByRole("combobox", { name: "TXT 导入方式", exact: true });
   await page.getByRole("button", { name: "导入小说", exact: true }).waitFor();
 

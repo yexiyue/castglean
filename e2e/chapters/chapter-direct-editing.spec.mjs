@@ -102,6 +102,8 @@ try {
   await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
   await page.evaluate(() => { window.fixture.selectionResult = 'file'; });
   await page.getByRole('button', { name: '导入小说', exact: true }).click();
+  await page.waitForURL('**/import**');
+  await page.getByRole('button', { name: '选择 TXT 文件', exact: true }).click();
   await page.waitForURL('**/project/created-project**');
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_create').length), 1);
   assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);

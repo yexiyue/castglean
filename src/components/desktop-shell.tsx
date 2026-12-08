@@ -1,5 +1,4 @@
 import { ActionFeedback } from "@/components/action-feedback";
-import { NovelImportDialog } from "@/components/projects/novel-import-dialog";
 import { useLingui } from "@lingui/react/macro";
 import {
   Link,
@@ -52,7 +51,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   const window = useDesktopWindow();
   const location = useLocation();
   const navigate = useNavigate();
-  const { importRequest: request, projects } = useLocalProjects();
+  const { projects } = useLocalProjects();
   const { player, inlineControls } = useChapterPlayback();
   const showChapterBar =
     (!inlineControls || location.pathname === "/settings") &&
@@ -110,13 +109,19 @@ export function DesktopShell({ children }: { children: ReactNode }) {
     message: "退出设置",
   });
   const previousLocation = useRef(location);
+  // 离开设置或导入这类流程页、且回到来源页时，把焦点还给入口控件（对应对话框时代的关闭归还焦点）。
   useEffect(() => {
     const previous = previousLocation.current;
     previousLocation.current = location;
-    if (previous.pathname !== "/settings" || onSettings) return;
-    const origin = previous.state.settingsOrigin;
+    if (previous.pathname === location.pathname) return;
+    const origin =
+      previous.pathname === "/settings"
+        ? previous.state.settingsOrigin
+        : previous.pathname === "/import"
+          ? previous.state.importOrigin
+          : undefined;
     if (origin?.href === location.href) return restoreSettingsFocus(origin);
-  }, [location, onSettings, restoreSettingsFocus]);
+  }, [location, restoreSettingsFocus]);
   const currentId = location.pathname.startsWith("/project/")
     ? decodeURIComponent(location.pathname.slice(9))
     : undefined;
@@ -323,7 +328,6 @@ export function DesktopShell({ children }: { children: ReactNode }) {
           )}
         </header>
         <WindowCloseGuard />
-        {request && <NovelImportDialog request={request} />}
         <AuditionRecovery />
         <CandidateMutationRecovery />
         <StudioRecovery />

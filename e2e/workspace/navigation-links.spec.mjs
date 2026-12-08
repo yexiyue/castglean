@@ -20,10 +20,9 @@ try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop");
   const home = page.getByRole("link", { name: "工程首页" });
   assert.equal(await home.getAttribute("role"), null);
-  await home.focus();
-  await page.keyboard.press("Space");
+  await home.press("Space");
   assert.equal(new URL(page.url()).pathname, "/project/fixture-project");
-  await page.keyboard.press("Enter");
+  await home.press("Enter");
   await page.waitForURL(url => url.pathname === "/");
 
   await page.goto("http://localhost:1437/?fixture=desktop&unfinishedProject=1");
@@ -31,10 +30,10 @@ try {
   await unfinished.waitFor();
   await page.keyboard.press("Tab");
   await unfinished.focus();
-  assert.equal(await unfinished.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none"), true);
+  assert.equal(await unfinished.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el, "::after").boxShadow !== "none"), true);
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", {name:"导入小说"}).waitFor();
-  assert.equal(new URL(page.url()).pathname,"/");
+  await page.waitForURL(url => url.pathname === "/import");
+  await page.getByRole("main", {name:"导入小说"}).waitFor();
   console.log("PASS guide navigation retains native link semantics and keyboard behavior");
 } finally {
   await browser.close();

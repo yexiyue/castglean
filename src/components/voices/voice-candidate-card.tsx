@@ -1,6 +1,6 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import {
   AlertDialog,
@@ -14,7 +14,9 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import type { CandidateView } from "@/lib/bindings";
+import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
 
 export type CandidateAction = "save" | "remove";
 
@@ -38,15 +40,39 @@ export function VoiceCandidateCard({
   failure?: CandidateAction | null;
   onPlay?: () => void;
   onSave?: () => void;
-  onRemove?: () => void;
+  onRemove?: (onRemoved: () => void) => Promise<boolean>;
   children?: ReactNode;
   footerActions?: ReactNode;
   auditionResults?: ReactNode;
 }) {
+  const { t } = useLingui();
   const titleId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
   const saved = !!candidate.saved_id;
   const disabled = busy || action !== null;
+  async function remove() {
+    if (!onRemove || removing) return;
+    const restoreFocus = focusNeighborAfterRemoval(trigger.current);
+    setRemoving(true);
+    setRemoveFailed(false);
+    try {
+      // 核对失败时该回调随原操作保留，待重试确认移除后再执行。
+      const removed = await onRemove(() => {
+        toast.add({
+          type: "success",
+          title: t`已移除候选「${candidate.voice.name}」`,
+        });
+        restoreFocus();
+      });
+      if (removed) setConfirmRemove(false);
+      else setRemoveFailed(true);
+    } finally {
+      setRemoving(false);
+    }
+  }
   return (
     <article aria-labelledby={titleId} className="min-w-0 rounded-xl border">
       <div className="space-y-3 p-4">
@@ -133,12 +159,21 @@ export function VoiceCandidateCard({
               )}
             </Button>
           )}
-          <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+          <AlertDialog
+            open={confirmRemove}
+            onOpenChange={(open) => {
+              if (removing) return;
+              if (open) setRemoveFailed(false);
+              setConfirmRemove(open);
+            }}
+          >
             <AlertDialogTrigger
               render={
                 <Button
+                  ref={trigger}
                   size="sm"
                   variant="ghost"
+                  focusableWhenDisabled
                   disabled={disabled || mutationDisabled}
                 />
               }
@@ -149,8 +184,10 @@ export function VoiceCandidateCard({
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>
-                  <Trans>移除这个候选？</Trans>
+                <AlertDialogTitle className="wrap-anywhere">
+                  <Trans comment="Confirm discarding a temporary voice candidate; the placeholder is its display name">
+                    移除候选「{candidate.voice.name}」？
+                  </Trans>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
                   {saved ? (
@@ -158,23 +195,27 @@ export function VoiceCandidateCard({
                       只移除当前候选，已保存的音色仍保留在音色库中。
                     </Trans>
                   ) : (
-                    <Trans>
-                      这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。
-                    </Trans>
+                    <Trans>这个候选尚未保存，移除后无法恢复。</Trans>
                   )}
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              {removeFailed && (
+                <p role="alert" className="text-sm text-destructive">
+                  <Trans>
+                    未能确认候选已移除。关闭此窗口后可查看候选状态。
+                  </Trans>
+                </p>
+              )}
               <AlertDialogFooter>
-                <AlertDialogCancel>
+                <AlertDialogCancel disabled={removing}>
                   <Trans comment="保留当前候选并关闭确认">保留候选</Trans>
                 </AlertDialogCancel>
                 <AlertDialogAction
                   variant="destructive"
-                  disabled={disabled || mutationDisabled || !onRemove}
-                  onClick={() => {
-                    setConfirmRemove(false);
-                    onRemove?.();
-                  }}
+                  disabled={
+                    removing || disabled || mutationDisabled || !onRemove
+                  }
+                  onClick={() => void remove()}
                 >
                   <Trans comment="确认释放和移除临时候选">确认移除</Trans>
                 </AlertDialogAction>

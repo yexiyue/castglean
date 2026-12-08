@@ -45,6 +45,7 @@ export type CandidateMutation = {
   failed: boolean;
   checked: boolean;
   current: "missing" | "saved" | "unsaved" | null;
+  onRemoved?: () => void;
 };
 type ReferenceOperation = {
   key: string;
@@ -204,7 +205,12 @@ export class StudioOperationRegistry {
     this.notify();
     await this.resumeReference();
   }
-  async startCandidate(id: string, name: string, action: "save" | "remove") {
+  async startCandidate(
+    id: string,
+    name: string,
+    action: "save" | "remove",
+    onRemoved?: () => void,
+  ) {
     if (this.candidates.has(id) || this.hasCandidateAudition(id)) return false;
     this.candidates.set(id, {
       id,
@@ -215,6 +221,7 @@ export class StudioOperationRegistry {
       failed: false,
       checked: false,
       current: null,
+      onRemoved,
     });
     this.notify();
     await this.resumeCandidate(id);
@@ -254,7 +261,10 @@ export class StudioOperationRegistry {
         return;
       }
       this.candidates.delete(id);
-      if (op.action === "remove") this.onCandidateAbsent(id);
+      if (op.action === "remove") {
+        this.onCandidateAbsent(id);
+        op.onRemoved?.();
+      }
       this.completion++;
     } catch {
       op.failed = true;

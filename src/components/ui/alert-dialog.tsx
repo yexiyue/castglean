@@ -1,11 +1,41 @@
 import { AlertDialog as AlertDialogPrimitive } from "@animate-ui/react/primitives/base-ui/alert-dialog";
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { cn } from "cn";
 import type * as React from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+function AlertDialog({
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: AlertDialogPrimitive.Root.Props) {
+  // 与 Dialog 一致：镜像开合状态，用于在打开期间挂载弹窗独占作用域。
+  const [mirrorOpen, setMirrorOpen] = useState(defaultOpen ?? false);
+  const open = openProp ?? mirrorOpen;
+  const scope = `alert-dialog-${useId()}`;
+  return (
+    <>
+      <AlertDialogPrimitive.Root
+        data-slot="alert-dialog"
+        open={openProp}
+        defaultOpen={defaultOpen}
+        onOpenChange={(next, details) => {
+          setMirrorOpen(next);
+          onOpenChange?.(next, details);
+        }}
+        {...props}
+      />
+      {open ? (
+        // 打开期间独占键盘：暂停外部全局快捷键，关闭即恢复（keyboard-shortcuts R2）
+        <HotkeysProvider scope={scope} exclusive>
+          {null}
+        </HotkeysProvider>
+      ) : null}
+    </>
+  );
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {

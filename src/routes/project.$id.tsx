@@ -102,7 +102,12 @@ function ProjectPage() {
             </Link>
             <button
               type="button"
-              onClick={() => openImport({ kind: "format", draft: project?.id })}
+              onClick={(event) =>
+                openImport(
+                  { kind: "open", draft: project?.id },
+                  event.currentTarget,
+                )
+              }
               className={buttonVariants({ variant: "ghost" })}
             >
               <Trans comment="重新开始新建工程与章节导入">重新导入</Trans>

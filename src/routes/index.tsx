@@ -9,7 +9,7 @@ import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import {
   ArrowRightIcon,
   BookOpenIcon,
-  PlusIcon,
+  BookPlusIcon,
   TrashIcon,
 } from "@/components/icons";
 import { FirstRunGuide } from "@/components/onboarding/first-run-guide";
@@ -22,7 +22,6 @@ import { useDragImport } from "@/hooks/use-drag-import";
 import { firstRunStep } from "@/lib/first-run-step";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
-import { cn } from "@/lib/utils";
 
 const bookActionClass =
   "flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
@@ -30,8 +29,8 @@ const bookActionClass =
 function HomePage() {
   const { t } = useLingui();
   const [deleting, setDeleting] = useState<{
-    id: string;
-    title: string;
+    book: { id: string; title: string };
+    opener: HTMLButtonElement;
   } | null>(null);
   const dragging = useDragImport((paths) => {
     if (!importing && paths.length) {
@@ -71,23 +70,35 @@ function HomePage() {
   return (
     <PageShell
       active="projects"
+      projectSwitcher={false}
       actions={
-        loadError ? (
-          <ActionFeedback message={t`无法读取本地工程列表。`}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={loading}
-              onClick={reloadProjects}
-            >
-              <Trans>重新读取</Trans>
-            </Button>
-          </ActionFeedback>
-        ) : loading ? (
-          <span role="status" className="text-xs text-muted-foreground">
-            <Trans>正在读取本地工程…</Trans>
-          </span>
-        ) : null
+        <>
+          {loadError ? (
+            <ActionFeedback message={t`无法读取本地工程列表。`}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading}
+                onClick={reloadProjects}
+              >
+                <Trans>重新读取</Trans>
+              </Button>
+            </ActionFeedback>
+          ) : loading ? (
+            <span role="status" className="text-xs text-muted-foreground">
+              <Trans>正在读取本地工程…</Trans>
+            </span>
+          ) : null}
+          {/* 导入是书架唯一的新增入口：放在页头右侧，网格只呈现书籍。 */}
+          <Button
+            onClick={(event) =>
+              openImport({ kind: "open" }, event.currentTarget)
+            }
+          >
+            <BookPlusIcon data-icon="inline-start" />
+            <Trans>导入小说</Trans>
+          </Button>
+        </>
       }
       fill="scroll"
       title={t({ comment: "首页书籍列表", message: "书架" })}
@@ -97,7 +108,11 @@ function HomePage() {
     >
       <div className="relative mx-auto flex min-h-full w-full max-w-6xl flex-col gap-5 p-5">
         {deleting && (
-          <DeleteBookDialog book={deleting} onClose={() => setDeleting(null)} />
+          <DeleteBookDialog
+            book={deleting.book}
+            opener={deleting.opener}
+            onClose={() => setDeleting(null)}
+          />
         )}
         {dragging && (
           <p
@@ -130,87 +145,79 @@ function HomePage() {
         ) : (
           <>
             <ContinueListening projects={completed} />
-            {/* 新建入口常驻网格第一格；工程少时它就是引导，多时与卡片同层可达。 */}
-            <section
-              aria-label={t({
-                comment: "已保存工程列表",
-                message: "工程",
-              })}
-              className="grid project-card-columns gap-4"
-            >
-              <button
-                type="button"
-                onClick={() => openImport({ kind: "choose" })}
-                className={cn(
-                  "flex min-h-20 items-center gap-3 rounded-xl border border-dashed border-border bg-card p-4 transition-colors outline-none hover:border-ring/50",
-                  "focus-visible:ring-2 focus-visible:ring-ring",
-                )}
+            {projects.length > 0 && (
+              <section
+                aria-label={t({
+                  comment: "已保存工程列表",
+                  message: "工程",
+                })}
+                className="grid project-card-columns gap-4"
               >
-                <span
-                  aria-hidden="true"
-                  className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
-                >
-                  <PlusIcon className="size-5" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium">
-                    <Trans>导入小说</Trans>
-                  </span>
-                </span>
-              </button>
-              {projects.map((project) => (
-                <div
-                  key={project.id}
-                  className="relative flex min-w-0 items-center rounded-xl border border-border bg-card pr-2 transition-colors hover:border-ring/50 hover:bg-accent/40"
-                >
-                  {project.sourceCount === 0 ? (
-                    <button
-                      type="button"
-                      className={bookActionClass}
-                      onClick={() =>
-                        openImport({ kind: "format", draft: project.id })
+                {projects.map((project) => (
+                  <div
+                    key={project.id}
+                    className="relative flex min-w-0 items-center rounded-xl border border-border bg-card pr-2 transition-colors hover:border-ring/50 hover:bg-accent/40"
+                  >
+                    {project.sourceCount === 0 ? (
+                      <button
+                        data-bookshelf-book
+                        type="button"
+                        className={bookActionClass}
+                        onClick={(event) =>
+                          openImport(
+                            { kind: "open", draft: project.id },
+                            event.currentTarget,
+                          )
+                        }
+                      >
+                        <ProjectCardContent
+                          project={project}
+                          hint={<Trans>继续导入</Trans>}
+                        />
+                      </button>
+                    ) : (
+                      <Link
+                        data-bookshelf-book
+                        to="/project/$id"
+                        params={{ id: project.id }}
+                        className={bookActionClass}
+                      >
+                        <ProjectCardContent
+                          project={project}
+                          hint={
+                            <Plural value={project.chapterCount} other="# 章" />
+                          }
+                        />
+                      </Link>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="relative text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={t`删除《${project.title}》`}
+                      onClick={(event) =>
+                        setDeleting({
+                          book: project,
+                          opener: event.currentTarget,
+                        })
                       }
                     >
-                      <ProjectCardContent
-                        project={project}
-                        hint={<Trans>继续导入</Trans>}
-                      />
-                    </button>
-                  ) : (
-                    <Link
-                      to="/project/$id"
-                      params={{ id: project.id }}
-                      className={bookActionClass}
-                    >
-                      <ProjectCardContent
-                        project={project}
-                        hint={
-                          <Plural value={project.chapterCount} other="# 章" />
-                        }
-                      />
-                    </Link>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="relative text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={t`删除《${project.title}》`}
-                    onClick={() => setDeleting(project)}
-                  >
-                    <TrashIcon />
-                  </Button>
-                </div>
-              ))}
-            </section>
+                      <TrashIcon />
+                    </Button>
+                  </div>
+                ))}
+              </section>
+            )}
             {!loading && !loadError && projects.length === 0 && !showGuide ? (
-              // 新建入口已在网格第一格，空态只补充说明，不重复给同一个动作。
+              // 导入入口在页头右侧，空态只说明下一步，不重复给同一个动作。
               <AppState
                 icon={BookOpenIcon}
                 title={<Trans>还没有工程</Trans>}
                 description={
                   <>
                     <Trans>
-                      导入 TXT 后自动分章并保存在本机，下次打开直接继续制作。
+                      点击右上角「导入小说」，或把 TXT
+                      拖进窗口。导入后自动分章并保存在本机。
                     </Trans>
                     <ProjectFlowHint />
                   </>
@@ -218,10 +225,12 @@ function HomePage() {
                 className="min-h-0 py-8"
                 actions={
                   draft.title || draft.description ? (
-                    // 恢复草稿是独立入口：网格里的新建卡不会带出未提交的标题。
+                    // 恢复草稿是独立入口：页头的导入按钮不会带出未提交的标题。
                     <button
                       type="button"
-                      onClick={() => openImport({ kind: "format" })}
+                      onClick={(event) =>
+                        openImport({ kind: "open" }, event.currentTarget)
+                      }
                       className={buttonVariants()}
                     >
                       <Trans comment="继续尚未完成的章节导入">

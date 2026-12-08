@@ -35,6 +35,7 @@ export function ProjectSearch({
   const keyword = query.trim().toLocaleLowerCase();
   const ordinal = /^\d+$/.test(keyword) ? Number(keyword) : null;
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const label = t`全局搜索`;
   const matchingProjects = open
     ? projects
@@ -59,7 +60,10 @@ export function ProjectSearch({
     icon: BookOpenIcon,
     select: () => {
       if (project.sourceCount === 0)
-        openImport({ kind: "format", draft: project.id });
+        openImport(
+          { kind: "open", draft: project.id },
+          trigger.current ?? undefined,
+        );
       else void navigate({ to: "/project/$id", params: { id: project.id } });
     },
   }));
@@ -84,7 +88,7 @@ export function ProjectSearch({
       }}
     >
       <DialogTrigger
-        render={<Button size="icon-sm" variant="ghost" />}
+        render={<Button ref={trigger} size="icon-sm" variant="ghost" />}
         aria-label={label}
         title={label}
       >

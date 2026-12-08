@@ -52,11 +52,12 @@ export function FirstRunGuide({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          onClick={() =>
+          onClick={(event) =>
             openImport(
               continueDraft
-                ? { kind: "format", draft: continueDraft }
-                : { kind: "choose" },
+                ? { kind: "open", draft: continueDraft }
+                : { kind: "open" },
+              event.currentTarget,
             )
           }
         >

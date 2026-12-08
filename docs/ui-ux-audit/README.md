@@ -13,7 +13,7 @@
 | 位置 | 已实现 |
 | --- | --- |
 | 生成前检查 | 问题行一次点击打开搜索，选择后在同一行处理试听和绑定。多角色保留工程级绑定影响提示及修复后的重新检查。[生成前检查](../../src/components/projects/chapter-generation-check.tsx) |
-| 小说导入 | 导入方式与选文件同组，自动识别编码说明在导入卡显示一次。整本自动分章与每文件一章均可在选文件前切换。[小说导入](../../src/components/projects/novel-import-dialog.tsx) |
+| 小说导入 | 独立导入页：先进入页面，再在页内选择或拖放 TXT；「TXT 导入方式」始终可见并带说明，可在选文件前切换；文件行、编码预览与失败原因逐文件呈现。[导入页](../../src/components/projects/novel-import-page.tsx) |
 | 预置音色详情 | 所属模型与音色类型集中在标题区。试听表单突出文本与生成操作，固定模型直接生效；有多个可用设备或已选设备待修复时提供设备选择。[预置音色详情](../../src/components/voices/voice-library.tsx) · [试听表单](../../src/components/voices/audition-panel.tsx) |
 | 章节分析 | 章节任务、制作底栏、音频设置和生成前检查统一使用“分析本章角色”。重新分析依然提示人工归属可能被更新。[章节操作](../../src/components/projects/imported-workspace.tsx) |
 | 资源目录 | 音色中心和模型中心使用统一的“视图”菜单，保留卡片、表格和已有视图偏好。[视图菜单](../../src/components/list-view-menu.tsx) |
@@ -25,9 +25,10 @@
 | P1-01 | **章节模型配置入口失效。** 未配置文本模型时，选择模型菜单中的“服务连接”经点击和键盘激活均只关闭菜单；右上角设置正常。Base UI 菜单项的激活事件已从 `onSelect` 改为 `onClick`。 | 已在合成宿主的分析与助手入口验证鼠标、Enter、Space、设置分区及返回焦点；真实原生窗口仍待验收。源码：[model-picker.tsx](../../src/components/assistant-ui/input/model-picker.tsx)，证据：[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-02 | **切章曾停止当前播放。** 原审计中，隔离样本播放约 4 秒的音频时切章，媒体在约 0.15 秒处暂停，第二章没有原播放会话的控制入口。 | 已按用户决定改为继续播放原章节，并提供唯一控制条与返回位置；macOS 隔离宿主已复验，人工听感及其他平台未验证。证据见[本次验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-03 | **分析失败与读取重试混淆。** 隔离服务不可达时，顶部提示“重试读取”，助手另提供“继续分析”；点击前者只移除顶部提示，任务仍未完成，恢复服务后通过后者才成功。 | 已实现：读取重试、任务重试与配置入口分别提供，不用清除提示冒充重试；合成浏览器回归见 `e2e/chapters/recovery-actions.spec.mjs`、`analysis-read-race.spec.mjs`，本机 TCP 断连恢复有宿主测试（`src-tauri/src/llm.rs`）。真实桌面断连复验未做。 |
-| P1-04 | **部分导入后返回章节的地址不稳定。** 两个文件成功、第三个重复文件失败；移除失败项并“返回章节”后显示工程，但地址仍为 `/new`，刷新回到空导入页。已提交工程仍可从最近工程打开。 | 已使用稳定工程地址，保留待处理文件并支持原身份重试；合成路由刷新和 SQLite 关闭重开验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。原生窗口重开仍待验收。源码：[小说导入对话框](../../src/components/projects/novel-import-dialog.tsx)。 |
+| P1-04 | **部分导入后返回章节的地址不稳定。** 两个文件成功、第三个重复文件失败；移除失败项并“返回章节”后显示工程，但地址仍为 `/new`，刷新回到空导入页。已提交工程仍可从最近工程打开。 | 已使用稳定工程地址，保留待处理文件并支持原身份重试；合成路由刷新和 SQLite 关闭重开验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。原生窗口重开仍待验收。源码：[导入页](../../src/components/projects/novel-import-page.tsx)（2026-12-08 由对话框改为独立页面）。 |
 | P1-05 | **制作结果页否认已存在能力。** 真实工程结果页曾称声音绑定、生成和导出尚未接入，而章节工作台已有这些入口。 | 已改为说明章节内能力及尚未提供的跨章节结果列表（工程入口后于 2026-11-17 改为纯图标栏，名称由悬停提示提供，见 P2-18）；合成路由验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)，原生窗口闭环仍待验收。源码：[project-workspace.tsx](../../src/components/projects/project-workspace.tsx)。 |
 | P1-06 | **静态示例与真实工作台曾分叉。** 原示例使用独立组件与静态状态，部分确认操作已过时。 | 已复用真实工作台和隔离只读数据，明确不支持的操作；合成桌面验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)，原生窗口仍待验收。 |
+| P1-07 | **导入这类多文件重操作放在浮层对话框里。** 对话框宽度受限，几个文件的首中尾预览要在浮层里滚很久，提交按钮在滚动区末尾；入口是书架网格第一格的虚线卡，与书籍卡片混排；各入口直接弹出系统文件选择器，取消后的去向不一致；书架页头还有与挑书无关的「已打开的工程」切换。用户于 2026-12-08 指出。 | 已改为独立页面 `/import`：所有入口只进入页面，文件选择由页内按钮或拖放触发；页头常驻「导入 N 个文件」，进行中阻止离开；导入入口移到书架页头右侧，书架不再显示工程切换。合成宿主回归见 `e2e/workspace/import-page.spec.mjs` 等，中英亮暗与小窗口的浏览器截图已核对；macOS 真实文件选择器、原生拖放与焦点归还待验。见[决定记录](../knowledge/decisions/import-as-page.md)。 |
 
 ## 制作流程与恢复
 
@@ -51,6 +52,7 @@
 | P2-11 | 存储设置中模型缓存、数据和应用缓存的三个按钮都叫“选择目录”，按钮名称本身无法区分目标。 | 选择及恢复默认按钮现已分别标明用途，取消与恢复默认无写入的合成宿主验证见 [7.4 验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md#74-存储与快速上手2026-11-13)。 |
 | P2-12 | 快速上手已完成步骤只显示对辅助技术隐藏的勾号，没有对应完成状态文本。 | 已随常驻「快速上手」页面移除而消解：首次使用改为一次性引导层，不再用勾号表达步骤完成，主流程说明移到设置内「使用指南」。此前补的状态文本验证见 [7.4 验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md#74-存储与快速上手2026-11-13)。 |
 | P2-13 | 设置中的快捷键说明只列出三项；当前工作区登记了更多快捷键。隔离桌面实测 Command+Option+B 切换辅助面板，Command+B 切换目录，但前者未列出，后者在设置中称“一级菜单”。 | 帮助已从实际键位清单生成，显示当前平台、动作及作用范围；模拟平台及弹层回归见 [10.5 验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md#105-快捷键帮助2026-11-13)。系统输入法另行验收。 |
+| P2-20 | 服务连接的删除确认是页头下方的内联行：出现时把模型列表整体下推，不点名要删除的连接，删除后直接回到列表，没有完成回执。用户于 2026-12-08 指出。 | 已改为 AlertDialog 确认与顶部短暂提示，规则见[删除确认与短暂提示设计](../../openspec/changes/confirm-connection-deletion-with-dialog/design.md)。同日全应用排查：删除小说由普通弹窗改为 AlertDialog，删除小说、库内音色、音色候选与清理旧密钥补上回执，书架删书与移除候选后焦点落到相邻控件。浏览器回归（取消回焦、忙状态重试、成功提示、弹窗期间快捷键暂停、焦点落点）与中英亮暗截图已核对，macOS 原生窗口与读屏待验。源码：[llm-connection-browser.tsx](../../src/components/settings/llm-connection-browser.tsx)。 |
 
 ## 组件、键盘与窗口
 

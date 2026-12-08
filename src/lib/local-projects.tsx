@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { useRouter } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -15,6 +16,7 @@ import {
   type LocalProjectListItem,
   type LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
+import { navigationOrigin } from "@/lib/desktop-session";
 
 export const desktop = isTauri();
 const selectionStorageKey = "castglean.pending-source-selections";
@@ -65,13 +67,18 @@ export function importModeLocked(session: ImportSession) {
   );
 }
 
+/** open：只进入导入页（文件选择器由页面内的按钮或拖放触发）；drop：进入并接收窗口里松开的路径。 */
 export type ImportRequest =
-  | { kind: "choose" | "format"; draft?: string; mode?: ImportSession["mode"] }
+  | { kind: "open"; draft?: string; mode?: ImportSession["mode"] }
   | { kind: "drop"; paths: string[]; draft?: string };
 
 type ProjectsState = {
   importRequest: ImportRequest | null;
-  setImportRequest: (request: ImportRequest | null) => void;
+  /** 打开导入页（传 null 只清空请求）。returnFocusTo 是返回来源页时归还焦点的控件。 */
+  setImportRequest: (
+    request: ImportRequest | null,
+    returnFocusTo?: HTMLElement,
+  ) => void;
   projects: LocalProjectListItem[];
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
@@ -154,26 +161,46 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+  const router = useRouter();
   const setImportRequest = useCallback(
-    (request: ImportRequest | null) => {
-      if (request?.draft) {
+    (request: ImportRequest | null, returnFocusTo?: HTMLElement) => {
+      if (!request) {
+        showImport(null);
+        return;
+      }
+      let next = request;
+      if (request.draft) {
         const session = importSession(request.draft);
         if (!session.files.length && session.mode === "separate")
           session.mode = "book";
-      } else if (request) {
+      } else {
         const id = pendingNewBook.current;
         if (id && sessions.current.get(id)?.files.length) {
-          showImport({ ...request, draft: id });
-          return;
+          next = { ...request, draft: id };
+        } else {
+          pendingNewBook.current = undefined;
+          const session = importSession();
+          if (request.kind !== "drop" && request.mode && !session.files.length)
+            session.mode = request.mode;
         }
-        pendingNewBook.current = undefined;
-        const session = importSession();
-        if (request.kind !== "drop" && request.mode && !session.files.length)
-          session.mode = request.mode;
       }
-      showImport(request);
+      showImport(next);
+      // 导入是独立页面：所有入口经这里导航，并记下入口控件供返回时归还焦点。
+      const importOrigin = navigationOrigin(
+        router.state.location.href,
+        returnFocusTo,
+      );
+      void router.navigate({
+        to: "/import",
+        // 保留既有参数（与设置页一致），地址变化只体现在路径上。
+        search: (previous) => previous,
+        state: (previous) => ({
+          ...previous,
+          importOrigin,
+        }),
+      });
     },
-    [importSession],
+    [importSession, router],
   );
   const pendingSources = Array.from(sessions.current.values()).reduce(
     (count, session) => count + session.files.length,

@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
 import {
   publishLlmSnapshot,
   useLlmConnections,
@@ -398,13 +399,17 @@ export function LlmSettings({
     show({ kind: "list" }, connectionId ? `connection-${connectionId}` : "add");
   }
 
-  async function run(action: () => Promise<void>) {
+  // 返回失败原因供确认弹窗就地展示，成功返回 null。
+  async function run(action: () => Promise<void>): Promise<string | null> {
     setBusy(true);
     setError(null);
     try {
       await action();
+      return null;
     } catch (cause) {
-      if (mounted.current) setError(i18n._(llmErrors[llmErrorKey(cause)]));
+      const failure = i18n._(llmErrors[llmErrorKey(cause)]);
+      if (mounted.current) setError(failure);
+      return failure;
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -1088,9 +1093,13 @@ export function LlmSettings({
             variant="outline"
             disabled={busy}
             onClick={() =>
-              void run(async () =>
-                setSnapshot(await commands.llmCleanupCredentials()),
-              )
+              void run(async () => {
+                const next = await commands.llmCleanupCredentials();
+                setSnapshot(next);
+                // 清理完成后这段提醒随之消失，结果由顶部短暂提示回执。
+                if (!next.cleanupRequired)
+                  toast.add({ type: "success", title: t`已清理旧密钥` });
+              })
             }
           >
             <Trans comment="重试删除不再使用的系统密钥">清理旧密钥</Trans>
@@ -1124,13 +1133,18 @@ export function LlmSettings({
           onEdit={edit}
           onEditModel={(connection, model) => edit(connection, model.id)}
           onDelete={(connection) =>
-            void run(async () => {
+            run(async () => {
               setSnapshot(
                 await commands.llmDeleteConnection(
                   connection.id,
                   connection.revision,
                 ),
               );
+              // 详情随返回列表卸载，删除结果由顶部短暂提示回执。
+              toast.add({
+                type: "success",
+                title: t`已删除连接「${connection.name}」`,
+              });
               if (mounted.current) showList();
             })
           }

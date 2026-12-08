@@ -12,6 +12,8 @@ try {
     ];
   });
   await page.getByRole('button', { name: '导入小说', exact: true }).click();
+  await page.waitForURL('**/import**');
+  await page.getByRole('button', { name: '选择 TXT 文件', exact: true }).click();
   await page.getByText('short.txt', { exact: true }).waitFor();
   assert.equal(await page.getByText('以下是编码预览，并非分章后的正文。').count(), 2);
   assert.equal(await page.getByText('预览片段在原文中有重叠。').count(), 1);

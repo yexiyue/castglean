@@ -262,9 +262,78 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
   await expect(diagnose).toHaveCount(0);
   await connection.click();
   await page.getByRole("button", { name: "删除", exact: true }).click();
-  await page.getByRole("button", { name: "确认删除" }).click();
+  await page.getByRole("button", { name: "删除连接" }).click();
+  await expect(page.getByText("已删除连接「本地服务」")).toBeVisible();
   await expect(connection).toHaveCount(0);
   await expect(page.getByRole("button", { name: "添加连接" })).toBeFocused();
+});
+
+test("connection deletion is confirmed in a dialog, retries after a busy host and reports completion", async ({
+  flowBrowser,
+}) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 720, height: 680 } });
+  await page.goto(`${settings.replace("locale=zh", "locale=en")}&theme=dark`);
+  const back = page.getByRole("button", { name: "Back to connections" });
+  const connection = page.getByRole("button", { name: /^本地服务/ });
+  const remove = page.getByRole("button", { name: "Delete", exact: true });
+  const confirmation = page.getByRole("alertdialog", { name: "Delete connection “本地服务”?" });
+  const confirm = confirmation.getByRole("button", { name: "Delete connection" });
+
+  await connection.click();
+  await remove.press("Enter");
+  await expect(confirmation.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(remove).toBeFocused();
+  await back.click();
+  await expect(connection).toBeVisible();
+
+  await connection.click();
+  await page.evaluate(() => { window.fixture.failLlmDelete = true; });
+  await remove.click();
+  await confirm.click();
+  await expect(confirmation.getByRole("alert")).toHaveText(
+    "Connection in use. Wait for the task to finish, then try again.",
+  );
+  await expect(confirm).toBeEnabled();
+
+  // 删除进行中：两个按钮禁用，Escape 不关闭弹窗；宿主回执后才收尾。
+  await page.evaluate(() => { window.fixture.failLlmDelete = false; window.fixture.holdLlmDelete = true; });
+  await confirm.click();
+  await expect(confirm).toBeDisabled();
+  await expect(confirmation.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeVisible();
+  await page.evaluate(() => { window.fixture.holdLlmDelete = false; window.fixture.releaseLlmDelete(); });
+  await expect(confirmation).toBeHidden();
+  await expect(connection).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add connection" })).toBeFocused();
+  const notice = page.getByText("Deleted connection “本地服务”");
+  await expect(notice).toBeVisible();
+  // Base UI 在提示未展开、关闭键未聚焦时对辅助技术隐藏该键；悬停展开后可点。
+  await notice.hover();
+  await page.getByRole("button", { name: "Dismiss notice" }).click();
+  await expect(notice).toBeHidden();
+});
+
+test("credential cleanup reports completion once the reminder leaves the page", async ({
+  flowBrowser,
+}) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 720, height: 680 } });
+  await page.goto(`${settings}&llmCleanupRequired=1`);
+  const cleanup = page.getByRole("button", { name: "清理旧密钥" });
+  const reminder = page.getByText("部分旧密钥尚未清理，请解锁系统凭据库后重试。");
+  await expect(reminder).toBeVisible();
+  // 失败时提醒留在原处并由页面说明原因，不出成功提示。
+  await page.evaluate(() => { window.fixture.failLlmCleanup = true; });
+  await cleanup.click();
+  await expect(page.getByRole("alert")).toHaveText("系统凭据不可用，请解锁或重新配置密钥后重试。");
+  await expect(reminder).toBeVisible();
+  await expect(page.getByText("已清理旧密钥")).toHaveCount(0);
+  await page.evaluate(() => { window.fixture.failLlmCleanup = false; });
+  await cleanup.click();
+  await expect(reminder).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "通知" })).toContainText("已清理旧密钥");
 });
 
 test("catalog retains selections across search and refresh errors and opens model parameters directly", async ({

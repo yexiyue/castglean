@@ -32,7 +32,8 @@ export function ProjectWorkspace({
   const { setImportRequest: openImport, upsertProject } = useLocalProjects();
   const reader = useWorkspaceReader();
   const [project, setProject] = useState(initial);
-  const addSources = () => openImport({ kind: "format", draft: project.id });
+  const addSources = (returnFocusTo?: HTMLElement) =>
+    openImport({ kind: "open", draft: project.id }, returnFocusTo);
   const latestProject = useRef(project);
   latestProject.current = project;
   const [location, setLocation] = useWorkspaceState<ReadingLocation | null>(
@@ -200,7 +201,7 @@ export function ProjectWorkspace({
                 title={t`暂无章节`}
                 description={t`导入原文后，在这里检查分章和人物归属。`}
                 actions={
-                  <Button onClick={addSources}>
+                  <Button onClick={(event) => addSources(event.currentTarget)}>
                     <Trans>追加原文文件</Trans>
                   </Button>
                 }

@@ -97,7 +97,7 @@ function DesignCandidateCard({
         )
       }
       onSave={mutation.save}
-      onRemove={() => void mutation.remove()}
+      onRemove={mutation.remove}
       footerActions={
         libraryId ? (
           <div className="flex flex-wrap items-center gap-2">

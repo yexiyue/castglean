@@ -194,7 +194,7 @@ export function ImportedWorkspace({
 }: {
   project: LocalProjectSnapshot_Serialize;
   onChange?: (next: LocalProjectSnapshot_Serialize) => void;
-  onAddSources?: () => void;
+  onAddSources?: (returnFocusTo?: HTMLElement) => void;
 }) {
   const [project, setProject] = useState(initialProject);
   useEffect(() => setProject(initialProject), [initialProject]);
@@ -1330,11 +1330,9 @@ export function ImportedWorkspace({
   }
   function runSplitCheck() {
     if (analysisUnavailable) return;
-    void ai
-      .send(t`请检查全书分章结构，提出可审阅的修复方案。`)
-      .catch(() => {
-        // The assistant renders the scoped request error.
-      });
+    void ai.send(t`请检查全书分章结构，提出可审阅的修复方案。`).catch(() => {
+      // The assistant renders the scoped request error.
+    });
   }
   const analysisLabel = snapshot?.versionId ? t`重新分析` : t`分析本章角色`;
   const splitLabel = t`检查分章`;
@@ -1460,7 +1458,9 @@ export function ImportedWorkspace({
       >
         {chapterTitle}
         {(analysis.failure || issues.failed) && (
-          <ActionFeedback message={t`无法读取章节分析或待检查项，已有结果保留。`}>
+          <ActionFeedback
+            message={t`无法读取章节分析或待检查项，已有结果保留。`}
+          >
             <Button
               variant="ghost"
               size="sm"
@@ -1664,15 +1664,18 @@ export function ImportedWorkspace({
   }
 
   const preferences = bookSettings.snapshot;
-  const showSettingsHint = preferences && !preferences.guideSeen && !bookSettings.failed;
+  const showSettingsHint =
+    preferences && !preferences.guideSeen && !bookSettings.failed;
   const audioSettingsProps = {
     projectId: project.id,
     mode: audioMode,
     playback: preferences?.preferences.playback ?? "continuous",
-    onPlayback: (value: PlaybackMode) => bookSettings.request({ kind: "playback", value }),
+    onPlayback: (value: PlaybackMode) =>
+      bookSettings.request({ kind: "playback", value }),
     device: audioDevice,
     showMetal: isMac,
-    versionModels: audio.status?.run.mode === audioMode ? audio.status.run.models : [],
+    versionModels:
+      audio.status?.run.mode === audioMode ? audio.status.run.models : [],
     narrator: currentNarrator,
     busy: !!audio.active || audio.starting,
     analysisReady: !!analysisVersion,
@@ -2230,7 +2233,9 @@ export function ImportedWorkspace({
                     ) : (
                       <>
                         {ai.failure && (
-                          <ActionFeedback message={t`助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。`}>
+                          <ActionFeedback
+                            message={t`助手请求未完成，已有结果保留；请在助手中查看并选择后续操作。`}
+                          >
                             <Button
                               variant="ghost"
                               size="sm"
@@ -2243,7 +2248,8 @@ export function ImportedWorkspace({
                               <Trans>查看助手</Trans>
                             </Button>
                             {(ai.failure.detail === "configuration_changed" ||
-                              ai.failure.detail === "configuration_unavailable") && (
+                              ai.failure.detail ===
+                                "configuration_unavailable") && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -2482,7 +2488,9 @@ export function ImportedWorkspace({
                     : t`生成前检查`}
                 </DialogTitle>
                 {activeAudioDialog === "check" && (
-                  <DialogDescription className="mt-1 truncate text-xs">{chapter.title}</DialogDescription>
+                  <DialogDescription className="mt-1 truncate text-xs">
+                    {chapter.title}
+                  </DialogDescription>
                 )}
               </div>
               {activeAudioDialog && bookSettingsError}
@@ -2524,11 +2532,14 @@ export function ImportedWorkspace({
                       })
                     }
                     onUseCpu={() => setAudioDevice("cpu")}
-                    onAnalyze={() => closeAudioDialogFor(() => {
-                      if (!selectedModel) openSettings("models");
-                      else if (needsModelConfirmation) showWorkflowAssistant(chapter.id);
-                      else runChapterAnalysis();
-                    })}
+                    onAnalyze={() =>
+                      closeAudioDialogFor(() => {
+                        if (!selectedModel) openSettings("models");
+                        else if (needsModelConfirmation)
+                          showWorkflowAssistant(chapter.id);
+                        else runChapterAnalysis();
+                      })
+                    }
                     onCast={() =>
                       closeAudioDialogFor(() => {
                         setCastReviewRunId(null);
@@ -2589,7 +2600,9 @@ export function ImportedWorkspace({
               </div>
             )}
             {audio.desktop && !bookSettings.snapshot && (
-              <div className="flex h-11 items-center">{!activeAudioDialog && bookSettingsError}</div>
+              <div className="flex h-11 items-center">
+                {!activeAudioDialog && bookSettingsError}
+              </div>
             )}
             {inspectingOtherMode && (
               <Button
@@ -2613,18 +2626,28 @@ export function ImportedWorkspace({
             {(!audio.desktop || bookSettings.snapshot) && (
               <ChapterAudioTrack
                 chapterId={chapter.id}
-                queueWorkspace={visible && !inCharacterCenter && audio.desktop && bookSettings.snapshot ? {
-                  projectId: project.id,
-                  chapters: project.chapters,
-                  chapterId: chapter.id,
-                  mode: audioMode,
-                  narrator: bookSettings.snapshot.preferences.voice,
-                  configuration: selectedModel && !needsModelConfirmation ? {
-                    selection: selectedModel.selection,
-                    revision: selectedModel.revision,
-                    reasoning: assistant.effectiveEffort,
-                  } : null,
-                } : undefined}
+                queueWorkspace={
+                  visible &&
+                  !inCharacterCenter &&
+                  audio.desktop &&
+                  bookSettings.snapshot
+                    ? {
+                        projectId: project.id,
+                        chapters: project.chapters,
+                        chapterId: chapter.id,
+                        mode: audioMode,
+                        narrator: bookSettings.snapshot.preferences.voice,
+                        configuration:
+                          selectedModel && !needsModelConfirmation
+                            ? {
+                                selection: selectedModel.selection,
+                                revision: selectedModel.revision,
+                                reasoning: assistant.effectiveEffort,
+                              }
+                            : null,
+                      }
+                    : undefined
+                }
                 nextAction={
                   audio.desktop && workflow && renderWorkflowAction(workflow)
                 }

@@ -77,18 +77,40 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const currentCandidate = page.getByRole("article").filter({ hasText: "山风候选" });
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    const discard = commands.discardVoiceCandidate;
+    commands.discardVoiceCandidate = async (id) => {
+      await new Promise((resolve) => {
+        window.fixture.finishCandidateRemoval = resolve;
+      });
+      return discard(id);
+    };
+  });
   await currentCandidate.getByRole("button", { name: "移除候选" }).click();
-  await page.getByRole("alertdialog", { name: "移除这个候选？" }).getByRole("button", { name: "确认移除" }).click();
+  const removal = page.getByRole("alertdialog", { name: "移除候选「山风候选」？" });
+  await removal.getByRole("button", { name: "确认移除" }).click();
+  await page.waitForFunction(() => typeof window.fixture.finishCandidateRemoval === "function");
+  await page.keyboard.press("Escape");
+  assert.equal(await removal.isVisible(), true);
+  assert.equal(await removal.getByRole("button", { name: "保留候选" }).isDisabled(), true);
+  assert.equal(await removal.getByRole("button", { name: "确认移除" }).isDisabled(), true);
+  await page.evaluate(() => window.fixture.finishCandidateRemoval());
   await currentCandidate.waitFor({ state: "hidden" });
+  await page.getByRole("region", { name: "通知" }).getByText("已移除候选「山风候选」").waitFor();
+  // 卡片连同触发按钮一起消失，焦点交给列表之后的第一个控件而不是丢回页面根部。
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "生成音色候选");
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await page.locator('a[href="/voices"]').first().click();
   await page.getByRole("tab", { name: "我的音色" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
-  const voiceDialog = page.getByRole("dialog", { name: "山风" });
+  // 提示也是 role=dialog 且标题含「山风」，这里只要音色详情本身。
+  const voiceDialog = page.getByRole("dialog", { name: "山风", exact: true });
   await voiceDialog.getByRole("textbox", { name: "试听文本" }).fill("库音色删除后的草稿");
   await voiceDialog.getByRole("button", { name: "管理音色" }).click();
   await page.getByRole("dialog", { name: "管理音色" }).getByRole("button", { name: "删除音色…" }).click();
   await voiceDialog.waitFor({ state: "hidden" });
+  await page.getByRole("region", { name: "通知" }).getByText("已删除音色「山风」").waitFor();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&locale=en&theme=dark");
   await page.getByRole("article").filter({ hasText: "山风候选" }).getByRole("button", { name: "Open audition settings" }).click();

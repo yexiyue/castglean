@@ -31,6 +31,8 @@ try {
   await page.evaluate(() => { window.fixture.loseCandidateRemove = true; });
   await card.getByRole("button", { name: "移除候选" }).click();
   await page.getByRole("button", { name: "确认移除" }).click();
+  await page.getByRole("alertdialog").getByRole("alert").waitFor();
+  await page.getByRole("button", { name: "保留候选" }).click();
   await page.getByRole("button", { name: "读取候选「移除候选 · design-2」状态" }).click();
   await page.getByText("当前列表中没有此候选；原操作结果可能无法确认。").waitFor();
   assert.equal(await page.getByRole("button", { name: "重试候选「移除候选 · design-2」的原操作" }).count(), 0);
@@ -44,6 +46,20 @@ try {
   await page.getByRole("button", { name: "重新读取候选「只读候选 · design-3」" }).click();
   await page.getByText("保存候选：只读候选 · design-3").waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => call.command === "save_voice_candidate" && call.args.id === "design-3").length), 1);
+  card = await create("待读取的移除候选");
+  await page.evaluate(() => { window.fixture.failReadAfterCandidate = true; });
+  await card.getByRole("button", { name: "移除候选" }).click();
+  await page.getByRole("button", { name: "确认移除" }).click();
+  await page.getByRole("alertdialog").getByRole("alert").waitFor();
+  const receipt = page.getByRole("region", { name: "通知" })
+    .getByText("已移除候选「待读取的移除候选」", { exact: true });
+  assert.equal(await receipt.count(), 0);
+  await page.getByRole("button", { name: "保留候选" }).click();
+  await page.evaluate(() => { window.fixture.failReadAfterCandidate = false; window.fixture.failStudioRead = false; });
+  await page.getByRole("button", { name: "重新读取候选「待读取的移除候选 · design-4」" }).click();
+  await card.waitFor({ state: "hidden" });
+  await receipt.waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => call.command === "discard_voice_candidate" && call.args.id === "design-4").length), 1);
   console.log("PASS candidate save and removal recovery across routes");
 } finally { await browser.close(); }
 });

@@ -5,7 +5,7 @@ export const llmErrors = {
   invalid_configuration: msg`请检查连接名称、服务地址和模型 ID。`,
   unsupported_version: msg`连接配置版本不受支持，原文件已保留。`,
   conflict: msg`配置已变化，请重新读取后再操作。`,
-  busy: msg`连接正在使用中，请等待任务结束后修改。`,
+  busy: msg`连接正在使用中，请等待任务结束后再试。`,
   read_failed: msg`无法读取连接配置，请检查存储权限。`,
   write_failed: msg`连接配置未能保存，请检查存储空间和权限。`,
   credential_unavailable: msg`系统凭据不可用，请解锁或重新配置密钥后重试。`,

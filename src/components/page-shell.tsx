@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 /** One contextual bar; collection navigation replaces a repeated page title. */
 export function PageShell({
   active,
+  projectSwitcher = true,
   title,
   description,
   navigation,
@@ -16,6 +17,8 @@ export function PageShell({
 }: {
   /** 导入等流程页不属于任何目的地，缺省时侧栏无选中项。 */
   active?: "projects" | "voices" | "models";
+  /** 书架不显示已打开工程切换（2026-12-08 用户决定）；工程未找到页仍可切换。 */
+  projectSwitcher?: boolean;
   title: string;
   description: string;
   navigation?: ReactNode;
@@ -53,7 +56,9 @@ export function PageShell({
           </p>
           {(actions || active === "projects") && (
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              {active === "projects" && chrome?.projectSwitcher}
+              {active === "projects" &&
+                projectSwitcher &&
+                chrome?.projectSwitcher}
               {active === "projects" && <ProjectSearch />}
               {actions}
             </div>

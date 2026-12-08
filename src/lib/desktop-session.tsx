@@ -19,23 +19,32 @@ import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 
 type WorkspaceValues = Record<string, unknown>;
 
-interface SettingsOrigin {
+/** 进入设置或导入等流程页时记下的入口控件，返回来源页时据此归还焦点。 */
+interface NavigationOrigin {
   href: string;
   tag: string;
   opener: string | null;
   id: string;
   label: string | null;
+  title: string | null;
   text: string;
 }
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    settingsOrigin?: SettingsOrigin;
+    settingsOrigin?: NavigationOrigin;
+    importOrigin?: NavigationOrigin;
   }
 }
 
-function settingsOrigin(href: string, trigger?: HTMLElement) {
-  const element = trigger ?? document.activeElement;
+/** 记录来源页上的入口控件（优先 trigger，否则取当前焦点）；焦点不在可操作控件上时不记录。 */
+export function navigationOrigin(
+  href: string,
+  trigger?: HTMLElement,
+): NavigationOrigin | undefined {
+  // 点击按钮在 macOS WebView 上不一定让按钮获得焦点，入口应显式传入触发控件。
+  const element =
+    trigger instanceof HTMLElement ? trigger : document.activeElement;
   if (
     !(element instanceof HTMLElement) ||
     !element.matches(
@@ -44,14 +53,16 @@ function settingsOrigin(href: string, trigger?: HTMLElement) {
   )
     return;
   const label = element.getAttribute("aria-label");
+  const title = element.getAttribute("title");
   return {
     href,
     tag: element.tagName,
     opener: element.getAttribute("data-settings-opener"),
     id: element.id,
     label,
+    title,
     text:
-      label || element.id
+      label || element.id || title
         ? ""
         : (element.textContent?.trim().slice(0, 120) ?? ""),
   };
@@ -78,8 +89,8 @@ interface DesktopSession {
    *  在 portal 里，设置页打开后会随容器隐藏而不可聚焦），离开设置页时
    *  由 restoreSettingsFocus 归还焦点。 */
   openSettings: (section?: string, returnFocusTo?: HTMLElement) => void;
-  /** 焦点归还：回到打开设置前的元素（对应对话框时代的关闭归还焦点）。 */
-  restoreSettingsFocus: (origin: SettingsOrigin) => () => void;
+  /** 焦点归还：回到打开设置（或其他记录了来源的流程页）之前的元素。 */
+  restoreSettingsFocus: (origin: NavigationOrigin) => () => void;
 }
 const SessionContext: Context<DesktopSession | null> =
   import.meta.hot?.data.desktopContext ??
@@ -222,7 +233,7 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
         state: (previous) => ({
           settingsOrigin: onSettingsPage
             ? previous.settingsOrigin
-            : settingsOrigin(location.href, returnFocusTo),
+            : navigationOrigin(location.href, returnFocusTo),
         }),
         // 已在设置页时只替换分区：后退一次离开设置，
         // 不逐个回退分区。
@@ -231,7 +242,7 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
     },
     [location.href, navigate, onSettingsPage],
   );
-  const restoreSettingsFocus = useCallback((opener: SettingsOrigin) => {
+  const restoreSettingsFocus = useCallback((opener: NavigationOrigin) => {
     let focused: HTMLElement | undefined;
     const focusOpener = (): boolean => {
       if (focused?.isConnected) return true;
@@ -240,9 +251,12 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
         if (element.getClientRects().length === 0) return false;
         if (opener.opener)
           return element.getAttribute("data-settings-opener") === opener.opener;
-        // Generated component IDs can be reused by a different control after remount.
         if (opener.label)
           return element.getAttribute("aria-label") === opener.label;
+        // 提示文字在重新挂载后保持不变；同一章的标题在目录和工作台顶栏各出现一次，
+        // 按提示文字区分顶栏入口。
+        if (opener.title) return element.getAttribute("title") === opener.title;
+        // Generated component IDs can be reused by a different control after remount.
         if (opener.id) return element.id === opener.id;
         return (
           !!opener.text &&
@@ -324,7 +338,7 @@ export function useOpenSettings(): DesktopSession["openSettings"] {
             ...previous,
             section: settingsSection(section),
           }),
-          state: { settingsOrigin: settingsOrigin(href, returnFocusTo) },
+          state: { settingsOrigin: navigationOrigin(href, returnFocusTo) },
         });
     },
     [href, session, navigate],

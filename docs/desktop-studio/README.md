@@ -1,6 +1,6 @@
 # CastGlean 桌面有声书工作台企划
 
-正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，单本删除需确认书名。[个人听书规格](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/specs/personal-listening/spec.md)
+正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，导入与追加原文文件进入独立页面。删除弹窗写明书名，确认删除后由顶部短暂提示回执。[目录内管理小说](../../openspec/changes/import-novel-as-page/specs/personal-listening/spec.md)
 
 正文选区浮条提供手动归属。已有角色和新建角色在同一对话框处理，保存后正文继续可读。多角色生成的未标注问题在居中的生成前检查中处理。
 

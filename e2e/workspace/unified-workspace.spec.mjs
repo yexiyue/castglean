@@ -19,8 +19,9 @@ try {
  // including when leaving the results page unmounts the project workspace.
  await page.getByRole("button",{name:"制作结果",exact:true}).click();
  await page.locator('[aria-label="工程首页"]').click();
- await page.getByRole("button", { name: "已打开的工程", exact: true }).click();
- await page.locator('nav[aria-label="已打开的工程"] a[href*="fixture-project"]').click();
+ // 书架不再显示已打开工程切换：从书架回到工程走书籍卡片，落在工程首页而不是上次分区。
+ await page.locator('a[href="/project/fixture-project"]').click();
+ await page.getByRole("button",{name:"制作结果",exact:true}).click();
  await page.getByRole("button",{name:"返回章节制作",exact:true}).click();
  await input.waitFor();
  assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");assert.equal(await starts(),0);

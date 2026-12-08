@@ -278,6 +278,16 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 
 新增或重构交互前先检查 `src/components/ui/` 与已安装组件库，优先复用现有 shadcn/Base UI 组件；缺少能力时比较成熟方案并记录许可、维护和平台约束。自定义交互须说明现有组件无法满足的具体需求，并验证键盘、焦点、状态及亮暗主题。复杂布局动效优先评估 Motion，尊重减少动态效果，不能让动画承担业务状态正确性；具体取舍和真实桌面证据见[制作体验设计](desktop-studio/production-experience-design.md)。
 
+已经完成、但被操作对象已离开当前视图的操作（如删除后返回列表），用 `src/components/ui/toast.tsx` 导出的 `toast.add` 给出顶部短暂提示。`Toaster` 只在根路由挂载一次，不新增第二套 toast 实现。触发控件仍在原位的成功继续就地确认，失败和待处理状态在所属区域持续显示，不走 toast；适用条件见[桌面反馈贴近操作](knowledge/decisions/localized-feedback.md)。
+
+调用约定：
+
+- `src/lib` 与 `src/hooks` 不能引用 `@/components/ui/toast`（分层检查会拦），由持有界面的组件在操作成功后调用。
+- 回执只在操作成功后发出；失败、取消或结果待核对由所属区域就地说明，不提示。
+- 提示节点带 `role="dialog"`。测试里按 `dialog` 角色加名称子串查找弹窗会连带命中提示，名称用精确匹配或限定容器。
+- `AlertDialog` 与 `Dialog` 的包装层都会在打开期间挂独占快捷键作用域，新增弹窗不必再各自处理。
+- 触发控件会随对象消失时，在移除前用 `src/lib/focus-neighbor.ts` 记下它的位置，成功后调用返回的函数安放焦点；列表已有固定落点的不用。
+
 ## 设计 skill 的职责
 
 UI/UX 设计、审计与打磨以项目内 `impeccable` 为主；`shadcn` 负责已有组件与 Base UI 接法，React、国际化、Tauri 专项 skill 按实现问题配合。产品事实与约束以 `AGENTS.md`、品牌文档和当前源码为准。2026-11-13 清理重复或偏营销素材的 `banner-design`、`brand`、`design`、`design-system`、`slides`、`ui-styling`、`ui-ux-pro-max`；不修改机器全局 skill。Impeccable 的平台二进制由启动器按版本下载，不入库，项目 hook 保留。

@@ -112,8 +112,9 @@ if (params.get("fixture") === "desktop") {
   }] : [];
   let llmDefaultModel = null;
   let pendingLlmProbe = null;
+  let llmCredentialsCleaned = false;
   const llmSnapshot = () => structuredClone({
-    connections: llmConnections, defaultModel: llmDefaultModel, cleanupRequired: false, reasoningCatalog: [],
+    connections: llmConnections, defaultModel: llmDefaultModel, cleanupRequired: params.has("llmCleanupRequired") && !llmCredentialsCleaned, reasoningCatalog: [],
   });
   window.fixture.llmWrites = 0;
   const voiceBindings = [];
@@ -530,6 +531,11 @@ if (params.get("fixture") === "desktop") {
       return null;
     }
     if (command === "llm_snapshot") return llmSnapshot();
+    if (command === "llm_cleanup_credentials" && params.has("llmFixture")) {
+      if (window.fixture.failLlmCleanup) throw "credential_unavailable";
+      llmCredentialsCleaned = true;
+      return llmSnapshot();
+    }
     if (command === "llm_update_connection" && params.has("llmFixture")) {
       if (llmReceipts.has(args.operationId)) return llmSnapshot();
       if (window.fixture.failLlmSave) throw "write_failed";
@@ -578,11 +584,15 @@ if (params.get("fixture") === "desktop") {
       return llmSnapshot();
     }
     if (command === "llm_delete_connection" && params.has("llmFixture")) {
+      if (window.fixture.failLlmDelete) throw "busy";
       const index = llmConnections.findIndex((connection) => connection.id === args.id);
       if (index < 0 || llmConnections[index].revision !== args.revision) throw "conflict";
       llmConnections.splice(index, 1);
       if (llmDefaultModel?.connectionId === args.id) llmDefaultModel = null;
-      return llmSnapshot();
+      const snapshot = llmSnapshot();
+      // 扣住回执以核对删除进行中的界面；调用 releaseLlmDelete 后才返回。
+      if (window.fixture.holdLlmDelete) return new Promise((resolve) => { window.fixture.releaseLlmDelete = () => resolve(snapshot); });
+      return snapshot;
     }
     if (command === "llm_probe" && params.has("llmFixture")) {
       const connection = llmConnections.find((entry) => entry.id === args.selected.connectionId);

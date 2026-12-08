@@ -1,6 +1,6 @@
 # 执行边界与实施路线
 
-正文顶栏的章节标题菜单共用书架的导入和删除流程。导入格式可就地设置，单本删除需确认书名。[个人听书规格](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/specs/personal-listening/spec.md)
+2026-12-08，书架与章节标题菜单的导入入口统一进入独立页面。文件选择与编码确认在页内进行。删除小说经弹窗确认后，由顶部短暂提示回执。[目录内管理小说](../../openspec/changes/import-novel-as-page/specs/personal-listening/spec.md)
 
 2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内，导出入口规划在制作结果页。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
 

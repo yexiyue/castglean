@@ -104,7 +104,7 @@ export function StructureActions({
   active: boolean;
   onChange: (next: LocalProjectSnapshot_Serialize) => void;
   onLocate: (sourceId: string, line: number) => void;
-  onAddSources: () => void;
+  onAddSources: (returnFocusTo?: HTMLElement) => void;
   onUndoAttribution?: () => void;
   sourceStatus: string;
   onSourceChange: (sourceId: string) => void;
@@ -382,15 +382,23 @@ export function StructureActions({
                       </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
+                  {/* 菜单项在 portal 里，关闭后不可聚焦：把章节标题触发按钮交给导入页归还焦点。 */}
                   <DropdownMenuItem
                     onClick={() =>
-                      setImportRequest({ kind: "choose", mode: session.mode })
+                      setImportRequest(
+                        { kind: "open", mode: session.mode },
+                        titleTrigger.current ?? undefined,
+                      )
                     }
                   >
                     <BookPlusIcon />
                     <Trans>导入小说</Trans>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onAddSources}>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onAddSources(titleTrigger.current ?? undefined)
+                    }
+                  >
                     <FilePlusIcon />
                     <Trans>追加原文文件</Trans>
                   </DropdownMenuItem>
@@ -411,7 +419,11 @@ export function StructureActions({
         </DropdownMenu>
       </h1>
       {deleting && (
-        <DeleteBookDialog book={project} onClose={() => setDeleting(false)} />
+        <DeleteBookDialog
+          book={project}
+          opener={titleTrigger.current}
+          onClose={() => setDeleting(false)}
+        />
       )}
       <Dialog
         open={visible && !!open}

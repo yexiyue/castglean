@@ -49,7 +49,7 @@ export function VoiceCandidate({
         />
       }
       onSave={mutation.save}
-      onRemove={() => void mutation.remove()}
+      onRemove={mutation.remove}
     >
       <AuditionPanel studio={studio} voice={voice} />
     </VoiceCandidateCard>

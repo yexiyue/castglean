@@ -2,32 +2,40 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { test } from "../managed-browser.mjs";
 
-test("desktop-polish", async ({ flowBrowser: browser }) => {
 // Run against tests/helpers/serve-fixtures.mjs. All desktop data is synthetic.
-
-
-
-
-const errors = [], unexpected = [];
 const output = "src-tauri/target/workbench-acceptance";
-await mkdir(output, { recursive: true });
-async function open(path, options = {}) {
-  const page = await browser.newPage({ viewport: { width: options.width || 1024, height: 680 } });
-  page.setDefaultTimeout(10000);
-  page.on("pageerror", error => errors.push(error.message));
-  const url = new URL(path, "http://localhost:1437");
-  url.searchParams.set("fixture", options.mode || "desktop");
-  url.searchParams.set("locale", options.locale || "zh");
-  url.searchParams.set("theme", options.theme || "light");
-  await page.goto(url.href);
-  await page.locator("main:visible").first().waitFor();
-  await page.waitForFunction(() => [...document.querySelectorAll("main")].some(el => el.getClientRects().length && el.textContent.trim().length > 0));
-  return page;
+
+test.beforeAll(() => mkdir(output, { recursive: true }));
+
+function desktopFixture(browser) {
+  const errors = [];
+  const unexpected = [];
+  async function open(path, { mode = "desktop", locale = "zh", theme = "light" } = {}) {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    const url = new URL(path, "http://localhost:1437");
+    url.searchParams.set("fixture", mode);
+    url.searchParams.set("locale", locale);
+    url.searchParams.set("theme", theme);
+    await page.goto(url.href);
+    await page.locator("main:visible").first().waitFor();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("main")].some(
+        (el) => el.getClientRects().length && el.textContent.trim().length > 0,
+      ),
+    );
+    return page;
+  }
+  async function finish(page) {
+    unexpected.push(...await page.evaluate(() => window.fixture?.unexpected || []));
+    await page.close();
+    assert.deepEqual(unexpected, []);
+    assert.deepEqual(errors, []);
+  }
+  return { open, finish };
 }
-async function finish(page) {
-  unexpected.push(...await page.evaluate(() => window.fixture?.unexpected || []));
-  await page.close();
-}
+
 async function clearSearch(page, name) {
   const input = page.getByRole("searchbox", { name, exact: true });
   await input.fill("NO-MATCH-XYZ");
@@ -40,12 +48,18 @@ async function clearSearch(page, name) {
   assert.equal(await input.inputValue(), "");
   assert.equal(await input.evaluate(el => el === document.activeElement), true);
 }
+test("desktop-polish interactions", async ({ flowBrowser: browser }) => {
+  const { open, finish } = desktopFixture(browser);
 try {
   let page = await open("/");
   const homeMain = page.getByRole("main", { name: "书架", exact: true });
   assert.equal(await page.getByRole("searchbox", { name: "搜索工程", exact: true }).count(), 0);
   await homeMain.getByRole("link", { name: "山海之间 12 章", exact: true }).waitFor();
-  await homeMain.getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true }).waitFor();
+  const shelfImport = page.locator('[data-slot="page-heading"]').getByRole("button", { name: "导入小说", exact: true });
+  await shelfImport.waitFor();
+  // 书架页头不再显示已打开工程切换，网格里也没有导入卡片。
+  assert.equal(await page.getByRole("button", { name: "已打开的工程", exact: true }).count(), 0);
+  assert.equal(await homeMain.getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true }).count(), 0);
   assert.equal(await page.getByText("示例工程", { exact: true }).count(), 0);
   await finish(page);
   page = await open("/?manyProjects=1");
@@ -59,18 +73,14 @@ try {
   page = await open("/?empty=1");
   await page.getByRole("region", { name: "首次使用引导" }).waitFor();
   await page.getByRole("region", { name: "首次使用引导" }).getByText("导入 TXT 小说，打开第一章开始听。", { exact: true }).waitFor();
-  await page
-    .getByRole("main", { name: "书架", exact: true })
-    .getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true })
-    .waitFor();
+  await page.locator('[data-slot="page-heading"]').getByRole("button", { name: "导入小说", exact: true }).waitFor();
   await finish(page);
   page = await open("/?empty=1&onboardingCompleted=1");
   await page.getByText("还没有工程", { exact: true }).waitFor();
   await page.getByText("导入小说 → 打开章节 → 开始听", { exact: true }).waitFor();
-  await page
-    .getByRole("main", { name: "书架", exact: true })
-    .getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true })
-    .waitFor();
+  // 没有工程时不渲染空网格；导入入口只在页头。
+  assert.equal(await page.getByRole("region", { name: "工程", exact: true }).count(), 0);
+  await page.locator('[data-slot="page-heading"]').getByRole("button", { name: "导入小说", exact: true }).waitFor();
   await finish(page);
   page = await open("/models");
   await clearSearch(page, "搜索模型");
@@ -133,21 +143,47 @@ try {
   await settings.waitFor({ state: "hidden" });
   await finish(page);
   console.log("PASS searches, detail overlays, batch selection, creation drafts, validation and settings Escape");
-  let count = 0;
-  for (const mode of ["browser", "desktop"]) for (const locale of ["zh", "en"]) for (const theme of ["light", "dark"]) {
-    for (const path of ["/", "/models", "/voices", "/voices/new", "/project/sample", "/project/sample?section=characters", "/project/sample?section=results", ...["general", "models", "storage", "language", "shortcuts", "guide", "about"].map(section => `/settings?section=${section}`), "/missing"]) {
-      console.log(`Checking ${mode} ${locale} ${theme} ${path}`);
-      const page = await open(path, { mode, locale, theme });
-      if (path.startsWith("/settings")) await page.locator('[data-slot="settings-page"]').waitFor();
-      await page.evaluate(() => document.fonts.ready);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${mode} ${locale} ${theme} ${path} overflows`);
-      assert.equal(await page.getByText("Something went wrong", { exact: false }).count(), 0);
-      if (mode === "desktop" && theme === "light" && locale === "zh" && ["/", "/models", "/voices", "/voices/new", "/project/sample?section=characters", "/settings?section=general", "/settings?section=storage"].includes(path)) await page.screenshot({ path: `${output}/desktop-${path.replace(/[^a-z]+/g, "-") || "home"}.png`, animations: "disabled" });
-      await finish(page); count++;
+} finally { await browser.close(); }
+});
+
+const screens = [
+  "/", "/import", "/models", "/voices", "/voices/new", "/project/sample",
+  "/project/sample?section=characters", "/project/sample?section=results",
+  ...["general", "models", "storage", "language", "shortcuts", "guide", "about"].map(
+    (section) => `/settings?section=${section}`,
+  ),
+  "/missing",
+];
+const screenshots = [
+  "/", "/import", "/models", "/voices", "/voices/new",
+  "/project/sample?section=characters", "/settings?section=general",
+  "/settings?section=storage",
+];
+
+test.describe("desktop-polish layout", () => {
+  test.describe.configure({ mode: "parallel" });
+  for (const mode of ["browser", "desktop"]) {
+    for (const locale of ["zh", "en"]) {
+      for (const theme of ["light", "dark"]) {
+        test(`${mode} ${locale} ${theme} at 1024×680`, async ({ flowBrowser: browser }) => {
+          const { open, finish } = desktopFixture(browser);
+          for (const path of screens) {
+            await test.step(path, async () => {
+              const page = await open(path, { mode, locale, theme });
+              if (path.startsWith("/settings")) {
+                await page.locator('[data-slot="settings-page"]').waitFor();
+              }
+              await page.evaluate(() => document.fonts.ready);
+              assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${path} overflows`);
+              assert.equal(await page.getByText("Something went wrong", { exact: false }).count(), 0);
+              if (mode === "desktop" && locale === "zh" && theme === "light" && screenshots.includes(path)) {
+                await page.screenshot({ path: `${output}/desktop-${path.replace(/[^a-z]+/g, "-") || "home"}.png`, animations: "disabled" });
+              }
+              await finish(page);
+            });
+          }
+        });
+      }
     }
   }
-  assert.deepEqual(unexpected, []);
-  assert.deepEqual(errors, []);
-  console.log(`PASS ${count} page/theme/locale/runtime combinations at 1024×680; no page errors or unexpected IPC`);
-} finally { await browser.close(); }
 });

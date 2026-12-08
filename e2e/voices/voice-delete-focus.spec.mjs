@@ -14,7 +14,8 @@ try {
     await page.getByRole("button", { name: `查看音色「${name}」` }).click();
     await page.getByRole("button", { name: "管理音色", exact: true }).click();
     await page.getByRole("button", { name: "删除音色…" }).click();
-    await page.getByText(`已删除音色「${name}」。`).waitFor();
+    // 音色与详情一起从列表消失，删除结果由顶部提示回执。
+    await page.getByRole("region", { name: "通知" }).getByText(`已删除音色「${name}」`).waitFor();
     await page.waitForFunction(el => document.activeElement === el, await search.elementHandle());
     assert.equal(await page.getByRole("button", { name: `查看音色「${name}」` }).count(), 0);
   }

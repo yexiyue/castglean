@@ -2,6 +2,17 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import { ChevronRightIcon, IntegrationPlugIcon } from "@/components/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
@@ -131,17 +142,26 @@ export function LlmConnectionDetail({
   busy: boolean;
   onEdit: (connection: LlmConnection) => void;
   onEditModel: (connection: LlmConnection, model: LlmModel) => void;
-  onDelete: (connection: LlmConnection) => void;
+  // 返回删除失败的原因，成功返回 null。
+  onDelete: (connection: LlmConnection) => Promise<string | null>;
   onDefault: (selected: ModelSelection) => void;
   onCancel: () => void;
   onTest: (connection: LlmConnection, model: LlmModel) => void;
 }) {
   const { t } = useLingui();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [openModel, setOpenModel] = useState(initialModelId ?? null);
   const [query, setQuery] = useState("");
   const matchingModels =
     detail?.models.filter((model) => matchesLlmModel(model, query)) ?? [];
+  // 失败原因留在弹窗内供重试；成功时父级切回连接列表，本组件随详情卸载。
+  async function removeConnection() {
+    if (!detail) return;
+    const failure = await onDelete(detail);
+    if (failure) setDeleteError(failure);
+    else setConfirmDelete(false);
+  }
   return (
     <div className="space-y-4">
       {detail ? (
@@ -160,39 +180,54 @@ export function LlmConnectionDetail({
               >
                 <Trans comment="编辑当前已保存的 LLM 连接">编辑连接</Trans>
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+              <AlertDialog
+                open={confirmDelete}
+                onOpenChange={(open) => {
+                  // 删除进行中忽略关闭请求，结果未知时不让弹窗消失。
+                  if (busy) return;
+                  if (open) setDeleteError(null);
+                  setConfirmDelete(open);
+                }}
               >
-                <Trans comment="删除 LLM 连接">删除</Trans>
-              </Button>
+                <AlertDialogTrigger
+                  render={<Button variant="ghost" size="sm" disabled={busy} />}
+                >
+                  <Trans comment="删除 LLM 连接">删除</Trans>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="wrap-anywhere">
+                      <Trans comment="连接名称出现在删除确认标题中">
+                        删除连接「{detail.name}」？
+                      </Trans>
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      <Trans>
+                        将删除此连接及其密钥，此连接下的模型配置和能力测试记录也会删除。
+                      </Trans>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  {deleteError ? (
+                    <p role="alert" className="text-sm text-destructive">
+                      {deleteError}
+                    </p>
+                  ) : null}
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={busy}>
+                      <Trans comment="放弃删除并关闭确认">取消</Trans>
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={() => void removeConnection()}
+                    >
+                      <Trans comment="确认删除 LLM 连接">删除连接</Trans>
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
-          {confirmDelete ? (
-            <div className="flex flex-wrap items-center gap-2 border-y py-2 text-sm">
-              <span>
-                <Trans>
-                  删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。
-                </Trans>
-              </span>
-              <Button
-                variant="destructive"
-                disabled={busy}
-                onClick={() => onDelete(detail)}
-              >
-                <Trans comment="确认删除 LLM 连接">确认删除</Trans>
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setConfirmDelete(false)}
-              >
-                <Trans comment="取消删除连接">取消</Trans>
-              </Button>
-            </div>
-          ) : null}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">

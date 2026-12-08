@@ -146,7 +146,7 @@ msgid "{0} 条试听未能生成"
 msgstr "{0} 条试听未能生成"
 
 #. placeholder {0}: file.filename
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "{0} 的 TXT 字符编码"
 msgstr "{0} 的 TXT 字符编码"
 
@@ -465,7 +465,7 @@ msgstr "NVIDIA CUDA 加速"
 #~ msgstr "TXT 字符编码"
 
 #. 模式下拉的可见标签
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "TXT 导入方式"
 msgstr "TXT 导入方式"
 
@@ -688,7 +688,7 @@ msgstr "个音色"
 msgid "中"
 msgstr "中"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "中间"
 msgstr "中间"
 
@@ -775,11 +775,16 @@ msgstr "人工绑定 · 不会自动更换"
 #~ msgstr "仅保存在本机应用配置目录，不会写入工程或日志。"
 
 #. 拖放悬停格式提示
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "仅支持 .txt 文件"
 msgstr "仅支持 .txt 文件"
 
-#: src/components/projects/novel-import-dialog.tsx
+#. 导入页拖放区格式说明
+#: src/components/projects/import-dropzone.tsx
+msgid "仅支持 .txt，可一次添加多个文件。"
+msgstr "仅支持 .txt，可一次添加多个文件。"
+
+#: src/components/projects/novel-import-page.tsx
 msgid "仅支持 TXT 文件，请检查拖入或选择的文件。"
 msgstr "仅支持 TXT 文件，请检查拖入或选择的文件。"
 
@@ -854,7 +859,7 @@ msgstr "从这里播放"
 msgid "从这里继续"
 msgstr "从这里继续"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "以下是编码预览，并非分章后的正文。"
 msgstr "以下是编码预览，并非分章后的正文。"
 
@@ -1424,6 +1429,7 @@ msgid "关闭思考"
 msgstr "关闭思考"
 
 #: src/components/projects/workspace-read-failure.tsx
+#: src/components/ui/toast.tsx
 msgid "关闭提示"
 msgstr "关闭提示"
 
@@ -1849,13 +1855,24 @@ msgstr "删除未完成。请等待试听、生成或导入导出任务结束后
 #~ msgstr "删除此连接及其密钥？已有诊断记录会保留。"
 
 #: src/components/settings/llm-connection-browser.tsx
-msgid "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
-msgstr "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
+#~ msgid "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
+#~ msgstr "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
+
+#. 确认删除 LLM 连接
+#: src/components/settings/llm-connection-browser.tsx
+msgid "删除连接"
+msgstr "删除连接"
 
 #. placeholder {0}: connection.name
 #: src/components/settings/llm-settings.tsx
 #~ msgid "删除连接 {0}"
 #~ msgstr "删除连接 {0}"
+
+#. 连接名称出现在删除确认标题中
+#. placeholder {0}: detail.name
+#: src/components/settings/llm-connection-browser.tsx
+msgid "删除连接「{0}」？"
+msgstr "删除连接「{0}」？"
 
 #. 库内音色的永久删除操作
 #: src/components/voices/library-voice-editor.tsx
@@ -2237,9 +2254,9 @@ msgstr "发送消息…"
 
 #. 关闭模型选择器并丢弃此次勾选
 #. 关闭资源准备确认，不发起下载
-#. 取消删除连接
 #. 取消手动添加模型
 #. 取消编辑 LLM 连接
+#. 放弃删除并关闭确认
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
 #: src/components/assistant-ui/elements/thread.aui.tsx
@@ -2840,9 +2857,13 @@ msgstr "定位并修正"
 msgid "密钥保存在系统凭据库。本地服务可留空。"
 msgstr "密钥保存在系统凭据库。本地服务可留空。"
 
+#: src/components/projects/novel-import-page.tsx
+msgid "导入 {count} 个文件"
+msgstr "导入 {count} 个文件"
+
 #: src/routes/index.tsx
-msgid "导入 TXT 后自动分章并保存在本机，下次打开直接继续制作。"
-msgstr "导入 TXT 后自动分章并保存在本机，下次打开直接继续制作。"
+#~ msgid "导入 TXT 后自动分章并保存在本机，下次打开直接继续制作。"
+#~ msgstr "导入 TXT 后自动分章并保存在本机，下次打开直接继续制作。"
 
 #: src/routes/index.tsx
 #~ msgid "导入 TXT 后自动分章并保存在本机，下次直接从最近工程继续。"
@@ -2868,6 +2889,11 @@ msgstr "导入 TXT 小说，打开第一章开始听。"
 msgid "导入，保留已有信息"
 msgstr "导入，保留已有信息"
 
+#. 追加文件的目标书籍
+#: src/components/projects/novel-import-page.tsx
+msgid "导入到"
+msgstr "导入到"
+
 #. 使用指南第一步标题
 #: src/components/settings/guide-settings.tsx
 #~ msgid "导入原文"
@@ -2888,7 +2914,7 @@ msgstr "导入原文后，在这里检查分章和人物归属。"
 
 #. 首次使用引导：创建第一个工程
 #: src/components/onboarding/first-run-guide.tsx
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 #: src/routes/index.tsx
 msgid "导入小说"
@@ -2899,7 +2925,7 @@ msgstr "导入小说"
 msgid "导入小说 → 打开章节 → 开始听"
 msgstr "导入小说 → 打开章节 → 开始听"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "导入小说需要桌面应用。"
 msgstr "导入小说需要桌面应用。"
 
@@ -2997,6 +3023,10 @@ msgstr "将 {0} 设为默认模型"
 #: src/components/projects/character-voice-picker.tsx
 msgid "将「{0}」绑定给「{targetLabel}」，来源：{1}，ID：{2}"
 msgstr "将「{0}」绑定给「{targetLabel}」，来源：{1}，ID：{2}"
+
+#: src/components/settings/llm-connection-browser.tsx
+msgid "将删除此连接及其密钥，此连接下的模型配置和能力测试记录也会删除。"
+msgstr "将删除此连接及其密钥，此连接下的模型配置和能力测试记录也会删除。"
 
 #: src/components/projects/delete-book-dialog.tsx
 msgid "将删除这本书的章节、配音和制作记录。原始 TXT 和已导出的文件会保留。"
@@ -3168,7 +3198,7 @@ msgstr "工程会话"
 msgid "工程保存在本机。读取失败时原记录仍会保留。"
 msgstr "工程保存在本机。读取失败时原记录仍会保留。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "工程名称"
 msgstr "工程名称"
 
@@ -3185,7 +3215,7 @@ msgstr "工程导航"
 msgid "工程尚未导入原文"
 msgstr "工程尚未导入原文"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "工程已变化，请重新读取后重试。"
 msgstr "工程已变化，请重新读取后重试。"
 
@@ -3313,9 +3343,23 @@ msgstr "已允许"
 msgid "已关闭问题"
 msgstr "已关闭问题"
 
+#. placeholder {0}: book.title
+#: src/components/projects/delete-book-dialog.tsx
+msgid "已删除《{0}》"
+msgstr "已删除《{0}》"
+
+#. placeholder {0}: connection.name
+#: src/components/settings/llm-settings.tsx
+msgid "已删除连接「{0}」"
+msgstr "已删除连接「{0}」"
+
 #: src/components/voices/my-voice-library.tsx
-msgid "已删除音色「{deletedName}」。"
-msgstr "已删除音色「{deletedName}」。"
+#~ msgid "已删除音色「{deletedName}」。"
+#~ msgstr "已删除音色「{deletedName}」。"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "已删除音色「{name}」"
+msgstr "已删除音色「{name}」"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "已到最后一章"
@@ -3397,7 +3441,7 @@ msgstr "已完成 {0} / {1} 个原文窗口"
 msgid "已导入"
 msgstr "已导入"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "已导入：{filename}"
 msgstr "已导入：{filename}"
 
@@ -3515,6 +3559,10 @@ msgstr "已清理 {0} 项：旧试听临时文件和设备校准数据。"
 #~ msgid "已清理可回收的应用缓存。"
 #~ msgstr "已清理可回收的应用缓存。"
 
+#: src/components/settings/llm-settings.tsx
+msgid "已清理旧密钥"
+msgstr "已清理旧密钥"
+
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "已清理设备校准缓存。"
 #~ msgstr "已清理设备校准缓存。"
@@ -3532,6 +3580,15 @@ msgstr "已生成"
 #: src/components/projects/character-target-list.tsx
 #~ msgid "已确认（{0}）"
 #~ msgstr "已确认（{0}）"
+
+#. placeholder {0}: candidate.voice.name
+#: src/components/voices/voice-candidate-card.tsx
+msgid "已移除候选「{0}」"
+msgstr "已移除候选「{0}」"
+
+#: src/hooks/use-candidate-mutation.ts
+#~ msgid "已移除候选「{name}」"
+#~ msgstr "已移除候选「{name}」"
 
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "已绑定"
@@ -3714,7 +3771,7 @@ msgstr "建议已保存"
 msgid "建议目录"
 msgstr "建议目录"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "开头"
 msgstr "开头"
 
@@ -4063,7 +4120,7 @@ msgstr "待审阅"
 msgid "待审阅片段"
 msgstr "待审阅片段"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "待导入"
 msgstr "待导入"
 
@@ -4198,6 +4255,14 @@ msgstr "所属卷"
 #: src/components/voices/voice-library-rows.tsx
 msgid "所属模型"
 msgstr "所属模型"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "所有文件并入同一本书，并按标题自动分章。"
+msgstr "所有文件并入同一本书，并按标题自动分章。"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "所有文件并入同一本书，每个文件作为一章，不再分章。"
+msgstr "所有文件并入同一本书，每个文件作为一章，不再分章。"
 
 #: src/components/projects/character-alias-form.tsx
 msgid "所选原文如何支持此别名"
@@ -4335,10 +4400,19 @@ msgstr "拒绝试听计划"
 msgid "拖动音轨边界时"
 msgstr "拖动音轨边界时"
 
+#. 导入页拖放区主提示
+#: src/components/projects/import-dropzone.tsx
+msgid "拖放 TXT 到此处"
+msgstr "拖放 TXT 到此处"
+
 #. 初始导入卡主标题
 #: src/routes/new.tsx
 #~ msgid "拖放 TXT 到窗口任意位置"
 #~ msgstr "拖放 TXT 到窗口任意位置"
+
+#: src/components/projects/import-dropzone.tsx
+msgid "拖放或选择更多 TXT 文件"
+msgstr "拖放或选择更多 TXT 文件"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "拼接中"
@@ -4726,7 +4800,7 @@ msgstr "操作未保存，请刷新后重试。已有结果保留。"
 #~ msgid "操作未完成，已有结果保留。"
 #~ msgstr "操作未完成，已有结果保留。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "操作未完成，已有草案仍保留。请检查文件和存储权限后重试。"
 msgstr "操作未完成，已有草案仍保留。请检查文件和存储权限后重试。"
 
@@ -4870,7 +4944,7 @@ msgstr "数字输入"
 msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
 msgstr "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "整本小说，自动分章"
 msgstr "整本小说，自动分章"
@@ -4905,7 +4979,7 @@ msgstr "整章生成"
 #~ msgid "整章音频文件已不可用，可重新生成"
 #~ msgstr "整章音频文件已不可用，可重新生成"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "文件、正文范围或结果超过限制，请缩小范围。"
 msgstr "文件、正文范围或结果超过限制，请缩小范围。"
 
@@ -5102,7 +5176,7 @@ msgstr "无法打开缓存目录，请检查目录权限后重试。"
 msgid "无法打开章节分析结果。"
 msgstr "无法打开章节分析结果。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "无法按所选编码读取，请选择其他编码。"
 msgstr "无法按所选编码读取，请选择其他编码。"
 
@@ -5169,7 +5243,7 @@ msgstr "无法读取当前音色，请重试。"
 msgid "无法读取影响范围，尚未提交；重试会先读取。"
 msgstr "无法读取影响范围，尚未提交；重试会先读取。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "无法读取恢复草案，原记录已保留。"
 msgstr "无法读取恢复草案，原记录已保留。"
 
@@ -5186,7 +5260,7 @@ msgstr "无法读取方案，原记录仍保留。"
 msgid "无法读取本地工程"
 msgstr "无法读取本地工程"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "无法读取本地工程。"
 msgstr "无法读取本地工程。"
 
@@ -5566,7 +5640,7 @@ msgid "未变化"
 msgstr "未变化"
 
 #. 音色任务未成功结束
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/voices/studio-job-feedback.tsx
 msgid "未完成"
 msgstr "未完成"
@@ -5670,6 +5744,10 @@ msgstr "未能生成选区归属建议。"
 #~ msgid "未能确认保存结果，修改仍保留。请重新读取后核对。"
 #~ msgstr "未能确认保存结果，修改仍保留。请重新读取后核对。"
 
+#: src/components/voices/voice-candidate-card.tsx
+msgid "未能确认候选已移除。关闭此窗口后可查看候选状态。"
+msgstr "未能确认候选已移除。关闭此窗口后可查看候选状态。"
+
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "未能确认停顿修改，输入已保留。请重试原操作。"
 #~ msgstr "未能确认停顿修改，输入已保留。请重试原操作。"
@@ -5708,7 +5786,7 @@ msgstr "未识别到标题"
 msgid "未选范围保留当前结果。勾选冲突表示允许替换该范围的人工修改。"
 msgstr "未选范围保留当前结果。勾选冲突表示允许替换该范围的人工修改。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "末尾"
 msgstr "末尾"
 
@@ -5887,7 +5965,7 @@ msgid "极低"
 msgstr "极低"
 
 #. 拖放悬停提示
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "松开以导入 TXT"
 msgstr "松开以导入 TXT"
 
@@ -6396,7 +6474,7 @@ msgstr "模型验证未完成，请重试验证；若仍然失败，请重新准
 msgid "正则表达式"
 msgstr "正则表达式"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "正则规则无效或超过限制。请使用不含前后向断言的规则。"
 msgstr "正则规则无效或超过限制。请使用不含前后向断言的规则。"
 
@@ -6586,6 +6664,10 @@ msgstr "正在安装更新…"
 #: src/components/models/model-resource-feedback.tsx
 msgid "正在完成下载…"
 msgstr "正在完成下载…"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "正在导入…"
+msgstr "正在导入…"
 
 #: src/components/projects/chapter-wav-export.tsx
 #~ msgid "正在导出 WAV"
@@ -6882,7 +6964,7 @@ msgstr "正在验证…"
 #~ msgid "正文"
 #~ msgstr "正文"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "正文已导入，请移除此文件。"
 msgstr "正文已导入，请移除此文件。"
 
@@ -6968,15 +7050,19 @@ msgstr "歧义"
 #~ msgid "每个 TXT 文件作为一章，适合已按章拆分的文件。"
 #~ msgstr "每个 TXT 文件作为一章，适合已按章拆分的文件。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "每个文件作为一章"
 msgstr "每个文件作为一章"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "每个文件单独成书"
 msgstr "每个文件单独成书"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "每个文件单独成书，书名取自文件名，并按标题自动分章。"
+msgstr "每个文件单独成书，书名取自文件名，并按标题自动分章。"
 
 #: src/components/settings/llm-settings.tsx
 msgid "每个连接最多添加 256 个模型。"
@@ -7250,6 +7336,10 @@ msgstr "清除选择"
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "演绎"
 #~ msgstr "演绎"
+
+#: src/routes/index.tsx
+msgid "点击右上角「导入小说」，或把 TXT 拖进窗口。导入后自动分章并保存在本机。"
+msgstr "点击右上角「导入小说」，或把 TXT 拖进窗口。导入后自动分章并保存在本机。"
 
 #: src/components/analysis/annotated-line.tsx
 #~ msgid "点击查看归属"
@@ -7616,8 +7706,8 @@ msgstr "确认准备"
 
 #. 确认删除 LLM 连接
 #: src/components/settings/llm-connection-browser.tsx
-msgid "确认删除"
-msgstr "确认删除"
+#~ msgid "确认删除"
+#~ msgstr "确认删除"
 
 #: src/components/projects/character-alias-form.tsx
 msgid "确认别名关系"
@@ -7717,14 +7807,14 @@ msgstr "移动到片段之后"
 #. 删除一条分章规则
 #. 移除尚未导入的 TXT
 #: src/components/projects/heading-rules-editor.tsx
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "移除"
 msgstr "移除"
 
 #. placeholder {0}: file.filename
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "移除 {0}"
 msgstr "移除 {0}"
 
@@ -7736,6 +7826,12 @@ msgstr "移除候选"
 #: src/components/voices/candidate-mutation-recovery.tsx
 msgid "移除候选：{label}"
 msgstr "移除候选：{label}"
+
+#. Confirm discarding a temporary voice candidate; the placeholder is its display name
+#. placeholder {0}: candidate.voice.name
+#: src/components/voices/voice-candidate-card.tsx
+msgid "移除候选「{0}」？"
+msgstr "移除候选「{0}」？"
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "移除原文引用"
@@ -7772,8 +7868,8 @@ msgid "移除规则 {0}"
 msgstr "移除规则 {0}"
 
 #: src/components/voices/voice-candidate-card.tsx
-msgid "移除这个候选？"
-msgstr "移除这个候选？"
+#~ msgid "移除这个候选？"
+#~ msgstr "移除这个候选？"
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "移除追问目标"
@@ -8491,7 +8587,7 @@ msgstr "设计草稿"
 msgid "访问凭据（可选）"
 msgstr "访问凭据（可选）"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "诊断正在使用草案，请先停止诊断。"
 msgstr "诊断正在使用草案，请先停止诊断。"
 
@@ -8841,7 +8937,7 @@ msgstr "请输入准确转写，最多 16384 字节。"
 msgid "请输入名称，最多 256 字节。"
 msgstr "请输入名称，最多 256 字节。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "请输入工程名称。"
 msgstr "请输入工程名称。"
 
@@ -8916,7 +9012,7 @@ msgstr "请重新读取模型资源目录。"
 msgid "请重试，或返回工程首页重新打开。已保存的工程文件不会被修改。"
 msgstr "请重试，或返回工程首页重新打开。已保存的工程文件不会被修改。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "请重试以确认上次导入结果；确认前不能更改编码或移除文件。"
 msgstr "请重试以确认上次导入结果；确认前不能更改编码或移除文件。"
 
@@ -9309,7 +9405,7 @@ msgstr "返回连接详情"
 msgid "返回选项"
 msgstr "返回选项"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "返回章节"
 msgstr "返回章节"
 
@@ -9354,8 +9450,12 @@ msgid "还没有角色"
 msgstr "还没有角色"
 
 #: src/components/voices/voice-candidate-card.tsx
-msgid "这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。"
-msgstr "这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。"
+msgid "这个候选尚未保存，移除后无法恢复。"
+msgstr "这个候选尚未保存，移除后无法恢复。"
+
+#: src/components/voices/voice-candidate-card.tsx
+#~ msgid "这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。"
+#~ msgstr "这个候选尚未保存，移除后无法恢复。你也可以取消并先保存到音色库。"
 
 #: src/components/route-states.tsx
 msgid "这个页面不存在"
@@ -9402,8 +9502,12 @@ msgid "连接名称"
 msgstr "连接名称"
 
 #: src/lib/llm.ts
-msgid "连接正在使用中，请等待任务结束后修改。"
-msgstr "连接正在使用中，请等待任务结束后修改。"
+#~ msgid "连接正在使用中，请等待任务结束后修改。"
+#~ msgstr "连接正在使用中，请等待任务结束后修改。"
+
+#: src/lib/llm.ts
+msgid "连接正在使用中，请等待任务结束后再试。"
+msgstr "连接正在使用中，请等待任务结束后再试。"
 
 #: src/components/settings/llm-settings.tsx
 #~ msgid "连接测试"
@@ -9432,6 +9536,14 @@ msgstr "连续收听"
 #: src/components/projects/playback-queue-production.tsx
 msgid "连续收听章数"
 msgstr "连续收听章数"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "追加到这本书，并按标题自动分章。"
+msgstr "追加到这本书，并按标题自动分章。"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "追加到这本书，每个文件作为一章，不再分章。"
+msgstr "追加到这本书，每个文件作为一章，不再分章。"
 
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/structure-actions.tsx
@@ -9473,7 +9585,7 @@ msgstr "选择 25 MiB 以内的非空 WAV。试听和保存参考录音无需下
 #~ msgid "选择 TXT 并继续"
 #~ msgstr "选择 TXT 并继续"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/import-dropzone.tsx
 msgid "选择 TXT 文件"
 msgstr "选择 TXT 文件"
 
@@ -9519,6 +9631,10 @@ msgstr "选择应用数据目录"
 #: src/components/settings/engine-storage-settings.tsx
 msgid "选择应用缓存目录"
 msgstr "选择应用缓存目录"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "选择或拖入 TXT，确认编码后导入。"
+msgstr "选择或拖入 TXT，确认编码后导入。"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "选择旁白音色"
@@ -9659,6 +9775,10 @@ msgstr "逐行匹配；支持章节、卷与排除规则。不支持前后向断
 #: src/components/settings/settings-panel.tsx
 msgid "通用"
 msgstr "通用"
+
+#: src/components/ui/toast.tsx
+msgid "通知"
+msgstr "通知"
 
 #. 模型测试通过
 #: src/components/settings/llm-model-probe-row.tsx
@@ -9912,7 +10032,7 @@ msgstr "重新读取失败，原操作仍保留。"
 msgid "重新读取失败，原请求仍保留。"
 msgstr "重新读取失败，原请求仍保留。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "重新读取工程"
 msgstr "重新读取工程"
 
@@ -10701,7 +10821,7 @@ msgstr "预置音色读取失败"
 msgid "预览已失效，请重新检查音色包。"
 msgstr "预览已失效，请重新检查音色包。"
 
-#: src/components/projects/novel-import-dialog.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "预览片段在原文中有重叠。"
 msgstr "预览片段在原文中有重叠。"
 
