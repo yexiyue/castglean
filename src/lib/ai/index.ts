@@ -1,5 +1,6 @@
 export {
   AiRequestError,
+  AiSubscriptionError,
   activeRun,
   DesktopAgent,
   HOST_RUNTIME_OPTIONS,

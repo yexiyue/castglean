@@ -14,7 +14,8 @@ import { configuration, page } from "./ai-fixtures.mjs";
 import { regressionSnapshot } from "./agent-session-regressions.mjs";
 import "../../src/index.css";
 
-const scenario = new URLSearchParams(location.search).get("scenario");
+const fixtureParams = new URLSearchParams(location.search);
+const scenario = fixtureParams.get("scenario");
 const calls: string[] = [];
 const submissions: unknown[] = [];
 const question = { id: "question", reason: "human_input", message: "请补充章节范围", responseSchema: { type: "string" } };
@@ -22,7 +23,25 @@ const current = page(1, (scenario === "interrupt" || scenario === "casting") ? "
 current.session.title = "已有会话";
 if (scenario === "retry") {
   current.run.status = "failed";
+  if (fixtureParams.has("longReply")) {
+    current.messages[0].content += "\n\n" + "已读取这一段章节。\n\n".repeat(24);
+  }
   current.messages.unshift({ id: "question-message", role: "user", content: "检查分章" });
+}
+if (scenario === "retry-history") {
+  const failure = { ...current.run, id: "earlier-run", status: "failed" };
+  current.run.retryOf = failure.id;
+  current.messages.unshift(
+    { id: "question-message", role: "user", content: "检查分章" },
+    { id: "earlier-answer", role: "assistant", content: "正在读取章节。" },
+  );
+  current.records.unshift({
+    ...current.records[0],
+    id: "earlier-answer",
+    runId: failure.id,
+    status: "interrupted",
+  });
+  current.runs = [failure];
 }
 if (scenario === "interrupt") current.interrupts = [question];
 if (scenario === "casting") {
@@ -38,8 +57,9 @@ if (scenario === "casting") {
   }];
 }
 current.run.workspaceContext = {action: scenario === "casting" ? "cast" : scenario === "stop" ? "analyze" : "auto", chapterId: null};
-current.runs = [current.run];
+current.runs.push(current.run);
 let channel: { onmessage: (value: unknown) => void } | undefined;
+let failNextSubscription = false;
 function snapshot(restore = true) {
   const snapshot = regressionSnapshot(current, restore);
   if (current.run.status === "failed")
@@ -51,10 +71,25 @@ Object.assign(window, {
   agentRegression: {
     calls,
     submissions,
-    finishRetry(status: "failed" | "succeeded") {
+    failNextSubscription() {
+      failNextSubscription = true;
+    },
+    finishRetry(
+      status: "failed" | "succeeded" | "waiting_for_input",
+      { resync = false } = {},
+    ) {
       current.run.status = status;
-      current.session.sequence++;
-      channel!.onmessage(snapshot(false));
+      if (status === "waiting_for_input") {
+        current.interrupts = [question];
+        current.messages.push({ id: "pending-answer", role: "assistant", content: "" });
+        current.records.push({ ...current.records[0], id: "pending-answer", runId: current.run.id });
+      }
+      current.session.sequence += resync ? 2 : 1;
+      channel!.onmessage(
+        resync
+          ? { type: "reset", cursor: current.session.sequence }
+          : snapshot(false),
+      );
     },
     finishCancellation() {
       current.run.status = "cancelled";
@@ -70,6 +105,10 @@ mockIPC((command, args) => {
     case "agent_history":
       return structuredClone(current);
     case "agent_subscribe":
+      if (failNextSubscription) {
+        failNextSubscription = false;
+        throw "storage_failed";
+      }
       channel = args!.channel as typeof channel;
       channel!.onmessage(snapshot());
       return;
@@ -77,6 +116,7 @@ mockIPC((command, args) => {
     case "agent_start":
       submissions.push(args);
       if (scenario === "retry") {
+        current.interrupts = [];
         current.run.retryOf = current.run.id;
         current.run.id = (args!.request as { input: { runId: string } }).input.runId;
         current.run.status = "running";
@@ -93,7 +133,6 @@ mockIPC((command, args) => {
     default: throw new Error(`Unexpected IPC: ${command}`);
   }
 });
-const fixtureParams = new URLSearchParams(location.search);
 const locale = fixtureParams.get("locale") === "en" ? "en" : "zh";
 document.documentElement.classList.toggle("dark", fixtureParams.get("theme") === "dark");
 i18n.load(locale, locale === "en" ? en : zh);

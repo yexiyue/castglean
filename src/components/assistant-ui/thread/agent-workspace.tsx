@@ -250,6 +250,11 @@ function AssistantMessageWithResults() {
   const page = ai.snapshot;
   const record = page?.records.find((row) => row.id === id);
   const run = page?.runs.find((item) => item.id === record?.runId);
+  const pastFailure =
+    run &&
+    run.id !== page?.run?.id &&
+    record?.status === "interrupted" &&
+    (run.status === "failed" || run.status === "interrupted");
   const context = run?.workspaceContext;
   const toolResults = new Set(
     Object.values(record?.tools ?? {}).map((item) => item.id),
@@ -267,6 +272,7 @@ function AssistantMessageWithResults() {
     );
   return (
     <ThreadAssistantMessage
+      showRuntimeError={false}
       moreActions={
         record?.forkable && !ai.active ? (
           <ActionBarMorePrimitive.Item
@@ -284,6 +290,11 @@ function AssistantMessageWithResults() {
       }
       artifacts={
         <>
+          {pastFailure && (
+            <p className="text-xs text-muted-foreground">
+              {t`此尝试未完成，已有内容保留。`}
+            </p>
+          )}
           {progress && (
             <ChapterAnalysisTask
               runId={run.id}

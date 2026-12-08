@@ -148,6 +148,8 @@ export class AiRequestError extends Error {
   }
 }
 
+export class AiSubscriptionError extends AiRequestError {}
+
 /** Fold the host's ordered records into one reply and its nested transcripts. */
 export const HOST_RUNTIME_OPTIONS = {
   joinAdjacentAssistantMessages: true,
@@ -426,10 +428,14 @@ export class DesktopAgent extends AbstractAgent {
             .catch(() => {});
       })
       .catch((error) => {
-        if (!closed)
-          subscriber.error(
-            new AiRequestError(this.options.failureText(), error),
+        if (!closed) {
+          const failure = new AiSubscriptionError(
+            this.options.failureText(),
+            error,
           );
+          failure.sessionId = this.threadId;
+          subscriber.error(failure);
+        }
         detach();
       });
     return detach;

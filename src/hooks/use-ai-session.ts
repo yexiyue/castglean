@@ -13,6 +13,7 @@ import {
 import {
   type AgentStart,
   AiRequestError,
+  AiSubscriptionError,
   activeRun,
   DesktopAgent,
   HOST_RUNTIME_OPTIONS,
@@ -249,28 +250,35 @@ export function useAiSession({
     adapters,
     onError: (error) => {
       if (
-        !(error instanceof AiRequestError) ||
-        !error.sessionId ||
-        error.sessionId === view.current
+        error instanceof AiRequestError &&
+        error.sessionId &&
+        error.sessionId !== view.current
       )
-        reportFailure(error);
+        return;
+      if (error instanceof AiSubscriptionError) reportReadFailure(error);
+      else reportFailure(error);
     },
     autoCancelPendingToolCalls: false,
     ...HOST_RUNTIME_OPTIONS,
   });
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
-  const restoreRuntime = useCallback((page: AgentPage) => {
-    following.current = true;
-    const thread = runtimeRef.current.thread;
-    thread.reset([]);
-    if (page.run || page.messages.length > 0) {
-      // The runtime reports replay failures through onError before rejecting.
-      void Promise.resolve(thread.resumeRun({ parentId: null })).catch(
-        () => {},
-      );
-    }
-  }, []);
+  const restoreRuntime = useCallback(
+    (page: AgentPage, { keepSettledMessages = false } = {}) => {
+      following.current = true;
+      const thread = runtimeRef.current.thread;
+      // Live replies and approvals need a clean replay to rebuild runtime state.
+      if (!keepSettledMessages || activeRun(page.run) || page.interrupts.length)
+        thread.reset([]);
+      if (page.run || page.messages.length > 0) {
+        // The runtime reports replay failures through onError before rejecting.
+        void Promise.resolve(thread.resumeRun({ parentId: null })).catch(
+          () => {},
+        );
+      }
+    },
+    [],
+  );
   const thread = runtime.thread;
   const threadState = useSyncExternalStore(
     useCallback((listener) => thread.subscribe(listener), [thread]),
@@ -327,6 +335,9 @@ export function useAiSession({
     setCheckingPending(false);
     const thread = runtimeRef.current.thread;
     following.current = true;
+    const resyncingCurrentSession =
+      runtimeSession.current === selected.id &&
+      reconnect?.sessionId === selected.id;
     if (runtimeSession.current !== selected.id) {
       thread.reset([]);
       setOlderLoading(false);
@@ -343,7 +354,9 @@ export function useAiSession({
         .then((page) => {
           if (!mounted) return;
           agent.restore(page);
-          restoreRuntime(page);
+          restoreRuntime(page, {
+            keepSettledMessages: resyncingCurrentSession,
+          });
         })
         .catch((error) => {
           if (mounted) reportReadFailure(error);
@@ -373,7 +386,7 @@ export function useAiSession({
       if (view.current !== selected.id) return;
       agent.close();
       agent.restore(page);
-      restoreRuntime(page);
+      restoreRuntime(page, { keepSettledMessages: readFailure });
     } catch (error) {
       if (view.current === selected.id) reportReadFailure(error);
     } finally {

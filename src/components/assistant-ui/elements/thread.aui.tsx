@@ -571,14 +571,21 @@ const ComposerAction: FC = () => {
   );
 };
 
-const MessageError: FC = () => {
+const MessageError: FC<{ showRuntimeError: boolean }> = ({
+  showRuntimeError,
+}) => {
   const { t } = useLingui();
+  const runState = useAuiState((state) => state.message.runState);
+  if (!showRuntimeError && !runState) return null;
+  const runStateLabel = runState === "in-progress" ? t`进行中` : t`未完成`;
   return (
     <MessagePrimitive.Error>
       <ErrorPrimitive.Root className="aui-message-error-root group/error mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 py-1 text-sm text-destructive data-[run-state=in-progress]:text-muted-foreground data-[run-state=stale]:text-warning-foreground">
         <TriangleAlertIcon className="hidden size-4 shrink-0 group-data-[run-state=stale]/error:block" />
         <LoaderCircleIcon className="hidden size-4 shrink-0 animate-spin group-data-[run-state=in-progress]/error:block motion-reduce:animate-none" />
-        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2 min-w-0 flex-1" />
+        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2 min-w-0 flex-1">
+          {showRuntimeError ? undefined : runStateLabel}
+        </ErrorPrimitive.Message>
         <ActionBarPrimitive.Resume asChild>
           <Button
             variant="secondary"
@@ -607,9 +614,16 @@ const MessageError: FC = () => {
 const AssistantMessage: FC<{
   hiddenToolCallIds?: ReadonlySet<string> | undefined;
   showIndicator?: boolean;
+  showRuntimeError?: boolean;
   artifacts?: ReactNode;
   moreActions?: ReactNode;
-}> = ({ hiddenToolCallIds, showIndicator = true, artifacts, moreActions }) => {
+}> = ({
+  hiddenToolCallIds,
+  showIndicator = true,
+  showRuntimeError = true,
+  artifacts,
+  moreActions,
+}) => {
   const { t } = useLingui();
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
@@ -708,7 +722,7 @@ const AssistantMessage: FC<{
             }
           }}
         </MessagePrimitive.GroupedParts>
-        <MessageError />
+        <MessageError showRuntimeError={showRuntimeError} />
       </div>
       {artifacts}
 

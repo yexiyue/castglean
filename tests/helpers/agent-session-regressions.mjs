@@ -9,10 +9,11 @@ export function regressionSnapshot(current, restore = true) {
       : [message],
   );
   const value = frame(snapshot, restore);
-  if (restore && snapshot.run && snapshot.records.some(({ id }) => id === "answer")) {
+  const anchor = snapshot.records.findLast(({ role }) => role === "assistant");
+  if (restore && snapshot.run && anchor) {
     value.events.splice(1, 0,
-      { type: "TEXT_MESSAGE_START", messageId: "answer", role: "assistant" },
-      { type: "TEXT_MESSAGE_END", messageId: "answer" },
+      { type: "TEXT_MESSAGE_START", messageId: anchor.id, role: "assistant" },
+      { type: "TEXT_MESSAGE_END", messageId: anchor.id },
     );
   }
   if (current.interrupts.length) {

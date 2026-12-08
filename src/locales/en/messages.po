@@ -5746,6 +5746,7 @@ msgid "未变化"
 msgstr "Unchanged"
 
 #. 音色任务未成功结束
+#: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/projects/import-file-row.tsx
 #: src/components/voices/studio-job-feedback.tsx
 msgid "未完成"
@@ -7113,9 +7114,9 @@ msgstr "Manuscript display"
 msgid "此处显示片段开头，后续原文保留。"
 msgstr "Only the beginning is shown here. The remaining source is preserved."
 
-#: src/components/ai-elements/agent-workspace.tsx
-#~ msgid "此尝试未完成，已有内容保留。"
-#~ msgstr "This attempt did not finish. Saved content is kept."
+#: src/components/assistant-ui/thread/agent-workspace.tsx
+msgid "此尝试未完成，已有内容保留。"
+msgstr "This attempt did not finish. Saved content is kept."
 
 #: src/components/casting/design-form.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -9709,6 +9710,7 @@ msgid "进度已保留，点击“继续下载”可恢复。"
 msgstr "Progress is saved. Select Resume download to continue."
 
 #. Accessible status for a currently running task step.
+#: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/elements/todo-list.tsx
 msgid "进行中"
 msgstr "In progress"

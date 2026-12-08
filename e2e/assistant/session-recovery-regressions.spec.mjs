@@ -112,6 +112,78 @@ for (const locale of ["zh", "en"]) {
   });
 }
 
+test("a failed run that needs resync keeps the existing reply mounted", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "retry&longReply=1");
+  const retry = page.getByRole("button", { name: "重试执行", exact: true });
+  await retry.click();
+  await expect(page.getByRole("button", { name: "停止生成", exact: true })).toBeVisible();
+  const log = page.getByRole("log");
+  const reply = log.getByText("🙂", { exact: true });
+  const existingReply = await reply.elementHandle();
+  await log.evaluate((node) => node.scrollTo({ top: 120, behavior: "instant" }));
+  await expect.poll(() => log.evaluate((node) => node.scrollTop)).toBe(120);
+  await page.evaluate(() => window.agentRegression.finishRetry("failed", { resync: true }));
+  await expect(page.getByText("请求失败", { exact: true })).toBeVisible();
+  await expect(page.getByRole("log").locator('[data-slot="error-state"]')).toHaveCount(1);
+  await expect(page.getByText("task_failed", { exact: true })).toHaveCount(0);
+  await expect(reply).toHaveCount(1);
+  expect(await existingReply.evaluate((node) => node.isConnected)).toBe(true);
+  await expect.poll(() => log.evaluate((node) => node.scrollTop)).toBe(120);
+  const calls = await page.evaluate(() => window.agentRegression.calls);
+  expect(calls.filter((call) => call === "agent_history")).toHaveLength(2);
+  expect(calls.filter((call) => call === "agent_start")).toHaveLength(1);
+});
+
+test("an unconfirmed subscription failure offers only read recovery", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "retry&locale=en&theme=dark");
+  await page.setViewportSize({ width: 380, height: 600 });
+  await page.getByRole("button", { name: "Retry execution", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop generating", exact: true })).toBeVisible();
+  const reply = page.getByRole("log").getByText("🙂", { exact: true });
+  const existingReply = await reply.elementHandle();
+  await page.evaluate(() => {
+    window.agentRegression.failNextSubscription();
+    window.agentRegression.finishRetry("succeeded", { resync: true });
+  });
+  const reread = page.getByRole("button", { name: "Reload conversation", exact: true });
+  await expect(reread).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry execution", exact: true })).toHaveCount(0);
+  await reread.click();
+  await expect(reread).toHaveCount(0);
+  await expect(reply).toHaveCount(1);
+  expect(await existingReply.evaluate((node) => node.isConnected)).toBe(true);
+  const submissions = await page.evaluate(() => window.agentRegression.submissions);
+  expect(submissions).toHaveLength(1);
+});
+
+test("reopening after a successful retry shows the earlier failed attempt", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "retry-history");
+  const replies = page.getByRole("log").locator('[data-role="assistant"]');
+  await expect(replies).toHaveCount(2);
+  await expect(replies.first()).toContainText("正在读取章节。");
+  await expect(replies.first()).toContainText("此尝试未完成，已有内容保留。");
+  await expect(replies.last()).toHaveText(/🙂/);
+  await expect(page.getByRole("button", { name: "重试执行", exact: true })).toHaveCount(0);
+});
+
+test("resync accepts a newly arrived question", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "retry");
+  await page.getByRole("button", { name: "重试执行", exact: true }).click();
+  await expect(page.getByRole("button", { name: "停止生成", exact: true })).toBeVisible();
+  await page.evaluate(() => window.agentRegression.finishRetry("waiting_for_input", { resync: true }));
+
+  const answer = page.getByRole("textbox", { name: "请补充章节范围" });
+  await answer.fill("第一章");
+  const submit = page.getByRole("button", { name: "提交回答并继续任务" });
+  await expect(submit).toBeEnabled();
+  await expect(page.getByRole("log").getByText("🙂", { exact: true })).toHaveCount(1);
+  await submit.click();
+  await expect.poll(() => page.evaluate(() => window.agentRegression.submissions.map(({request}) => request.input.resume))).toEqual([
+    undefined,
+    [{ interruptId: "question", status: "resolved", payload: "第一章" }],
+  ]);
+});
+
 test("casting approval submits only the selected edited previews", async ({ flowBrowser }) => {
   const page = await open(flowBrowser, "casting");
   await page.setViewportSize({ width: 380, height: 600 });

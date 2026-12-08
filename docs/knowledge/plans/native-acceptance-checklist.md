@@ -38,7 +38,8 @@
 
 ## 4. 选角与声音
 
-- [ ] 角色中心「推荐绑定音色」「AI 设计音色」快捷入口。来源：`restructure-character-center` [任务表](../../../openspec/changes/restructure-character-center/tasks.md)末段。已有：浏览器以合成 IPC 验过。
+- [x] 章节工作台和工程角色页斜杠菜单的「推荐绑定音色」「AI 设计音色」。2026-12-08 在 macOS 原生窗口用真实模型跑通，并验过推荐音色试听与采用、设计生成与入库绑定，以及重开工程读回绑定。见 [任务 9.3 与 9.4](../../../openspec/changes/restructure-character-center/tasks.md#9-统一工程助手快捷命令2026-12-08)。
+- [ ] 工程角色页欢迎区的「推荐绑定音色」「AI 设计音色」。已有：浏览器合成 IPC 验过。来源：[任务 7.2](../../../openspec/changes/restructure-character-center/tasks.md#7-角色绑定状态与助手快捷入口2026-11-30)。
 - [ ] 真实选角试听审批与步骤列表。来源：[选角步骤验证](../../../openspec/changes/archive/2026-12-07-show-casting-todo/validation.md)第 8 行。已有：无，写明原生窗口未复跑。
 - [ ] 助手界面配合真实模型、试听与合成引擎，以及窗口拖动。来源：[助手层级验证](../../../openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/validation.md)第 10、17、23、29、40、47 行。已有：macOS 开发窗口验过工程加载与右栏切换（2026-11-28）。
 - [ ] 结果卡就地操作各跑一轮：批准试听后卡内采用、分章后卡内采用、分析后采用并在检查器精修。来源：`agent-card-direct-operations` 任务 6.3。已有：无。
