@@ -146,7 +146,7 @@ msgid "{0} 条试听未能生成"
 msgstr "{0} previews failed"
 
 #. placeholder {0}: file.filename
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "{0} 的 TXT 字符编码"
 msgstr "TXT encoding for {0}"
 
@@ -232,6 +232,14 @@ msgstr "{count} / 500 characters"
 #: src/components/settings/settings-panel.tsx
 #~ msgid "{count} 个匹配的设置分类"
 #~ msgstr "{count} matching settings categories"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "{count} 个文件"
+msgstr "Files ({count})"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "{count} 个疑似乱码"
+msgstr "{count} possibly garbled"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "{done} / {total} 单元"
@@ -460,6 +468,7 @@ msgstr "NVIDIA CUDA acceleration"
 #~ msgstr "TXT encoding"
 
 #. 模式下拉的可见标签
+#. 模式下拉的可见标签
 #: src/components/projects/novel-import-page.tsx
 msgid "TXT 导入方式"
 msgstr "TXT import mode"
@@ -548,6 +557,10 @@ msgstr "The previous request has not been confirmed. Check it before starting an
 msgid "上次音色修改的结果尚未确认。重试会使用原操作身份。"
 msgstr "The previous voice edit is unconfirmed. Retrying uses the same operation ID."
 
+#: src/components/projects/import-file-row.tsx
+msgid "上移一位"
+msgstr "Move up"
+
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "下一个回复版本"
 msgstr "Next reply version"
@@ -574,6 +587,10 @@ msgstr "Next page"
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "下次请求使用的模型"
 msgstr "Model for the next request"
+
+#: src/components/projects/import-file-row.tsx
+msgid "下移一位"
+msgstr "Move down"
 
 #. 模型准备阶段
 #. 模型资源下载进行中
@@ -683,7 +700,7 @@ msgstr "voices"
 msgid "中"
 msgstr "Medium"
 
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "中间"
 msgstr "Middle"
 
@@ -730,6 +747,10 @@ msgstr "Theme"
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "也可输入回答"
 msgstr "Or type an answer"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "书名"
+msgstr "Book title"
 
 #. 首页书籍列表
 #: src/routes/index.tsx
@@ -855,8 +876,8 @@ msgid "从这里继续"
 msgstr "Resume here"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "以下是编码预览，并非分章后的正文。"
-msgstr "These are encoding samples, not chapter text."
+#~ msgid "以下是编码预览，并非分章后的正文。"
+#~ msgstr "These are encoding samples, not chapter text."
 
 #. OpenAI 兼容协议说明
 #: src/components/settings/llm-settings.tsx
@@ -2887,6 +2908,7 @@ msgid "导入，保留已有信息"
 msgstr "Import and keep existing information"
 
 #. 追加文件的目标书籍
+#. 追加文件的目标书籍
 #: src/components/projects/novel-import-page.tsx
 msgid "导入到"
 msgstr "Import into"
@@ -3003,10 +3025,24 @@ msgstr "Export diagnostics"
 msgid "导出音色包"
 msgstr "Export voice bundle"
 
+#. placeholder {0}: file.filename
+#: src/components/projects/import-file-row.tsx
+msgid "将 {0} 上移一位"
+msgstr "Move {0} up"
+
+#. placeholder {0}: file.filename
+#: src/components/projects/import-file-row.tsx
+msgid "将 {0} 下移一位"
+msgstr "Move {0} down"
+
 #. placeholder {0}: model.name
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "将 {0} 设为默认模型"
 msgstr "Set {0} as the default model"
+
+#: src/components/projects/import-file-row.tsx
+msgid "将 {encodingLabel} 应用到全部文件"
+msgstr "Apply {encodingLabel} to all files"
 
 #. placeholder {0}: selected.name
 #. placeholder {1}: selected.source
@@ -3196,8 +3232,8 @@ msgid "工程保存在本机。读取失败时原记录仍会保留。"
 msgstr "Projects are stored on this device. A read failure does not remove saved data."
 
 #: src/components/projects/novel-import-page.tsx
-msgid "工程名称"
-msgstr "Project name"
+#~ msgid "工程名称"
+#~ msgstr "Project name"
 
 #: src/routes/index.tsx
 msgid "工程导入、分章诊断与章节制作需要读取本机文件和模型，请在桌面应用中使用。"
@@ -3718,6 +3754,10 @@ msgstr "Library voice"
 #~ msgid "库音色与预置音色都可以绑定；预置音色需模型资源就绪后才能试听。"
 #~ msgstr "Close"
 
+#: src/components/projects/import-file-row.tsx
+msgid "应用到全部"
+msgstr "Apply to all"
+
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "应用到这组台词"
 msgstr "Apply to this group"
@@ -3768,7 +3808,7 @@ msgstr "Suggestions saved"
 msgid "建议目录"
 msgstr "Proposed directory"
 
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "开头"
 msgstr "Beginning"
 
@@ -3950,6 +3990,10 @@ msgstr "Voices or analysis have changed. The previous audio is kept; redo the au
 #~ msgid "当前工程"
 #~ msgstr "Current project"
 
+#: src/components/projects/novel-import-page.tsx
+msgid "当前批次已开始，完成后才可更改导入方式。"
+msgstr "The batch has started; finish it before changing the import mode."
+
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "当前文本、声音或模型版本已变化。请生成新版本，旧音频仍保留。"
 #~ msgstr "The text, voice or model version has changed. Generate a new version; previous audio is retained."
@@ -4118,8 +4162,8 @@ msgid "待审阅片段"
 msgstr "Unreviewed segment"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "待导入"
-msgstr "Pending import"
+#~ msgid "待导入"
+#~ msgstr "Pending import"
 
 #. Accessible status for a queued task step.
 #: src/components/assistant-ui/elements/todo-list.tsx
@@ -4254,12 +4298,20 @@ msgid "所属模型"
 msgstr "Model"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "所有文件并入同一本书，并按标题自动分章。"
-msgstr "All files go into one book, split into chapters by their headings."
+#~ msgid "所有文件并入同一本书，并按标题自动分章。"
+#~ msgstr "All files go into one book, split into chapters by their headings."
 
 #: src/components/projects/novel-import-page.tsx
-msgid "所有文件并入同一本书，每个文件作为一章，不再分章。"
-msgstr "All files go into one book, each file as a single chapter with no further splitting."
+msgid "所有文件并入同一本书，按标题自动分章。"
+msgstr "Combine all files into one book and split chapters by headings."
+
+#: src/components/projects/novel-import-page.tsx
+#~ msgid "所有文件并入同一本书，每个文件作为一章，不再分章。"
+#~ msgstr "All files go into one book, each file as a single chapter with no further splitting."
+
+#: src/components/projects/novel-import-page.tsx
+msgid "所有文件并入同一本书，每个文件作为一章。"
+msgstr "Combine all files into one book, using each file as a chapter."
 
 #: src/components/projects/character-alias-form.tsx
 msgid "所选原文如何支持此别名"
@@ -4408,8 +4460,8 @@ msgstr "Drop TXT files here"
 #~ msgstr "Drop TXT files anywhere in the window"
 
 #: src/components/projects/import-dropzone.tsx
-msgid "拖放或选择更多 TXT 文件"
-msgstr "Drop or choose more TXT files"
+#~ msgid "拖放或选择更多 TXT 文件"
+#~ msgstr "Drop or choose more TXT files"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "拼接中"
@@ -4941,10 +4993,13 @@ msgstr "Number field"
 msgid "整本书可共用旁白音色和语音模型，也可以切换为多角色朗读。"
 msgstr "Choose a narrator voice and speech model for this book, or switch to multiple characters."
 
-#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "整本小说，自动分章"
 msgstr "Whole novel, detect chapters"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "整本自动分章"
+msgstr "Whole book"
 
 #. First step of a casting job, before an optional preview approval.
 #: src/components/assistant-ui/tools/casting-plan.tsx
@@ -5637,7 +5692,7 @@ msgid "未变化"
 msgstr "Unchanged"
 
 #. 音色任务未成功结束
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 #: src/components/voices/studio-job-feedback.tsx
 msgid "未完成"
 msgstr "Not completed"
@@ -5783,7 +5838,7 @@ msgstr "No headings detected"
 msgid "未选范围保留当前结果。勾选冲突表示允许替换该范围的人工修改。"
 msgstr "Unselected ranges keep the current results. Selecting a conflict allows replacing human edits in that range."
 
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "末尾"
 msgstr "End"
 
@@ -6663,8 +6718,17 @@ msgid "正在完成下载…"
 msgstr "Finishing download…"
 
 #: src/components/projects/novel-import-page.tsx
+msgid "正在导入 {current}/{total}…"
+msgstr "Importing {current}/{total}…"
+
+#: src/components/projects/import-file-row.tsx
+#: src/components/projects/novel-import-page.tsx
 msgid "正在导入…"
 msgstr "Importing…"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "正在导入文件，当前批次完成后即可离开。"
+msgstr "Importing files. You can leave once this batch finishes."
 
 #: src/components/projects/chapter-wav-export.tsx
 #~ msgid "正在导出 WAV"
@@ -7051,23 +7115,33 @@ msgstr "Ambiguous"
 #~ msgid "每个 TXT 文件作为一章，适合已按章拆分的文件。"
 #~ msgstr "Each TXT file becomes one chapter, for files already split by chapter."
 
-#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "每个文件作为一章"
 msgstr "One chapter per file"
 
-#: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "每个文件单独成书"
 msgstr "Import each file as a separate book"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "每个文件单独成书，书名取自文件名，并按标题自动分章。"
-msgstr "Each file becomes its own book, named after the file and split into chapters by its headings."
+#~ msgid "每个文件单独成书，书名取自文件名，并按标题自动分章。"
+#~ msgstr "Each file becomes its own book, named after the file and split into chapters by its headings."
+
+#: src/components/projects/novel-import-page.tsx
+msgid "每个文件单独成书，书名取自文件名，自动分章。"
+msgstr "Create one book per file using its filename, split by headings."
 
 #: src/components/settings/llm-settings.tsx
 msgid "每个连接最多添加 256 个模型。"
 msgstr "Each connection can contain up to 256 models."
+
+#: src/components/projects/novel-import-page.tsx
+msgid "每文件一本书"
+msgstr "Book per file"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "每文件一章"
+msgstr "File per chapter"
 
 #. 分页每页行数标签
 #: src/components/voices/voice-table-pagination.tsx
@@ -7258,6 +7332,10 @@ msgstr "Add alias"
 #~ msgid "添加备注"
 #~ msgstr "Add a note"
 
+#: src/components/projects/novel-import-page.tsx
+msgid "添加文件"
+msgstr "Add files"
+
 #: src/components/settings/llm-connection-browser.tsx
 msgid "添加文本模型连接后，工程助手可使用模型进行章节分析。"
 msgstr "Add a text model connection to use the project assistant for chapter analysis."
@@ -7307,6 +7385,11 @@ msgstr "Clears old audition temp files and device calibration data; models, voic
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "清理设备校准和已结束的旧试听临时文件；共享模型、保存的音色和当前试听不会被删除。"
 #~ msgstr "Clear device calibration and old temporary files from ended preview sessions. Shared models, saved voices, and the current preview are kept."
+
+#. 清空待导入文件列表
+#: src/components/projects/novel-import-page.tsx
+msgid "清空"
+msgstr "Clear"
 
 #: src/components/projects/character-alias-form.tsx
 msgid "清除别名草稿"
@@ -7610,6 +7693,10 @@ msgstr "Leave blank to keep the existing credential"
 #~ msgid "留空保留现有凭据；新凭据仅保存在本机应用配置目录，不会写入工程或日志。"
 #~ msgstr "Leave blank to keep the existing credential. New credentials are saved only in the local application configuration, not in projects or logs."
 
+#: src/components/projects/import-file-row.tsx
+msgid "疑似乱码"
+msgstr "Possibly garbled"
+
 #. 阿里云百炼中国区编程套餐连接预设
 #: src/components/settings/llm-provider-presets.ts
 msgid "百炼 Coding Plan（中国）"
@@ -7809,14 +7896,14 @@ msgstr "Move after clip"
 #. 删除一条分章规则
 #. 移除尚未导入的 TXT
 #: src/components/projects/heading-rules-editor.tsx
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "移除"
 msgstr "Remove"
 
 #. placeholder {0}: file.filename
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "移除 {0}"
 msgstr "Remove {0}"
 
@@ -8236,6 +8323,14 @@ msgstr "Cache error"
 #: src/routes/new.tsx
 #~ msgid "编码"
 #~ msgstr "Encoding"
+
+#: src/components/projects/import-file-row.tsx
+msgid "编码预览（如出现乱码请切换编码，导入后自动分章）"
+msgstr "Encoding preview (switch encoding if garbled; chapters split after import)"
+
+#: src/components/projects/import-file-row.tsx
+msgid "编码预览（如出现乱码请切换编码）"
+msgstr "Encoding preview (switch encoding if garbled)"
 
 #. Coding Plan 预设分组，和按量付费 API 区分
 #: src/components/settings/llm-provider-picker.tsx
@@ -8926,6 +9021,10 @@ msgstr "Enter a name of at most 120 characters without NUL characters."
 msgid "请输入不超过 120 个字符的别名。"
 msgstr "Enter an alias of at most 120 characters."
 
+#: src/components/projects/novel-import-page.tsx
+msgid "请输入书名。"
+msgstr "Enter a book title."
+
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "请输入停顿时长。"
 msgstr "Enter a pause duration."
@@ -8940,8 +9039,8 @@ msgid "请输入名称，最多 256 字节。"
 msgstr "Enter a name of at most 256 bytes."
 
 #: src/components/projects/novel-import-page.tsx
-msgid "请输入工程名称。"
-msgstr "Enter a project name."
+#~ msgid "请输入工程名称。"
+#~ msgstr "Enter a project name."
 
 #: src/components/settings/llm-settings.tsx
 msgid "请输入有效的显示名称，最多 120 个字符。"
@@ -9014,7 +9113,7 @@ msgstr "Reload the model resource catalog."
 msgid "请重试，或返回工程首页重新打开。已保存的工程文件不会被修改。"
 msgstr "Try again, or reopen the project from the home page. Saved project files will not be changed."
 
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "请重试以确认上次导入结果；确认前不能更改编码或移除文件。"
 msgstr "Retry to confirm the previous import result. Encoding and removal are unavailable until it is confirmed."
 
@@ -9540,12 +9639,20 @@ msgid "连续收听章数"
 msgstr "Number of chapters to play"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "追加到这本书，并按标题自动分章。"
-msgstr "Added to this book and split into chapters by their headings."
+#~ msgid "追加到这本书，并按标题自动分章。"
+#~ msgstr "Added to this book and split into chapters by their headings."
 
 #: src/components/projects/novel-import-page.tsx
-msgid "追加到这本书，每个文件作为一章，不再分章。"
-msgstr "Added to this book, each file as a single chapter with no further splitting."
+msgid "追加到这本书，按标题自动分章。"
+msgstr "Append to this book and split chapters by headings."
+
+#: src/components/projects/novel-import-page.tsx
+#~ msgid "追加到这本书，每个文件作为一章，不再分章。"
+#~ msgstr "Added to this book, each file as a single chapter with no further splitting."
+
+#: src/components/projects/novel-import-page.tsx
+msgid "追加到这本书，每个文件作为一章。"
+msgstr "Append to this book, using each file as a chapter."
 
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/structure-actions.tsx
@@ -9635,8 +9742,12 @@ msgid "选择应用缓存目录"
 msgstr "Choose application cache directory"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "选择或拖入 TXT，确认编码后导入。"
-msgstr "Choose or drop TXT files, check the encoding, then import."
+msgid "选择或拖入 TXT，确认后导入。"
+msgstr "Choose or drop TXT files to review and import."
+
+#: src/components/projects/novel-import-page.tsx
+#~ msgid "选择或拖入 TXT，确认编码后导入。"
+#~ msgstr "Choose or drop TXT files, check the encoding, then import."
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "选择旁白音色"
@@ -10823,7 +10934,7 @@ msgstr "Could not load preset voices"
 msgid "预览已失效，请重新检查音色包。"
 msgstr "The preview has expired. Check the package again."
 
-#: src/components/projects/novel-import-page.tsx
+#: src/components/projects/import-file-row.tsx
 msgid "预览片段在原文中有重叠。"
 msgstr "The samples overlap in the source."
 

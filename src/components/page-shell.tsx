@@ -13,6 +13,7 @@ export function PageShell({
   navigation,
   actions,
   fill = false,
+  headerAlign = "full",
   children,
 }: {
   /** 导入等流程页不属于任何目的地，缺省时侧栏无选中项。 */
@@ -25,10 +26,34 @@ export function PageShell({
   actions?: ReactNode;
   /** fill 占满页头下的高度。传入 scroll 让该内容区负责滚动。 */
   fill?: boolean | "scroll";
+  /** 居中流程页可将页头内部对齐到居中内容列，底边分隔线仍通栏。 */
+  headerAlign?: "full" | "centered";
   children: ReactNode;
 }) {
   const descriptionId = useId();
   const chrome = useWorkspaceChrome();
+  const headerBarClass =
+    "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2";
+  const headerContent = (
+    <>
+      <h1
+        className={navigation ? "sr-only" : "min-w-0 text-sm font-semibold"}
+      >
+        {title}
+      </h1>
+      {navigation && <div className="min-w-0">{navigation}</div>}
+      <p id={descriptionId} className="sr-only">
+        {description}
+      </p>
+      {(actions || active === "projects") && (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {active === "projects" && projectSwitcher && chrome?.projectSwitcher}
+          {active === "projects" && <ProjectSearch />}
+          {actions}
+        </div>
+      )}
+    </>
+  );
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       <LibrarySidebar active={active} />
@@ -43,25 +68,17 @@ export function PageShell({
       >
         <header
           data-slot="page-heading"
-          className="sticky top-0 z-10 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-5 py-2"
+          className={cn(
+            "sticky top-0 z-10 flex min-h-12 shrink-0 border-b border-border bg-card",
+            headerAlign === "full" && headerBarClass,
+          )}
         >
-          <h1
-            className={navigation ? "sr-only" : "min-w-0 text-sm font-semibold"}
-          >
-            {title}
-          </h1>
-          {navigation && <div className="min-w-0">{navigation}</div>}
-          <p id={descriptionId} className="sr-only">
-            {description}
-          </p>
-          {(actions || active === "projects") && (
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {active === "projects" &&
-                projectSwitcher &&
-                chrome?.projectSwitcher}
-              {active === "projects" && <ProjectSearch />}
-              {actions}
+          {headerAlign === "centered" ? (
+            <div className={cn("mx-auto w-full max-w-4xl", headerBarClass)}>
+              {headerContent}
             </div>
+          ) : (
+            headerContent
           )}
         </header>
         {fill ? (

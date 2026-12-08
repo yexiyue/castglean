@@ -10,7 +10,7 @@ const calls = (command) => page.evaluate((command) => window.fixture.calls.filte
 try {
   await page.goto("http://localhost:1437/?empty=1&fixture=desktop&onboardingCompleted=1");
   const importer = page.getByRole("main", { name: "导入小说" });
-  const mode = importer.getByRole("combobox", { name: "TXT 导入方式", exact: true });
+  const wholeBook = importer.getByRole("radio", { name: "整本自动分章", exact: true });
   await page.getByRole("button", { name: "导入小说", exact: true }).waitFor();
 
   // 拖入 → 全窗口提示；离开 → 提示消失。
@@ -24,7 +24,7 @@ try {
 
   await page.evaluate(() => window.fixture.fireDragEvent("drop", ["/tmp/小册子.pdf"]));
   await page.getByText("仅支持 TXT 文件，请检查拖入或选择的文件。", { exact: true }).waitFor();
-  assert.equal(await mode.inputValue(), "book");
+  assert.equal(await wholeBook.getAttribute("aria-checked"), "true");
   assert.equal(await calls("local_project_import"), 0);
   await page.evaluate(() => window.fixture.fireDragEvent("drop", ["/tmp/公开样本.txt"]));
   await page.waitForURL("**/project/created-project**");

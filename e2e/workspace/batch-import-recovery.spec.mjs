@@ -75,8 +75,11 @@ try {
    window.fixture.failImportCode = 'duplicate_source';
  });
  await enter();
+ // 多文件默认紧凑展示，按需展开即可切换单文件编码。
+ await page.getByRole('button',{name:'duplicate.txt',exact:true}).click();
  await page.getByRole('combobox',{name:'duplicate.txt 的 TXT 字符编码'}).waitFor();
  await page.getByRole('combobox',{name:'duplicate.txt 的 TXT 字符编码'}).selectOption('gbk');
+ await page.getByRole('button',{name:'first.txt',exact:true}).click();
  await page.evaluate(() => { window.fixture.failPreviewSelection = 'first'; });
  await page.getByRole('combobox',{name:'first.txt 的 TXT 字符编码'}).selectOption('gb18030');
  await page.getByText('无法按所选编码读取，请选择其他编码。').first().waitFor();
@@ -97,7 +100,7 @@ try {
  assert.equal(new URL(page.url()).pathname, '/project/created-project');
  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_project_import').length), 0);
  await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1');
- await page.evaluate(() => { window.fixture.selectedFiles = [{id:'abandoned',filename:'abandoned.txt',encoding:'gbk',bytes:100,samples:['公开样本']}]; });
+ await page.evaluate(() => { window.fixture.selectedFiles = [{id:'abandoned',filename:'abandoned.txt',encoding:'gbk',bytes:100,samples:['公开\uFFFD样本']}]; });
  await enter();
  await page.getByText('abandoned.txt',{exact:true}).waitFor();
  let unloadPrompt = false;
@@ -132,7 +135,7 @@ test("separate books keep their own project through a retry", async ({ flowBrows
     });
     await page.getByRole('button', {name:'导入小说',exact:true}).click();
     await page.waitForURL('**/import**');
-    await page.getByLabel('TXT 导入方式').selectOption('separate');
+    await page.getByRole('radio', {name:'每文件一本书',exact:true}).click();
     await page.getByRole('button', {name:'选择 TXT 文件',exact:true}).click();
     const submit = page.getByRole('button', {name:/^导入 \d+ 个文件$/});
     await submit.click();

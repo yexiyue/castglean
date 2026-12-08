@@ -57,11 +57,11 @@ try {
  for (const locale of ["zh", "en"]) for (const theme of ["light", "dark"]) {
   page = await open(`/?fixture=desktop&empty=1&onboardingCompleted=1&locale=${locale}&theme=${theme}`, 1024);
   const trigger = page.getByRole("button", { name: locale === "zh" ? "导入小说" : "Import novel", exact: true });
-  await page.evaluate(() => { window.fixture.selectedFiles = [{ id: "selected-source", filename: "公开样本.txt", encoding: "gbk", bytes: 100, samples: ["第一章"] }]; });
+  await page.evaluate(() => { window.fixture.selectedFiles = [{ id: "selected-source", filename: "公开样本.txt", encoding: "gbk", bytes: 100, samples: ["第一章\uFFFD"] }]; });
   await trigger.click();
   await page.waitForURL("**/import**");
   await page.getByRole("button", { name: locale === "zh" ? "选择 TXT 文件" : "Choose TXT files", exact: true }).click();
-  const title = page.getByRole("textbox", { name: locale === "zh" ? "工程名称" : "Project name", exact: true });
+  const title = page.getByRole("textbox", { name: locale === "zh" ? "书名" : "Book title", exact: true });
   await title.fill("Shared draft");
   assert.equal(await title.inputValue(), "Shared draft");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

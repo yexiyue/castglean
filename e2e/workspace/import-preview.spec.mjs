@@ -15,7 +15,9 @@ try {
   await page.waitForURL('**/import**');
   await page.getByRole('button', { name: '选择 TXT 文件', exact: true }).click();
   await page.getByText('short.txt', { exact: true }).waitFor();
-  assert.equal(await page.getByText('以下是编码预览，并非分章后的正文。').count(), 2);
+  await page.getByRole('button', { name: 'short.txt', exact: true }).click();
+  await page.getByRole('button', { name: 'long.txt', exact: true }).click();
+  assert.equal(await page.getByText('编码预览（如出现乱码请切换编码，导入后自动分章）').count(), 2);
   assert.equal(await page.getByText('预览片段在原文中有重叠。').count(), 1);
   for (const label of ['开头', '中间', '末尾']) assert.equal(await page.getByText(label, { exact: true }).count(), 2);
   console.log('PASS source samples show position and overlap without treating repeated text as overlap');

@@ -53,6 +53,8 @@ type Draft = {
 export type ImportSession = {
   files: FilePreview[];
   mode: "book" | "chapters" | "separate";
+  manualOrder: boolean;
+  autoTitle: string;
   bookDrafts: Record<string, string>;
   commandIds: Map<string, string>;
   completed: { id: string; filename: string }[];
@@ -119,6 +121,8 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
       session = {
         files: [],
         mode: "book",
+        manualOrder: false,
+        autoTitle: "",
         bookDrafts: {},
         commandIds: new Map(),
         completed: [],

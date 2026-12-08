@@ -42,15 +42,29 @@ test("shelf entry opens the import page without a file picker and returns focus 
   ).toBeVisible();
   expect(await calls(page, "local_source_select")).toBe(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // 还没有文件：只有拖放区与导入方式，没有工程名称，也没有主操作。
+  // 还没有文件：只有居中拖放区与一键分段导入方式，没有书名输入框，也没有主操作。
   await expect(main.getByText("拖放 TXT 到此处")).toBeVisible();
-  await expect(main.getByRole("combobox", { name: "TXT 导入方式" })).toHaveValue(
-    "book",
-  );
-  await expect(main.getByRole("textbox", { name: "工程名称" })).toHaveCount(0);
+  await expect(
+    main.getByRole("radiogroup", { name: "TXT 导入方式" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("radio", { name: "整本自动分章", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(main.getByRole("textbox", { name: "书名" })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /^导入 \d+ 个文件$/ }),
   ).toHaveCount(0);
+  // 空态拖放区与分段选择器同宽对齐，且在内容区中垂直居中。
+  const emptyGeometry = await page.evaluate(() => {
+    const drop = document.querySelector("[data-import-choose]")?.getBoundingClientRect();
+    const modes = document.querySelector("[role='radiogroup']")?.getBoundingClientRect();
+    return {
+      widthDelta: drop && modes ? Math.abs(drop.width - modes.width) : -1,
+      topMargin: drop ? drop.top : 0,
+    };
+  });
+  expect(emptyGeometry.widthDelta).toBeLessThanOrEqual(2);
+  expect(emptyGeometry.topMargin).toBeGreaterThan(100);
 
   // 取消系统文件选择：停留在导入页，可再次选择。
   await main.getByRole("button", { name: "选择 TXT 文件", exact: true }).click();
@@ -113,20 +127,25 @@ test("chosen files collapse the dropzone and the page header submits a long list
     .click();
   const main = importPage(page);
   await expect(main.getByText("公开样本_第14卷.txt", { exact: true })).toBeVisible();
-  // 拖放区收为继续添加条。
+  // 大块拖放区收成队列右上角的「添加文件」按钮，不再占满首屏顶部。
   await expect(main.getByText("拖放 TXT 到此处")).toHaveCount(0);
-  await expect(main.getByText("拖放或选择更多 TXT 文件")).toBeVisible();
   await expect(
-    main.getByRole("combobox", { name: /的 TXT 字符编码/ }),
-  ).toHaveCount(14);
+    main.getByRole("button", { name: "添加文件", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByRole("listitem")).toHaveCount(14);
+  // 正常多文件默认紧凑展示，展开单行即可切换编码。
+  await main.getByRole("button", { name: "公开样本_第1卷.txt", exact: true }).click();
+  await expect(
+    main.getByRole("combobox", { name: "公开样本_第1卷.txt 的 TXT 字符编码", exact: true }),
+  ).toHaveValue("gb18030");
   await expect(submit(page, 14)).toBeVisible();
 
-  // 工程名称为空：校验失败并把焦点移到输入框。
-  const title = main.getByRole("textbox", { name: "工程名称", exact: true });
-  await expect(title).toHaveValue("公开样本_第1卷");
+  // 书名自动剥离分卷后缀；清空后校验失败并把焦点移到输入框。
+  const title = main.getByRole("textbox", { name: "书名", exact: true });
+  await expect(title).toHaveValue("公开样本");
   await title.fill(" ");
   await submit(page, 14).click();
-  await page.getByText("请输入工程名称。", { exact: true }).waitFor();
+  await page.getByText("请输入书名。", { exact: true }).waitFor();
   expect(
     await title.evaluate((element) => element === document.activeElement),
   ).toBe(true);
@@ -162,7 +181,7 @@ test("chapter menu entry shows the target book and returns focus to the title", 
   const main = importPage(page);
   await expect(main.getByText("导入到", { exact: true })).toBeVisible();
   await expect(main.getByText("山海之间", { exact: true }).first()).toBeVisible();
-  await expect(main.getByRole("textbox", { name: "工程名称" })).toHaveCount(0);
+  await expect(main.getByRole("textbox", { name: "书名" })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "返回章节", exact: true }),
   ).toBeVisible();
@@ -271,10 +290,12 @@ test("navigation is blocked while a batch import is running", async ({ page }) =
     };
   });
   await submit(page, 2).click();
-  const running = page.getByRole("button", { name: "正在导入…", exact: true });
+  const running = page.getByRole("button", { name: "正在导入 1/2…", exact: true });
   await expect(running).toBeDisabled();
   await page.getByRole("link", { name: "音色中心", exact: true }).click();
-  await page.waitForTimeout(400);
+  await expect(
+    page.getByText("正在导入文件，当前批次完成后即可离开。", { exact: true }),
+  ).toBeVisible();
   expect(pathname(page)).toBe("/import");
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.waitForTimeout(400);
@@ -286,6 +307,183 @@ test("navigation is blocked while a batch import is running", async ({ page }) =
   await page.evaluate(() => window.fixture.releaseImport());
   await page.waitForURL("**/project/created-project**");
   expect(await calls(page, "local_project_import")).toBe(2);
+});
+
+test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expands garbled files, supports single GB18030 direct import and separate submit", async ({
+  page,
+}) => {
+  // 1. 单个无乱码的 GB18030 TXT 同样直接导入进章节，不再额外停留确认。
+  await page.goto("/?fixture=desktop&onboardingCompleted=1");
+  await page.evaluate(() => {
+    window.fixture.selectedFiles = [
+      {
+        id: "single-gb",
+        filename: "单本中文小说.txt",
+        encoding: "gb18030",
+        bytes: 1_200_000,
+        samples: ["第一章 起始", "正常中文段落。", "结尾。"],
+      },
+    ];
+  });
+  await page.getByRole("button", { name: "导入小说", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/import");
+  await importPage(page)
+    .getByRole("button", { name: "选择 TXT 文件", exact: true })
+    .click();
+  await page.waitForURL("**/project/created-project**");
+  expect(await calls(page, "local_project_import")).toBe(1);
+
+  // 2. 多卷文件：自动按自然数字序排列、正常项紧凑一行摘录、乱码项自动展开并支持一键应用到全部。
+  await page.goto("/?fixture=desktop&onboardingCompleted=1");
+  await page.evaluate(() => {
+    window.fixture.selectedFiles = [
+      {
+        id: "vol-3",
+        filename: "山海长卷_1501-2000章.txt",
+        encoding: "gb18030",
+        bytes: 2_150_000,
+        samples: ["来源：公开测试", "远山薄雾渐散，晨风拂过石阶。", "\n\n结尾测试。"],
+      },
+      {
+        id: "vol-2",
+        filename: "山海长卷_1001-1500章.txt",
+        encoding: "gb18030",
+        bytes: 2_370_000,
+        samples: ["来源：公开测试", "含有乱码\uFFFD的段落。", "结尾测试。"],
+      },
+      {
+        id: "vol-1",
+        filename: "山海长卷_1-500章.txt",
+        encoding: "gb18030",
+        bytes: 1_900_000,
+        samples: ["来源：公开测试", "第一章正文。", "结尾测试。"],
+      },
+    ];
+  });
+  await page.getByRole("button", { name: "导入小说", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/import");
+  const main = importPage(page);
+  await main.getByRole("button", { name: "选择 TXT 文件", exact: true }).click();
+
+  // 智能书名 + 自动自然排序（0 点击即为 1-500 -> 1001-1500 -> 1501-2000）。
+  const title = main.getByRole("textbox", { name: "书名", exact: true });
+  await expect(title).toHaveValue("山海长卷");
+  const initialOrder = await main
+    .locator("li [data-import-filename]")
+    .allTextContents();
+  expect(initialOrder).toEqual([
+    "山海长卷_1-500章.txt",
+    "山海长卷_1001-1500章.txt",
+    "山海长卷_1501-2000章.txt",
+  ]);
+  // 正常卷紧凑展示中间正文摘录，点击摘录行即可展开；仅乱码卷自动展开并显示警示与编码下拉。
+  await expect(main.getByText("第一章正文。", { exact: true })).toBeVisible();
+  await expect(main.getByText("远山薄雾渐散，晨风拂过石阶。", { exact: true })).toBeVisible();
+  await expect(main.getByText("1 个疑似乱码", { exact: true })).toBeVisible();
+  await expect(main.getByRole("combobox", { name: /的 TXT 字符编码/ })).toHaveCount(1);
+  await main.getByText("第一章正文。", { exact: true }).click();
+  await expect(main.getByRole("combobox", { name: /的 TXT 字符编码/ })).toHaveCount(2);
+  await main.getByRole("button", { name: "山海长卷_1-500章.txt", exact: true }).click();
+  await expect(main.getByRole("combobox", { name: /的 TXT 字符编码/ })).toHaveCount(1);
+
+  // 在自动展开的乱码项内切换编码，并用「应用到全部」一步同步给其余文件。
+  await page.evaluate(() => {
+    window.fixture.selectedFiles[1].samples = [
+      "来源：公开测试",
+      "切换编码后的正常中文段落。",
+      "结尾测试。",
+    ];
+  });
+  await main
+    .getByRole("combobox", { name: "山海长卷_1001-1500章.txt 的 TXT 字符编码", exact: true })
+    .selectOption("utf-8");
+  await expect(main.getByText("1 个疑似乱码", { exact: true })).toHaveCount(0);
+  const applyAll = main.getByRole("button", {
+    name: "将 UTF-8 应用到全部文件",
+    exact: true,
+  });
+  await applyAll.click();
+  await expect(applyAll).toBeDisabled();
+
+  // 手动微调顺序：将第二项上移一位。
+  await main
+    .getByRole("button", { name: "将 山海长卷_1001-1500章.txt 上移一位", exact: true })
+    .click();
+  const orderAfterMove = await main
+    .locator("li [data-import-filename]")
+    .allTextContents();
+  expect(orderAfterMove).toEqual([
+    "山海长卷_1001-1500章.txt",
+    "山海长卷_1-500章.txt",
+    "山海长卷_1501-2000章.txt",
+  ]);
+
+  // 移除第一项后焦点落到相邻控件，而不是回退到 body。
+  await main
+    .getByRole("button", { name: "移除 山海长卷_1001-1500章.txt", exact: true })
+    .click();
+  await expect(main.getByText("山海长卷_1001-1500章.txt", { exact: true })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName))
+    .not.toBe("BODY");
+
+  // 清空名称再一键切到「每文件一本书」，仍可正常提交（不触发隐藏字段校验失效）。
+  await title.fill("");
+  await main.getByRole("radio", { name: "每文件一本书", exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await submit(page, 2).click();
+  await page.waitForURL("**/project/created-project**");
+  const importedIds = await page.evaluate(() =>
+    window.fixture.calls
+      .filter((call) => call.command === "local_project_import")
+      .map((call) => call.args.request.selectionId),
+  );
+  expect(importedIds).toEqual(["vol-1", "vol-3"]);
+
+  // 清空队列：释放句柄、清掉手动书名草稿并把焦点放回「选择 TXT 文件」。
+  await page.goto("/?fixture=desktop&onboardingCompleted=1");
+  await page.evaluate(
+    (files) => {
+      window.fixture.selectedFiles = files;
+    },
+    [sample("a", "gb18030"), sample("b", "gb18030")],
+  );
+  await page.getByRole("button", { name: "导入小说", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/import");
+  await importPage(page)
+    .getByRole("button", { name: "选择 TXT 文件", exact: true })
+    .click();
+  await importPage(page)
+    .getByRole("textbox", { name: "书名", exact: true })
+    .fill("旧手动书名");
+  await importPage(page).getByRole("button", { name: "清空", exact: true }).click();
+  await expect(importPage(page).getByText("拖放 TXT 到此处")).toBeVisible();
+  expect(await calls(page, "local_source_release")).toBe(2);
+  await expect(
+    importPage(page).getByRole("button", { name: "选择 TXT 文件", exact: true }),
+  ).toBeFocused();
+  // 清空后再选入单个无乱码 TXT，应按新文件名建书，不沿用旧手动书名。
+  await page.evaluate(() => {
+    window.fixture.selectedFiles = [
+      {
+        id: "fresh-single",
+        filename: "新书名.txt",
+        encoding: "gb18030",
+        bytes: 512,
+        samples: ["第一章", "正文正常。", "完。"],
+      },
+    ];
+  });
+  await importPage(page)
+    .getByRole("button", { name: "选择 TXT 文件", exact: true })
+    .click();
+  await page.waitForURL("**/project/created-project**");
+  const createdTitles = await page.evaluate(() =>
+    window.fixture.calls
+      .filter((call) => call.command === "local_project_create")
+      .map((call) => call.args.title),
+  );
+  expect(createdTitles).toEqual(["新书名"]);
 });
 
 test("/import fits a 1024x680 window in every mode, language and theme", async ({
