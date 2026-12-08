@@ -9,6 +9,7 @@ import {
   VolumeIcon,
 } from "@/components/icons";
 import {
+  BatchCount,
   BatchSummary,
   useChapterStageLabel,
 } from "@/components/listening/batch-progress";
@@ -173,22 +174,40 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
   );
 }
 
+/** 左区只读状态：播放会话指向的章名与批次就绪章数。浮层打开时就绪章数只在浮层里显示。 */
+export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
+  const { t } = useLingui();
+  const { projectId, batch, open, waiting, target } = queue;
+  if (!projectId) return null;
+  const chapterTitle = waiting
+    ? t`等待 ${waiting.title}`
+    : target?.chapterTitle;
+  return (
+    <>
+      {chapterTitle && (
+        <span
+          className="min-w-0 truncate font-medium text-foreground"
+          title={chapterTitle}
+        >
+          {chapterTitle}
+        </span>
+      )}
+      {batch && batch.ready < batch.total && !open && (
+        <span className="shrink-0 tabular-nums">
+          <BatchCount batch={batch} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** 右区的播放列表入口。章名与就绪章数在左区只读显示，这里只负责打开浮层。 */
 export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
   const { t } = useLingui();
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
   const openingAnalysis = useRef(false);
-  const {
-    projectId,
-    batch,
-    failed,
-    refresh,
-    open,
-    setOpen,
-    workspace,
-    waiting,
-    target,
-  } = queue;
+  const { projectId, batch, failed, refresh, open, setOpen, workspace } = queue;
   if (!projectId) return null;
   function viewAnalysis(projectId: string, batchId: string) {
     const destination = {
@@ -216,13 +235,6 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
       }),
     });
   }
-  const chapterTitle = waiting
-    ? t`等待 ${waiting.title}`
-    : target?.chapterTitle;
-  const label =
-    target && !waiting
-      ? t`查看《${target.chapterTitle}》播放详情`
-      : (chapterTitle ?? t`播放列表`);
   return (
     <Popover
       open={open}
@@ -231,28 +243,28 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
         setOpen(next);
       }}
     >
-      <PopoverTrigger
-        render={
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 min-w-0 shrink justify-start gap-1.5 px-1.5 text-left"
-          />
-        }
-        data-action="playback-queue"
-        aria-label={label}
-        title={label}
-      >
-        <ListMusicIcon className="size-4 text-muted-foreground" />
-        <span className="min-w-0 truncate text-sm font-medium text-foreground">
-          {chapterTitle ?? t`播放列表`}
-        </span>
-        {!open && batch && batch.ready < batch.total && (
-          <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-            {batch.ready}/{batch.total}
-          </span>
-        )}
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground"
+                  data-action="playback-queue"
+                  aria-label={t`播放列表`}
+                />
+              }
+            />
+          }
+        >
+          <ListMusicIcon />
+        </TooltipTrigger>
+        <TooltipContent>
+          <Trans>播放列表</Trans>
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         ref={panel}
         finalFocus={() => !openingAnalysis.current}
@@ -265,7 +277,7 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
         }
         data-slot="playback-queue-panel"
         side="top"
-        align="start"
+        align="end"
         sideOffset={8}
         className="max-h-[min(28rem,var(--available-height,65vh))] w-92 max-w-[calc(100vw-1rem)] gap-0 p-0"
       >

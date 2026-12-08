@@ -7,7 +7,7 @@ import { ChapterSeekBar } from "./chapter-seek-bar";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import { formatClock } from "@/lib/chapter-playback";
 import { ChapterTransport } from "./chapter-transport";
-import { PlaybackQueue } from "./playback-queue";
+import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
 import { useChapterPlayback } from "./chapter-playback-provider";
 
 export function ChapterPlaybackClock({
@@ -92,8 +92,12 @@ export function ChapterPlaybackControls({
           onSeek={player.seek}
         />
       )}
-      <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-        <PlaybackQueue queue={queue} />
+      {/* 左区只读：播放会话指向的章名与时间或提示；可点击的控件都在右区。 */}
+      <div
+        data-slot="playback-status"
+        className="flex min-w-0 items-center gap-2 overflow-hidden"
+      >
+        <PlaybackQueueStatus queue={queue} />
         {notice ? (
           <span
             role="status"
@@ -115,7 +119,11 @@ export function ChapterPlaybackControls({
         )}
       </div>
       <ChapterTransport player={player} queue={queue} />
-      <div className="flex min-w-0 items-center justify-end gap-1">
+      <div
+        data-slot="playback-actions"
+        className="flex min-w-0 items-center justify-end gap-1"
+      >
+        <PlaybackQueue queue={queue} />
         <Button
           size="icon-sm"
           variant="ghost"

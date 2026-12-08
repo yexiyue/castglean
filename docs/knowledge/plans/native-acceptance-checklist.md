@@ -50,9 +50,12 @@
 - [ ] 听辨中文 Kokoro 的 100 个音色并核对性别前缀和近似音色。相邻两章从播放栏及助手验收匹配、人工绑定、已有录音复用，并用旧工程检查重配后的听感。来源：[自动选角任务 7.3](../../../openspec/changes/auto-cast-voices-by-gender/tasks.md)。已有：见该变更验证记录。
 - [ ] 角色中心配音性别行：中英文与亮暗主题下标签、来源说明和下拉对齐，下拉贴右缘，旁白不显示，读屏读出「角色名 的配音性别」。来源：同上任务 6.2，2026-12-07 审查后把这一行收进「音色」分区并改成左右排布。已有：浏览器夹具在 1440、1024 与 680 宽、四种语言与主题组合下截图核对，原生窗口未看。
 
+## 5. 章节音频
+
 - [ ] 真实窗口里的生成、取消、重启、切章、连播与试听互斥。来源：`chapter-audio-generation` 任务 2.3。已有：2026-11-24 macOS 调试窗口跑通单章生成、播放与重启读回。
 - [ ] 从导入未分析正文到逐单元生成、边生成边听、取消或失败后重启与续跑、停顿编辑、导出的完整闭环。来源：`chapter-audio-workbench` 任务 6.1、6.2。
 - [ ] 未分析旁白与已分析多角色两条路线，两种产物可独立回放。来源：`refine-chapter-audio-workbench` 任务 3.1。
+- [ ] 在 macOS 窄窗口核对常驻与跨页播放栏的三区布局、键盘焦点顺序、弹窗关闭后的焦点归还和首次使用提示锚点。见[播放栏分区任务 4.3](../../../openspec/changes/restructure-playback-bar-zones/tasks.md#4-验证)及[浏览器验证记录](../../../openspec/changes/restructure-playback-bar-zones/validation.md#浏览器检查)。
 - [ ] 中英文混排与不同音色的人工听感。来源：`chapter-audio-generation` 任务 2.4。
 - [ ] 局部重做与同音色重录的可辨差异和主观听感。来源：`add-chapter-audio-redo-and-adoption` 任务 4.4。已有：macOS 2026-11-24 验过修正、重做、采用、重启与导出的操作。
 - [ ] 各语音后端的文本处理矩阵。来源：`backend-owned-speech-text` 任务 2.1。已有：Kokoro CPU 样章已验。

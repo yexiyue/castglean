@@ -57,8 +57,10 @@ try {
   await page.waitForFunction(() => window.fixture.calls.some(call => call.command === "chapter_audio_status" && call.args.chapterId === "chapter-1"));
   assert.equal(await bar.isVisible(), true);
   assert.match(await bar.innerText(), /山雨/);
-  assert.equal((await bar.locator('[data-action="playback-queue"]').innerText()).trim(), '山雨');
-  await bar.locator('[data-action="playback-queue"]').click();
+  // 章名是左区的只读状态，播放列表入口是右侧的图标按钮。
+  assert.equal(await bar.getByText("山雨", { exact: true }).first().evaluate(el => el.closest("button")), null);
+  assert.equal((await bar.locator('[data-action="playback-queue"]').innerText()).trim(), "");
+  await bar.getByRole("button", { name: "播放列表", exact: true }).click();
   const details = page.locator('[data-slot="playback-queue-panel"]');
   await details.getByRole("list").waitFor();
   assert.doesNotMatch(await details.innerText(), /山海之间|Metal|CPU|音色/);

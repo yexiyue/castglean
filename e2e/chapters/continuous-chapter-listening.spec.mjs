@@ -81,17 +81,21 @@ for (const [locale, theme, width] of [["zh", "light", 1440], ["en", "dark", 1024
     await page.setViewportSize({ width, height: 680 });
     await page.goto(`/project/fixture-project?fixture=desktop&analysis=1&audio=1&batchProgress=1&locale=${locale}&theme=${theme}`);
     const bar = page.locator('[data-slot="chapter-playback-bar"]');
-    const trigger = bar.getByRole("button", { name: locale === "zh" ? "播放列表" : "Play queue" });
+    const zh = locale === "zh";
+    const trigger = bar.getByRole("button", { name: zh ? "播放列表" : "Play queue" });
+    // 就绪章数是左区的只读状态；浮层打开期间只在浮层里显示一次。
+    const ready = bar.getByText(zh ? "已就绪 1/3 章" : "1/3 chapters ready", { exact: true });
     const panel = page.locator('[data-slot="playback-queue-panel"]');
     const reader = page.locator('[data-slot="chapter-reader"]');
-    await expect(trigger).toContainText("1/3");
+    await expect(ready).toBeVisible();
+    await expect(trigger).toHaveText("");
     await expect(panel).toBeHidden();
     await trigger.focus();
     const before = await reader.boundingBox();
     const barBefore = await bar.boundingBox();
     await page.keyboard.press("Enter");
     await expect(panel).toBeVisible();
-    await expect(trigger).not.toContainText("1/3");
+    await expect(ready).toBeHidden();
     await expect(panel.getByRole("status")).toContainText("1/3");
     await expect(panel.getByRole("list")).toHaveCount(1);
     await expect(panel.getByRole("combobox")).toHaveCount(0);
@@ -135,6 +139,8 @@ test("transport follows the listening chapter and scrubs only on release", async
   const previous = bar.getByRole("button", { name: "播放上一章" });
   const next = bar.getByRole("button", { name: "播放下一章" });
   const queue = bar.locator('[data-action="playback-queue"]');
+  // 章名是左区的只读状态，随播放会话更新；入口是右侧的图标按钮。
+  const nowPlaying = bar.getByText(/^第\d章 山雨$/);
   const seek = bar.getByRole("slider", { name: "播放进度" });
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
@@ -159,7 +165,7 @@ test("transport follows the listening chapter and scrubs only on release", async
   const reader = page.locator("main[data-chapter-id]");
   const reading = await reader.getAttribute("data-chapter-id");
   await next.click();
-  await expect(queue).toContainText("第2章");
+  await expect(nowPlaying).toContainText("第2章");
   await expect(previous).toBeEnabled();
   await bar.getByRole("button", { name: "暂停", exact: true }).click();
   const track = bar.locator('[data-slot="slider-control"]');
@@ -189,13 +195,13 @@ test("transport follows the listening chapter and scrubs only on release", async
   expect(await layout()).toEqual(beforeFailure);
   await queue.click();
   await expect(panel.getByText("所选章节还没有可播放的音频")).toBeVisible();
-  await expect(queue).toContainText("第2章");
+  await expect(nowPlaying).toContainText("第2章");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.lastReady = true; });
   await next.click();
-  await expect(queue).toContainText("第3章");
+  await expect(nowPlaying).toContainText("第3章");
   await expect(next).toBeDisabled();
   await previous.click();
-  await expect(queue).toContainText("第2章");
+  await expect(nowPlaying).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", reading);
 });

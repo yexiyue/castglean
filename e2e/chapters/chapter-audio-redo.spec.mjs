@@ -85,7 +85,9 @@ test("a changed plan offers a partial redo that keeps the unchanged units", asyn
   await expect(page.locator('[data-slot="chapter-audio-pending"]')).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeEnabled();
   expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "chapter_audio_playback").at(-1).args.runId)).toBe("narrator-run");
-  await bar.getByRole("button", { name: "第 3 段失败", exact: true }).click();
+  // 失败片段在左区说明，定位原文是右区的操作。
+  await expect(bar.getByText("第 3 段失败", { exact: true })).toBeVisible();
+  await bar.getByRole("button", { name: "定位原文", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.some((call) =>
     call.command === "chapter_analysis_excerpt" &&
     call.args.range.start === window.fixture.audio.units[2].range.start))).toBe(true);
