@@ -2466,8 +2466,13 @@ export function ImportedWorkspace({
                 if (trigger === false) return false;
                 if (trigger?.isConnected && !trigger.matches(":disabled"))
                   return trigger;
+                // 原入口消失时落到播放栏的下一步：生成被拦截时回到「生成前检查」，否则是主操作。
+                const footer = chapterAudioFooter.current;
                 return (
-                  chapterAudioFooter.current?.querySelector<HTMLButtonElement>(
+                  footer?.querySelector<HTMLButtonElement>(
+                    "[data-action=chapter-audio-check]:enabled",
+                  ) ??
+                  footer?.querySelector<HTMLButtonElement>(
                     "[data-action=chapter-audio-primary]:enabled",
                   ) ??
                   rightPanelButton.current ??

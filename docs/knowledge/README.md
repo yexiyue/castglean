@@ -13,6 +13,7 @@
 | [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md) |
 | [Archify 架构变更验收](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/validation.md) | 2026-11-26：基线、双前端口径和宿主复测、自动化与 macOS 验证；[逐条清单](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/archify-reconciliation.md)记录原始 147 条和复测新增 20 条的逐项处置 |
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，包含三栏播放栏的章名、切章、制作进度与恢复操作的优先级，以及助手会话 |
+| [播放栏的状态与操作分区](decisions/playback-bar-zones.md) | 2026-12-07：常驻与跨页播放栏分为左侧只读状态、中间走带、右侧操作三区；播放列表入口迁到右侧图标，阻塞在左说明、在右处理；含窄宽度取舍和把带状态的内容拆到两区的踩坑。浏览器回归通过，macOS 真实窗口未验 |
 | [官方视觉基线](decisions/default-ui-baseline.md) | 2026-11-18 恢复 Base Nova + Neutral 和 assistant-ui Base UI，取代静阅青和旧间距档位 |
 | [Agent 会话区全面 assistant-ui 化](decisions/agent-ui-on-assistant-ui.md) | 2026-11-17 随 `rebuild-agent-ui-on-assistant-ui` 落地：task-index 零聚合删除、子代理消息原生嵌套、vendored elements 约定（豁免/登记/i18n）、threadList 引用稳定化死循环教训、快捷入口结果双路径；桌面真窗口验收未做 |
 | [单助手朗读与真实播放](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) | 2026-11-30，根消息生命周期、绑定修订与端到端桌面验收。 |
@@ -101,6 +102,7 @@
 | [分章原文连续虚拟阅读](decisions/continuous-source-reading.md) | 已实现：章内前后自动补读、章末显式切章、可变高度块与有界缓存，保留跨块复制/引用和精确定位；11 项窗口测试与浏览器回归通过，原生另验 |
 | [目录、问题定位与稳定检查器](decisions/directory-and-inspectors.md) | 已实现：虚拟分卷树、柔和选中/对称留白/居中空状态、加宽目录与单行图标标签/常驻范围搜索（独立查询与滚动）、统一序号定位、紧凑章末、单行图标阅读工具/Info 元信息/正文显示选项集中在菜单与完整本地检查空状态、固定本地问题入口与全应用附加浮层；大目录及实际路由浏览器验证，原生另验。[目录首次点击焦点](decisions/directory-and-inspectors.md#2026-12-03-目录首次点击焦点) |
 | [分章工作台交互减负](decisions/chapter-workbench-interaction.md) | 已实现并经浏览器验证：一键检查、按需信息、明确行号跳转与阅读位置；含 NN/g、GOV.UK、Vercel 指南取舍 |
+| [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
 | [桌面上下文栏与任务流程减负](decisions/desktop-workflow-layout.md) | 已实现：替代标题说明式页头、集合操作集中、连续创建/选文件、紧凑表单/候选分区；含 Apple/Atlassian/Carbon 调研与取消/重试、键盘、128 组页面检查；分章已并入窗口顶栏，补充实际路由的两侧面板与 8 组布局验证；2026-11-14 侧栏收敛为纯目的地导航并统一「新建工程」命名 |

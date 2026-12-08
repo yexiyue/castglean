@@ -22,7 +22,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 章节工作台通过右栏页头的标签切换 AI 助手和片段属性。新建会话、会话切换和分析版本等功能位于页头右侧，窗口顶栏负责收放右栏，左侧常驻前进和后退按钮，支持在章节制作、工程角色与制作结果之间往返。在助手输入框键入 `/` 可选择分析本章角色或检查分章。见[助手界面设计](openspec/changes/refine-assistant-hierarchy/design.md)。
 
-在工作台播放列表里输入从当前阅读章起的章数，点击「生成并连播」，也可对助手说「从本章连续听三章」。宿主按目录复用或生成音频，首段可听就开始播放。播放栏左侧显示正在听的章名，制作期间附就绪章数，点击展开列表即可查看各章制作状态或直接换章。多角色批次的「查看分析」打开右侧助手，显示当前制作章的标注、预审与原文窗口进度。助手发起时，原回复显示同一批次卡。主播放键默认章末接播，本书音频设置可改为「播完本章停止」。普通播放仅接已有成品，暂停收听后制作仍可继续。[连续收听设计](openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)
+在工作台播放列表里输入从当前阅读章起的章数，点击「生成并连播」，也可对助手说「从本章连续听三章」。宿主按目录复用或生成音频，首段可听就开始播放。播放栏左侧显示正在听的章名，制作期间附就绪章数；点击右侧的「播放列表」图标可查看各章制作状态或直接换章。多角色批次的「查看分析」打开右侧助手，显示当前制作章的标注、预审与原文窗口进度。助手发起时，原回复显示同一批次卡。主播放键默认章末接播，本书音频设置可改为「播完本章停止」。普通播放仅接已有成品，暂停收听后制作仍可继续。[连续收听设计](openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)
 
 在工程助手输入“我想听这章的多角色版”，可从当前章自动完成归属、补齐本地音色并开始连续播放。重复收听复用相同输入的可读音频。[实机验证](openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md)
 
@@ -43,6 +43,8 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 已实现（2026-11-21）：章节下一步整合进底部播放栏，根据归属、声音绑定和宿主预检给出可点的操作。切章后可回到原任务。[局部反馈设计](docs/knowledge/decisions/localized-feedback.md)
 
 2026-11-30：工程助手的消息流只显示当前会话内容。章节音频的生成进度和跨章查看入口位于播放栏，既有音频在所属章节播放，早期版本通过版本历史查看。定位与刷新失败在操作区域提供只读重试。[反馈与生成状态归属](openspec/changes/scope-workspace-feedback/design.md)
+
+2026-12-07：播放栏分为三区。左侧只显示章名、就绪章数、制作状态与时间，中间是走带，全部操作集中在右侧，播放列表、本书音频设置等工具图标锚定右缘。缺少音色等阻塞在左侧说明，右侧的「生成前检查」打开弹窗。中英文与 900/1440 px 的浏览器回归通过；全量回归的 13 项失败在未改动的提交上同样出现，其中 11 项为存量失败，2 项在 CPU 占满时失败。macOS 真实窗口尚未验收。[播放栏分区设计](openspec/changes/restructure-playback-bar-zones/design.md)、[验证记录](openspec/changes/restructure-playback-bar-zones/validation.md)
 
 已实现（2026-11-17）：[redesign-agent-workspace](openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) 已将两个现有助手入口切到共享任务流、整组回答与单一主要输入模式，停止/重试归根任务、结果状态按领域查询；旧逐题表单和重复操作已移除。整章目标推进、通用领域决定与对话内发起生成由 assistant-guided-production 跟踪。选角试听审批和确认采用已接入，macOS 隔离工程通过审批重启、部分批准、目录与设计试听及确认绑定实测。专项故障回归见[选角试听验收记录](openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md)。中英亮暗/小窗口自动化与 macOS 隔离公开工程的真实模型、停止、重开回答和审阅往返已验；其他平台、屏幕阅读器和真实 IME 候选窗仍未验，见[验证记录](openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)。
 

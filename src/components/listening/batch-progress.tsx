@@ -33,13 +33,20 @@ export function useChapterStageLabel() {
   };
 }
 
+/** 批次就绪章数。播放栏左区与播放列表浮层共用同一句，浮层打开时左区不再重复显示。 */
+export function BatchCount({ batch }: { batch: Batch }) {
+  return (
+    <Trans>
+      已就绪 {batch.ready}/{batch.total} 章
+    </Trans>
+  );
+}
+
 export function BatchSummary({ batch }: { batch: Batch }) {
   const { t } = useLingui();
   return (
     <span role="status" className="text-xs text-muted-foreground tabular-nums">
-      <Trans>
-        已就绪 {batch.ready}/{batch.total} 章
-      </Trans>
+      <BatchCount batch={batch} />
       {batch.failed > 0 && ` · ${t`${batch.failed} 章失败`}`}
       {batch.status === "stopped" && ` · ${t`已停止`}`}
       {batch.status === "interrupted" && ` · ${t`已中断`}`}

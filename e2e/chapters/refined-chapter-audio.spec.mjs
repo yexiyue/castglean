@@ -277,8 +277,9 @@ test("generation recovery stays in the playback bar with the track collapsed", a
   });
   const retry = bar.getByRole("button", { name: "重试", exact: true });
   await expect(retry).toBeVisible();
-  const failedClip = bar.getByRole("button", { name: "第 3 段失败" });
-  await failedClip.click();
+  // 失败片段在左区说明，定位原文是右区的操作。
+  await expect(bar.getByText("第 3 段失败", { exact: true })).toBeVisible();
+  await bar.getByRole("button", { name: "定位原文", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.some((call) => call.command === "chapter_analysis_excerpt" && call.args.range.start === window.fixture.audio.units[2].range.start))).toBe(true);
 
   await page.evaluate(() => { window.fixture.audio.arrangement.stale = true; });
@@ -361,17 +362,20 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   await bar.getByRole("button",{name:"Book audio settings"}).click();
   await page.getByRole("radio",{name:"Multiple characters"}).check();
   await page.keyboard.press("Escape");
-  const check = bar.locator(":scope > div:first-child")
-    .getByRole("button", { name: "4 issues before generation", exact: true });
+  // 阻塞摘要是左区的只读状态；右区的「Generation check」是打开弹窗的唯一可见入口。
+  const summary = bar.getByText("4 issues before generation", { exact: true });
+  await expect(summary).toBeVisible();
+  expect(await summary.evaluate(el => el.closest("button"))).toBeNull();
+  const check = bar.getByRole("button", { name: "Generation check", exact: true });
   await expect(check).toBeVisible();
-  await expect(bar.getByText("4 issues before generation", { exact: true })).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: "4 issues before generation", exact: true })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Resolve 4 generation issues" })).toHaveCount(0);
   await expect(check).toHaveAttribute("aria-haspopup", "dialog");
   await expect(check).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("heading", { name: "Generation check" })).toBeHidden();
   await check.press("Enter");
   const inspector = page.getByRole("dialog", { name: "Generation check" });
-  await expect(page.locator('[data-slot="chapter-playback-bar"] [aria-haspopup="dialog"][data-action="chapter-audio-primary"]')).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-slot="chapter-playback-bar"] [aria-haspopup="dialog"][data-action="chapter-audio-check"]')).toHaveAttribute("aria-expanded", "true");
   await expect.poll(async () => {
     const box = await inspector.boundingBox();
     return box ? Math.max(Math.abs(box.x + box.width / 2 - 450), Math.abs(box.y + box.height / 2 - 340)) : Infinity;
@@ -657,7 +661,8 @@ test("mixed-model preflight identifies the incompatible role and shows the CPU p
   await bar.getByRole("button",{name:"本书音频设置"}).click();
   await page.getByRole("radio",{name:"多角色"}).check();
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "1 项生成条件待处理" }).click();
+  await expect(bar.getByText("1 项生成条件待处理", { exact: true })).toBeVisible();
+  await bar.getByRole("button", { name: "生成前检查", exact: true }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await expect(check.getByText("阿岚 的模型无法使用 Metal")).toBeVisible();
   await check.getByRole("button", { name: "切换到 CPU" }).click();

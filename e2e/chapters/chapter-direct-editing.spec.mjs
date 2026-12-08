@@ -54,12 +54,15 @@ try {
   const preflightHeading = dialog.getByRole('heading', { name: '生成前检查', exact: true });
   await preflightHeading.waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '生成前检查');
-  const preflightButton = page.getByRole('button', { name: '1 个配音对象缺少音色', exact: true });
-  assert.equal(await page.locator('[data-action=chapter-audio-primary][aria-expanded=true]').count(), 1);
+  const preflightButton = page.getByRole('button', { name: '生成前检查', exact: true });
+  assert.equal(await page.locator('[data-action=chapter-audio-check][aria-expanded=true]').count(), 1);
   await page.keyboard.press('Escape');
   await preflightHeading.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '1 个配音对象缺少音色');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-action') === 'chapter-audio-check');
   assert.equal(await preflightButton.getAttribute('aria-expanded'), 'false');
+  // 阻塞摘要是左区的只读状态，右区的「生成前检查」打开弹窗，关闭后焦点回到它。
+  const summary = page.getByRole('status').filter({ hasText: '1 个配音对象缺少音色' });
+  assert.equal((await summary.textContent())?.trim(), '1 个配音对象缺少音色');
   await preflightButton.press('Enter');
   await page.getByRole('heading', { name: /缺少音色/ }).waitFor();
   await dialog.getByRole('button', { name: /定位「阿岚」/ }).click();

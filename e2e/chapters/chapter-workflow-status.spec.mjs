@@ -15,7 +15,9 @@ test("a host blocker discovered during generation returns focus to the lone chec
   await expect(check).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(check).toBeHidden();
-  const notice = bar.getByRole("button", { name: "1 个配音对象缺少音色", exact: true });
+  // 阻塞摘要在左区只读显示，右区的「生成前检查」是唯一的检查入口，焦点回到它。
+  await expect(bar.getByText("1 个配音对象缺少音色", { exact: true })).toBeVisible();
+  const notice = bar.getByRole("button", { name: "生成前检查", exact: true });
   await expect(notice).toBeFocused();
   await notice.press("Enter");
   await expect(check).toBeVisible();
@@ -41,7 +43,8 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
   await expect(page.getByText("需要可用的角色归属", { exact: true })).toHaveCount(0);
   await expect(status.getByRole("button", { name: "生成本章音频", exact: true })).toBeHidden();
 
-  await status.getByRole("button", { name: "2 项生成条件待处理" }).click();
+  await expect(status.getByText("2 项生成条件待处理", { exact: true })).toBeVisible();
+  await status.getByRole("button", { name: "生成前检查", exact: true }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await check.getByRole("button", { name: "定位并修正" }).click();
   await expect(check).toBeHidden();
@@ -55,7 +58,7 @@ test("chapter workflow prioritizes attribution and binding, then returns to acti
   });
   await page.getByLabel("说话人", { exact: true }).selectOption("character-a");
   await expect(page.getByRole("status").filter({ hasText: /^已保存$/ })).toBeVisible();
-  await status.getByRole("button", { name: "1 个配音对象缺少音色" }).click();
+  await status.getByRole("button", { name: "生成前检查", exact: true }).click();
   const repair = check.getByRole("button", { name: "为「阿岚」选择音色" });
   await repair.focus();
   await repair.press("Enter");

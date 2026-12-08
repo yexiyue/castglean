@@ -35,3 +35,11 @@ AI 助手入口和欢迎态共用带星芒的对话框。章节分析用文档�
 - 音色下拉框的搜索框、选项高亮区和组间分隔线共用 8 px 外沿。分组图标占 24 px，与标题相隔 8 px。音色文字距选项行左缘 20 px，选项行至少高 32 px。标题用 12 px 次要文字，选项用 14 px 正文。标题与选项相隔 4 px，组间分隔线上下各留 8 px。
 - 片段属性从已保存的归属确定配音对象。声音区显示工程级绑定。角色可在片段属性内选择或更换音色，绑定由用户确认。工程旁白的绑定在角色中心设置。[ElevenLabs Audiobooks](https://elevenlabs.io/docs/eleven-creative/products/audiobooks#character-casting)
 - 试听用小任务卡片，标题显示音色和模型，右上角显示任务阶段，正文预览生成所用的原文。操作行用图标切换播放和暂停，绑定用文字按钮，关闭结果用右侧图标。图标控件提供提示和可访问名称。资源下载使用宿主进度，合成使用不定进度指示。按工程和角色显示本次应用会话的试听任务。[shadcn Card](https://ui.shadcn.com/docs/components/base/card) · [Carbon Progress](https://www.carbondesignsystem.com/building-blocks/core/components/progress-bar/guidelines)
+
+## 常驻播放栏
+
+- 播放栏保持 44 px 单行，分左、中、右三区。左区只显示只读状态，中间是上一章、播放／暂停和下一章，右区集中全部操作。播放键对齐整条播放栏中线，左右内容变化时不移动。[Spotify 桌面端改版](https://9to5mac.com/2023/06/20/spotify-launches-new-desktop-experience) · [Apple Music 窗口说明](https://support.apple.com/guide/music/customize-the-music-window-mus0cec331d6/mac)
+- 左区从左到右是播放会话指向的章名、批次就绪章数、本章制作状态或播放提示，时间紧靠走带。章名用 12 px 半粗体主文字，其余用 12 px 次要文字和等宽数字，间距 8 px。状态文字可截断，时间不截断。左区不放置按钮。
+- 右区从左到右依次是随状态出现的上下文操作、次要入口、主操作，之后是一条 16 px 高的分隔线和锚定右缘的工具图标组，顺序为播放列表、本书音频设置、版本、轨道开关。按钮高 28 px，间距 4 px。只有工具图标时不画分隔线。[播放栏实现](src/components/projects/chapter-audio-controls.tsx)
+- 问题在左区说明，处理入口在右区。缺少音色等阻塞显示为左区带警示图标的摘要，右区用描边的「生成前检查」打开弹窗，两者共用同一个警示图标。主操作是右区唯一的实底按钮，右缘稳定，文案变长时向左生长。
+- 右区放不下时次要入口先让位：它的基准宽度为 0，按剩余空间生长，右区不足 300 px（英文 390 px）时文字收起为图标，名称保留在按钮上。主操作保持完整，实在放不下才整组换行。

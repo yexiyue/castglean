@@ -48,12 +48,22 @@ import {
 } from "@/lib/chapter-audio";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
 import { ChapterTransport } from "./chapter-transport";
-import { PlaybackQueue } from "./playback-queue";
+import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
 import { usePlaybackQueue } from "@/hooks/use-playback-queue";
 import { ChapterSeekBar } from "./chapter-seek-bar";
-import { PrepareNarrator } from "./prepare-narrator";
+import { usePrepareNarrator } from "./prepare-narrator";
 
-function ChapterPlaybackGap({
+/** 一项内容拆到左区和右区后的两个落点；任一侧都可以没有内容。 */
+type ZoneParts = {
+  status?: React.ReactNode;
+  action?: React.ReactNode;
+};
+
+/**
+ * 播放停在缺口后的恢复。停点说明属于状态，留在左区；继续或重试是操作，交给右区。
+ * 按任务与缺口记录检查结果，切换版本或缺口时不沿用上一次的结论。
+ */
+function usePlaybackGap({
   player,
   run,
   gapIndex,
@@ -61,29 +71,33 @@ function ChapterPlaybackGap({
   onStarted,
 }: {
   player: ChapterPlayerSession;
-  run: ChapterAudioStatusView;
-  gapIndex: number;
-  stoppedAfter: number;
+  run: ChapterAudioStatusView | null | undefined;
+  gapIndex: number | null | undefined;
+  stoppedAfter: number | null | undefined;
   onStarted: () => void;
-}) {
+}): ZoneParts | null {
   const { t } = useLingui();
   const button = useRef<HTMLButtonElement>(null);
   const [starting, setStarting] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [checked, setChecked] = useState<{
+    runId: string;
+    gapIndex: number;
     mediaId: string;
     attempt: number;
     playable: boolean;
   }>();
-  const { id: runId, projectId } = run.run;
-  const mediaId = run.units.find(
+  const runId = run?.run.id;
+  const projectId = run?.run.projectId;
+  const mediaId = run?.units.find(
     (unit) => unit.index === gapIndex && unit.status === "done",
   )?.mediaId;
   useEffect(() => {
-    if (!mediaId) return;
+    if (!mediaId || runId == null || projectId == null || gapIndex == null)
+      return;
     let live = true;
     const finish = (playable: boolean) => {
-      if (live) setChecked({ mediaId, attempt, playable });
+      if (live) setChecked({ runId, gapIndex, mediaId, attempt, playable });
     };
     // Check the media header without preparing the full queue or its pauses.
     void commands.chapterAudioPlayback(projectId, runId, gapIndex, true).then(
@@ -100,15 +114,22 @@ function ChapterPlaybackGap({
       live = false;
     };
   }, [attempt, gapIndex, mediaId, projectId, runId]);
-  const checkedMedia = checked?.mediaId === mediaId ? checked : undefined;
+  // 结论按任务与缺口归属。重新检查期间沿用上一次结论并置忙，按钮不卸载，键盘焦点不丢。
+  const checkedMedia =
+    checked &&
+    checked.runId === runId &&
+    checked.gapIndex === gapIndex &&
+    checked.mediaId === mediaId
+      ? checked
+      : undefined;
   const checking = checkedMedia?.attempt !== attempt;
   const playable = checkedMedia?.playable;
-  const reason = t`已播到第 ${stoppedAfter} 段末尾`;
   const failed = playable === false || player.state.failed;
   const failure = t`无法继续播放，请重试。`;
   const busy = checking || starting || player.state.active;
 
   async function resume() {
+    if (!run || gapIndex == null) return;
     setStarting(true);
     try {
       await player.start(gapIndex, run, {
@@ -124,46 +145,50 @@ function ChapterPlaybackGap({
     }
   }
 
-  if (playable === undefined)
-    return (
-      <span role="status" className="ml-auto min-w-0 truncate" title={reason}>
-        {reason}
-      </span>
-    );
-
-  return (
-    <div className="ml-auto flex min-w-0 items-center">
-      {failed && (
-        <span role="alert" className="sr-only">
-          {failure}
-        </span>
-      )}
-      <Button
-        ref={button}
-        size="xs"
-        variant="outline"
-        className="min-w-0"
-        aria-disabled={busy}
-        title={failed ? failure : reason}
-        onClick={() => {
-          if (busy) return;
-          if (playable) void resume();
-          else setAttempt((value) => value + 1);
-        }}
-      >
-        {failed && <CircleAlertIcon className="text-destructive" />}
-        <span className="truncate">
-          {playable ? (
-            <Trans comment="Start chapter audio at the first newly playable clip after a previous playback gap.">
-              从这里继续
-            </Trans>
-          ) : (
-            t`重试`
-          )}
-        </span>
-      </Button>
-    </div>
+  if (!run || gapIndex == null || stoppedAfter == null) return null;
+  const reason = t`已播到第 ${stoppedAfter} 段末尾`;
+  const status = (
+    <span role="status" className="min-w-0 truncate" title={reason}>
+      {reason}
+    </span>
   );
+  if (playable === undefined) return { status };
+  return {
+    status,
+    action: (
+      <div className="flex min-w-0 items-center">
+        {failed && (
+          <span role="alert" className="sr-only">
+            {failure}
+          </span>
+        )}
+        <Button
+          ref={button}
+          size="sm"
+          variant="outline"
+          className="min-w-0"
+          aria-disabled={busy}
+          title={failed ? failure : reason}
+          onClick={() => {
+            if (busy) return;
+            if (playable) void resume();
+            else setAttempt((value) => value + 1);
+          }}
+        >
+          {failed && <CircleAlertIcon className="text-destructive" />}
+          <span className="truncate">
+            {playable ? (
+              <Trans comment="Start chapter audio at the first newly playable clip after a previous playback gap.">
+                从这里继续
+              </Trans>
+            ) : (
+              t`重试`
+            )}
+          </span>
+        </Button>
+      </div>
+    ),
+  };
 }
 
 function AudioIconButton({
@@ -201,16 +226,46 @@ function AudioIconButton({
   );
 }
 
-function GenerationProgress({
+/** 生成任务的就近操作。左区只留进度，这里的结果交给右区或版本详情浮层。 */
+function GenerationControl({
   run,
   elsewhere,
   onCancel,
   onViewRun,
+  size = "sm",
 }: {
   run: ChapterAudioRunView;
   elsewhere: boolean;
   onCancel: () => void;
   onViewRun: () => void;
+  size?: "xs" | "sm";
+}) {
+  const { t } = useLingui();
+  if (elsewhere)
+    return (
+      <Button variant="ghost" size={size} onClick={onViewRun}>
+        {t`查看`}
+      </Button>
+    );
+  if (run.status === "cancelling") return null;
+  return (
+    <AudioIconButton icon={SquareIcon} label={t`停止生成`} onClick={onCancel} />
+  );
+}
+
+function GenerationProgress({
+  run,
+  elsewhere,
+  onCancel,
+  onViewRun,
+  controls = true,
+}: {
+  run: ChapterAudioRunView;
+  elsewhere: boolean;
+  onCancel: () => void;
+  onViewRun: () => void;
+  /** 左区只显示进度时关闭，操作由右区单独渲染。 */
+  controls?: boolean;
 }) {
   const { t } = useLingui();
   const cancelling = run.status === "cancelling";
@@ -280,16 +335,14 @@ function GenerationProgress({
           {run.chapterTitle}
         </span>
       )}
-      {elsewhere ? (
-        <Button variant="ghost" size="xs" onClick={onViewRun}>{t`查看`}</Button>
-      ) : (
-        !cancelling && (
-          <AudioIconButton
-            icon={SquareIcon}
-            label={t`停止生成`}
-            onClick={onCancel}
-          />
-        )
+      {controls && (
+        <GenerationControl
+          run={run}
+          elsewhere={elsewhere}
+          onCancel={onCancel}
+          onViewRun={onViewRun}
+          size="xs"
+        />
       )}
     </div>
   );
@@ -556,6 +609,10 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
   );
 }
 
+/** 左区状态与右区操作共用的生成恢复内容。 */
+type Recovery = ZoneParts & { locate?: React.ReactNode };
+
+/** 失败或中断后的说明留在左区；继续、重试和定位原文是操作，交给右区。 */
 function useGenerationRecovery({
   audio,
   onStart,
@@ -564,7 +621,7 @@ function useGenerationRecovery({
   audio: ChapterAudio;
   onStart: (restart?: boolean) => void;
   onLocate: (range: { start: number; end: number }) => void;
-}) {
+}): Recovery {
   const { t } = useLingui();
   const status = audio.status;
   const run = status?.run;
@@ -584,11 +641,13 @@ function useGenerationRecovery({
       concat_failed: t`整章拼接失败`,
       no_speakable_text: t`没有可朗读的内容`,
     };
+    const reason = failed && run.error ? reasons[run.error] : undefined;
+    const failedHere = failed && !!failedUnit && !unavailable;
     let message = t`${run.completedUnits}/${run.unitCount}`;
     if (unavailable) message = t`原文范围、声音或合成设置已变更`;
     else if (audio.failure === "busy") message = t`引擎正在忙`;
     else if (audio.failure === "failed") message = t`未能开始生成`;
-    else if (failed) message = (run.error && reasons[run.error]) || t`生成失败`;
+    else if (failed) message = reason ?? t`生成失败`;
 
     let action: React.ReactNode = t`继续生成`;
     if (unavailable) action = <RedoLabel redo={audio.redo} />;
@@ -604,24 +663,31 @@ function useGenerationRecovery({
           {action}
         </Button>
       ),
-      status:
-        failed && failedUnit && !unavailable ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => onLocate(failedUnit.range)}
-            className="max-w-full"
-            title={message}
-          >
-            <span className="truncate">
+      status: (
+        <span className="min-w-0 truncate" title={message}>
+          {failedHere ? (
+            <>
               <Trans>第 {failedUnit.index + 1} 段失败</Trans>
-            </span>
-          </Button>
-        ) : (
-          <span className="truncate" title={message}>
-            {message}
+              {reason && ` · ${reason}`}
+            </>
+          ) : (
+            message
+          )}
+        </span>
+      ),
+      locate: failedHere && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="min-w-0"
+          title={message}
+          onClick={() => onLocate(failedUnit.range)}
+        >
+          <span className="truncate">
+            <Trans>定位原文</Trans>
           </span>
-        ),
+        </Button>
+      ),
     };
   }
   if (audio.failure === "busy" || audio.failure === "failed") {
@@ -636,33 +702,19 @@ function useGenerationRecovery({
   return {};
 }
 
-function VersionDetails({
-  audio,
-  chapterId,
-  player,
-  activeHere,
-  progress,
-  nextAction,
-  summary,
-}: {
-  audio: ChapterAudio;
-  chapterId: string;
-  player: ChapterPlayerSession;
-  activeHere: boolean;
-  progress: React.ReactNode;
-  nextAction: React.ReactNode;
-  summary: React.ReactNode;
-}) {
+/** 当前需要在浮层里展开的版本详情：待采用、所查看的版本或未沿用的停顿。 */
+function useVersionDetails(audio: ChapterAudio, activeHere: boolean) {
   const { t } = useLingui();
   const { status, active, pending, viewing } = audio;
+  // 返回已收窄的对象本身，右区入口据此渲染，不必再次判空。
+  const decision = pending && !activeHere ? pending : null;
+  const history = viewing && status && !pending ? status : null;
   const droppedPauses = viewing ? 0 : (status?.run.droppedPauses ?? 0);
-  const pendingDecision = pending && !activeHere;
-  const history = viewing && status && !pending;
-  let detailsLabel: string | null = null;
-  if (pendingDecision) detailsLabel = t`待采用`;
+  let label: string | null = null;
+  if (decision) label = t`待采用`;
   else if (history) {
-    detailsLabel =
-      status.run.adoption === "adopted"
+    label =
+      history.run.adoption === "adopted"
         ? t`当前版本`
         : t({
             message: "历史版本",
@@ -670,68 +722,90 @@ function VersionDetails({
               "Playback bar button for actions on the version currently being viewed.",
           });
   } else if (!active && droppedPauses > 0) {
-    detailsLabel = t({
+    label = t({
       message: "停顿变更",
       comment:
         "Playback bar summary for pauses that could not carry over to a new audio version.",
     });
   }
+  return { label, decision, history, droppedPauses };
+}
 
+/** 左区的版本摘要。有待展开的详情时让位给右区入口，浮层里再显示完整内容。 */
+function VersionDetailsStatus({
+  audio,
+  activeHere,
+  summary,
+}: {
+  audio: ChapterAudio;
+  activeHere: boolean;
+  summary: React.ReactNode;
+}) {
+  const { t } = useLingui();
+  const { label, decision } = useVersionDetails(audio, activeHere);
   return (
     <>
-      {detailsLabel ? (
-        <Popover key={`${chapterId}:${audio.mode}:${detailsLabel}`}>
-          <PopoverTrigger
-            render={
-              <Button
-                size="xs"
-                variant="ghost"
-                className="max-w-full min-w-0"
-              />
-            }
-          >
-            <span className="truncate">{detailsLabel}</span>
-            <ChevronUpIcon />
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start">
-            <PopoverTitle className="sr-only">{detailsLabel}</PopoverTitle>
-            {pendingDecision && (
-              <PendingDecision
-                audio={audio}
-                pending={pending}
-                player={player}
-              />
-            )}
-            {history && (
-              <HistoryView
-                audio={audio}
-                status={status}
-                onAdopt={() => void audio.decide(status.run.id, "adopt")}
-              />
-            )}
-            {droppedPauses > 0 && (
-              <p className="text-muted-foreground">
-                <Plural
-                  value={droppedPauses}
-                  one="# 处停顿因边界变化未沿用"
-                  other="# 处停顿因边界变化未沿用"
-                />
-              </p>
-            )}
-            {progress}
-            {nextAction}
-          </PopoverContent>
-        </Popover>
-      ) : (
-        <>
-          <div className="min-w-0 truncate">{summary}</div>
-          {active && nextAction}
-        </>
-      )}
-      {pendingDecision && (
-        <span role="status" className="sr-only">{t`待采用`}</span>
-      )}
+      {!label && <div className="min-w-0 truncate">{summary}</div>}
+      {decision && <span role="status" className="sr-only">{t`待采用`}</span>}
     </>
+  );
+}
+
+/** 右区的版本入口：打开待采用决定、历史版本或停顿说明；没有详情时承载工作流任务。 */
+function VersionDetailsAction({
+  audio,
+  chapterId,
+  player,
+  activeHere,
+  progress,
+  nextAction,
+}: {
+  audio: ChapterAudio;
+  chapterId: string;
+  player: ChapterPlayerSession;
+  activeHere: boolean;
+  progress: React.ReactNode;
+  nextAction: React.ReactNode;
+}) {
+  const { label, decision, history, droppedPauses } = useVersionDetails(
+    audio,
+    activeHere,
+  );
+  // 工作流任务有进行中的生成时放在浮层里，否则留在右区，两种情况下都可达。
+  if (!label) return nextAction ?? null;
+  return (
+    <Popover key={`${chapterId}:${audio.mode}:${label}`}>
+      <PopoverTrigger
+        render={<Button size="sm" variant="ghost" className="min-w-0" />}
+      >
+        <span className="truncate">{label}</span>
+        <ChevronUpIcon />
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end">
+        <PopoverTitle className="sr-only">{label}</PopoverTitle>
+        {decision && (
+          <PendingDecision audio={audio} pending={decision} player={player} />
+        )}
+        {history && (
+          <HistoryView
+            audio={audio}
+            status={history}
+            onAdopt={() => void audio.decide(history.run.id, "adopt")}
+          />
+        )}
+        {droppedPauses > 0 && (
+          <p className="text-muted-foreground">
+            <Plural
+              value={droppedPauses}
+              one="# 处停顿因边界变化未沿用"
+              other="# 处停顿因边界变化未沿用"
+            />
+          </p>
+        )}
+        {progress}
+        {nextAction}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -787,7 +861,8 @@ export function ChapterAudioControls({
     : (audio.priorComplete ?? (pending ? null : status));
   const gapRun = [status, current].find(
     (item) =>
-      item && state.target &&
+      item &&
+      state.target &&
       item.run.projectId === state.target.projectId &&
       item.run.id === state.target.runId,
   );
@@ -807,18 +882,59 @@ export function ChapterAudioControls({
   const needsAnalysis = audio.mode === "multi_role" && !analysisReady;
   const queue = usePlaybackQueue(player, queueWorkspace);
   const preview = useMemo(() => playablePreview(current), [current]);
-  const retry = state.failed && state.gapIndex == null && (!viewing || target?.runId === current?.run.id);
+  const retry =
+    state.failed &&
+    state.gapIndex == null &&
+    (!viewing || target?.runId === current?.run.id);
   const sessionClock = controlsActive || retry;
-  const playbackNotice = retry ? t`播放失败` : state.gapIndex == null && queue.rowError?.message;
+  const playbackNotice = retry
+    ? t`播放失败`
+    : state.gapIndex == null && queue.rowError?.message;
   const duration = sessionClock ? state.duration : (preview?.duration ?? 0);
-  const seekable = sessionClock || (
-    !player.continuousControl && state.gapIndex == null && !state.finishedChapter
-  );
+  const seekable =
+    sessionClock ||
+    (!player.continuousControl &&
+      state.gapIndex == null &&
+      !state.finishedChapter);
+  const activeHere =
+    active?.chapterId === chapterId && active.mode === audio.mode;
+  // 切换章节或设备后丢弃上一范围的计划、等待与错误，等同重新准备。
+  const narrator = usePrepareNarrator({
+    scope: JSON.stringify([chapterId, audio.device]),
+    device: audio.device,
+    ready: audio.preflight === "ready",
+    blocked: audio.preflight === "blocked" || audio.preflight === "failed",
+    hasVoice: narratorSelected,
+    onListen: () => onStart(),
+  });
+  const gap = usePlaybackGap({
+    player,
+    run: gapRun,
+    gapIndex: state.gapIndex,
+    stoppedAfter:
+      state.stoppedAfterIndex == null ? null : state.stoppedAfterIndex + 1,
+    onStarted: () => primaryButton.current?.focus({ preventScroll: true }),
+  });
+  const buffering = playbackNotice == null && state.bufferIntent != null;
+  const stoppedAtGap =
+    !playbackNotice &&
+    !buffering &&
+    !!gapRun &&
+    state.gapIndex != null &&
+    state.stoppedAfterIndex != null;
 
   function startCurrent(pausedAt?: number) {
     if (!current || !preview) return;
-    const follow = !viewing && !pending && current.run.id === status?.run.id && hasCompleteAudio(current);
-    void player.start(preview.index, current, { follow, continueBook: follow, pausedAt });
+    const follow =
+      !viewing &&
+      !pending &&
+      current.run.id === status?.run.id &&
+      hasCompleteAudio(current);
+    void player.start(preview.index, current, {
+      follow,
+      continueBook: follow,
+      pausedAt,
+    });
   }
 
   let previewLabel = t`试听已生成片段`;
@@ -832,13 +948,27 @@ export function ChapterAudioControls({
   else if (needsAnalysis)
     startLabel = onListen ? t`多角色朗读` : t`制作本章音频`;
   else if (audio.mode === "narrator") startLabel = t`开始听`;
-  const canPrepare = needsAnalysis || audio.blockers?.some(({kind}) =>
-    ["missing_binding","unassigned_attribution","ambiguous_attribution","unknown_attribution","no_analysis","analysis_invalid"].includes(kind));
-  const canListen = audio.mode === "multi_role" && !!onListen && canPrepare && !viewing && !pending && !status;
+  const canPrepare =
+    needsAnalysis ||
+    audio.blockers?.some(({ kind }) =>
+      [
+        "missing_binding",
+        "unassigned_attribution",
+        "ambiguous_attribution",
+        "unknown_attribution",
+        "no_analysis",
+        "analysis_invalid",
+      ].includes(kind),
+    );
+  const canListen =
+    audio.mode === "multi_role" &&
+    !!onListen &&
+    canPrepare &&
+    !viewing &&
+    !pending &&
+    !status;
   if (canListen) startLabel = t`多角色朗读`;
   const needsPreparation = needsNarrator || needsAnalysis || canListen;
-  const activeHere =
-    active?.chapterId === chapterId && active.mode === audio.mode;
   const blockerCount = audio.blockers?.length ?? 0;
   const checkFailed = audio.preflight === "failed";
   const showCheck =
@@ -877,15 +1007,35 @@ export function ChapterAudioControls({
     audio.desktop &&
     !!status &&
     ((audio.versions?.length ?? 0) > 1 || viewing || !!pending);
+  const cancelActive = () => active && void audio.cancel(active.id);
+  const viewActive = () => active && onViewRun(active);
+  // 左区只放进度；右区和版本详情浮层各自渲染对应的操作。
   const progress = active && (
     <GenerationProgress
       run={active}
       elsewhere={!activeHere}
-      onCancel={() => void audio.cancel(active.id)}
-      onViewRun={() => onViewRun(active)}
+      controls={false}
+      onCancel={cancelActive}
+      onViewRun={viewActive}
     />
   );
-  let summary: React.ReactNode = progress || nextAction;
+  const progressDetails = active && (
+    <GenerationProgress
+      run={active}
+      elsewhere={!activeHere}
+      onCancel={cancelActive}
+      onViewRun={viewActive}
+    />
+  );
+  const progressControl = active && (
+    <GenerationControl
+      run={active}
+      elsewhere={!activeHere}
+      onCancel={cancelActive}
+      onViewRun={viewActive}
+    />
+  );
+  let summary: React.ReactNode = progress;
   if (!summary && !showCheck && !viewing && !pending) summary = recovery.status;
   if (
     !summary &&
@@ -896,13 +1046,8 @@ export function ChapterAudioControls({
     (audio.restartRequired || current.run.id !== status?.run.id)
   )
     summary = t`旧版音频`;
-  if (
-    !summary &&
-    !showCheck &&
-    (!showStart || audio.checking) &&
-    !status &&
-    !audio.failure
-  )
+  // 当前章没有任何制作状态时仍给出一句可见说明，下一步由右区的主操作承担。
+  if (!summary && !showCheck && !status && !audio.failure)
     summary = (
       <span
         role={audio.readState === "failed" ? "alert" : "status"}
@@ -911,6 +1056,22 @@ export function ChapterAudioControls({
         {idleLabel}
       </span>
     );
+  // 失败或中断后的继续、重试与定位只在章节状态下出现。
+  const recoveryShown = !activeHere && !showCheck && !viewing && !pending;
+  const details = useVersionDetails(audio, activeHere);
+  // 任务操作与播放器工具图标之间用一条分隔线划界；只有工具图标时不画。
+  const hasActions =
+    (stoppedAtGap && !!gap?.action) ||
+    buffering ||
+    (!!elsewhere && state.active) ||
+    !!details.label ||
+    !!nextAction ||
+    !!active ||
+    !!narrator?.action ||
+    (recoveryShown && !!(recovery.locate || recovery.action)) ||
+    showCheck ||
+    showStart ||
+    (audio.desktop && audio.readState === "failed");
 
   return (
     <section
@@ -926,64 +1087,46 @@ export function ChapterAudioControls({
           onSeek={sessionClock ? player.seek : startCurrent}
         />
       )}
-      <div className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3">
-        <PlaybackQueue queue={queue} />
-        {audio.desktop && audio.mode === "narrator" && !status && (
-          <PrepareNarrator
-            key={JSON.stringify([chapterId, audio.device])}
-            device={audio.device}
-            ready={audio.preflight === "ready"}
-            blocked={
-              audio.preflight === "blocked" || audio.preflight === "failed"
-            }
-            hasVoice={narratorSelected}
-            onListen={() => onStart()}
-          />
-        )}
+      {/* 左区只读：章名、就绪章数、制作状态与时间。可点击的控件都在右区。 */}
+      <div
+        data-slot="playback-status"
+        className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3"
+      >
+        <PlaybackQueueStatus queue={queue} />
+        {audio.desktop &&
+          audio.mode === "narrator" &&
+          !status &&
+          narrator?.status}
         {showCheck && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="min-w-7 shrink"
-            data-action="chapter-audio-primary"
-            aria-haspopup="dialog"
-            aria-expanded={checkOpen}
-            onClick={(event) => onCheck?.(event.currentTarget)}
-          >
-            <CircleAlertIcon aria-hidden="true" className="text-destructive" />
+          <span role="status" className="flex min-w-0 items-center gap-1.5">
+            <CircleAlertIcon
+              aria-hidden="true"
+              className="shrink-0 text-destructive"
+            />
             <span className="truncate">
-              {checkFailed ? t`重新检查生成条件` : checkSummary}
+              {checkFailed ? t`生成前检查失败` : checkSummary}
             </span>
-          </Button>
+          </span>
         )}
-        <VersionDetails
+        <VersionDetailsStatus
           audio={audio}
-          chapterId={chapterId}
-          player={player}
           activeHere={activeHere}
-          progress={progress}
-          nextAction={nextAction}
           summary={summary}
         />
         {playbackNotice ? (
-          <span role="status" title={playbackNotice} className="ml-auto max-w-[50%] min-w-0 shrink-0 truncate text-foreground">{playbackNotice}</span>
-        ) : state.bufferIntent != null ? (
-          <Button size="xs" variant="ghost" onClick={player.stop}>
-            <Trans>正在缓冲 · 停止</Trans>
-          </Button>
-        ) : gapRun &&
-          state.gapIndex != null &&
-          state.stoppedAfterIndex != null ? (
-          <ChapterPlaybackGap
-            key={`${gapRun.run.id}:${state.gapIndex}`}
-            player={player}
-            run={gapRun}
-            gapIndex={state.gapIndex}
-            stoppedAfter={state.stoppedAfterIndex + 1}
-            onStarted={() =>
-              primaryButton.current?.focus({ preventScroll: true })
-            }
-          />
+          <span
+            role="status"
+            title={playbackNotice}
+            className="ml-auto max-w-[50%] min-w-0 shrink-0 truncate text-foreground"
+          >
+            {playbackNotice}
+          </span>
+        ) : buffering ? (
+          <span role="status" className="ml-auto min-w-0 shrink-0 truncate">
+            <Trans>正在缓冲</Trans>
+          </span>
+        ) : stoppedAtGap ? (
+          gap?.status
         ) : state.gapIndex != null && target ? (
           <span
             className="ml-auto min-w-0 truncate"
@@ -999,7 +1142,13 @@ export function ChapterAudioControls({
               <ChapterPlaybackClock
                 time={controlsActive ? state.time : 0}
                 duration={duration}
-                clock={controlsActive ? state.clock : preview?.chapterClock ? "chapter" : "range"}
+                clock={
+                  controlsActive
+                    ? state.clock
+                    : preview?.chapterClock
+                      ? "chapter"
+                      : "range"
+                }
               />
             </span>
           )
@@ -1010,9 +1159,21 @@ export function ChapterAudioControls({
         queue={queue}
         primaryButton={primaryButton}
         versionId={viewing ? (current?.run.id ?? null) : undefined}
-        preview={preview ? { label: previewLabel, start: startCurrent } : undefined}
+        preview={
+          preview ? { label: previewLabel, start: startCurrent } : undefined
+        }
       />
-      <div className="col-start-3 ml-2 flex min-w-0 flex-wrap items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:h-auto [&>[data-action=chapter-audio-primary]]:min-h-7 [&>[data-action=chapter-audio-primary]]:max-w-full [&>[data-action=chapter-audio-primary]]:whitespace-normal">
+      {/* 右区集中全部操作：随状态出现的上下文操作、次要入口、主操作，分隔线之后是锚定右缘的工具图标。 */}
+      <div
+        data-slot="playback-actions"
+        className="@container/actions col-start-3 ml-2 flex min-w-0 flex-wrap items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:h-auto [&>[data-action=chapter-audio-primary]]:min-h-7 [&>[data-action=chapter-audio-primary]]:max-w-full [&>[data-action=chapter-audio-primary]]:whitespace-normal"
+      >
+        {stoppedAtGap && gap?.action}
+        {buffering && (
+          <Button size="sm" variant="ghost" onClick={player.stop}>
+            <Trans>停止</Trans>
+          </Button>
+        )}
         {elsewhere && state.active && (
           <AudioIconButton
             icon={LocateFixedIcon}
@@ -1021,15 +1182,38 @@ export function ChapterAudioControls({
             onClick={onReturn}
           />
         )}
-        {audio.desktop && (
-          <AudioIconButton
-            icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
-            action="book-audio-settings"
-            label={settingsFailed ? t`无法读取或保存本书的音频设置。` : t`本书音频设置`}
-            onClick={onOptions}
-          />
+        <VersionDetailsAction
+          audio={audio}
+          chapterId={chapterId}
+          player={player}
+          activeHere={activeHere}
+          progress={progressDetails}
+          nextAction={nextAction}
+        />
+        {progressControl}
+        {narrator?.action}
+        {recoveryShown && recovery.locate}
+        {recoveryShown && recovery.action}
+        {/* 次要入口：基准宽度为 0、按剩余空间生长，右区放不下时它先让位，不触发整行换行。 */}
+        {showCheck && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="max-w-max min-w-9 grow basis-0"
+            data-action="chapter-audio-check"
+            // 文字收起后可见标签不参与无障碍名称，名称固定写在按钮上。
+            aria-label={checkFailed ? t`重新检查生成条件` : t`生成前检查`}
+            aria-haspopup="dialog"
+            aria-expanded={checkOpen}
+            onClick={(event) => onCheck?.(event.currentTarget)}
+          >
+            <CircleAlertIcon aria-hidden="true" className="text-destructive" />
+            {/* 英文文案约为中文两倍宽，右区更宽时就要收成图标，完整说明留在左区。 */}
+            <span className="min-w-0 truncate @max-[300px]/actions:hidden @max-[390px]/actions:[&:lang(en)]:hidden">
+              {checkFailed ? t`重新检查生成条件` : t`生成前检查`}
+            </span>
+          </Button>
         )}
-        {!activeHere && !showCheck && !viewing && !pending && recovery.action}
         {showStart && (
           <Button
             size="sm"
@@ -1058,29 +1242,48 @@ export function ChapterAudioControls({
             onClick={() => void audio.refresh().catch(() => {})}
           >{t`重新读取`}</Button>
         )}
-        {open && showVersions && <VersionMenu audio={audio} />}
-        {status && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <CollapsibleTrigger
-                  render={
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="group/clip-track"
-                      data-action="toggle-clip-track"
-                      aria-label={toggleLabel}
-                    />
-                  }
-                />
-              }
-            >
-              <ChevronDownIcon className="group-aria-expanded/clip-track:rotate-180 motion-safe:transition-transform motion-safe:duration-150" />
-            </TooltipTrigger>
-            <TooltipContent>{toggleLabel}</TooltipContent>
-          </Tooltip>
+        {hasActions && (
+          <span aria-hidden="true" className="h-4 w-px bg-border" />
         )}
+        {/* 播放器工具图标作为一组锚定右缘，换行时也不会被拆开。 */}
+        <div className="flex shrink-0 items-center gap-1">
+          <PlaybackQueue queue={queue} />
+          {audio.desktop && (
+            <AudioIconButton
+              icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
+              action="book-audio-settings"
+              label={
+                settingsFailed
+                  ? t`无法读取或保存本书的音频设置。`
+                  : t`本书音频设置`
+              }
+              onClick={onOptions}
+            />
+          )}
+          {open && showVersions && <VersionMenu audio={audio} />}
+          {status && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <CollapsibleTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        className="group/clip-track"
+                        data-action="toggle-clip-track"
+                        aria-label={toggleLabel}
+                      />
+                    }
+                  />
+                }
+              >
+                <ChevronDownIcon className="group-aria-expanded/clip-track:rotate-180 motion-safe:transition-transform motion-safe:duration-150" />
+              </TooltipTrigger>
+              <TooltipContent>{toggleLabel}</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </div>
     </section>
   );

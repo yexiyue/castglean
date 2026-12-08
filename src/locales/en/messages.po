@@ -1176,6 +1176,7 @@ msgid "候选音色"
 msgstr "Candidate voice"
 
 #. 停止音色试听并释放音频
+#: src/components/projects/chapter-audio-controls.tsx
 #: src/components/voices/voice-player.tsx
 msgid "停止"
 msgstr "Stop"
@@ -2786,6 +2787,7 @@ msgstr "Locate {0} · {location}"
 #~ msgid "定位任务"
 #~ msgstr "Locate task"
 
+#: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-generation-check.tsx
 msgid "定位原文"
 msgstr "Locate in source"
@@ -5858,8 +5860,8 @@ msgstr "View"
 
 #. placeholder {0}: target.chapterTitle
 #: src/components/projects/playback-queue.tsx
-msgid "查看《{0}》播放详情"
-msgstr "Playback details for {0}"
+#~ msgid "查看《{0}》播放详情"
+#~ msgstr "Playback details for {0}"
 
 #. Opens the continuous listening batch's speaker analysis in the project assistant
 #: src/components/projects/playback-queue.tsx
@@ -6716,8 +6718,12 @@ msgid "正在等待模型停止并释放资源，请稍候。"
 msgstr "Waiting for the model to stop and release its resources."
 
 #: src/components/projects/chapter-audio-controls.tsx
-msgid "正在缓冲 · 停止"
-msgstr "Buffering · Stop"
+msgid "正在缓冲"
+msgstr "Buffering"
+
+#: src/components/projects/chapter-audio-controls.tsx
+#~ msgid "正在缓冲 · 停止"
+#~ msgstr "Buffering · Stop"
 
 #: src/components/settings/llm-model-catalog.tsx
 #: src/components/settings/llm-settings.tsx
@@ -7301,6 +7307,7 @@ msgstr "Generating {0}/{1}"
 msgid "生成候选后需试听并确认入库（描述必填），再回到绑定。"
 msgstr "After generating, audition and confirm the candidate into the library (description required), then bind it."
 
+#: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "生成前检查"
 msgstr "Generation check"

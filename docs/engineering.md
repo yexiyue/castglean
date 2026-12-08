@@ -123,7 +123,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test                  # 含 specta_export，刷新 src/lib/bindings.ts
 ```
 
-前端测试按用途分层：`tests/unit/` 由 Vitest 运行，`e2e/` 按章节、助手、音色、设置、工作区和共享控件分组，由 Playwright Test 运行；`tests/helpers/` 提供合成数据和夹具，`tests/native/` 放需要已连接 Tauri 桌面宿主的检查。`pnpm test:browser` 自动启动夹具服务，默认使用 Playwright 安装的 Chromium，也支持 `BROWSER_EXECUTABLE`。浏览器测试使用合成宿主，不能代替真实 Tauri 原生验收；覆盖迁移记录见 `openspec/changes/archive/2026-11-19-migrate-frontend-tests/design.md`。
+前端测试按用途分层：`tests/unit/` 由 Vitest 运行，`e2e/` 按章节、助手、音色、设置、工作区和共享控件分组，由 Playwright Test 运行；`tests/helpers/` 提供合成数据和夹具，`tests/native/` 放需要已连接 Tauri 桌面宿主的检查。`pnpm test:browser` 自动启动夹具服务，默认使用 Playwright 安装的 Chromium，也支持 `BROWSER_EXECUTABLE`。浏览器测试使用合成宿主，不能代替真实 Tauri 原生验收；覆盖迁移记录见 `openspec/changes/archive/2026-11-19-migrate-frontend-tests/design.md`。全量浏览器回归出现失败时，先把失败用例放到未改动的提交上复跑并比较失败行，再区分为存量失败、负载敏感与回归，做法与案例见[全量浏览器回归失败的定性](knowledge/lessons/e2e-baseline-and-load-sensitivity.md)。
 
 ## 依赖选择
 
