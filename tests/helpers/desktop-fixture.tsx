@@ -1,7 +1,7 @@
 // Acceptance-only synthetic IPC. No real files, model services or credentials are used.
 import { audioMock } from "./audio-workbench-fixture";
 import { analysisMock, analysisProject } from "./analysis-fixture";
-import { chapteredRouteFixture, continuousRouteFixture, whitespaceRouteFixture } from "./reader-route-fixture";
+import { chapterDirectoryRouteFixture, chapteredRouteFixture, continuousRouteFixture, whitespaceRouteFixture } from "./reader-route-fixture";
 import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { i18n } from "@lingui/core";
 import { commands, events } from "../../src/lib/bindings";
@@ -66,10 +66,11 @@ if (params.get("fixture") === "desktop") {
     notes: "公开示例发行说明",
     release_url: "https://github.com/yexiyue/castglean/releases/tag/v0.1.1",
   };
-  let readerFixture: ReturnType<typeof whitespaceRouteFixture> | ReturnType<typeof continuousRouteFixture> | ReturnType<typeof chapteredRouteFixture> | null = null;
+  let readerFixture: ReturnType<typeof whitespaceRouteFixture> | ReturnType<typeof continuousRouteFixture> | ReturnType<typeof chapteredRouteFixture> | ReturnType<typeof chapterDirectoryRouteFixture> | null = null;
   if (params.has("richWhitespace")) readerFixture = whitespaceRouteFixture(params.has("longblank"));
   else if (params.has("continuousReader")) readerFixture = continuousRouteFixture();
   else if (params.has("chapteredReader")) readerFixture = chapteredRouteFixture();
+  else if (params.has("chapterDirectory")) readerFixture = chapterDirectoryRouteFixture();
   if (readerFixture) window.fixture.sourceRows = readerFixture.rows;
   window.isTauri = true;
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
@@ -365,6 +366,7 @@ if (params.get("fixture") === "desktop") {
       return [["fixture-project", "山海之间"], ["fixture-other", "另一册连播"]].map(([id, title]) => ({ id, title, description: "", revision: 1, sourceCount: 1, chapterCount: analysisProject.chapters.length }));
     }
     if (params.has("analysis")) { const result = analysisMock(command, args); if (result.handled) return result.value; }
+    if (command === "local_project_chapter_cleanup") return { revision: readerFixture?.project.revision ?? 1, candidates: [], duplicateNumbers: [], excluded: [] };
     if (command === "local_project_list") { if (params.has("guideLoading")) return new Promise(() => {}); if (params.has("projectListFailure")) throw "read_failed"; if (params.has("empty")) return []; if (params.has("manyProjects")) return ["山海之间", "雨夜航班", "松林信使", "北境霜河", "南屏晚钟", "远山淡影"].map((title, index) => ({ id: `fixture-project-${index}`, title, description: "", revision: 1, sourceCount: 1, chapterCount: 3 + index * 7 })); return [{ id: "fixture-project", title: "山海之间", description: "", revision: 1, sourceCount: params.has("unfinishedProject") ? 0 : 1, chapterCount: params.has("unfinishedProject") ? 0 : 12 }]; }
     if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }

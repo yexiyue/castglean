@@ -9,10 +9,17 @@ const groupLines = ["少年们沿街走来。\n", "“先走吧。”\n", "风�
 const speakerDisplay = fixtureParams.has("speakerDisplay");
 const dialogue = ["　　“我们走吧。”", "“再等一下，雨还没停。我们先到屋檐下避一避，等路上的积水退了再出门。你带来的书包先放在这里，免得走过石桥时又被雨水打湿。”"];
 const chapterLines = longChapter ? 301 : groupSpeech ? groupLines.length + 1 : 4;
-const lines = Array.from({ length: 3 }, (_, i) => [`第${i + 1}章 山雨\r\n`, ...(longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : groupSpeech ? groupLines : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]).flat();
+const cleanupTitles = fixtureParams.has("chapterCleanup") ? ["前置内容", "第1章 山雨", "第2章 长街", "第2章 长街", "第7章 来客", "第7章 归途"] : null;
+const titles = cleanupTitles ?? Array.from({ length: 3 }, (_, i) => `第${i + 1}章 山雨`);
+const lines = titles.flatMap((title, i) => [`${title}\r\n`, ...(cleanupTitles && i === 2 ? ["\n", "\r\n", "\n"] : longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : groupSpeech ? groupLines : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]);
 let offset = 0;
 export const sourceLines = lines.map((text, line) => { const start = offset; offset += encoder.encode(text).length; return { line, start, end: offset, text }; });
-const chapters = Array.from({ length: 3 }, (_, i) => ({ id: `chapter-${i}`, sourceId: "source", title: `第${i + 1}章 山雨`, heading: i * chapterLines, start: sourceLines[i * chapterLines].start, end: sourceLines[(i + 1) * chapterLines - 1].end, volumeId: null, predecessorIds: [] }));
+const chapters = titles.map((title, i) => ({ id: `chapter-${i}`, sourceId: "source", title, heading: cleanupTitles && i === 0 ? null : i * chapterLines, start: sourceLines[i * chapterLines].start, end: sourceLines[(i + 1) * chapterLines - 1].end, volumeId: null, predecessorIds: [] }));
+const cleanupCandidates = cleanupTitles ? [
+  { chapter: chapters[0], reason: "advertisement" },
+  { chapter: chapters[2], reason: "duplicate_title" },
+] : [];
+const cleanupExcluded = new Set<string>();
 export const analysisProject = { id: "fixture-project", title: "山海之间", description: "", revision: 1, sources: [{ id: "source", filename: "公开合成样本.txt", sha256: "a".repeat(64), bytes: offset }], chapters, volumes: [], rules: [], corrections: [], issues: [], canUndo: false };
 const versions = new Map<string, any>();
 const states = new Map<string, any>();
@@ -119,6 +126,12 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  }
  switch (command) {
  case "local_project_snapshot": if ((window as any).fixture.failSnapshot) throw "read_failed"; value = analysisProject; break;
+ case "local_project_chapter_cleanup": value = {
+   revision: analysisProject.revision,
+   candidates: cleanupCandidates.filter(({ chapter }) => !cleanupExcluded.has(chapter.id)),
+   duplicateNumbers: cleanupTitles ? [{ number: 7, chapters: chapters.slice(4) }] : [],
+   excluded: cleanupCandidates.filter(({ chapter }) => cleanupExcluded.has(chapter.id)),
+ }; break;
  case "local_project_edit": {
   if (structureReceipts.has(a.commandId)) { value = structureReceipts.get(a.commandId); break; }
   if ((window as any).fixture.failEdit) throw "edit_failed";
@@ -128,6 +141,12 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
   }
   if(a.edit.kind === "volume") analysisProject.volumes.push({id:`volume-${++serial}`,sourceId:a.edit.sourceId,title:a.edit.title,line:a.edit.line,manual:true});
   if(a.edit.kind === "rules") analysisProject.rules = a.edit.rules;
+  if (a.edit.kind === "chapter_cleanup") {
+   if (a.revision !== analysisProject.revision) throw "conflict";
+   for (const id of a.edit.excludeIds) cleanupExcluded.add(id);
+   for (const id of a.edit.restoreIds) cleanupExcluded.delete(id);
+   analysisProject.chapters = chapters.filter(({ id }) => !cleanupExcluded.has(id));
+  }
   analysisProject.revision++;
   value={version:1,projectId:analysisProject.id,revision:analysisProject.revision,resultId:null};
   structureReceipts.set(a.commandId, structuredClone(value));

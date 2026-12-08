@@ -27,6 +27,13 @@ pub(crate) struct UndoState {
     pub single_chapter_sources: Value,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StructureEdits {
+    corrections: Vec<super::Correction>,
+    excluded_chapters: Vec<super::cleanup::CleanupCandidate>,
+}
+
 fn encode_undo(undo: &Option<UndoState>) -> Result<Option<Value>, ProjectError> {
     undo.as_ref()
         .map(|undo| {
@@ -35,10 +42,15 @@ fn encode_undo(undo: &Option<UndoState>) -> Result<Option<Value>, ProjectError> 
             let sources: Vec<_> = p.sources.iter().map(|s| serde_json::json!({
                 "id":s.id, "filename":s.filename, "encoding":s.encoding, "rawSha256":s.raw_sha256, "sha256":s.sha256
             })).collect();
+            let mut project = serde_json::json!({
+                "id":p.id,"title":p.title,"description":p.description,"revision":p.revision,
+                "sources":sources,"chapters":p.chapters,"volumes":p.volumes,"corrections":p.corrections
+            });
+            if !p.excluded_chapters.is_empty() {
+                project["excludedChapters"] = json(&p.excluded_chapters)?;
+            }
             Ok(serde_json::json!({
-                "document":{
-                    "project":{"id":p.id,"title":p.title,"description":p.description,"revision":p.revision,
-                        "sources":sources,"chapters":p.chapters,"volumes":p.volumes,"corrections":p.corrections}},
+                "document":{"project":project},
                 "rules":undo.rules,"issues":undo.issues,"single_chapter_sources":undo.single_chapter_sources
             }))
         })
@@ -327,11 +339,22 @@ async fn write_structure(
         .exec(tx)
         .await
         .map_err(db_error)?;
+    let (version, corrections) = if p.excluded_chapters.is_empty() {
+        (1, json(&p.corrections)?)
+    } else {
+        (
+            2,
+            serde_json::json!({
+                "corrections": p.corrections,
+                "excludedChapters": p.excluded_chapters,
+            }),
+        )
+    };
     project_edit_state::ActiveModel {
         project_id: Set(p.id.clone()),
-        version: Set(1),
+        version: Set(version),
         rules: Set(edit.rules.clone()),
-        corrections: Set(json(&p.corrections)?),
+        corrections: Set(corrections),
         issues: Set(edit.issues.clone()),
         undo: Set(undo.clone()),
         single_chapter_sources: Set(edit.single_chapter_sources.clone()),
@@ -359,9 +382,14 @@ pub(crate) async fn read(
         .await
         .map_err(db_error)?
         .ok_or(ProjectError::InvalidProject)?;
-    if edit.version != 1 {
-        return Err(ProjectError::UnsupportedVersion);
-    }
+    let structure = match edit.version {
+        1 => StructureEdits {
+            corrections: decode(edit.corrections)?,
+            excluded_chapters: Vec::new(),
+        },
+        2 => decode(edit.corrections)?,
+        _ => return Err(ProjectError::UnsupportedVersion),
+    };
     let sources = source::Entity::find()
         .filter(source::Column::ProjectId.eq(id))
         .order_by_asc(source::Column::Ordinal)
@@ -423,7 +451,8 @@ pub(crate) async fn read(
             manual: v.manual,
         })
         .collect();
-    document.project.corrections = decode(edit.corrections)?;
+    document.project.corrections = structure.corrections;
+    document.project.excluded_chapters = structure.excluded_chapters;
     document.validate_draft()?;
     let undo = decode_undo(root, edit.undo)?;
     if undo

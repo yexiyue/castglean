@@ -36,8 +36,15 @@ import type {
   Chapter_Serialize,
   LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
+import { useWorkspaceState } from "@/lib/desktop-session";
 import { chapterLineIndex } from "@/lib/projects/chapter-reading";
 import { cn } from "@/lib/utils";
+import {
+  type ChapterGrouping,
+  defaultChapterGrouping,
+  directoryEntries,
+} from "./chapter-directory-groups";
+import { ChapterDirectoryOptions } from "./chapter-directory-options";
 
 type Row = {
   key: string;
@@ -56,6 +63,7 @@ export function ChapterDirectory({
   onLocate,
   onSelect,
   onEdit,
+  onCheckStructure,
   editDisabled,
   feedback,
   selectedId,
@@ -65,6 +73,7 @@ export function ChapterDirectory({
   onLocate: (source: string, line: number) => void;
   onSelect: (chapter: Chapter_Serialize) => void;
   onEdit?: (chapter: Chapter_Serialize) => void;
+  onCheckStructure?: (returnFocusTo?: HTMLElement) => void;
   editDisabled?: boolean;
   feedback?: React.ReactNode;
   selectedId?: string;
@@ -103,71 +112,76 @@ export function ChapterDirectory({
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
   const viewport = useRef<HTMLDivElement>(null);
-  const volumes = useMemo(
-    () => new Map(project.volumes.map((v) => [v.id, v])),
-    [project.volumes],
+  const [grouping, setGrouping] = useWorkspaceState(
+    project.id,
+    "chapterDirectoryGrouping",
+    defaultChapterGrouping,
   );
-  // Contiguous groups preserve the host's immutable source/chapter order.
-  const groups = useMemo(() => {
-    const result: { key: string; title: string; children: Row[] }[] = [];
-    for (const [index, chapter] of project.chapters.entries()) {
-      const volume = chapter.volumeId
-        ? volumes.get(chapter.volumeId)
-        : undefined;
-      const base = `${chapter.sourceId}:${chapter.volumeId ?? ""}`;
-      let group = result[result.length - 1];
-      if (!group?.key.startsWith(`${base}:`)) {
-        const source = project.sources.find((s) => s.id === chapter.sourceId);
-        group = {
-          key: `${base}:${index}`,
-          title: volume?.title ?? source?.filename ?? chapter.sourceId,
-          children: [],
-        };
-        result.push(group);
-      }
-      group.children.push({
-        key: chapter.id,
-        title: chapter.title,
-        chapter,
-        ordinal: index + 1,
-        level: 1,
-        position: 1,
-        size: 1,
-      });
-    }
-    return result;
-  }, [project.chapters, project.sources, volumes]);
+  const groupSize = grouping.enabled ? grouping.size : undefined;
+  const entries = useMemo(
+    () =>
+      directoryEntries(
+        project.chapters,
+        project.volumes,
+        project.chapterNumbers ?? {},
+        groupSize,
+      ),
+    [project.chapters, project.volumes, project.chapterNumbers, groupSize],
+  );
   const rows = useMemo(() => {
-    const grouped = project.volumes.length > 0 || project.sources.length > 1;
     const result: Row[] = [];
-    for (const [index, group] of groups.entries()) {
-      if (grouped)
+    for (const [index, entry] of entries.entries()) {
+      if ("chapter" in entry) {
         result.push({
-          key: group.key,
-          title: group.title,
+          ...entry,
+          key: entry.chapter.id,
+          title: entry.chapter.title,
           level: 1,
           position: index + 1,
-          size: groups.length,
+          size: entries.length,
         });
-      if (!grouped || !collapsed.has(group.key))
-        group.children.forEach((row, childIndex) => {
+        continue;
+      }
+      const { key, label, children } = entry;
+      let title: string;
+      if (typeof label === "string") title = label;
+      else {
+        const { firstChapter, lastChapter } = label;
+        title =
+          firstChapter === lastChapter
+            ? t({
+                comment:
+                  "Collapsible directory group covering one printed chapter number.",
+                message: `第 ${firstChapter} 章`,
+              })
+            : t({
+                comment:
+                  "Collapsible directory group labeled with inclusive chapter-number bounds.",
+                message: `第 ${firstChapter}–${lastChapter} 章`,
+              });
+      }
+      result.push({
+        key,
+        title,
+        level: 1,
+        position: index + 1,
+        size: entries.length,
+      });
+      if (!collapsed.has(key))
+        children.forEach((row, childIndex) => {
           result.push({
             ...row,
-            parent: grouped ? group.key : undefined,
-            level: grouped ? 2 : 1,
-            position: grouped ? childIndex + 1 : result.length + 1,
-            size: grouped ? group.children.length : project.chapters.length,
+            key: row.chapter.id,
+            title: row.chapter.title,
+            parent: key,
+            level: 2,
+            position: childIndex + 1,
+            size: children.length,
           });
         });
     }
     return result;
-  }, [
-    groups,
-    project.chapters.length,
-    collapsed,
-    project.volumes.length,
-    project.sources.length,
-  ]);
+  }, [entries, collapsed, t]);
   const activeIndex = Math.max(
     0,
     rows.findIndex((row) => row.key === active),
@@ -258,7 +272,8 @@ export function ChapterDirectory({
     { length: Math.max(0, end - start) },
     (_, i) => i + start,
   );
-  if (activeRow && !indices.includes(activeIndex)) indices.push(activeIndex);
+  if (activeRow && activeIndex < start) indices.unshift(activeIndex);
+  else if (activeRow && activeIndex >= end) indices.push(activeIndex);
   const firstIssue = Math.max(0, Math.floor(issueTop / ROW_HEIGHT) - 5);
   const lastIssue = Math.ceil((issueTop + issueHeight) / ROW_HEIGHT) + 8;
 
@@ -278,17 +293,39 @@ export function ChapterDirectory({
     return () => observer.disconnect();
   }, [issuesOpen]);
 
-  function selectSearchChapter(chapter: Chapter_Serialize) {
-    const group = groups.find(({ children }) =>
-      children.some((row) => row.key === chapter.id),
+  function revealDirectoryChapter(chapterId: string, resetRanges = false) {
+    const group = entries.find(
+      (entry) =>
+        "children" in entry &&
+        entry.children.some(({ chapter }) => chapter.id === chapterId),
     );
-    revealChapter.current = chapter.id;
+    revealChapter.current = chapterId;
     setCollapsed((previous) => {
-      const next = new Set(previous);
-      if (group) next.delete(group.key);
+      const next = new Set(
+        resetRanges
+          ? [...previous].filter((key) => !key.startsWith("range:"))
+          : previous,
+      );
+      if (group && "key" in group) next.delete(group.key);
       return next;
     });
-    setActive(chapter.id);
+    setActive(chapterId);
+  }
+
+  function changeGrouping(next: ChapterGrouping) {
+    const nextSize = next.enabled ? next.size : undefined;
+    if (nextSize !== groupSize) {
+      const anchor =
+        activeRow?.key === active && activeRow.chapter
+          ? active
+          : (selectedId ?? selected);
+      revealDirectoryChapter(anchor, true);
+    }
+    setGrouping(next);
+  }
+
+  function selectSearchChapter(chapter: Chapter_Serialize) {
+    revealDirectoryChapter(chapter.id);
     setSelected(chapter.id);
     onSelect(chapter);
   }
@@ -303,6 +340,11 @@ export function ChapterDirectory({
         <ProjectSearch
           chapters={project.chapters}
           onChapter={selectSearchChapter}
+        />
+        <ChapterDirectoryOptions
+          grouping={grouping}
+          onChange={changeGrouping}
+          onCheckStructure={onCheckStructure}
         />
         <Dialog
           open={issuesOpen}
@@ -523,7 +565,7 @@ export function ChapterDirectory({
                           aria-label={t`编辑章节`}
                           disabled={editDisabled}
                           tabIndex={row.key === activeRow?.key ? 0 : -1}
-                          className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-open:opacity-100 pointer-coarse:opacity-100"
+                          className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-open:opacity-100"
                         />
                       }
                     >

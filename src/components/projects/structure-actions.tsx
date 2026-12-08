@@ -26,7 +26,6 @@ import {
   UndoIcon,
 } from "@/components/icons";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
-import { importModeLocked, useLocalProjects } from "@/lib/local-projects";
 import { HeadingRulesEditor } from "@/components/projects/heading-rules-editor";
 import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
@@ -37,9 +36,9 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -56,6 +55,7 @@ import type {
 } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { appHotkeys } from "@/lib/hotkeys";
+import { importModeLocked, useLocalProjects } from "@/lib/local-projects";
 import { structureOperations } from "@/lib/structure-operation";
 
 const structureSchema = z
@@ -224,6 +224,8 @@ export function StructureActions({
     if (
       operation?.phase !== "done" ||
       !operation.snapshot ||
+      (operation.request.kind === "edit" &&
+        operation.request.edit.kind === "chapter_cleanup") ||
       (deferProposalResult && operation.request.kind === "proposal")
     )
       return;

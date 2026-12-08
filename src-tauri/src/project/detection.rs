@@ -52,24 +52,39 @@ fn chapter_number(title: &str) -> Option<u32> {
     } else {
         title.strip_prefix('【')?.split_once('】')?.0
     };
+    parse_chapter_number(number)
+}
+
+fn chinese_digit(character: char) -> Option<u32> {
+    match character {
+        '〇' => Some(0),
+        '两' => Some(2),
+        c => "零一二三四五六七八九"
+            .chars()
+            .position(|digit| digit == c)
+            .map(|digit| digit as u32),
+    }
+}
+
+pub(super) fn parse_chapter_number(number: &str) -> Option<u32> {
+    if number.is_empty() {
+        return None;
+    }
     if let Ok(value) = number.parse() {
         return Some(value);
+    }
+    if !number.contains(['十', '百', '千', '万']) {
+        return number.chars().try_fold(0u32, |value, character| {
+            value
+                .checked_mul(10)?
+                .checked_add(chinese_digit(character)?)
+        });
     }
     let mut section = 0u32;
     let mut digit = 0u32;
     let mut total = 0u32;
     for character in number.chars() {
         match character {
-            '零' | '〇' => digit = 0,
-            '一' => digit = 1,
-            '二' | '两' => digit = 2,
-            '三' => digit = 3,
-            '四' => digit = 4,
-            '五' => digit = 5,
-            '六' => digit = 6,
-            '七' => digit = 7,
-            '八' => digit = 8,
-            '九' => digit = 9,
             '十' | '百' | '千' => {
                 let unit = match character {
                     '十' => 10,
@@ -84,7 +99,7 @@ fn chapter_number(title: &str) -> Option<u32> {
                 section = 0;
                 digit = 0;
             }
-            _ => return None,
+            _ => digit = chinese_digit(character)?,
         }
     }
     total.checked_add(section)?.checked_add(digit)
@@ -212,6 +227,15 @@ fn apply_corrections(
         }
     }
     Ok(())
+}
+
+pub(super) fn issues_for_chapters(source: &Source, chapters: &[Chapter]) -> Vec<ImportIssue> {
+    let headings = chapters
+        .iter()
+        .filter(|chapter| chapter.source_id == source.id)
+        .filter_map(|chapter| chapter.heading.map(|line| (line, chapter.title.clone())))
+        .collect();
+    heading_issues(source, &line_ranges(&source.text), &headings)
 }
 
 fn heading_issues(source: &Source, lines: &[(u32, u32)], headings: &Headings) -> Vec<ImportIssue> {

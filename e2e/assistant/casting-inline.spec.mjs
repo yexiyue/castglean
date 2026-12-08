@@ -62,11 +62,24 @@ for (const locale of ["zh", "en"]) {
     await page.screenshot({ path: testInfo.outputPath("character-assistant.png"), animations: "disabled" });
 
     const input = page.getByRole("textbox", { name: english ? "Project question or additional details" : "工程问题或补充说明" });
+    const tasks = page.getByRole("listbox", { name: english ? "Assistant commands" : "助手命令" });
+    await input.fill("/");
+    await expect(tasks.getByRole("option")).toHaveText([
+      /\/analyze$/,
+      /\/split$/,
+      `${bind}/cast`,
+      `${design}/design-voices`,
+    ]);
+    await expect(tasks).toBeInViewport({ ratio: 1 });
+    await tasks.screenshot({ path: testInfo.outputPath("character-assistant-commands.png"), animations: "disabled" });
+    await input.press("Escape");
+    await expect(tasks).toBeHidden();
+    await expect(input).toBeFocused();
+    await input.fill("");
     if (english) {
       await welcome.getByRole("button", { name: bind, exact: true }).click();
     } else {
       await input.fill("/design-voices");
-      const tasks = page.getByRole("listbox", { name: "音色任务" });
       await expect(tasks.getByRole("option")).toHaveCount(1);
       await expect(tasks.getByRole("option")).toContainText(design);
       await input.press("Enter");

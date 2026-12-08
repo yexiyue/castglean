@@ -59,6 +59,8 @@ pub(crate) struct ProjectData {
     pub revision: u32,
     pub sources: Vec<Source>,
     pub chapters: Vec<Chapter>,
+    #[serde(default)]
+    pub excluded_chapters: Vec<super::cleanup::CleanupCandidate>,
     pub volumes: Vec<Volume>,
     pub corrections: Vec<Correction>,
 }
@@ -163,6 +165,7 @@ impl ProjectDocument {
                 revision: 1,
                 sources: Vec::new(),
                 chapters: Vec::new(),
+                excluded_chapters: Vec::new(),
                 volumes: Vec::new(),
                 corrections: Vec::new(),
             },
@@ -186,7 +189,8 @@ impl ProjectDocument {
             || p.description.contains('\0')
             || p.revision == 0
             || p.sources.len() > 128
-            || p.chapters.len() > 10_000
+            || p.chapters.len() + p.excluded_chapters.len() > 10_000
+            || (!p.sources.is_empty() && p.chapters.is_empty())
         {
             return Err(ProjectError::InvalidProject);
         }
@@ -197,7 +201,7 @@ impl ProjectDocument {
             .map(|s| (&s.id, line_ranges(&s.text)))
             .collect();
         let volumes = validate_volumes(&p.volumes, &indexes)?;
-        validate_chapter_partition(&p.chapters, &sources, &indexes, &volumes)?;
+        validate_chapter_partition(p, &sources, &indexes, &volumes)?;
         validate_corrections(&p.corrections, &indexes, &volumes)
     }
 }
@@ -250,14 +254,25 @@ fn validate_volumes<'a>(
 }
 
 fn validate_chapter_partition(
-    chapters: &[Chapter],
+    project: &ProjectData,
     sources: &HashMap<&String, &Source>,
     indexes: &SourceIndex<'_>,
     volumes: &VolumeSources<'_>,
 ) -> Result<(), ProjectError> {
     let mut ids = HashSet::new();
-    let mut ends: HashMap<&String, u32> = HashMap::new();
-    for c in chapters {
+    let mut active_ends: HashMap<&String, u32> = HashMap::new();
+    let mut ranges: HashMap<&String, Vec<(u32, u32)>> = HashMap::new();
+    let chapters = project
+        .chapters
+        .iter()
+        .map(|chapter| (chapter, true))
+        .chain(
+            project
+                .excluded_chapters
+                .iter()
+                .map(|item| (&item.chapter, false)),
+        );
+    for (c, active) in chapters {
         let s = sources
             .get(&c.source_id)
             .ok_or(ProjectError::InvalidProject)?;
@@ -268,7 +283,6 @@ fn validate_chapter_partition(
             || c.end as usize > s.text.len()
             || !s.text.is_char_boundary(c.start as usize)
             || !s.text.is_char_boundary(c.end as usize)
-            || *ends.get(&c.source_id).unwrap_or(&0) != c.start
             || s.text[c.start as usize..c.end as usize]
                 .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
                 .is_empty()
@@ -291,16 +305,33 @@ fn validate_chapter_partition(
                 return Err(ProjectError::InvalidProject);
             }
         }
-        if c.volume_id
-            .as_ref()
-            .is_some_and(|id| volumes.get(id).copied() != Some(&c.source_id))
+        if active
+            && (c
+                .volume_id
+                .as_ref()
+                .is_some_and(|id| volumes.get(id).copied() != Some(&c.source_id))
+                || active_ends
+                    .insert(&c.source_id, c.end)
+                    .is_some_and(|end| end > c.start))
         {
             return Err(ProjectError::InvalidProject);
         }
-        ends.insert(&c.source_id, c.end);
+        ranges
+            .entry(&c.source_id)
+            .or_default()
+            .push((c.start, c.end));
     }
     for s in sources.values() {
-        if ends.get(&s.id).copied() != Some(s.text.len() as u32) {
+        let ranges = ranges.get_mut(&s.id).ok_or(ProjectError::InvalidProject)?;
+        ranges.sort_unstable();
+        let mut expected_start = 0;
+        for &(start, end) in ranges.iter() {
+            if start != expected_start {
+                return Err(ProjectError::InvalidProject);
+            }
+            expected_start = end;
+        }
+        if expected_start != s.text.len() as u32 {
             return Err(ProjectError::InvalidProject);
         }
     }

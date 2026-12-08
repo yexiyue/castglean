@@ -1,4 +1,4 @@
-import { openRightView, rightPanelToggle } from "../chapter-task.mjs";
+import { continueAiSplitCheck, openRightView, rightPanelToggle } from "../chapter-task.mjs";
 import { expect, test } from "@playwright/test";
 
 const projectUrl = "/project/fixture-project?fixture=desktop&analysis=1";
@@ -49,13 +49,17 @@ test("Enter sends a multiline draft once and leaves IME confirmation alone", asy
   await expect(viewport.locator(".aui-thread-viewport-footer")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
 
-test("the split shortcut sends a normal assistant message", async ({ page }) => {
+test("the split shortcut reviews local results before sending a normal assistant message", async ({ page }) => {
   await page.goto(projectUrl);
   await openRightView(page, "assistant");
   const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
   await input.fill("/split");
-  await expect(page.getByRole("option", { name: "检查分章" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "检查分章 /split" })).toBeVisible();
   await input.press("Enter");
+  const review = page.getByRole("dialog", { name: "检查分章" });
+  await expect(review.getByText("没有发现清理候选或重号，也没有已排除的章节。")).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "agent_start"))).toHaveLength(0);
+  await continueAiSplitCheck(page);
   await expect.poll(() => page.evaluate(() => window.fixture.calls
     .filter(({ command }) => command === "agent_start")
     .map(({ args }) => ({
@@ -252,8 +256,8 @@ for (const [locale, theme, platform] of [
     await expect(panel.getByRole("log").getByText("Reading sample 32", { exact: true })).toBeVisible();
 
     await input.fill("Keep this draft\n/");
-    const tasks = page.getByRole("listbox", { name: en ? "Chapter tasks" : "章节任务" });
-    await expect(tasks.getByRole("option")).toHaveCount(2);
+    const tasks = page.getByRole("listbox", { name: en ? "Assistant commands" : "助手命令" });
+    await expect(tasks.getByRole("option")).toHaveCount(4);
     await page.screenshot({ path: testInfo.outputPath("assistant-1024-commands.png"), animations: "disabled" });
     await input.press("Escape");
     await expect(tasks).toBeHidden();
@@ -272,6 +276,7 @@ for (const [locale, theme, platform] of [
     await expect(tasks.getByRole("option")).toHaveCount(1);
     await expect(tasks.getByRole("option")).toContainText(en ? "Check chapters" : "检查分章");
     await input.press("Enter");
+    await continueAiSplitCheck(page);
     await expect(input).toHaveValue("Keep this draft\n continued");
     await expect.poll(() => page.evaluate(() => window.fixture.calls
       .filter(({ command }) => command === "agent_start")

@@ -53,6 +53,20 @@ pub(crate) async fn local_project_snapshot(
     .await
     .map_err(|_| ProjectError::ReadFailed)?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn local_project_chapter_cleanup(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<super::cleanup_edit::ChapterCleanupInspection, ProjectError> {
+    let (db, root) = resources(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(super::cleanup_edit::inspect(&db, &root, &id))
+    })
+    .await
+    .map_err(|_| ProjectError::ReadFailed)?
+}
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn local_project_list(

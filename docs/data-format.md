@@ -85,7 +85,9 @@ TXT 选择先冻结原始字节，仅在当前宿主内存保存待确认文件�
 
 来源保留稳定 id、文件名、编码、原始字节摘要与 UTF-8 摘要。原始字节和解码文本分别发布到 `project-sources/` 下的摘要路径，发布完成后才提交数据库引用；原始文件移动不影响读取。正文不 trim、不改变 BOM、CRLF/CR/LF 或 Unicode，每个来源只保留一份不可变正文。列表与快照只返回元数据，正文按有界行页读取并校验所属工程、摘要与 UTF-8 范围。
 
-章节保存稳定 id、title、sourceId、半开 UTF-8 字节范围 start/end、零基标题行 heading、volumeId 和 predecessorIds。每来源完整分区，范围不遗漏、不重叠且位于字符边界。卷只分组；人工修正包含 sourceId、line、include 和可空 title/volumeId，排除标题不删除正文。目录编辑、撤销和修订一起提交，单步撤销仅引用来源摘要，不复制全文。相关纯校验位于 `project/document.rs`，其中内存聚合类型不构成可移植文件解析器，也不导出到 IPC。
+章节保存稳定 id、title、sourceId、半开 UTF-8 字节范围 start/end、零基标题行 heading、volumeId 和 predecessorIds。每来源由活跃章节与已确认排除的章节共同完整分区，范围不遗漏、不重叠且位于字符边界。卷只分组；人工修正包含 sourceId、line、include 和可空 title/volumeId，排除标题不删除正文。目录编辑、撤销和修订一起提交，单步撤销仅引用来源摘要，不复制全文。相关纯校验位于 `project/document.rs`，其中内存聚合类型不构成可移植文件解析器，也不导出到 IPC。
+
+`project_edit_state` v1 的 `corrections` 是人工边界修正数组。有清洗排除项的工程写入 v2 对象 `corrections` 与 `excludedChapters`。每条排除记录保存原章节和原因，`chapters` 表承载活跃目录。恢复和结构撤销复用工程修订与回执。目录章号由宿主从显示标题解析后通过 `chapterNumbers` 投影。
 
 输入文件上限 32 MiB，解码来源 64 MiB，累计 UTF-8 128 MiB，最多 128 来源和 10,000 章。目录/范围校验失败时不发布成功状态；先发布文件后事务失败时可留下无引用不可变文件，不扫描或删除用户旧数据。容量与桌面验收边界见[分章验证记录](desktop-studio/chapter-splitting-validation.md)。
 

@@ -503,6 +503,7 @@ msgstr "上一章"
 
 #. 分页上一页按钮
 #: src/components/analysis/group-attribution-dialog.tsx
+#: src/components/projects/chapter-cleanup-review.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/voices/voice-table-pagination.tsx
 msgid "上一页"
@@ -575,6 +576,7 @@ msgstr "下一章"
 
 #. 分页下一页按钮
 #: src/components/analysis/group-attribution-dialog.tsx
+#: src/components/projects/chapter-cleanup-review.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/voices/voice-table-pagination.tsx
 msgid "下一页"
@@ -790,6 +792,11 @@ msgstr "人工绑定 · 不会自动更换"
 #~ msgid "仅保存在本机应用配置目录，不会写入工程或日志。"
 #~ msgstr "仅保存在本机应用配置目录，不会写入工程或日志。"
 
+#. 章节清理原因，只有标题且与相邻章节标题重复
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "仅含重复标题"
+msgstr "仅含重复标题"
+
 #. 拖放悬停格式提示
 #: src/components/projects/novel-import-page.tsx
 msgid "仅支持 .txt 文件"
@@ -987,6 +994,7 @@ msgstr "使用统计"
 msgid "侧栏"
 msgstr "侧栏"
 
+#: src/components/projects/chapter-directory-options.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "保存"
 msgstr "保存"
@@ -1383,6 +1391,11 @@ msgstr "全选"
 #: src/components/voices/my-voice-library.tsx
 msgid "全选搜索结果"
 msgstr "全选搜索结果"
+
+#. 选择当前章节清理标签中所有页面的章节
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "全选本组"
+msgstr "全选本组"
 
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "全部就绪模型"
@@ -1950,6 +1963,11 @@ msgstr "前往我的音色"
 #~ msgid "前往此行"
 #~ msgstr "前往此行"
 
+#. 章节清理原因，来源文件开头的广告章节
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "前置广告"
+msgstr "前置广告"
+
 #. 窗口顶栏导航历史的前进按钮
 #: src/components/desktop-shell.tsx
 msgid "前进"
@@ -1989,6 +2007,11 @@ msgstr "加载更早的消息"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "加载模型中"
 msgstr "加载模型中"
+
+#. Accessible name for the assistant’s slash command list.
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "助手命令"
+msgstr "助手命令"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #~ msgid "助手正在处理"
@@ -2851,6 +2874,7 @@ msgstr "定位「{0}」· {location}"
 #~ msgstr "定位任务"
 
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/chapter-cleanup-review.tsx
 #: src/components/projects/chapter-generation-check.tsx
 msgid "定位原文"
 msgstr "定位原文"
@@ -2862,6 +2886,10 @@ msgstr "定位原文"
 #: src/components/projects/chapter-generation-check.tsx
 msgid "定位并修正"
 msgstr "定位并修正"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "审阅广告、重复章与已排除内容。"
+msgstr "审阅广告、重复章与已排除内容。"
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "审阅选角建议"
@@ -3538,6 +3566,12 @@ msgstr "已拒绝"
 #~ msgid "已排队"
 #~ msgstr "已排队"
 
+#. 清理审阅标签，括号内是已排除、可恢复的章节数
+#. placeholder {0}: excluded.length
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "已排除（{0}）"
+msgstr "已排除（{0}）"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "已播到第 {stoppedAfter} 段末尾"
 msgstr "已播到第 {stoppedAfter} 段末尾"
@@ -3803,6 +3837,12 @@ msgstr "应用规则并检查目录"
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "建议已保存"
 msgstr "建议已保存"
+
+#. 清理审阅标签，括号内是宿主建议排除的章节数
+#. placeholder {0}: candidates.length
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "建议排除（{0}）"
+msgstr "建议排除（{0}）"
 
 #: src/components/projects/split-proposal.tsx
 msgid "建议目录"
@@ -4242,6 +4282,11 @@ msgstr "思考摘要"
 msgid "恢复共用音色"
 msgstr "恢复共用音色"
 
+#. 恢复勾选的章节，括号内是所选章节数
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "恢复所选（{selectedCount}）"
+msgstr "恢复所选（{selectedCount}）"
+
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "恢复本章上次归属修改前的版本。"
 msgstr "恢复本章上次归属修改前的版本。"
@@ -4493,6 +4538,11 @@ msgstr "按配音性别匹配"
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
 #~ msgstr "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
+
+#. Groups unvolumed audiobook chapters into ranges of their printed chapter numbers.
+#: src/components/projects/chapter-directory-options.tsx
+msgid "按章号分组"
+msgstr "按章号分组"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "换个声音"
@@ -5260,6 +5310,10 @@ msgstr "无法获取资源准备计划，请关闭后重试。"
 #: src/lib/voice-messages.ts
 msgid "无法读写音色文件，请检查磁盘和文件权限。"
 msgstr "无法读写音色文件，请检查磁盘和文件权限。"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "无法读取分章检查结果。"
+msgstr "无法读取分章检查结果。"
 
 #: src/components/voices/voice-detail-content.tsx
 msgid "无法读取原始录音，请检查音色文件是否仍可访问后重试。"
@@ -6207,6 +6261,7 @@ msgstr "检查下载源是否包含此模型，或切换下载源后重试。"
 #~ msgid "检查全书分章"
 #~ msgstr "检查全书分章"
 
+#: src/components/projects/chapter-directory-options.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "检查分章"
 msgstr "检查分章"
@@ -6258,6 +6313,10 @@ msgstr "检查模型资源"
 #: src/components/analysis/annotated-line.tsx
 #~ msgid "检查此片段"
 #~ msgstr "检查此片段"
+
+#: src/components/projects/imported-workspace.tsx
+msgid "检查清洗项"
+msgstr "检查清洗项"
 
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "检查生成条件"
@@ -6857,6 +6916,10 @@ msgstr "正在检查应用更新…"
 msgid "正在检查生成条件…"
 msgstr "正在检查生成条件…"
 
+#: src/components/projects/imported-workspace.tsx
+msgid "正在检查目录…"
+msgstr "正在检查目录…"
+
 #. 向读屏宣布当前模型测试步骤，变量为测试类别
 #. placeholder {0}: t(stepLabels[progress.step])
 #: src/components/settings/llm-model-probe-row.tsx
@@ -7143,6 +7206,11 @@ msgstr "每文件一本书"
 msgid "每文件一章"
 msgstr "每文件一章"
 
+#. Size of a chapter-number range. Missing chapters do not reduce the range.
+#: src/components/projects/chapter-directory-options.tsx
+msgid "每组章数"
+msgstr "每组章数"
+
 #. 分页每页行数标签
 #: src/components/voices/voice-table-pagination.tsx
 msgid "每页"
@@ -7205,6 +7273,14 @@ msgstr "没有匹配的音色。"
 msgid "没有匹配结果"
 msgstr "没有匹配结果"
 
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "没有发现正文重号。"
+msgstr "没有发现正文重号。"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "没有发现清理候选或重号，也没有已排除的章节。"
+msgstr "没有发现清理候选或重号，也没有已排除的章节。"
+
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "没有可朗读的内容"
 msgstr "没有可朗读的内容"
@@ -7224,6 +7300,14 @@ msgstr "没有可选择的音色，请在音色中心或模型中心准备。"
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "没有合适的音色？"
 #~ msgstr "没有合适的音色？"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "没有已排除的章节。"
+msgstr "没有已排除的章节。"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "没有建议排除的章节。"
+msgstr "没有建议排除的章节。"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "没有更多可压缩的旧轮次。"
@@ -7731,6 +7815,10 @@ msgstr "目录"
 msgid "目录已变化，此方案已过期。请让助手重新检查。"
 msgstr "目录已变化，此方案已过期。请让助手重新检查。"
 
+#: src/components/projects/imported-workspace.tsx
+msgid "目录已更新，请重新检查后再确认。"
+msgstr "目录已更新，请重新检查后再确认。"
+
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "目录序号包含前置内容；输入后按 Enter 前往"
 #~ msgstr "目录序号包含前置内容；输入后按 Enter 前往"
@@ -7738,6 +7826,11 @@ msgstr "目录已变化，此方案已过期。请让助手重新检查。"
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "目录或角色身份在建议生成后有变化，采用前请核对。"
 msgstr "目录或角色身份在建议生成后有变化，采用前请核对。"
+
+#. Opens the chapter directory's view options from its toolbar.
+#: src/components/projects/chapter-directory-options.tsx
+msgid "目录选项"
+msgstr "目录选项"
 
 #: src/components/projects/character-target-detail.tsx
 msgid "目标视图"
@@ -7810,6 +7903,11 @@ msgstr "确认别名关系"
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "确认归属"
 #~ msgstr "确认归属"
+
+#. 排除勾选的章节，括号内是所选章节数
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "确认排除（{selectedCount}）"
+msgstr "确认排除（{selectedCount}）"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "确认撤回"
@@ -7993,6 +8091,7 @@ msgstr "第 {0} 段失败"
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
+#: src/components/projects/chapter-cleanup-review.tsx
 #: src/components/projects/chapter-directory.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/source-actions.tsx
@@ -8016,6 +8115,16 @@ msgstr "第 {0} 项：人工修改冲突"
 #: src/components/analysis/candidate-review.tsx
 msgid "第 {0} 项：归属或边界变化"
 msgstr "第 {0} 项：归属或边界变化"
+
+#. Collapsible directory group covering one printed chapter number.
+#: src/components/projects/chapter-directory.tsx
+msgid "第 {firstChapter} 章"
+msgstr "第 {firstChapter} 章"
+
+#. Collapsible directory group labeled with inclusive chapter-number bounds.
+#: src/components/projects/chapter-directory.tsx
+msgid "第 {firstChapter}–{lastChapter} 章"
+msgstr "第 {firstChapter}–{lastChapter} 章"
 
 #. 当前页范围与过滤后总数
 #: src/components/voices/voice-table-pagination.tsx
@@ -8243,6 +8352,10 @@ msgstr "继续下载"
 #: src/components/window-close-guard.tsx
 msgid "继续使用"
 msgstr "继续使用"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "继续使用 AI 检查"
+msgstr "继续使用 AI 检查"
 
 #. 重新确认中断的模型准备计划
 #. 重新确认后补齐模型资源
@@ -8839,16 +8952,16 @@ msgid "试音文本"
 msgstr "试音文本"
 
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "询问原文，或输入 / 选择章节任务…"
-msgstr "询问原文，或输入 / 选择章节任务…"
+#~ msgid "询问原文，或输入 / 选择章节任务…"
+#~ msgstr "询问原文，或输入 / 选择章节任务…"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "询问此行"
 #~ msgstr "询问此行"
 
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "询问角色音色，或输入 / 选择音色任务…"
-msgstr "询问角色音色，或输入 / 选择音色任务…"
+#~ msgid "询问角色音色，或输入 / 选择音色任务…"
+#~ msgstr "询问角色音色，或输入 / 选择音色任务…"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "询问选中的原文"
@@ -9000,6 +9113,10 @@ msgstr "请说明所选原文的依据。"
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "请输入 0 到 10 秒之间的数值。"
 msgstr "请输入 0 到 10 秒之间的数值。"
+
+#: src/components/projects/chapter-directory-options.tsx
+msgid "请输入 1 到 {maxChapterGroupSize} 之间的整数。"
+msgstr "请输入 1 到 {maxChapterGroupSize} 之间的整数。"
 
 #: src/components/settings/llm-settings.tsx
 msgid "请输入 1 至 4294967295 的整数，或留空。"
@@ -9275,6 +9392,11 @@ msgstr "资源状态"
 msgid "资源计划已变化，请查看更新后的需求并重新确认。"
 msgstr "资源计划已变化，请查看更新后的需求并重新确认。"
 
+#. 无标题行时显示章节在来源文件中的起始字节偏移
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "起始字节 {byteOffset}"
+msgstr "起始字节 {byteOffset}"
+
 #: src/lib/voice-messages.ts
 msgid "超过音色数量或文件大小限制，请分批处理。"
 msgstr "超过音色数量或文件大小限制，请分批处理。"
@@ -9376,6 +9498,10 @@ msgstr "输入尚未保存，当前为 {0} 秒"
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "输入运行中的补充说明…"
 msgstr "输入运行中的补充说明…"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "输入问题，或输入 / 选择命令…"
+msgstr "输入问题，或输入 / 选择命令…"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "输出 tokens"
@@ -9561,6 +9687,10 @@ msgstr "这个候选尚未保存，移除后无法恢复。"
 #: src/components/route-states.tsx
 msgid "这个页面不存在"
 msgstr "这个页面不存在"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "这些有正文的章节使用了相同的章号。系统会保留这些章节。"
+msgstr "这些有正文的章节使用了相同的章号。系统会保留这些章节。"
 
 #: src/components/settings/settings-panel.tsx
 #~ msgid "这里只配置文本模型的服务地址和凭据。模型下载、资源状态与本地声音模型统一在模型中心管理；远程语音服务暂不可用。"
@@ -10019,6 +10149,12 @@ msgstr "重做中 {0}/{1}"
 #~ msgid "重做此段"
 #~ msgstr "重做此段"
 
+#. 清理审阅标签，括号内是重复章号的组数
+#. placeholder {0}: duplicateNumbers.length
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "重号提醒（{0}）"
+msgstr "重号提醒（{0}）"
+
 #: src/components/settings/engine-storage-settings.tsx
 msgid "重启后切换存储目录"
 msgstr "重启后切换存储目录"
@@ -10026,6 +10162,11 @@ msgstr "重启后切换存储目录"
 #: src/components/projects/character-target-detail.tsx
 msgid "重命名"
 msgstr "重命名"
+
+#. 重号提醒中一组章节使用的同一个章号
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "重复章号 {number}"
+msgstr "重复章号 {number}"
 
 #: src/components/projects/chapter-inspector.tsx
 msgid "重录此段"
@@ -10062,6 +10203,7 @@ msgid "重新尝试"
 msgstr "重新尝试"
 
 #: src/components/projects/chapter-generation-check.tsx
+#: src/components/projects/imported-workspace.tsx
 msgid "重新检查"
 msgstr "重新检查"
 
@@ -10535,8 +10677,8 @@ msgid "音色中心"
 msgstr "音色中心"
 
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "音色任务"
-msgstr "音色任务"
+#~ msgid "音色任务"
+#~ msgstr "音色任务"
 
 #: src/components/voices/studio-job-feedback.tsx
 msgid "音色任务未能完成"
@@ -10754,8 +10896,8 @@ msgstr "章节：{0}"
 
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/projects/workspace-assistant-composer.tsx
-msgid "章节任务"
-msgstr "章节任务"
+#~ msgid "章节任务"
+#~ msgstr "章节任务"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/assistant-ui/tools/tool-presentation.ts
@@ -10823,6 +10965,14 @@ msgstr "章节标题"
 #: src/components/projects/chapter-directory.tsx
 msgid "章节树"
 msgstr "章节树"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "章节清理分页"
+msgstr "章节清理分页"
+
+#: src/components/projects/chapter-cleanup-review.tsx
+msgid "章节清理结果"
+msgstr "章节清理结果"
 
 #. Task Card label for generation of the chapter's audio
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx

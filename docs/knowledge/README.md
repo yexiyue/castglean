@@ -83,7 +83,7 @@
 | [选角试听工具校验回归](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/validation.md#选角工具-schema-与修复回归) | 2026-11-18 候选对象 Schema 同源、错误位置与示例、三次失败停止。复用章节归属分析的工具验证经验 |
 | [正式架构收敛](decisions/production-architecture.md) | 删除退役JSON/ECS、一次性脚本与归档；按纯核心/运行时/阶段/发布/观察收敛，保留正式评测 |
 | [章节归属分析正式接入](decisions/chapter-agent-production.md) | 已接入原生Rig Agent、独立只读预审、窗口级恢复、脱敏可观测和正式代码评测；思考按供应商能力默认最低、前端可改；真实两例冒烟/子agent复核，原生桌面另验 |
-| [单一章节工作台与工程助手](decisions/unified-project-assistant.md) | 单一阅读器与工程助手会话、固定运行目标、右栏视图切换与斜杠章节任务；验收边界见融合记录 |
+| [单一章节工作台与工程助手](decisions/unified-project-assistant.md) | 单一阅读器与工程助手会话、固定运行目标、右栏视图切换与工作台和角色中心共用的斜杠命令；验收边界见融合记录 |
 | [统一章节工作台与工程布局](decisions/unified-chapter-workspace.md) | 上一阶段：双模式与独立助手已由单一工程助手替代；工程侧栏和阅读保护继续适用 |
 | [选区 AI 归属建议](../../openspec/changes/archive/2026-12-07-add-selection-attribution-suggestion/design.md) | 原文选区进入工程会话草稿，发送后主助手限于选区及章内附近上下文，授权采用复用原有局部编辑。 |
 | [群体台词归属与配音](../../openspec/changes/archive/2026-12-07-add-group-speaker-attribution/validation.md) | 2026-11-30 已实现。章内身份独立于音色，群体默认沿用工程旁白，可以显式覆盖。宿主、浏览器及 macOS Kokoro 验证记录见链接。 |
@@ -105,6 +105,7 @@
 | [分章原文连续虚拟阅读](decisions/continuous-source-reading.md) | 已实现：章内前后自动补读、章末显式切章、可变高度块与有界缓存，保留跨块复制/引用和精确定位；11 项窗口测试与浏览器回归通过，原生另验 |
 | [目录、问题定位与稳定检查器](decisions/directory-and-inspectors.md) | 已实现：虚拟分卷树、柔和选中/对称留白/居中空状态、加宽目录与单行图标标签/常驻范围搜索（独立查询与滚动）、统一序号定位、紧凑章末、单行图标阅读工具/Info 元信息/正文显示选项集中在菜单与完整本地检查空状态、固定本地问题入口与全应用附加浮层；大目录及实际路由浏览器验证，原生另验。[目录首次点击焦点](decisions/directory-and-inspectors.md#2026-12-03-目录首次点击焦点) |
 | [分章工作台交互减负](decisions/chapter-workbench-interaction.md) | 已实现并经浏览器验证：一键检查、按需信息、明确行号跳转与阅读位置；含 NN/g、GOV.UK、Vercel 指南取舍 |
+| [分章清洗与跨来源目录](../../openspec/changes/clean-chapter-structure/design.md) | 2026-12-08：四个 TXT 已通过 macOS 原生窗口的确认排除、恢复、每组 100 改 50 和跨来源显示验收。见[验收](../../openspec/changes/clean-chapter-structure/validation.md#macos-原生窗口) |
 | [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |

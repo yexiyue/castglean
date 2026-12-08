@@ -40,9 +40,11 @@ import {
   UserVoiceIcon,
 } from "@/components/icons";
 import { BatchResult } from "@/components/listening/batch-progress";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
 import { ChapterAudioSettings } from "@/components/projects/chapter-audio-settings";
 import { ChapterAudioTrack } from "@/components/projects/chapter-audio-track";
+import { ChapterCleanupReview } from "@/components/projects/chapter-cleanup-review";
 import { ChapterDirectory } from "@/components/projects/chapter-directory";
 import { ChapterGenerationCheck } from "@/components/projects/chapter-generation-check";
 import { ChapterPlaybackHint } from "@/components/projects/chapter-playback-hint";
@@ -52,13 +54,13 @@ import {
 } from "@/components/projects/chapter-structure-confirm";
 import { ChapterVoicePanel } from "@/components/projects/chapter-voice-panel";
 import { CharacterCenter } from "@/components/projects/character-center";
-import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import {
   SourceActions,
   useSourceActions,
 } from "@/components/projects/source-actions";
 import { SplitProposal } from "@/components/projects/split-proposal";
 import { StructureActions } from "@/components/projects/structure-actions";
+import { useChapterCleanup } from "@/components/projects/use-chapter-cleanup";
 import { usePauseNavigationGuard } from "@/components/projects/use-pause-navigation-guard";
 import { useWorkspaceAssistant } from "@/components/projects/use-workspace-assistant";
 import { useWorkspaceChapterAudio } from "@/components/projects/use-workspace-chapter-audio";
@@ -220,6 +222,15 @@ export function ImportedWorkspace({
     structure.snapshot,
     structure.snapshot,
   );
+  const cleanup = useChapterCleanup(project.id);
+  const cleanupInspection =
+    typeof cleanup.review === "object" ? cleanup.review : null;
+  const cleanupOutdated =
+    !!cleanupInspection && cleanupInspection.revision < project.revision;
+  const cleanupTrigger = useRef<HTMLElement | null>(null);
+  const inCleanupOperation =
+    structureOperation?.request.kind === "edit" &&
+    structureOperation.request.edit.kind === "chapter_cleanup";
   const chrome = useWorkspaceChrome();
   const mode = useWorkspaceMode();
   const visible = mode?.active ?? true;
@@ -891,6 +902,14 @@ export function ImportedWorkspace({
   );
   const localIssues = issues.rows;
   function changed(next: LocalProjectSnapshot_Serialize) {
+    if (
+      next.id !== initialProject.id ||
+      next.id !== boundaryProject.current.id ||
+      next.revision < initialProject.revision ||
+      next.revision < boundaryProject.current.revision
+    )
+      return;
+    boundaryProject.current = next;
     const top = viewport.current?.getBoundingClientRect().top ?? 0;
     const row = Array.from(
       viewport.current?.querySelectorAll<HTMLElement>("[data-source-row]") ??
@@ -912,6 +931,12 @@ export function ImportedWorkspace({
       } else {
         jumpToLine(location.line, location.offset);
       }
+    } else if (!next.chapters.some((item) => item.id === chapter.id)) {
+      const successor =
+        next.chapters.find(
+          (item) => item.sourceId === chapter.sourceId && item.start > byte,
+        ) ?? next.chapters[Math.min(index, next.chapters.length - 1)];
+      if (successor) setChapterIdValue(successor.id);
     }
     setProject(next);
     onChange?.(next);
@@ -919,6 +944,21 @@ export function ImportedWorkspace({
     setCandidateId(null);
     setEvidence(null);
   }
+  const finishCleanup = useEffectEvent(
+    (next: LocalProjectSnapshot_Serialize) => {
+      changed(next);
+      structure.clearDone();
+      if (cleanup.review) void cleanup.inspect();
+    },
+  );
+  useEffect(() => {
+    if (
+      inCleanupOperation &&
+      structureOperation.phase === "done" &&
+      structureOperation.snapshot
+    )
+      finishCleanup(structureOperation.snapshot);
+  }, [inCleanupOperation, structureOperation]);
   function locateSource(
     sourceId: string,
     line: number,
@@ -1328,69 +1368,73 @@ export function ImportedWorkspace({
       setChapterId(targetId);
     }
   }
-  function runSplitCheck() {
-    if (analysisUnavailable) return;
+  function startAiSplitCheck() {
+    if (analysisUnavailable || !visible) return;
+    openAssistant();
     void ai.send(t`请检查全书分章结构，提出可审阅的修复方案。`).catch(() => {
       // The assistant renders the scoped request error.
     });
   }
-  const analysisLabel = snapshot?.versionId ? t`重新分析` : t`分析本章角色`;
-  const splitLabel = t`检查分章`;
+  function runSplitCheck() {
+    cleanupTrigger.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    void cleanup.inspect();
+  }
   function runCastingRequest(text: string) {
     if (analysisUnavailable) return;
     void ai.send(text, "cast").catch(() => {
       // The assistant renders the scoped request error.
     });
   }
-  const assistantCommands = inCharacterCenter
-    ? [
-        {
-          id: "cast",
-          label: t({
-            message: "推荐绑定音色",
-            comment:
-              "Assistant shortcut to suggest existing voices for unbound roles.",
-          }),
-          Icon: UserVoiceIcon,
-          execute: () =>
-            runCastingRequest(
-              t`请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。`,
-            ),
-        },
-        {
-          id: "design-voices",
-          label: t({
-            message: "AI 设计音色",
-            comment:
-              "Assistant shortcut to propose original voices for unbound roles.",
-          }),
-          Icon: AiVoiceIcon,
-          execute: () =>
-            runCastingRequest(
-              t`请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。`,
-            ),
-        },
-      ]
-    : [
-        {
-          id: "analyze",
-          label: analysisLabel,
-          Icon: AiDocumentScanIcon,
-          execute: runChapterAnalysis,
-          title:
-            snapshot?.versionId && snapshot.humanRevision > 0
-              ? t`重新分析可能更新已有人工归属，完成后可撤回。`
-              : undefined,
-        },
-        {
-          id: "split",
-          label: splitLabel,
-          Icon: FileSplitIcon,
-          execute: runSplitCheck,
-        },
-      ];
+  const analyzeCommand = {
+    id: "analyze",
+    label: currentAnalysis?.versionId ? t`重新分析` : t`分析本章角色`,
+    Icon: AiDocumentScanIcon,
+    execute: runChapterAnalysis,
+  };
+  const reanalysisWarning =
+    currentAnalysis?.versionId && currentAnalysis.humanRevision > 0
+      ? t`重新分析可能更新已有人工归属，完成后可撤回。`
+      : undefined;
+  const splitCommand = {
+    id: "split",
+    label: t`检查分章`,
+    Icon: FileSplitIcon,
+    execute: runSplitCheck,
+  };
+  const castingCommands = [
+    {
+      id: "cast",
+      label: t({
+        message: "推荐绑定音色",
+        comment:
+          "Assistant shortcut to suggest existing voices for unbound roles.",
+      }),
+      Icon: UserVoiceIcon,
+      execute: () =>
+        runCastingRequest(
+          t`请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。`,
+        ),
+    },
+    {
+      id: "design-voices",
+      label: t({
+        message: "AI 设计音色",
+        comment:
+          "Assistant shortcut to propose original voices for unbound roles.",
+      }),
+      Icon: AiVoiceIcon,
+      execute: () =>
+        runCastingRequest(
+          t`请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。`,
+        ),
+    },
+  ];
+  const assistantCommands = [analyzeCommand, splitCommand, ...castingCommands];
   const suggestedActions = inCharacterCenter
-    ? assistantCommands
+    ? castingCommands
     : analysisVersion
       ? [
           {
@@ -1399,9 +1443,9 @@ export function ImportedWorkspace({
             Icon: HeadphonesIcon,
             execute: listenToChapter,
           },
-          ...assistantCommands.filter(({ id }) => id === "split"),
+          splitCommand,
         ]
-      : assistantCommands;
+      : [analyzeCommand, splitCommand];
   const assistantSuggestions = (
     <div
       data-slot={
@@ -1409,7 +1453,7 @@ export function ImportedWorkspace({
       }
       className="flex flex-wrap gap-2"
     >
-      {suggestedActions.map(({ id, label, Icon, execute, title }) => (
+      {suggestedActions.map(({ id, label, Icon, execute }) => (
         <Button
           key={id}
           variant={
@@ -1422,7 +1466,7 @@ export function ImportedWorkspace({
               : analysisUnavailable
           }
           data-action={id === "analyze" ? "analyze-chapter" : undefined}
-          title={title}
+          title={id === "analyze" ? reanalysisWarning : undefined}
           onClick={execute}
         >
           <Icon />
@@ -1804,9 +1848,11 @@ export function ImportedWorkspace({
           }}
         />
       )}
-      {!reader.readOnly && !recoveryInAssistant && (
-        <StructureRecovery operations={structure} onRead={changed} />
-      )}
+      {!reader.readOnly &&
+        !recoveryInAssistant &&
+        !(inCleanupOperation && cleanup.review) && (
+          <StructureRecovery operations={structure} onRead={changed} />
+        )}
       <ChapterRecoveryNotices
         chapters={project.chapters}
         candidateIds={snapshot?.candidateIds}
@@ -1874,6 +1920,14 @@ export function ImportedWorkspace({
           >
             <ChapterDirectory
               project={project}
+              onCheckStructure={
+                reader.readOnly
+                  ? undefined
+                  : (returnFocusTo) => {
+                      cleanupTrigger.current = returnFocusTo ?? null;
+                      void cleanup.inspect();
+                    }
+              }
               selectedId={chapter.id}
               onSelect={(c) => setChapterId(c.id)}
               onLocate={locateSource}
@@ -2433,7 +2487,6 @@ export function ImportedWorkspace({
                             onDraftChange={changeAssistantDraft}
                             assistant={assistant}
                             commands={assistantCommands}
-                            characterCenter={inCharacterCenter}
                             context={context}
                             contextTitleForDraft={contextTitleForDraft}
                             clearReference={clearReference}
@@ -2776,9 +2829,22 @@ export function ImportedWorkspace({
         }}
       >
         <DialogContent className="sm:max-w-4xl">
-          <DialogTitle>
-            <Trans>分章方案</Trans>
-          </DialogTitle>
+          <div className="flex flex-wrap items-center gap-2 pr-8">
+            <DialogTitle>
+              <Trans>分章方案</Trans>
+            </DialogTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                cleanupTrigger.current = rightPanelButton.current;
+                setSplitReference(null);
+                void cleanup.inspect();
+              }}
+            >
+              <Trans>检查清洗项</Trans>
+            </Button>
+          </div>
           {splitReference ? (
             <>
               {feedback("split")}
@@ -2794,6 +2860,96 @@ export function ImportedWorkspace({
               />
             </>
           ) : null}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={visible && !!cleanup.review}
+        onOpenChange={(open) => {
+          if (!open) cleanup.close();
+        }}
+      >
+        <DialogContent
+          scrollable="large"
+          finalFocus={() =>
+            cleanupTrigger.current?.isConnected ? cleanupTrigger.current : true
+          }
+        >
+          <DialogTitle>
+            <Trans>检查分章</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            <Trans>审阅广告、重复章与已排除内容。</Trans>
+          </DialogDescription>
+          {inCleanupOperation && (
+            <StructureRecovery
+              operations={structure}
+              onRead={(next) => {
+                changed(next);
+                void cleanup.inspect();
+              }}
+            />
+          )}
+          {cleanup.review === "loading" && (
+            <p role="status">
+              <Trans>正在检查目录…</Trans>
+            </p>
+          )}
+          {cleanup.review === "failed" && (
+            <ActionFeedback message={t`无法读取分章检查结果。`}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void cleanup.inspect()}
+              >
+                <Trans>重试读取</Trans>
+              </Button>
+            </ActionFeedback>
+          )}
+          {!structureOperation && cleanupOutdated && (
+            <ActionFeedback message={t`目录已更新，请重新检查后再确认。`}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void cleanup.inspect()}
+              >
+                <Trans>重新检查</Trans>
+              </Button>
+            </ActionFeedback>
+          )}
+          {cleanupInspection && (
+            <ChapterCleanupReview
+              key={cleanupInspection.revision}
+              inspection={cleanupInspection}
+              sources={project.sources}
+              mutating={!!structureOperation || cleanupOutdated}
+              canCheckWithAi={!analysisUnavailable}
+              onConfirm={(excludeIds, restoreIds) => {
+                if (structure.snapshot() || cleanupOutdated) return;
+                void afterPauseExit(() =>
+                  structure.start({
+                    projectId: project.id,
+                    revision: cleanupInspection.revision,
+                    commandId: crypto.randomUUID(),
+                    kind: "edit",
+                    edit: { kind: "chapter_cleanup", excludeIds, restoreIds },
+                    draftKey: null,
+                  }),
+                );
+              }}
+              onCheckWithAi={() => {
+                cleanup.close();
+                startAiSplitCheck();
+              }}
+              onLocate={(target) => {
+                cleanup.close();
+                void afterPauseExit(async () => {
+                  if (inCharacterCenter)
+                    await mode?.navigateSection("chapters");
+                  locateSource(target.sourceId, target.heading ?? 0);
+                });
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
       {analysisBoundary && (

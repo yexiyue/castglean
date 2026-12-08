@@ -1,4 +1,4 @@
-import { chapterTask, openRightView } from "../chapter-task.mjs";
+import { chapterTask, continueAiSplitCheck, openRightView } from "../chapter-task.mjs";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
 
@@ -9,6 +9,7 @@ try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1");
   await openRightView(page, "assistant");
   await (await chapterTask(page, "检查分章")).click();
+  await continueAiSplitCheck(page);
   await page.getByRole("button", { name: "打开审阅弹窗调整", exact: true }).click();
   const proposal = page.getByRole("dialog", { name: "分章方案", exact: true });
   await proposal.getByRole("button", { name: "采用整套方案" }).click();
@@ -32,6 +33,7 @@ try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1");
   await openRightView(page, "assistant");
   await (await chapterTask(page, "检查分章")).click();
+  await continueAiSplitCheck(page);
   await page.getByRole("button", { name: "打开审阅弹窗调整", exact: true }).click();
   const second = page.getByRole("dialog", { name: "分章方案", exact: true });
   await second.getByRole("button", { name: "放弃方案" }).waitFor();
@@ -46,6 +48,7 @@ try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1");
   await openRightView(page, "assistant");
   await (await chapterTask(page, "检查分章")).click();
+  await continueAiSplitCheck(page);
   await page.getByRole("button", { name: "打开审阅弹窗调整", exact: true }).click();
   const third = page.getByRole("dialog", { name: "分章方案", exact: true });
   await third.getByRole("button", { name: "采用整套方案" }).click();

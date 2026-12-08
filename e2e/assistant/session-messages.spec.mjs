@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { chapterTask, openRightView } from "../chapter-task.mjs";
+import { chapterTask, continueAiSplitCheck, openRightView } from "../chapter-task.mjs";
 
 test("thread viewport follows streaming, keeps the reader's position and offers jump-to-latest", async ({ page }) => {
   await page.goto("/tests/session-messages-fixture.html");
@@ -138,6 +138,7 @@ test("a direct split reply and its result appear once during streaming and repla
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&splitToolReview=1&splitReplay=1");
   await openRightView(page, "assistant");
   await (await chapterTask(page, "检查分章")).click();
+  await continueAiSplitCheck(page);
   const log = page.getByRole("log");
   const reply = log.getByText("已生成分章候选，等待审阅。", { exact: true });
   await page.waitForFunction(() => typeof window.fixture.advanceSplit === "function");

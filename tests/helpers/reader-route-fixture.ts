@@ -52,3 +52,45 @@ export function chapteredRouteFixture() {
     chapters: [chapter("preface", "source", "前置内容", null, 0, source[3].start), chapter("chapter-one", "source", "第一章 山雨", 3, source[3].start, source[73].start), chapter("chapter-two", "source", "第二章 来客", 73, source[73].start, source.at(-1)!.end), chapter("chapter-file", "source-2", "第二份原文", null, 0, other.at(-1)!.end)], volumes: [], rules: [], corrections: [], issues: [{ sourceId: "source", line: 74, kind: "numbering_gap" }], canUndo: false };
   return { rows, project };
 }
+
+export function chapterDirectoryRouteFixture() {
+  const { rows, project } = chapteredRouteFixture();
+  const volume = { id: "directory-volume", sourceId: "source-2", title: "作者原卷", line: 3, manual: false };
+  const chapter = (
+    id: string,
+    sourceId: string,
+    title: string,
+    heading: number,
+    endLine: number,
+    volumeId: string | null = null,
+  ) => ({
+    id, sourceId, title, heading, volumeId, predecessorIds: [],
+    start: rows[sourceId][heading].start,
+    end: rows[sourceId][endLine - 1].end,
+  });
+  return {
+    rows,
+    project: {
+      ...project,
+      volumes: [volume],
+      chapterNumbers: {
+        "chapter-99": 99,
+        "chapter-100": 100,
+        "chapter-102": 102,
+        "chapter-250-first": 250,
+        "chapter-volume": 301,
+        "chapter-250-second": 250,
+      },
+      chapters: [
+        chapter("preface", "source", "前置内容", 0, 3),
+        chapter("chapter-99", "source", "第九十九章 山雨", 3, 76),
+        chapter("chapter-100", "source-2", "Chapter C The Crossing", 0, 1),
+        chapter("chapter-102", "source-2", "第１０２章 来客", 1, 2),
+        chapter("chapter-250-first", "source-2", "【250】归途", 2, 3),
+        chapter("chapter-volume", "source-2", "Chapter 301 North", 3, 4, volume.id),
+        chapter("chapter-250-second", "source-2", "Chapter 250 Return", 4, 5),
+        chapter("epilogue", "source-2", "Chapter 999 (Unnumbered)", 5, 8),
+      ],
+    },
+  };
+}

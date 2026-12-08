@@ -20,7 +20,6 @@ export function WorkspaceAssistantComposer({
   onDraftChange,
   assistant,
   commands,
-  characterCenter,
   context,
   contextTitleForDraft,
   clearReference,
@@ -30,7 +29,6 @@ export function WorkspaceAssistantComposer({
   onDraftChange: (value: string, expected?: string) => void;
   assistant: ReturnType<typeof useWorkspaceAssistant>;
   commands: readonly Unstable_SlashCommand[];
-  characterCenter: boolean;
   context: AssistantReference | undefined;
   contextTitleForDraft: string;
   clearReference: (sessionId: string, reference: AssistantReference) => void;
@@ -53,9 +51,6 @@ export function WorkspaceAssistantComposer({
   } = assistant;
   const run = ai.snapshot?.run;
   const { enabled: controlling, target } = ai.collaboration;
-  const draftPlaceholder = characterCenter
-    ? t`询问角色音色，或输入 / 选择音色任务…`
-    : t`询问原文，或输入 / 选择章节任务…`;
   return (
     <div className="flex flex-col gap-2 pb-3">
       {needsModelConfirmation ? (
@@ -92,8 +87,11 @@ export function WorkspaceAssistantComposer({
         answering={(ai.snapshot?.interrupts.length ?? 0) > 0}
         answerTarget={`agent-answers-${ai.sessionId}`}
         label={t`工程问题或补充说明`}
-        placeholder={controlling ? t`输入运行中的补充说明…` : draftPlaceholder}
-        commandLabel={characterCenter ? t`音色任务` : t`章节任务`}
+        placeholder={
+          controlling
+            ? t`输入运行中的补充说明…`
+            : t`输入问题，或输入 / 选择命令…`
+        }
         commands={commands}
         value={draft}
         onChange={onDraftChange}

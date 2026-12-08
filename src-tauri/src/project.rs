@@ -1,5 +1,7 @@
 //! Local project domain, immutable sources, and database-owned editing use cases.
 mod assets;
+mod cleanup;
+mod cleanup_edit;
 mod delete;
 pub(crate) use delete::recover_deletions;
 pub(crate) mod detection;

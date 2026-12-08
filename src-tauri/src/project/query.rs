@@ -55,6 +55,8 @@ pub(crate) struct LocalProjectSnapshot {
     revision: u32,
     sources: Vec<SourceInfo>,
     chapters: Vec<super::Chapter>,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    chapter_numbers: HashMap<String, u32>,
     volumes: Vec<super::Volume>,
     corrections: Vec<super::Correction>,
     rules: Vec<HeadingRule>,
@@ -75,6 +77,15 @@ impl TryFrom<LocalProject> for LocalProjectSnapshot {
     type Error = ProjectError;
     fn try_from(state: LocalProject) -> Result<Self, Self::Error> {
         let p = state.document.project;
+        let chapter_numbers = p
+            .chapters
+            .iter()
+            .filter_map(|chapter| {
+                super::cleanup::numbered_title(&chapter.title)
+                    .filter(|number| *number > 0)
+                    .map(|number| (chapter.id.clone(), number))
+            })
+            .collect();
         Ok(Self {
             id: p.id,
             title: p.title,
@@ -82,6 +93,7 @@ impl TryFrom<LocalProject> for LocalProjectSnapshot {
             revision: p.revision,
             sources: p.sources.iter().map(SourceInfo::from).collect(),
             chapters: p.chapters,
+            chapter_numbers,
             volumes: p.volumes,
             corrections: p.corrections,
             rules: serde_json::from_value(state.edit.rules)

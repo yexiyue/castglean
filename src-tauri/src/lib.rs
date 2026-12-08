@@ -127,6 +127,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             project::local::local_project_create,
             project::local::local_project_delete,
             project::local::local_project_snapshot,
+            project::local::local_project_chapter_cleanup,
             project::local::local_project_list,
             project::local::local_project_edit,
             project::local::local_project_text,

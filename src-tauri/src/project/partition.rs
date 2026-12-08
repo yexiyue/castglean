@@ -1,7 +1,39 @@
 //! Deterministic partition edits. No persistence, model, queue or UI types.
 use super::detection::{self, HeadingRule, ImportIssue};
-use super::{Correction, ProjectDocument, ProjectError};
+use super::{Correction, ProjectDocument, ProjectError, Volume};
+use std::collections::HashSet;
 use tokio_util::sync::CancellationToken;
+
+fn preserve_exclusions(
+    source: &super::Source,
+    exclusions: &[super::cleanup::CleanupCandidate],
+    chapters: &mut Vec<super::Chapter>,
+    issues: &mut Vec<ImportIssue>,
+) -> Result<(), ProjectError> {
+    let mut ranges: HashSet<_> = exclusions
+        .iter()
+        .map(|item| &item.chapter)
+        .filter(|chapter| chapter.source_id == source.id)
+        .map(|chapter| (chapter.start, chapter.end))
+        .collect();
+    if ranges.is_empty() {
+        return Ok(());
+    }
+    chapters.retain(|chapter| !ranges.remove(&(chapter.start, chapter.end)));
+    if !ranges.is_empty() {
+        return Err(ProjectError::Conflict);
+    }
+    *issues = detection::issues_for_chapters(source, chapters);
+    Ok(())
+}
+
+pub(super) fn volume_at(volumes: &[Volume], source_id: &str, line: u32) -> Option<String> {
+    volumes
+        .iter()
+        .filter(|volume| volume.source_id == source_id && volume.line <= line)
+        .max_by_key(|volume| volume.line)
+        .map(|volume| volume.id.clone())
+}
 
 pub(crate) fn regroup(document: &mut ProjectDocument) {
     let project = &mut document.project;
@@ -15,14 +47,8 @@ pub(crate) fn regroup(document: &mut ProjectDocument) {
                     && Some(correction.line) == chapter.heading
             })
             .and_then(|correction| correction.volume_id.clone());
-        chapter.volume_id = explicit_group.or_else(|| {
-            project
-                .volumes
-                .iter()
-                .filter(|volume| volume.source_id == chapter.source_id && volume.line <= line)
-                .max_by_key(|volume| volume.line)
-                .map(|volume| volume.id.clone())
-        });
+        chapter.volume_id =
+            explicit_group.or_else(|| volume_at(&project.volumes, &chapter.source_id, line));
     }
 }
 
@@ -32,8 +58,15 @@ pub(crate) fn patch_boundaries(
     patches: Vec<Correction>,
     token: &CancellationToken,
 ) -> Result<(), ProjectError> {
-    let affected: std::collections::HashSet<_> =
-        patches.iter().map(|p| p.source_id.clone()).collect();
+    for patch in &patches {
+        if document.project.excluded_chapters.iter().any(|item| {
+            let chapter = &item.chapter;
+            chapter.source_id == patch.source_id && chapter.heading.unwrap_or(0) == patch.line
+        }) {
+            return Err(ProjectError::Conflict);
+        }
+    }
+    let affected: HashSet<_> = patches.iter().map(|p| p.source_id.clone()).collect();
     for patch in patches {
         document
             .project
@@ -51,6 +84,13 @@ pub(crate) fn patch_boundaries(
             .project
             .chapters
             .iter()
+            .chain(
+                document
+                    .project
+                    .excluded_chapters
+                    .iter()
+                    .map(|item| &item.chapter),
+            )
             .filter(|c| c.source_id == source.id)
             .cloned()
             .collect();
@@ -76,19 +116,19 @@ pub(crate) fn patch_boundaries(
         );
         let detection::Detection {
             mut chapters,
-            issues,
+            mut issues,
             ..
         } = detection::detect(source, &[], &boundaries, &previous, token)?;
+        preserve_exclusions(
+            source,
+            &document.project.excluded_chapters,
+            &mut chapters,
+            &mut issues,
+        )?;
         for chapter in &mut chapters {
             if let Some(line) = chapter.heading {
                 if chapter.volume_id.is_none() {
-                    chapter.volume_id = document
-                        .project
-                        .volumes
-                        .iter()
-                        .filter(|v| v.source_id == source.id && v.line <= line)
-                        .max_by_key(|v| v.line)
-                        .map(|v| v.id.clone());
+                    chapter.volume_id = volume_at(&document.project.volumes, &source.id, line);
                 }
             } else if let Some(old) = previous
                 .iter()
@@ -128,11 +168,17 @@ pub(crate) fn recalculate(
     let mut chapters = Vec::new();
     let mut volumes: Vec<_> = p.volumes.iter().filter(|v| v.manual).cloned().collect();
     let mut issues = Vec::new();
+    let previous: Vec<_> = p
+        .chapters
+        .iter()
+        .chain(p.excluded_chapters.iter().map(|item| &item.chapter))
+        .cloned()
+        .collect();
     for source in &p.sources {
         let detection::Detection {
-            chapters: c,
+            chapters: mut c,
             volumes: v,
-            issues: i,
+            issues: mut i,
         } = detection::detect(
             source,
             if single_chapter_sources.contains(&source.id) {
@@ -141,9 +187,10 @@ pub(crate) fn recalculate(
                 rules
             },
             &p.corrections,
-            &p.chapters,
+            &previous,
             token,
         )?;
+        preserve_exclusions(source, &p.excluded_chapters, &mut c, &mut i)?;
         chapters.extend(c);
         volumes.extend(v.into_iter().filter(|volume| {
             !p.volumes

@@ -54,7 +54,10 @@ export const commands = {
 	listeningBatchStatus: (projectId: string, batchId: string | null) => __TAURI_INVOKE<ListeningBatch_Serialize | null>("listening_batch_status", { projectId, batchId }),
 	listeningBatchResume: (projectId: string, batchId: string, configuration: Configuration_Deserialize | null) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_resume", { projectId, batchId, configuration }),
 	listeningBatchStop: (projectId: string, batchId: string) => __TAURI_INVOKE<null>("listening_batch_stop", { projectId, batchId }),
-	/**  当前章节的任务与其单元；`complete_only` 读取当前版本（完整可播的采用版本）。 */
+	/**
+	 *  当前来源中的任务与单元。显式版本仍可查历史；播放调用要求来源匹配。
+	 *  未指定版本且 `complete_only` 时读取完整可播的当前采用版本。
+	 */
 	chapterAudioStatus: (projectId: string, chapterId: string, mode: ChapterAudioMode | null, runId: string | null, completeOnly: boolean | null) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize | null>("chapter_audio_status", { projectId, chapterId, mode, runId, completeOnly }),
 	/**  A normal play action may cross one directory boundary using a finished, adopted recording. */
 	chapterAudioNext: (projectId: string, chapterId: string, mode: ChapterAudioMode) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize | null>("chapter_audio_next", { projectId, chapterId, mode }),
@@ -101,6 +104,7 @@ export const commands = {
 	localProjectCreate: (title: string, description: string) => __TAURI_INVOKE<LocalProjectSnapshot_Serialize>("local_project_create", { title, description }),
 	localProjectDelete: (id: string) => __TAURI_INVOKE<null>("local_project_delete", { id }),
 	localProjectSnapshot: (id: string) => __TAURI_INVOKE<LocalProjectSnapshot_Serialize>("local_project_snapshot", { id }),
+	localProjectChapterCleanup: (id: string) => __TAURI_INVOKE<ChapterCleanupInspection_Serialize>("local_project_chapter_cleanup", { id }),
 	localProjectList: () => __TAURI_INVOKE<LocalProjectListItem[]>("local_project_list"),
 	localProjectEdit: (id: string, revision: number, commandId: string, edit: ProjectEdit_Deserialize) => __TAURI_INVOKE<CommandResult_Serialize>("local_project_edit", { id, revision, commandId, edit }),
 	localProjectText: (id: string, sourceId: string, line: number, count: number) => __TAURI_INVOKE<TextPage_Serialize>("local_project_text", { id, sourceId, line, count }),
@@ -829,6 +833,22 @@ export type ChapterAudioUpdate_Deserialize = ChapterAudioRunView_Deserialize;
 
 export type ChapterAudioUpdate_Serialize = ChapterAudioRunView_Serialize;
 
+export type ChapterCleanupInspection = ChapterCleanupInspection_Serialize | ChapterCleanupInspection_Deserialize;
+
+export type ChapterCleanupInspection_Deserialize = {
+	revision: number,
+	candidates: CleanupCandidate_Deserialize[],
+	duplicateNumbers: DuplicateChapterNumber_Deserialize[],
+	excluded: CleanupCandidate_Deserialize[],
+};
+
+export type ChapterCleanupInspection_Serialize = {
+	revision: number,
+	candidates: CleanupCandidate_Serialize[],
+	duplicateNumbers: DuplicateChapterNumber_Serialize[],
+	excluded: CleanupCandidate_Serialize[],
+};
+
 export type ChapterExportView = ChapterExportView_Serialize | ChapterExportView_Deserialize;
 
 export type ChapterExportView_Deserialize = {
@@ -914,6 +934,20 @@ export type CharacterUsage = {
 	segmentIds: string[],
 	ranges: ByteRange[],
 };
+
+export type CleanupCandidate = CleanupCandidate_Serialize | CleanupCandidate_Deserialize;
+
+export type CleanupCandidate_Deserialize = {
+	chapter: Chapter_Deserialize,
+	reason: CleanupReason,
+};
+
+export type CleanupCandidate_Serialize = {
+	chapter: Chapter_Serialize,
+	reason: CleanupReason,
+};
+
+export type CleanupReason = "advertisement" | "duplicate_title";
 
 export type CommandResult = CommandResult_Serialize | CommandResult_Deserialize;
 
@@ -1138,6 +1172,18 @@ export type DirectorySummary = {
 };
 
 export type DownloadTokenChange = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "remove" };
+
+export type DuplicateChapterNumber = DuplicateChapterNumber_Serialize | DuplicateChapterNumber_Deserialize;
+
+export type DuplicateChapterNumber_Deserialize = {
+	number: number,
+	chapters: Chapter_Deserialize[],
+};
+
+export type DuplicateChapterNumber_Serialize = {
+	number: number,
+	chapters: Chapter_Serialize[],
+};
 
 export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
 
@@ -1556,6 +1602,7 @@ export type LocalProjectSnapshot_Deserialize = {
 	revision: number,
 	sources: SourceInfo[],
 	chapters: Chapter_Deserialize[],
+	chapterNumbers: { [key in string]: number },
 	volumes: Volume[],
 	corrections: Correction_Deserialize[],
 	rules: HeadingRule[],
@@ -1570,6 +1617,7 @@ export type LocalProjectSnapshot_Serialize = {
 	revision: number,
 	sources: SourceInfo[],
 	chapters: Chapter_Serialize[],
+	chapterNumbers?: { [key in string]: number },
 	volumes: Volume[],
 	corrections: Correction_Serialize[],
 	rules: HeadingRule[],
@@ -1822,9 +1870,9 @@ export type Progress_Serialize = {
 
 export type ProjectEdit = ProjectEdit_Serialize | ProjectEdit_Deserialize;
 
-export type ProjectEdit_Deserialize = { kind: "info"; title: string; description: string } | { kind: "boundary"; correction: Correction_Deserialize } | { kind: "rules"; rules: HeadingRule[] } | { kind: "volume"; sourceId: string; line: number; title: string };
+export type ProjectEdit_Deserialize = { kind: "info"; title: string; description: string } | { kind: "boundary"; correction: Correction_Deserialize } | { kind: "rules"; rules: HeadingRule[] } | { kind: "volume"; sourceId: string; line: number; title: string } | { kind: "chapter_cleanup"; excludeIds: string[]; restoreIds: string[] };
 
-export type ProjectEdit_Serialize = { kind: "info"; title: string; description: string } | { kind: "boundary"; correction: Correction_Serialize } | { kind: "rules"; rules: HeadingRule[] } | { kind: "volume"; sourceId: string; line: number; title: string };
+export type ProjectEdit_Serialize = { kind: "info"; title: string; description: string } | { kind: "boundary"; correction: Correction_Serialize } | { kind: "rules"; rules: HeadingRule[] } | { kind: "volume"; sourceId: string; line: number; title: string } | { kind: "chapter_cleanup"; excludeIds: string[]; restoreIds: string[] };
 
 export type ProjectError = "invalid_format" | "unsupported_version" | "invalid_project" | "checksum_mismatch" | "too_large" | "read_failed" | "write_failed" | "dialog_failed" | "conflict" | "duplicate_source" | "busy" | "invalid_encoding" | "invalid_rule" | "cancelled" | "not_found";
 

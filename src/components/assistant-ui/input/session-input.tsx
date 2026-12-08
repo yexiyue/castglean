@@ -43,7 +43,6 @@ export function SessionInput({
   label,
   placeholder,
   commands = NO_COMMANDS,
-  commandLabel,
   value,
   onChange,
   disabled,
@@ -64,7 +63,6 @@ export function SessionInput({
   label: string;
   placeholder: string;
   commands?: readonly Unstable_SlashCommand[];
-  commandLabel?: string;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
@@ -204,7 +202,11 @@ export function SessionInput({
             char="/"
             matcher={matchSlashCommand}
             adapter={slash.adapter}
-            aria-label={commandLabel ?? t`章节任务`}
+            aria-label={t({
+              message: "助手命令",
+              comment:
+                "Accessible name for the assistant’s slash command list.",
+            })}
             className="absolute inset-x-0 bottom-full z-20 mb-1 rounded-lg border bg-popover p-1 text-popover-foreground shadow-sm"
           >
             <ComposerPrimitive.TriggerPopover.Action

@@ -36,6 +36,10 @@ pub(crate) enum ProjectEdit {
         line: u32,
         title: String,
     },
+    ChapterCleanup {
+        exclude_ids: Vec<String>,
+        restore_ids: Vec<String>,
+    },
 }
 
 pub(crate) fn capture_undo(state: &mut store::LocalProject) {
@@ -100,6 +104,17 @@ pub(crate) async fn apply(
                 manual: true,
             });
             partition::regroup(&mut state.document);
+        }
+        ProjectEdit::ChapterCleanup {
+            exclude_ids,
+            restore_ids,
+        } => {
+            super::cleanup_edit::apply(
+                &mut state.document,
+                &mut issues,
+                &exclude_ids,
+                &restore_ids,
+            )?;
         }
     }
     state.edit.issues = serde_json::to_value(issues).map_err(|_| ProjectError::InvalidProject)?;

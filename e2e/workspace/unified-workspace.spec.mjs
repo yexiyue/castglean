@@ -1,4 +1,4 @@
-import { chapterTask, openRightView } from "../chapter-task.mjs";
+import { chapterTask, continueAiSplitCheck, openRightView } from "../chapter-task.mjs";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
 
@@ -30,6 +30,7 @@ try {
  assert.ok(await page.evaluate(()=>window.fixture.calls.some(c=>c.command==="agent_sessions" && c.args.taskKind==="project_assistant")));
  assert.equal(await starts(),0);
  await (await chapterTask(page, "检查分章")).click();
+ await continueAiSplitCheck(page);
  const splitCard = page.locator("[data-split-review-card]");
  await splitCard.getByRole("status").filter({hasText:"待审阅"}).waitFor();
  assert.equal(await splitCard.count(), 1);

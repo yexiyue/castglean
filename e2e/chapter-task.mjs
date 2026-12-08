@@ -10,6 +10,12 @@ export async function openRightView(page, view) {
   if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
 }
 
+export function continueAiSplitCheck(page) {
+  return page.getByRole("dialog", { name: /^(检查分章|Check chapters)$/ })
+    .getByRole("button", { name: /^(继续使用 AI 检查|Continue with AI check)$/ })
+    .click();
+}
+
 export async function chapterTask(page, name) {
   if (/^(生成本章音频|重新生成本章音频|Generate chapter audio)$/.test(name)) {
     const bar = page.locator('[data-slot="chapter-playback-bar"]:visible');
