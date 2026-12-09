@@ -37,18 +37,23 @@ struct Stream {
 #[derive(Default)]
 pub(crate) struct ModelStream(Mutex<Stream>);
 impl ModelStream {
-    pub fn sequence(&self) -> u32 {
-        self.0.lock().expect("model stream lock").sequence
-    }
-    pub fn clear(&self) {
-        self.0.lock().expect("model stream lock").latest.clear();
-    }
-    pub fn disconnect(&self, owner: &str) {
+    pub fn sequence(&self) -> Result<u32, &'static str> {
         self.0
             .lock()
-            .expect("model stream lock")
-            .subscribers
-            .retain(|_, subscriber| subscriber.owner != owner);
+            .map(|stream| stream.sequence)
+            .map_err(|_| "model stream unavailable")
+    }
+    pub fn clear(&self) {
+        if let Ok(mut stream) = self.0.lock() {
+            stream.latest.clear();
+        }
+    }
+    pub fn disconnect(&self, owner: &str) {
+        if let Ok(mut stream) = self.0.lock() {
+            stream
+                .subscribers
+                .retain(|_, subscriber| subscriber.owner != owner);
+        }
     }
     pub fn subscribe(
         &self,
@@ -61,6 +66,10 @@ impl ModelStream {
         if stream.subscribers.len() >= 16 {
             return Err("too many model subscriptions".into());
         }
+        let id = stream
+            .next_subscription
+            .checked_add(1)
+            .ok_or("subscription limit")?;
         for entry in &mut entries {
             if let Some(update) = stream
                 .latest
@@ -76,20 +85,16 @@ impl ModelStream {
                 updates: stream.latest.values().cloned().collect(),
             })
             .map_err(|_| "model channel unavailable")?;
-        stream.next_subscription = stream
-            .next_subscription
-            .checked_add(1)
-            .ok_or("subscription limit")?;
-        let id = stream.next_subscription;
+        stream.next_subscription = id;
         stream.subscribers.insert(id, Subscriber { owner, channel });
         Ok(id)
     }
     pub fn unsubscribe(&self, owner: &str, id: u32) {
-        let mut stream = self.0.lock().expect("model stream lock");
-        if stream
-            .subscribers
-            .get(&id)
-            .is_some_and(|s| s.owner == owner)
+        if let Ok(mut stream) = self.0.lock()
+            && stream
+                .subscribers
+                .get(&id)
+                .is_some_and(|s| s.owner == owner)
         {
             stream.subscribers.remove(&id);
         }
@@ -99,8 +104,17 @@ impl ModelStream {
         mut update: ModelResourceUpdate,
         expected: Option<u32>,
         state: &EngineState,
-    ) -> u32 {
-        let mut stream = self.0.lock().expect("model stream lock");
+    ) -> Result<u32, &'static str> {
+        let mut stream = self.0.lock().map_err(|_| {
+            tracing::warn!(
+                event = "model_update_unavailable",
+                backend = update.backend,
+                model = update.model,
+                task_id = expected,
+                error_code = "stream_unavailable",
+            );
+            "model stream unavailable"
+        })?;
         let key = (update.backend.clone(), update.model.clone());
         if let Some(task) = expected
             && !stream
@@ -108,7 +122,7 @@ impl ModelStream {
                 .get(&key)
                 .is_some_and(|last| last.task_id == task && last.state.active())
         {
-            return task;
+            return Ok(task);
         }
         // File byte events may be buffered behind a later conversion stage.
         // They cannot turn conversion/verification back into network progress.
@@ -127,12 +141,18 @@ impl ModelStream {
                 )
             })
         {
-            return task;
+            return Ok(task);
         }
-        stream.sequence = stream
-            .sequence
-            .checked_add(1)
-            .expect("model sequence exhausted");
+        stream.sequence = stream.sequence.checked_add(1).ok_or_else(|| {
+            tracing::warn!(
+                event = "model_update_unavailable",
+                backend = update.backend,
+                model = update.model,
+                task_id = expected,
+                error_code = "sequence_exhausted",
+            );
+            "model sequence exhausted"
+        })?;
         update.task_id = expected.unwrap_or(stream.sequence);
         update.sequence = stream.sequence;
         state.record_task_state(&update.backend, &update.model, update.state.clone());
@@ -142,17 +162,18 @@ impl ModelStream {
         stream
             .subscribers
             .retain(|_, subscriber| subscriber.channel.send(message.clone()).is_ok());
-        task_id
+        Ok(task_id)
     }
 }
 impl ModelResourceUpdate {
-    pub(crate) fn publish(self, app: &tauri::AppHandle) -> u32 {
+    pub(crate) fn publish(self, app: &tauri::AppHandle) -> Result<u32, &'static str> {
         let state = app.state::<EngineState>();
         state.model_stream.publish(self, None, &state)
     }
     pub(crate) fn publish_for(self, app: &tauri::AppHandle, task: u32) {
         let state = app.state::<EngineState>();
-        state.model_stream.publish(self, Some(task), &state);
+        // publish records its own failure with the resource and task identifiers.
+        let _ = state.model_stream.publish(self, Some(task), &state);
     }
     pub(crate) fn progress(
         backend: &str,
@@ -310,11 +331,13 @@ mod tests {
         stream
             .subscribe("probe".into(), channel, vec![], 0)
             .unwrap();
-        let task = stream.publish(
-            ModelResourceUpdate::progress("moss", "realtime-1.7b", 0.0, total, ""),
-            None,
-            &state,
-        );
+        let task = stream
+            .publish(
+                ModelResourceUpdate::progress("moss", "realtime-1.7b", 0.0, total, ""),
+                None,
+                &state,
+            )
+            .unwrap();
         let (tx, rx) = tokio::sync::mpsc::channel(64);
         let operation = async {
             let forward = super::super::progress::forward(rx, |file, metrics| {
@@ -326,7 +349,7 @@ mod tests {
                     file,
                 )
                 .with_metrics(metrics);
-                stream.publish(update, Some(task), &state);
+                stream.publish(update, Some(task), &state).unwrap();
             });
             tokio::join!(resolved.prepare_resources(tx), forward)
         };
@@ -338,42 +361,65 @@ mod tests {
     }
 
     #[test]
+    fn exhausted_model_sequence_leaves_the_previous_resource_state_intact() {
+        let (_root, state) = state();
+        let stream = &state.model_stream;
+        stream.publish(downloading(10.0), None, &state).unwrap();
+        let previous = state.task_state("moss", "nano");
+        stream.0.lock().unwrap().sequence = u32::MAX;
+
+        assert_eq!(
+            stream.publish(downloading(20.0), None, &state),
+            Err("model sequence exhausted")
+        );
+        assert_eq!(state.task_state("moss", "nano"), previous);
+    }
+
+    #[test]
     fn conversion_rejects_buffered_network_metrics_and_cancel_fences_original_task() {
         let (_root, state) = state();
         let stream = &state.model_stream;
-        let task = stream.publish(downloading(10.0), None, &state);
+        let task = stream.publish(downloading(10.0), None, &state).unwrap();
         let stage = ResourceState::Preparing {
             phase: super::super::PreparationPhase::Converting,
             component: "model.safetensors".into(),
             completed: 1.0,
             total: 2.0,
         };
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", stage.clone()),
-            Some(task),
-            &state,
-        );
-        stream.publish(downloading(100.0), Some(task), &state);
-        assert_eq!(state.task_state("moss", "nano"), Some(stage.clone()));
-        stream.publish(
-            ModelResourceUpdate::state(
-                "moss",
-                "nano",
-                ResourceState::Preparing {
-                    phase: super::super::PreparationPhase::Cancelling,
-                    component: String::new(),
-                    completed: 0.0,
-                    total: 0.0,
-                },
-            ),
-            None,
-            &state,
-        );
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
-            Some(task),
-            &state,
-        );
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", stage.clone()),
+                Some(task),
+                &state,
+            )
+            .unwrap();
+        stream
+            .publish(downloading(100.0), Some(task), &state)
+            .unwrap();
+        assert_eq!(state.task_state("moss", "nano"), Some(stage));
+        stream
+            .publish(
+                ModelResourceUpdate::state(
+                    "moss",
+                    "nano",
+                    ResourceState::Preparing {
+                        phase: super::super::PreparationPhase::Cancelling,
+                        component: String::new(),
+                        completed: 0.0,
+                        total: 0.0,
+                    },
+                ),
+                None,
+                &state,
+            )
+            .unwrap();
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
+                Some(task),
+                &state,
+            )
+            .unwrap();
         assert!(matches!(
             state.task_state("moss", "nano"),
             Some(ResourceState::Preparing {
@@ -386,22 +432,28 @@ mod tests {
     fn paused_task_rejects_late_progress_and_resume_gets_a_new_identity() {
         let (_root, state) = state();
         let stream = &state.model_stream;
-        let original = stream.publish(downloading(12.0), None, &state);
+        let original = stream.publish(downloading(12.0), None, &state).unwrap();
         let paused = ResourceState::Paused {
             downloaded_bytes: 12.0,
             total_bytes: 100.0,
             current_file: Some("weights".into()),
         };
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", paused.clone()),
-            None,
-            &state,
-        );
-        stream.publish(downloading(20.0), Some(original), &state);
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", paused.clone()),
+                None,
+                &state,
+            )
+            .unwrap();
+        stream
+            .publish(downloading(20.0), Some(original), &state)
+            .unwrap();
         assert_eq!(state.task_state("moss", "nano"), Some(paused));
-        let resumed = stream.publish(downloading(12.0), None, &state);
+        let resumed = stream.publish(downloading(12.0), None, &state).unwrap();
         assert!(resumed > original);
-        stream.publish(downloading(99.0), Some(original), &state);
+        stream
+            .publish(downloading(99.0), Some(original), &state)
+            .unwrap();
         assert!(matches!(
             state.task_state("moss", "nano"),
             Some(ResourceState::Downloading {
@@ -436,8 +488,8 @@ mod tests {
     fn reconnect_snapshot_covers_updates_racing_inventory_and_orders_later_delivery() {
         let (_root, state) = state();
         let stream = &state.model_stream;
-        let since = stream.sequence();
-        let task = stream.publish(downloading(40.0), None, &state);
+        let since = stream.sequence().unwrap();
+        let task = stream.publish(downloading(40.0), None, &state).unwrap();
         let (channel, values) = capture();
         stream
             .subscribe(
@@ -449,7 +501,9 @@ mod tests {
                 since,
             )
             .unwrap();
-        stream.publish(downloading(55.0), Some(task), &state);
+        stream
+            .publish(downloading(55.0), Some(task), &state)
+            .unwrap();
         let values = values.lock().unwrap();
         assert_eq!(values[0]["type"], "snapshot");
         assert_eq!(
@@ -465,22 +519,28 @@ mod tests {
     fn terminal_state_cannot_be_revived_and_old_tasks_cannot_overwrite_retries() {
         let (_root, state) = state();
         let stream = &state.model_stream;
-        let old = stream.publish(downloading(0.0), None, &state);
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
-            Some(old),
-            &state,
-        );
-        let terminal = stream.sequence();
-        stream.publish(downloading(99.0), Some(old), &state);
-        assert_eq!(stream.sequence(), terminal);
-        let new = stream.publish(downloading(0.0), None, &state);
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
-            Some(old),
-            &state,
-        );
-        assert_eq!(stream.sequence(), new);
+        let old = stream.publish(downloading(0.0), None, &state).unwrap();
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
+                Some(old),
+                &state,
+            )
+            .unwrap();
+        let terminal = stream.sequence().unwrap();
+        stream
+            .publish(downloading(99.0), Some(old), &state)
+            .unwrap();
+        assert_eq!(stream.sequence().unwrap(), terminal);
+        let new = stream.publish(downloading(0.0), None, &state).unwrap();
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
+                Some(old),
+                &state,
+            )
+            .unwrap();
+        assert_eq!(stream.sequence().unwrap(), new);
         assert!(matches!(
             state.task_state("moss", "nano"),
             Some(ResourceState::Downloading { .. })
@@ -490,12 +550,14 @@ mod tests {
     fn disk_snapshot_is_not_overridden_by_historic_terminal_state() {
         let (_root, state) = state();
         let stream = &state.model_stream;
-        stream.publish(
-            ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
-            None,
-            &state,
-        );
-        let since = stream.sequence();
+        stream
+            .publish(
+                ModelResourceUpdate::state("moss", "nano", ResourceState::Ready),
+                None,
+                &state,
+            )
+            .unwrap();
+        let since = stream.sequence().unwrap();
         let (channel, values) = capture();
         stream
             .subscribe(

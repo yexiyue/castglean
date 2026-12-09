@@ -180,7 +180,7 @@ mod tests {
         assert!(restored.book_audio("b", None).unwrap().guide_seen);
         restored.forget_book("a").unwrap();
         assert!(
-            AppState::open(restored.path.clone())
+            AppState::open(restored.path)
                 .book_audio("a", None)
                 .unwrap()
                 .preferences

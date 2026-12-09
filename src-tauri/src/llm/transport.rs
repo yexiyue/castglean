@@ -4,7 +4,9 @@ use rig_core::http_client::{
     self, Bytes, HttpClientExt, LazyBody, MultipartForm, Request, Response, StreamingResponse,
 };
 use rig_reqwest::reqwest;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+const MAX_HTTP_BYTES: usize = 64 * 1024 * 1024;
 
 pub(crate) type RequestAccounting =
     std::sync::Arc<dyn Fn(usize) -> Result<(), super::LlmError> + Send + Sync>;
@@ -81,6 +83,61 @@ impl BoundedHttp {
 fn rejected() -> http_client::Error {
     http_client::Error::permanent(std::io::Error::other("llm_transport_limit"))
 }
+
+struct HttpObservation {
+    id: uuid::Uuid,
+    host: String,
+    started: Option<Instant>,
+    status: Option<u16>,
+    bytes: usize,
+}
+
+impl HttpObservation {
+    fn finish(&mut self, reason: &'static str) {
+        let Some(started) = self.started.take() else {
+            return;
+        };
+        let duration_ms = started.elapsed().as_millis() as u64;
+        if matches!(
+            reason,
+            "headers_failed" | "http_status" | "body_failed" | "body_limit"
+        ) {
+            tracing::warn!(
+                event = "llm_request_failed",
+                http_request_id = %self.id,
+                host = self.host,
+                status = self.status,
+                reason,
+                bytes = self.bytes,
+                duration_ms,
+            );
+        } else {
+            tracing::debug!(
+                target: "perf",
+                event = "llm_http_finished",
+                http_request_id = %self.id,
+                host = self.host,
+                status = self.status,
+                reason,
+                bytes = self.bytes,
+                duration_ms,
+            );
+        }
+    }
+}
+
+impl Drop for HttpObservation {
+    fn drop(&mut self) {
+        // A provider parser can consume a terminal event before HTTP EOF.
+        let reason = if self.status.is_some() {
+            "reader_closed"
+        } else {
+            "request_dropped"
+        };
+        self.finish(reason);
+    }
+}
+
 impl HttpClientExt for BoundedHttp {
     fn send(
         &self,
@@ -175,7 +232,7 @@ impl HttpClientExt for BoundedHttp {
         };
         let (parts, bytes) = req.into_parts();
         async move {
-            if bytes.len() > 64 * 1024 * 1024 {
+            if bytes.len() > MAX_HTTP_BYTES {
                 return Err(rejected());
             }
             if let Some(account) = account? {
@@ -191,28 +248,33 @@ impl HttpClientExt for BoundedHttp {
                 .body(bytes)
                 .build()
                 .map_err(http_client::Error::permanent)?;
-            let started = std::time::Instant::now();
-            let response = client
-                .execute(request)
-                .await
-                .map_err(http_client::Error::transient)?;
+            let started = Instant::now();
+            let mut observation = HttpObservation {
+                id: uuid::Uuid::new_v4(),
+                host: parts.uri.host().unwrap_or_default().to_owned(),
+                started: Some(started),
+                status: None,
+                bytes: 0,
+            };
+            let response = client.execute(request).await.map_err(|error| {
+                observation.finish("headers_failed");
+                http_client::Error::transient(error)
+            })?;
             let status = response.status();
+            observation.status = Some(status.as_u16());
             // 只记状态码与主机名；请求体可能含正文或密钥，永不落日志。
             tracing::debug!(
                 target: "perf",
                 event = "llm_first_byte",
-                host = parts.uri.host().unwrap_or_default(),
+                http_request_id = %observation.id,
+                host = observation.host,
                 status = status.as_u16(),
                 duration_ms = started.elapsed().as_millis() as u64,
             );
             let headers = response.headers().clone();
             if !status.is_success() {
                 // Keep only status metadata. Provider error bodies may contain keys or book text.
-                tracing::warn!(
-                    event = "llm_request_failed",
-                    host = parts.uri.host().unwrap_or_default(),
-                    status = status.as_u16(),
-                );
+                observation.finish("http_status");
                 return Err(http_client::Error::non_success_with_details(
                     status,
                     headers,
@@ -221,28 +283,132 @@ impl HttpClientExt for BoundedHttp {
             }
             if response
                 .content_length()
-                .is_some_and(|n| n > 64 * 1024 * 1024)
+                .is_some_and(|n| n > MAX_HTTP_BYTES as u64)
             {
+                observation.finish("body_limit");
                 return Err(rejected());
             }
-            let body = response.bytes_stream().scan(0usize, |size, chunk| {
-                let chunk = match chunk {
-                    Ok(bytes) => {
-                        *size = size.saturating_add(bytes.len());
-                        if *size > 64 * 1024 * 1024 {
-                            Err(rejected())
-                        } else {
-                            Ok(bytes)
+            let body = response
+                .bytes_stream()
+                .map(Some)
+                .chain(futures_util::stream::once(std::future::ready(None)))
+                .scan(observation, |observation, chunk| {
+                    let next = match chunk {
+                        Some(Ok(bytes)) => {
+                            observation.bytes = observation.bytes.saturating_add(bytes.len());
+                            if observation.bytes > MAX_HTTP_BYTES {
+                                observation.finish("body_limit");
+                                Some(Err(rejected()))
+                            } else {
+                                Some(Ok(bytes))
+                            }
                         }
-                    }
-                    Err(error) => Err(http_client::Error::transient(error)),
-                };
-                std::future::ready(Some(chunk))
-            });
+                        Some(Err(error)) => {
+                            observation.finish("body_failed");
+                            Some(Err(http_client::Error::transient(error)))
+                        }
+                        None => {
+                            observation.finish("body_complete");
+                            None
+                        }
+                    };
+                    std::future::ready(next)
+                });
             let mut result = Response::new(Box::pin(body) as http_client::BoxedStream);
             *result.status_mut() = status;
             *result.headers_mut() = headers;
             Ok(result)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::llm::test_support::Fixture;
+
+    #[tokio::test]
+    async fn reports_the_http_lifecycle_without_recording_payload_or_url_path() {
+        let fixture = Fixture::raw(|_, _, _| (200, "text/plain", b"private-response".to_vec()));
+        let (_guard, logs) = crate::logging::capture();
+        let client = BoundedHttp::new(&fixture.endpoint).unwrap();
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("{}/private-url", fixture.endpoint))
+            .header("authorization", "Bearer private-token")
+            .body(Bytes::from_static(b"private-request"))
+            .unwrap();
+        let mut body = client.send_streaming(request).await.unwrap().into_body();
+        assert_eq!(
+            body.next().await.unwrap().unwrap().as_ref(),
+            b"private-response"
+        );
+        assert!(body.next().await.is_none());
+        drop(body);
+
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert!(output.contains("llm_first_byte"));
+        assert_eq!(output.matches("llm_http_finished").count(), 1);
+        assert!(output.contains("body_complete"));
+        assert_eq!(output.matches("http_request_id=").count(), 2);
+        assert!(!output.contains("private-"));
+    }
+    #[tokio::test]
+    async fn reports_a_reader_drop_and_an_http_failure_once_each() {
+        let fixture = Fixture::raw(|index, _, _| {
+            if index == 1 {
+                (429, "text/plain", b"private-provider-error".to_vec())
+            } else {
+                (200, "text/plain", b"private-response".to_vec())
+            }
+        });
+        let (_guard, logs) = crate::logging::capture();
+        let client = BoundedHttp::new(&fixture.endpoint).unwrap();
+        let request = |path| {
+            Request::builder()
+                .uri(format!("{}/{path}", fixture.endpoint))
+                .body(Bytes::new())
+                .unwrap()
+        };
+
+        let body = client
+            .send_streaming(request("partial"))
+            .await
+            .unwrap()
+            .into_body();
+        drop(body);
+        assert!(client.send_streaming(request("rejected")).await.is_err());
+
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert_eq!(output.matches("reader_closed").count(), 1);
+        assert_eq!(output.matches("llm_request_failed").count(), 1);
+        assert!(output.contains("http_status"));
+        assert!(!output.contains("private-"));
+    }
+    #[tokio::test]
+    async fn reports_connection_failure_with_no_response_status() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let peer = std::thread::spawn(move || {
+            drop(listener.accept().unwrap());
+        });
+        let (_guard, logs) = crate::logging::capture();
+        let client = BoundedHttp::new(&endpoint).unwrap();
+        let request = Request::builder()
+            .uri(format!("{endpoint}/private-url"))
+            .body(Bytes::new())
+            .unwrap();
+
+        assert!(client.send_streaming(request).await.is_err());
+        peer.join().unwrap();
+
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert_eq!(output.matches("llm_request_failed").count(), 1);
+        assert!(output.contains("headers_failed"));
+        assert!(!output.contains("llm_first_byte"));
+        assert!(!output.contains("private-url"));
     }
 }

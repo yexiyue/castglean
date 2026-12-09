@@ -204,7 +204,7 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         }
     }
 
-    let mut spec = model_spec(&run.model);
+    let mut spec = model_spec(&run.model)?;
     if let Some(window) = run.context_window {
         spec.context_window = Some(window);
     }
@@ -318,15 +318,16 @@ fn launch(run: Run, runtime: Handle) -> Result<(), RunFailure> {
         .unwrap_or(Err(RunFailure::StorageFailed))
 }
 
-fn model_spec(model: &DynModel<Completion>) -> ModelSpec {
-    model.spec().cloned().unwrap_or_else(|| {
-        let provider = ProviderId::catalog(model.name())
-            .or_else(|| ProviderId::catalog("openai"))
-            .expect("Rig registers the OpenAI provider");
-        let mut spec = ModelSpec::new(provider, model.id().unwrap_or("castglean"));
-        spec.tools = true;
-        spec
-    })
+fn model_spec(model: &DynModel<Completion>) -> Result<ModelSpec, RunFailure> {
+    if let Some(spec) = model.spec() {
+        return Ok(spec.clone());
+    }
+    let provider = ProviderId::catalog(model.name())
+        .or_else(|| ProviderId::catalog("openai"))
+        .ok_or(RunFailure::ConfigurationUnavailable)?;
+    let mut spec = ModelSpec::new(provider, model.id().unwrap_or("castglean"));
+    spec.tools = true;
+    Ok(spec)
 }
 
 fn init(world: &mut World) {
@@ -358,9 +359,13 @@ fn init(world: &mut World) {
     };
     world.resource_mut::<Execution>().root = Some(root);
     let start = world.resource::<Start>();
-    let history = world
-        .get::<Conversation>(root)
-        .expect("Rig root has a conversation");
+    let Some(history) = world.get::<Conversation>(root) else {
+        world
+            .resource::<Execution>()
+            .effects
+            .fail(RunFailure::StorageFailed);
+        return;
+    };
     let request = start.request_id.as_ref().and_then(|request| {
         history
             .entries()
@@ -1005,7 +1010,7 @@ mod tests {
                 MockStreamEvent::final_response_with_default_usage(),
             ]])
             .erase();
-            let spec = Arc::new(model_spec(&model));
+            let spec = Arc::new(model_spec(&model).unwrap());
             let connection = Connection {
                 handler: Handler(ErasedHandler::new(ModelAdapter::<Completion>::new(
                     spec.reference(),

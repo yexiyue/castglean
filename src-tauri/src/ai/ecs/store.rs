@@ -10,6 +10,17 @@ enum WriteMode {
     Append,
 }
 
+enum EntryKind {
+    Attachment,
+    Log,
+}
+
+impl EntryKind {
+    fn is_log(&self) -> bool {
+        matches!(self, Self::Log)
+    }
+}
+
 pub(super) struct SessionStore {
     database: DatabaseConnection,
     runtime: Handle,
@@ -31,10 +42,10 @@ impl SessionStore {
         }
     }
 
-    fn key(&self, is_log: bool, name: &str) -> Vec<Value> {
+    fn key(&self, kind: EntryKind, name: &str) -> Vec<Value> {
         vec![
             self.lease.session_id().to_owned().into(),
-            is_log.into(),
+            kind.is_log().into(),
             name.to_owned().into(),
         ]
     }
@@ -59,12 +70,15 @@ impl SessionStore {
         })
     }
 
-    fn names(&self, is_log: bool) -> io::Result<Vec<String>> {
+    fn names(&self, kind: EntryKind) -> io::Result<Vec<String>> {
         self.runtime
             .block_on(self.database.query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT name FROM rig_session_storage WHERE session_id = ? AND is_log = ?",
-                [self.lease.session_id().to_owned().into(), is_log.into()],
+                [
+                    self.lease.session_id().to_owned().into(),
+                    kind.is_log().into(),
+                ],
             )))
             .map_err(io::Error::other)?
             .into_iter()
@@ -72,12 +86,12 @@ impl SessionStore {
             .collect()
     }
 
-    fn read(&self, is_log: bool, name: &str) -> io::Result<Vec<u8>> {
+    fn read(&self, kind: EntryKind, name: &str) -> io::Result<Vec<u8>> {
         self.runtime
             .block_on(self.database.query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT bytes FROM rig_session_storage WHERE session_id = ? AND is_log = ? AND name = ?",
-                self.key(is_log, name),
+                self.key(kind, name),
             )))
             .map_err(io::Error::other)?
             .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?
@@ -92,12 +106,16 @@ impl SessionStore {
         mode: WriteMode,
         expected: Option<u64>,
     ) -> io::Result<u64> {
-        let is_log = expected.is_some();
+        let kind = if expected.is_some() {
+            EntryKind::Log
+        } else {
+            EntryKind::Attachment
+        };
         let len = expected
             .map(i64::try_from)
             .transpose()
             .map_err(io::Error::other)?;
-        let mut values = self.key(is_log, name);
+        let mut values = self.key(kind, name);
         values.extend([
             bytes.to_vec().into(),
             len.into(),
@@ -146,31 +164,31 @@ impl Files for SessionStore {
 
     fn read_file(&self, name: &str) -> io::Result<Vec<u8>> {
         check_name(name)?;
-        self.read(false, name)
+        self.read(EntryKind::Attachment, name)
     }
 
     fn remove_file(&self, name: &str) -> io::Result<()> {
         check_name(name)?;
         self.exec(
             "DELETE FROM rig_session_storage WHERE session_id = ? AND is_log = ? AND name = ?",
-            self.key(false, name),
+            self.key(EntryKind::Attachment, name),
         )
         .map(|_| ())
     }
 
     fn files(&self) -> io::Result<Vec<String>> {
-        self.names(false)
+        self.names(EntryKind::Attachment)
     }
 }
 
 impl Store for SessionStore {
     fn logs(&self) -> io::Result<Vec<String>> {
-        self.names(true)
+        self.names(EntryKind::Log)
     }
 
     fn read_log(&self, name: &str) -> io::Result<Vec<u8>> {
         check_log_name(name)?;
-        self.read(true, name)
+        self.read(EntryKind::Log, name)
     }
 
     fn append_log(&self, name: &str, len: u64, bytes: &[u8]) -> Result<(), LogWriteError> {

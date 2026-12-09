@@ -41,12 +41,12 @@ pub(super) async fn supervise(runtime: Arc<Runtime>, queue: SqliteStorage<RunJob
         let started = tokio::time::Instant::now();
         tracing::info!(event = "ai_queue_consumer_starting", worker_id, generation);
         spawn_consumer(&mut workers, runtime.clone(), queue.clone(), worker_id);
-        let outcome = workers.join_next().await.expect("one consumer was spawned");
-        let reason = match outcome {
-            Ok(Ok(())) => "unexpected_exit",
-            Ok(Err(_)) => "queue_error",
-            Err(error) if error.is_panic() => "panic",
-            Err(_) => "cancelled",
+        let reason = match workers.join_next().await {
+            Some(Ok(Ok(()))) => "unexpected_exit",
+            Some(Ok(Err(_))) => "queue_error",
+            Some(Err(error)) if error.is_panic() => "panic",
+            Some(Err(_)) => "cancelled",
+            None => "missing_consumer",
         };
         if started.elapsed() >= STABLE_AFTER {
             backoff = MIN_BACKOFF;

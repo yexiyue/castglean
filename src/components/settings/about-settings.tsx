@@ -78,7 +78,8 @@ export function AboutSettings() {
         setExportState({ kind: "idle" });
         return;
       }
-      const result = await commands.diagnosticsExport(target);
+      setInventory(null);
+      const result = await commands.diagnosticsExport(target, inventory.previewId);
       setExportState({ kind: "done", path: result.path });
     } catch {
       setExportState({ kind: "failed" });

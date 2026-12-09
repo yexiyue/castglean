@@ -145,7 +145,11 @@ impl RuntimeAssets {
             assets.verified(staged.path())?;
             publish(&staged, &runtime)?;
             for (_, archive) in downloads {
-                let _ = fs::remove_file(archive);
+                if let Err(error) = fs::remove_file(archive)
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    tracing::warn!(kind = ?error.kind(), "CUDA download cleanup failed");
+                }
             }
             Ok(runtime)
         })

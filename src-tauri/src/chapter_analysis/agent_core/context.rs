@@ -72,7 +72,7 @@ struct Context<'a> {
     content: Content<'a>,
 }
 /// Serialize once at the model boundary; private role extensions remain lossless.
-pub(super) fn input(draft: &Draft) -> Value {
+pub(super) fn input(draft: &Draft) -> serde_json::Result<Value> {
     let characters = draft
         .state
         .characters
@@ -149,5 +149,4 @@ pub(super) fn input(draft: &Draft) -> Value {
         last_piece_index: draft.pieces.len().saturating_sub(1),
         content,
     })
-    .expect("context consists only of serializable protocol data")
 }

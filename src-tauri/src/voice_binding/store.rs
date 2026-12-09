@@ -290,7 +290,7 @@ pub(super) async fn apply_locked(
                 return Err(BindingError::Conflict);
             }
             (
-                before.voice.clone(),
+                before.voice,
                 existing.id.clone(),
                 existing
                     .revision
@@ -339,7 +339,7 @@ pub(super) async fn apply_locked(
         (None, BindingEdit::Bind { .. }) => "bind",
         (Some(_), BindingEdit::Bind { .. }) => "rebind",
         (Some(_), BindingEdit::Unbind { .. }) => "unbind",
-        (None, BindingEdit::Unbind { .. }) => unreachable!("rejected above"),
+        (None, BindingEdit::Unbind { .. }) => return Err(BindingError::Conflict),
     };
     let before_value = before
         .as_ref()

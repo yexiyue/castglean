@@ -143,6 +143,31 @@ pub(super) async fn start_audio(
     project_id: String,
     chapter_id: String,
     input: ChapterAudioInput,
+    request: ChapterAudioStart,
+    listening: Option<&crate::chapter_analysis::SourceBinding>,
+) -> Result<(ChapterAudioStatusView, bool), ChapterAudioError> {
+    let listening = listening.cloned();
+    // The host owns admission through dispatch, even if the IPC caller disconnects.
+    tauri::async_runtime::spawn(async move {
+        admit_audio(
+            app,
+            project_id,
+            chapter_id,
+            input,
+            request,
+            listening.as_ref(),
+        )
+        .await
+    })
+    .await
+    .map_err(|_| ChapterAudioError::WriteFailed)?
+}
+
+async fn admit_audio(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    input: ChapterAudioInput,
     mut request: ChapterAudioStart,
     listening: Option<&crate::chapter_analysis::SourceBinding>,
 ) -> Result<(ChapterAudioStatusView, bool), ChapterAudioError> {
@@ -154,6 +179,7 @@ pub(super) async fn start_audio(
         crate::desktop_updates::admit(gate.inner()).map_err(|()| ChapterAudioError::Busy)?;
     // 串行化“检查活动任务 → 写入新任务”，同一时间只允许一个启动路径。
     let _starting = state.starting.lock().await;
+    store::reconcile_idle(&db, &state).await?;
     if let Some(source) = listening
         && let Some(row) = store::reusable_recording(&db, &state, source, input.mode()).await?
     {
@@ -190,10 +216,7 @@ pub(super) async fn start_audio(
         super::plan::Outcome::Ready(plan) => plan,
     };
     if let Some(source) = listening
-        && (plan.source_id != source.source_id
-            || plan.source_sha256 != source.sha256
-            || plan.units.first().map(|unit| unit.range.start) != Some(source.start)
-            || plan.units.last().map(|unit| unit.range.end) != Some(source.end))
+        && !plan.matches_source(source)
     {
         return Err(ChapterAudioError::Conflict);
     }
@@ -231,8 +254,17 @@ pub(super) async fn start_audio(
     {
         return Err(busy);
     }
-    let row =
-        super::admission::persist(&app, &db, &state, project_id, chapter_id, plan, request).await?;
+    let row = tauri::async_runtime::spawn_blocking({
+        let (app, db) = (app.clone(), db.clone());
+        move || {
+            let state = app.state::<ChapterAudioState>();
+            tauri::async_runtime::block_on(super::admission::persist(
+                &app, &db, &state, project_id, chapter_id, plan, request,
+            ))
+        }
+    })
+    .await
+    .map_err(|_| ChapterAudioError::WriteFailed)??;
     let run_id = row.id.clone();
     state.begin(&run_id);
     emit(&app, &state, &db, &row).await;
@@ -243,7 +275,7 @@ pub(super) async fn start_audio(
         .is_err()
     {
         state.finish(&run_id);
-        let row = store::finish(
+        let result = store::finish(
             &db,
             &run_id,
             store::Finish {
@@ -255,7 +287,20 @@ pub(super) async fn start_audio(
                 settled: None,
             },
         )
-        .await?;
+        .await;
+        let row = match result {
+            Ok(row) => row,
+            Err(error) => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = app.state::<ChapterAudioState>();
+                    if let Some(row) = store::retry_reconcile(&db, &state, &run_id).await {
+                        emit(&app, &state, &db, &row).await;
+                    }
+                });
+                return Err(error);
+            }
+        };
         emit(&app, &state, &db, &row).await;
     }
     let row = store::find(&db, &run_id).await?;

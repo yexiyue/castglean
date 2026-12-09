@@ -19,7 +19,9 @@ pub(super) struct BoundedWriter {
 
 impl BoundedWriter {
     pub(super) fn new(dir: PathBuf, cap: u64, segment: u64, days: u64) -> io::Result<Self> {
-        assert!(cap > 0 && segment > 0);
+        if cap == 0 || segment == 0 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut writer = Self {
             dir,
             cap,
@@ -66,7 +68,7 @@ impl BoundedWriter {
         self.current = None;
         // Reserve a full segment before writing, so the bound also holds between rotations.
         self.prune(self.segment)?;
-        for sequence in 0u64.. {
+        for sequence in 0u64..=u64::MAX {
             let path = self.dir.join(format!("{PREFIX}{day:010}.{sequence:010}"));
             match OpenOptions::new().write(true).create_new(true).open(path) {
                 Ok(file) => {
@@ -77,7 +79,7 @@ impl BoundedWriter {
                 Err(error) => return Err(error),
             }
         }
-        unreachable!()
+        Err(io::Error::other("no log sequence available"))
     }
 }
 
@@ -98,7 +100,10 @@ impl Write for BoundedWriter {
         {
             self.rotate(day)?;
         }
-        let (_, size, file) = self.current.as_mut().expect("rotation opened a segment");
+        let (_, size, file) = self
+            .current
+            .as_mut()
+            .ok_or_else(|| io::Error::other("log rotation did not open a segment"))?;
         let count = file.write(&buf[..buf.len().min((self.segment - *size) as usize)])?;
         *size += count as u64;
         Ok(count)

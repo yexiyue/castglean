@@ -204,7 +204,7 @@ pub(super) struct Draft {
     compact: bool,
 }
 impl Draft {
-    fn new(state: InputState, allow_discovery: bool) -> Result<Self> {
+    fn new(state: InputState) -> Result<Self> {
         state.validate()?;
         let mut pieces = Vec::new();
         let mut start = 0;
@@ -280,7 +280,7 @@ impl Draft {
             repair_rounds: 0,
             calls: 0,
             first_check_valid: None,
-            allow_discovery,
+            allow_discovery: true,
             compact: false,
         })
     }
@@ -309,7 +309,7 @@ impl Draft {
     pub fn review_result(&self) -> Option<CoreReview> {
         self.review.clone()
     }
-    pub fn input(&self) -> Value {
+    pub fn input(&self) -> serde_json::Result<Value> {
         context::input(self)
     }
     fn index(&self, id: &str) -> Result<usize> {
@@ -1205,7 +1205,7 @@ mod tests {
         let d = shared.lock().unwrap();
         assert_eq!(d.resolve_identity("c1"), "c1");
         assert_eq!(d.resolve_identity("c0"), "c0");
-        let input = d.input();
+        let input = d.input().unwrap();
         assert_ne!(input["characters"][0]["id"], input["characters"][1]["id"]);
         assert_eq!(input["characters"][0]["description"], "身份描述");
         assert_eq!(input["characters"][0]["relationships"], json!(["其他人"]));
@@ -1407,7 +1407,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["finish_analysis"]
         );
-        let input = d.input();
+        let input = d.input().unwrap();
         assert!(input.get("pieces").is_none());
         let reconstructed: String = input["annotations"]
             .as_array()
@@ -1503,7 +1503,7 @@ mod tests {
         let shared = draft();
         let mut d = shared.lock().unwrap();
         let partial = patch("part", 0, &["p0"], false);
-        assert_eq!(d.call("patch_annotations", partial.clone())["ok"], true);
+        assert_eq!(d.call("patch_annotations", partial)["ok"], true);
         let final_args = patch("rest", 1, &["p1"], true);
         let out = d.call("patch_annotations", final_args.clone());
         assert_eq!(out["completed"], true);
@@ -1537,7 +1537,7 @@ mod tests {
         drop(d);
         let review = Draft::review(SOURCE, analysis).unwrap();
         let review = review.lock().unwrap();
-        assert_eq!(review.input()["discoveryAllowed"], false);
+        assert_eq!(review.input().unwrap()["discoveryAllowed"], false);
         let defs = review.definitions();
         let schema = &defs[0].2;
         assert_eq!(
@@ -1546,7 +1546,7 @@ mod tests {
             json!(["c0", "c1", "unknown", "narrator"])
         );
         assert_eq!(
-            review.input()["annotations"][0]["candidates"],
+            review.input().unwrap()["annotations"][0]["candidates"],
             json!(["c0", "c1"])
         );
     }
@@ -1582,7 +1582,7 @@ mod tests {
         let aliases = json!({"confirmedAliases":[{"characterId":id,"text":"她","evidence":{"start":9,"end":12}}],"readOnlyBefore":"前文","readOnlyAfter":"后文"});
         let shared = Draft::analysis(SOURCE, vec![character(id, "同名")], aliases.clone()).unwrap();
         let mut d = shared.lock().unwrap();
-        let context = d.input();
+        let context = d.input().unwrap();
         assert_eq!(context["aliases"], aliases);
         assert_eq!(context["characters"][0]["id"], "c0");
         assert_eq!(
@@ -1593,7 +1593,7 @@ mod tests {
         let checkpoint = d.result().unwrap();
         drop(d);
         let review = Draft::review(SOURCE, checkpoint).unwrap();
-        let context = review.lock().unwrap().input();
+        let context = review.lock().unwrap().input().unwrap();
         assert_eq!(context["aliases"], aliases);
         assert_eq!(
             context["characters"][0]["canonicalId"],

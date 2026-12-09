@@ -311,7 +311,12 @@ pub(crate) async fn valid(
     row: &run::Model,
 ) -> Result<bool, ChapterAudioError> {
     let binding =
-        crate::chapter_analysis::analysis_binding(db, &row.project_id, &row.chapter_id).await?;
+        match crate::chapter_analysis::analysis_binding(db, &row.project_id, &row.chapter_id).await
+        {
+            Ok(binding) => binding,
+            Err(crate::chapter_analysis::AnalysisError::NotFound) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
     let units = store::units(db, &row.id).await?;
     let same_source = binding.sha256 == row.source_sha256
         && row.source_id == binding.source_id

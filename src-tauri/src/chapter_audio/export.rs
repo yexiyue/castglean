@@ -417,7 +417,10 @@ pub(crate) fn start(
     ) {
         return Err(ChapterAudioError::InvalidData);
     }
-    target = parent.join(target.file_name().ok_or(ChapterAudioError::InvalidData)?);
+    let filename = target.file_name().ok_or(ChapterAudioError::InvalidData)?;
+    let destination = parent.join(filename);
+    let filename = filename.to_string_lossy().into_owned();
+    target = destination;
     let before = fingerprint(&target).map_err(|_| ChapterAudioError::WriteFailed)?;
     if before.is_some()
         && !app
@@ -440,7 +443,7 @@ pub(crate) fn start(
         total: inputs.len() as u32,
         progress: None,
         duration_ms: None,
-        filename: target.file_name().unwrap().to_string_lossy().into_owned(),
+        filename,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     {

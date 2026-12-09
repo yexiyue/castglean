@@ -119,8 +119,8 @@ pub(super) async fn run(
             .state::<StudioState>()
             .tasks
             .lock()
-            .unwrap()
-            .resource_progress(id, resource);
+            .ok()
+            .and_then(|mut tasks| tasks.resource_progress(id, resource));
         if let Some(job) = update {
             let _ = StudioUpdate(job).emit(app);
         }

@@ -133,10 +133,10 @@ export const commands = {
 	confirmWindowClose: () => __TAURI_INVOKE<null>("confirm_window_close"),
 	/**  前端只接受固定事件类别；任何未经信任的消息和堆栈都不进入日志。 */
 	frontendLog: (level: string, message: string, stack: string | null) => __TAURI_INVOKE<null>("frontend_log", { level, message, stack }),
-	/**  导出前的知情清单：只列名称与大小，不读内容。 */
+	/**  固定本次预览对应的日志与摘要。预览只返回文件名和大小。 */
 	diagnosticsInventory: () => __TAURI_INVOKE<DiagnosticsInventory>("diagnostics_inventory"),
-	/**  打包：最近日志文件 + `manifest.json` 环境摘要。不含工程数据与正文。 */
-	diagnosticsExport: (destination: string) => __TAURI_INVOKE<DiagnosticsExportResult>("diagnostics_export", { destination }),
+	/**  打包用户刚确认的预览。旋转、追加或覆盖日志均不会更改包内容。 */
+	diagnosticsExport: (destination: string, previewId: string) => __TAURI_INVOKE<DiagnosticsExportResult>("diagnostics_export", { destination, previewId }),
 	listLibraryVoices: () => __TAURI_INVOKE<VoiceInventory_Serialize>("list_library_voices"),
 	selectVoicePackages: () => __TAURI_INVOKE<VoiceFileSelection | null>("select_voice_packages"),
 	inspectVoicePackages: (selection: number, indices: number[]) => __TAURI_INVOKE<number>("inspect_voice_packages", { selection, indices }),
@@ -1131,7 +1131,7 @@ export type DesktopUpdateStatus_Deserialize = { status: "idle" } | { status: "di
 export type DesktopUpdateStatus_Serialize = { status: "idle" } | { status: "disabled" } | { status: "checking" } | { status: "current" } | { status: "available"; offer: UpdateOffer } | { status: "downloading"; offer: UpdateOffer; received: number; total: number | null } | { status: "ready"; offer: UpdateOffer } | { status: "installing"; offer: UpdateOffer } | { status: "failed"; problem: UpdateProblem; offer: UpdateOffer | null };
 
 /**  诊断相关的稳定失败码；界面按码映射文案，不透出底层错误。 */
-export type DiagnosticsError = "Unavailable" | "WriteFailed";
+export type DiagnosticsError = "Unavailable" | "PreviewExpired" | "WriteFailed";
 
 export type DiagnosticsExportResult = {
 	path: string,
@@ -1147,6 +1147,7 @@ export type DiagnosticsFileView = {
 
 /**  导出前展示给用户的知情清单。 */
 export type DiagnosticsInventory = {
+	previewId: string,
 	files: DiagnosticsFileView[],
 	has_last_panic: boolean,
 	/**  摘要项（应用版本、平台、schema 版本、引擎盘点条数等），人读文本。 */

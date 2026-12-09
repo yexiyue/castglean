@@ -240,14 +240,14 @@ pub(crate) fn split_range(text: &str, range: ByteRange) -> Vec<ByteRange> {
         }
     }
     if unit_start < slice.len() {
-        if units.is_empty()
-            || !slice[unit_start..].trim().is_empty()
-            || slice[units.last().expect("non-empty").0..].chars().count() > MAX_UNIT_CHARS
+        if let Some((start, end)) = units.last_mut()
+            && slice[unit_start..].trim().is_empty()
+            && slice[*start..].chars().count() <= MAX_UNIT_CHARS
         {
-            units.push((unit_start, slice.len()));
-        } else {
             // 末尾空白并入上一单元，保持分区精确且不产生空白单元。
-            units.last_mut().expect("units checked non-empty").1 = slice.len();
+            *end = slice.len();
+        } else {
+            units.push((unit_start, slice.len()));
         }
     }
     units
@@ -447,6 +447,7 @@ fn collect_occurrences(
     let mut unknown = None;
     let mut unassigned = None;
     let mut ambiguous = None;
+    let mut invalid = None;
     // 依首次出现顺序记录每个用到的目标（旁白/角色）。
     let mut used: Vec<(PlanTarget, Occurrence)> = Vec::new();
 
@@ -467,7 +468,7 @@ fn collect_occurrences(
             }
             Attribution::Unknown => bump(&mut unknown, segment, line),
             Attribution::Ambiguous { .. } => bump(&mut ambiguous, segment, line),
-            _ => unreachable!("resolved targets handled above"),
+            _ => bump(&mut invalid, segment, line),
         }
     }
 
@@ -475,6 +476,7 @@ fn collect_occurrences(
         (unknown, ChapterAudioBlockerKind::UnknownAttribution),
         (unassigned, ChapterAudioBlockerKind::UnassignedAttribution),
         (ambiguous, ChapterAudioBlockerKind::AmbiguousAttribution),
+        (invalid, ChapterAudioBlockerKind::AnalysisInvalid),
     ] {
         if let Some(occ) = occ {
             blockers.push(ChapterAudioBlocker {
@@ -1008,6 +1010,13 @@ impl SynthesisDevice {
 }
 
 impl Plan {
+    pub(super) fn matches_source(&self, source: &crate::chapter_analysis::SourceBinding) -> bool {
+        self.source_id == source.source_id
+            && self.source_sha256 == source.sha256
+            && self.units.first().map(|unit| unit.range.start) == Some(source.start)
+            && self.units.last().map(|unit| unit.range.end) == Some(source.end)
+    }
+
     pub(super) fn config(&self, unit: &PlannedUnit) -> UnitConfig {
         unit.config.clone().unwrap_or_else(|| UnitConfig {
             backend: self.backend.clone(),

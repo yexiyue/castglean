@@ -76,7 +76,7 @@ fn english_number(raw: &str) -> Option<u32> {
 pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result<Option<u32>, ()> {
     use regex::Regex;
     use std::sync::LazyLock;
-    static COUNT: LazyLock<Regex> = LazyLock::new(|| {
+    static COUNT: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
         Regex::new(
             r"(?ix)
         ([0-9一二两三四五六七八九十百千万零〇几多少]+) \s*章
@@ -85,43 +85,56 @@ pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result
           \s+ chapters?\b
     ",
         )
-        .expect("chapter quantity expression")
     });
-    static PLURAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bchapters\b").unwrap());
-    static APPROXIMATE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)大概|大约|差不多|至少|最多|至多|不少于|不超过|\b(about|around|approximately|at (least|most)|more than|less than|or (more|less|so))\b")
-            .expect("approximate chapter quantity")
+    static PLURAL: LazyLock<Result<Regex, regex::Error>> =
+        LazyLock::new(|| Regex::new(r"(?i)\bchapters\b"));
+    static APPROXIMATE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)大概|大约|差不多|至少|最多|至多|不少于|不超过|\b(about|around|approximately|at (least|most)|more than|less than|or (more|less|so))\b",
+        )
     });
-    static NEGATED_PLAYBACK: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(不要|别|不用|不必|停止|取消)\s*(先\s*)?(播放|朗读|读|听)|\b(do not|don['’]t|never|stop)\s+(play|listen|read)(ing)?\b")
-            .expect("negated playback expression")
+    static NEGATED_PLAYBACK: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)(不要|别|不用|不必|停止|取消)\s*(先\s*)?(播放|朗读|读|听)|\b(do not|don['’]t|never|stop)\s+(play|listen|read)(ing)?\b",
+        )
     });
-    if NEGATED_PLAYBACK.is_match(message) {
+    if NEGATED_PLAYBACK.as_ref().map_err(|_| ())?.is_match(message) {
         return Err(());
     }
+    let plural = PLURAL.as_ref().map_err(|_| ())?;
     // “这一章” and “this chapter” identify the starting chapter in a range.
-    let mut quantities = COUNT.captures_iter(message).filter(|capture| {
-        let quantity = capture.get(0).unwrap();
-        if capture.get(1).is_some_and(|n| n.as_str() == "一")
-            && message[..quantity.start()].ends_with('这')
-        {
-            return false;
-        }
-        !(capture.get(2).is_some_and(|raw| {
-            ["this", "the", "current", "selected"]
-                .iter()
-                .any(|word| raw.as_str().eq_ignore_ascii_case(word))
-        }) && !PLURAL.is_match(quantity.as_str()))
-    });
+    let mut quantities = COUNT
+        .as_ref()
+        .map_err(|_| ())?
+        .captures_iter(message)
+        .filter(|capture| {
+            let Some(quantity) = capture.get(0) else {
+                return false;
+            };
+            if capture.get(1).is_some_and(|n| n.as_str() == "一")
+                && message[..quantity.start()].ends_with('这')
+            {
+                return false;
+            }
+            !(capture.get(2).is_some_and(|raw| {
+                ["this", "the", "current", "selected"]
+                    .iter()
+                    .any(|word| raw.as_str().eq_ignore_ascii_case(word))
+            }) && !plural.is_match(quantity.as_str()))
+        });
     let Some(capture) = quantities.next() else {
-        return if proposed.is_none() && !PLURAL.is_match(message) {
+        return if proposed.is_none() && !plural.is_match(message) {
             Ok(None)
         } else {
             Err(())
         };
     };
-    let quantity = capture.get(0).unwrap();
-    let raw = capture.get(1).or_else(|| capture.get(2)).unwrap().as_str();
+    let quantity = capture.get(0).ok_or(())?;
+    let raw = capture
+        .get(1)
+        .or_else(|| capture.get(2))
+        .ok_or(())?
+        .as_str();
     let prefix = message[..quantity.start()].trim_end().to_ascii_lowercase();
     let suffix = message[quantity.end()..].trim_start();
     let mut before = prefix.split_whitespace().rev();
@@ -131,7 +144,7 @@ pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result
             .next()
             .is_some_and(|n| n.parse::<u32>().is_ok() || english_number(n).is_some());
     if quantities.next().is_some()
-        || APPROXIMATE.is_match(message)
+        || APPROXIMATE.as_ref().map_err(|_| ())?.is_match(message)
         || range_to
         || matches!(previous, Some("or" | "and" | "hundred" | "thousand"))
         || prefix.ends_with(['第', '到', '至', '-', '–', '.', '~', '约', '或', '、'])

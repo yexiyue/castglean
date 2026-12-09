@@ -13,15 +13,21 @@ use tracing_subscriber::prelude::*;
 
 /// 当前安全格式日志前缀；旧格式保留但不导出。
 pub(crate) const FILE_PREFIX: &str = retention::PREFIX;
+pub(crate) const LAST_PANIC: &str = "last_panic.v2.txt";
 /// 保留窗口：删除早于该天数的受控分段。
 const RETAIN_DAYS: u64 = 7;
 /// 受控分段总量上限。
-const RETAIN_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const RETAIN_BYTES: u64 = 32 * 1024 * 1024;
 
 /// 持有非阻塞写线程的 guard 与日志目录；随应用生命周期存活。
 pub(crate) struct LoggingState {
     _guard: tracing_appender::non_blocking::WorkerGuard,
     log_dir: PathBuf,
+}
+
+/// Report through the console before a tracing subscriber is available.
+pub(crate) fn startup_error(message: impl std::fmt::Display) {
+    eprintln!("{message}");
 }
 
 /// 宿主初始化的第一站：装好 subscriber 之后其余模块才能记录。
@@ -89,7 +95,9 @@ fn install_panic_hook(log_dir: PathBuf) {
         let record = panic_record(info.location());
         tracing::error!(target: "panic", event = "panic", detail = %record);
         // Fixed-size, sanitized fallback survives abort when the queue cannot flush.
-        let _ = std::fs::write(log_dir.join("last_panic.v2.txt"), record);
+        if let Err(error) = std::fs::write(log_dir.join(LAST_PANIC), record) {
+            tracing::warn!(target: "panic", kind = ?error.kind(), "panic fallback write failed");
+        }
     }));
 }
 
@@ -97,6 +105,43 @@ pub(crate) fn log_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.try_state::<LoggingState>()
         .map(|state| state.log_dir.clone())
         .or_else(|| app.path().app_log_dir().ok())
+}
+
+#[cfg(test)]
+pub(crate) fn capture() -> (
+    tracing::subscriber::DefaultGuard,
+    std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+) {
+    use std::{
+        io,
+        sync::{Arc, Mutex},
+    };
+
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0
+                .lock()
+                .map_err(|_| io::Error::other("log capture unavailable"))?
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Capture(bytes.clone());
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || sink.clone())
+        .finish();
+    (tracing::subscriber::set_default(subscriber), bytes)
 }
 
 #[cfg(test)]

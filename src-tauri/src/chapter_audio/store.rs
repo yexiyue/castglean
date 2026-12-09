@@ -128,15 +128,7 @@ pub(crate) async fn recover(
     db: &DatabaseConnection,
     state: &ChapterAudioState,
 ) -> Result<(), ChapterAudioError> {
-    db.execute_raw(Statement::from_sql_and_values(
-        DbBackend::Sqlite,
-        "UPDATE chapter_audio_runs SET status = 'interrupted', finished_at = ?, \
-         error = COALESCE(error, 'interrupted'), current_index = NULL, revision = revision + 1 \
-         WHERE status IN ('queued', 'running', 'cancelling')",
-        [crate::timestamp::unix_seconds().into()],
-    ))
-    .await
-    .map_err(write_failed)?;
+    interrupt_active(db).await?;
     for row in run::Entity::find().all(db).await.map_err(read_failed)? {
         if row.status == "interrupted" {
             tracing::warn!(
@@ -160,6 +152,81 @@ pub(crate) async fn recover(
         }
     }
     Ok(())
+}
+
+async fn interrupt_active(db: &DatabaseConnection) -> Result<u64, ChapterAudioError> {
+    let result = db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "UPDATE chapter_audio_runs SET status = 'interrupted', stage = 'finished', finished_at = ?, \
+         error = COALESCE(error, 'interrupted'), current_index = NULL, revision = revision + 1 \
+         WHERE status IN ('queued', 'running', 'cancelling')",
+        [crate::timestamp::unix_seconds().into()],
+    ))
+    .await
+    .map_err(write_failed)?;
+    Ok(result.rows_affected())
+}
+
+/// Call while holding the startup lock, so a committed admission cannot be
+/// mistaken for an abandoned task before the worker's registration is installed.
+pub(super) async fn reconcile_idle(
+    db: &DatabaseConnection,
+    state: &ChapterAudioState,
+) -> Result<(), ChapterAudioError> {
+    if !state.active()
+        && let Some(row) = run::Entity::find()
+            .filter(run::Column::Status.is_in(ACTIVE))
+            .one(db)
+            .await
+            .map_err(read_failed)?
+    {
+        let recovered = interrupt_active(db).await?;
+        if recovered > 0 {
+            tracing::warn!(
+                event = "chapter_audio_recovered_unowned_runs",
+                run_id = %row.id,
+                project_id = %row.project_id,
+                chapter_id = %row.chapter_id,
+                previous_status = %row.status,
+                completed_units = row.completed_units,
+                count = recovered,
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn retry_reconcile(
+    db: &DatabaseConnection,
+    state: &ChapterAudioState,
+    run_id: &str,
+) -> Option<run::Model> {
+    let mut delay = std::time::Duration::from_millis(350);
+    let mut attempt = 1u64;
+    loop {
+        let result = {
+            let _starting = state.starting.lock().await;
+            async {
+                reconcile_idle(db, state).await?;
+                find(db, run_id).await
+            }
+            .await
+        };
+        match result {
+            Ok(row) => return (!ACTIVE.contains(&row.status.as_str())).then_some(row),
+            Err(ChapterAudioError::NotFound) => return None,
+            Err(error) => tracing::warn!(
+                event = "chapter_audio_recovery_retrying",
+                run_id,
+                error_code = %error,
+                attempt,
+                retry_after_ms = delay.as_millis() as u64,
+            ),
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(std::time::Duration::from_secs(10));
+        attempt = attempt.saturating_add(1);
+    }
 }
 
 pub(crate) async fn any_active(db: &impl ConnectionTrait) -> Result<bool, ChapterAudioError> {
@@ -458,6 +525,7 @@ pub(crate) async fn insert(
     project_id: &str,
     chapter_id: &str,
     plan: &Plan,
+    source_check: SourceCheck,
 ) -> Result<run::Model, ChapterAudioError> {
     write_run(
         db,
@@ -473,6 +541,7 @@ pub(crate) async fn insert(
             dropped_pauses: 0,
             redo_indexes: Vec::new(),
             staged: &[],
+            source_check,
         },
     )
     .await
@@ -489,6 +558,7 @@ pub(crate) struct Derivation<'a> {
     pub plan: &'a Plan,
     pub parent: &'a run::Model,
     pub kind: ChapterAudioKind,
+    pub source_check: SourceCheck,
 }
 
 /// 建立派生任务：沿用单元先落为派生目录内的独立副本，再与任务、单元和继承的停顿同事务提交。
@@ -505,6 +575,7 @@ pub(crate) async fn derive(
         plan,
         parent,
         kind,
+        source_check,
     } = input;
     let source_units = units(db, &parent.id).await?;
     let (pauses, dropped_pauses) = super::arrangement::inherit(
@@ -514,7 +585,7 @@ pub(crate) async fn derive(
     );
     let staged = stage_inherited(state, run_id, &scope.inherited)?;
     let inherited_audio = staged.len();
-    write_run(
+    let result = write_run(
         db,
         Some(state),
         Draft {
@@ -533,9 +604,16 @@ pub(crate) async fn derive(
             dropped_pauses,
             redo_indexes: scope.redo_indexes.clone(),
             staged: &staged,
+            source_check,
         },
     )
-    .await
+    .await;
+    if matches!(result, Err(ChapterAudioError::Conflict)) && !staged.is_empty() {
+        // The validation failure rolled back before commit. This directory
+        // belongs to this attempt and can be removed without touching its parent.
+        discard_inherited(state, run_id);
+    }
+    result
 }
 
 /// 沿用单元先落为派生任务目录内的独立副本（同卷硬链接，失败回退复制）；
@@ -545,17 +623,24 @@ fn stage_inherited(
     run_id: &str,
     inherited: &[(usize, unit::Model)],
 ) -> Result<Vec<Staged>, ChapterAudioError> {
-    std::fs::create_dir_all(state.run_dir(run_id)).map_err(|_| ChapterAudioError::WriteFailed)?;
-    inherited
+    let mut audio = inherited
         .iter()
         .filter(|(_, source)| source.status == "done")
+        .peekable();
+    if audio.peek().is_none() {
+        return Ok(Vec::new());
+    }
+    let dir = state.run_dir(run_id);
+    std::fs::create_dir_all(&state.root).map_err(|_| ChapterAudioError::WriteFailed)?;
+    std::fs::create_dir(&dir).map_err(|_| ChapterAudioError::WriteFailed)?;
+    let staged: Result<Vec<_>, _> = audio
         .map(|(index, source)| {
             let source_index =
                 u32::try_from(source.index).map_err(|_| ChapterAudioError::InvalidData)?;
             let from = state.unit_path(&source.run_id, source_index);
             let to = state.unit_path(run_id, *index as u32);
             if std::fs::hard_link(&from, &to).is_err() {
-                let staged = tempfile::NamedTempFile::new_in(state.run_dir(run_id))
+                let staged = tempfile::NamedTempFile::new_in(&dir)
                     .map_err(|_| ChapterAudioError::WriteFailed)?;
                 std::fs::copy(&from, staged.path()).map_err(|_| ChapterAudioError::WriteFailed)?;
                 staged
@@ -568,7 +653,19 @@ fn stage_inherited(
             }
             Ok((*index, media_id(), source.duration_ms.unwrap_or_default()))
         })
-        .collect()
+        .collect();
+    if staged.is_err() {
+        discard_inherited(state, run_id);
+    }
+    staged
+}
+
+fn discard_inherited(state: &ChapterAudioState, run_id: &str) {
+    if let Err(error) = std::fs::remove_dir_all(state.run_dir(run_id))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(run_id, kind = ?error.kind(), "chapter audio staging cleanup failed");
+    }
 }
 
 pub(super) fn media_id() -> String {
@@ -588,6 +685,50 @@ struct Draft<'a> {
     /// 实际重新合成的单元下标。
     redo_indexes: Vec<u32>,
     staged: &'a [Staged],
+    source_check: SourceCheck,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum SourceCheck {
+    Current,
+    #[cfg(test)]
+    Fixture,
+}
+
+async fn admission_source(
+    tx: &sea_orm::DatabaseTransaction,
+    project_id: &str,
+    chapter_id: &str,
+    run_id: &str,
+) -> Result<SourceBinding, ChapterAudioError> {
+    crate::chapter_analysis::analysis_binding(tx, project_id, chapter_id)
+        .await
+        .map_err(|error| match error {
+            crate::chapter_analysis::AnalysisError::NotFound => {
+                tracing::info!(
+                    event = "chapter_audio_admission_conflict",
+                    project_id,
+                    chapter_id,
+                    run_id,
+                    reason = "chapter_missing",
+                );
+                ChapterAudioError::Conflict
+            }
+            other => other.into(),
+        })
+}
+
+async fn analysis_matches(
+    tx: &sea_orm::DatabaseTransaction,
+    project_id: &str,
+    chapter_id: &str,
+    frozen_version: Option<&str>,
+) -> Result<bool, ChapterAudioError> {
+    let Some(version) = frozen_version else {
+        return Ok(true);
+    };
+    let state = crate::chapter_analysis::analysis_state(tx, project_id, chapter_id).await?;
+    Ok(state.is_some_and(|state| state.current_version_id == version))
 }
 
 async fn write_run(
@@ -606,6 +747,7 @@ async fn write_run(
         dropped_pauses,
         redo_indexes,
         staged,
+        source_check,
     } = draft;
     let count = |value: usize| i32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
     let inherited = count(staged.len())?;
@@ -657,6 +799,29 @@ async fn write_run(
     .insert(&transaction)
     .await
     .map_err(|_| ChapterAudioError::Busy)?;
+    // The insert takes the SQLite writer lock before we re-read the chapter.
+    // A stale plan rolls back this row before its units are written.
+    if matches!(source_check, SourceCheck::Current)
+        && (!plan
+            .matches_source(&admission_source(&transaction, project_id, chapter_id, run_id).await?)
+            || !analysis_matches(
+                &transaction,
+                project_id,
+                chapter_id,
+                plan.version_id.as_deref(),
+            )
+            .await?)
+    {
+        tracing::info!(
+            event = "chapter_audio_admission_conflict",
+            project_id,
+            chapter_id,
+            run_id,
+            reason = "source_or_analysis_changed",
+            kind = kind.as_str(),
+        );
+        return Err(ChapterAudioError::Conflict);
+    }
     for (index, planned) in plan.units.iter().enumerate() {
         let (target_kind, character_id) = planned.target.columns();
         let inherited = staged.iter().find(|(at, _, _)| *at == index);
@@ -864,8 +1029,12 @@ pub(crate) async fn complete_unit(
     }
     let current = find(&transaction, run_id).await?;
     let completed = current.completed_units + 1;
+    let revision = current
+        .revision
+        .checked_add(1)
+        .ok_or(ChapterAudioError::InvalidData)?;
     let mut row = current.into_active_model();
-    row.revision = Set(row.revision.clone().unwrap() + 1);
+    row.revision = Set(revision);
     row.current_index = Set(None);
     row.completed_units = Set(completed);
     let updated = row.update(&transaction).await.map_err(write_failed)?;
@@ -1167,6 +1336,7 @@ pub(crate) fn resumable(row: &run::Model, plan: &Plan, units: &[unit::Model]) ->
 pub(crate) async fn resume(
     db: &DatabaseConnection,
     run_id: &str,
+    source_check: SourceCheck,
 ) -> Result<run::Model, ChapterAudioError> {
     let transaction = db.begin().await.map_err(write_failed)?;
     transaction
@@ -1180,6 +1350,30 @@ pub(crate) async fn resume(
     let current = find(&transaction, run_id).await?;
     if ChapterAudioStatus::parse(&current.status).is_some_and(ChapterAudioStatus::active) {
         return Err(ChapterAudioError::Busy);
+    }
+    if matches!(source_check, SourceCheck::Current) {
+        let project_id = &current.project_id;
+        let chapter_id = &current.chapter_id;
+        let source = admission_source(&transaction, project_id, chapter_id, run_id).await?;
+        if !covers_source(&current, &units(&transaction, run_id).await?, &source)
+            || !analysis_matches(
+                &transaction,
+                project_id,
+                chapter_id,
+                current.analysis_version_id.as_deref(),
+            )
+            .await?
+        {
+            tracing::info!(
+                event = "chapter_audio_admission_conflict",
+                project_id,
+                chapter_id,
+                run_id,
+                reason = "source_or_analysis_changed",
+                kind = "resume",
+            );
+            return Err(ChapterAudioError::Conflict);
+        }
     }
     unit::Entity::update_many()
         .col_expr(
@@ -1200,11 +1394,6 @@ pub(crate) async fn resume(
         .await
         .map_err(write_failed)?;
     let done = done_units(&transaction, run_id).await?;
-    tracing::info!(
-        event = "chapter_audio_resumed",
-        run_id,
-        kept_done_units = done
-    );
     let revision = current.revision + 1;
     let mut row = current.into_active_model();
     row.revision = Set(revision);
@@ -1218,6 +1407,11 @@ pub(crate) async fn resume(
     row.finished_at = Set(None);
     let updated = row.update(&transaction).await.map_err(write_failed)?;
     transaction.commit().await.map_err(write_failed)?;
+    tracing::info!(
+        event = "chapter_audio_resumed",
+        run_id,
+        kept_done_units = done
+    );
     Ok(updated)
 }
 
@@ -1427,9 +1621,245 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn resume_rejects_a_new_analysis_version_with_unchanged_chapter_source() {
+        let (_root, db) = db().await;
+        current_plan(&db, 6).await;
+        insert(&db, "frozen", "p", "c", &plan(2), SourceCheck::Current)
+            .await
+            .unwrap();
+        interrupt_active(&db).await.unwrap();
+        for sql in [
+            "INSERT INTO analysis_versions VALUES ('v2','p','c','v1','{}','2')",
+            "UPDATE analysis_states SET current_version_id = 'v2' WHERE id = 'c'",
+        ] {
+            db.execute_unprepared(sql).await.unwrap();
+        }
+        assert_eq!(
+            resume(&db, "frozen", SourceCheck::Current)
+                .await
+                .unwrap_err(),
+            ChapterAudioError::Conflict,
+        );
+        assert_eq!(find(&db, "frozen").await.unwrap().status, "interrupted");
+        assert_eq!(
+            insert(&db, "stale", "p", "c", &plan(2), SourceCheck::Current)
+                .await
+                .unwrap_err(),
+            ChapterAudioError::Conflict,
+        );
+        assert_eq!(
+            find(&db, "stale").await.unwrap_err(),
+            ChapterAudioError::NotFound
+        );
+    }
+
+    #[tokio::test]
+    async fn admission_rechecks_the_source_after_a_concurrent_directory_edit() {
+        let (_guard, logs) = crate::logging::capture();
+        let (root, db) = db().await;
+        db.execute_unprepared("UPDATE chapters SET end = 6 WHERE id = 'c'")
+            .await
+            .unwrap();
+        let mut frozen = plan(2);
+        frozen.version_id = None;
+        let writer = db.begin().await.unwrap();
+        writer
+            .execute_unprepared("UPDATE chapters SET end = 9 WHERE id = 'c'")
+            .await
+            .unwrap();
+        let mut admission = Box::pin(insert(
+            &db,
+            "stale",
+            "p",
+            "c",
+            &frozen,
+            SourceCheck::Current,
+        ));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), &mut admission)
+                .await
+                .is_err()
+        );
+        writer.commit().await.unwrap();
+        assert_eq!(admission.await.unwrap_err(), ChapterAudioError::Conflict);
+        assert!(!any_active(&db).await.unwrap());
+        let mut current = plan(3);
+        current.version_id = None;
+        insert(&db, "new", "p", "c", &current, SourceCheck::Current)
+            .await
+            .unwrap();
+        let state = ChapterAudioState::new(root.path().join("audio"));
+        set_stage(&db, "new", ChapterAudioStatus::Running, "generating")
+            .await
+            .unwrap();
+        let unit_id = units(&db, "new").await.unwrap().remove(1).id;
+        std::fs::create_dir_all(state.run_dir("new")).unwrap();
+        std::fs::write(state.unit_path("new", 1), b"parent audio").unwrap();
+        complete_unit(&db, "new", &unit_id, Some(("saved-unit", 100.0)))
+            .await
+            .unwrap();
+        request_cancel(&db, "new").await.unwrap();
+        {
+            let _gate = state.starting.lock().await;
+            reconcile_idle(&db, &state).await.unwrap();
+        }
+        db.execute_unprepared("DELETE FROM chapters WHERE id = 'c'")
+            .await
+            .unwrap();
+        assert_eq!(
+            resume(&db, "new", SourceCheck::Current).await.unwrap_err(),
+            ChapterAudioError::Conflict
+        );
+        let parent = find(&db, "new").await.unwrap();
+        assert_eq!(parent.status, "interrupted");
+        let inherited = units(&db, "new").await.unwrap().remove(1);
+        let scope = RedoScope {
+            inherited: vec![(1, inherited)],
+            redo_indexes: vec![2],
+        };
+        let result = derive(
+            &db,
+            &state,
+            Derivation {
+                run_id: "derived",
+                project_id: "p",
+                chapter_id: "c",
+                plan: &current,
+                parent: &parent,
+                kind: ChapterAudioKind::Redo,
+                source_check: SourceCheck::Current,
+            },
+            &scope,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), ChapterAudioError::Conflict);
+        assert!(!state.run_dir("derived").exists());
+        assert_eq!(
+            std::fs::read(state.unit_path("new", 1)).unwrap(),
+            b"parent audio"
+        );
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert!(output.contains("chapter_audio_admission_conflict"));
+        assert!(output.contains("source_or_analysis_changed"));
+        assert!(output.contains("chapter_missing"));
+        assert!(output.lines().any(|line| {
+            line.contains("chapter_audio_recovered_unowned_runs") && line.contains("run_id=new")
+        }));
+        assert!(!output.contains("parent audio"));
+    }
+
+    #[tokio::test]
+    async fn a_missing_inherited_unit_discards_only_this_attempts_staging() {
+        let (root, db) = db().await;
+        let state = ChapterAudioState::new(root.path().join("audio"));
+        insert(&db, "parent", "p", "c", &plan(3), SourceCheck::Fixture)
+            .await
+            .unwrap();
+        std::fs::create_dir_all(state.run_dir("parent")).unwrap();
+        let original = state.unit_path("parent", 1);
+        std::fs::write(&original, b"parent audio").unwrap();
+        let mut inherited: Vec<_> = units(&db, "parent")
+            .await
+            .unwrap()
+            .into_iter()
+            .skip(1)
+            .map(|mut unit| {
+                unit.status = "done".into();
+                (unit.index as usize, unit)
+            })
+            .collect();
+        assert!(matches!(
+            stage_inherited(&state, "attempt", &inherited),
+            Err(ChapterAudioError::WriteFailed)
+        ));
+        assert!(!state.run_dir("attempt").exists());
+        assert_eq!(std::fs::read(original).unwrap(), b"parent audio");
+
+        inherited.truncate(1);
+        std::fs::create_dir(state.run_dir("attempt")).unwrap();
+        let existing = state.unit_path("attempt", 1);
+        std::fs::write(&existing, b"existing audio").unwrap();
+        assert!(matches!(
+            stage_inherited(&state, "attempt", &inherited),
+            Err(ChapterAudioError::WriteFailed)
+        ));
+        assert_eq!(std::fs::read(existing).unwrap(), b"existing audio");
+    }
+
+    #[tokio::test]
+    async fn abandoned_run_recovers_after_the_terminal_write_becomes_available() {
+        let (root, db) = db().await;
+        let state = ChapterAudioState::new(root.path().join("audio"));
+        insert(&db, "r1", "p", "c", &plan(2), SourceCheck::Fixture)
+            .await
+            .unwrap();
+        state.begin("r1");
+        set_stage(&db, "r1", ChapterAudioStatus::Running, "generating")
+            .await
+            .unwrap();
+        let units_before = units(&db, "r1").await.unwrap();
+        complete_unit(&db, "r1", &units_before[1].id, Some(("saved-unit", 100.0)))
+            .await
+            .unwrap();
+        {
+            let _gate = state.starting.lock().await;
+            reconcile_idle(&db, &state).await.unwrap();
+            assert_eq!(find(&db, "r1").await.unwrap().status, "running");
+        }
+
+        db.execute_unprepared(
+            "CREATE TRIGGER deny_terminal BEFORE UPDATE OF status ON chapter_audio_runs
+             WHEN NEW.status IN ('failed','interrupted') BEGIN SELECT RAISE(ABORT, 'disk error'); END",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            finish(
+                &db,
+                "r1",
+                Finish {
+                    status: ChapterAudioStatus::Failed,
+                    error: Some("write_failed"),
+                    detail: None,
+                    failed: None,
+                    product: None,
+                    settled: None,
+                },
+            )
+            .await
+            .unwrap_err(),
+            ChapterAudioError::WriteFailed
+        );
+        state.finish("r1");
+        let mut recovery = Box::pin(retry_reconcile(&db, &state, "r1"));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(100), &mut recovery)
+                .await
+                .is_err()
+        );
+        db.execute_unprepared("DROP TRIGGER deny_terminal")
+            .await
+            .unwrap();
+        let row = tokio::time::timeout(std::time::Duration::from_secs(5), recovery)
+            .await
+            .unwrap()
+            .expect("recovery returns the committed terminal row");
+        assert_eq!(row.status, "interrupted");
+        assert_eq!(row.completed_units, 1);
+        assert_eq!(
+            units(&db, "r1").await.unwrap()[1].media_id.as_deref(),
+            Some("saved-unit")
+        );
+        assert!(!any_active(&db).await.unwrap());
+    }
+
+    #[tokio::test]
     async fn only_one_active_run_exists_at_the_database_level() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(2)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(2), SourceCheck::Fixture)
+            .await
+            .unwrap();
         // 数据库唯一索引兜底：绕过入口约束直接插入活动任务会被拒绝。
         let mut competing = find(&db, "r1").await.unwrap().into_active_model();
         competing.id = Set("r2".into());
@@ -1451,13 +1881,17 @@ mod tests {
         .unwrap();
         assert!(!any_active(&db).await.unwrap());
         // 终态后再启动新任务是允许的。
-        insert(&db, "r3", "p", "c", &plan(1)).await.unwrap();
+        insert(&db, "r3", "p", "c", &plan(1), SourceCheck::Fixture)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
     async fn unit_completion_advances_counter_atomically() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(3)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(3), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let rows = units(&db, "r1").await.unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].status, "empty");
@@ -1478,7 +1912,9 @@ mod tests {
     #[tokio::test]
     async fn failed_run_records_unit_and_keeps_completed_audio() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(2)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(2), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let rows = units(&db, "r1").await.unwrap();
         complete_unit(&db, "r1", &rows[0].id, None).await.unwrap();
         finish(
@@ -1510,7 +1946,9 @@ mod tests {
     #[tokio::test]
     async fn cancel_persists_intent_and_is_idempotent_on_terminal_runs() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(1)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(1), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let run = request_cancel(&db, "r1").await.unwrap();
         assert_eq!(run.status, "cancelling");
         finish(
@@ -1534,7 +1972,9 @@ mod tests {
     #[tokio::test]
     async fn cancellation_cannot_be_overwritten_by_stage_or_success() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(1)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(1), SourceCheck::Fixture)
+            .await
+            .unwrap();
         request_cancel(&db, "r1").await.unwrap();
         let stage = set_stage(&db, "r1", ChapterAudioStatus::Running, "generating")
             .await
@@ -1565,7 +2005,9 @@ mod tests {
         let (_root, db) = db().await;
         for index in 0..25 {
             let id = format!("race-{index}");
-            insert(&db, &id, "p", "c", &plan(1)).await.unwrap();
+            insert(&db, &id, "p", "c", &plan(1), SourceCheck::Fixture)
+                .await
+                .unwrap();
             let (cancelled, finished) = tokio::join!(
                 request_cancel(&db, &id),
                 finish(
@@ -1596,7 +2038,9 @@ mod tests {
     #[tokio::test]
     async fn recovery_marks_inflight_runs_interrupted_and_rebuilds_media() {
         let (root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(2)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(2), SourceCheck::Fixture)
+            .await
+            .unwrap();
         set_stage(&db, "r1", ChapterAudioStatus::Running, "generating")
             .await
             .unwrap();
@@ -1629,7 +2073,9 @@ mod tests {
         let state = ChapterAudioState::new(root.path().join("chapter-audio"));
         current_plan(&db, 9).await;
         for id in ["r1", "r2"] {
-            insert(&db, id, "p", "c", &plan(3)).await.unwrap();
+            insert(&db, id, "p", "c", &plan(3), SourceCheck::Fixture)
+                .await
+                .unwrap();
             generated(&db, &state, id).await;
         }
         let mode = Some(ChapterAudioMode::MultiRole);
@@ -1662,7 +2108,9 @@ mod tests {
         let (root, db) = db().await;
         let state = ChapterAudioState::new(root.path().join("chapter-audio"));
         current_plan(&db, 9).await;
-        insert(&db, "recording", "p", "c", &plan(3)).await.unwrap();
+        insert(&db, "recording", "p", "c", &plan(3), SourceCheck::Fixture)
+            .await
+            .unwrap();
         generated(&db, &state, "recording").await;
         let mut recast = plan(3);
         recast.units[1].voice = "zm_001".into();
@@ -1708,7 +2156,9 @@ mod tests {
     #[tokio::test]
     async fn status_view_hides_products_without_files() {
         let (root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(2)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(2), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let rows = units(&db, "r1").await.unwrap();
         complete_unit(&db, "r1", &rows[1].id, Some(("media-done", 900.0)))
             .await
@@ -1759,7 +2209,9 @@ mod tests {
     #[tokio::test]
     async fn execution_position_is_explicit_and_revision_survives_resume() {
         let (_root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let loading = set_stage(&db, "r1", ChapterAudioStatus::Running, "loading")
             .await
             .unwrap();
@@ -1781,7 +2233,7 @@ mod tests {
         let recovered = find(&db, "r1").await.unwrap();
         assert_eq!(recovered.current_index, None);
         assert!(recovered.revision > cancelled.revision);
-        let resumed = resume(&db, "r1").await.unwrap();
+        let resumed = resume(&db, "r1", SourceCheck::Fixture).await.unwrap();
         assert_eq!(resumed.current_index, None);
         assert!(resumed.revision > recovered.revision);
     }
@@ -1797,7 +2249,7 @@ mod tests {
         ))
         .await
         .unwrap();
-        insert(&db, "narration", "p", "c", &narration)
+        insert(&db, "narration", "p", "c", &narration, SourceCheck::Fixture)
             .await
             .unwrap();
         let state = ChapterAudioState::new(root.path().join("chapter-audio"));
@@ -1817,7 +2269,9 @@ mod tests {
                 .await
                 .unwrap();
         }
-        insert(&db, "cast", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "cast", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         for (mode, id) in [
             (ChapterAudioMode::Narrator, "narration"),
             (ChapterAudioMode::MultiRole, "cast"),
@@ -1847,7 +2301,9 @@ mod tests {
     async fn pauses_are_revisioned_idempotent_and_undoable_after_reopen() {
         use crate::chapter_audio::arrangement::{self, ChapterPauseEdit};
         let (root, db) = db().await;
-        insert(&db, "r1", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "r1", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "UPDATE chapters SET end = 12 WHERE id = 'c'",
@@ -2107,7 +2563,7 @@ mod tests {
             .await
             .is_err()
         );
-        insert(&reopened, "r2", "p", "c", &plan(4))
+        insert(&reopened, "r2", "p", "c", &plan(4), SourceCheck::Fixture)
             .await
             .unwrap_err();
         // 一个新任务即使范围相同也不隐式继承旧停顿。
@@ -2128,7 +2584,9 @@ mod tests {
         let state = ChapterAudioState::new(root.path().join("audio"));
         let mut playback_plan = plan(4);
         playback_plan.units[0].empty = false;
-        insert(&db, "r1", "p", "c", &playback_plan).await.unwrap();
+        insert(&db, "r1", "p", "c", &playback_plan, SourceCheck::Fixture)
+            .await
+            .unwrap();
         std::fs::create_dir_all(state.run_dir("r1")).unwrap();
         let spec = hound::WavSpec {
             channels: 1,
@@ -2283,9 +2741,16 @@ mod tests {
                 empty: false,
             }],
         };
-        insert(&db, "history-run", "project", &chapter_id, &plan)
-            .await
-            .unwrap();
+        insert(
+            &db,
+            "history-run",
+            "project",
+            &chapter_id,
+            &plan,
+            SourceCheck::Fixture,
+        )
+        .await
+        .unwrap();
         let audio = ChapterAudioState::new(root.path().join("chapter-audio"));
         std::fs::create_dir_all(audio.run_dir("history-run")).unwrap();
         let path = audio.unit_path("history-run", 0);
@@ -2361,7 +2826,9 @@ mod tests {
         let plan = plan(3);
         for index in 0..6 {
             let id = format!("recent-{index}");
-            insert(&db, &id, "p", "c", &plan).await.unwrap();
+            insert(&db, &id, "p", "c", &plan, SourceCheck::Fixture)
+                .await
+                .unwrap();
             let terminal = finish(
                 &db,
                 &id,
@@ -2381,7 +2848,7 @@ mod tests {
             terminal.update(&db).await.unwrap();
         }
         let id = "recent-0";
-        resume(&db, id).await.unwrap();
+        resume(&db, id, SourceCheck::Fixture).await.unwrap();
         let unit = units(&db, id).await.unwrap().remove(1);
         complete_unit(&db, id, &unit.id, Some(("media-done", 900.0)))
             .await
@@ -2510,7 +2977,9 @@ mod tests {
         let (root, db) = db().await;
         let state = audio_state(&root);
         current_plan(&db, 12).await;
-        insert(&db, "base", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let base = generated(&db, &state, "base").await;
         assert_eq!(base.adoption, "adopted", "a finished chapter is adopted");
         let base_units = units(&db, "base").await.unwrap();
@@ -2557,6 +3026,7 @@ mod tests {
                 plan: &changed,
                 parent: &base,
                 kind: ChapterAudioKind::Redo,
+                source_check: SourceCheck::Fixture,
             },
             &scope,
         )
@@ -2621,10 +3091,14 @@ mod tests {
         let (root, db) = db().await;
         let state = audio_state(&root);
         current_plan(&db, 12).await;
-        insert(&db, "base", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         assert_eq!(generated(&db, &state, "base").await.adoption, "adopted");
 
-        insert(&db, "stale", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "stale", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "DELETE FROM voice_bindings WHERE id = 'b'",
@@ -2643,7 +3117,9 @@ mod tests {
     async fn units_without_readable_audio_or_with_other_inputs_are_redone() {
         let (root, db) = db().await;
         let state = audio_state(&root);
-        insert(&db, "base", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         generated(&db, &state, "base").await;
         let base = find(&db, "base").await.unwrap();
         let base_units = units(&db, "base").await.unwrap();
@@ -2683,6 +3159,7 @@ mod tests {
                 plan: &plan(4),
                 parent: &base,
                 kind: ChapterAudioKind::Redo,
+                source_check: SourceCheck::Fixture,
             },
             &scope,
         )
@@ -2701,7 +3178,9 @@ mod tests {
         let (root, db) = db().await;
         let state = audio_state(&root);
         current_plan(&db, 12).await;
-        insert(&db, "v1", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "v1", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let first = generated(&db, &state, "v1").await;
         let first_units = units(&db, "v1").await.unwrap();
         for invalid in [&[][..], &[0u32][..], &[9u32][..]] {
@@ -2722,6 +3201,7 @@ mod tests {
                 plan: &plan(4),
                 parent: &first,
                 kind: ChapterAudioKind::Retake,
+                source_check: SourceCheck::Fixture,
             },
             &scope,
         )
@@ -2813,6 +3293,7 @@ mod tests {
                 plan: &plan(4),
                 parent: &first,
                 kind: ChapterAudioKind::Retake,
+                source_check: SourceCheck::Fixture,
             },
             &scope,
         )
@@ -2881,7 +3362,9 @@ mod tests {
         let (root, db) = db().await;
         let state = audio_state(&root);
         current_plan(&db, 15).await;
-        insert(&db, "base", "p", "c", &plan(5)).await.unwrap();
+        insert(&db, "base", "p", "c", &plan(5), SourceCheck::Fixture)
+            .await
+            .unwrap();
         let base = generated(&db, &state, "base").await;
         for (operation, expected, after_index, duration_ms) in
             [("pause-1", 0, 1u32, 500u32), ("pause-2", 1, 3u32, 300u32)]
@@ -2946,6 +3429,7 @@ mod tests {
                 plan: &merged,
                 parent: &base,
                 kind: ChapterAudioKind::Redo,
+                source_check: SourceCheck::Fixture,
             },
             &scope,
         )
@@ -2976,7 +3460,9 @@ mod tests {
         let (root, db) = db().await;
         let audio = root.path().join("audio");
         let state = audio_state(&root);
-        insert(&db, "base", "p", "c", &plan(4)).await.unwrap();
+        insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+            .await
+            .unwrap();
         generated(&db, &state, "base").await;
         let mut changed = plan(4);
         changed.units[2].voice = "zf_002".into();

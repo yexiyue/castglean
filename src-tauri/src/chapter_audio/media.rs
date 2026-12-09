@@ -20,7 +20,7 @@ pub(crate) fn respond(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Resp
         .ok_or(503u16)
         .and_then(|state| open(&state, request.uri().path()))
         .and_then(|file| crate::audio_protocol::serve(file, &request));
-    result.unwrap_or_else(|status| Response::builder().status(status).body(vec![]).unwrap())
+    result.unwrap_or_else(crate::audio_protocol::error_response)
 }
 
 #[cfg(test)]

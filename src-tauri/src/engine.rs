@@ -280,12 +280,15 @@ impl EngineState {
         }
     }
 
-    pub(crate) fn settings(&self) -> config::EngineSettings {
-        self.settings.lock().expect("engine settings lock").clone()
+    pub(crate) fn settings(&self) -> anyhow::Result<config::EngineSettings> {
+        self.settings
+            .lock()
+            .map(|settings| settings.clone())
+            .map_err(|_| anyhow::anyhow!("engine settings unavailable"))
     }
 
     pub(crate) fn download_config(&self) -> anyhow::Result<talechime::DownloadConfig> {
-        self.settings().download_config(&self.default_cache_dir)
+        self.settings()?.download_config(&self.default_cache_dir)
     }
 
     fn registry_for(
@@ -300,29 +303,26 @@ impl EngineState {
         )
     }
     pub(crate) fn registry(&self) -> anyhow::Result<talechime::Registry> {
-        self.registry_for(&self.settings())
+        self.registry_for(&self.settings()?)
     }
 
     pub(crate) fn task_state(&self, backend: &str, model: &str) -> Option<ResourceState> {
-        self.task_states
-            .lock()
-            .expect("task states lock")
-            .get(&ResourceKey::model(backend, model))
-            .cloned()
+        self.resource_task_state(&ResourceKey::model(backend, model))
     }
 
     pub(crate) fn record_task_state(&self, backend: &str, model: &str, state: ResourceState) {
         self.record_resource_state(ResourceKey::model(backend, model), state);
     }
     pub(crate) fn resource_task_state(&self, key: &ResourceKey) -> Option<ResourceState> {
-        self.task_states
-            .lock()
-            .expect("task states lock")
-            .get(key)
-            .cloned()
+        self.task_states.lock().ok()?.get(key).cloned()
     }
     pub(crate) fn record_resource_state(&self, key: ResourceKey, state: ResourceState) {
-        let mut states = self.task_states.lock().expect("task states lock");
+        let (Ok(mut states), Ok(mut journal)) =
+            (self.task_states.lock(), self.resource_tasks.lock())
+        else {
+            tracing::warn!(event = "download_checkpoint_unavailable");
+            return;
+        };
         let force = !state.active() || !states.contains_key(&key);
         if matches!(
             state,
@@ -336,26 +336,27 @@ impl EngineState {
         } else {
             states.remove(&key);
         }
-        if let Err(error) = self
-            .resource_tasks
-            .lock()
-            .expect("download journal lock")
-            .save(&states, force)
-        {
+        if let Err(error) = journal.save(&states, force) {
             tracing::warn!(event = "download_checkpoint_failed", detail = %error);
         }
     }
     pub(crate) fn persist_resource_tasks(&self) -> anyhow::Result<()> {
-        let states = self.task_states.lock().expect("task states lock");
+        let states = self
+            .task_states
+            .lock()
+            .map_err(|_| anyhow::anyhow!("task states unavailable"))?;
         self.resource_tasks
             .lock()
-            .expect("download journal lock")
+            .map_err(|_| anyhow::anyhow!("download journal unavailable"))?
             .save(&states, true)
     }
 
     pub(crate) fn set_settings(&self, settings: config::EngineSettings) -> anyhow::Result<()> {
         settings.validate().map_err(anyhow::Error::msg)?;
-        let mut current = self.settings.lock().expect("engine settings lock");
+        let mut current = self
+            .settings
+            .lock()
+            .map_err(|_| anyhow::anyhow!("engine settings unavailable"))?;
         let cache_changed = current
             .cache_dir
             .as_ref()
@@ -416,21 +417,30 @@ impl EngineState {
         .map_err(|_| anyhow::anyhow!("存储目录与当前使用的目录重叠"))?;
         self.registry_for(&settings)
             .map_err(|_| anyhow::anyhow!("存储目录无效或互相重叠"))?;
+        let cache_state = if cache_changed {
+            Some((
+                self.task_states
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("task states unavailable"))?,
+                self.resource_tasks
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("download journal unavailable"))?,
+            ))
+        } else {
+            None
+        };
         config::save(&self.config_path, &settings)?;
-        if cache_changed {
-            let restored = self
-                .resource_tasks
-                .lock()
-                .expect("download journal lock")
-                .switch_scope(
-                    settings
-                        .cache_dir
-                        .clone()
-                        .unwrap_or_else(|| self.default_cache_dir.clone()),
-                    self.active_data_dir.clone(),
-                    self.active_app_cache_dir.clone(),
-                );
-            *self.task_states.lock().expect("task states lock") = restored;
+        if let Some((mut states, mut journal)) = cache_state {
+            *states = journal.switch_scope(
+                settings
+                    .cache_dir
+                    .clone()
+                    .unwrap_or_else(|| self.default_cache_dir.clone()),
+                self.active_data_dir.clone(),
+                self.active_app_cache_dir.clone(),
+            );
+            drop(journal);
+            drop(states);
             self.model_stream.clear();
         }
         *current = settings;
@@ -501,13 +511,13 @@ mod tests {
             std::fs::read(cache.join("calibration")).unwrap(),
             b"keep cache"
         );
-        let before = state.settings();
+        let before = state.settings().unwrap();
         let invalid = config::EngineSettings {
             app_cache_dir: Some(next_data.join("nested")),
             ..before.clone()
         };
         assert!(state.set_settings(invalid).is_err());
-        assert_eq!(state.settings(), before);
+        assert_eq!(state.settings().unwrap(), before);
         state.record_task_state(
             "moss",
             "nano",
@@ -525,7 +535,7 @@ mod tests {
             ..before.clone()
         };
         assert!(state.set_settings(busy).is_err());
-        assert_eq!(state.settings(), before);
+        assert_eq!(state.settings().unwrap(), before);
     }
 
     #[test]

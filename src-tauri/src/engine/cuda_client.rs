@@ -105,15 +105,20 @@ impl CudaClient {
         let outcome = self.request(Command::Synthesize { text, voice }).await?;
         ensure!(matches!(outcome, Outcome::Audio), "CUDA synthesis failed");
         let scratch = self.scratch.as_ref().context("CUDA worker is closed")?;
-        let path = scratch.path().join(format!("{}.wav", self.last_id));
-        let scratch_path = scratch.path().canonicalize()?;
-        ensure!(
-            path.canonicalize()?.parent() == Some(scratch_path.as_path()),
-            "CUDA audio is outside the private staging directory"
-        );
-        let pcm = read_pcm(&path)?;
-        std::fs::remove_file(path)?;
-        Ok(pcm)
+        let scratch = scratch.path().to_owned();
+        let id = self.last_id;
+        tokio::task::spawn_blocking(move || {
+            let path = scratch.join(format!("{id}.wav"));
+            let scratch_path = scratch.canonicalize()?;
+            ensure!(
+                path.canonicalize()?.parent() == Some(scratch_path.as_path()),
+                "CUDA audio is outside the private staging directory"
+            );
+            let pcm = read_pcm(&path)?;
+            std::fs::remove_file(path)?;
+            Ok(pcm)
+        })
+        .await?
     }
 
     pub(crate) async fn terminate(&mut self) -> anyhow::Result<()> {

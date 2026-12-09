@@ -6,7 +6,6 @@ use rig_core::{
     tool::{Tool, ToolContext, args_schema},
 };
 use schemars::JsonSchema;
-use serde::Serialize;
 use serde_json::Value;
 use std::{convert::Infallible, marker::PhantomData};
 
@@ -137,14 +136,6 @@ impl Scope {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Rejection {
-    ok: bool,
-    error: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    expected_schema: Option<Value>,
-}
 pub(super) struct WorkspaceTool<A> {
     tools: WorkspaceTools,
     args: PhantomData<A>,
@@ -199,12 +190,14 @@ impl<A: Arguments + 'static> Tool for WorkspaceTool<A> {
                 .await
             {
                 Ok(value) => value,
-                Err(error) => serde_json::to_value(Rejection {
-                    ok: false,
-                    error: error.to_string(),
-                    expected_schema: malformed.then(A::schema),
-                })
-                .expect("safe host rejection"),
+                Err(error) => {
+                    let mut rejection =
+                        serde_json::json!({"ok": false, "error": error.to_string()});
+                    if malformed {
+                        rejection["expectedSchema"] = A::schema();
+                    }
+                    rejection
+                }
             },
         )
     }

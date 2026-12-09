@@ -57,12 +57,9 @@ pub(crate) async fn start_voice_job(
             .studio(job.clone())
             .await
         {
-            app.state::<StudioState>().tasks.lock().unwrap().update(
-                job.id,
-                JobState::Failed,
-                "failed",
-                Some(Err(error.clone())),
-            );
+            if let Ok(mut tasks) = app.state::<StudioState>().tasks.lock() {
+                tasks.update(job.id, JobState::Failed, "failed", Some(Err(error.clone())));
+            }
             return Err(error);
         }
     }
@@ -274,7 +271,11 @@ pub(crate) async fn voice_reference_audio(
         let state = app.state::<StudioState>();
         let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
         let audio = store.audio(&wav, Some(id))?;
-        store.media.get_mut(&audio).unwrap().retained = false;
+        store
+            .media
+            .get_mut(&audio)
+            .ok_or("studio audio unavailable")?
+            .retained = false;
         Ok(audio)
     })
     .await

@@ -369,7 +369,7 @@ async fn new_profiles_use_real_tasks_preserve_candidates_and_meter_every_request
                 Some(("directory", json!({})))
             } else if profile == Profile::Atomic && results.len() <= 2 {
                 let rule = if results.len() == 1 {
-                    rules.clone()
+                    rules
                 } else {
                     json!([{"name":"broad","pattern":"^第.*章","kind":"chapter"}])
                 };

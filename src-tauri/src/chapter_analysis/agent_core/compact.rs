@@ -117,7 +117,8 @@ impl Draft {
         Ok(())
     }
     fn fork_for_transaction(&self) -> Result<Self> {
-        let mut next = Self::new(self.state.clone(), self.allow_discovery)?;
+        let mut next = Self::new(self.state.clone())?;
+        next.allow_discovery = self.allow_discovery;
         next.operations.clone_from(&self.operations);
         next.compact = self.compact;
         next.character_refs.clone_from(&self.character_refs);

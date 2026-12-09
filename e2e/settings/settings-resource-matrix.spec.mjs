@@ -156,3 +156,51 @@ test("settings sidebar resizes with pointer and keyboard and adapts to the avail
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
 });
+
+test("diagnostics export sends the displayed preview after choosing a file", async ({ flowBrowser }) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 760, height: 680 } });
+  await page.goto("/settings?fixture=desktop&section=about&locale=en&theme=dark");
+  const openPreview = page.getByRole("button", { name: "Export diagnostics" });
+  await expect(openPreview).toBeEnabled();
+
+  const log = "castglean.log.v2.0000020768.0000000001";
+  const destination = "/tmp/fixture-diagnostics.zip";
+  await page.evaluate(({ log, destination }) => {
+    const internals = window.__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    window.fixture.diagnosticsExports = [];
+    let saveCalls = 0;
+    internals.invoke = async (command, args, options) => {
+      switch (command) {
+        case "diagnostics_inventory":
+          return {
+            previewId: "fixture-preview-id",
+            files: [{ name: log, bytes: 25 }],
+            summary: ["version: fixture"],
+          };
+        case "plugin:dialog|save":
+          saveCalls += 1;
+          return saveCalls === 1 ? null : destination;
+        case "diagnostics_export":
+          window.fixture.diagnosticsExports.push(args);
+          return { path: destination, bytes: 125 };
+        default:
+          return invoke(command, args, options);
+      }
+    };
+  }, { log, destination });
+
+  await openPreview.click();
+  await expect(page.getByText(log, { exact: true })).toBeVisible();
+  const confirm = page.getByRole("button", { name: "Choose location and export" });
+  await confirm.click();
+  await expect(confirm).toBeEnabled();
+  expect(await page.evaluate(() => window.fixture.diagnosticsExports)).toEqual([]);
+
+  await confirm.click();
+  await expect(page.getByText(`Exported to ${destination}.`, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.diagnosticsExports)).toEqual([
+    { destination, previewId: "fixture-preview-id" },
+  ]);
+  await expect(openPreview).toBeVisible();
+});

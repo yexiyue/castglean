@@ -157,6 +157,7 @@ impl Transfers {
         &mut self,
         kind: VoiceTaskKind,
         total: u32,
+        filenames: Vec<String>,
         app: &tauri::AppHandle,
     ) -> Result<(u32, TransferControl), VoiceError> {
         self.ensure_available()?;
@@ -202,7 +203,7 @@ impl Transfers {
                 },
                 control: Some(control.clone()),
                 export_path: None,
-                filenames: Vec::new(),
+                filenames,
             },
         );
         Ok((id, control))
@@ -280,12 +281,7 @@ impl VoiceState {
             return Err(VoiceError::new(VoiceFailure::Busy));
         }
         let paths = registry.selected_paths(selection, indices)?;
-        let (id, control) = registry.begin(VoiceTaskKind::Inspect, paths.len() as u32, &app)?;
-        registry
-            .tasks
-            .get_mut(&id)
-            .expect("new task exists")
-            .filenames = paths
+        let filenames = paths
             .iter()
             .map(|path| {
                 path.file_name()
@@ -294,6 +290,8 @@ impl VoiceState {
                     .into_owned()
             })
             .collect();
+        let (id, control) =
+            registry.begin(VoiceTaskKind::Inspect, paths.len() as u32, filenames, &app)?;
         drop(registry);
         let library = self.library.clone();
         run(app, id, move || {
@@ -323,18 +321,18 @@ impl VoiceState {
         // Description is required at library entry: an import decision for an
         // entry whose package description is empty must carry a filled one.
         registry.validate_import_decisions(preview_id, &decisions)?;
-        let (id, control) = registry.begin(VoiceTaskKind::Import, decisions.len() as u32, &app)?;
+        let (id, control) = registry.begin(
+            VoiceTaskKind::Import,
+            decisions.len() as u32,
+            filenames,
+            &app,
+        )?;
         // Validation and task allocation must succeed before consuming the preview.
         let preview = registry
             .previews
             .get_mut(&preview_id)
             .and_then(|slot| slot.ready.take())
-            .expect("validated preview remains available under the registry lock");
-        registry
-            .tasks
-            .get_mut(&id)
-            .expect("new task exists")
-            .filenames = filenames;
+            .ok_or_else(unavailable)?;
         if let Some(slot) = registry.previews.get_mut(&preview_id) {
             slot.submitted = Some((decisions.clone(), id));
         }
@@ -403,6 +401,7 @@ impl VoiceState {
         let (id, control) = self.transfers.lock().map_err(|_| unavailable())?.begin(
             VoiceTaskKind::Export,
             ids.len() as u32,
+            Vec::new(),
             &app,
         )?;
         let library = self.library.clone();

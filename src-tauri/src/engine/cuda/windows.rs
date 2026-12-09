@@ -15,6 +15,15 @@ pub(crate) struct State {
     operation: tokio::sync::Mutex<()>,
 }
 
+impl State {
+    fn status(&self) -> std::sync::MutexGuard<'_, Option<CudaStatus>> {
+        // The guard holds one Copy snapshot, which is only replaced as a whole.
+        self.status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
 pub(crate) fn active(app: &tauri::AppHandle) -> bool {
     app.state::<State>().operation.try_lock().is_err()
 }
@@ -33,15 +42,12 @@ fn worker(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
 }
 
 fn set(app: &tauri::AppHandle, status: CudaStatus) {
-    *app.state::<State>()
-        .status
-        .lock()
-        .expect("CUDA status lock") = Some(status);
+    *app.state::<State>().status() = Some(status);
 }
 
 pub(crate) fn spawn_status(app: &tauri::AppHandle) -> CudaStatus {
     let state = app.state::<State>();
-    let mut status = state.status.lock().expect("CUDA status lock");
+    let mut status = state.status();
     if let Some(status) = *status {
         return status;
     }
@@ -54,10 +60,7 @@ pub(crate) fn spawn_status(app: &tauri::AppHandle) -> CudaStatus {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<State>();
         let _operation = state.operation.lock().await;
-        if matches!(
-            *state.status.lock().expect("CUDA status lock"),
-            Some(CudaStatus::Checking)
-        ) {
+        if matches!(*state.status(), Some(CudaStatus::Checking)) {
             let status = inspect(&app).await.unwrap_or(CudaStatus::Failed);
             set(&app, status);
         }
@@ -113,21 +116,28 @@ async fn inspect(app: &tauri::AppHandle) -> anyhow::Result<CudaStatus> {
             total: assets.download_size().try_into()?,
         });
     }
-    let enabled = root.join("enabled").is_file();
+    let enabled = tokio::fs::metadata(root.join("enabled"))
+        .await
+        .is_ok_and(|metadata| metadata.is_file());
     if enabled {
         probe(app, runtime).await?;
     }
     Ok(CudaStatus::Ready { enabled })
 }
 
-fn start(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<CudaClient> {
+async fn start(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<CudaClient> {
     let scratch = crate::storage::cache(app).join("cuda-worker");
-    std::fs::create_dir_all(&scratch)?;
-    CudaClient::start(&worker(app)?, &runtime, &scratch)
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let binary = worker(&app)?;
+        std::fs::create_dir_all(&scratch)?;
+        CudaClient::start(&binary, &runtime, &scratch)
+    })
+    .await?
 }
 
 async fn probe(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<()> {
-    let mut client = start(app, runtime)?;
+    let mut client = start(app, runtime).await?;
     let available = matches!(client.request(Command::Probe).await?, Outcome::Available);
     client.terminate().await?;
     ensure!(
@@ -146,7 +156,8 @@ pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Res
         .operation
         .try_lock()
         .context("CUDA preparation already active")?;
-    worker(app)?;
+    let app_for_worker = app.clone();
+    tokio::task::spawn_blocking(move || worker(&app_for_worker)).await??;
     let root = root(app)?;
     let preference = root.join("enabled");
     if !enabled {
@@ -183,12 +194,7 @@ pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Res
         Ok(())
     }
     .await;
-    if result.is_err()
-        && matches!(
-            *state.status.lock().expect("CUDA status lock"),
-            Some(CudaStatus::Downloading { .. })
-        )
-    {
+    if result.is_err() && matches!(*state.status(), Some(CudaStatus::Downloading { .. })) {
         set(app, CudaStatus::Failed);
     }
     result
@@ -209,13 +215,13 @@ pub(crate) async fn load(app: &tauri::AppHandle, model: &str) -> anyhow::Result<
     let runtime = root(app)?.join(&assets.version);
     if let Err(error) = assets.verify_installed(runtime.clone()).await {
         let state = app.state::<State>();
-        let mut status = state.status.lock().expect("CUDA status lock");
+        let mut status = state.status();
         if matches!(*status, Some(CudaStatus::Ready { .. })) {
             *status = None;
         }
         return Err(error.context("CUDA runtime unavailable"));
     }
-    let mut client = start(app, runtime)?;
+    let mut client = start(app, runtime).await?;
     let hub_cache = app.state::<EngineState>().download_config()?.cache_dir;
     let command = Command::Load {
         model: model.to_owned(),

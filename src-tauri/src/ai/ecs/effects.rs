@@ -289,13 +289,9 @@ impl Serve for HostModel {
     }
 
     async fn serve(&self, kind: EffectKind, dispatch: Dispatch) -> Reply {
-        let permit = self
-            .effects
-            .model_slots
-            .clone()
-            .acquire_owned()
-            .await
-            .expect("model semaphore is open");
+        let Ok(permit) = self.effects.model_slots.clone().acquire_owned().await else {
+            return Reply::Outcome(Err(self.effects.report(RunFailure::Cancelled)));
+        };
         let mut kind = kind;
         let account = if let EffectKind::Completion { request, stream } = &mut kind {
             *stream &= self.streaming;

@@ -484,9 +484,8 @@ pub(super) async fn drive<S: UnitSynth>(
                     run_id,
                     unit = index,
                     error_code = code::SYNTHESIS,
+                    duration_ms = unit_started.elapsed().as_millis() as u64,
                 );
-                tracing::debug!(target: "perf", event = "unit_failed", run_id, unit = index,
-                    elapsed_ms = unit_started.elapsed().as_millis() as u64);
                 notify(
                     store::finish(
                         db,
@@ -507,25 +506,38 @@ pub(super) async fn drive<S: UnitSynth>(
                 run_id,
                 unit = index,
                 error_code = code::WRITE,
+                duration_ms = unit_started.elapsed().as_millis() as u64,
             );
-            tracing::debug!(target: "perf", event = "unit_failed", run_id, unit = index,
-                elapsed_ms = unit_started.elapsed().as_millis() as u64);
             notify(store::finish(db, run_id, fail(code::WRITE, None).await).await?);
             return Ok(());
         };
         let media = store::media_id();
-        state.publish_media(&media, path.clone());
-        let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        let bytes = tokio::fs::metadata(&path)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let completed = store::complete_unit(db, run_id, &unit.id, Some((&media, duration_ms)))
+            .await
+            .inspect_err(|error| {
+                tracing::error!(
+                    event = "unit_persist_failed",
+                    run_id,
+                    unit = index,
+                    error_code = %error,
+                    duration_ms = unit_started.elapsed().as_millis() as u64,
+                );
+            })?;
+        state.publish_media(&media, path);
         tracing::debug!(
             target: "perf",
             event = "unit_completed",
             run_id,
             unit = index,
             audio_duration_ms = duration_ms,
-            elapsed_ms = unit_started.elapsed().as_millis() as u64,
+            duration_ms = unit_started.elapsed().as_millis() as u64,
             bytes,
         );
-        notify(store::complete_unit(db, run_id, &unit.id, Some((&media, duration_ms))).await?);
+        notify(completed);
     }
     if *cancel.borrow() {
         notify(
@@ -671,7 +683,9 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         }
     });
     let notify = |row: run::Model| {
-        let _ = updates.send(row);
+        if updates.send(row).is_err() {
+            tracing::debug!(run_id, "chapter audio update receiver closed");
+        }
     };
     let permit = tokio::select! {
         permit = gate.acquire() => permit.ok(),
@@ -700,7 +714,12 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             return Ok(());
         }
         let sources = store::sources_root(&crate::storage::data(&app));
-        let Ok(text) = crate::project::source_asset_text(&sources, &row.source_sha256) else {
+        let digest = row.source_sha256;
+        let Ok(Ok(text)) = tokio::task::spawn_blocking(move || {
+            crate::project::source_asset_text(&sources, &digest)
+        })
+        .await
+        else {
             notify(store::finish(&db, &run_id, failed(code::SOURCE, None)).await?);
             return Ok(());
         };
@@ -725,33 +744,50 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         )
         .await;
         // Keep the gate until the engine or sidecar has finished shutting down.
-        if let Err(error) = synth.close().await {
-            tracing::warn!(event = "chapter_engine_close_failed", %error, run_id);
+        if synth.close().await.is_err() {
+            tracing::warn!(event = "chapter_engine_close_failed", run_id);
         }
         driven
     }
     .await;
+    let mut needs_recovery = false;
     if outcome.is_err() {
-        // 持久化自身失败：尽力落一个失败终态，不留下悬空的活动任务。
-        if let Ok(row) = store::finish(
+        match store::finish(
             &db,
             &run_id,
             terminal(ChapterAudioStatus::Failed, Some(code::WRITE), None, None),
         )
         .await
         {
-            notify(row);
+            Ok(row) => notify(row),
+            Err(error) => {
+                tracing::warn!(%error, run_id, "chapter audio terminal write failed");
+                needs_recovery = true;
+            }
         }
     }
-    if let Ok(row) = store::find(&db, &run_id).await {
+    let mut terminal_row = if needs_recovery {
+        None
+    } else {
+        store::find(&db, &run_id).await.ok()
+    };
+    drop(permit);
+    state.finish(&run_id);
+    if needs_recovery {
+        terminal_row = store::retry_reconcile(&db, &state, &run_id).await;
+    }
+    if let Some(row) = terminal_row {
         tracing::debug!(target: "perf", event = "chapter_audio_execution", run_id,
             status = %row.status, units = row.unit_count, completed = row.completed_units,
             duration_ms = started.elapsed().as_millis() as u64);
+        if needs_recovery {
+            notify(row);
+        }
     }
-    drop(permit);
-    state.finish(&run_id);
     drop(updates);
-    let _ = forwarder.await;
+    if let Err(error) = forwarder.await {
+        tracing::debug!(%error, run_id, "chapter audio updates stopped");
+    }
 }
 
 #[cfg(test)]
@@ -784,7 +820,15 @@ pub(super) mod tests {
     ) -> anyhow::Result<()> {
         talechime::run_local(async {
             let state = ChapterAudioState::new(root.join("integrated-audio"));
-            store::insert(db, "integrated-run", "project", "chapter", &plan).await?;
+            store::insert(
+                db,
+                "integrated-run",
+                "project",
+                "chapter",
+                &plan,
+                store::SourceCheck::Current,
+            )
+            .await?;
             let registry = engine_state.registry()?;
             let mut options = talechime::ModelOptions::new("kokoro", root.join("engine-data"));
             options.model = Some("1.1-zh-g2pw".into());
@@ -932,7 +976,9 @@ pub(super) mod tests {
                 .unwrap();
         }
         let plan = fixture_plan();
-        store::insert(&db, "r1", "p", "c", &plan).await.unwrap();
+        store::insert(&db, "r1", "p", "c", &plan, store::SourceCheck::Fixture)
+            .await
+            .unwrap();
         let state = ChapterAudioState::new(root.path().join("chapter-audio"));
         Fixture {
             _root: root,
@@ -1067,9 +1113,16 @@ pub(super) mod tests {
         )
         .await
         .unwrap();
-        store::insert(&fx.db, "mixed", "p", "c", &mixed)
-            .await
-            .unwrap();
+        store::insert(
+            &fx.db,
+            "mixed",
+            "p",
+            "c",
+            &mixed,
+            store::SourceCheck::Fixture,
+        )
+        .await
+        .unwrap();
         let mut synth = Switching {
             loaded: None,
             loads: vec![],
@@ -1106,7 +1159,9 @@ pub(super) mod tests {
         assert!(!store::resumable(&failed, &changed, &units));
         assert!(store::resumable(&failed, &mixed, &units));
 
-        store::resume(&fx.db, "mixed").await.unwrap();
+        store::resume(&fx.db, "mixed", store::SourceCheck::Fixture)
+            .await
+            .unwrap();
         let mut synth = Switching {
             loaded: None,
             loads: vec![],
@@ -1182,6 +1237,39 @@ pub(super) mod tests {
         assert!(stages.contains(&"generating".to_owned()));
         assert!(stages.contains(&"concatenating".to_owned()));
         assert_eq!(stages.last().unwrap(), "finished");
+    }
+
+    #[tokio::test]
+    async fn a_failed_unit_commit_never_logs_completion() {
+        let fx = fixture().await;
+        fx.db
+            .execute_unprepared(
+                "CREATE TRIGGER deny_unit_commit BEFORE UPDATE OF status ON chapter_audio_units
+             WHEN NEW.status = 'done' BEGIN SELECT RAISE(ABORT, 'unit commit denied'); END",
+            )
+            .await
+            .unwrap();
+        let (_guard, logs) = crate::logging::capture();
+        let (_sender, mut cancel) = idle();
+        let error = drive(
+            &fx.db,
+            &fx.state,
+            "r1",
+            TEXT,
+            &mut Fake::default(),
+            &mut cancel,
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(error, ChapterAudioError::WriteFailed);
+        assert_eq!(fx.run().await.completed_units, 0);
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert!(output.contains("unit_persist_failed"));
+        assert!(!output.contains("unit_completed"));
+        assert!(!output.contains("unit commit denied"));
     }
 
     #[tokio::test]
@@ -1389,7 +1477,9 @@ pub(super) mod tests {
         assert_eq!(run.completed_units, 3, "empty + two spoken units settled");
 
         // 续跑：只允许失败/未做的单元再次进入引擎。
-        let row = store::resume(&fx.db, "r1").await.unwrap();
+        let row = store::resume(&fx.db, "r1", store::SourceCheck::Fixture)
+            .await
+            .unwrap();
         assert_eq!(row.status, "queued");
         assert_eq!(row.completed_units, 2, "counting restarts from kept audio");
         let first = std::fs::read(fx.state.unit_path("r1", 0)).unwrap();
@@ -1451,6 +1541,7 @@ pub(super) mod tests {
                 plan: &plan,
                 parent: &base,
                 kind: ChapterAudioKind::Redo,
+                source_check: store::SourceCheck::Fixture,
             },
             &scope,
         )
@@ -1520,6 +1611,7 @@ pub(super) mod tests {
                 plan: &fixture_plan(),
                 parent: &base,
                 kind: ChapterAudioKind::Retake,
+                source_check: store::SourceCheck::Fixture,
             },
             &scope,
         )
@@ -1715,7 +1807,7 @@ pub(super) mod tests {
             device: crate::chapter_audio::plan::SynthesisDevice::Cpu,
             units,
         };
-        store::insert(&db, "r-real", "p", "c", &plan).await?;
+        store::insert(&db, "r-real", "p", "c", &plan, store::SourceCheck::Fixture).await?;
         let state = ChapterAudioState::new(dir.path().join("audio"));
 
         let mut options = talechime::ModelOptions::new("kokoro", &root);
@@ -1849,7 +1941,7 @@ pub(super) mod tests {
             &fx.db, "r1",
             terminal(ChapterAudioStatus::Cancelled, None, None, None),
         ).await?;
-        store::insert(&fx.db, "legacy", "p", "c", &plan).await?;
+        store::insert(&fx.db, "legacy", "p", "c", &plan, store::SourceCheck::Fixture).await?;
         let (_signal, mut cancel) = idle();
         let mut synth = ChapterSynth::new(registry, cancel.clone());
         let start = std::time::Instant::now();
@@ -1877,6 +1969,7 @@ pub(super) mod tests {
             plan: &plan,
             parent: &base,
             kind: ChapterAudioKind::Redo,
+            source_check: store::SourceCheck::Fixture,
         }, &scope).await?;
         drive(&fx.db, &fx.state, "mixed", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
@@ -1990,7 +2083,7 @@ pub(super) mod tests {
                 empty: false,
             }
         }).collect();
-        store::insert(&fx.db, "cpu-cache-bench", "p", "c", &plan).await?;
+        store::insert(&fx.db, "cpu-cache-bench", "p", "c", &plan, store::SourceCheck::Fixture).await?;
         if mode == "lifecycle" {
             return exercise_cpu_cache_lifecycle(&fx, registry, &text, kokoro, other).await;
         }
@@ -2094,7 +2187,7 @@ pub(super) mod tests {
             ["done", "done", "pending", "pending"]
         );
 
-        store::resume(&fx.db, RUN).await?;
+        store::resume(&fx.db, RUN, store::SourceCheck::Fixture).await?;
         let (_sender, mut cancel) = idle();
         let mut synth = make_synth(cancel.clone());
         let remaining = RefCell::new(Vec::new());

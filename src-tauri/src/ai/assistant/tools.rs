@@ -42,8 +42,14 @@ impl From<ai::AiError> for ToolFailure {
 }
 impl From<ai::RunFailure> for ToolFailure {
     fn from(failure: ai::RunFailure) -> Self {
-        let reason = serde_json::to_value(failure).expect("run failure is serializable");
-        Self::Execution(reason.as_str().expect("run failure is a string").into())
+        let reason = serde_json::to_value(failure).ok();
+        Self::Execution(
+            reason
+                .as_ref()
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("unknown")
+                .to_owned(),
+        )
     }
 }
 impl From<sea_orm::DbErr> for ToolFailure {

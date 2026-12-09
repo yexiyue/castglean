@@ -51,11 +51,11 @@ pub(crate) trait Policy: Send + Sync {
         async { Ok(None) }
     }
 
-    fn dispatched(&self, _: bool) -> impl Future<Output = Result<(), RunFailure>> + Send {
-        async { Ok(()) }
+    fn tool_dispatched(&self) -> impl Future<Output = ()> + Send {
+        async {}
     }
 
-    fn completion(&self, _: Usage, _: bool) -> impl Future<Output = ()> + Send {
+    fn completion(&self, _: Usage, _: Result<(), RunFailure>) -> impl Future<Output = ()> + Send {
         async {}
     }
 
@@ -98,7 +98,6 @@ impl<P: Policy> Hook<P> {
             // Casting reserves its frozen input once at task entry.
             account = Some(output.wire_accounting(None, self.token.clone()));
         }
-        self.policy.dispatched(false).await?;
         Ok(account)
     }
 
@@ -112,14 +111,12 @@ impl<P: Policy> Hook<P> {
                 .await
                 .map_err(|e| self.policy.storage_failure(e))?;
         }
-        let invalid = !valid_response(response);
-        self.policy.completion(response.usage, invalid).await;
+        let validity = valid_response(response)
+            .then_some(())
+            .ok_or(RunFailure::InvalidResponse);
+        self.policy.completion(response.usage, validity).await;
         self.policy.recorded(None).await?;
-        if invalid {
-            Err(RunFailure::InvalidResponse)
-        } else {
-            Ok(())
-        }
+        validity
     }
 
     pub(super) async fn ecs_tool_started(
@@ -168,7 +165,7 @@ impl<P: Policy> Hook<P> {
                 return Ok(Some((Answered::ToolResult { result }, terminal)));
             }
         }
-        self.policy.dispatched(true).await?;
+        self.policy.tool_dispatched().await;
         Ok(None)
     }
 

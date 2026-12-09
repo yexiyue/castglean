@@ -1,6 +1,13 @@
 //! Byte-range responses for audio files already authorized by the caller.
 use std::io::{Read, Seek, SeekFrom};
-use tauri::http::{Request, Response};
+use tauri::http::{Request, Response, StatusCode};
+
+pub(crate) fn error_response(status: u16) -> Response<Vec<u8>> {
+    let mut response = Response::new(Vec::new());
+    *response.status_mut() =
+        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    response
+}
 
 fn range(header: Option<&str>, total: u64) -> Option<(u64, u64)> {
     if total == 0 {
@@ -37,11 +44,11 @@ pub(crate) fn serve(
         .get("Range")
         .map(|s| s.to_str().unwrap_or("invalid"));
     let Some((start, end)) = range(requested, total) else {
-        return Ok(Response::builder()
+        return Response::builder()
             .status(416)
             .header("Content-Range", format!("bytes */{total}"))
             .body(vec![])
-            .unwrap());
+            .map_err(|_| 500u16);
     };
     let mut body = vec![];
     if request.method() != "HEAD" {
@@ -59,7 +66,7 @@ pub(crate) fn serve(
     if requested.is_some() {
         response = response.header("Content-Range", format!("bytes {start}-{end}/{total}"));
     }
-    Ok(response.body(body).unwrap())
+    response.body(body).map_err(|_| 500u16)
 }
 #[cfg(test)]
 mod tests {

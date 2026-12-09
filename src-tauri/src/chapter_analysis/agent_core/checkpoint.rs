@@ -21,7 +21,7 @@ impl Draft {
             evaluation_task: "analysis".into(),
             review_input: None,
         };
-        let mut draft = Self::new(state, true)?;
+        let mut draft = Self::new(state)?;
         draft.enable_compact()?;
         Ok(Arc::new(Mutex::new(draft)))
     }
@@ -87,7 +87,7 @@ impl Draft {
             evaluation_task: "analysis".into(),
             review_input: None,
         };
-        let mut draft = Self::new(state, true)?;
+        let mut draft = Self::new(state)?;
         draft.compact = true;
         draft.character_refs = analysis.character_refs;
         let known: BTreeSet<_> = draft

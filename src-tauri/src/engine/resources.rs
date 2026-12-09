@@ -38,7 +38,7 @@ enum EngineRequest {
         reply: oneshot::Sender<Result<super::config::EngineSettingsView, String>>,
     },
     GetSettings {
-        reply: oneshot::Sender<super::config::EngineSettingsView>,
+        reply: oneshot::Sender<Result<super::config::EngineSettingsView, String>>,
     },
     ClearApplicationCache {
         reply: oneshot::Sender<Result<u32, String>>,
@@ -144,7 +144,7 @@ impl EngineThread {
 
     pub(crate) async fn get_settings(&self) -> Result<super::config::EngineSettingsView, String> {
         self.request(|reply| EngineRequest::GetSettings { reply })
-            .await
+            .await?
     }
 
     pub(crate) async fn clear_application_cache(&self) -> Result<u32, String> {
@@ -306,30 +306,33 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                                 // An error can follow a disk commit. Invalidate older snapshots
                                 // even when the write does not return success.
                                 settings_revision.advance();
-                                settings
-                                    .clone()
-                                    .resolve(&state.settings())
-                                    .and_then(|settings| {
-                                        state
-                                            .set_settings(settings)
-                                            .map_err(|error| error.to_string())
-                                    })
+                                let current =
+                                    state.settings().map_err(|error| error.to_string())?;
+                                let next = settings.clone().resolve(&current)?;
+                                state.set_settings(next).map_err(|error| error.to_string())
                             }
                         })
-                        .map(|()| {
-                            super::config::EngineSettingsView::new(
-                                &state.settings(),
+                        .and_then(|()| {
+                            let current = state.settings().map_err(|error| error.to_string())?;
+                            Ok(super::config::EngineSettingsView::new(
+                                &current,
                                 settings_revision.current(),
-                            )
+                            ))
                         });
                     let _ = reply.send(result);
                 }
                 EngineRequest::GetSettings { reply } => {
                     let state = app.state::<EngineState>();
-                    let _ = reply.send(super::config::EngineSettingsView::new(
-                        &state.settings(),
-                        settings_revision.current(),
-                    ));
+                    let result = state
+                        .settings()
+                        .map(|settings| {
+                            super::config::EngineSettingsView::new(
+                                &settings,
+                                settings_revision.current(),
+                            )
+                        })
+                        .map_err(|error| error.to_string());
+                    let _ = reply.send(result);
                 }
                 EngineRequest::ClearApplicationCache { reply } => {
                     let state = app.state::<EngineState>();
@@ -493,7 +496,11 @@ fn schedule_verification(
             let task_key = key.clone();
             let verify_gate = studio_gate.clone();
             let handle = tokio::task::spawn_local(async move {
-                let _permit = verify_gate.acquire().await.unwrap();
+                let Ok(_permit) = verify_gate.acquire().await else {
+                    active_tasks.borrow_mut().remove(&task_key);
+                    let _ = reply.send(Err("模型验证已停止".into()));
+                    return;
+                };
                 let (tx, mut rx) = mpsc::channel(16);
                 let drain = async { while rx.recv().await.is_some() {} };
                 let Some(device) =
@@ -627,9 +634,9 @@ async fn begin_prepare(
             stalled: false,
         },
     )
-    .publish(&app);
+    .publish(&app)?;
     if let Err(error) = state.persist_resource_tasks() {
-        ModelResourceUpdate::state(
+        let _ = ModelResourceUpdate::state(
             &backend,
             &model_id,
             ResourceState::Failed {
@@ -744,7 +751,7 @@ async fn cancel_task(
             .unwrap_or(ResourceState::Missing { missing_bytes: 0.0 }),
         Err(_) => ResourceState::Missing { missing_bytes: 0.0 },
     };
-    ModelResourceUpdate::state(backend, model, next).publish(app);
+    ModelResourceUpdate::state(backend, model, next).publish(app)?;
     state
         .persist_resource_tasks()
         .map_err(|e| format!("下载已取消，但任务保存失败：{e}"))?;
@@ -779,7 +786,7 @@ async fn pause_task(
     })
     .await
     .map_err(|()| checkpoint_failure(app, backend, model))?;
-    ModelResourceUpdate::state(backend, model, next).publish(app);
+    ModelResourceUpdate::state(backend, model, next).publish(app)?;
     state
         .persist_resource_tasks()
         .map_err(|e| format!("下载已停止，但任务保存失败：{e}"))?;
@@ -818,7 +825,7 @@ fn checkpoint_failure(app: &tauri::AppHandle, backend: &str, model: &str) -> Str
         }) => (total_bytes - downloaded_bytes).max(0.0),
         _ => 0.0,
     };
-    ModelResourceUpdate::state(
+    let _ = ModelResourceUpdate::state(
         backend,
         model,
         ResourceState::Failed {

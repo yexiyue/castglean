@@ -50,6 +50,8 @@
 
 永不写入：小说正文与来源文本片段、LLM 请求/响应体、凭据与 API key、音色资产内容。执行手段是"只记 id 与度量"：单元日志只有 index/字节数/时长，异常 payload 一律不记录；只有确定不含用户内容的错误详情才可记录。诊断导出内容打包前以清单展示给用户（对齐 VS Code 知情模式）。测试：对代表性日志函数断言输出不含正文样本与 key 模式。
 
+章节音频使用工程、章节与任务 ID 记录准入冲突和孤立任务恢复。诊断导出使用阶段、错误分类和耗时记录失败，成功记录条目数、字节数和耗时。目标路径只在 IPC 回执返回给当前用户。LLM 请求用独立的 HTTP 请求 ID 串联响应头和传输结束，只记录主机、状态码、耗时、字节数和结束原因。
+
 ### D4：TaleChime 规范化（sibling 仓库改动，独立可测）
 
 - 统一性能事件：`target: "talechime_perf"`、`event` 字段 snake_case、度量字段带单位（`duration_ms`/`bytes`），裸 `info!`（如 profiling 提示）降为 `debug!`。
@@ -64,9 +66,10 @@
 
 ### D6：诊断导出
 
-- 命令：`diagnostics_inventory`（只读清单：日志文件名与大小、将包含的摘要项）与 `diagnostics_export`（目标路径，写 zip）。
-- zip 内容：最近 N 天日志文件（≤ 保留窗口）、`manifest.json`（应用版本、bundle id、OS 版本、CPU 架构、schema user_version、TaleChime 引擎盘点摘要（backend/model/status）、last_panic 截断）。
-- UI：设置"关于"区"导出诊断信息"按钮 → 先展示清单 → 系统保存对话框（tauri-plugin-dialog 已接入）选位置 → 宿主写 zip → 回执路径。默认不含任何工程数据；正文永不进入。
+- `diagnostics_inventory` 在宿主内固定当前日志字节与摘要，仅向界面返回文件名、大小、摘要项及预览 ID。宿主保留最近一次预览，跳过符号链接及非普通文件。日志快照受 32 MiB 总量限制，另为固定格式的 panic 记录预留 4 KiB。
+- `diagnostics_export` 接收预览 ID 和目标路径，使用该预览一次性打包。轮转、追加或覆盖日志均不改变导出的内容。ZIP 完成并同步后才替换目标文件。
+- ZIP 包含清单中的日志分段、存在时的 `last_panic.v2.txt`，以及 `manifest.json` 中的应用版本、平台与架构、数据库 schema 版本、引擎资源盘点及生成时间。
+- 设置「关于」区先展示清单，再由用户选择系统保存位置并接收回执。取消保存对话框后可继续使用同一预览。提交导出后，下一次导出会重新展示清单。
 
 ### D7：panic hook
 

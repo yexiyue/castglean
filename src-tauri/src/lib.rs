@@ -1,3 +1,9 @@
+#![deny(clippy::redundant_clone, clippy::await_holding_lock)]
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 mod agent_commands;
 mod ai;
 mod app_state;
@@ -226,7 +232,7 @@ pub fn run() {
     } else {
         builder
     };
-    builder
+    let app = builder
         .register_asynchronous_uri_scheme_protocol("voice-audio", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -246,6 +252,7 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
+        .manage(diagnostics::DiagnosticsPreview::default())
         .manage(std::sync::Arc::new(ai::ecs::Controls::default()))
         .plugin(
             tauri_plugin_snap_layout::init()
@@ -260,7 +267,7 @@ pub fn run() {
             app.manage(engine::cuda::State::default());
             // 日志最先初始化：后续所有阶段（含失败路径）都有地方可记。
             if let Err(error) = logging::init(app.handle()) {
-                eprintln!("logging initialization failed: {error}");
+                logging::startup_error(format_args!("logging initialization failed: {error}"));
             }
             let boot = std::time::Instant::now();
             let owner = stage("storage", || storage::init(app.handle())).and_then(|()| {
@@ -325,7 +332,14 @@ pub fn run() {
                 state.model_stream.disconnect(webview.label());
             }
         })
-        .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(desktop_window::on_run_event);
+        .build(tauri::generate_context!());
+    match app {
+        Ok(app) => app.run(desktop_window::on_run_event),
+        Err(error) => {
+            logging::startup_error(format_args!(
+                "error while building tauri application: {error}"
+            ));
+            std::process::exit(1);
+        }
+    }
 }

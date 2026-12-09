@@ -201,8 +201,10 @@ impl Policy for CastingPolicy {
         (name == "propose_auditions").then_some(name)
     }
 
-    async fn completion(&self, _: Usage, invalid: bool) {
-        if invalid && let Ok(mut draft) = self.draft.lock() {
+    async fn completion(&self, _: Usage, validity: Result<(), RunFailure>) {
+        if validity.is_err()
+            && let Ok(mut draft) = self.draft.lock()
+        {
             draft.invalidate();
         }
     }

@@ -1,7 +1,7 @@
 //! Choose and persist the run to dispatch after the host admits chapter synthesis.
 use super::{
     plan::{Plan, SynthesisDevice, UnitConfig},
-    store::{self, ChapterAudioState},
+    store::{self, ChapterAudioState, SourceCheck},
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
@@ -73,6 +73,7 @@ fn use_frozen_devices(
     Ok(())
 }
 
+/// Runs on the blocking pool, including media validation and inherited copies.
 pub(super) async fn persist(
     app: &tauri::AppHandle,
     db: &DatabaseConnection,
@@ -82,34 +83,24 @@ pub(super) async fn persist(
     mut plan: Plan,
     request: ChapterAudioStart,
 ) -> Result<run::Model, ChapterAudioError> {
-    // 派生任务在阻塞池上准备沿用副本并提交；沿用单元的文件写入不占用异步工作线程。
-    let derive =
-        |plan: &Plan, source: run::Model, scope: store::RedoScope, kind: ChapterAudioKind| {
-            let (app, db, project_id, chapter_id) = (
-                app.clone(),
-                db.clone(),
-                project_id.clone(),
-                chapter_id.clone(),
-            );
-            let run_id = uuid::Uuid::new_v4().to_string();
-            let plan = plan.clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                let state = app.state::<ChapterAudioState>();
-                tauri::async_runtime::block_on(store::derive(
-                    &db,
-                    &state,
-                    store::Derivation {
-                        run_id: &run_id,
-                        project_id: &project_id,
-                        chapter_id: &chapter_id,
-                        plan: &plan,
-                        parent: &source,
-                        kind,
-                    },
-                    &scope,
-                ))
-            })
-        };
+    let derive = async |plan: &Plan, source: run::Model, scope: store::RedoScope, kind| {
+        let run_id = uuid::Uuid::new_v4().to_string();
+        store::derive(
+            db,
+            state,
+            store::Derivation {
+                run_id: &run_id,
+                project_id: &project_id,
+                chapter_id: &chapter_id,
+                plan,
+                parent: &source,
+                kind,
+                source_check: SourceCheck::Current,
+            },
+            &scope,
+        )
+        .await
+    };
     let row = match request {
         ChapterAudioStart::Resume { run_id } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
@@ -118,7 +109,7 @@ pub(super) async fn persist(
             if !store::resumable(&source, &plan, &units) {
                 return Err(ChapterAudioError::Conflict);
             }
-            store::resume(db, &source.id).await?
+            store::resume(db, &source.id, SourceCheck::Current).await?
         }
         ChapterAudioStart::Fresh { inherit_from } => {
             let source = match inherit_from {
@@ -143,12 +134,20 @@ pub(super) async fn persist(
                 _ => None,
             };
             let row = match derived {
-                Some((source, scope)) => derive(&plan, source, scope, ChapterAudioKind::Redo)
-                    .await
-                    .map_err(|_| ChapterAudioError::WriteFailed)??,
+                Some((source, scope)) => {
+                    derive(&plan, source, scope, ChapterAudioKind::Redo).await?
+                }
                 None => {
                     let run_id = uuid::Uuid::new_v4().to_string();
-                    store::insert(db, &run_id, &project_id, &chapter_id, &plan).await?
+                    store::insert(
+                        db,
+                        &run_id,
+                        &project_id,
+                        &chapter_id,
+                        &plan,
+                        SourceCheck::Current,
+                    )
+                    .await?
                 }
             };
             tracing::info!(
@@ -176,9 +175,7 @@ pub(super) async fn persist(
             }
             let scope = store::retake_scope(&source_units, &units)?;
             let source_id = source.id.clone();
-            let row = derive(&plan, source, scope, ChapterAudioKind::Retake)
-                .await
-                .map_err(|_| ChapterAudioError::WriteFailed)??;
+            let row = derive(&plan, source, scope, ChapterAudioKind::Retake).await?;
             tracing::info!(
                 event = "chapter_audio_retake",
                 run_id = row.id,

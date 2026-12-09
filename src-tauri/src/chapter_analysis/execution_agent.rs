@@ -204,7 +204,10 @@ fn convert(
         })
         .collect()
 }
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The execution boundary takes a lease, frozen inputs and the existing model context explicitly."
+)]
 pub(super) async fn execute(
     db: &DatabaseConnection,
     root: &Path,
@@ -476,7 +479,7 @@ mod tests {
         let source = "“好。”";
         let draft = Draft::analysis(source, vec![], json!({})).unwrap();
         let mut d = draft.lock().unwrap();
-        let end = d.input()["pieceCount"].as_u64().unwrap() - 1;
+        let end = d.input().unwrap()["pieceCount"].as_u64().unwrap() - 1;
         assert_eq!(d.call("finish_analysis",json!({"operationId":"finish","expectedRevision":0,"characters":[{"ref":"new:a","name":"甲","evidence":["p0"]}],"runs":[{"end":end,"kind":"s","speaker":"new:a"}]}))["ok"],true);
         let analysis = d.result().unwrap();
         let binding = SourceBinding {

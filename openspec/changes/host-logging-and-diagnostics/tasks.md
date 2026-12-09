@@ -13,8 +13,8 @@
 
 - [x] 2.1 替换全部非测试 `eprintln!`（lib.rs 数据库失败、engine.rs checkpoint、chapter_audio 失败/拼接、engine/events.rs 频道探针）为规范 tracing 事件
 - [x] 2.2 生命周期事件：启动（版本/平台/arch/verbose）、各 init 阶段耗时（`perf` target DEBUG）、schema 迁移版本与耗时（`database_ready` INFO）、数据库不可用分支（ERROR）
-- [ ] 2.3 章节音频：run 启动（INFO，run_id/units/backend/model）、逐单元完成（`perf` DEBUG，unit/duration_ms/bytes）、终态汇总（INFO，status/units/completed/failed_index/error_code）、resume（INFO）、恢复 interrupted（WARN）；**未完成**：当前 unit `duration_ms` 是音频时长，缺实际单元处理耗时及整章总耗时；章节代码由并行工作负责。
-- [ ] 2.4 LLM 与下载：首字节时长/状态码（`perf` DEBUG，仅 host+status，不含请求体）、非成功请求（WARN，仅状态码）、下载 checkpoint 失败（WARN）、下载进度（`perf` DEBUG）。隐私边界为结构性实现（只记状态码与主机名）；首字节耗时已有，**完整 LLM 请求总耗时及重试次数尚未完成**；流结束、失败和取消均需明确计时边界与测试。
+- [x] 2.3 章节音频记录开始、续跑、失败、已提交单元与任务恢复。单元从合成开始计时至 WAV 与数据库提交，音频时长单列。执行总耗时记录任务最终的持久状态。
+- [ ] 2.4 LLM 与下载：首字节时间、请求派发至消费结束的总耗时、响应字节数和结束原因已接入本地日志。每次 HTTP 请求使用独立 ID，区分响应体读完、调用者提前结束及传输失败，隐私回归覆盖请求体、响应片段、令牌和 URL 路径。下载 checkpoint 失败及进度保留现有 WARN 和 DEBUG 事件。跨 HTTP 请求的重试次数仍待接入。
 - [x] 2.5 性能 target `perf` 与引擎埋点：引擎加载耗时与合成耗时落在 TaleChime `talechime_perf`（见 3.2，宿主无需重复埋点即覆盖试听与整章两条路径）
 
 ## 3. TaleChime 规范化（sibling 仓库，未提交）
@@ -27,8 +27,8 @@
 
 - [x] 4.1 specta 命令 `frontend_log`（级别与事件类别白名单，丢弃消息/堆栈 → `frontend` target 事件）；保持现有 IPC 签名
 - [ ] 4.2 全局 `window.onerror` + `unhandledrejection` + 顶层 ErrorBoundary 转发。代码已落地（`main.tsx` 装配、`app-error-boundary.tsx` 兜底 UI + 重载按钮）；纯函数（截断/分级）node 测试 4 项通过，**真实 WebView 注入异常的转发未验证**
-- [x] 4.3 命令 `diagnostics_inventory`（清单）与 `diagnostics_export`（zip：最近日志 + manifest.json 应用/平台/schema/引擎盘点/last_panic）；验证：单测（清单只挑日志文件、zip 只含日志与 manifest、正文/密钥样本文件不进包）
-- [ ] 4.4 设置"关于"区导出入口（清单展示 → 系统保存对话框 → 成功/失败回执，中英文案齐全）。代码已落地，tsc/Biome/构建/i18n 通过；**小窗口/亮暗主题与真实点击流未验证**
+- [x] 4.3 诊断导出使用用户确认的预览。自动化覆盖日志轮转与覆盖、符号链接、发布失败清理，以及正文和密钥样本排除。
+- [ ] 4.4 设置「关于」区已接通清单、系统保存对话框与回执。浏览器回归覆盖窄窗口、取消保存及确认后传递同一预览 ID，设置矩阵覆盖中英文与亮暗主题。**原生系统保存对话框尚未实测**。
 - [ ] 4.5 真实窗口验证：注入前端异常在日志文件可见；导出包可打开且清单一致。**未执行**
 
 ## 5. 验收与文档
@@ -42,4 +42,4 @@
 
 - [x] 6.1 前端异常和 panic 使用固定安全分类，保留旧日志但不将旧格式纳入诊断导出。
 - [x] 6.2 后台日志按日和大小分段，运行期在新段写入前清理并预留容量；增加连续写入、重启和超大旧分段测试。
-- [ ] 6.3 补齐章节单元处理耗时、整章总耗时、LLM 请求总耗时和重试次数，分别验证成功、失败、取消及恢复语义；不得把音频时长或首字节耗时当作请求总耗时。
+- [ ] 6.3 继续接入跨 HTTP 请求的重试次数。2026-12-09 已补齐章节实际耗时与 HTTP 生命周期，回归测试覆盖成功、提前关闭、HTTP 状态错误、连接失败、SQLite 写入失败与任务恢复。宿主助手当前关闭 ECS 自动重试，每次 HTTP 请求独立计时。

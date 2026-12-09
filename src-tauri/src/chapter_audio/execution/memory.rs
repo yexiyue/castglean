@@ -37,9 +37,12 @@ pub(super) fn available_bytes() -> Option<u64> {
     let mut count = libc::HOST_VM_INFO64_COUNT;
     // SAFETY: The statistics struct contains only integers and is valid zeroed.
     let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+    #[allow(
+        deprecated,
+        reason = "The Mach API reports reclaimable pages for macOS memory estimates."
+    )]
     // SAFETY: host_statistics64 writes at most count integers into stats. Release
     // the send right acquired by mach_host_self, including on a failed read.
-    #[allow(deprecated)]
     let (result, page_size) = unsafe {
         let host = libc::mach_host_self();
         let result = libc::host_statistics64(

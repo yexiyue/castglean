@@ -125,6 +125,10 @@ CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
 
 同一章节任务按需驻留两个 CPU 模型，内存不足时回退单实例。使用公开合成文本，在 Apple M4 Pro 上对照 Kokoro＋MOSS 和 Kokoro＋VoxCPM 的加载次数、首段可播时间、整章耗时及峰值 RSS。见[性能对照与复现方法](../../openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md)。
 
+## 2026-12-09 章节音频准入与终态恢复
+
+SQLite 回归覆盖目录先改章、分析版本替换及章节排除后拒绝生成、续跑或派生。通过触发器分别阻断单元和终态写入，验证完成日志只在提交后出现。执行者退出且 SQLite 恢复可写后，任务转为中断并保留已完成单元。派生任务只清理本次创建的暂存目录，缺失沿用音频时原文件与已有目录继续保留。诊断导出测试覆盖清单展示后轮转与覆盖日志、符号链接排除及 ZIP 发布失败清理。此轮使用 macOS 宿主自动化测试，Windows CUDA 路径及原生窗口未实测。
+
 ## 2026-12-01 Kokoro Metal 首段冷启动拆解
 
 Apple M4 Pro（24 GiB）、macOS 26.6.2，CastGlean `d1719db`、TaleChime `0812961`，使用仓库的 arm64 `release` 优化配置和内嵌前端。隔离诊断构建加了本机自动化入口和耗时日志。锁定 Kokoro `1.1-zh-g2pw`、Metal、已保存的《吞噬星空》第 54 章归属和音色。四轮均经原生窗口发起 `chapter_audio_start` 新任务，计划为 94 单元，无继承音频，首个可播单元的原文范围、音色及成品时长（17.630 秒）一致。窗口每 500 ms 读取生成状态，发现媒体后经实际章节媒体协议送入 WKWebView，在 `playing` 事件计时，并核对媒体时间继续推进。

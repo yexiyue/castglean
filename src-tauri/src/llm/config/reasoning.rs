@@ -141,20 +141,23 @@ pub(super) fn options(
         } else {
             return Err(LlmError::InvalidConfiguration);
         };
-        options.reasoning = chosen.map(|level| {
-            if level == ReasoningSetting::Off {
-                return Reasoning::Off;
-            }
-            Reasoning::Effort(match level {
-                ReasoningSetting::Minimal => Effort::Minimal,
-                ReasoningSetting::Low => Effort::Low,
-                ReasoningSetting::Medium => Effort::Medium,
-                ReasoningSetting::High => Effort::High,
-                ReasoningSetting::Xhigh => Effort::XHigh,
-                ReasoningSetting::Max => Effort::Max,
-                _ => unreachable!(),
+        options.reasoning = chosen
+            .map(|level| {
+                let effort = match level {
+                    ReasoningSetting::Off => return Ok(Reasoning::Off),
+                    ReasoningSetting::Minimal => Effort::Minimal,
+                    ReasoningSetting::Low => Effort::Low,
+                    ReasoningSetting::Medium => Effort::Medium,
+                    ReasoningSetting::High => Effort::High,
+                    ReasoningSetting::Xhigh => Effort::XHigh,
+                    ReasoningSetting::Max => Effort::Max,
+                    ReasoningSetting::ProviderDefault | ReasoningSetting::Lowest => {
+                        return Err(LlmError::InvalidConfiguration);
+                    }
+                };
+                Ok(Reasoning::Effort(effort))
             })
-        });
+            .transpose()?;
     } else {
         options.reasoning = resolve(protocol, &model.model_id, setting)?;
     }

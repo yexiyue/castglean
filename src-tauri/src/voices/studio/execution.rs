@@ -18,8 +18,8 @@ fn publish(
         .state::<StudioState>()
         .tasks
         .lock()
-        .unwrap()
-        .update(id, state, stage, result);
+        .ok()
+        .and_then(|mut tasks| tasks.update(id, state, stage, result));
     if let Some(job) = update {
         let _ = StudioUpdate(job).emit(app);
     }
@@ -52,15 +52,14 @@ fn commit(
     Ok(output)
 }
 pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphore>) {
-    let cancel = match app
+    let Some(cancel) = app
         .state::<StudioState>()
         .tasks
         .lock()
-        .unwrap()
-        .cancellation(job.id)
-    {
-        Ok(c) => c,
-        Err(_) => return,
+        .ok()
+        .and_then(|tasks| tasks.cancellation(job.id).ok())
+    else {
+        return;
     };
     let result = exclusive(&gate, cancel.clone(), |mut cancel| {
         let app = &app;
@@ -89,8 +88,7 @@ async fn execute(
 ) -> JobResult {
     if app
         .state::<crate::engine::EngineState>()
-        .active_preparations()
-        .map_err(|e| e.to_string())?
+        .active_preparations()?
         > 0
     {
         return Err("model resources are being prepared; try again after completion".into());
@@ -181,7 +179,7 @@ async fn audition(
                     .state::<StudioState>()
                     .store
                     .lock()
-                    .unwrap()
+                    .map_err(|_| "studio unavailable")?
                     .reference(id)?;
                 let voice = engine
                     .install_candidate(&reference)

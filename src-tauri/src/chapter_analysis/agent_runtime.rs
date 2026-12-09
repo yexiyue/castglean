@@ -141,14 +141,11 @@ impl Policy for AnalysisPolicy {
         Ok(None)
     }
 
-    async fn dispatched(&self, tool: bool) -> Result<(), RunFailure> {
-        if tool {
-            self.state.lock().await.tool_started = Some(Instant::now());
-        }
-        Ok(())
+    async fn tool_dispatched(&self) {
+        self.state.lock().await.tool_started = Some(Instant::now());
     }
 
-    async fn completion(&self, usage: Usage, invalid: bool) {
+    async fn completion(&self, usage: Usage, validity: Result<(), RunFailure>) {
         let mut state = self.state.lock().await;
         let elapsed = state
             .request_started
@@ -157,7 +154,7 @@ impl Policy for AnalysisPolicy {
         if let Some(request) = state.trace.requests.last_mut() {
             request.elapsed_ms = elapsed;
             request.usage = Some(usage);
-            request.status = if invalid {
+            request.status = if validity.is_err() {
                 RequestStatus::InvalidResponse
             } else {
                 RequestStatus::Completed
@@ -233,6 +230,7 @@ pub(super) async fn run(
             .lock()
             .map_err(|_| RunFailure::InvalidResponse)?
             .input()
+            .map_err(|_| RunFailure::InvalidResponse)?
             .to_string();
         let mut tools = ToolSet::default();
         agent_core::register_tools(&mut tools, draft.clone())

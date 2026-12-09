@@ -257,7 +257,7 @@ impl Acceptance<'_> {
         target: &str,
         call: &Call,
     ) -> Result<(), AiError> {
-        let child = super::analysis::chapter_session(self.lease.run_id(), target);
+        let child = super::analysis::chapter_session(self.lease.run_id(), target)?;
         if analysis_input::Entity::find_by_id(child)
             .count(self.tx)
             .await?

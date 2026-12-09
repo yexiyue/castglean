@@ -141,7 +141,7 @@ impl Tasks {
             return Err("job is still active".into());
         }
         self.revision = self.revision.checked_add(1).ok_or("sequence exhausted")?;
-        let slot = self.slots.remove(&id).unwrap();
+        let slot = self.slots.remove(&id).ok_or("unknown job")?;
         self.retired.insert(slot.key);
         Ok(slot.job)
     }

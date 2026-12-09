@@ -329,7 +329,7 @@ mod tests {
         assert_eq!(changes[0].revision, 7);
         assert_eq!(changes[1].voice, &old);
 
-        let limited = ReadyPresets::from_voices(&[narrator.clone(), old.clone()]);
+        let limited = ReadyPresets::from_voices(&[narrator.clone(), old]);
         let changes = assign(&targets, &facts, &limited, None).unwrap();
         assert!(changes.iter().all(|change| change.target != &targets[0]));
         assert_eq!(changes[1].voice, &narrator);
@@ -389,7 +389,7 @@ mod tests {
         let male_voice = preset("zm_001");
         let pool = ReadyPresets::from_voices(&[narrator.clone(), male_voice.clone()]);
         let targets = [role("hero")];
-        let fallback = automatic(targets[0].clone(), narrator.clone(), NarratorFallback);
+        let fallback = automatic(targets[0].clone(), narrator, NarratorFallback);
         let occupied = automatic(role("elsewhere"), male_voice.clone(), Matched);
         let both = facts(male("hero"), vec![fallback.clone(), occupied]);
         let changes = assign(&targets, &both, &pool, None).unwrap();

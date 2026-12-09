@@ -193,10 +193,8 @@ mod tests {
     fn duplicate_tool_facts_and_running_results_are_rejected() {
         let part = json!({"type":"tool", "id":"call", "name":"directory", "input":{}, "state":"running", "output":null, "result":null});
         assert!(
-            serde_json::from_value::<MessageParts>(
-                json!({"version":2, "parts":[part.clone(), part.clone()]})
-            )
-            .is_err()
+            serde_json::from_value::<MessageParts>(json!({"version":2, "parts":[part, part]}))
+                .is_err()
         );
         let mut part = part;
         part["output"] = json!({"count":2});

@@ -15,13 +15,13 @@ use sea_orm::{DatabaseConnection, DatabaseTransaction, EntityTrait, TransactionT
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-pub(super) fn chapter_session(run_id: &str, chapter: &str) -> String {
+pub(super) fn chapter_session(run_id: &str, chapter: &str) -> Result<String, AiError> {
     let key = crate::project::hash(
-        &serde_json::to_vec(&(run_id, chapter)).expect("chapter identity is serializable"),
+        &serde_json::to_vec(&(run_id, chapter)).map_err(|_| AiError::StorageFailed)?,
     );
-    uuid::Uuid::parse_str(&key[..32])
-        .expect("a hash starts with 16 hex bytes")
-        .to_string()
+    uuid::Uuid::parse_str(key.get(..32).ok_or(AiError::StorageFailed)?)
+        .map(|id| id.to_string())
+        .map_err(|_| AiError::StorageFailed)
 }
 
 impl WorkspaceTools {
@@ -34,7 +34,7 @@ impl WorkspaceTools {
         call: &Call,
     ) -> Result<Value, ToolFailure> {
         let model = self.model.clone().ok_or(AiError::InvalidRequest)?;
-        let session = chapter_session(&parent.id, chapter);
+        let session = chapter_session(&parent.id, chapter)?;
         if analysis_input::Entity::find_by_id(&parent.id)
             .one(&initial)
             .await?
@@ -83,7 +83,7 @@ impl WorkspaceTools {
             if run.status != RunStatus::Interrupted {
                 return Err(AiError::Conflict.into());
             }
-            request.request_id = chapter_session(&run.id, "retry");
+            request.request_id = chapter_session(&run.id, "retry")?;
             request.trigger = ai::Trigger::Retry { run_id: run.id };
             run = ai::start_analysis_run(&initial, request.clone()).await?;
         };

@@ -15,7 +15,7 @@ pub(crate) async fn plan(
     backend: &str,
     model: Option<&str>,
 ) -> anyhow::Result<ModelPreparationPlan> {
-    let settings = state.settings();
+    let settings = state.settings()?;
     let config = settings.download_config(&state.default_cache_dir)?;
     let registry = state.registry_for(&settings)?;
     let resolved = registry.resolve(backend, model)?;

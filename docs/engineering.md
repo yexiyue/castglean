@@ -44,9 +44,17 @@
 
 本地工程查询与 IPC 分开：`project/query.rs` 聚合列表计数并构造无全文的快照，`project/local.rs` 只装配宿主资源和命令；信息、规则、人工边界/卷修改走 `project/edits.rs` 的短事务与回执。`novel_import/selection.rs` 冻结有界原始字节，`novel_import/confirm.rs` 负责确认后的发布与导入事务。`project/text.rs` 只读取数据库归属和 hash 指向的单个来源，不为翻页加载整份工程或撤销正文；纯分页逻辑也供模型工具复用。
 
+章节音频的预检在事务外读取源文件，新建、派生和续跑在 SQLite 写事务内复核章节范围与来源身份。引擎退出后仍未写成终态的任务由宿主在准入锁内恢复为中断，保留已完成单元。诊断 ZIP 在阻塞池流式打包，写入同目录临时文件，同步完成后替换用户选择的目标。
+
 数据库初始化前取得数据目录的运行锁。初始化失败时隐藏主窗并显示原生提示，没有数据库状态时统一拒绝应用 IPC，避免启动 Worker 或访问未初始化的宿主状态。明确不兼容的版本可由用户确认归档并重启；归档必须在 SQLite 日志归并且连接关闭后进行。其他故障保留退出路径。
 
 Windows 集成测试需要自己的 Common Controls v6 manifest：应用目标收到的 Tauri manifest 不会自动作用于测试目标。`build.rs` 只给 Windows tests 嵌入 `windows-test.manifest`，使链接文件对话框的导出测试可解析 `TaskDialogIndirect`。具体诊断与验证见[Windows 记录](knowledge/lessons/local-storage-windows-validation.md)。
+
+macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表超过 Apple compact unwind 的 16 MiB 偏移范围。`build.rs` 仅在 macOS debug 配置关闭这一条链接提醒，链接器仍按 DWARF 展开。发布构建保留该诊断。
+
+仓库根目录和 `src-tauri` 都可运行 `ohmyrust audit --strict`。两份 `.ohmyrust/project.json` 的豁免只按规则和精确的相对文件路径登记，变更时同步更新路径前缀。v0.2.1 按文件统计行数、克隆和阻塞调用，且可能漏识别测试模块。生产 crate 通过 Clippy 拒绝 `unwrap`、`expect`、`panic` 和跨等待持锁，冗余克隆检查覆盖所有目标。
+
+排查本地章节任务时，先按 `run_id` 查 `chapter_audio_admission_conflict`，再查 `chapter_audio_recovered_unowned_runs` 和 `chapter_audio_recovery_retrying`。诊断 ZIP 失败查 `diagnostics_export_failed` 的 `stage` 和 `io_kind`。模型资源状态回执查 `model_update_unavailable`；LLM 请求使用 `http_request_id` 对齐 `llm_first_byte`、`llm_http_finished` 和 `llm_request_failed`，成功路径的时序由 `--verbose` 输出。
 
 采用 Rust 官方推荐的新项目模块文件布局：`document.rs` 表示模块入口；出现实际子模块后，再增加 `document/normalize.rs` 等文件，由 `document.rs` 声明。避免仅为一个模块入口创建目录；本项目统一使用具名文件而非 `mod.rs`，便于编辑器定位。[模块文件指南](https://doc.rust-lang.org/stable/book/ch07-05-separating-modules-into-different-files.html)
 

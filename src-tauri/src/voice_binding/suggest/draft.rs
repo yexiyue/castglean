@@ -306,9 +306,9 @@ impl Draft {
         if validation["ok"] != true {
             return Err(self.reject_tool(validation));
         }
-        let suggestion = staged
-            .result()
-            .expect("successful finish records a suggestion");
+        let Some(suggestion) = staged.result() else {
+            return Err(self.reject_tool(json!({"ok": false, "error": "invalid_audition_plan"})));
+        };
         if !suggestion.rejected.is_empty() {
             let rejected = suggestion
                 .rejected
