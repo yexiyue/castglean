@@ -9,6 +9,40 @@ use tauri::Manager;
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn agent_queue(
+    db: tauri::State<'_, DatabaseConnection>,
+    session_id: String,
+) -> Result<crate::ai::queue::MessageQueue, AiError> {
+    crate::ai::queue::read(db.inner(), &session_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn agent_queue_edit(
+    app: tauri::AppHandle,
+    db: tauri::State<'_, DatabaseConnection>,
+    runtime: tauri::State<'_, std::sync::Arc<crate::jobs::Runtime>>,
+    session_id: String,
+    revision: u32,
+    edit: crate::ai::queue::QueueEdit,
+) -> Result<crate::ai::queue::MessageQueue, AiError> {
+    let queue = crate::ai::queue::edit(db.inner(), &session_id, revision, edit).await?;
+    crate::ai::queue::notify(&app, &session_id);
+    runtime.wake();
+    Ok(queue)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn agent_session_activity(
+    db: tauri::State<'_, DatabaseConnection>,
+    project_id: String,
+) -> Result<Vec<history::ActiveSession>, AiError> {
+    history::session_activity(db.inner(), &project_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn agent_sessions(
     db: tauri::State<'_, DatabaseConnection>,
     project_id: String,

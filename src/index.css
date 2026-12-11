@@ -404,6 +404,15 @@
   }
 }
 
+.aui-activity-scroll {
+  --activity-top: currentColor;
+  --activity-bottom: currentColor;
+  mask-image: linear-gradient(to bottom, var(--activity-top), currentColor 12px, currentColor calc(100% - 12px), var(--activity-bottom));
+}
+
+.aui-activity-scroll[data-above] { --activity-top: transparent; }
+.aui-activity-scroll[data-below] { --activity-bottom: transparent; }
+
 .aui-thread-edge {
   position: absolute;
   inset-inline: 0 var(--scrollbar-size);

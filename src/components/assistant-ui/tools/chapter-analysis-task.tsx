@@ -9,12 +9,14 @@ export function ChapterAnalysisTask({
   sequence,
   runStatus: status,
   poll = false,
+  inline = false,
 }: {
   runId?: string;
   chapterTitle?: string;
   sequence?: number;
   runStatus?: string;
   poll?: boolean;
+  inline?: boolean;
 }) {
   const { t } = useLingui();
   const active = status === "running" || status === "cancelling";
@@ -76,6 +78,16 @@ export function ChapterAnalysisTask({
   }
 
   const title = chapterTitle ? t`章节分析 · ${chapterTitle}` : t`章节分析`;
+  const windows = showProgress && progress && progress.total > 0 && (
+    <Trans>已完成 {progress.completed} / {progress.total} 个原文窗口</Trans>
+  );
+  if (inline) {
+    return (
+      <span role="status" data-analysis-run={runId} aria-label={title}>
+        {label}{windows && <> · {windows}</>}
+      </span>
+    );
+  }
   return (
     <section
       data-analysis-run={runId}
@@ -90,11 +102,9 @@ export function ChapterAnalysisTask({
             {label}
           </span>
         )}
-        {showProgress && progress && progress.total > 0 ? (
+        {windows ? (
           <span className="text-xs text-muted-foreground">
-            <Trans>
-              已完成 {progress.completed} / {progress.total} 个原文窗口
-            </Trans>
+            {windows}
           </span>
         ) : null}
       </div>

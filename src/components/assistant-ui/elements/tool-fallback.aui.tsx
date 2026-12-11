@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveActivity } from "./live-activity";
 import {
   type ToolApprovalAnswer,
   type ToolApprovalOption,
@@ -28,7 +29,7 @@ import {
   CircleAlertIcon,
   CircleMinusIcon,
   CircleXIcon,
-  LoaderIcon,
+  WrenchIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,8 +41,6 @@ import {
 } from "./collapsible-root";
 
 const ANIMATION_DURATION = 200;
-
-const pressable = "active:scale-[0.98]";
 
 export type ToolFallbackRootProps = Omit<
   React.ComponentProps<typeof Collapsible>,
@@ -99,7 +98,7 @@ function ToolFallbackRoot({
 type ToolStatus = ToolCallMessagePartStatus["type"];
 
 const statusIconMap: Record<ToolStatus, React.ElementType> = {
-  running: LoaderIcon,
+  running: WrenchIcon,
   complete: CheckIcon,
   incomplete: CircleXIcon,
   "requires-action": CircleAlertIcon,
@@ -158,14 +157,15 @@ function ToolFallbackTrigger({
   const reportedType = status?.type ?? "complete";
   const statusType =
     reportedType === "complete" && isError ? "incomplete" : reportedType;
+  const replyActivity = useLiveActivity();
   const isRunning = statusType === "running";
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
   const { t } = useLingui();
 
   const Icon =
-    statusType === "complete" && responseDeliveryStatus !== "queued"
-      ? (presentation?.icon ?? statusIconMap.complete)
+    (statusType === "complete" && responseDeliveryStatus !== "queued") || isRunning
+      ? (presentation?.icon ?? statusIconMap[statusType])
       : statusIconMap[statusType];
   const label =
     responseDeliveryStatus === "queued"
@@ -195,7 +195,6 @@ function ToolFallbackTrigger({
         className={cn(
           "aui-tool-fallback-trigger-icon size-4 shrink-0",
           isCancelled && "text-muted-foreground",
-          isRunning && "[animation-duration:0.6s] motion-safe:animate-spin",
         )}
       />
       <span
@@ -203,7 +202,7 @@ function ToolFallbackTrigger({
         className={cn(
           "aui-tool-fallback-trigger-label-wrapper inline-block min-w-0 text-start leading-none wrap-anywhere",
           isCancelled && "text-muted-foreground line-through",
-          isRunning && "shimmer motion-reduce:animate-none",
+          isRunning && !replyActivity && "motion-safe:shimmer",
         )}
       >
         {presentation ? (
@@ -255,26 +254,12 @@ function ToolFallbackContent({
       data-slot="tool-fallback-content"
       className={cn(
         "aui-tool-fallback-content relative overflow-hidden text-sm outline-none",
-        "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
-        "data-closed:animate-collapsible-up",
-        "data-open:animate-collapsible-down",
-        "data-closed:fill-mode-forwards",
         "data-closed:pointer-events-none",
-        "[--tw-duration:var(--animation-duration)]",
         className,
       )}
       {...props}
     >
-      <div
-        className={cn(
-          "flex flex-col gap-2 ps-6 pt-1 pb-2 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
-          "group-data-open/collapsible-content:animate-in group-data-open/collapsible-content:fade-in-0 group-data-open/collapsible-content:blur-in-[2px] group-data-open/collapsible-content:slide-in-from-top-1",
-          "group-data-closed/collapsible-content:animate-out group-data-closed/collapsible-content:fade-out-0 group-data-closed/collapsible-content:blur-out-[2px] group-data-closed/collapsible-content:slide-out-to-top-1",
-          "group-data-closed/collapsible-content:animation-duration-(--animation-duration) group-data-open/collapsible-content:animation-duration-(--animation-duration)",
-        )}
-      >
-        {children}
-      </div>
+      <div className="flex flex-col gap-2 ps-6 pt-1 pb-2">{children}</div>
     </CollapsibleContent>
   );
 }
@@ -682,7 +667,6 @@ function ToolFallbackApprovalQuestions({
                       size="sm"
                       variant={pressed ? "default" : "outline"}
                       className={cn(
-                        pressable,
                         described &&
                           "h-auto flex-col items-start gap-0.5 py-2 text-start whitespace-normal",
                       )}
@@ -720,19 +704,13 @@ function ToolFallbackApprovalQuestions({
         );
       })}
       <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          className={pressable}
-          onClick={send}
-          disabled={locked || !complete}
-        >
+        <Button size="sm" onClick={send} disabled={locked || !complete}>
           {t`发送`}
         </Button>
         {dismissible ? (
           <Button
             size="sm"
             variant="outline"
-            className={pressable}
             onClick={onDismiss}
             disabled={locked}
           >
@@ -1004,13 +982,7 @@ function ToolFallbackApprovalImpl({
     question && respondToApproval != null && approval?.dismissible === true;
 
   const dismissButton = dismissible ? (
-    <Button
-      size="sm"
-      variant="outline"
-      className={pressable}
-      onClick={dismiss}
-      disabled={locked}
-    >
+    <Button size="sm" variant="outline" onClick={dismiss} disabled={locked}>
       {t`关闭问题`}
     </Button>
   ) : null;
@@ -1035,12 +1007,7 @@ function ToolFallbackApprovalImpl({
       />
       {question && (
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            className={pressable}
-            onClick={submitAnswer}
-            disabled={locked}
-          >
+          <Button size="sm" onClick={submitAnswer} disabled={locked}>
             {t`发送`}
           </Button>
           {dismissButton}
@@ -1112,7 +1079,6 @@ function ToolFallbackApprovalImpl({
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            className={pressable}
             onClick={() => respondWithOption(confirming)}
             disabled={locked}
           >
@@ -1121,7 +1087,6 @@ function ToolFallbackApprovalImpl({
           <Button
             size="sm"
             variant="outline"
-            className={pressable}
             onClick={() => {
               focusPendingGroup();
               setConfirmingId(null);
@@ -1160,7 +1125,6 @@ function ToolFallbackApprovalImpl({
                 key={option.id}
                 size="sm"
                 variant={option === allowOptions[0] ? "default" : "outline"}
-                className={pressable}
                 onClick={() => handleOption(option)}
                 disabled={locked}
               >
@@ -1172,7 +1136,6 @@ function ToolFallbackApprovalImpl({
             <Button
               size="sm"
               variant="outline"
-              className={pressable}
               onClick={() => respond(false)}
               disabled={locked}
             >
@@ -1224,18 +1187,12 @@ function ToolFallbackApprovalImpl({
     >
       {promptText}
       <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          className={pressable}
-          onClick={() => respond(true)}
-          disabled={locked}
-        >
+        <Button size="sm" onClick={() => respond(true)} disabled={locked}>
           {t`允许工具执行`}
         </Button>
         <Button
           size="sm"
           variant="outline"
-          className={pressable}
           onClick={() => respond(false)}
           disabled={locked}
         >

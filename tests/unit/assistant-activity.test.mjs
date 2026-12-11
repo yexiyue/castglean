@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import {
   activitiesOf,
+  completedTurnSummaryStart,
+  latestWorkingActivityIndex,
   summarizeActivities,
   toolResultBody,
 } from "../../src/components/assistant-ui/utils/activity.ts";
@@ -13,6 +15,18 @@ const tool = (name, status, result, isError = false) => ({
   status: { type: status },
   result,
   isError,
+});
+
+test("fold only a process with a trailing answer or a reviewable result", () => {
+  const text = (text) => ({ type: "text", text });
+  const read = tool("directory", "complete", {});
+  const card = tool("finish_splitting", "complete", {});
+  const start = (parts, result = false) => completedTurnSummaryStart(parts, name => name === "finish_splitting", result);
+  expect(start([text("a"), read, text("b"), text("c")])).toBe(2);
+  expect(start([text("a"), read, text(" ")])).toBeUndefined();
+  expect(start([text("a"), read, card], true)).toBe(3);
+  expect(start([text("a"), text("b")])).toBeUndefined();
+  expect(start([card], true)).toBeUndefined();
 });
 
 test("activity preserves the order of reasoning, reads and delegations across reply text", () => {
@@ -31,22 +45,23 @@ test("activity preserves the order of reasoning, reads and delegations across re
     { index: 4, kind: "task", state: "working" },
     { index: 5, kind: "run", state: "failed" },
   ]);
-  expect(summarizeActivities(activities, true)).toEqual({
-    running: true,
-    current: activities[2],
-    waiting: undefined,
+  expect(summarizeActivities(activities)).toEqual({
+    waiting: false,
     failed: 1,
-    finished: 2,
     counts: { reasoning: 1, read: 1, run: 1, task: 1 },
   });
-  expect(summarizeActivities(activities, false).current).toBeUndefined();
+  expect(latestWorkingActivityIndex(parts)).toBe(4);
+  expect(latestWorkingActivityIndex([...parts, tool("finish_splitting", "running")])).toBe(6);
+  expect(latestWorkingActivityIndex([...parts, { type: "reasoning", status: { type: "running" } }])).toBe(6);
 });
 
 test("a waiting request remains actionable and a failed result body stays hidden", () => {
   const waiting = tool("request_input", "requires-action");
   const failed = tool("directory", "complete", "PRIVATE_PROVIDER_RESPONSE", true);
+  expect(summarizeActivities(activitiesOf([failed], () => true)).failed).toBe(1);
   const activities = activitiesOf([waiting, failed], () => false);
-  expect(summarizeActivities(activities, false).waiting).toBe(activities[0]);
+  expect(summarizeActivities(activities).waiting).toBe(true);
+  expect(latestWorkingActivityIndex([waiting, failed])).toBe(-1);
   expect(toolResultBody(failed)).toBeUndefined();
   expect(toolResultBody(tool("directory", "complete", "result"))).toBe("result");
 });

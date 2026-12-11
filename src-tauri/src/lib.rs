@@ -118,6 +118,9 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voice_binding::commands::voice_binding_adopt_profile,
             agent_commands::agent_session_create,
             agent_commands::agent_sessions,
+            agent_commands::agent_queue,
+            agent_commands::agent_queue_edit,
+            agent_commands::agent_session_activity,
             agent_commands::agent_request_status,
             agent_commands::agent_history,
             agent_commands::agent_start,
@@ -212,6 +215,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::ChapterListeningRequested,
             chapter_audio::ChapterListeningReady,
             app_state::book_audio::BookAudioChanged,
+            ai::queue::MessageQueueChanged,
         ])
 }
 

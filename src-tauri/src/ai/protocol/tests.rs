@@ -634,6 +634,17 @@ impl Tape {
     /// the lifecycle rules the official client enforces checked across
     /// the frames.
     fn recording(&self) -> String {
+        // Keep the wire shape and types, but make the test independent of wall time.
+        fn sample_clock(run: &mut Value) {
+            if let Some(start) = run.get_mut("startedAtSeconds").filter(|v| !v.is_null()) {
+                assert!(start.as_u64().is_some_and(|value| value > 0));
+                *start = json!(1_800_000_000);
+            }
+            if let Some(elapsed) = run.get_mut("elapsedSeconds").filter(|v| !v.is_null()) {
+                assert!(elapsed.as_u64().is_some());
+                *elapsed = json!(1);
+            }
+        }
         let mut lifecycles = Lifecycles::default();
         // Each subscription is a stream of its own to the client.
         for frame in &self.frames {
@@ -648,7 +659,18 @@ impl Tape {
         let lines: Vec<String> = self
             .frames
             .iter()
-            .map(|frame| serde_json::to_string(frame).unwrap())
+            .cloned()
+            .map(|mut frame| {
+                if let Some(page) = frame.get_mut("page") {
+                    if let Some(run) = page.get_mut("run") {
+                        sample_clock(run);
+                    }
+                    if let Some(runs) = page["runs"].as_array_mut() {
+                        runs.iter_mut().for_each(sample_clock);
+                    }
+                }
+                serde_json::to_string(&frame).unwrap()
+            })
             .collect();
         anonymize(&lines.join("\n")) + "\n"
     }
@@ -1672,4 +1694,32 @@ async fn a_running_subagent_is_declared_without_a_result_on_restore() {
             .unwrap()["subagentRunId"],
         "task-live"
     );
+}
+
+#[tokio::test]
+async fn child_plan_and_artifacts_only_follow_owned_successful_calls() {
+    use crate::ai::messages::MessageParts;
+    let (_root, db, session) = fixture().await;
+    ai::start_run(&db, request(&session), None).await.unwrap();
+    let mut history = ai::history_page(&db, &session.id, None, 20).await.unwrap();
+    let msg = history.messages.last_mut().unwrap();
+    msg.role = "assistant".into();
+    let reference = json!({"kind":"chapter_analysis","id":"published","summary":"已保存"});
+    let plan = json!([{"id":"first","text":"检查归属","status":"done"}]);
+    let tool = |id: &str, name: &str, output: Value, result: Value| json!({"type":"tool","id":id,"name":name,"input":{},"state":"completed","output":output,"result":result});
+    let parts = json!([
+        {"type":"subagent","task":{"id":"a","agent":"a","title":"归属","state":"completed","parent":null,"entries":[
+            {"tool":{"call_id":"todo","name":"update_plan"}},{"tool":{"call_id":"analysis","name":"analyze_chapter"}}]}},
+        tool("root","update_plan",json!([]),Value::Null),
+        tool("todo","update_plan",plan,Value::Null),
+        tool("analysis","analyze_chapter",reference.clone(),reference),
+        tool("unowned","finish_splitting",json!({}),json!({"kind":"chapter_split_proposal","id":"other","summary":"other"}))
+    ]);
+    msg.parts = serde_json::from_value::<MessageParts>(json!({"version":2,"parts":parts})).unwrap();
+    let page = page(&db, history).await.unwrap();
+    assert!(page.plan.is_empty());
+    let child = &page.records.last().unwrap().subagents[0];
+    assert_eq!(child.plan[0].id, "first");
+    assert_eq!(child.results.len(), 1);
+    assert_eq!(child.results[0].id, "published");
 }

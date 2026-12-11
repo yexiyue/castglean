@@ -164,6 +164,8 @@ pub(crate) struct SessionInfo {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RunInfo {
     pub workspace_context: Option<WorkspaceContext>,
+    pub started_at_seconds: Option<u32>,
+    pub elapsed_seconds: Option<u32>,
     pub id: String,
     pub session_id: String,
     pub retry_of: Option<String>,
@@ -207,6 +209,7 @@ pub(crate) struct Message {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HistoryPage {
+    pub plan: Vec<super::plan::PlanItem>,
     #[specta(type = Vec<specta_typescript::Unknown>)]
     pub interrupts: Vec<serde_json::Value>,
     pub contexts: std::collections::BTreeMap<String, WorkspaceContext>,

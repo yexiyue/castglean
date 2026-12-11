@@ -89,6 +89,9 @@ export const commands = {
 	voiceBindingAdoptProfile: (projectId: string, runId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_profile", { projectId, runId, target, commandId, expectedProjectRevision, expectedProfileRevision }),
 	agentSessionCreate: (request: CreateSession_Deserialize) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_session_create", { request }),
 	agentSessions: (projectId: string, taskKind: string, chapterId: string | null, before: SessionCursor | null) => __TAURI_INVOKE<SessionPage_Serialize>("agent_sessions", { projectId, taskKind, chapterId, before }),
+	agentQueue: (sessionId: string) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue", { sessionId }),
+	agentQueueEdit: (sessionId: string, revision: number, edit: QueueEdit_Deserialize) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue_edit", { sessionId, revision, edit }),
+	agentSessionActivity: (projectId: string) => __TAURI_INVOKE<ActiveSession[]>("agent_session_activity", { projectId }),
 	agentRequestStatus: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize | null>("agent_request_status", { request }),
 	agentHistory: (sessionId: string, before: number | null, limit: number) => __TAURI_INVOKE<AgentPage_Serialize>("agent_history", { sessionId, before, limit }),
 	agentStart: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize>("agent_start", { request }),
@@ -190,12 +193,19 @@ export const events = {
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
+	messageQueueChanged: makeEvent<MessageQueueChanged, MessageQueueChanged>("message-queue-changed"),
 	studioUpdate: makeEvent<StudioUpdate_Serialize, StudioUpdate_Deserialize>("studio-update"),
 	voiceTransferEvent: makeEvent<VoiceTransferEvent_Serialize, VoiceTransferEvent_Deserialize>("voice-transfer-event"),
 	windowCloseRequested: makeEvent<WindowCloseRequested, WindowCloseRequested>("window-close-requested"),
 };
 
 /* Types */
+export type ActiveSession = {
+	id: string,
+	title: string,
+	activity: SessionActivity,
+};
+
 export type AdvertisedReasoning = {
 	endpoint: string,
 	protocol: LlmProtocol,
@@ -214,6 +224,7 @@ export type AgentFrame_Serialize = { type: "events"; cursor: number; restore: bo
 export type AgentPage = AgentPage_Serialize | AgentPage_Deserialize;
 
 export type AgentPage_Deserialize = {
+	plan: PlanItem[],
 	interrupts: unknown[],
 	contexts: { [key in string]: WorkspaceContext_Deserialize },
 	session: SessionInfo_Deserialize,
@@ -233,6 +244,7 @@ export type AgentPage_Deserialize = {
 };
 
 export type AgentPage_Serialize = {
+	plan?: PlanItem[],
 	interrupts: unknown[],
 	contexts: { [key in string]: WorkspaceContext_Serialize },
 	session: SessionInfo_Serialize,
@@ -1631,6 +1643,28 @@ export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "unb
 
 export type ManualSpeaker = { type: "narrator" } | { type: "existing"; character_id: string } | { type: "new"; name: string };
 
+export type MessageQueue = MessageQueue_Serialize | MessageQueue_Deserialize;
+
+export type MessageQueueChanged = {
+	session: string,
+};
+
+export type MessageQueue_Deserialize = {
+	revision: number,
+	items: QueuedMessage_Deserialize[],
+	paused: boolean,
+	latestRunId?: string | null,
+	lastStarted?: string | null,
+};
+
+export type MessageQueue_Serialize = {
+	revision: number,
+	items: QueuedMessage_Serialize[],
+	paused: boolean,
+	latestRunId: string | null,
+	lastStarted: string | null,
+};
+
 export type ModelCapabilities = {
 	/**  模型自带可用音色。 */
 	preset: boolean,
@@ -1736,6 +1770,14 @@ export type Pause = {
 	afterIndex: number,
 	durationMs: number,
 };
+
+export type PlanItem = {
+	id: string,
+	text: string,
+	status: PlanStatus,
+};
+
+export type PlanStatus = "pending" | "active" | "done";
 
 export type Playback = Playback_Serialize | Playback_Deserialize;
 
@@ -1923,6 +1965,32 @@ export type ProposalInfo_Serialize = {
 
 export type ProposalStatus = "pending" | "adopted" | "discarded";
 
+export type QueueEdit = QueueEdit_Serialize | QueueEdit_Deserialize;
+
+export type QueueEdit_Deserialize = { type: "add"; item: QueuedMessage_Deserialize } | { type: "edit"; id: string; text: string } | { type: "remove"; id: string } | { type: "move"; id: string; index: number } | { type: "resume"; configuration: Configuration_Deserialize; revision: number };
+
+export type QueueEdit_Serialize = { type: "add"; item: QueuedMessage_Serialize } | { type: "edit"; id: string; text: string } | { type: "remove"; id: string } | { type: "move"; id: string; index: number } | { type: "resume"; configuration: Configuration_Serialize; revision: number };
+
+export type QueuedMessage = QueuedMessage_Serialize | QueuedMessage_Deserialize;
+
+export type QueuedMessage_Deserialize = {
+	id: string,
+	text: string,
+	configuration: Configuration_Deserialize,
+	confirmRebind: boolean,
+	expectedProjectRevision: number,
+	workspaceContext: WorkspaceContext_Deserialize,
+};
+
+export type QueuedMessage_Serialize = {
+	id: string,
+	text: string,
+	configuration: Configuration_Serialize,
+	confirmRebind: boolean,
+	expectedProjectRevision: number,
+	workspaceContext: WorkspaceContext_Serialize,
+};
+
 /**  App-owned names; Rig's provider-specific effort/budget encoding stays in Rust. */
 export type ReasoningSetting = "lowest" | "provider_default" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -2095,6 +2163,8 @@ export type RunInfo = RunInfo_Serialize | RunInfo_Deserialize;
 
 export type RunInfo_Deserialize = {
 	workspaceContext?: WorkspaceContext_Deserialize | null,
+	startedAtSeconds?: number | null,
+	elapsedSeconds?: number | null,
 	id: string,
 	sessionId: string,
 	retryOf?: string | null,
@@ -2107,6 +2177,8 @@ export type RunInfo_Deserialize = {
 
 export type RunInfo_Serialize = {
 	workspaceContext: WorkspaceContext_Serialize | null,
+	startedAtSeconds: number | null,
+	elapsedSeconds: number | null,
 	id: string,
 	sessionId: string,
 	retryOf: string | null,
@@ -2153,6 +2225,8 @@ export type SelectionAttributionTarget = {
 	revision: number,
 	range: ByteRange,
 };
+
+export type SessionActivity = "running" | "question" | "approval";
 
 export type SessionCursor = {
 	createdAt: string,
@@ -2304,6 +2378,8 @@ export type SubagentStatus = SubagentStatus_Serialize | SubagentStatus_Deseriali
  *  the ordered AG-UI snapshot, not through a second IPC representation.
  */
 export type SubagentStatus_Deserialize = {
+	plan: PlanItem[],
+	results: ResultReference_Deserialize[],
 	id: string,
 	parent?: string | null,
 	title: string,
@@ -2316,6 +2392,8 @@ export type SubagentStatus_Deserialize = {
  *  the ordered AG-UI snapshot, not through a second IPC representation.
  */
 export type SubagentStatus_Serialize = {
+	plan?: PlanItem[],
+	results?: ResultReference_Serialize[],
 	id: string,
 	parent: string | null,
 	title: string,

@@ -2,7 +2,10 @@ import type { PartState, ToolCallMessagePartProps } from "@assistant-ui/react";
 import { taskStateOf, type TaskViewState } from "./task";
 
 /** A reasoning run or a tool call, as a row shows it. */
-export type ActivityPart = Extract<PartState, { type: "reasoning" | "tool-call" }>;
+export type ActivityPart = Extract<
+  PartState,
+  { type: "reasoning" | "tool-call" }
+>;
 
 export type ActivityState = TaskViewState;
 
@@ -23,6 +26,42 @@ export type Activity = {
   readonly state: ActivityState;
 };
 
+/** Only trailing prose is a conclusion. A persisted result can also stand on its own. */
+export function completedTurnSummaryStart(
+  parts: readonly PartState[],
+  standsAlone: (toolName: string) => boolean,
+  hasResult: boolean,
+) {
+  let summaryStart = 0;
+  let hasText = false;
+  let hasProcess = false;
+  for (const [index, part] of parts.entries()) {
+    if (part.type === "text" && part.text.trim()) hasText = true;
+    if (part.type !== "reasoning" && part.type !== "tool-call") continue;
+    hasProcess ||=
+      hasText || part.type === "reasoning" || !standsAlone(part.toolName);
+    summaryStart = index + 1;
+    hasText = false;
+  }
+  return hasProcess && (hasText || hasResult) ? summaryStart : undefined;
+}
+
+const RUN_TOOLS = new Set([
+  "compare_rules",
+  "check_draft",
+  "patch_annotations",
+  "propose_characters",
+]);
+
+/** Interactive, delegated and unfamiliar calls own their row in the transcript. */
+export function isGroupableActivity(part: PartState | undefined) {
+  return (
+    part?.type === "reasoning" ||
+    (part?.type === "tool-call" &&
+      (READ_TOOLS.has(part.toolName) || RUN_TOOLS.has(part.toolName)))
+  );
+}
+
 export function activityKind(part: ActivityPart): ActivityKind {
   if (part.type === "reasoning") return "reasoning";
   if (part.toolName === "task") return "task";
@@ -41,7 +80,7 @@ export function activityState(part: ActivityPart): ActivityState {
 
 /**
  * The reply's activity in the order it happened. A call with a result
- * surface of its own stands for its step already and is left out.
+ * surface of its own already accounts for successful work. Failures still count.
  */
 export function activitiesOf(
   parts: readonly PartState[],
@@ -51,79 +90,52 @@ export function activitiesOf(
   parts.forEach((part, index) => {
     if (part.type === "reasoning") {
       activities.push({ index, kind: "reasoning", state: activityState(part) });
-    } else if (part.type === "tool-call" && !standsAlone(part.toolName)) {
-      activities.push({
-        index,
-        kind: activityKind(part),
-        state: activityState(part),
-      });
+    } else if (part.type === "tool-call") {
+      const state = activityState(part);
+      if (state === "failed" || !standsAlone(part.toolName))
+        activities.push({ index, kind: activityKind(part), state });
     }
   });
   return activities;
 }
 
-export type ActivitySummary = {
-  /** The assistant is still working on the reply. */
-  readonly running: boolean;
-  /** The activity still at work; `undefined` while the assistant works between steps. */
-  readonly current: Activity | undefined;
-  /** The activity waiting on the user, when one is. */
-  readonly waiting: Activity | undefined;
-  /** Activities that ended in failure. */
-  readonly failed: number;
-  /** Activities that ended well. */
-  readonly finished: number;
-  readonly counts: Readonly<Record<ActivityKind, number>>;
-};
+/** Select one live step for the whole reply, including standalone tools and parallel calls. */
+export function latestWorkingActivityIndex(parts: readonly PartState[]) {
+  for (let index = parts.length - 1; index >= 0; index--) {
+    const part = parts[index];
+    if (
+      (part?.type === "tool-call" || part?.type === "reasoning") &&
+      activityState(part) === "working"
+    )
+      return index;
+  }
+  return -1;
+}
 
-export function summarizeActivities(
-  activities: readonly Activity[],
-  messageRunning: boolean,
-): ActivitySummary {
+export function summarizeActivities(activities: readonly Activity[]) {
   const counts: Record<ActivityKind, number> = {
     reasoning: 0,
     read: 0,
     run: 0,
     task: 0,
   };
-  let current: Activity | undefined;
-  let waiting: Activity | undefined;
+  let waiting = false;
   let failed = 0;
-  let finished = 0;
   for (const activity of activities) {
-    counts[activity.kind] += 1;
-    switch (activity.state) {
-      case "working":
-        current = activity;
-        break;
-      case "waiting":
-        waiting = activity;
-        break;
-      case "failed":
-        failed += 1;
-        break;
-      case "done":
-        finished += 1;
-        break;
-      default:
-        break;
-    }
+    counts[activity.kind]++;
+    if (activity.state === "waiting") waiting = true;
+    if (activity.state === "failed") failed++;
   }
-  return {
-    running: messageRunning,
-    current: messageRunning ? current : undefined,
-    waiting,
-    failed,
-    finished,
-    counts,
-  };
+  return { counts, failed, waiting };
 }
 
 /**
  * Failed tool calls never show their response body: provider errors may
  * echo request payloads. The row still shows the failure.
  */
-export function toolResultBody(part: Pick<ToolCallMessagePartProps, "isError" | "result">) {
+export function toolResultBody(
+  part: Pick<ToolCallMessagePartProps, "isError" | "result">,
+) {
   return part.isError ? undefined : part.result;
 }
 

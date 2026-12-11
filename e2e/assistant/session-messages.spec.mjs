@@ -130,7 +130,10 @@ test("adjacent replies keep their own rows without displaying a boundary row", a
   await input.press("Enter");
   const replies = page.getByRole("log").locator('[data-slot="aui_assistant-message-root"]');
   await expect(replies).toHaveCount(2);
+  await expect(replies.locator('[data-slot="turn-process-trigger"]')).toHaveCount(0);
   await expect(replies.first()).toContainText("前一次回复。");
+  await expect(replies.first().locator("[data-analysis-run]")).toHaveCount(0);
+  await expect(replies.last().locator("[data-analysis-run]")).toHaveCount(1);
   await expect(replies.last()).toContainText("合成任务说明，已有内容保留。");
 });
 
@@ -148,10 +151,25 @@ test("a direct split reply and its result appear once during streaming and repla
   await page.evaluate(() => window.fixture.completeSplit());
   await expect(page.locator("[data-split-review-card]")).toHaveCount(1);
   await expect(reply).toHaveCount(1);
+  const process = log.getByRole("button", { name: "查看过程", exact: true });
+  await expect(process).toHaveAttribute("aria-expanded", "false");
+  await expect(reply).toBeHidden();
+  await expect(page.locator("[data-split-review-card]")).toBeVisible();
+  await process.press("Enter");
+  await expect(reply).toBeVisible();
   await page.getByRole("link", { name: "工程首页", exact: true }).click();
   await page.goBack();
   await expect(reply).toHaveCount(1);
   await expect(page.locator("[data-split-review-card]")).toHaveCount(1);
+  const switcher = page.getByRole("button", { name: /^切换会话：/ });
+  const title = await switcher.innerText();
+  await switcher.click();
+  await page.getByRole("button", { name: "新建会话", exact: true }).click();
+  await expect(process).toHaveCount(0);
+  await switcher.click();
+  await page.getByRole("option", { name: title, exact: true }).click();
+  await expect(process).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("[data-split-review-card]")).toBeVisible();
   expect(await page.evaluate(() =>
     window.fixture.calls.filter(({ command }) => command === "agent_start").length,
   )).toBe(1);

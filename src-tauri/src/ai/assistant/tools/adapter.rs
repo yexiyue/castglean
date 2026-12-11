@@ -18,6 +18,14 @@ pub(super) trait Arguments: serde::de::DeserializeOwned + JsonSchema + Send + Sy
         args_schema::<Self>()
     }
 }
+impl Arguments for ai::plan::UpdatePlan {
+    const NAME: &'static str = "update_plan";
+    const DESCRIPTION: &'static str = "For multi-step work, replace your own ordered checklist. Keep stable IDs, mark only actual progress, and update it as work progresses. An empty list clears it.";
+    const READ_ONLY: bool = false;
+    fn command(self) -> Command {
+        Command::UpdatePlan(self)
+    }
+}
 impl Arguments for RequestInput {
     const NAME: &'static str = "request_input";
     const DESCRIPTION: &'static str = "Pause this task only when a necessary user decision is missing. Ask one short question; the host saves it and ends the run. Do not ask for confirmation of already authorized work, do not use this for completed candidates awaiting adoption, and do not call more tools after it succeeds.";
@@ -214,6 +222,7 @@ impl WorkspaceTools {
                 self.clone(),
             )),
             Scope::Project => server
+                .tool(WorkspaceTool::<ai::plan::UpdatePlan>::new(self.clone()))
                 .tool(WorkspaceTool::<RequestInput>::new(self.clone()))
                 .tool(WorkspaceTool::<Directory>::new(self.clone()))
                 .tool(WorkspaceTool::<SearchHeadings>::new(self.clone()))

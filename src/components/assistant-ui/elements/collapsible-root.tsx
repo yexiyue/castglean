@@ -1,6 +1,7 @@
 "use client";
 
-import { Collapsible } from "@base-ui/react/collapsible";
+import { Collapsible } from "@animate-ui/react/primitives/base-ui/collapsible";
+import { transition } from "@animate-ui/react/utils/motion";
 import { forwardRef } from "react";
 
 export const CollapsibleRoot = forwardRef<
@@ -15,5 +16,11 @@ export function CollapsibleTrigger({ ...props }: Collapsible.Trigger.Props) {
 }
 
 export function CollapsibleContent({ ...props }: Collapsible.Panel.Props) {
-  return <Collapsible.Panel data-slot="collapsible-content" {...props} />;
+  return (
+    <Collapsible.Panel
+      data-slot="collapsible-content"
+      transition={transition.menu}
+      {...props}
+    />
+  );
 }

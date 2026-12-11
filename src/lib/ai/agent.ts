@@ -11,7 +11,8 @@ import { Channel } from "@tauri-apps/api/core";
 import { Observable } from "rxjs";
 import type {
   AgentFrame,
-  AgentPage,
+  AgentFrame_Serialize,
+  AgentPage_Serialize as AgentPage,
   AiError,
   Configuration,
   RunInfo,
@@ -172,6 +173,7 @@ type Options = {
 /** IPC agent: observable teardown only detaches. Explicit stop is a separate command. */
 export class DesktopAgent extends AbstractAgent {
   private page: AgentPage | null = null;
+  private publishHistory: ((page: AgentPage) => void) | undefined;
   private detach: (() => void) | undefined;
   private starting: Promise<RunInfo> | undefined;
   private submission:
@@ -217,7 +219,9 @@ export class DesktopAgent extends AbstractAgent {
     return merged;
   }
   close() {
-    this.detach?.();
+    const detach = this.detach;
+    this.detach = undefined;
+    detach?.();
   }
 
   /** Runtime append is fire-and-forget; the composer waits for host acceptance. */
@@ -358,7 +362,7 @@ export class DesktopAgent extends AbstractAgent {
     error: (error: unknown) => void;
     complete: () => void;
   }) {
-    this.detach?.();
+    this.close();
     const subscription = crypto.randomUUID();
     let closed = false;
     let cursor: number | undefined;
@@ -366,19 +370,38 @@ export class DesktopAgent extends AbstractAgent {
     const detach = () => {
       if (closed) return;
       closed = true;
+      this.publishHistory = undefined;
       void commands
         .agentUnsubscribe(this.threadId, subscription)
         .catch(() => {});
     };
     this.detach = detach;
-    const channel = new Channel<AgentFrame>((frame) => {
+    const publishHistory = (page: AgentPage) => {
+      let alreadyAnnounced = false;
+      for (const declaration of page.declarations as SubagentDeclaration[]) {
+        if (declaration.type === "SUBAGENT_STARTED") {
+          const id = declaration.subagentRunId;
+          alreadyAnnounced = announcedChildren.has(id);
+          announcedChildren.add(id);
+        }
+        if (!alreadyAnnounced) subscriber.next(declaration);
+      }
+      subscriber.next({ type: "MESSAGES_SNAPSHOT", messages: snapshotMessages(page) } as BaseEvent);
+    };
+    this.publishHistory = publishHistory;
+    const channel = new Channel<AgentFrame>((payload) => {
+      // Specta treats channel parameters as command inputs. Each delivered frame
+      // is an output serialized by the host, just like agentHistory.
+      const frame = payload as AgentFrame_Serialize;
       if (closed) return;
       if (
         frame.type === "reset" ||
         (cursor !== undefined && frame.cursor !== cursor + 1)
       ) {
         detach();
-        subscriber.complete();
+        // Transport loss is not a terminal run event. Completing now would
+        // briefly settle every open step while the host history is loading.
+        this.detach = () => subscriber.complete();
         this.options.onResync();
         return;
       }
@@ -391,20 +414,8 @@ export class DesktopAgent extends AbstractAgent {
         const event = value as BaseEvent;
         if (event.type === "SUBAGENT_STARTED" && "subagentRunId" in event)
           announcedChildren.add(String(event.subagentRunId));
-        if (event.type === "MESSAGES_SNAPSHOT") {
-          // Retain declarations for every loaded reply, including replies that
-          // have since moved outside the host's window.
-          let alreadyAnnounced = false;
-          for (const declaration of page.declarations as SubagentDeclaration[]) {
-            if (declaration.type === "SUBAGENT_STARTED") {
-              const id = declaration.subagentRunId;
-              alreadyAnnounced = announcedChildren.has(id);
-              announcedChildren.add(id);
-            }
-            if (!alreadyAnnounced) subscriber.next(declaration);
-          }
-          subscriber.next({ ...event, messages: snapshotMessages(page) });
-        } else subscriber.next(event);
+        if (event.type === "MESSAGES_SNAPSHOT") publishHistory(page);
+        else subscriber.next(event);
       }
       void commands
         .agentAcknowledge(this.threadId, subscription, frame.cursor)
@@ -441,7 +452,7 @@ export class DesktopAgent extends AbstractAgent {
     return detach;
   }
 
-  async loadOlder() {
+  async loadOlder(replay?: (page: AgentPage) => Promise<void> | void) {
     if (this.page?.before == null) return false;
     const before = this.page.before;
     const anchor = this.historyAnchor;
@@ -465,6 +476,9 @@ export class DesktopAgent extends AbstractAgent {
         message: (older.messages[0] as Message | undefined)?.id,
         record: older.records[0]?.id,
       };
+    // Publish to the active observer without resetting its live reply. An idle
+    // thread replays through the same host protocol as opening its history.
+    if (this.page) await (this.publishHistory ?? replay)?.(this.page);
     return true;
   }
 

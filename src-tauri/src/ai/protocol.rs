@@ -112,6 +112,10 @@ pub(crate) struct Record {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SubagentStatus {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plan: Vec<super::plan::PlanItem>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<ResultReference>,
     pub id: String,
     pub parent: Option<String>,
     pub title: String,
@@ -123,6 +127,8 @@ pub(crate) struct SubagentStatus {
 impl From<&SubagentView> for SubagentStatus {
     fn from(task: &SubagentView) -> Self {
         Self {
+            plan: Vec::new(),
+            results: Vec::new(),
             id: task.id.clone(),
             parent: task.parent.clone(),
             title: task.title.clone(),
@@ -143,6 +149,8 @@ pub(crate) struct CastingProgress {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentPage {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plan: Vec<super::plan::PlanItem>,
     #[specta(type = Vec<specta_typescript::Unknown>)]
     pub interrupts: Vec<Value>,
     pub contexts: BTreeMap<String, WorkspaceContext>,
@@ -173,21 +181,59 @@ pub(crate) async fn page(
         .map(|message| {
             let mut results = Vec::new();
             let mut tools = BTreeMap::new();
-            let mut subagents = Vec::new();
+            let mut children = Vec::new();
+            let mut facts = BTreeMap::new();
             for part in message.parts.parts() {
                 match part {
                     MessagePart::Result { reference } => results.push(reference.clone()),
-                    MessagePart::Subagent { task } => subagents.push(SubagentStatus::from(task)),
+                    MessagePart::Subagent { task } => children.push(task),
                     MessagePart::Tool {
                         id,
-                        result: Some(reference),
+                        name,
+                        state,
+                        output,
+                        result,
                         ..
                     } => {
-                        tools.insert(id.clone(), reference.clone());
+                        if let Some(reference) = result {
+                            tools.insert(id.clone(), reference.clone());
+                        }
+                        if *state == ToolState::Completed {
+                            facts.insert(
+                                id.as_str(),
+                                (name.as_str(), output.as_ref(), result.as_ref()),
+                            );
+                        }
                     }
                     _ => {}
                 }
             }
+            let subagents = children
+                .into_iter()
+                .map(|task| {
+                    let mut status = SubagentStatus::from(task);
+                    for (name, output, reference) in
+                        task.tool_call_ids().filter_map(|id| facts.get(id).copied())
+                    {
+                        if let Some(reference) =
+                            reference.or_else(|| published_workflow_result(name, output?, &results))
+                            && !status
+                                .results
+                                .iter()
+                                .any(|r| r.kind == reference.kind && r.id == reference.id)
+                        {
+                            status.results.push(reference.clone());
+                        }
+                        if name == "update_plan"
+                            && let Some(output) = output
+                            && let Ok(items) = serde_json::from_value(output.clone())
+                        {
+                            status.plan = items;
+                        }
+                    }
+                    status
+                })
+                .collect();
             let forkable = message.role == "assistant"
                 && message.status == "complete"
                 && history.session.task_kind == "project_assistant"
@@ -212,6 +258,7 @@ pub(crate) async fn page(
     let declarations = encode_events(declarations(&records, history.run.as_ref()))?;
     Ok(AgentPage {
         messages: messages(&history),
+        plan: history.plan,
         interrupts: history.interrupts,
         records,
         declarations,
@@ -222,6 +269,25 @@ pub(crate) async fn page(
         run: history.run,
         before: history.before,
     })
+}
+
+// Earlier workflow receipts identify an already published domain result in their
+// output. Match both type and ID inside the owning reply before exposing a link.
+fn published_workflow_result<'a>(
+    name: &str,
+    output: &Value,
+    results: &'a [ResultReference],
+) -> Option<&'a ResultReference> {
+    let (kind, id) = match name {
+        "listen_to_chapter" if output.get("batch_id").is_some() => {
+            ("listening_batch", output["batch_id"].as_str()?)
+        }
+        "listen_to_chapter" => ("chapter_audio", output["audio_id"].as_str()?),
+        "analyze_chapter" => ("chapter_analysis", output["id"].as_str()?),
+        "cast_voices" => ("casting_suggestion", output["id"].as_str()?),
+        _ => return None,
+    };
+    results.iter().find(|r| r.kind == kind && r.id == id)
 }
 
 async fn load_casting_progress(

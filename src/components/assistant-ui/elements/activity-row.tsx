@@ -1,12 +1,13 @@
 "use client";
 
-import { type ElementType, type ReactNode, Children } from "react";
+import { type ElementType, type ReactNode, Children, useId } from "react";
+import { Trans } from "@lingui/react/macro";
 import {
   BanIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleAlertIcon,
-  LoaderCircleIcon,
+  WrenchIcon,
   XIcon,
 } from "@/components/icons";
 import type { ActivityState } from "@/components/assistant-ui/utils/activity";
@@ -33,6 +34,15 @@ export function ActivityStateIcon({
   icon?: ElementType | undefined;
   className?: string | undefined;
 }) {
+  if (state === "working") {
+    const Icon = KindIcon ?? WrenchIcon;
+    return (
+      <Icon
+        aria-hidden
+        className={cn(ICON, "text-muted-foreground", className)}
+      />
+    );
+  }
   if (state === "done") {
     return KindIcon ? (
       <KindIcon
@@ -59,31 +69,15 @@ export function ActivityStateIcon({
       />
     );
   }
-  if (state === "cancelled") {
-    return (
-      <BanIcon
-        aria-hidden
-        className={cn(ICON, "text-muted-foreground/70", className)}
-      />
-    );
-  }
   return (
-    <LoaderCircleIcon
+    <BanIcon
       aria-hidden
-      className={cn(
-        ICON,
-        "text-muted-foreground animate-spin motion-reduce:animate-none",
-        className,
-      )}
+      className={cn(ICON, "text-muted-foreground/70", className)}
     />
   );
 }
 
-/**
- * One line of an activity list. Its detail opens in place, under the line,
- * and pushes nothing else around: the line keeps its place and the list
- * scrolls instead.
- */
+/** A step expands inline. Long tool details scroll within their own disclosure. */
 export function ActivityRow({
   label,
   detail,
@@ -109,6 +103,7 @@ export function ActivityRow({
   onOpenChange?: ((open: boolean) => void) | undefined;
   children?: ReactNode | undefined;
 }) {
+  const triggerId = useId();
   const hasDetail = Children.toArray(children).length > 0;
 
   return (
@@ -124,6 +119,7 @@ export function ActivityRow({
           className="flex min-w-0 items-center"
         >
           <CollapsibleTrigger
+            id={triggerId}
             render={<Button variant="ghost" />}
             disabled={!hasDetail}
             className="group/activity-row text-muted-foreground hover:text-foreground h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1.5 py-1 text-start text-xs font-normal disabled:opacity-100"
@@ -135,9 +131,14 @@ export function ActivityRow({
             >
               {label}
             </span>
+            {state === "failed" && (
+              <span className="shrink-0 text-warning-foreground">
+                <Trans>失败</Trans>
+              </span>
+            )}
             {detail ? (
               <span
-                data-slot="activity-row-detail"
+                data-slot="activity-row-qualifier"
                 className="max-w-45 shrink-0 truncate opacity-80"
               >
                 {detail}
@@ -170,9 +171,21 @@ export function ActivityRow({
         {hasDetail && (
           <CollapsibleContent
             data-slot="activity-row-detail"
-            className="flex flex-col gap-2 py-1 ps-7"
+            className="py-1 ps-7"
           >
-            {children}
+            {toolCallId ? (
+              <section
+                data-slot="activity-tool-detail"
+                aria-labelledby={triggerId}
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: WebKit needs a focus target for keyboard scrolling of tool output.
+                tabIndex={0}
+                className="flex max-h-[min(16rem,40dvh)] min-w-0 flex-col gap-2 overflow-auto rounded-sm [scrollbar-width:thin] focus-visible:outline-ring"
+              >
+                {children}
+              </section>
+            ) : (
+              children
+            )}
           </CollapsibleContent>
         )}
       </Collapsible>

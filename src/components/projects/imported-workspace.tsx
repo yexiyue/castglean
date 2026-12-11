@@ -580,10 +580,15 @@ export function ImportedWorkspace({
   const [assistantDrafts, setAssistantDrafts] = useWorkspaceState<
     Record<string, string>
   >(project.id, "assistantDrafts", {});
+  const recipient = ai.collaboration.target?.focusToken;
+  const draftKey = recipient
+    ? JSON.stringify([ai.sessionId, recipient.runId, recipient.taskId])
+    : ai.sessionId;
+  const draftText = assistantDrafts[draftKey] ?? assistantDrafts[ai.sessionId] ?? "";
   function changeAssistantDraft(value: string, expected?: string) {
-    const id = ai.sessionId;
+    const id = draftKey;
     setAssistantDrafts((current) =>
-      expected !== undefined && current[id] !== expected
+      expected !== undefined && (current[id] ?? current[ai.sessionId] ?? "") !== expected
         ? current
         : { ...current, [id]: value },
     );
@@ -595,20 +600,20 @@ export function ImportedWorkspace({
   ) {
     setReferences((current) => ({
       ...current,
-      [ai.sessionId]: { chapterId: chapter.id, line, text, selection },
+      [draftKey]: { chapterId: chapter.id, line, text, selection },
     }));
     openAssistant();
   }
-  const context = references[ai.sessionId];
+  const context = references[draftKey];
   const contextTitleForDraft = context
     ? (project.chapters.find((entry) => entry.id === context.chapterId)
         ?.title ?? t`原文引用`)
     : "";
-  function clearReference(sessionId: string, reference: typeof context) {
+  function clearReference(reference: typeof context) {
     setReferences((current) => {
-      if (current[sessionId] !== reference) return current;
+      if (current[draftKey] !== reference) return current;
       const next = { ...current };
-      delete next[sessionId];
+      delete next[draftKey];
       return next;
     });
   }
@@ -1141,7 +1146,7 @@ export function ImportedWorkspace({
             const page = await commands.chapterAnalysisSegments(
               project.id,
               reference.id,
-              current.binding,
+              { start: current.binding.start, end: current.binding.end },
               null,
             );
             segment =
@@ -2164,7 +2169,7 @@ export function ImportedWorkspace({
                   currentAnalysis && !currentAnalysis.stale
                     ? (range, selection) => {
                         const prompt = t`请根据附近原文判断这段选区的归属，并说明依据。`;
-                        const draft = assistantDrafts[ai.sessionId] ?? "";
+                        const draft = draftText;
                         if (!draft.includes(prompt))
                           changeAssistantDraft(
                             [prompt, draft].filter(Boolean).join("\n\n"),
@@ -2282,7 +2287,7 @@ export function ImportedWorkspace({
                           <ArrowLeftIcon />
                         </IconAction>
                       ) : (
-                        <SessionPalette ai={ai} />
+                        <SessionPalette key={ai.projectId} ai={ai} />
                       )
                     ) : (
                       <>
@@ -2483,7 +2488,7 @@ export function ImportedWorkspace({
                         <>
                           {feedback("assistant")}
                           <WorkspaceAssistantComposer
-                            draft={assistantDrafts[ai.sessionId] ?? ""}
+                            draft={draftText}
                             onDraftChange={changeAssistantDraft}
                             assistant={assistant}
                             commands={assistantCommands}

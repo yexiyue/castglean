@@ -177,8 +177,8 @@ msgstr "{0} 章失败"
 
 #. placeholder {0}: summary.failed
 #: src/components/assistant-ui/elements/activity-group.tsx
-msgid "{0} 项未完成"
-msgstr "{0} 项未完成"
+#~ msgid "{0} 项未完成"
+#~ msgstr "{0} 项未完成"
 
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
@@ -270,6 +270,11 @@ msgstr "{effectiveLabel} · 来自归属分析"
 msgid "{elapsed} 秒"
 msgstr "{elapsed} 秒"
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "{failed} 步失败"
+msgstr "{failed} 步失败"
+
 #. Name of the character whose speech synthesis model cannot run on Metal.
 #: src/components/projects/chapter-generation-check.tsx
 msgid "{name} 的模型无法使用 Metal"
@@ -291,6 +296,10 @@ msgstr "{name} 需要改用预置音色"
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "{protectedCount, plural, one {将替换 # 条人工确认的归属。} other {将替换 # 条人工确认的归属。}}"
 msgstr "{protectedCount, plural, one {将替换 # 条人工确认的归属。} other {将替换 # 条人工确认的归属。}}"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "{running} 个运行中"
+msgstr "{running} 个运行中"
 
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "{seconds} 秒"
@@ -328,8 +337,8 @@ msgstr "{title} 的配音性别"
 
 #. placeholder {0}: summary.finished
 #: src/components/assistant-ui/elements/activity-group.tsx
-msgid "{what} · 已完成 {0} 步"
-msgstr "{what} · 已完成 {0} 步"
+#~ msgid "{what} · 已完成 {0} 步"
+#~ msgstr "{what} · 已完成 {0} 步"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "{who} 尚未绑定声音"
@@ -432,6 +441,10 @@ msgstr "CUDA 运行库已就绪，章节生成当前使用 CPU。"
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "Enter 发送 · Shift + Enter 换行"
 msgstr "Enter 发送 · Shift + Enter 换行"
+
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "Enter 发送补充 · Shift + Enter 换行"
+msgstr "Enter 发送补充 · Shift + Enter 换行"
 
 #. Gemini 协议说明
 #: src/components/settings/llm-settings.tsx
@@ -558,6 +571,10 @@ msgstr "上次请求的结果尚未确认。请先核对，避免重复启动。
 msgid "上次音色修改的结果尚未确认。重试会使用原操作身份。"
 msgstr "上次音色修改的结果尚未确认。重试会使用原操作身份。"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "上移"
+msgstr "上移"
+
 #: src/components/projects/import-file-row.tsx
 msgid "上移一位"
 msgstr "上移一位"
@@ -589,6 +606,10 @@ msgstr "下一页"
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "下次请求使用的模型"
 msgstr "下次请求使用的模型"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "下移"
+msgstr "下移"
 
 #: src/components/projects/import-file-row.tsx
 msgid "下移一位"
@@ -927,7 +948,12 @@ msgstr "会话"
 #~ msgid "会话历史"
 #~ msgstr "会话历史"
 
+#: src/components/assistant-ui/thread/session-palette.tsx
+msgid "会话状态暂时不可用"
+msgstr "会话状态暂时不可用"
+
 #: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "会话读取未完成，已有内容可能过时。"
 msgstr "会话读取未完成，已有内容可能过时。"
 
@@ -994,6 +1020,7 @@ msgstr "使用统计"
 msgid "侧栏"
 msgstr "侧栏"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
 #: src/components/projects/chapter-directory-options.tsx
 #: src/components/projects/structure-actions.tsx
 msgid "保存"
@@ -1235,7 +1262,7 @@ msgstr "候选音色"
 msgid "停止"
 msgstr "停止"
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "停止 {title}"
 msgstr "停止 {title}"
 
@@ -2001,6 +2028,7 @@ msgstr "加入所选模型"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "加载更早的消息"
 msgstr "加载更早的消息"
 
@@ -2292,6 +2320,10 @@ msgstr "发送助手消息"
 msgid "发送消息…"
 msgstr "发送消息…"
 
+#: src/components/assistant-ui/input/session-input.tsx
+msgid "发送补充"
+msgstr "发送补充"
+
 #. 关闭模型选择器并丢弃此次勾选
 #. 关闭资源准备确认，不发起下载
 #. 取消手动添加模型
@@ -2300,6 +2332,7 @@ msgstr "发送消息…"
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
 #: src/components/assistant-ui/elements/thread.aui.tsx
+#: src/components/assistant-ui/thread/message-queue.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/models/model-center.tsx
 #: src/components/projects/chapter-structure-confirm.tsx
@@ -2794,7 +2827,9 @@ msgstr "夜航灯 · 示例"
 #. Accessible status for a failed task step.
 #. 模型测试未通过
 #. 音色单项写入失败
+#: src/components/assistant-ui/elements/activity-row.tsx
 #: src/components/assistant-ui/elements/todo-list.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 #: src/components/listening/batch-progress.tsx
 #: src/components/settings/llm-model-probe-row.tsx
 #: src/lib/voice-messages.ts
@@ -2814,6 +2849,7 @@ msgstr "始终允许"
 msgid "始终拒绝"
 msgstr "始终拒绝"
 
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "子任务"
 msgstr "子任务"
@@ -2822,6 +2858,10 @@ msgstr "子任务"
 #~ msgid "子任务与预审"
 #~ msgstr "子任务与预审"
 
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "子任务会话"
+msgstr "子任务会话"
+
 #: src/components/assistant-ui/elements/activity-group.tsx
 msgid "子任务失败"
 msgstr "子任务失败"
@@ -2829,6 +2869,14 @@ msgstr "子任务失败"
 #: src/components/assistant-ui/elements/activity-group.tsx
 msgid "子任务已停止"
 msgstr "子任务已停止"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "子任务当前不可用"
+msgstr "子任务当前不可用"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "子任务目录"
+msgstr "子任务目录"
 
 #. 下载缓存所在目录
 #. 设置类别，工程与模型文件目录
@@ -2859,6 +2907,10 @@ msgstr "安装并重启"
 #: src/components/window-close-guard.tsx
 msgid "安装更新并重新启动 CastGlean？"
 msgstr "安装更新并重新启动 CastGlean？"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "完成后再做"
+msgstr "完成后再做"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "定位"
@@ -3193,6 +3245,10 @@ msgstr "展开其余 {hiddenCount} 步"
 msgid "峰值额外空间"
 msgstr "峰值额外空间"
 
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "工作中"
+msgstr "工作中"
+
 #. 工具测试类别简称
 #: src/components/settings/llm-model-probe-row.tsx
 #~ msgid "工具"
@@ -3387,6 +3443,7 @@ msgid "已保留原来的界面语言，请检查连接后重试。"
 msgstr "已保留原来的界面语言，请检查连接后重试。"
 
 #. 模型探测已被停止
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 #: src/components/listening/batch-progress.tsx
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "已停止"
@@ -3487,6 +3544,7 @@ msgstr "已存在"
 #. Accessible status for a completed task step.
 #. 音色任务的结果已就绪
 #: src/components/assistant-ui/elements/todo-list.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 #: src/components/voices/studio-job-feedback.tsx
 msgid "已完成"
 msgstr "已完成"
@@ -3660,6 +3718,10 @@ msgstr "已移除候选「{0}」"
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "已绑定"
 msgstr "已绑定"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "已结束"
+msgstr "已结束"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "已缓存输入"
@@ -4128,6 +4190,10 @@ msgstr "当前绑定的音色不可用。"
 #~ msgid "当前范围暂无待检查项"
 #~ msgstr "当前范围暂无待检查项"
 
+#: src/components/assistant-ui/thread/session-plan.tsx
+msgid "当前计划"
+msgstr "当前计划"
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "当前资源不能使用，请重新准备。若再次失败，可更换下载源后重试。"
 msgstr "当前资源不能使用，请重新准备。若再次失败，可更换下载源后重试。"
@@ -4176,6 +4242,18 @@ msgstr "待下载体积"
 msgid "待准备资源"
 msgstr "待准备资源"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "待发送"
+msgstr "待发送"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "待发送消息"
+msgstr "待发送消息"
+
+#: src/components/assistant-ui/thread/session-palette.tsx
+msgid "待回答"
+msgstr "待回答"
+
 #. Chapter status meaning the chapter is waiting
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "待处理"
@@ -4189,6 +4267,10 @@ msgstr "待定音色"
 #: src/components/projects/character-target-list.tsx
 #~ msgid "待审"
 #~ msgstr "待审"
+
+#: src/components/assistant-ui/thread/session-palette.tsx
+msgid "待审批"
+msgstr "待审批"
 
 #: src/components/analysis/version-history.tsx
 #: src/components/assistant-ui/tools/agent-result.tsx
@@ -4426,6 +4508,11 @@ msgstr "打开试听配置"
 msgid "打开音色「{0}」的试听配置，模型：{1}"
 msgstr "打开音色「{0}」的试听配置，模型：{1}"
 
+#. placeholder {0}: counts.run
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "执行 {0} 次"
+msgstr "执行 {0} 次"
+
 #: src/components/ai-elements/agent-workspace.tsx
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "执行中"
@@ -4438,6 +4525,10 @@ msgstr "打开音色「{0}」的试听配置，模型：{1}"
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "执行失败"
 #~ msgstr "执行失败"
+
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "执行步骤"
+msgstr "执行步骤"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "执行详情"
@@ -4982,6 +5073,10 @@ msgstr "收起目录"
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "收起轨道"
 msgstr "收起轨道"
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "收起过程"
+msgstr "收起过程"
 
 #. Collapse the inline voice editor in the generation check
 #: src/components/projects/chapter-generation-check.tsx
@@ -5658,6 +5753,10 @@ msgstr "更新文件的签名校验失败。"
 msgid "更新消息"
 msgstr "更新消息"
 
+#: src/components/assistant-ui/tools/tool-presentation.ts
+msgid "更新计划"
+msgstr "更新计划"
+
 #: src/components/analysis/version-history.tsx
 msgid "更早的分析"
 msgstr "更早的分析"
@@ -5827,6 +5926,10 @@ msgstr "未绑定"
 msgid "未能下载更新，请重试。"
 msgstr "未能下载更新，请重试。"
 
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "未能停止子任务，可再次点击停止。"
+msgstr "未能停止子任务，可再次点击停止。"
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "未能安装更新，请重试。"
 msgstr "未能安装更新，请重试。"
@@ -5842,6 +5945,10 @@ msgstr "未能开始生成"
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "未能开始生成，请重试。"
 #~ msgstr "未能开始生成，请重试。"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "未能更新队列，请重试。"
+msgstr "未能更新队列，请重试。"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "未能生成选区归属建议。"
@@ -6107,9 +6214,9 @@ msgstr "查看分析"
 #~ msgid "查看分析结果"
 #~ msgstr "查看分析结果"
 
-#: src/components/ai-elements/session-messages.tsx
-#~ msgid "查看分章方案"
-#~ msgstr "查看分章方案"
+#: src/components/assistant-ui/thread/task-artifacts.tsx
+msgid "查看分章方案"
+msgstr "查看分章方案"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "查看助手"
@@ -6131,6 +6238,10 @@ msgstr "查看原文上下文"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "查看参考信息"
 msgstr "查看参考信息"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "查看子任务：{title}"
+msgstr "查看子任务：{title}"
 
 #. 打开已检查音色包的选择列表
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -6162,6 +6273,10 @@ msgstr "查看我的音色"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看方案"
 #~ msgstr "查看方案"
+
+#: src/components/assistant-ui/thread/task-artifacts.tsx
+msgid "查看朗读批次"
+msgstr "查看朗读批次"
 
 #. 打开已保存模型的操作与详情，变量是模型名
 #. placeholder {0}: model.name
@@ -6204,6 +6319,14 @@ msgstr "查看结果与审阅状态"
 msgid "查看详情"
 msgstr "查看详情"
 
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "查看过程"
+msgstr "查看过程"
+
+#: src/components/assistant-ui/thread/task-artifacts.tsx
+msgid "查看选角建议"
+msgstr "查看选角建议"
+
 #: src/components/voices/my-voice-library.tsx
 msgid "查看音色，在管理音色中核对"
 msgstr "查看音色，在管理音色中核对"
@@ -6219,9 +6342,22 @@ msgstr "查看音色「{0}」"
 #~ msgid "查看音色「{name}」"
 #~ msgstr "查看音色「{name}」"
 
+#: src/components/assistant-ui/thread/task-artifacts.tsx
+msgid "查看章节分析"
+msgstr "查看章节分析"
+
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "查看章节目录"
 msgstr "查看章节目录"
+
+#: src/components/assistant-ui/thread/task-artifacts.tsx
+msgid "查看章节音频"
+msgstr "查看章节音频"
+
+#. placeholder {0}: counts.read
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "查阅 {0} 次"
+msgstr "查阅 {0} 次"
 
 #. 音色的稳定标识与时间记录分组
 #: src/components/voices/voice-detail-content.tsx
@@ -6635,7 +6771,7 @@ msgstr "正在保存音色包"
 msgid "正在停止"
 msgstr "正在停止"
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "正在停止 {title}"
 msgstr "正在停止 {title}"
 
@@ -6678,6 +6814,10 @@ msgstr "正在准备所需资源，请稍候。"
 msgid "正在准备旁白"
 msgstr "正在准备旁白"
 
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "正在准备章节音频…"
+msgstr "正在准备章节音频…"
+
 #. placeholder {0}: project.chapters.find((c) => c.id === ai.snapshot?.run?.workspaceContext?.chapterId)?.title ?? t`章节`
 #: src/components/projects/imported-workspace.tsx
 msgid "正在分析 {0}"
@@ -6690,6 +6830,10 @@ msgstr "正在分析 {0}"
 #: src/components/listening/batch-progress.tsx
 msgid "正在分析角色"
 msgstr "正在分析角色"
+
+#: src/components/assistant-ui/tools/agent-tool-ui.tsx
+msgid "正在分析章节…"
+msgstr "正在分析章节…"
 
 #: src/components/listening/batch-progress.tsx
 msgid "正在分配音色"
@@ -6708,6 +6852,7 @@ msgid "正在加载更早的消息"
 msgstr "正在加载更早的消息"
 
 #: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "正在加载更早的消息…"
 msgstr "正在加载更早的消息…"
 
@@ -7302,6 +7447,10 @@ msgstr "没有可选择的音色，请在音色中心或模型中心准备。"
 #~ msgid "没有合适的音色？"
 #~ msgstr "没有合适的音色？"
 
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "没有子任务输出"
+msgstr "没有子任务输出"
+
 #: src/components/projects/chapter-cleanup-review.tsx
 msgid "没有已排除的章节。"
 msgstr "没有已排除的章节。"
@@ -7335,6 +7484,11 @@ msgstr "沿用 {0} 段，重做 {1} 段"
 #: src/components/listening/batch-progress.tsx
 msgid "沿用已有音频"
 msgstr "沿用已有音频"
+
+#. placeholder {0}: counts.task
+#: src/components/assistant-ui/elements/activity-group.tsx
+msgid "派发 {0} 个子任务"
+msgstr "派发 {0} 个子任务"
 
 #. 应用外观选项
 #: src/components/settings/settings-panel.tsx
@@ -7730,9 +7884,25 @@ msgstr "生成音频中"
 msgid "用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。"
 msgstr "用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "用当前配置继续队列"
+msgstr "用当前配置继续队列"
+
 #: src/components/voices/audition-panel.tsx
 #~ msgid "用新文本生成试听，结果显示在下方任务中。"
 #~ msgstr "用新文本生成试听，结果显示在下方任务中。"
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "用时 {minutes} 分 {seconds} 秒"
+msgstr "用时 {minutes} 分 {seconds} 秒"
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "用时 {seconds} 秒"
+msgstr "用时 {seconds} 秒"
+
+#: src/components/assistant-ui/elements/thread.aui.tsx
+msgid "用时不足 1 秒"
+msgstr "用时不足 1 秒"
 
 #. 打开候选的模型试听设置
 #: src/components/voices/voice-candidate-card.tsx
@@ -8037,6 +8207,10 @@ msgstr "移除已确认，但候选仍在列表中；请重新读取核对。"
 #~ msgid "移除引用"
 #~ msgstr "移除引用"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "移除待发送消息"
+msgstr "移除待发送消息"
+
 #: src/components/voices/voice-candidate-card.tsx
 msgid "移除未完成，候选仍保留。请等待相关试听任务结束后重试。"
 msgstr "移除未完成，候选仍保留。请等待相关试听任务结束后重试。"
@@ -8152,6 +8326,10 @@ msgstr "等待你的回答"
 #: src/components/voices/studio-job-feedback.tsx
 msgid "等待前面的任务结束后开始。"
 msgstr "等待前面的任务结束后开始。"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "等待子任务输出…"
+msgstr "等待子任务输出…"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "等待工具输入"
@@ -8461,6 +8639,10 @@ msgstr "编程套餐"
 #~ msgid "编辑「{name}」的片段属性"
 #~ msgstr "编辑「{name}」的片段属性"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "编辑待发送消息"
+msgstr "编辑待发送消息"
+
 #. Edit the user’s message in the assistant thread
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "编辑消息"
@@ -8686,6 +8868,10 @@ msgstr "解绑"
 #: src/components/projects/binding-recovery.tsx
 msgid "解除声音绑定：{target}"
 msgstr "解除声音绑定：{target}"
+
+#: src/components/assistant-ui/thread/session-plan.tsx
+msgid "计划"
+msgstr "计划"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "计算完成"
@@ -9533,6 +9719,11 @@ msgstr "输出限制 {0}"
 msgid "边界变化可能使相关分析失效；历史与人工记录保留，不会自动迁移。"
 msgstr "边界变化可能使相关分析失效；历史与人工记录保留，不会自动迁移。"
 
+#: src/components/assistant-ui/thread/session-palette.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "运行中"
+msgstr "运行中"
+
 #. 模型在本机还是远端运行
 #: src/components/models/model-properties.tsx
 msgid "运行方式"
@@ -9560,6 +9751,10 @@ msgstr "返回"
 #: src/components/projects/imported-workspace.tsx
 msgid "返回 AI 助手"
 msgstr "返回 AI 助手"
+
+#: src/components/assistant-ui/thread/subagent-panel.tsx
+msgid "返回上一级"
+msgstr "返回上一级"
 
 #. Returns from continuous listening details to the open assistant conversation
 #: src/components/projects/imported-workspace.tsx
@@ -9800,7 +9995,7 @@ msgstr "追加原文文件"
 msgid "追问 {0}"
 msgstr "追问 {0}"
 
-#: src/components/assistant-ui/thread/agent-workspace.tsx
+#: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "追问 {title}"
 msgstr "追问 {title}"
 
@@ -10334,6 +10529,10 @@ msgstr "重新读取并放弃此音色草稿"
 msgid "重新读取并放弃草稿"
 msgstr "重新读取并放弃草稿"
 
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "重新读取消息队列"
+msgstr "重新读取消息队列"
+
 #: src/components/chapter-structure/recovery.tsx
 msgid "重新读取目录"
 msgstr "重新读取目录"
@@ -10612,6 +10811,14 @@ msgstr "问题反馈"
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "问题类型"
 #~ msgstr "问题类型"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "队列已暂停"
+msgstr "队列已暂停"
+
+#: src/components/assistant-ui/thread/message-queue.tsx
+msgid "队列已更新，请核对后重试。"
+msgstr "队列已更新，请核对后重试。"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "阶段未知"

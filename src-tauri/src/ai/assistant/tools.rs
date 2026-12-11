@@ -165,6 +165,13 @@ impl WorkspaceTools {
         }
 
         let output = match command {
+            Command::UpdatePlan(plan) => {
+                plan.validate().map_err(|_| ToolFailure::InvalidArguments)?;
+                if !call.delegated {
+                    plan.store(&tx, &session.id).await?;
+                }
+                serde_json::json!(plan.items)
+            }
             Command::RequestInput(RequestInput { message }) => {
                 let interrupt =
                     ai::interrupts::request(&tx, &self.lease, &call.id, &message).await?;

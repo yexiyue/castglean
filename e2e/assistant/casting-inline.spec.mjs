@@ -203,3 +203,49 @@ test("a late casting preview cannot replace a newer playback selection", async (
     command === "voice_audio_lease" && args.id === "synthetic-casting-audio"
   )).toBe(false);
 });
+
+for (const action of ["auto", "cast"]) {
+  test(`casting approval from ${action} updates the original checklist through continuation and replay`, async ({ page }) => {
+    await page.goto("/project/fixture-project?fixture=desktop&analysis=1&agentInterrupt=1&agentApproval=1");
+    await openRightView(page, "assistant");
+    const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+    await input.fill(action === "cast" ? "/cast" : "给角色配声音");
+    if (action === "cast") await expect(page.getByRole("option", { name: /\/cast$/ })).toBeVisible();
+    await input.press("Enter");
+    const plans = page.locator('[data-slot="casting-plan"]');
+    await expect(plans).toHaveCount(1);
+    const originId = await page.evaluate(() => window.fixture.calls.find(c => c.command === "agent_start").args.request.input.runId);
+    const plan = page.locator(`[data-message-id="${originId}:reply"] [data-slot="casting-plan"]`);
+    await plan.getByRole("button", { name: /等待确认试听方案/ }).click();
+    await plan.getByRole("checkbox", { name: "旁白" }).check();
+    await plan.getByRole("textbox", { name: "旁白的试听文本" }).fill("修改后的试听文本");
+    await plan.getByRole("button", { name: "批准所选试听" }).click();
+    await expect(page.getByText("已完成试听并保存选角建议。", { exact: true })).toBeVisible();
+    await expect(plans).toHaveCount(1);
+    const saved = plan.getByRole("button", { name: /选角建议已保存/ });
+    await expect(saved).toHaveAttribute("aria-expanded", "true");
+    await expect(plan.getByText(/已处理 1\/1 条试听/)).toBeVisible();
+    const starts = await page.evaluate(() => window.fixture.calls.filter(c => c.command === "agent_start").map(c => c.args.request));
+    expect(starts).toHaveLength(2);
+    expect(starts[0].workspaceContext.action).toBe(action);
+    expect(starts[1].input.runId).not.toBe(starts[0].input.runId);
+    expect(starts[1].input.forwardedProps.continueRunId).toBe(starts[0].input.runId);
+    expect(starts[1].input.resume).toMatchObject([{
+      interruptId: starts[0].input.runId + ":audition", status: "resolved",
+      payload: { decision: "approve", items: [{ id: "voice", text: "修改后的试听文本" }] },
+    }]);
+
+    const switcher = page.getByRole("button", { name: /切换会话/ });
+    await switcher.click();
+    await page.getByRole("button", { name: "新建会话", exact: true }).click();
+    await expect(plans).toHaveCount(0);
+    await switcher.click();
+    await page.getByRole("option").first().click();
+    await expect(saved).toBeVisible();
+    await expect(plans).toHaveCount(1);
+    await input.fill("另一次选角");
+    await input.press("Enter");
+    await expect(plans).toHaveCount(2);
+    await expect(plans.getByRole("button", { name: /等待确认试听方案/ })).toHaveCount(1);
+  });
+}

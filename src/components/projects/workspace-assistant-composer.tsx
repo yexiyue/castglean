@@ -1,5 +1,7 @@
+import { useMemo, useRef } from "react";
 import type { Unstable_SlashCommand } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { FollowupQueue } from "@/components/assistant-ui/thread/message-queue";
 import { ModelSelector } from "@/components/assistant-ui/elements/model-selector";
 import { ContextUsage } from "@/components/assistant-ui/input/context-usage";
 import { ReasoningPicker } from "@/components/assistant-ui/input/reasoning-picker";
@@ -31,7 +33,7 @@ export function WorkspaceAssistantComposer({
   commands: readonly Unstable_SlashCommand[];
   context: AssistantReference | undefined;
   contextTitleForDraft: string;
-  clearReference: (sessionId: string, reference: AssistantReference) => void;
+  clearReference: (reference: AssistantReference) => void;
   onOpenSettings: (returnFocusTo?: HTMLElement) => void;
 }) {
   const { t } = useLingui();
@@ -51,6 +53,17 @@ export function WorkspaceAssistantComposer({
   } = assistant;
   const run = ai.snapshot?.run;
   const { enabled: controlling, target } = ai.collaboration;
+  const draftKey = useMemo(
+    () => JSON.stringify([draft, context]),
+    [draft, context],
+  );
+  const latestDraft = useRef({ session: ai.sessionId, draftKey, target });
+  latestDraft.current = { session: ai.sessionId, draftKey, target };
+  const pendingAdd = ai.messageQueue.pendingAdd;
+  const quotedText = (text: string) =>
+    context
+      ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
+      : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
       {needsModelConfirmation ? (
@@ -68,6 +81,38 @@ export function WorkspaceAssistantComposer({
           </Button>
         </div>
       ) : null}
+      <FollowupQueue
+        key={ai.sessionId}
+        ai={ai}
+        draftKey={draftKey}
+        text={
+          draft.trim() && context && !context.selection
+            ? quotedText(draft)
+            : draft
+        }
+        context={
+          context && {
+            chapterId: context.chapterId,
+            selection: context.selection,
+          }
+        }
+        showAdd={
+          !!(pendingAdd || ai.active || ai.messageQueue.queue?.items.length) &&
+          !target
+        }
+        requestReady={!requestUnavailable}
+        onAdded={() => {
+          const latest = latestDraft.current;
+          if (
+            latest.session === ai.sessionId &&
+            !latest.target &&
+            latest.draftKey !== draftKey
+          )
+            return;
+          onDraftChange("", draft);
+          if (context) clearReference(context);
+        }}
+      />
       <SessionInput
         focusToken={target?.focusToken ?? context}
         recipient={
@@ -81,7 +126,7 @@ export function WorkspaceAssistantComposer({
             title: contextTitleForDraft,
             text: context.text,
             line: context.line,
-            onRemove: () => clearReference(ai.sessionId, context),
+            onRemove: () => clearReference(context),
           }
         }
         answering={(ai.snapshot?.interrupts.length ?? 0) > 0}
@@ -95,18 +140,20 @@ export function WorkspaceAssistantComposer({
         commands={commands}
         value={draft}
         onChange={onDraftChange}
-        disabled={ai.active ? !controlling : requestUnavailable}
+        disabled={
+          (!target && pendingAdd?.draftKey === draftKey) ||
+          (ai.active ? !controlling : requestUnavailable)
+        }
         stopping={run?.status === "cancelling"}
         active={ai.active}
         activeSend={controlling}
         onStop={ai.stop}
         onSend={async (text) => {
-          const id = ai.sessionId;
           const sentContext = context;
           try {
             const message =
               context && (controlling || !context.selection)
-                ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
+                ? quotedText(text)
                 : text;
             if (controlling) {
               await ai.collaboration.send(message);
@@ -118,7 +165,7 @@ export function WorkspaceAssistantComposer({
             return;
           }
           onDraftChange("", text);
-          if (sentContext) clearReference(id, sentContext);
+          if (sentContext) clearReference(sentContext);
         }}
         toolbar={
           <>

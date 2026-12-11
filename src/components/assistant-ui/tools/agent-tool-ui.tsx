@@ -4,6 +4,10 @@ import type {
 } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useContext } from "react";
+import {
+  LiveActivityLabel,
+  useLiveActivity,
+} from "@/components/assistant-ui/elements/live-activity";
 import { TaskCard } from "@/components/assistant-ui/elements/task-card";
 import { TaskCardLane } from "@/components/assistant-ui/elements/task-card.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
@@ -81,8 +85,42 @@ export function useAgentToolPresentation() {
   };
 }
 
+function StandaloneActivity({
+  part,
+  label,
+}: {
+  part: ToolCallMessagePartProps;
+  label: string;
+}) {
+  const toolCallId = useLiveActivity()?.toolCallId;
+  const { icon: Icon } = toolPresentation(part.toolName);
+  return (
+    <p
+      role="status"
+      className="flex min-w-0 items-center gap-2 px-1.5 py-1 text-xs text-muted-foreground"
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">
+        {toolCallId === part.toolCallId ? (
+          <LiveActivityLabel>{label}</LiveActivityLabel>
+        ) : (
+          label
+        )}
+      </span>
+    </p>
+  );
+}
+
+export const ListenToChapterTool: ToolCallMessagePartComponent = (part) => {
+  const { t } = useLingui();
+  return taskStateOf(part) === "working" ? (
+    <StandaloneActivity part={part} label={t`正在准备章节音频…`} />
+  ) : null;
+};
+
 export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
   const context = useContext(DomainToolContext);
+  const { t } = useLingui();
   const reference = part.isError
     ? undefined
     : parseToolResult(part.result)?.reference;
@@ -96,19 +134,18 @@ export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
       />
     );
   }
+  if (taskStateOf(part) === "working")
+    return <StandaloneActivity part={part} label={t`正在提交分章方案…`} />;
   return (
     <p role="status" className="text-sm text-muted-foreground">
-      {part.status?.type === "running" ? (
-        <Trans>正在提交分章方案…</Trans>
-      ) : (
-        <Trans>分章方案未能提交。</Trans>
-      )}
+      <Trans>分章方案未能提交。</Trans>
     </p>
   );
 };
 
 export const DelegatedAnalysisTool: ToolCallMessagePartComponent = (part) => {
   const context = useContext(DomainToolContext);
+  const { t } = useLingui();
   if (part.isError) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -116,6 +153,8 @@ export const DelegatedAnalysisTool: ToolCallMessagePartComponent = (part) => {
       </p>
     );
   }
+  if (taskStateOf(part) === "working")
+    return <StandaloneActivity part={part} label={t`正在分析章节…`} />;
   const reference = parseToolResult(part.result)?.reference;
   if (!context || reference?.kind !== "chapter_analysis") return null;
   return (
@@ -132,6 +171,7 @@ export const SelectionAttributionTool: ToolCallMessagePartComponent = (
   part,
 ) => {
   const context = useContext(DomainToolContext);
+  const { t } = useLingui();
   const result = part.isError
     ? undefined
     : selectionAttributionSuggestion.safeParse(
@@ -141,13 +181,11 @@ export const SelectionAttributionTool: ToolCallMessagePartComponent = (
     !result?.success ||
     result.data.target.source.projectId !== context?.projectId
   ) {
+    if (taskStateOf(part) === "working")
+      return <StandaloneActivity part={part} label={t`正在生成归属建议…`} />;
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        {part.status?.type === "running" ? (
-          <Trans>正在生成归属建议…</Trans>
-        ) : (
-          <Trans>未能生成选区归属建议。</Trans>
-        )}
+        <Trans>未能生成选区归属建议。</Trans>
       </p>
     );
   }

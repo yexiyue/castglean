@@ -131,6 +131,33 @@ impl Runtime {
     }
 
     pub(super) async fn dispatch(&self, queue: &mut SqliteStorage<RunJob>) -> Result<(), AiError> {
+        if let Some(app) = self.app.get() {
+            use tauri::Manager;
+            let gate = app.state::<crate::desktop_updates::InstallGate>();
+            if let Ok(_admission) = crate::desktop_updates::admit(gate.inner()) {
+                for session in ai::queue::eligible(&self.db).await? {
+                    match ai::queue::advance(&self.db, &session, async |config| {
+                        let llm = self.llm.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            llm.acquire(&config.selection)
+                                .ok()
+                                .filter(|lease| lease.connection.revision == config.revision)
+                        })
+                        .await
+                        .map_err(|_| AiError::StorageFailed)
+                    })
+                    .await
+                    {
+                        Ok(true) => {
+                            ai::queue::notify(app, &session);
+                            let _ = self.stream.publish(&session).await;
+                        }
+                        Err(error) => tracing::warn!(%error, "follow-up queue dispatch failed"),
+                        Ok(false) => {}
+                    }
+                }
+            }
+        }
         let now = now();
         // Inspect all eligible intents: a long queue for connection A must not
         // hide runnable work for B behind an arbitrary first-page limit.

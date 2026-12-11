@@ -9,6 +9,28 @@ async function open(browser, scenario) {
   return page;
 }
 
+for (const live of [false, true]) {
+  test(`upward history paging preserves the visible message (live: ${live})`, async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 560 });
+    await page.goto("/__agent-session-regressions?scenario=paging" + (live ? "&live=1" : ""));
+    const log = page.getByRole("log");
+    const line = log.getByText("问题 20", { exact: true });
+    await expect(line).toBeAttached();
+    await expect.poll(() => log.evaluate(el => el.scrollTop)).toBeGreaterThan(300);
+    const initialSubscriptions = await page.evaluate(() => window.agentRegression.calls.filter(c => c === "agent_subscribe").length);
+    const before = await line.evaluate(el => {
+      const log = el.closest('[role="log"]');
+      log.scrollTop = 48;
+      return el.getBoundingClientRect().y;
+    });
+    const old = log.getByText("最早的问题", { exact: true });
+    await expect(old).toHaveCount(1);
+    await expect.poll(async () => Math.abs(await line.evaluate(el => el.getBoundingClientRect().y) - before)).toBeLessThanOrEqual(1);
+    await expect(log.getByRole("button", { name: "加载更早的消息" })).toHaveCount(0);
+    if (live) expect(await page.evaluate(() => window.agentRegression.calls.filter(c => c === "agent_subscribe").length)).toBe(initialSubscriptions);
+  });
+}
+
 test("the session popover creates and switches conversations with the keyboard", async ({ flowBrowser }) => {
   const page = await open(flowBrowser, "history");
   const switcher = page.getByRole("button", { name: /^切换会话：/ });
@@ -55,6 +77,30 @@ test("abandoning an unaccepted answer rebuilds authoritative interrupts and pres
   expect(calls.filter(c => c === "agent_history")).toHaveLength(2);
   expect(calls.filter(c => c === "agent_subscribe")).toHaveLength(2);
   expect(calls).not.toContain("agent_cancel");
+});
+
+test("rereading a session with an open question retains the reply and restores the answer action", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "interrupt&olderReadFailure=1");
+  const reply = page.getByRole("log").locator('[data-slot="aui_assistant-message-root"]').first();
+  const previous = await reply.elementHandle();
+  const answer = page.getByRole("textbox", { name: "请补充章节范围" });
+  await answer.fill("第二章");
+  await page.getByRole("button", { name: "加载更早的消息" }).click();
+  const reread = page.getByRole("button", { name: "重新读取会话" });
+  const subscriptions = () => page.evaluate(() =>
+    window.agentRegression.calls.filter(command => command === "agent_subscribe").length);
+  const initialSubscriptions = await subscriptions();
+  await reread.click();
+  await expect.poll(subscriptions).toBe(initialSubscriptions + 1);
+  await expect(reread).toHaveCount(0);
+  await expect(answer).toHaveValue("第二章");
+  await page.getByRole("button", { name: "提交回答并继续任务" }).click();
+  await expect.poll(() => page.evaluate(() =>
+    window.agentRegression.submissions.map(({ request }) => request.input.resume),
+  )).toEqual([[{ interruptId: "question", status: "resolved", payload: "第二章" }]]);
+  await expect(answer).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止生成", exact: true })).toBeVisible();
+  expect(await previous.evaluate(node => node.isConnected)).toBe(true);
 });
 
 test("a root professional task stops from the composer toolbar", async ({ flowBrowser }) => {

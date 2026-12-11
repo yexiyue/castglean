@@ -194,7 +194,7 @@ pub(crate) async fn start_analysis(
 }
 
 pub(crate) async fn start_desktop(
-    db: &DatabaseConnection,
+    db: &impl TransactionTrait<Transaction = DatabaseTransaction>,
     request: StartRun,
     casting_catalog: Option<crate::voice_binding::CatalogSnapshot>,
     resources: Option<&crate::voice_binding::suggest::auditions::ApprovalInventory>,
@@ -756,6 +756,36 @@ mod tests {
             .exec(db)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn history_reports_the_persisted_turn_duration() {
+        let (_root, db, session) = fixture().await;
+        let run = start(&db, request(&session), None).await.unwrap();
+        let start_seconds = run.started_at_seconds.unwrap();
+        assert_eq!(run.elapsed_seconds, None);
+        sql(
+            &db,
+            &format!("UPDATE ai_runs SET finished_at = '{}'", start_seconds + 607),
+        )
+        .await;
+        let active_page = super::super::history::page(&db, &session.id, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(active_page.run.unwrap().elapsed_seconds, Some(607));
+        sql(
+            &db,
+            "UPDATE ai_runs SET status = 'succeeded', created_at = '900'",
+        )
+        .await;
+        for (end, expected) in [("1507", Some(607)), ("899", None), ("unknown", None)] {
+            sql(&db, &format!("UPDATE ai_runs SET finished_at = '{end}'")).await;
+            let page = super::super::history::page(&db, &session.id, None, 10)
+                .await
+                .unwrap();
+            assert_eq!(page.run.unwrap().elapsed_seconds, expected);
+            assert_eq!(page.runs[0].elapsed_seconds, expected);
+        }
     }
 
     #[tokio::test]

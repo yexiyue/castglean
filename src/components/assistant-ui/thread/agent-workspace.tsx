@@ -1,4 +1,4 @@
-import type { Interrupt } from "@ag-ui/core";
+import type { Interrupt, Message } from "@ag-ui/core";
 import {
   ActionBarMorePrimitive,
   AssistantRuntimeProvider,
@@ -12,16 +12,20 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
+  useRef,
   useMemo,
   useState,
 } from "react";
 import {
   ActivityGroup,
+  ReplyActivityStatus,
   type ToolCallPart,
 } from "@/components/assistant-ui/elements/activity-group";
-import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { TaskTranscript } from "@/components/assistant-ui/elements/task-card.aui";
+import { ReplyActivityProvider } from "@/components/assistant-ui/elements/live-activity";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
+import { SubagentPanel, SubagentDirectoryButton, TranscriptTaskLink } from "./subagent-panel";
+import { taskLabel } from "@/components/assistant-ui/utils/task";
 import {
   Thread,
   ThreadAssistantMessage,
@@ -32,6 +36,7 @@ import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
   AgentToolUI,
   DelegatedAnalysisTool,
+  ListenToChapterTool,
   SelectionAttributionTool,
   SplitProposalTool,
   useAgentToolPresentation,
@@ -39,15 +44,15 @@ import {
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
+  DomainToolResult,
+  domainToolNames,
+} from "@/components/assistant-ui/tools/domain-tool-card";
+import {
   DomainToolContext,
   type DomainToolContextValue,
   DomainToolProvider,
   type WorkspaceDomainContext,
 } from "@/components/assistant-ui/tools/domain-tool-context";
-import {
-  DomainToolResult,
-  domainToolNames,
-} from "@/components/assistant-ui/tools/domain-tool-card";
 import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfaces/chapter-audio-result";
 import {
   StartRecovered,
@@ -55,10 +60,16 @@ import {
 } from "@/components/assistant-ui/tools/start-recovery";
 import {
   ChatBranchIcon,
-  MessageCircleQuestionIcon,
-  SquareIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { TaskArtifacts } from "./task-artifacts";
+import { SessionPlan } from "./session-plan";
+import { activeRun } from "@/lib/ai";
+import type { CastingProgress, RunStatus } from "@/lib/bindings";
+import {
+  activityState,
+  completedTurnSummaryStart,
+} from "@/components/assistant-ui/utils/activity";
 import type { useAiSession } from "@/hooks/use-ai-session";
 
 const toolConfig = AuiConfig({
@@ -76,7 +87,7 @@ const toolConfig = AuiConfig({
       },
       listen_to_chapter: {
         type: "backend",
-        render: () => null,
+        render: ListenToChapterTool,
         display: "standalone",
       },
       analyze_chapter: {
@@ -161,10 +172,12 @@ export function AgentWorkspace({
     <AssistantRuntimeProvider runtime={ai.runtime} config={toolConfig}>
       <AgentWorkspaceContext.Provider value={workspace}>
         <DomainToolProvider value={toolContext}>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <SubagentPanel key={ai.sessionId} ai={ai}>
             <Thread
               autoFocus={false}
-              composer={composer}
+              replaying={ai.loading || ai.olderLoading}
+              promptSubmission={ai.promptSubmission}
+              composer={composer && <><div className="flex flex-wrap items-center gap-1 empty:hidden"><SessionPlan items={ai.snapshot?.plan} /><SubagentDirectoryButton /></div>{composer}</>}
               components={{
                 ToolFallback: AgentToolUI,
                 ActivityGroup: WorkspaceActivityGroup,
@@ -175,7 +188,7 @@ export function AgentWorkspace({
                 ...(welcome !== undefined ? { Welcome: welcome } : {}),
               }}
             />
-          </div>
+          </SubagentPanel>
         </DomainToolProvider>
       </AgentWorkspaceContext.Provider>
     </AssistantRuntimeProvider>
@@ -188,55 +201,25 @@ function activityResult(part: ToolCallPart) {
   ) : null;
 }
 
-function SubagentActions({ id }: { id: string }) {
-  const { ai } = useWorkspace();
-  const { t } = useLingui();
-  const [stopping, setStopping] = useState(false);
-  const collaboration = ai.collaboration;
-  const task = collaboration.runningTask(id);
-  if (!task) return null;
-  const title = task.title;
-  return (
-    <>
-      <TooltipIconButton
-        size="icon-xs"
-        tooltip={t`追问 ${title}`}
-        aria-pressed={collaboration.target?.task.id === id}
-        onClick={() => collaboration.focusTask(id)}
-      >
-        <MessageCircleQuestionIcon />
-      </TooltipIconButton>
-      <TooltipIconButton
-        size="icon-xs"
-        tooltip={stopping ? t`正在停止 ${title}` : t`停止 ${title}`}
-        disabled={stopping}
-        onClick={async () => {
-          setStopping(true);
-          try {
-            await collaboration.stopTask(id);
-          } catch {
-            // The session renders the host's rejection.
-            setStopping(false);
-          }
-        }}
-      >
-        <SquareIcon />
-      </TooltipIconButton>
-    </>
-  );
-}
-
-function WorkspaceActivityGroup({ group }: { group: ThreadGroupPart }) {
+function WorkspaceActivityGroup({
+  group,
+  hideSteps,
+}: {
+  group: ThreadGroupPart;
+  hideSteps?: boolean;
+}) {
   const present = useAgentToolPresentation();
+  const recordId = useAuiState(s => s.message.id);
   return (
     <ActivityGroup
-      group={group}
+      indices={group.indices}
+      hideSteps={hideSteps}
       present={present}
-      nested={(messages) => (
-        <TaskTranscript messages={messages} tools={AgentToolUI} />
+      taskRow={(part, liveLabel) => (
+        <TranscriptTaskLink recordId={recordId} taskId={part.toolCallId}
+          fallback={taskLabel(part.toolName, part.args)} liveLabel={liveLabel} controls />
       )}
       result={activityResult}
-      trailing={(part) => <SubagentActions id={part.toolCallId} />}
     />
   );
 }
@@ -250,6 +233,15 @@ function AssistantMessageWithResults() {
   const page = ai.snapshot;
   const record = page?.records.find((row) => row.id === id);
   const run = page?.runs.find((item) => item.id === record?.runId);
+  const runReply =
+    run &&
+    page?.records
+      .filter((row) => row.role === "assistant" && row.runId === run.id)
+      .at(-1)?.id === id;
+  const hostRunning =
+    run && page
+      ? Boolean(runReply && page.run?.id === run.id && activeRun(page.run))
+      : undefined;
   const pastFailure =
     run &&
     run.id !== page?.run?.id &&
@@ -266,104 +258,178 @@ function AssistantMessageWithResults() {
     ) ?? [];
   const progress =
     run &&
+    runReply &&
     (context?.action === "listen" || context?.action === "analyze") &&
     !results.some((item) =>
       ["chapter_analysis", "chapter_audio"].includes(item.kind),
     );
-  return (
-    <ThreadAssistantMessage
-      showRuntimeError={false}
-      moreActions={
-        record?.forkable && !ai.active ? (
-          <ActionBarMorePrimitive.Item
-            disabled={forking}
-            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none hover:bg-accent focus:bg-accent"
-            onClick={() => {
-              setForking(true);
-              void ai.forkSession(id).finally(() => setForking(false));
-            }}
-          >
-            <ChatBranchIcon className="size-4" />
-            {t`从此回复分叉会话`}
-          </ActionBarMorePrimitive.Item>
-        ) : null
-      }
-      artifacts={
-        <>
-          {pastFailure && (
-            <p className="text-xs text-muted-foreground">
-              {t`此尝试未完成，已有内容保留。`}
-            </p>
-          )}
-          {progress && (
-            <ChapterAnalysisTask
-              runId={run.id}
-              sequence={page?.session.sequence}
-              runStatus={run.status}
-              chapterTitle={
-                context?.chapterId
-                  ? chapterTitle?.(context.chapterId)
-                  : undefined
-              }
-            />
-          )}
-          {plans
-            .filter((plan) => plan.anchor === id)
-            .map((plan) => (
-              <CastingPlanInWorkspace key={plan.key} plan={plan} />
-            ))}
-          {results.map((item) =>
-            item.kind === "chapter_audio" && context?.chapterId ? (
-              <ChapterAudioResult
-                key={item.id}
-                projectId={projectId}
-                chapterId={context.chapterId}
-                runId={item.id}
-              />
-            ) : (
-              <AgentResult
-                key={item.id}
-                projectId={projectId}
-                reference={item}
-                version={domain?.version}
-                onReview={domain?.onReview}
-              />
-            ),
-          )}
-        </>
+  const succeeded =
+    runReply && run.status === "succeeded" && record?.status === "complete";
+  const hasResult = Boolean(
+    record?.results.length ||
+      toolResults.size ||
+      plans.some((plan) => plan.anchor === id),
+  );
+  const summaryStart = useAuiState((s) =>
+    succeeded
+      ? completedTurnSummaryStart(
+          s.message.parts,
+          (name) => Boolean(s.tools.toolUIs?.[name]?.[0]?.standalone),
+          hasResult || s.message.parts.some(
+            (part) => part.type === "tool-call" &&
+              part.toolName === "suggest_selection_attribution" && part.result != null,
+          ),
+        )
+      : undefined,
+  );
+  const failed = useAuiState((s) =>
+    summaryStart === undefined
+      ? 0
+      : s.message.parts.filter(
+          (part) =>
+            part.type === "tool-call" && activityState(part) === "failed",
+        ).length,
+  );
+  const taskProgress = progress && (
+    <ChapterAnalysisTask
+      inline
+      runId={run.id}
+      sequence={page?.session.sequence}
+      runStatus={run.status}
+      chapterTitle={
+        context?.chapterId ? chapterTitle?.(context.chapterId) : undefined
       }
     />
   );
+  return (
+    <ReplyActivityProvider hostRunning={hostRunning} progress={taskProgress}>
+      <ThreadAssistantMessage
+        showRuntimeError={false}
+        turn={{ summaryStart, elapsedSeconds: run?.elapsedSeconds, failed }}
+        activityFooter={
+          summaryStart === undefined ? <ReplyActivityStatus startedAtSeconds={run?.startedAtSeconds} /> : taskProgress
+        }
+        showIndicator={false}
+        moreActions={
+          record?.forkable && !ai.active ? (
+            <ActionBarMorePrimitive.Item
+              disabled={forking}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none hover:bg-accent focus:bg-accent"
+              onClick={() => {
+                setForking(true);
+                void ai.forkSession(id).finally(() => setForking(false));
+              }}
+            >
+              <ChatBranchIcon className="size-4" />
+              {t`从此回复分叉会话`}
+            </ActionBarMorePrimitive.Item>
+          ) : null
+        }
+        artifacts={
+          <>
+            {pastFailure && (
+              <p className="text-xs text-muted-foreground">
+                {t`此尝试未完成，已有内容保留。`}
+              </p>
+            )}
+            {plans
+              .filter((plan) => plan.anchor === id)
+              .map((plan) => (
+                <CastingPlanInWorkspace key={plan.key} plan={plan} />
+              ))}
+            {succeeded && record?.subagents?.map(task => {
+              const childResults = task.results?.filter(ref => !results.some(other => other.id === ref.id && other.kind === ref.kind));
+              return childResults?.length ? <div key={task.id} className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span>{task.title}</span><TaskArtifacts results={childResults} chapterId={context?.chapterId} />
+              </div> : null;
+            })}
+            {results.map((item) =>
+              item.kind === "chapter_audio" && context?.chapterId ? (
+                <ChapterAudioResult
+                  key={item.id}
+                  projectId={projectId}
+                  chapterId={context.chapterId}
+                  runId={item.id}
+                />
+              ) : (
+                <AgentResult
+                  key={item.id}
+                  projectId={projectId}
+                  reference={item}
+                  version={domain?.version}
+                  onReview={domain?.onReview}
+                />
+              ),
+            )}
+          </>
+        }
+      />
+    </ReplyActivityProvider>
+  );
 }
 
-function castingPlans(page: Ai["snapshot"]) {
+type CastingChecklist = {
+  key: string;
+  anchor?: string;
+  status: RunStatus;
+  progress?: CastingProgress;
+  published: boolean;
+  interrupt?: Interrupt;
+  active: boolean;
+};
+
+function castingPlans(page: Ai["snapshot"]): CastingChecklist[] {
   if (!page) return [];
   const pending = (page.interrupts as readonly Interrupt[]).find(
     (item) => item.reason === "casting_audition_approval",
   );
-  return page.runs
-    .filter((run) => run.workspaceContext?.action === "cast")
-    .map((run) => {
-      const records = page.records.filter((record) => record.runId === run.id);
-      const message = page.messages.find((value) => {
-        const msg = value as { role?: string; id?: string };
-        return (
-          msg.role === "assistant" &&
-          records.some((record) => record.id === msg.id)
-        );
-      }) as { id: string } | undefined;
-      return {
-        key: run.id,
-        anchor: message?.id,
-        status: run.status,
-        progress: page.castingProgress[run.id],
-        published: records.some((record) =>
-          record.results.some((item) => item.kind === "casting_suggestion"),
-        ),
-        interrupt: page.run?.id === run.id ? pending : undefined,
-        active: page.run?.id === run.id,
-      };
+  const castRuns = page.runs.filter((run) =>
+    run.workspaceContext?.action === "cast" || (pending && page.run?.id === run.id),
+  );
+  if (!castRuns.length) return [];
+  const { records } = page;
+  const runs = new Map(page.runs.map((run) => [run.id, run]));
+  const castingCalls = new Set(
+    (page.messages as Message[])
+      .filter((message) => message.role === "assistant" && message.toolCalls?.some(
+        (call) => ["cast_voices", "propose_auditions"].includes(call.function.name),
+      ))
+      .map((message) => message.id),
+  );
+  function anchor(runId: string) {
+    const replies = records.filter((row) => row.runId === runId && row.role === "assistant");
+    return (replies.find((row) => castingCalls.has(row.id)) ?? replies[0])?.id;
+  }
+
+  const plans = new Map<string, CastingChecklist>();
+  const keys = new Map<string, string>();
+  for (const run of castRuns) {
+    const active = page.run?.id === run.id;
+    const interrupt = active ? pending : undefined;
+
+    const parent = run.retryOf ? runs.get(run.retryOf) : undefined;
+    const progress = page.castingProgress[run.id];
+    // Approval starts a cast run, including when the original request was ordinary chat.
+    // A manual execution retry also has retryOf, but does not insert a new user turn.
+    const continuation = parent && run.workspaceContext?.action === "cast" &&
+      (progress || (parent.status === "waiting_for_input" || parent.status === "interrupted") &&
+        page.records.some((row) => row.runId === run.id && row.role === "user"));
+    const key = continuation ? keys.get(parent.id) ?? parent.id : run.id;
+    const previous = plans.get(key);
+    keys.set(run.id, key);
+    plans.set(key, {
+      key,
+      anchor: previous?.anchor ?? (continuation ? anchor(parent.id) : undefined) ?? anchor(run.id),
+      status: run.status,
+      progress: progress ?? previous?.progress,
+      published: previous?.published || page.records.some((row) =>
+        row.runId === run.id && row.results.some((item) => item.kind === "casting_suggestion"),
+      ),
+      interrupt,
+      active,
     });
+  }
+  return [...plans.values()];
 }
 
 function answersBlocked(ai: Ai, retryDisabled?: boolean) {
@@ -398,18 +464,50 @@ function CastingPlanInWorkspace({
   );
 }
 
-/** Loads the page of messages before the restored window (host-side paging). */ function ThreadEarlierLoader() {
+/** Native scroll events cover wheel, trackpad, touch and keyboard navigation. */
+function ThreadEarlierLoader() {
   const { ai } = useWorkspace();
   const { t } = useLingui();
-  if (!ai.hasOlder) return null;
+  const button = useRef<HTMLButtonElement>(null);
+  const pending = useRef(false);
+  const firstId = useAuiState(s => s.thread.messages[0]?.id);
+  const previousFirst = useRef<string | undefined>(undefined);
+  const load = async () => {
+    if (pending.current || ai.olderLoading || !ai.hasOlder) return;
+    pending.current = true;
+    previousFirst.current = firstId;
+    try {
+      await ai.loadOlder();
+    } finally {
+      pending.current = false;
+    }
+  };
+  const latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {
+    const viewport = button.current?.closest<HTMLElement>('[data-slot="aui_thread-viewport"]');
+    if (!viewport || !ai.hasOlder || ai.readFailure) return;
+    let previous = viewport.scrollTop;
+    const onScroll = () => {
+      const top = viewport.scrollTop;
+      if (!viewport.closest("[inert]") && top < previous && top <= viewport.clientHeight / 2) void latest.current();
+      previous = top;
+    };
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    return () => viewport.removeEventListener("scroll", onScroll);
+  }, [ai.hasOlder, ai.readFailure]);
+  // The host cursor arrives before the replayed messages. Removing the last
+  // page button in that gap clamps the viewport before it can anchor the prepend.
+  if (!ai.hasOlder && !(ai.olderLoading && firstId === previousFirst.current)) return null;
   return (
     <Button
       variant="ghost"
       size="sm"
+      ref={button}
       data-slot="agent-load-earlier"
       className="mb-6 self-center rounded-full text-muted-foreground"
       disabled={ai.olderLoading}
-      onClick={() => void ai.loadOlder()}
+      onClick={() => void load()}
     >
       {ai.olderLoading ? t`正在加载更早的消息…` : t`加载更早的消息`}
     </Button>
