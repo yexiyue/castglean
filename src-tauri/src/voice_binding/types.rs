@@ -1,4 +1,8 @@
 //! Application-level binding contracts; engine and library types never leak here.
+use crate::{
+    engine::{InferenceDevice, ModelEntry},
+    voices::studio::{StudioRequest, VoiceSelection},
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -107,6 +111,41 @@ pub(crate) enum VoiceRef {
 }
 
 impl VoiceRef {
+    // Resource readiness and catalog membership are checked by each caller.
+    pub(super) fn supported_by(&self, entry: &ModelEntry) -> bool {
+        match self {
+            Self::Library { .. } => entry.capabilities.reference_cloning,
+            Self::Preset { backend, model, .. } => {
+                *backend == entry.backend && *model == entry.model
+            }
+        }
+    }
+
+    pub(super) fn audition(
+        &self,
+        entry: &ModelEntry,
+        device: InferenceDevice,
+        text: String,
+    ) -> Option<StudioRequest> {
+        if !self.supported_by(entry) {
+            return None;
+        }
+        let voice = match self {
+            Self::Library { id } => VoiceSelection::Library { id: id.clone() },
+            Self::Preset { voice, .. } => VoiceSelection::Preset {
+                voice: voice.clone(),
+            },
+        };
+        Some(StudioRequest::Audition {
+            backend: entry.backend.clone(),
+            model: entry.model.clone(),
+            device,
+            voice,
+            text,
+            style: None,
+        })
+    }
+
     /// Stable identity key used for snapshots, digests and deduplication.
     pub(crate) fn key(&self) -> String {
         match self {

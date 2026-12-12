@@ -3,6 +3,10 @@ use super::*;
 use std::collections::{BTreeMap, HashSet};
 use tokio::sync::watch;
 
+pub(super) fn private_key(key: &str) -> bool {
+    key.starts_with("blind-tts:")
+}
+
 struct Slot {
     key: String,
     job: StudioJob,
@@ -33,13 +37,24 @@ impl Tasks {
     pub fn get(&self, id: u32) -> Option<StudioJob> {
         self.slots.get(&id).map(|slot| slot.job.clone())
     }
-    pub fn snapshots(&self) -> Vec<StudioJob> {
-        self.slots.values().map(|s| s.job.clone()).collect()
+    pub fn public_snapshots(&self) -> Vec<StudioJob> {
+        self.slots
+            .values()
+            .filter(|slot| !private_key(&slot.key))
+            .map(|slot| slot.job.clone())
+            .collect()
+    }
+
+    pub fn require_public(&self, id: u32) -> Result<(), String> {
+        if self.is_private(id) {
+            return Err("unknown job".into());
+        }
+        Ok(())
     }
     pub fn is_private(&self, id: u32) -> bool {
         self.slots
             .get(&id)
-            .is_some_and(|slot| slot.key.starts_with("blind-tts:"))
+            .is_some_and(|slot| private_key(&slot.key))
     }
     pub fn begin(
         &mut self,
@@ -294,6 +309,23 @@ mod tests {
         );
     }
     #[test]
+    fn blind_samples_are_only_visible_to_internal_callers() {
+        let mut tasks = Tasks::default();
+        let request = StudioRequest::PrepareDesign {
+            engine: "fake".into(),
+        };
+        let (hidden, _) = tasks
+            .begin("blind-tts:sample".into(), request.clone())
+            .unwrap();
+        let (public, _) = tasks.begin("sample".into(), request).unwrap();
+        assert_eq!(tasks.public_snapshots().len(), 1);
+        assert_eq!(tasks.public_snapshots()[0].id, public.id);
+        assert!(tasks.require_public(hidden.id).is_err());
+        assert!(tasks.require_public(public.id).is_ok());
+        assert!(tasks.get(hidden.id).is_some());
+    }
+
+    #[test]
     fn dismissed_identity_cannot_start_a_duplicate_task() {
         let mut tasks = Tasks::default();
         let request = StudioRequest::PrepareDesign {
@@ -308,7 +340,7 @@ mod tests {
             tasks.begin("original".into(), request.clone()).unwrap_err(),
             "request already dismissed"
         );
-        assert!(tasks.snapshots().is_empty());
+        assert!(tasks.public_snapshots().is_empty());
         assert!(tasks.begin("new".into(), request).unwrap().1);
     }
     #[test]

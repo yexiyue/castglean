@@ -13,7 +13,6 @@ use std::{
 };
 use talechime::{Engine, ModelOptions, Pcm, PcmStream, SynthesisState};
 use tauri::Manager;
-use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
 pub(super) mod memory;
@@ -721,9 +720,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         async move {
             while let Some(row) = pending.recv().await {
                 let state = app.state::<ChapterAudioState>();
-                if let Ok(view) = store::run_view(&db, &state, &row).await {
-                    let _ = ChapterAudioUpdate(view).emit(&app);
-                }
+                super::emit_update(&app, &state, &db, &row).await;
             }
         }
     });
@@ -841,7 +838,10 @@ pub(super) mod tests {
     use super::*;
     use crate::chapter_analysis::ByteRange;
     use crate::chapter_audio::plan::split_range as split_range_pub;
-    use crate::chapter_audio::plan::{Plan, PlannedUnit};
+    use crate::chapter_audio::{
+        plan::{Plan, PlannedUnit},
+        reuse,
+    };
     use crate::voice_binding::BindingTarget;
     use sea_orm::{ConnectionTrait, DbBackend, Statement};
     use std::cell::RefCell;
@@ -1088,7 +1088,7 @@ pub(super) mod tests {
                     })
                     .into(),
                     voice: (*voice).into(),
-                    config: None,
+                    config: UnitConfig::fixture(),
                     empty: text.trim().is_empty(),
                 }
             })
@@ -1096,11 +1096,7 @@ pub(super) mod tests {
         Plan {
             version_id: Some("v1".into()),
             source_id: "s".into(),
-            text_semantics: "test-model:test-text".into(),
             source_sha256: "sha".into(),
-            backend: "kokoro".into(),
-            model: "1.1-zh-g2pw".into(),
-            device: crate::chapter_audio::plan::SynthesisDevice::Cpu,
             units,
         }
     }
@@ -1139,15 +1135,7 @@ pub(super) mod tests {
 
         let fx = fixture().await;
         let mut mixed = fixture_plan();
-        for unit in mixed.units.iter_mut().filter(|unit| !unit.empty) {
-            unit.config = Some(UnitConfig {
-                backend: mixed.backend.clone(),
-                model: mixed.model.clone(),
-                device: mixed.device,
-                text_semantics: mixed.text_semantics.clone(),
-            });
-        }
-        let moss = mixed.units[2].config.as_mut().unwrap();
+        let moss = &mut mixed.units[2].config;
         moss.backend = "moss".into();
         moss.model = "nano-candle".into();
 
@@ -1200,9 +1188,9 @@ pub(super) mod tests {
         let units = store::units(&fx.db, "mixed").await.unwrap();
         assert_eq!(units[0].status, "done");
         let mut changed = mixed.clone();
-        changed.units[2].config.as_mut().unwrap().text_semantics = "changed-resource".into();
-        assert!(!store::resumable(&failed, &changed, &units));
-        assert!(store::resumable(&failed, &mixed, &units));
+        changed.units[2].config.text_semantics = "changed-resource".into();
+        assert!(!reuse::resumable(&failed, &changed, &units));
+        assert!(reuse::resumable(&failed, &mixed, &units));
 
         store::resume(&fx.db, "mixed", store::SourceCheck::Fixture)
             .await
@@ -1568,14 +1556,14 @@ pub(super) mod tests {
         .await
         .unwrap();
         let base_units = store::units(&fx.db, "r1").await.unwrap();
-        assert!(!store::resumable(&base, &plan, &base_units));
-        let scope = store::redo_scope(&base, &base_units, &plan, |row: &unit::Model| {
+        assert!(!reuse::resumable(&base, &plan, &base_units));
+        let scope = reuse::redo_scope(&base, &base_units, &plan, |row: &unit::Model| {
             row.media_id
                 .as_deref()
                 .and_then(|id| fx.state.media_path(id))
                 .is_some()
         });
-        assert_eq!(scope.redo_indexes, vec![3]);
+        assert_eq!(scope.redo_indexes(), vec![3]);
         store::derive(
             &fx.db,
             &fx.state,
@@ -1645,7 +1633,8 @@ pub(super) mod tests {
         let (_cancel, mut receiver) = idle();
         fx.drive(&mut fake, &mut receiver).await;
         let base = fx.run().await;
-        let scope = store::retake_scope(&store::units(&fx.db, "r1").await.unwrap(), &[3]).unwrap();
+        let units = store::units(&fx.db, "r1").await.unwrap();
+        let scope = reuse::retake_scope(&units, &[3]).unwrap();
         store::derive(
             &fx.db,
             &fx.state,
@@ -1705,35 +1694,60 @@ pub(super) mod tests {
         let units = super::store::units(&fx.db, "r1").await.unwrap();
         // 与执行时的计划一致：从行重建的计划指纹应当匹配。
         let mut rebuilt = fixture_plan();
-        assert!(super::store::resumable(&current, &rebuilt, &units));
+        assert!(reuse::resumable(&current, &rebuilt, &units));
         for device in [SynthesisDevice::Cuda, SynthesisDevice::Metal] {
-            rebuilt.device = device;
-            assert!(!super::store::resumable(&current, &rebuilt, &units));
+            rebuilt.units[0].config.device = device;
+            assert!(!reuse::resumable(&current, &rebuilt, &units));
         }
-        rebuilt.device = SynthesisDevice::parse(&current.device).unwrap();
-        assert!(super::store::resumable(&current, &rebuilt, &units));
+        rebuilt.units[0].config.device = SynthesisDevice::parse(&current.device).unwrap();
+        assert!(reuse::resumable(&current, &rebuilt, &units));
+        // Missing or corrupt modern configs cannot fall back to run columns.
+        assert!(current.models.is_some());
+        let positional = serde_json::to_string(&(
+            &current.backend,
+            &current.model,
+            &current.device,
+            &current.text_semantics,
+        ))
+        .unwrap();
+        for missing in [None, Some("invalid".into()), Some(positional)] {
+            let mut damaged = units.clone();
+            damaged[0].config = missing;
+            assert!(!reuse::resumable(&current, &rebuilt, &damaged));
+            assert!(
+                reuse::redo_scope(&current, &damaged, &rebuilt, |_| true)
+                    .redo_indexes()
+                    .contains(&0)
+            );
+        }
         let mut legacy = current.clone();
-        legacy.text_semantics = "backend-owned-text-v1".into();
-        assert!(!super::store::resumable(&legacy, &rebuilt, &units));
-        legacy.text_semantics = "future-version".into();
-        assert!(!super::store::resumable(&legacy, &rebuilt, &units));
-        rebuilt.text_semantics = "new-model:test-text".into();
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
-        rebuilt.text_semantics = "test-model:new-text".into();
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
-        rebuilt.text_semantics = current.text_semantics.clone();
+        legacy.models = None;
+        let mut old_units = units.clone();
+        for unit in &mut old_units {
+            unit.config = None;
+        }
+        assert!(reuse::resumable(&legacy, &rebuilt, &old_units));
+        for semantics in ["backend-owned-text-v1", "future-version"] {
+            legacy.text_semantics = semantics.into();
+            assert!(!reuse::resumable(&legacy, &rebuilt, &old_units));
+        }
+        rebuilt.units[0].config.text_semantics = "new-model:test-text".into();
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
+        rebuilt.units[0].config.text_semantics = "test-model:new-text".into();
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
+        rebuilt.units[0].config.text_semantics = current.text_semantics.clone();
         // 任何指纹成分变化都拒绝续跑：版本、模型、单元音色、单元范围。
         rebuilt.version_id = Some("v2".into());
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
         let mut rebuilt = fixture_plan();
-        rebuilt.model = "other-model".into();
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
+        rebuilt.units[0].config.model = "other-model".into();
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
         let mut rebuilt = fixture_plan();
         rebuilt.units[3].voice = "zm_010".into();
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
         let mut rebuilt = fixture_plan();
         rebuilt.units[3].range.end -= 1;
-        assert!(!super::store::resumable(&current, &rebuilt, &units));
+        assert!(!reuse::resumable(&current, &rebuilt, &units));
     }
 
     /// 真实整章验收（显式、需要就绪权重）：自撰公开样文，多音色按正文顺序合成，
@@ -1817,7 +1831,7 @@ pub(super) mod tests {
                         BindingTarget::Narrator
                     }).into(),
                     voice: (*voice).to_owned(),
-                    config: None,
+                    config: UnitConfig::fixture(),
                     empty,
                 });
             }
@@ -1845,11 +1859,7 @@ pub(super) mod tests {
         let plan = Plan {
             version_id: Some("v-real".into()),
             source_id: "s".into(),
-            text_semantics: "test-model:test-text".into(),
             source_sha256: "sha".into(),
-            backend: "kokoro".into(),
-            model: "1.1-zh-g2pw".into(),
-            device: crate::chapter_audio::plan::SynthesisDevice::Cpu,
             units,
         };
         store::insert(&db, "r-real", "p", "c", &plan, store::SourceCheck::Fixture).await?;
@@ -1979,14 +1989,15 @@ pub(super) mod tests {
             );
         }
         let mut plan = fixture_plan();
-        plan.text_semantics = kokoro.text_semantics.clone();
-        // Keep the original task fixture for the regular tests. This run stores
-        // the same legacy chapter-wide configuration as a pre-upgrade task.
+        for unit in &mut plan.units { unit.config = kokoro.clone(); }
         store::finish(
             &fx.db, "r1",
             terminal(ChapterAudioStatus::Cancelled, None, None, None),
         ).await?;
         store::insert(&fx.db, "legacy", "p", "c", &plan, store::SourceCheck::Fixture).await?;
+        // Reproduce the pre-v14 storage layout without a legacy writer.
+        fx.db.execute_unprepared("UPDATE chapter_audio_runs SET models = NULL WHERE id = 'legacy'").await?;
+        fx.db.execute_unprepared("UPDATE chapter_audio_units SET config = NULL WHERE run_id = 'legacy'").await?;
         let (_signal, mut cancel) = idle();
         let mut synth = ChapterSynth::new(registry, cancel.clone());
         let start = std::time::Instant::now();
@@ -2000,13 +2011,10 @@ pub(super) mod tests {
             DbBackend::Sqlite,
             "UPDATE voice_bindings SET content = replace(replace(replace(content, 'kokoro', 'moss'), '1.1-zh-g2pw', 'nano-candle'), 'zm_009', 'Weiguo') WHERE id = 'b2'",
         )).await?;
-        for unit in plan.units.iter_mut().filter(|unit| !unit.empty) {
-            unit.config = Some(kokoro.clone());
-        }
-        plan.units[2].config = Some(moss);
+        plan.units[2].config = moss;
         plan.units[2].voice = "Weiguo".into();
-        let scope = store::redo_scope(&base, &base_units, &plan, |unit| fx.state.readable_unit(unit));
-        assert_eq!(scope.redo_indexes, [2]);
+        let scope = reuse::redo_scope(&base, &base_units, &plan, |unit| fx.state.readable_unit(unit));
+        assert_eq!(scope.redo_indexes(), [2]);
         store::derive(&fx.db, &fx.state, store::Derivation {
             run_id: "mixed",
             project_id: "p",
@@ -2107,7 +2115,6 @@ pub(super) mod tests {
             [(text.len() as i32).into()],
         )).await?;
         let mut plan = fixture_plan();
-        plan.text_semantics = kokoro.text_semantics.clone();
         let mut start = 0;
         plan.units = sentences.into_iter().enumerate().map(|(index, sentence)| {
             let end = start + sentence.len() as u32;
@@ -2124,7 +2131,7 @@ pub(super) mod tests {
                     BindingTarget::Narrator
                 }).into(),
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
-                config: Some(if alternate { other.clone() } else { kokoro.clone() }),
+                config: if alternate { other.clone() } else { kokoro.clone() },
                 empty: false,
             }
         }).collect();

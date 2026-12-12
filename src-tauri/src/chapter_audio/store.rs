@@ -2,7 +2,11 @@
 //!
 //! 数据库是任务与单元事实的权威；内存里只保留在途任务的取消信号与媒体
 //! 身份到文件的映射（启动时从数据库重建）。
-use super::{plan::Plan, types::*};
+use super::{
+    plan::Plan,
+    reuse::{RedoScope, redo_scope, same_inputs},
+    types::*,
+};
 use crate::chapter_analysis::{ByteRange, SourceBinding};
 use crate::database::entity::{
     chapter, chapter_audio_arrangement as arrangement, chapter_audio_run as run,
@@ -539,7 +543,7 @@ pub(crate) async fn insert(
             parent: None,
             pauses: Vec::new(),
             dropped_pauses: 0,
-            redo_indexes: Vec::new(),
+            redo_indexes: &[],
             staged: &[],
             source_check,
         },
@@ -551,7 +555,7 @@ pub(crate) async fn insert(
 type Staged = (usize, String, f64);
 
 /// 建立派生任务的输入。
-pub(crate) struct Derivation<'a> {
+pub(super) struct Derivation<'a> {
     pub run_id: &'a str,
     pub project_id: &'a str,
     pub chapter_id: &'a str,
@@ -562,11 +566,11 @@ pub(crate) struct Derivation<'a> {
 }
 
 /// 建立派生任务：沿用单元先落为派生目录内的独立副本，再与任务、单元和继承的停顿同事务提交。
-pub(crate) async fn derive(
+pub(super) async fn derive(
     db: &DatabaseConnection,
     state: &ChapterAudioState,
     input: Derivation<'_>,
-    scope: &RedoScope,
+    scope: &RedoScope<'_>,
 ) -> Result<run::Model, ChapterAudioError> {
     let Derivation {
         run_id,
@@ -577,13 +581,12 @@ pub(crate) async fn derive(
         kind,
         source_check,
     } = input;
-    let source_units = units(db, &parent.id).await?;
     let (pauses, dropped_pauses) = super::arrangement::inherit(
         &super::arrangement::saved_pauses(db, &parent.id).await?,
-        &source_units,
+        scope.source_units(),
         plan,
     );
-    let staged = stage_inherited(state, run_id, &scope.inherited)?;
+    let staged = stage_inherited(state, run_id, scope.inherited())?;
     let inherited_audio = staged.len();
     let result = write_run(
         db,
@@ -602,7 +605,7 @@ pub(crate) async fn derive(
             parent: (inherited_audio > 0 || kind == ChapterAudioKind::Retake).then_some(parent),
             pauses,
             dropped_pauses,
-            redo_indexes: scope.redo_indexes.clone(),
+            redo_indexes: scope.redo_indexes(),
             staged: &staged,
             source_check,
         },
@@ -621,19 +624,16 @@ pub(crate) async fn derive(
 fn stage_inherited(
     state: &ChapterAudioState,
     run_id: &str,
-    inherited: &[(usize, unit::Model)],
+    inherited: &[(usize, &unit::Model)],
 ) -> Result<Vec<Staged>, ChapterAudioError> {
-    let mut audio = inherited
-        .iter()
-        .filter(|(_, source)| source.status == "done")
-        .peekable();
-    if audio.peek().is_none() {
+    if inherited.is_empty() {
         return Ok(Vec::new());
     }
     let dir = state.run_dir(run_id);
     std::fs::create_dir_all(&state.root).map_err(|_| ChapterAudioError::WriteFailed)?;
     std::fs::create_dir(&dir).map_err(|_| ChapterAudioError::WriteFailed)?;
-    let staged: Result<Vec<_>, _> = audio
+    let staged: Result<Vec<_>, _> = inherited
+        .iter()
         .map(|(index, source)| {
             let source_index =
                 u32::try_from(source.index).map_err(|_| ChapterAudioError::InvalidData)?;
@@ -683,7 +683,7 @@ struct Draft<'a> {
     pauses: Vec<super::arrangement::Pause>,
     dropped_pauses: u32,
     /// 实际重新合成的单元下标。
-    redo_indexes: Vec<u32>,
+    redo_indexes: &'a [u32],
     staged: &'a [Staged],
     source_check: SourceCheck,
 }
@@ -751,8 +751,17 @@ async fn write_run(
     } = draft;
     let count = |value: usize| i32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
     let inherited = count(staged.len())?;
+    // The original NOT NULL run columns mirror the first spoken unit.
+    let config = &plan
+        .units
+        .iter()
+        .find(|unit| !unit.empty)
+        .or_else(|| plan.units.first())
+        .ok_or(ChapterAudioError::InvalidData)?
+        .config;
+    let models =
+        serde_json::to_string(&plan.models()).map_err(|_| ChapterAudioError::InvalidData)?;
     let transaction = db.begin().await.map_err(write_failed)?;
-    let models = plan.models();
     let row = run::ActiveModel {
         id: Set(run_id.to_owned()),
         project_id: Set(project_id.to_owned()),
@@ -761,17 +770,11 @@ async fn write_run(
         mode: Set(plan.mode().as_str().into()),
         source_id: Set(plan.source_id.clone()),
         source_sha256: Set(plan.source_sha256.clone()),
-        backend: Set(plan.backend.clone()),
-        model: Set(plan.model.clone()),
-        device: Set(plan.device.as_str().into()),
-        models: Set(plan
-            .units
-            .iter()
-            .any(|unit| unit.config.is_some())
-            .then(|| serde_json::to_string(&models))
-            .transpose()
-            .map_err(|_| ChapterAudioError::InvalidData)?),
-        text_semantics: Set(plan.text_semantics.clone()),
+        backend: Set(config.backend.clone()),
+        model: Set(config.model.clone()),
+        device: Set(config.device.as_str().into()),
+        models: Set(Some(models)),
+        text_semantics: Set(config.text_semantics.clone()),
         status: Set("queued".into()),
         stage: Set("queued".into()),
         unit_count: Set(count(plan.units.len())?),
@@ -793,7 +796,7 @@ async fn write_run(
         kind: Set(kind.as_str().into()),
         adoption: Set(ChapterAudioAdoption::None.as_str().into()),
         redo_indexes: Set(
-            serde_json::to_string(&redo_indexes).map_err(|_| ChapterAudioError::InvalidData)?
+            serde_json::to_string(redo_indexes).map_err(|_| ChapterAudioError::InvalidData)?
         ),
     }
     .insert(&transaction)
@@ -822,9 +825,19 @@ async fn write_run(
         );
         return Err(ChapterAudioError::Conflict);
     }
+    // Copying precedes the writer lock. A concurrent adoption may have
+    // changed which version can be retaken while the media was staged.
+    if kind == ChapterAudioKind::Retake {
+        let parent = parent.ok_or(ChapterAudioError::InvalidData)?;
+        let current = adopted(&transaction, project_id, chapter_id, Some(plan.mode())).await?;
+        if !current.is_some_and(|row| row.id == parent.id && row.status == "succeeded") {
+            return Err(ChapterAudioError::Conflict);
+        }
+    }
+    let mut pending = staged.iter().peekable();
     for (index, planned) in plan.units.iter().enumerate() {
         let (target_kind, character_id) = planned.target.columns();
-        let inherited = staged.iter().find(|(at, _, _)| *at == index);
+        let inherited = pending.next_if(|(at, _, _)| *at == index);
         unit::ActiveModel {
             id: Set(uuid::Uuid::new_v4().to_string()),
             run_id: Set(run_id.to_owned()),
@@ -836,10 +849,8 @@ async fn write_run(
             target_kind: Set(target_kind.to_owned()),
             character_id: Set(character_id.to_owned()),
             voice: Set(planned.voice.clone()),
-            config: Set(planned
-                .config
-                .as_ref()
-                .map(serde_json::to_string)
+            config: Set((!planned.empty)
+                .then(|| serde_json::to_string(&planned.config))
                 .transpose()
                 .map_err(|_| ChapterAudioError::InvalidData)?),
             status: Set(if inherited.is_some() {
@@ -858,6 +869,9 @@ async fn write_run(
         .insert(&transaction)
         .await
         .map_err(write_failed)?;
+    }
+    if pending.next().is_some() {
+        return Err(ChapterAudioError::InvalidData);
     }
     // 继承的停顿是派生任务的起始编排（修订 1），不是用户的编辑，不可撤销。
     if !pauses.is_empty() {
@@ -878,97 +892,6 @@ async fn write_run(
         }
     }
     Ok(row)
-}
-
-/// 派生范围：沿用单元与实际需要合成的单元。
-#[derive(Debug, Default)]
-pub(crate) struct RedoScope {
-    /// (计划下标, 沿用的来源单元)，含空白单元。
-    pub inherited: Vec<(usize, unit::Model)>,
-    /// 需要合成的有声单元的计划下标。
-    pub redo_indexes: Vec<u32>,
-}
-
-impl RedoScope {
-    pub(crate) fn summary(&self) -> ChapterAudioRedo {
-        ChapterAudioRedo {
-            inheritable_units: self
-                .inherited
-                .iter()
-                .filter(|(_, unit)| unit.status == "done")
-                .count() as u32,
-            redo_units: self.redo_indexes.len() as u32,
-            redo_indexes: self.redo_indexes.clone(),
-        }
-    }
-}
-
-/// Only audio from the same immutable source and production mode can be reused.
-pub(crate) fn same_inputs(source: &run::Model, plan: &Plan) -> bool {
-    source.mode == plan.mode().as_str()
-        && source.source_id == plan.source_id
-        && source.source_sha256 == plan.source_sha256
-}
-
-pub(crate) fn redo_scope(
-    source: &run::Model,
-    source_units: &[unit::Model],
-    plan: &Plan,
-    has_audio: impl Fn(&unit::Model) -> bool,
-) -> RedoScope {
-    let by_range: HashMap<_, _> = source_units
-        .iter()
-        .map(|unit| ((unit.range_start, unit.range_end), unit))
-        .collect();
-    let mut scope = RedoScope::default();
-    for (index, planned) in plan
-        .units
-        .iter()
-        .enumerate()
-        .filter(|(_, unit)| !unit.empty)
-    {
-        let previous = by_range.get(&(planned.range.start as i32, planned.range.end as i32));
-        match previous.copied() {
-            Some(unit)
-                if same_inputs(source, plan)
-                    && unit.status == "done"
-                    && unit.voice == planned.voice
-                    && super::plan::UnitConfig::stored(source, unit).as_ref()
-                        == Some(&plan.config(planned))
-                    && has_audio(unit) =>
-            {
-                scope.inherited.push((index, unit.clone()));
-            }
-            _ => scope.redo_indexes.push(index as u32),
-        }
-    }
-    scope
-}
-
-/// 重录范围：指定的有声单元重新合成，其余有声单元全部沿用。
-pub(crate) fn retake_scope(
-    source_units: &[unit::Model],
-    units: &[u32],
-) -> Result<RedoScope, ChapterAudioError> {
-    let mut scope = RedoScope::default();
-    for (index, unit) in source_units.iter().enumerate() {
-        if unit.status != "done" {
-            continue;
-        }
-        if units.contains(&(index as u32)) {
-            scope.redo_indexes.push(index as u32);
-        } else {
-            scope.inherited.push((index, unit.clone()));
-        }
-    }
-    if scope.redo_indexes.is_empty()
-        || units
-            .iter()
-            .any(|index| !scope.redo_indexes.contains(index))
-    {
-        return Err(ChapterAudioError::InvalidData);
-    }
-    Ok(scope)
 }
 
 pub(crate) async fn set_stage(
@@ -1369,35 +1292,6 @@ async fn done_units(db: &impl ConnectionTrait, run_id: &str) -> Result<u32, Chap
     u32::try_from(count).map_err(|_| ChapterAudioError::InvalidData)
 }
 
-/// 冻结输入与单元计划是否与当前计划完全一致；不看任务状态。
-pub(crate) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
-    row.mode == plan.mode().as_str()
-        && row.analysis_version_id == plan.version_id
-        && row.source_id == plan.source_id
-        && row.source_sha256 == plan.source_sha256
-        && units.len() == plan.units.len()
-        && units.iter().zip(&plan.units).all(|(unit, planned)| {
-            unit.range_start == planned.range.start as i32
-                && unit.range_end == planned.range.end as i32
-                && unit.voice == planned.voice
-                && unit.target_kind == planned.target.columns().0
-                && unit.character_id == planned.target.columns().1
-                && (unit.status == "empty") == planned.empty
-                && (planned.empty
-                    || super::plan::UnitConfig::stored(row, unit).as_ref()
-                        == Some(&plan.config(planned)))
-        })
-}
-
-/// 终态任务是否可以续跑：冻结输入与单元计划必须与当前计划完全一致。
-pub(crate) fn resumable(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
-    let status = ChapterAudioStatus::parse(&row.status);
-    !status.is_some_and(ChapterAudioStatus::active)
-        && status.is_some()
-        && status != Some(ChapterAudioStatus::Succeeded)
-        && plan_matches(row, plan, units)
-}
-
 /// 续跑：失败/未做单元回到待合成，已完成单元与音频原样保留；
 /// 计数回到“仅已完成”，空白单元在再次经过时计入。
 pub(crate) async fn resume(
@@ -1635,7 +1529,10 @@ pub(crate) async fn begin_unit(
 mod tests {
     //! 存储测试：单活动任务约束、单元计数、取消意图与启动恢复。
     use super::*;
-    use crate::chapter_audio::plan::{PlannedUnit, SynthesisDevice};
+    use crate::chapter_audio::{
+        plan::{PlannedUnit, SynthesisDevice, UnitConfig},
+        reuse::{plan_matches, resumable, retake_scope},
+    };
     use crate::voice_binding::BindingTarget;
     use sea_orm::{DbBackend, Statement};
 
@@ -1665,11 +1562,7 @@ mod tests {
         Plan {
             version_id: Some("v1".into()),
             source_id: "s".into(),
-            text_semantics: "test-model:test-text".into(),
             source_sha256: "sha".into(),
-            backend: "kokoro".into(),
-            model: "1.1-zh-g2pw".into(),
-            device: crate::chapter_audio::plan::SynthesisDevice::Cpu,
             units: (0..units)
                 .map(|i| PlannedUnit {
                     segment_id: format!("s{i}"),
@@ -1680,7 +1573,7 @@ mod tests {
                     line: i as u32,
                     target: BindingTarget::Narrator.into(),
                     voice: "zf_001".into(),
-                    config: None,
+                    config: UnitConfig::fixture(),
                     empty: i == 0,
                 })
                 .collect(),
@@ -1779,11 +1672,10 @@ mod tests {
         );
         let parent = find(&db, "new").await.unwrap();
         assert_eq!(parent.status, "interrupted");
-        let inherited = units(&db, "new").await.unwrap().remove(1);
-        let scope = RedoScope {
-            inherited: vec![(1, inherited)],
-            redo_indexes: vec![2],
-        };
+        let source_units = units(&db, "new").await.unwrap();
+        state.publish_media("saved-unit", state.unit_path("new", 1));
+        let scope = redo_scope(&parent, &source_units, &current, has_audio_in(&state));
+        assert_eq!(scope.summary().inheritable_units, 1);
         let result = derive(
             &db,
             &state,
@@ -1826,15 +1718,11 @@ mod tests {
         std::fs::create_dir_all(state.run_dir("parent")).unwrap();
         let original = state.unit_path("parent", 1);
         std::fs::write(&original, b"parent audio").unwrap();
-        let mut inherited: Vec<_> = units(&db, "parent")
-            .await
-            .unwrap()
-            .into_iter()
+        let parent = units(&db, "parent").await.unwrap();
+        let mut inherited: Vec<_> = parent
+            .iter()
             .skip(1)
-            .map(|mut unit| {
-                unit.status = "done".into();
-                (unit.index as usize, unit)
-            })
+            .map(|unit| (unit.index as usize, unit))
             .collect();
         assert!(matches!(
             stage_inherited(&state, "attempt", &inherited),
@@ -2791,10 +2679,6 @@ mod tests {
             version_id: Some("v1".into()),
             source_id: "source".into(),
             source_sha256: before.document.project.sources[0].sha256.clone(),
-            backend: "kokoro".into(),
-            model: "1.1-zh-g2pw".into(),
-            device: crate::chapter_audio::plan::SynthesisDevice::Cpu,
-            text_semantics: "test".into(),
             units: vec![PlannedUnit {
                 segment_id: "segment".into(),
                 range: ByteRange {
@@ -2804,7 +2688,7 @@ mod tests {
                 line: 0,
                 target: BindingTarget::Narrator.into(),
                 voice: "zf_001".into(),
-                config: None,
+                config: UnitConfig::fixture(),
                 empty: false,
             }],
         };
@@ -3065,20 +2949,19 @@ mod tests {
     .await
     .unwrap();
         let mut model_changed_with_same_voice = plan(4);
-        model_changed_with_same_voice.units[2].config =
-            Some(crate::chapter_audio::plan::UnitConfig {
-                backend: "moss".into(),
-                model: "nano-candle".into(),
-                device: SynthesisDevice::Cpu,
-                text_semantics: base.text_semantics.clone(),
-            });
+        model_changed_with_same_voice.units[2].config = UnitConfig {
+            backend: "moss".into(),
+            model: "nano-candle".into(),
+            device: SynthesisDevice::Cpu,
+            text_semantics: base.text_semantics.clone(),
+        };
         let same_name = redo_scope(
             &base,
             &base_units,
             &model_changed_with_same_voice,
             has_audio_in(&state),
         );
-        assert_eq!(same_name.redo_indexes, vec![2]);
+        assert_eq!(same_name.redo_indexes(), vec![2]);
         assert_eq!(same_name.summary().inheritable_units, 2);
         let scope = redo_scope(&base, &base_units, &changed, has_audio_in(&state));
         assert_eq!(scope.summary().inheritable_units, 2);
@@ -3191,23 +3074,30 @@ mod tests {
         let base = find(&db, "base").await.unwrap();
         let base_units = units(&db, "base").await.unwrap();
         assert!(same_inputs(&base, &plan(4)));
+        let mut legacy = base.clone();
+        legacy.models = None;
+        let mut old_units = base_units.clone();
+        for unit in &mut old_units {
+            unit.config = None;
+        }
+        assert!(plan_matches(&legacy, &plan(4), &old_units));
         for mutated in [
             run::Model {
                 model: "other-model".into(),
-                ..base.clone()
+                ..legacy.clone()
             },
             run::Model {
                 text_semantics: "new-model:test-text".into(),
-                ..base.clone()
+                ..legacy.clone()
             },
             run::Model {
                 mode: "narrator".into(),
-                ..base.clone()
+                ..legacy.clone()
             },
         ] {
-            assert!(!plan_matches(&mutated, &plan(4), &base_units));
+            assert!(!plan_matches(&mutated, &plan(4), &old_units));
             assert_eq!(
-                redo_scope(&mutated, &base_units, &plan(4), has_audio_in(&state)).redo_indexes,
+                redo_scope(&mutated, &old_units, &plan(4), has_audio_in(&state)).redo_indexes(),
                 vec![1, 2, 3]
             );
         }
@@ -3241,6 +3131,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn retake_rechecks_adoption_after_staging_audio() {
+        let (root, db) = db().await;
+        let state = audio_state(&root);
+        current_plan(&db, 12).await;
+        let plan = plan(4);
+        insert(&db, "v1", "p", "c", &plan, SourceCheck::Fixture)
+            .await
+            .unwrap();
+        let first = generated(&db, &state, "v1").await;
+        let units = units(&db, "v1").await.unwrap();
+        let scope = retake_scope(&units, &[2]).unwrap();
+        insert(&db, "v2", "p", "c", &plan, SourceCheck::Fixture)
+            .await
+            .unwrap();
+        let second = generated(&db, &state, "v2").await;
+        assert_eq!(second.adoption, "adopted");
+        let result = derive(
+            &db,
+            &state,
+            Derivation {
+                run_id: "stale-take",
+                project_id: "p",
+                chapter_id: "c",
+                plan: &plan,
+                parent: &first,
+                kind: ChapterAudioKind::Retake,
+                source_check: SourceCheck::Fixture,
+            },
+            &scope,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), ChapterAudioError::Conflict);
+        assert!(!state.run_dir("stale-take").exists());
+        assert!(!any_active(&db).await.unwrap());
+        assert!(state.unit_path("v1", 1).exists());
+    }
+
+    #[tokio::test]
     async fn retakes_wait_for_an_explicit_decision() {
         let (root, db) = db().await;
         let state = audio_state(&root);
@@ -3257,7 +3185,7 @@ mod tests {
             );
         }
         let scope = retake_scope(&first_units, &[2, 2]).unwrap();
-        assert_eq!(scope.redo_indexes, vec![2]);
+        assert_eq!(scope.redo_indexes(), vec![2]);
         derive(
             &db,
             &state,
@@ -3540,7 +3468,7 @@ mod tests {
             line: 0,
             target: BindingTarget::Narrator.into(),
             voice: "zf_001".into(),
-            config: None,
+            config: UnitConfig::fixture(),
             empty: false,
         };
         let merged = Plan {
@@ -3556,12 +3484,8 @@ mod tests {
             ],
             ..plan(5)
         };
-        let scope = redo_scope(
-            &base,
-            &units(&db, "base").await.unwrap(),
-            &merged,
-            has_audio_in(&state),
-        );
+        let source_units = units(&db, "base").await.unwrap();
+        let scope = redo_scope(&base, &source_units, &merged, has_audio_in(&state));
         assert_eq!(
             scope.summary().redo_indexes,
             vec![1, 4],
@@ -3641,7 +3565,9 @@ mod tests {
             None
         );
         let mut other_model = changed.clone();
-        other_model.model = "other-model".into();
+        for unit in &mut other_model.units {
+            unit.config.model = "other-model".into();
+        }
         assert_eq!(
             redo_preview(&db, &state, &other_model, "p", "c", "base")
                 .await

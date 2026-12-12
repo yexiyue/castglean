@@ -131,6 +131,10 @@ impl MessageParts {
         })
     }
 
+    pub(super) fn into_parts(self) -> Vec<MessagePart> {
+        self.parts
+    }
+
     pub(crate) fn parts(&self) -> &[MessagePart] {
         &self.parts
     }

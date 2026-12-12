@@ -278,7 +278,7 @@ async fn chapter(
     }
     let (status, owned) = loop {
         anyhow::ensure!(!token.is_cancelled(), "stopped");
-        match commands::start_audio(
+        match audio::admission::start_audio(
             app.clone(),
             batch.project.clone(),
             source.chapter_id.clone(),

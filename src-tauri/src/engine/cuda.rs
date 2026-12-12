@@ -28,7 +28,7 @@ pub(crate) fn preferred(_: &tauri::AppHandle, _: &str, _: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn ready(_: &tauri::AppHandle) -> bool {
+pub(crate) fn ready(_: &tauri::AppHandle, _: &str, _: &str) -> bool {
     false
 }
 

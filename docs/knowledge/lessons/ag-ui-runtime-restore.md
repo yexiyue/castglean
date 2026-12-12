@@ -15,7 +15,7 @@
 
 宿主现在从同一权威页补发 `TOOL_CALL_START/ARGS/END/RESULT`，包括原 parentMessageId 和 subagentRunId；增量只发新增调用/结果，不用临时文字撑开消息，不另写中断 reducer。回答按钮等待官方 `useAgUiInterrupts` 与宿主问题身份一致再启用，输入可先填写。普通快照仍负责最终内容与历史，标准生命周期负责流中的关联。
 
-证据：`src-tauri/src/ai/protocol.rs`、`ai::assistant::tests::context::a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop`；公开隔离宿主的完整帧 `tests/fixtures/ag-ui-root-interrupt.json` 在 `e2e/assistant/agent-workspace.spec.mjs` 走官方 runtime 恢复/回答。多问题的原子消费、跨会话和重复消费由 `ai::protocol::tests::necessary_answers_are_atomic_and_cannot_cross_sessions_or_be_consumed_twice` 验证。最终原生复验与 WebView hidden 限制见[工作区验证](../openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)，捕获帧通过不能代替最终原生点击。
+证据：`src-tauri/src/ai/protocol.rs`、`ai::assistant::tests::context::a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop`；公开隔离宿主的完整帧 `tests/fixtures/ag-ui-root-interrupt.json` 在 `e2e/assistant/agent-workspace.spec.mjs` 走官方 runtime 恢复/回答。多问题的原子消费、跨会话和重复消费由 `ai::protocol::page::tests::necessary_answers_are_atomic_and_cannot_cross_sessions_or_be_consumed_twice` 验证。最终原生复验与 WebView hidden 限制见[工作区验证](../openspec/changes/archive/2026-11-19-redesign-agent-workspace/validation.md)，捕获帧通过不能代替最终原生点击。
 
 
 真正卸载/重开工程时，先 `thread.reset(fromAgUiMessages(history))` 再跟随同一运行，会把无正文工具回复预先作为已完成历史导入，重放后可能没有可回答 gate。当前只在成功读到宿主页后清空 runtime，再用 `resumeRun({parentId:null})` 跟随标准重放，由官方 runtime 一次导入历史；展示索引继续用宿主消息和官方转换器，不清掉最后内容或重挂载原文。`following` 仅区分只读跟随与当前发送，不把 SDK 重放的 isRunning 当作模型正在执行。恢复失败保留快照和阅读位置，只给重新读取。

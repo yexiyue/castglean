@@ -47,8 +47,9 @@ pub(crate) async fn list_models(
 }
 
 pub(crate) async fn routing_models(
-    app: tauri::AppHandle,
-) -> Result<Vec<ModelEntry>, EngineCommandError> {
+    app: &tauri::AppHandle,
+) -> Result<std::sync::Arc<[ModelEntry]>, EngineCommandError> {
+    let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
         tauri::async_runtime::block_on(catalog::routing_models(&state))

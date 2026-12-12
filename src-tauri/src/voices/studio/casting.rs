@@ -49,11 +49,20 @@ pub(crate) async fn generate(
         Err("casting audition did not complete".into())
     };
     if let Some(id) = &job.candidate
-        && let Ok(mut store) = state.store.lock()
+        && !state
+            .store
+            .lock()
+            .is_ok_and(|mut store| store.discard(id).is_ok())
     {
-        let _ = store.discard(id);
+        tracing::warn!(job_id, "studio candidate cleanup failed");
     }
-    let _ = commands::dismiss_job(&state, job_id, true);
+    if !state
+        .tasks
+        .lock()
+        .is_ok_and(|mut tasks| commands::dismiss_job(&state, &mut tasks, job_id).is_ok())
+    {
+        tracing::warn!(job_id, "studio job cleanup failed");
+    }
     result
 }
 

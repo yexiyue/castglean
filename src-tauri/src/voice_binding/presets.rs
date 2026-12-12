@@ -1,6 +1,7 @@
 //! Device-ready preset inventory, in model and catalog order.
 use super::types::{BindingError, VoiceRef};
 use crate::{
+    app_state::speech::SpeechModelKey,
     chapter_audio::{ChapterAudioDeviceChoice, plan::SynthesisDevice},
     engine::{self, ModelEntry, ResourceState},
     tts_routing::{self as routing, Language, Observations, Purpose},
@@ -31,12 +32,11 @@ struct PresetModel {
 type SortKey = (u32, std::cmp::Reverse<i32>, bool, u64);
 
 /// 顺序视图用的已就绪模型事实。
-pub(crate) struct ReadyModel {
-    pub backend: String,
-    pub model: String,
+pub(crate) struct ReadyModel<'a> {
+    pub backend: &'a str,
+    pub model: &'a str,
     /// 参与自动选择时的尝试位次；不适用时为空。
     pub tried: Option<usize>,
-    pub eligible: bool,
     pub verified: bool,
     pub device: SynthesisDevice,
     pub speed: Option<f64>,
@@ -65,7 +65,7 @@ impl ReadyPresets {
         self.ordered(narrator).flat_map(|entry| &entry.voices)
     }
 
-    pub(crate) fn set_priority(&mut self, priority: &[crate::app_state::speech::SpeechModelKey]) {
+    pub(crate) fn set_priority(&mut self, priority: &[SpeechModelKey]) {
         for model in &mut self.models {
             model.priority = routing::priority_rank(priority, &model.backend, &model.model);
         }
@@ -73,21 +73,25 @@ impl ReadyPresets {
     }
 
     pub(crate) fn default_narrator(&self) -> Option<&VoiceRef> {
-        let mut ranked: Vec<_> = self.ordered(None).filter(|entry| entry.eligible).flat_map(|entry| {
-            let is_default = |voice: &&VoiceRef| matches!(voice, VoiceRef::Preset { voice, .. } if voice == &entry.default_voice);
-            entry.voices.iter().filter(is_default)
-                .chain(entry.voices.iter().filter(move |voice| !is_default(voice)))
-                .map(move |voice| (entry, voice))
-        }).collect();
-        self.sort(&mut ranked, "narrator");
-        ranked.first().map(|(_, voice)| *voice)
+        self.narrators()
+            .min_by_key(|(_, key, _)| *key)
+            .map(|(_, _, voice)| voice)
     }
 
-    fn ranked(&self, narrator: Option<&VoiceRef>) -> Vec<(&PresetModel, &VoiceRef)> {
-        self.ordered(narrator)
-            .filter(|entry| entry.eligible)
-            .flat_map(|entry| entry.voices.iter().map(move |voice| (entry, voice)))
-            .collect()
+    /// Each model contributes its best voice. The engine default only breaks
+    /// ties within that model. Across models, equal scores keep catalog order.
+    fn narrators(&self) -> impl Iterator<Item = (usize, SortKey, &VoiceRef)> {
+        let rank = self.ranker("narrator");
+        self.models.iter().enumerate()
+            .filter(|(_, model)| model.eligible)
+            .filter_map(move |(index, model)| {
+                model.voices.iter()
+                    .map(|voice| (index, rank(model, voice), voice))
+                    .min_by_key(|(_, key, voice)| {
+                        let preferred = matches!(voice, VoiceRef::Preset { voice, .. } if voice == &model.default_voice);
+                        (*key, !preferred)
+                    })
+            })
     }
 
     /// 两个模型都有可比样本时才比较耗时。
@@ -99,64 +103,68 @@ impl ReadyPresets {
             >= 2
     }
 
-    fn sort_key(&self, target: &str, entry: &PresetModel, voice: &VoiceRef) -> SortKey {
-        let score = self
-            .observations
-            .quality(&self.project_id, target, voice, &entry.revision);
-        let quality = routing::quality_band(score, entry.verified);
-        let cost = if self.enough_timing() {
-            entry.speed.map(|value| (value * 1000.0) as u64)
-        } else {
-            None
-        };
-        (
-            entry.priority,
-            std::cmp::Reverse(quality),
-            cost.is_none(),
-            cost.unwrap_or_default(),
-        )
+    fn ranker<'a>(&'a self, target: &'a str) -> impl Fn(&PresetModel, &VoiceRef) -> SortKey + 'a {
+        let compare_speed = self.enough_timing();
+        move |entry, voice| {
+            let score = self
+                .observations
+                .quality(&self.project_id, target, voice, &entry.revision);
+            let quality = (score * 8.0).round() as i32 + i32::from(entry.verified);
+            let cost = if compare_speed {
+                entry.speed.map(|value| (value * 1000.0) as u64)
+            } else {
+                None
+            };
+            (
+                entry.priority,
+                std::cmp::Reverse(quality),
+                cost.is_none(),
+                cost.unwrap_or_default(),
+            )
+        }
     }
 
-    fn sort(&self, candidates: &mut [(&PresetModel, &VoiceRef)], target: &str) {
-        candidates.sort_by_cached_key(|(entry, voice)| self.sort_key(target, entry, voice));
+    /// Only persist models eligible for automatic selection at save time.
+    pub(crate) fn narrating_keys(&self, keys: Vec<SpeechModelKey>) -> Vec<SpeechModelKey> {
+        let mut kept = Vec::new();
+        for key in keys {
+            if kept.len() >= 64 {
+                break;
+            }
+            let known = self.models.iter().any(|entry| {
+                entry.backend == key.backend
+                    && entry.model == key.model
+                    && entry.eligible
+                    && !entry.voices.is_empty()
+            });
+            if known && !kept.contains(&key) {
+                kept.push(key);
+            }
+        }
+        kept
     }
 
-    /// 已就绪且有预置音色的模型及其在默认旁白里的尝试位次，顺序同候选列表。
-    pub(crate) fn ready_models(&self) -> Vec<ReadyModel> {
-        let attempt = self.ordered_models();
-        self.models
+    /// The settings view gets both the default and attempt order from the same ranking.
+    pub(crate) fn narrator_order(&self) -> (Option<&VoiceRef>, Vec<ReadyModel<'_>>) {
+        let mut ranked: Vec<_> = self.narrators().collect();
+        ranked.sort_by_key(|(_, key, _)| *key);
+        let default = ranked.first().map(|(_, _, voice)| *voice);
+        let mut rows: Vec<_> = self
+            .models
             .iter()
-            .enumerate()
-            .map(|(index, entry)| ReadyModel {
-                backend: entry.backend.clone(),
-                model: entry.model.clone(),
-                tried: attempt.iter().position(|item| *item == index),
-                eligible: entry.eligible,
+            .map(|entry| ReadyModel {
+                backend: &entry.backend,
+                model: &entry.model,
+                tried: None,
                 verified: entry.verified,
                 device: entry.device,
                 speed: entry.speed,
             })
-            .collect()
-    }
-
-    /// 参与自动选择的模型在 `models` 里的下标，按默认旁白的尝试顺序排列。
-    fn ordered_models(&self) -> Vec<usize> {
-        let mut ranked: Vec<(usize, SortKey)> = self
-            .models
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| entry.eligible)
-            .filter_map(|(index, entry)| {
-                let best = entry
-                    .voices
-                    .iter()
-                    .map(|voice| self.sort_key("narrator", entry, voice))
-                    .min()?;
-                Some((index, best))
-            })
             .collect();
-        ranked.sort_by_key(|(_, key)| *key);
-        ranked.into_iter().map(|(index, _)| index).collect()
+        for (rank, (index, _, _)) in ranked.into_iter().enumerate() {
+            rows[index].tried = Some(rank);
+        }
+        (default, rows)
     }
 
     pub(super) fn for_target(
@@ -165,8 +173,13 @@ impl ReadyPresets {
         target: &super::types::BindingTarget,
     ) -> Vec<&VoiceRef> {
         let target = routing::target_key(target);
-        let mut ranked = self.ranked(narrator);
-        self.sort(&mut ranked, &target);
+        let rank = self.ranker(&target);
+        let mut ranked: Vec<_> = self
+            .ordered(narrator)
+            .filter(|entry| entry.eligible)
+            .flat_map(|entry| entry.voices.iter().map(|voice| (rank(entry, voice), voice)))
+            .collect();
+        ranked.sort_by_key(|(key, _)| *key);
         ranked.into_iter().map(|(_, voice)| voice).collect()
     }
 
@@ -217,12 +230,12 @@ pub(crate) async fn ready_presets(
     purpose: Purpose,
 ) -> Result<ReadyPresets, BindingError> {
     let language = routing::chapter_language(app, project, chapter).await;
-    let models = engine::commands::routing_models(app.clone())
+    let models = engine::commands::routing_models(app)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
     let mut presets = load_presets(
         app,
-        models,
+        &models,
         device,
         project,
         language,
@@ -236,7 +249,7 @@ pub(crate) async fn ready_presets(
 
 pub(crate) async fn load_presets(
     app: &tauri::AppHandle,
-    models: Vec<ModelEntry>,
+    models: &[ModelEntry],
     device: Option<ChapterAudioDeviceChoice>,
     project: &str,
     language: Language,
@@ -253,7 +266,7 @@ pub(crate) async fn load_presets(
         .try_state::<engine::EngineState>()
         .and_then(|state| state.registry().ok());
     let ranked: Vec<_> = models
-        .into_iter()
+        .iter()
         .filter_map(|entry| {
             if entry.resource != ResourceState::Ready
                 || !entry.capabilities.preset
@@ -272,25 +285,25 @@ pub(crate) async fn load_presets(
                 })
                 .unwrap_or_default();
             let selected =
-                routing::synthesis_device(app, device, &entry, language, &revision).ok()?;
-            let eligible = routing::policy::eligible(&entry, language, selected, ram);
-            let verified = routing::verified(&entry, language, selected, &revision);
-            let speed = observations.speed(&entry, &revision, selected, purpose);
+                routing::synthesis_device(app, device, entry, language, &revision).ok()?;
+            let eligible = routing::policy::eligible(entry, language, selected, ram);
+            let verified = routing::verified(entry, language, selected, &revision);
+            let speed = observations.speed(entry, &revision, selected, purpose);
             let mut voices: Vec<_> = entry
                 .voice_catalog
-                .into_iter()
+                .iter()
                 .map(|voice| VoiceRef::Preset {
                     backend: entry.backend.clone(),
                     model: entry.model.clone(),
-                    voice: voice.id,
+                    voice: voice.id.clone(),
                 })
                 .collect();
             voices.sort_by_key(|voice| super::tags::tags(voice).priority.unwrap_or(u16::MAX));
             Some(PresetModel {
                 voices,
-                backend: entry.backend,
-                model: entry.model,
-                default_voice: entry.default_voice,
+                backend: entry.backend.clone(),
+                model: entry.model.clone(),
+                default_voice: entry.default_voice.clone(),
                 revision,
                 verified,
                 eligible,
@@ -319,6 +332,37 @@ mod tests {
         }
     }
 
+    fn attempts(bank: &ReadyPresets) -> Vec<usize> {
+        let (narrator, rows) = bank.narrator_order();
+        assert_eq!(narrator, bank.default_narrator());
+        let mut ordered = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| row.tried.map(|rank| (rank, index)))
+            .collect::<Vec<_>>();
+        ordered.sort_unstable();
+        ordered.into_iter().map(|(_, index)| index).collect()
+    }
+
+    #[test]
+    fn save_skips_missing_ineligible_and_duplicate_models() {
+        let mut bank = ReadyPresets::from_voices(&[voice("blocked", "a"), voice("ready", "b")]);
+        bank.models[0].eligible = false;
+        let key = |model: &str| SpeechModelKey {
+            backend: "kokoro".into(),
+            model: model.into(),
+        };
+        let submitted = vec![
+            key("missing"),
+            key("blocked"),
+            key("ready"),
+            key("ready"),
+            key("gone"),
+        ];
+        assert!(bank.narrating_keys(submitted) == [key("ready")]);
+        assert!(bank.narrating_keys(Vec::new()).is_empty());
+    }
+
     #[test]
     fn default_prefers_supported_engine_voice_and_falls_back_in_catalog_order() {
         let first = voice("main", "first");
@@ -327,6 +371,17 @@ mod tests {
         assert_eq!(bank.default_narrator(), Some(&first));
         bank.models[0].default_voice = "engine".into();
         assert_eq!(bank.default_narrator(), Some(&engine_default));
+    }
+
+    #[test]
+    fn default_voice_does_not_break_ties_across_models() {
+        let first = voice("one", "first");
+        let later = voice("two", "engine");
+        let mut bank = ReadyPresets::from_voices(&[first.clone(), later]);
+        bank.models[1].default_voice = "engine".into();
+        bank.models[0].speed = Some(20.0);
+        assert_eq!(bank.default_narrator(), Some(&first));
+        assert_eq!(attempts(&bank), [0, 1]);
     }
 
     #[test]
@@ -372,17 +427,17 @@ mod tests {
         }
         bank.models[0].speed = Some(10.0);
         bank.models[1].speed = Some(2.0);
-        assert_eq!(bank.ordered_models(), [1, 0, 2]);
+        assert_eq!(attempts(&bank), [1, 0, 2]);
         assert_eq!(bank.default_narrator(), Some(&fast));
 
         // 手动把较慢的排到前面：它成为默认旁白，未列入的仍按系统排序跟在后面。
         bank.models[0].priority = 0;
-        assert_eq!(bank.ordered_models(), [0, 1, 2]);
+        assert_eq!(attempts(&bank), [0, 1, 2]);
         assert_eq!(bank.default_narrator(), Some(&slow));
 
         // 首选不适用（语言或内存）时顺延到下一个适用的模型。
         bank.models[0].eligible = false;
-        assert_eq!(bank.ordered_models(), [1, 2]);
+        assert_eq!(attempts(&bank), [1, 2]);
         assert_eq!(bank.default_narrator(), Some(&fast));
         assert!(bank.contains(&slow));
     }

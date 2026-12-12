@@ -8,7 +8,7 @@ use super::{
     types::*,
 };
 use crate::chapter_analysis::{
-    Attribution, ByteRange, Character, GroupSpeechMode, Segment, line_at,
+    Attribution, ByteRange, Character, GroupSpeechMode, LineIndex, Segment,
 };
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -25,12 +25,27 @@ pub(crate) struct UnitConfig {
 }
 
 impl UnitConfig {
+    #[cfg(test)]
+    pub(super) fn fixture() -> Self {
+        Self {
+            backend: "kokoro".into(),
+            model: "1.1-zh-g2pw".into(),
+            device: SynthesisDevice::Cpu,
+            text_semantics: "test-model:test-text".into(),
+        }
+    }
+
+    /// Only pre-v14 runs lack a model summary. A missing config on newer
+    /// spoken units is invalid, even if the run columns look usable.
     pub(super) fn stored(
         run: &crate::database::entity::chapter_audio_run::Model,
         unit: &crate::database::entity::chapter_audio_unit::Model,
     ) -> Option<Self> {
         match &unit.config {
-            Some(value) => serde_json::from_str(value).ok(),
+            // Serde also accepts positional arrays for structs. Only JSON objects
+            // belong to this column, even when the array fields happen to match.
+            Some(value) if value.trim_start().starts_with('{') => serde_json::from_str(value).ok(),
+            Some(_) => None,
             None if run.models.is_none() => Some(Self {
                 backend: run.backend.clone(),
                 model: run.model.clone(),
@@ -127,7 +142,7 @@ pub(crate) struct PlannedUnit {
     pub line: u32,
     pub target: PlanTarget,
     pub voice: String,
-    pub config: Option<UnitConfig>,
+    pub config: UnitConfig,
     pub empty: bool,
 }
 
@@ -136,10 +151,6 @@ pub(crate) struct Plan {
     pub version_id: Option<String>,
     pub source_id: String,
     pub source_sha256: String,
-    pub backend: String,
-    pub model: String,
-    pub device: SynthesisDevice,
-    pub text_semantics: String,
     pub units: Vec<PlannedUnit>,
 }
 
@@ -389,9 +400,10 @@ fn assemble_spans<'a>(
     voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
 ) -> Outcome {
-    let (used, mut blockers) = collect_occurrences(text, segments);
+    let lines = LineIndex::new(text);
+    let (used, mut blockers) = collect_occurrences(text, segments, &lines);
     let names = names_of(characters);
-    let (configs, voices) = resolve_voices(&used, &names, &voice_for, facts_of, &mut blockers);
+    let voices = resolve_voices(&used, &names, &voice_for, facts_of, &mut blockers);
     if !blockers.is_empty() {
         return Outcome::Blocked(blockers);
     }
@@ -408,16 +420,11 @@ fn assemble_spans<'a>(
             detail: None,
         }]);
     };
-    let first = &configs[first_target];
-    let units = build_units(text, segments, first_target, &configs, &voices);
+    let units = build_units(text, segments, first_target, &voices, &lines);
     Outcome::Ready(Plan {
         version_id: version_id.map(str::to_owned),
         source_id: source.source_id.clone(),
         source_sha256: source.sha256.clone(),
-        text_semantics: first.text_semantics.clone(),
-        backend: first.backend.clone(),
-        model: first.model.clone(),
-        device: first.device,
         units,
     })
 }
@@ -443,6 +450,7 @@ fn note_target(used: &mut TargetOccurrences, target: PlanTarget, segment: &Span<
 fn collect_occurrences(
     text: &str,
     segments: &[Span<'_>],
+    lines: &LineIndex,
 ) -> (TargetOccurrences, Vec<ChapterAudioBlocker>) {
     let mut blockers: Vec<ChapterAudioBlocker> = Vec::new();
     let mut unknown = None;
@@ -453,7 +461,7 @@ fn collect_occurrences(
     let mut used: Vec<(PlanTarget, Occurrence)> = Vec::new();
 
     for segment in segments {
-        let line = line_at(text, segment.range.start);
+        let line = lines.at(segment.range.start);
         if let Some(target) = segment.target() {
             note_target(&mut used, target, segment, line);
             continue;
@@ -497,15 +505,19 @@ fn collect_occurrences(
     (used, blockers)
 }
 
+struct ResolvedVoice<'a> {
+    voice: &'a str,
+    config: UnitConfig,
+}
+
 fn resolve_voices<'a>(
     used: &TargetOccurrences,
     names: &HashMap<&str, &str>,
     voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
     blockers: &mut Vec<ChapterAudioBlocker>,
-) -> (HashMap<PlanTarget, UnitConfig>, HashMap<PlanTarget, String>) {
+) -> HashMap<PlanTarget, ResolvedVoice<'a>> {
     let mut facts = HashMap::new();
-    let mut configs = HashMap::new();
     let mut voices = HashMap::new();
     // Keep attribution/binding issues ahead of model issues in the same preflight.
     let mut model_blockers = Vec::new();
@@ -556,23 +568,25 @@ fn resolve_voices<'a>(
                         text_semantics,
                         ..
                     }) => {
-                        configs.insert(
+                        voices.insert(
                             target.clone(),
-                            UnitConfig {
-                                backend: backend.clone(),
-                                model: model.clone(),
-                                device: *device,
-                                text_semantics: text_semantics.clone(),
+                            ResolvedVoice {
+                                voice,
+                                config: UnitConfig {
+                                    backend: backend.clone(),
+                                    model: model.clone(),
+                                    device: *device,
+                                    text_semantics: text_semantics.clone(),
+                                },
                             },
                         );
-                        voices.insert(target.clone(), voice.clone());
                     }
                 }
             }
         }
     }
     blockers.extend(model_blockers);
-    (configs, voices)
+    voices
 }
 
 fn check_model(
@@ -595,14 +609,14 @@ fn build_units(
     text: &str,
     segments: &[Span<'_>],
     first_target: &PlanTarget,
-    configs: &HashMap<PlanTarget, UnitConfig>,
-    voices: &HashMap<PlanTarget, String>,
+    voices: &HashMap<PlanTarget, ResolvedVoice<'_>>,
+    lines: &LineIndex,
 ) -> Vec<PlannedUnit> {
     let mut units = Vec::new();
     for segment in segments {
         let unassigned = *segment.attribution == Attribution::Unassigned;
         let target = segment.target().unwrap_or_else(|| first_target.clone());
-        let voice = voices.get(&target).cloned().unwrap_or_default();
+        let resolved = &voices[&target];
         for range in split_range(text, (*segment.range).clone()) {
             let empty = unassigned
                 || text
@@ -610,11 +624,11 @@ fn build_units(
                     .is_none_or(|s| s.trim().is_empty());
             units.push(PlannedUnit {
                 segment_id: segment.id.to_owned(),
-                line: line_at(text, range.start),
+                line: lines.at(range.start),
                 range,
                 target: target.clone(),
-                voice: voice.clone(),
-                config: (!empty).then(|| configs[&target].clone()),
+                voice: resolved.voice.to_owned(),
+                config: resolved.config.clone(),
                 empty,
             });
         }
@@ -963,7 +977,7 @@ pub(crate) async fn build(
     ))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SynthesisDevice {
     Cpu,
@@ -1028,21 +1042,6 @@ impl Plan {
             && self.units.last().map(|unit| unit.range.end) == Some(source.end)
     }
 
-    pub(super) fn config(&self, unit: &PlannedUnit) -> UnitConfig {
-        unit.config.clone().unwrap_or_else(|| UnitConfig {
-            backend: self.backend.clone(),
-            model: self.model.clone(),
-            device: self.device,
-            text_semantics: self.text_semantics.clone(),
-        })
-    }
-
-    pub(super) fn update_summary_config(&mut self) {
-        if let Some(config) = self.units.iter().find_map(|unit| unit.config.as_ref()) {
-            self.device = config.device;
-        }
-    }
-
     pub(crate) fn mode(&self) -> ChapterAudioMode {
         if self.version_id.is_some() {
             ChapterAudioMode::MultiRole
@@ -1056,8 +1055,9 @@ impl Plan {
         self.units
             .iter()
             .filter(|unit| !unit.empty)
-            .map(|unit| self.config(unit).model_view())
-            .filter(|model| seen.insert(model.clone()))
+            .map(|unit| &unit.config)
+            .filter(|config| seen.insert((&config.backend, &config.model, config.device)))
+            .map(UnitConfig::model_view)
             .collect()
     }
 
@@ -1349,12 +1349,13 @@ mod tests {
             &bindings,
             kokoro(&["zf_001", "zm_008"]),
         ));
+        let config = &plan.units[0].config;
         assert_eq!(
-            (plan.backend.as_str(), plan.model.as_str()),
+            (config.backend.as_str(), config.model.as_str()),
             ("kokoro", "1.1-zh-g2pw")
         );
         assert_eq!(plan.version_id.as_deref(), Some("v1"));
-        assert_eq!(plan.text_semantics, "test-model:test-text");
+        assert_eq!(config.text_semantics, "test-model:test-text");
         let voices: Vec<_> = plan.units.iter().map(|u| u.voice.as_str()).collect();
         assert_eq!(voices, ["zf_001", "zm_008"]);
         assert!(plan.units.iter().all(|u| !u.empty));
@@ -1535,7 +1536,7 @@ mod tests {
             assert!(
                 plan.units
                     .iter()
-                    .any(|unit| { unit.voice == "Weiguo" && plan.config(unit).model == model })
+                    .any(|unit| { unit.voice == "Weiguo" && unit.config.model == model })
             );
             let blockers = blocked(assemble_devices(Err(
                 ChapterAudioBlockerKind::MetalUnavailable,

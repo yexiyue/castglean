@@ -12,11 +12,7 @@ pub(crate) async fn voice_studio_snapshot(
     state: State<'_, StudioState>,
 ) -> Result<StudioSnapshot, String> {
     let tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
-    let jobs = tasks
-        .snapshots()
-        .into_iter()
-        .filter(|job| !tasks.is_private(job.id))
-        .collect();
+    let jobs = tasks.public_snapshots();
     let sequence = tasks.revision();
     drop(tasks);
     let candidates = state
@@ -37,7 +33,7 @@ pub(crate) async fn start_voice_job(
     key: String,
     request: StudioRequest,
 ) -> Result<u32, String> {
-    if key.starts_with("blind-tts:") {
+    if tasks::private_key(&key) {
         return Err("invalid request identity".into());
     }
     submit_job(app, key, request).await
@@ -59,7 +55,7 @@ pub(super) async fn submit_job(
     {
         return Err("chapter audio generation is using the engine".into());
     }
-    let private = key.starts_with("blind-tts:");
+    let private = tasks::private_key(&key);
     let (job, created) = app
         .state::<StudioState>()
         .tasks
@@ -131,9 +127,7 @@ pub(crate) fn validate_text(text: &str) -> Result<(), String> {
 pub(crate) async fn cancel_voice_job(app: tauri::AppHandle, id: u32) -> Result<(), String> {
     let state = app.state::<StudioState>();
     let mut tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
-    if tasks.is_private(id) {
-        return Err("unknown job".into());
-    }
+    tasks.require_public(id)?;
     let job = tasks.cancel(id)?;
     drop(tasks);
     StudioUpdate(job).emit(&app).map_err(|e| e.to_string())
@@ -465,14 +459,16 @@ pub(crate) async fn dismiss_voice_job(
     state: State<'_, StudioState>,
     id: u32,
 ) -> Result<(), String> {
-    dismiss_job(&state, id, false)
+    let mut tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
+    tasks.require_public(id)?;
+    dismiss_job(&state, &mut tasks, id)
 }
 
-pub(super) fn dismiss_job(state: &StudioState, id: u32, internal: bool) -> Result<(), String> {
-    let mut tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
-    if !internal && tasks.is_private(id) {
-        return Err("unknown job".into());
-    }
+pub(super) fn dismiss_job(
+    state: &StudioState,
+    tasks: &mut tasks::Tasks,
+    id: u32,
+) -> Result<(), String> {
     let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
     let job = tasks.get(id).ok_or("unknown job")?;
     if let Some(audio) = &job.audio {

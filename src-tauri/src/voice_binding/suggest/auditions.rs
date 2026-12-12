@@ -1,5 +1,7 @@
 //! Casting approval validates the exact inputs later passed to Studio.
 mod execution;
+mod progress;
+pub(crate) use progress::CastingProgress;
 mod retention;
 
 pub(super) use retention::mark_published;
@@ -10,7 +12,7 @@ pub(super) use execution::{Resume, resume};
 
 use super::super::{catalog::CatalogView, types::*};
 use crate::engine::{InferenceDevice, ModelEntry, ResourceState, designs::DesignEngineEntry};
-use crate::voices::studio::{StudioRequest, VoiceSelection, commands::validate_text};
+use crate::voices::studio::{StudioRequest, commands::validate_text};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -253,30 +255,10 @@ impl Item {
                     .find(|entry| entry.backend == *backend && entry.model == *model)
                     .filter(|entry| entry.available_devices.contains(device))
                     .ok_or(InvalidPlan::Resource)?;
-                let voice = match voice {
-                    VoiceRef::Library { id } if entry.capabilities.reference_cloning => {
-                        VoiceSelection::Library { id: id.clone() }
-                    }
-                    VoiceRef::Preset {
-                        backend: b,
-                        model: m,
-                        voice,
-                    } if b == backend && m == model => VoiceSelection::Preset {
-                        voice: voice.clone(),
-                    },
-                    _ => return Err(InvalidPlan::Stale),
-                };
-                Ok((
-                    StudioRequest::Audition {
-                        backend: backend.clone(),
-                        model: model.clone(),
-                        device: *device,
-                        voice,
-                        text: text.to_owned(),
-                        style: None,
-                    },
-                    entry.resource.clone(),
-                ))
+                let request = voice
+                    .audition(entry, *device, text.to_owned())
+                    .ok_or(InvalidPlan::Stale)?;
+                Ok((request, entry.resource.clone()))
             }
             Source::Design {
                 engine,
@@ -349,15 +331,7 @@ fn prepare(
         };
         let source = if let Some(candidate) = entry.voice_candidates.first() {
             let eligible = inventory.models.iter().filter(|model| {
-                !model.available_devices.is_empty()
-                    && match &candidate.voice {
-                        VoiceRef::Library { .. } => model.capabilities.reference_cloning,
-                        VoiceRef::Preset {
-                            backend,
-                            model: name,
-                            ..
-                        } => model.backend == *backend && model.model == *name,
-                    }
+                !model.available_devices.is_empty() && candidate.voice.supported_by(model)
             });
             let model = eligible
                 .min_by_key(|model| {

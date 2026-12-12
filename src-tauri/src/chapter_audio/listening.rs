@@ -26,7 +26,7 @@ impl ListeningJob {
         goal: &str,
         input: ChapterAudioInput,
     ) -> Result<Self, ChapterAudioError> {
-        let (status, owned) = commands::start_audio(
+        let (status, owned) = super::admission::start_audio(
             app.clone(),
             source.project_id.clone(),
             source.chapter_id.clone(),
@@ -212,7 +212,7 @@ pub(super) async fn start_chapter(
         PrepareError::Assignment => ChapterAudioError::InvalidData,
         PrepareError::Cancelled => ChapterAudioError::Conflict,
     })?;
-    commands::start_audio(
+    super::admission::start_audio(
         app,
         project_id,
         chapter_id,

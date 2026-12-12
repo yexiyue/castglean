@@ -18,6 +18,7 @@ pub(crate) use listening::{
 pub(crate) mod media;
 pub(crate) mod plan;
 mod playback;
+mod reuse;
 pub(crate) mod store;
 mod types;
 mod waveform;
@@ -29,7 +30,46 @@ pub(crate) use execution::tests::exercise_real_plan;
 pub(crate) use store::ChapterAudioState;
 pub(crate) use types::*;
 
+use crate::database::entity::chapter_audio_run as run;
+use sea_orm::DatabaseConnection;
 use tauri::Manager;
+use tauri_specta::Event;
+
+fn db(app: &tauri::AppHandle) -> Result<DatabaseConnection, ChapterAudioError> {
+    Ok(app
+        .try_state::<DatabaseConnection>()
+        .ok_or(ChapterAudioError::ReadFailed)?
+        .inner()
+        .clone())
+}
+
+fn sources(app: &tauri::AppHandle) -> std::path::PathBuf {
+    store::sources_root(&crate::storage::data(app))
+}
+
+async fn emit_update(
+    app: &tauri::AppHandle,
+    state: &ChapterAudioState,
+    db: &DatabaseConnection,
+    row: &run::Model,
+) {
+    if updated_view(app, state, db, row).await.is_err() {
+        tracing::debug!(run_id = %row.id, "chapter audio view unavailable");
+    }
+}
+
+async fn updated_view(
+    app: &tauri::AppHandle,
+    state: &ChapterAudioState,
+    db: &DatabaseConnection,
+    row: &run::Model,
+) -> Result<ChapterAudioRunView, ChapterAudioError> {
+    let update = ChapterAudioUpdate(store::run_view(db, state, row).await?);
+    if update.emit(app).is_err() {
+        tracing::debug!(run_id = %row.id, "chapter audio update not delivered");
+    }
+    Ok(update.0)
+}
 
 pub(crate) async fn active_tasks(app: &tauri::AppHandle) -> Result<u32, String> {
     let state = app.state::<ChapterAudioState>();

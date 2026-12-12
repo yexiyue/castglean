@@ -1,4 +1,3 @@
-use super::store::{Rating, evidence, statement};
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
     chapter_audio::{
@@ -8,7 +7,7 @@ use crate::{
     engine::{self, InferenceDevice, ModelEntry, ResourceState},
     voice_binding::{BindingTarget, VoiceRef},
 };
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::Manager;
@@ -203,156 +202,6 @@ pub(crate) fn revision(app: &tauri::AppHandle, backend: &str, model: &str) -> Op
     UnitConfig::current(&engine.registry().ok()?, backend, model)
 }
 
-#[derive(Default)]
-pub(crate) struct Observations {
-    feedback: Vec<Feedback>,
-    timing: Vec<Timing>,
-}
-
-struct Feedback {
-    project: String,
-    target: String,
-    backend: String,
-    model: String,
-    revision: String,
-    voice: String,
-    vote: i32,
-    fit_only: bool,
-}
-
-struct Timing {
-    backend: String,
-    model: String,
-    revision: String,
-    device: String,
-    cold: bool,
-    first_ms: Option<f64>,
-    rtf: f64,
-}
-
-impl Observations {
-    pub(crate) async fn load(
-        db: &DatabaseConnection,
-        language: Language,
-    ) -> Result<Self, sea_orm::DbErr> {
-        let mut feedback = Vec::new();
-        for row in db.query_all_raw(statement(
-            "SELECT project_id, target, backend, model, revision, voice, rating, comparison, adopted
-             FROM tts_feedback WHERE language = ? OR language = 'unknown'",
-            [language.key().into()],
-        )).await? {
-            let rating: Option<String> = row.try_get("", "rating")?;
-            let rating = rating.as_deref().and_then(Rating::parse);
-            let comparison = row.try_get("", "comparison")?;
-            let adopted = row.try_get("", "adopted")?;
-            let vote = evidence(rating, comparison, adopted);
-            if vote == 0 {
-                continue;
-            }
-            feedback.push(Feedback {
-                project: row.try_get("", "project_id")?,
-                target: row.try_get("", "target")?,
-                backend: row.try_get("", "backend")?,
-                model: row.try_get("", "model")?,
-                revision: row.try_get("", "revision")?,
-                voice: row.try_get("", "voice")?,
-                vote,
-                fit_only: !adopted && comparison == 0 && rating == Some(Rating::VoiceFit),
-            });
-        }
-        let mut timing = Vec::new();
-        for row in db
-            .query_all_raw(statement(
-                "SELECT backend, model, revision, device, cold, first_ms, rtf FROM tts_timing
-             WHERE preview = 0 AND samples >= 2",
-                [],
-            ))
-            .await?
-        {
-            timing.push(Timing {
-                backend: row.try_get("", "backend")?,
-                model: row.try_get("", "model")?,
-                revision: row.try_get("", "revision")?,
-                device: row.try_get("", "device")?,
-                cold: row.try_get("", "cold")?,
-                first_ms: row.try_get("", "first_ms")?,
-                rtf: row.try_get("", "rtf")?,
-            });
-        }
-        Ok(Self { feedback, timing })
-    }
-
-    pub(crate) fn quality(
-        &self,
-        project: &str,
-        target: &str,
-        voice: &VoiceRef,
-        revision: &str,
-    ) -> f64 {
-        let VoiceRef::Preset {
-            backend,
-            model,
-            voice,
-        } = voice
-        else {
-            return 0.0;
-        };
-        let mut positive = 0.0;
-        let mut negative = 0.0;
-        let kind = target.split(':').next();
-        for item in &self.feedback {
-            if item.backend != *backend
-                || item.model != *model
-                || item.voice != *voice
-                || item.revision != revision
-                || item.target.split(':').next() != kind
-            {
-                continue;
-            }
-            let exact = item.project == project && item.target == target;
-            if item.fit_only && !exact {
-                continue;
-            }
-            let scale = if exact {
-                1.0
-            } else if item.project == project {
-                0.35
-            } else {
-                0.15
-            };
-            positive += f64::from(item.vote.max(0)) * scale;
-            negative += f64::from((-item.vote).max(0)) * scale;
-        }
-        (positive - negative) / (8.0 + positive + negative)
-    }
-
-    pub(crate) fn speed(
-        &self,
-        entry: &ModelEntry,
-        revision: &str,
-        device: SynthesisDevice,
-        purpose: Purpose,
-    ) -> Option<f64> {
-        let rows = self.timing.iter().filter(|item| {
-            item.backend == entry.backend
-                && item.model == entry.model
-                && item.revision == revision
-                && item.device == device.as_str()
-        });
-        match purpose {
-            Purpose::Listening => rows.filter(|item| item.cold).find_map(|item| item.first_ms),
-            Purpose::Production => rows
-                .filter(|item| !item.cold)
-                .map(|item| item.rtf)
-                .min_by(f64::total_cmp),
-        }
-    }
-}
-
-pub(crate) fn quality_band(evidence: f64, verified: bool) -> i32 {
-    (evidence * 8.0).round() as i32 + i32::from(verified)
-}
-
 pub(crate) fn verified(
     entry: &ModelEntry,
     language: Language,
@@ -369,13 +218,13 @@ pub(crate) async fn available_ram() -> Option<u64> {
         .flatten()
 }
 
-fn language_supported(entry: &ModelEntry, language: Language) -> bool {
+pub(super) fn language_supported(entry: &ModelEntry, language: Language) -> bool {
     // The bundled Kokoro front end has Mandarin and English phonemizers.
     (entry.backend.as_str(), entry.model.as_str(), language)
         != ("kokoro", "1.1-zh-g2pw", Language::Other)
 }
 
-fn fits_memory(entry: &ModelEntry, device: SynthesisDevice, ram: Option<u64>) -> bool {
+pub(super) fn fits_memory(entry: &ModelEntry, device: SynthesisDevice, ram: Option<u64>) -> bool {
     // Budget for the measured 2.39 GiB CPU peak and the shared-memory Metal path.
     if entry.backend == "moss" && entry.model == "nano-candle" && device != SynthesisDevice::Cuda {
         return ram.is_some_and(|available| available >= 3 * 1024 * 1024 * 1024);
@@ -465,7 +314,7 @@ fn prepare_entry(
     })
 }
 
-pub(crate) async fn recommend(
+async fn recommend(
     app: &tauri::AppHandle,
     project: Option<&str>,
     chapter: Option<&str>,
@@ -477,7 +326,7 @@ pub(crate) async fn recommend(
         (_, Some(project), Some(chapter)) => chapter_language(app, project, chapter).await,
         _ => Language::Unknown,
     };
-    let models = engine::commands::routing_models(app.clone()).await?;
+    let models = engine::commands::routing_models(app).await?;
     let priority = model_priority(app);
     let (storage, ram) = tokio::join!(
         engine::commands::get_storage_status(app.clone()),
@@ -485,7 +334,7 @@ pub(crate) async fn recommend(
     );
     let mut pool = crate::voice_binding::load_presets(
         app,
-        models.clone(),
+        &models,
         device,
         project.unwrap_or_default(),
         language,
@@ -521,11 +370,10 @@ pub(crate) async fn recommend(
         })
         .collect();
     rank_recommendations(&mut candidates, &priority, ready_voice.as_ref());
-    let primary = candidates.first().map(|(candidate, _)| candidate.clone());
+    let mut candidates = candidates.into_iter();
+    let primary = candidates.next().map(|(candidate, _)| candidate);
     let lighter = primary.as_ref().and_then(|primary| {
         candidates
-            .into_iter()
-            .skip(1)
             .find(|(alternative, evidence)| {
                 (evidence.compact && primary.backend != "kokoro")
                     || alternative
@@ -580,233 +428,6 @@ pub(crate) fn priority_rank(order: &[SpeechModelKey], backend: &str, model: &str
         .map_or(u32::MAX, |index| index as u32)
 }
 
-/// 能参与朗读的模型：有预置音色，且目录非空。
-fn narrates(entry: &ModelEntry) -> bool {
-    entry.capabilities.preset && !entry.voice_catalog.is_empty()
-}
-
-/// Only persist models eligible for automatic selection at save time.
-fn narrating_keys(
-    models: &[crate::voice_binding::ReadyModel],
-    keys: Vec<SpeechModelKey>,
-) -> Vec<SpeechModelKey> {
-    let mut kept = Vec::new();
-    for key in keys {
-        if kept.len() >= 64 {
-            break;
-        }
-        let known = models.iter().any(|entry| {
-            entry.backend == key.backend && entry.model == key.model && entry.tried.is_some()
-        });
-        if known && !kept.contains(&key) {
-            kept.push(key);
-        }
-    }
-    kept
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SpeechModelBlocker {
-    NotReady,
-    Device,
-    Language,
-    Memory,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SpeechModelRow {
-    pub backend: String,
-    pub model: String,
-    /// 当前书籍语言与自动设备下参与自动选择。
-    pub automatic: bool,
-    pub blockers: Vec<SpeechModelBlocker>,
-    /// 当前语言与设备组合有发布验证证据。
-    pub verified: bool,
-    pub device: Option<InferenceDevice>,
-    /// 冷启动到首段可播放的毫秒数；没有可比样本时为空。
-    pub startup_ms: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SpeechModelOrder {
-    pub language: Language,
-    /// 已保存手动顺序。
-    pub customized: bool,
-    pub default_voice: Option<VoiceRef>,
-    /// 参与自动选择的模型在前，即尝试顺序；其余在后。
-    pub rows: Vec<SpeechModelRow>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type, thiserror::Error)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SpeechOrderError {
-    #[error("catalog_unavailable")]
-    Catalog,
-    #[error("preferences_unavailable")]
-    Preferences,
-}
-
-impl From<engine::commands::EngineCommandError> for SpeechOrderError {
-    fn from(_: engine::commands::EngineCommandError) -> Self {
-        Self::Catalog
-    }
-}
-
-impl From<crate::app_state::AppStateError> for SpeechOrderError {
-    fn from(_: crate::app_state::AppStateError) -> Self {
-        Self::Preferences
-    }
-}
-
-/// 顺序视图的行：参与自动选择的按尝试顺序在前，其余按手动位次、再按目录顺序。
-fn speech_rows(
-    models: &[ModelEntry],
-    ready: &[crate::voice_binding::ReadyModel],
-    candidates: &[(usize, Option<SynthesisDevice>, bool)],
-    language: Language,
-    priority: &[SpeechModelKey],
-    ram: Option<u64>,
-) -> Vec<SpeechModelRow> {
-    let mut rows: Vec<(u8, u32, usize, SpeechModelRow)> = candidates
-        .iter()
-        .map(|(index, device, verified)| {
-            let entry = &models[*index];
-            let preset = ready
-                .iter()
-                .position(|model| model.backend == entry.backend && model.model == entry.model);
-            let tried = preset.and_then(|position| ready[position].tried);
-            let supported = language_supported(entry, language);
-            let fits = fits_memory(entry, device.unwrap_or(SynthesisDevice::Cpu), ram);
-            let mut blockers = Vec::new();
-            if preset.is_none() {
-                blockers.push(if entry.resource == ResourceState::Ready {
-                    SpeechModelBlocker::Device
-                } else {
-                    SpeechModelBlocker::NotReady
-                });
-            }
-            if !supported {
-                blockers.push(SpeechModelBlocker::Language);
-            } else if preset.is_some_and(|position| !ready[position].eligible)
-                || (preset.is_none() && !fits)
-            {
-                blockers.push(SpeechModelBlocker::Memory);
-            }
-            (
-                u8::from(tried.is_none()),
-                tried.map_or_else(
-                    || priority_rank(priority, &entry.backend, &entry.model),
-                    |position| position as u32,
-                ),
-                *index,
-                SpeechModelRow {
-                    backend: entry.backend.clone(),
-                    model: entry.model.clone(),
-                    automatic: tried.is_some(),
-                    blockers,
-                    verified: preset.map_or(*verified, |position| ready[position].verified),
-                    device: preset
-                        .map(|position| ready[position].device)
-                        .or(*device)
-                        .map(entry_device),
-                    startup_ms: preset.and_then(|position| ready[position].speed),
-                },
-            )
-        })
-        .collect();
-    rows.sort_by_key(|(group, rank, position, _)| (*group, *rank, *position));
-    rows.into_iter().map(|(_, _, _, row)| row).collect()
-}
-
-/// 读取顺序视图；`order` 为 `Some` 时先保存（空表示恢复自动排序）再返回。
-pub(crate) async fn speech_order(
-    app: &tauri::AppHandle,
-    language: Language,
-    order: Option<Vec<SpeechModelKey>>,
-) -> Result<SpeechModelOrder, SpeechOrderError> {
-    let models = engine::commands::routing_models(app.clone()).await?;
-    let saving = order.is_some();
-    let ram = available_ram().await;
-    let mut ready = crate::voice_binding::load_presets(
-        app,
-        models.clone(),
-        None,
-        "",
-        language,
-        Purpose::Listening,
-        ram,
-    )
-    .await;
-    let order = order.map(|keys| narrating_keys(&ready.ready_models(), keys));
-    let state = app
-        .try_state::<Arc<AppState>>()
-        .ok_or(SpeechOrderError::Preferences)?
-        .inner()
-        .clone();
-    let priority = tauri::async_runtime::spawn_blocking(move || state.speech(order))
-        .await
-        .map_err(|_| SpeechOrderError::Preferences)??
-        .model_priority;
-    ready.set_priority(&priority);
-    let default_voice = ready.default_narrator().cloned();
-    let ready = ready.ready_models();
-    let registry = app
-        .try_state::<engine::EngineState>()
-        .and_then(|state| state.registry().ok());
-    let candidates: Vec<_> = models
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| narrates(entry))
-        .map(|(index, entry)| {
-            let facts = registry
-                .as_ref()
-                .and_then(|registry| UnitConfig::current(registry, &entry.backend, &entry.model))
-                .and_then(|revision| {
-                    let device = synthesis_device(app, None, entry, language, &revision).ok()?;
-                    Some((device, verified(entry, language, device, &revision)))
-                });
-            (
-                index,
-                facts.map(|(device, _)| device),
-                facts.is_some_and(|(_, verified)| verified),
-            )
-        })
-        .collect();
-    let rows = speech_rows(&models, &ready, &candidates, language, &priority, ram);
-    if saving {
-        super::preferences_changed(app);
-    }
-    Ok(SpeechModelOrder {
-        language,
-        customized: !priority.is_empty(),
-        default_voice,
-        rows,
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn speech_model_order(
-    app: tauri::AppHandle,
-    language: Language,
-) -> Result<SpeechModelOrder, SpeechOrderError> {
-    speech_order(&app, language, None).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn speech_model_order_save(
-    app: tauri::AppHandle,
-    language: Language,
-    // 完整顺序；传空表示恢复自动排序。
-    order: Vec<SpeechModelKey>,
-) -> Result<SpeechModelOrder, SpeechOrderError> {
-    speech_order(&app, language, Some(order)).await
-}
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn tts_recommend(
@@ -830,25 +451,7 @@ pub(crate) async fn tts_recommend(
 mod tests {
     use super::*;
 
-    fn model(backend: &str, model: &str, resource: ResourceState) -> ModelEntry {
-        ModelEntry {
-            backend: backend.into(),
-            model: model.into(),
-            name: model.into(),
-            compiled_devices: vec![InferenceDevice::Cpu, InferenceDevice::Metal],
-            available_devices: vec![InferenceDevice::Cpu],
-            voice_catalog: vec![],
-            default_voice: String::new(),
-            capabilities: engine::ModelCapabilities {
-                preset: true,
-                reference_cloning: false,
-                style: false,
-            },
-            voices: 0,
-            resource,
-            unavailable_reason: None,
-        }
-    }
+    use crate::tts_routing::test_support::model;
 
     #[test]
     fn initial_recommendation_is_pinned_to_verified_languages_devices_and_revisions() {
@@ -995,138 +598,5 @@ mod tests {
         assert_eq!(priority_rank(&priority, "moss", "nano-candle"), 0);
         rank_recommendations(&mut candidates, &priority, None);
         assert_eq!(candidates[0].0.backend, "moss");
-    }
-
-    #[test]
-    fn order_rows_put_automatic_models_first_and_explain_the_rest() {
-        use crate::voice_binding::ReadyModel;
-        let key = |backend: &str, model: &str| SpeechModelKey {
-            backend: backend.into(),
-            model: model.into(),
-        };
-        let mut narrating = [
-            model("kokoro", "1.1-zh-g2pw", ResourceState::Ready),
-            model("moss", "nano-candle", ResourceState::Ready),
-            model(
-                "qwen",
-                "fixed",
-                ResourceState::Missing { missing_bytes: 4.0 },
-            ),
-            model(
-                "other",
-                "missing",
-                ResourceState::Missing { missing_bytes: 8.0 },
-            ),
-        ];
-        for entry in &mut narrating {
-            entry.voice_catalog = vec![engine::PresetVoice {
-                id: entry.model.clone(),
-                name: entry.model.clone(),
-            }];
-        }
-        // 内存不足时 Kokoro 就绪但不适用；MOSS 排在尝试顺序的第一位。
-        let ready = [
-            ReadyModel {
-                backend: "kokoro".into(),
-                model: "1.1-zh-g2pw".into(),
-                tried: None,
-                eligible: false,
-                verified: true,
-                device: SynthesisDevice::Cpu,
-                speed: None,
-            },
-            ReadyModel {
-                backend: "moss".into(),
-                model: "nano-candle".into(),
-                tried: Some(0),
-                eligible: true,
-                verified: true,
-                device: SynthesisDevice::Cpu,
-                speed: Some(900.0),
-            },
-        ];
-        let candidates = narrating
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| (index, Some(SynthesisDevice::Cpu), entry.backend == "qwen"))
-            .collect::<Vec<_>>();
-        let rows = speech_rows(
-            &narrating,
-            &ready,
-            &candidates,
-            Language::Chinese,
-            &[key("other", "missing")],
-            None,
-        );
-        fn names(rows: &[SpeechModelRow]) -> Vec<(String, bool, Vec<SpeechModelBlocker>)> {
-            rows.iter()
-                .map(|row| (row.model.clone(), row.automatic, row.blockers.clone()))
-                .collect()
-        }
-        let shown = |name: &str| name.to_owned();
-        assert_eq!(
-            names(&rows),
-            [
-                (shown("nano-candle"), true, vec![]),
-                (shown("missing"), false, vec![SpeechModelBlocker::NotReady]),
-                (
-                    shown("1.1-zh-g2pw"),
-                    false,
-                    vec![SpeechModelBlocker::Memory]
-                ),
-                (shown("fixed"), false, vec![SpeechModelBlocker::NotReady]),
-            ]
-        );
-        assert_eq!(
-            (rows[0].device, rows[0].startup_ms),
-            (Some(InferenceDevice::Cpu), Some(900.0))
-        );
-        assert!(!rows[2].automatic && rows[2].verified);
-        assert!(
-            narrating_keys(
-                &ready,
-                vec![
-                    key("other", "missing"),
-                    key("kokoro", "1.1-zh-g2pw"),
-                    key("moss", "nano-candle"),
-                    key("moss", "nano-candle"),
-                    key("gone", "x")
-                ]
-            ) == [key("moss", "nano-candle")]
-        );
-    }
-
-    #[test]
-    fn listening_and_production_use_separate_timing_observations() {
-        let entry = model("kokoro", "test", ResourceState::Ready);
-        let timing = |cold, first_ms, rtf| Timing {
-            backend: "kokoro".into(),
-            model: "test".into(),
-            revision: "r".into(),
-            device: "cpu".into(),
-            cold,
-            first_ms,
-            rtf,
-        };
-        let observations = Observations {
-            feedback: vec![],
-            timing: vec![timing(true, Some(1200.0), 3.0), timing(false, None, 0.7)],
-        };
-        assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Cpu, Purpose::Listening),
-            Some(1200.0)
-        );
-        assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Cpu, Purpose::Production),
-            Some(0.7)
-        );
-        assert_eq!(
-            observations.speed(&entry, "changed", SynthesisDevice::Cpu, Purpose::Production),
-            None
-        );
-        assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Metal, Purpose::Listening),
-            None
-        );
     }
 }

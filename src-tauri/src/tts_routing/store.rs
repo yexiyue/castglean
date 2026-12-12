@@ -130,15 +130,16 @@ impl Artifact {
 
     fn values(&self) -> [Value; 8] {
         [
-            self.id.clone().into(),
-            self.project.clone().into(),
-            self.target.clone().into(),
-            self.language.key().into(),
-            self.backend.clone().into(),
-            self.model.clone().into(),
-            self.revision.clone().into(),
-            self.voice.clone().into(),
+            self.id.as_str(),
+            &self.project,
+            &self.target,
+            self.language.key(),
+            &self.backend,
+            &self.model,
+            &self.revision,
+            &self.voice,
         ]
+        .map(Value::from)
     }
 }
 
@@ -228,20 +229,6 @@ pub(crate) async fn sample(db: &impl ConnectionTrait, sample: Sample<'_>) -> Res
     Ok(())
 }
 
-pub(super) fn evidence(rating: Option<Rating>, comparison: i32, adopted: bool) -> i32 {
-    if adopted {
-        4
-    } else if comparison != 0 {
-        3 * comparison
-    } else {
-        match rating {
-            Some(Rating::Like) => 2,
-            Some(Rating::Dislike | Rating::VoiceFit | Rating::Pronunciation) => -2,
-            Some(Rating::TooSlow) | None => 0,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,14 +284,5 @@ mod tests {
         rate(&db, &clip, None).await?;
         assert_eq!(rating(&db, &clip.id).await?, None);
         Ok(())
-    }
-
-    #[test]
-    fn a_quality_dimension_uses_the_strongest_signal() {
-        assert_eq!(evidence(Some(Rating::Like), -1, true), 4);
-        assert_eq!(evidence(Some(Rating::Like), -1, false), -3);
-        assert_eq!(evidence(Some(Rating::VoiceFit), 0, false), -2);
-        assert_eq!(evidence(Some(Rating::TooSlow), 0, false), 0);
-        assert_eq!(evidence(None, 0, false), 0);
     }
 }

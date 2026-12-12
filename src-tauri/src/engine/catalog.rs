@@ -4,6 +4,7 @@ use talechime::Capabilities;
 use super::{EngineState, ModelCapabilities, ModelEntry, inventory};
 use std::{
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -11,24 +12,27 @@ pub(super) struct CatalogMemo {
     completed: Instant,
     sequence: u32,
     cache_dir: PathBuf,
-    entries: Vec<ModelEntry>,
+    entries: Arc<[ModelEntry]>,
 }
 
 /// 模型中心快照：真实构建支持 + 盘点状态 + 进行中任务叠加。
 pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    catalog_snapshot(state, Duration::from_millis(400)).await
+    // Resource subscriptions overlay pending updates on a private copy.
+    Ok(catalog_snapshot(state, Duration::from_millis(400))
+        .await?
+        .to_vec())
 }
 
 /// Recommendation reuses a recently verified full catalog. Synthesis
 /// admission and resource preparation still validate their actual inputs.
-pub(crate) async fn routing_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
+pub(crate) async fn routing_models(state: &EngineState) -> anyhow::Result<Arc<[ModelEntry]>> {
     catalog_snapshot(state, Duration::from_secs(60)).await
 }
 
 async fn catalog_snapshot(
     state: &EngineState,
     max_age: Duration,
-) -> anyhow::Result<Vec<ModelEntry>> {
+) -> anyhow::Result<Arc<[ModelEntry]>> {
     let requested = Instant::now();
     let mut memo = state.catalog_memo.lock().await;
     let sequence = state.model_stream.sequence().map_err(anyhow::Error::msg)?;
@@ -40,7 +44,7 @@ async fn catalog_snapshot(
     {
         return Ok(memo.entries.clone());
     }
-    let entries = list_matching_models(state, |_, _| true).await?;
+    let entries: Arc<[ModelEntry]> = list_matching_models(state, |_, _| true).await?.into();
     if state.model_stream.sequence().ok() == Some(sequence)
         && state.download_config()?.cache_dir == cache_dir
     {
@@ -68,9 +72,8 @@ pub(crate) async fn list_matching_models(
         ) {
             continue;
         }
-        let backend = capabilities.backend.clone();
         let resource = match registry
-            .resource_status(&backend, capabilities.model.as_deref())
+            .resource_status(&capabilities.backend, capabilities.model.as_deref())
             .await
         {
             Ok(status) => inventory::from_engine(status),
@@ -79,10 +82,10 @@ pub(crate) async fn list_matching_models(
                 missing_bytes: 0.0,
             },
         };
-        let mut entry = to_entry(&capabilities, resource);
-        entry.available_devices = super::InferenceDevice::preferred_order(
-            registry.available_devices_for(&backend, capabilities.model.as_deref()),
-        );
+        let available =
+            registry.available_devices_for(&capabilities.backend, capabilities.model.as_deref());
+        let mut entry = to_entry(capabilities, resource);
+        entry.available_devices = super::InferenceDevice::preferred_order(available);
         entry.unavailable_reason = if entry.compiled_devices.is_empty() {
             Some(super::ModelUnavailableReason::NoCompiledDevice)
         } else if entry.available_devices.is_empty() {
@@ -113,34 +116,34 @@ pub(crate) async fn list_matching_models(
     Ok(entries)
 }
 
-fn to_entry(capabilities: &Capabilities, resource: super::ResourceState) -> ModelEntry {
+fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> ModelEntry {
+    let voice_count = capabilities.voices.len();
     ModelEntry {
-        backend: capabilities.backend.clone(),
-        model: capabilities.model.clone().unwrap_or_default(),
-        name: capabilities.model_name.clone(),
+        backend: capabilities.backend,
+        model: capabilities.model.unwrap_or_default(),
+        name: capabilities.model_name,
         compiled_devices: capabilities
             .compiled_devices
-            .iter()
-            .cloned()
+            .into_iter()
             .filter_map(super::InferenceDevice::from_engine)
             .collect(),
         available_devices: vec![],
-        default_voice: capabilities.default_voice.clone(),
+        default_voice: capabilities.default_voice,
         voice_catalog: capabilities
             .voices
-            .iter()
+            .into_iter()
             .filter(|id| !id.starts_with("custom:"))
             .map(|id| super::PresetVoice {
-                id: id.clone(),
-                name: capabilities.voice_names.get(id).unwrap_or(id).clone(),
+                name: capabilities.voice_names.get(&id).unwrap_or(&id).clone(),
+                id,
             })
             .collect(),
         capabilities: ModelCapabilities {
-            preset: !capabilities.voices.is_empty(),
+            preset: voice_count != 0,
             reference_cloning: capabilities.cloning,
             style: capabilities.style,
         },
-        voices: u32::try_from(capabilities.voices.len()).unwrap_or(u32::MAX),
+        voices: u32::try_from(voice_count).unwrap_or(u32::MAX),
         resource,
         unavailable_reason: None,
     }
@@ -166,7 +169,7 @@ mod tests {
             pronunciation: false,
             parameters: vec![],
         };
-        let entry = to_entry(&capabilities, super::super::ResourceState::Ready);
+        let entry = to_entry(capabilities, super::super::ResourceState::Ready);
         assert!(entry.capabilities.preset);
         assert!(entry.capabilities.reference_cloning);
         assert!(entry.available_devices.is_empty());
@@ -193,6 +196,11 @@ mod tests {
             !entries.is_empty(),
             "compiled catalog must be returned after recovery"
         );
+        let first = routing_models(&state).await.unwrap();
+        let second = routing_models(&state).await.unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        state.settings.lock().unwrap().cache_dir = Some(root.path().join("different-hub"));
+        assert!(!Arc::ptr_eq(&first, &routing_models(&state).await.unwrap()));
         assert!(entries.iter().all(|entry| !entry.backend.is_empty()));
         assert!(
             entries

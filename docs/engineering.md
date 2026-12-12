@@ -36,7 +36,7 @@
 
 跨表用例由最外层事务发布一次会话 cursor，不能由消息、预算、检查点 helper 各自递增，避免一次业务提交产生不存在的回放序号。执行写入通过 `ai/runs::commit` 统一发布 cursor；`ai/tools.rs` 只保存一次工具事实，通用完成回调不得覆盖领域已提交的结果引用。`project/partition.rs` 是人工编辑与模型建议共用的纯目录计算，`novel_import/splitting` 拥有候选校验、查询和人工决定，`ai/assistant/tools/splitting.rs` 持有分章工具的发布事务；`project/store::prepare` 在事务外完成来源验证和撤销元数据编码，`write` 可加入候选/回执事务。撤销序列化直接构造来源引用，不先复制全文再删除字段。具体故障回归见[候选事务测试](../src-tauri/src/novel_import/splitting/store.rs)。
 
-`ai/stream.rs` 只维护有界交付缓冲和订阅：提交包按 cursor 排序，`ai/protocol.rs` 从权威消息投影标准 AG-UI 生命周期与快照。执行租约在提交后通知 Hub，通知失败不能回滚已提交业务；缺口要求 resync，慢消费者由确认窗口隔离。Channel 的发送泵不持有执行事务或调度许可。`src/lib/ai/agent.ts` 与 `use-ai-session` 是可丢弃投影，恢复、取消阅读和重连不得重新启动模型；首次发送才创建空会话，StrictMode 清理只解除订阅。旧 AI SDK transport、流解码与专用 DTO 已移除。
+`ai/stream.rs` 只维护有界交付缓冲和订阅：提交包按 cursor 排序，`ai/protocol.rs` 定义 AG-UI 页面契约。`protocol/request.rs` 解析用户输入，`page.rs` 从权威记录装配页面，`transcript.rs` 生成有序消息，`events.rs` 维护恢复与增量事件的生命周期。执行租约在提交后通知 Hub，通知失败不能回滚已提交业务；缺口要求 resync，慢消费者由确认窗口隔离。Channel 的发送泵不持有执行事务或调度许可。`src/lib/ai/agent.ts` 与 `use-ai-session` 是可丢弃投影，恢复、取消阅读和重连不得重新启动模型；首次发送才创建空会话，StrictMode 清理只解除订阅。旧 AI SDK transport、流解码与专用 DTO 已移除。
 
 人工保护绑定源区间和字段。部分替换必须计算保护区间差集，保留两侧未替换部分；不能用“有相交就删除整条记录”代替范围更新。来源范围变化时，旧标注只作历史，不与新范围直接差异合并，重新发布需要显式审阅完整新范围。
 
@@ -65,6 +65,10 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 模块按领域职责组织；小型 DTO 集合可集中定义，类型自己的构造、转换与校验和类型放在一起。不要因为文件名为 `types.rs` 就强制分离行为，也不要将无关流程和工具函数塞入其中。模块门面使用显式重导出，公开内容按实际调用需要选择；IPC 类型按命令可达关系导出，不依赖 DTO 的文件位置。共享记录时间由 `timestamp.rs` 提供 Unix 秒字符串，不归属于某个模型服务。
 
 单元测试与被测实现放在同一个 Rust 文件中，用 `#[cfg(test)] mod tests { … }` 组织。通过公开 API 验证的集成测试放在 crate 根目录的 `tests/`。测试正文使用允许公开分发的短样例，不把私人小说放入 fixtures。[Rust Book 的测试组织约定](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
+
+### 章节合成与朗读
+
+`chapter_audio/plan.rs` 从原文与绑定构造单元并集中解读历史配置，`reuse.rs` 判定续跑与局部重做范围，`admission.rs` 编排准入，`store.rs` 负责提交时的复核和持久化。只读路由共享模型目录快照，资源订阅在副本上叠加变化。`tts_routing/observations.rs` 管理本机评价与耗时证据，`order.rs` 负责设置读写。盲听的请求冻结、记录读写和到期清理分别在 `voice_binding/comparison/` 的 `freeze.rs`、`records.rs` 和 `retention.rs` 中完成。
 
 ## 前端约定
 

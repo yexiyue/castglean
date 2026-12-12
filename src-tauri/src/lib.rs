@@ -189,8 +189,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::commands::release_voice_selection,
             engine::commands::list_models,
             tts_routing::policy::tts_recommend,
-            tts_routing::policy::speech_model_order,
-            tts_routing::policy::speech_model_order_save,
+            tts_routing::order::speech_model_order,
+            tts_routing::order::speech_model_order_save,
             engine::designs::list_design_engines,
             voices::studio::commands::voice_studio_snapshot,
             voices::studio::commands::start_voice_job,
@@ -272,7 +272,7 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
-        .manage(voice_binding::comparison::ComparisonGeneration::default())
+        .manage(voice_binding::comparison::ComparisonState::default())
         .manage(diagnostics::DiagnosticsPreview::default())
         .manage(std::sync::Arc::new(ai::ecs::Controls::default()))
         .plugin(

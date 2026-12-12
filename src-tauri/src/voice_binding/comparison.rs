@@ -1,24 +1,29 @@
 //! A two-clip comparison freezes the actual synthesis requests and exposes
 //! only side identities before an explicit vote.
-use super::{
-    catalog, suggest,
-    types::{BindingError, BindingTarget, StoredCastingInput, VoiceRef},
-};
+use super::types::{BindingError, BindingTarget, VoiceRef};
 use crate::{
-    database::entity::casting_input,
-    engine::{self, ModelEntry, ResourceState},
     tts_routing::{self as routing, Artifact, Rating, store},
-    voices::studio::{self, StudioRequest, VoiceSelection},
+    voices::studio::{self, StudioRequest},
 };
-use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::Manager;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+mod freeze;
+mod records;
+mod retention;
+use records::{FrozenRecord, load};
+pub(crate) use retention::reclaim;
+
 #[derive(Default)]
-pub(crate) struct ComparisonGeneration(tokio::sync::Mutex<()>);
+pub(crate) struct ComparisonState {
+    generation: tokio::sync::Mutex<()>,
+    // Serializes creation with startup expiry without blocking new sessions on synthesis.
+    records: tokio::sync::Mutex<()>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -78,29 +83,12 @@ pub(crate) struct SampleIdentity {
     voice: VoiceRef,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum ComparisonRecord {
-    Current {
-        request_hash: String,
-        clips: [Clip; 2],
-    },
-    Legacy([Clip; 2]),
-}
-
-impl ComparisonRecord {
-    fn clips(&self) -> &[Clip; 2] {
-        match self {
-            Self::Current { clips, .. } | Self::Legacy(clips) => clips,
-        }
-    }
-}
-
 #[derive(Debug)]
 struct Comparison {
     id: Uuid,
     run: String,
-    record: ComparisonRecord,
+    request_hash: Option<String>,
+    clips: [Clip; 2],
     played: [bool; 2],
     vote: Option<ComparisonVote>,
 }
@@ -139,58 +127,36 @@ fn id(text: &str) -> Result<Uuid, BindingError> {
     Uuid::parse_str(text).map_err(|_| BindingError::InvalidData)
 }
 
-fn decode(row: sea_orm::QueryResult) -> Result<Comparison, BindingError> {
-    let read = |_| BindingError::ReadFailed;
-    let record: String = row.try_get("", "record").map_err(read)?;
-    let vote: Option<String> = row.try_get("", "vote").map_err(read)?;
-    Ok(Comparison {
-        id: id(&row.try_get::<String>("", "id").map_err(read)?)?,
-        run: row.try_get("", "run_id").map_err(read)?,
-        record: serde_json::from_str(&record).map_err(|_| BindingError::InvalidData)?,
-        played: [
-            row.try_get("", "played_a").map_err(read)?,
-            row.try_get("", "played_b").map_err(read)?,
-        ],
-        vote: match vote.as_deref() {
-            Some("a") => Some(ComparisonVote::A),
-            Some("b") => Some(ComparisonVote::B),
-            Some("tie") => Some(ComparisonVote::Tie),
-            None => None,
-            _ => return Err(BindingError::InvalidData),
-        },
-    })
-}
-
-async fn load(
-    db: &impl ConnectionTrait,
-    project: &str,
-    id: Uuid,
-) -> Result<Comparison, BindingError> {
-    let row = db
-        .query_one_raw(store::statement(
-            "SELECT id, run_id, record, vote, played_a, played_b FROM tts_comparisons
-         WHERE project_id = ? AND id = ?",
-            [project.into(), id.to_string().into()],
-        ))
-        .await
-        .map_err(|_| BindingError::ReadFailed)?
-        .ok_or(BindingError::NotFound)?;
-    decode(row)
-}
-
 async fn view(
     app: &tauri::AppHandle,
     db: &impl ConnectionTrait,
     comparison: Comparison,
 ) -> Result<ComparisonView, BindingError> {
-    let mut clips = Vec::with_capacity(2);
+    let ready = readiness(app, comparison.id).await;
+    project_view(db, comparison, ready).await
+}
+
+// Decode WAV files outside SQLite write transactions, once per side.
+async fn readiness(app: &tauri::AppHandle, id: Uuid) -> [bool; 2] {
+    let mut ready = [false; 2];
     for side in SIDES {
-        let clip = &comparison.record.clips()[side.index()];
+        ready[side.index()] = studio::casting::comparison_ready(path(app, id, side)).await;
+    }
+    ready
+}
+
+async fn project_view(
+    db: &impl ConnectionTrait,
+    comparison: Comparison,
+    ready: [bool; 2],
+) -> Result<ComparisonView, BindingError> {
+    let mut clips = Vec::with_capacity(2);
+    for (side, clip) in SIDES.into_iter().zip(comparison.clips) {
         clips.push(ComparisonClip {
             side,
-            ready: studio::casting::comparison_ready(path(app, comparison.id, side)).await,
+            ready: ready[side.index()],
             played: comparison.played[side.index()],
-            identity: comparison.vote.map(|_| clip.identity.clone()),
+            identity: comparison.vote.map(|_| clip.identity),
             rating: routing::rating(db, &clip.artifact.id)
                 .await
                 .map_err(|_| BindingError::ReadFailed)?,
@@ -213,23 +179,16 @@ pub(crate) async fn tts_comparison_history(
     offset: u32,
 ) -> Result<(Option<ComparisonView>, bool), BindingError> {
     let db = app.state::<DatabaseConnection>();
-    let rows = db
-        .query_all_raw(store::statement(
-            "SELECT id, run_id, record, vote, played_a, played_b FROM tts_comparisons
-         WHERE project_id = ? AND run_id = ? AND target = ?
-         ORDER BY started_at DESC, rowid DESC LIMIT 2 OFFSET ?",
-            [
-                project_id.into(),
-                run_id.into(),
-                routing::target_key(&target).into(),
-                offset.into(),
-            ],
-        ))
-        .await
-        .map_err(|_| BindingError::ReadFailed)?;
-    let has_older = rows.len() > 1;
-    let current = match rows.into_iter().next() {
-        Some(row) => Some(view(&app, db.inner(), decode(row)?).await?),
+    let (comparison, has_older) = records::history(
+        db.inner(),
+        &project_id,
+        &run_id,
+        &routing::target_key(&target),
+        offset,
+    )
+    .await?;
+    let current = match comparison {
+        Some(comparison) => Some(view(&app, db.inner(), comparison).await?),
         None => None,
     };
     Ok((current, has_older))
@@ -246,78 +205,15 @@ pub(crate) struct ComparisonRequest {
     text: Option<String>,
 }
 
-fn select<'a>(
-    voice: &VoiceRef,
-    models: &'a [ModelEntry],
-) -> Option<(&'a ModelEntry, VoiceSelection)> {
-    let model = models
-        .iter()
-        .filter(|entry| {
-            !entry.available_devices.is_empty() && entry.resource == ResourceState::Ready
-        })
-        .find(|entry| match voice {
-            VoiceRef::Preset {
-                backend,
-                model,
-                voice,
-            } => {
-                entry.backend == *backend
-                    && entry.model == *model
-                    && entry.voice_catalog.iter().any(|preset| preset.id == *voice)
-            }
-            VoiceRef::Library { .. } => entry.capabilities.reference_cloning,
-        })?;
-    let selection = match voice {
-        VoiceRef::Preset { voice, .. } => VoiceSelection::Preset {
-            voice: voice.clone(),
-        },
-        VoiceRef::Library { id } => VoiceSelection::Library { id: id.clone() },
-    };
-    Some((model, selection))
-}
-
-async fn default_text(
-    app: &tauri::AppHandle,
-    db: &DatabaseConnection,
-    request: &ComparisonRequest,
-) -> Option<String> {
-    let row = casting_input::Entity::find_by_id(&request.run_id)
-        .one(db)
-        .await
-        .ok()
-        .flatten()?;
-    let input: StoredCastingInput = serde_json::from_value(row.content).ok()?;
-    let root = crate::chapter_audio::store::sources_root(&crate::storage::data(app));
-    let key = match &request.target {
-        BindingTarget::Character { character_id } => Some(character_id.clone()),
-        BindingTarget::Narrator => None,
-    };
-    tauri::async_runtime::spawn_blocking(move || {
-        let evidence =
-            crate::chapter_analysis::read_frozen_evidence(&root, &input.evidence_sources).ok()?;
-        let candidates = if let Some(key) = key.as_deref() {
-            evidence.get(key)?
-        } else {
-            evidence.values().find(|items| !items.is_empty())?
-        };
-        candidates
-            .first()
-            .map(|item| item.trim().chars().take(120).collect())
-    })
-    .await
-    .ok()
-    .flatten()
-}
-
 fn check_replay(
     stored: &Comparison,
     request: &ComparisonRequest,
     target: &str,
     hash: &str,
 ) -> Result<(), BindingError> {
-    let matches = match &stored.record {
-        ComparisonRecord::Current { request_hash, .. } => request_hash == hash,
-        ComparisonRecord::Legacy(clips) => clips.iter().all(|clip| {
+    let matches = match &stored.request_hash {
+        Some(request_hash) => request_hash == hash,
+        None => stored.clips.iter().all(|clip| {
             request.voices.contains(&clip.identity.voice)
                 && clip.artifact.target == target
                 && request.text.as_ref().is_none_or(|text| {
@@ -364,91 +260,17 @@ pub(crate) async fn tts_comparison_create(
         Err(BindingError::NotFound) => {}
         Err(error) => return Err(error),
     }
-    let snapshot = catalog::read(app.clone()).await?;
-    let characters = suggest::current_character_digest(db.inner(), &request.project_id).await?;
-    let suggestion = suggest::suggestion(
-        db.inner(),
-        &request.project_id,
-        Some(&request.run_id),
-        &characters,
-        &snapshot.digest(),
-    )
-    .await?
-    .filter(|suggestion| !suggestion.characters_stale)
-    .ok_or(BindingError::NotFound)?;
-    let entry =
-        suggest::suggested_entry(&suggestion, &request.target).ok_or(BindingError::NotFound)?;
-    let models = engine::commands::routing_models(app.clone())
-        .await
-        .map_err(|_| BindingError::ReadFailed)?;
-    let text = match &request.text {
-        Some(value) => value.trim().to_owned(),
-        None => default_text(&app, db.inner(), &request)
-            .await
-            .filter(|text| !text.is_empty())
-            .unwrap_or_else(|| "山风吹过松林，星光照亮归途。".into()),
+    let clips = freeze::clips(&app, db.inner(), uuid, &request, voices).await?;
+    let frozen = FrozenRecord {
+        request_hash,
+        clips,
     };
-    if text.chars().count() > 120 || studio::commands::validate_text(&text).is_err() {
-        return Err(BindingError::InvalidData);
-    }
-    // Independent salt prevents the caller's chosen request ID from controlling which plays first.
-    if Uuid::new_v4().as_bytes()[0] & 1 == 1 {
-        voices.swap(0, 1);
-    }
-    let mut clips = Vec::with_capacity(2);
-    for (side, voice) in SIDES.into_iter().zip(voices) {
-        let candidate = entry
-            .voice_candidates
-            .iter()
-            .find(|candidate| candidate.voice == *voice)
-            .ok_or(BindingError::InvalidVoiceRef)?;
-        let (model, selection) = select(voice, &models).ok_or(BindingError::InvalidVoiceRef)?;
-        let source = StudioRequest::Audition {
-            backend: model.backend.clone(),
-            model: model.model.clone(),
-            device: model.available_devices[0],
-            voice: selection,
-            text: text.clone(),
-            style: None,
-        };
-        let artifact = Artifact::audition(
-            &app,
-            format!("blind:{uuid}:{}", side.key()),
-            request.project_id.clone(),
-            &request.target,
-            &source,
-        )
-        .ok_or(BindingError::InvalidVoiceRef)?;
-        clips.push(Clip {
-            request: source,
-            artifact,
-            identity: SampleIdentity {
-                label: candidate.label.clone(),
-                model: model.name.clone(),
-                voice: voice.clone(),
-            },
-        });
-    }
-    let record = serde_json::to_string(&ComparisonRecord::Current {
-        request_hash: request_hash.clone(),
-        clips: clips.try_into().map_err(|_| BindingError::InvalidData)?,
-    })
-    .map_err(|_| BindingError::InvalidData)?;
-    db.execute_raw(store::statement(
-        "INSERT INTO tts_comparisons (id, project_id, run_id, target, record)
-         VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
-        [
-            uuid.to_string().into(),
-            request.project_id.clone().into(),
-            request.run_id.clone().into(),
-            target.clone().into(),
-            record.into(),
-        ],
-    ))
-    .await
-    .map_err(|_| BindingError::WriteFailed)?;
-    let stored = load(db.inner(), &request.project_id, uuid).await?;
-    check_replay(&stored, &request, &target, &request_hash)?;
+    let state = app.state::<ComparisonState>();
+    let stored = {
+        let _guard = state.records.lock().await;
+        records::create(db.inner(), &root(&app), uuid, &request, &target, &frozen).await?
+    };
+    check_replay(&stored, &request, &target, &frozen.request_hash)?;
     view(&app, db.inner(), stored).await
 }
 
@@ -461,17 +283,16 @@ pub(crate) async fn tts_comparison_generate(
 ) -> Result<ComparisonView, BindingError> {
     let uuid = id(&comparison_id)?;
     tauri::async_runtime::spawn(async move {
-        let state = app.state::<ComparisonGeneration>();
-        let _guard = state.0.lock().await;
+        let state = app.state::<ComparisonState>();
+        let _guard = state.generation.lock().await;
         let db = app.state::<DatabaseConnection>();
         let comparison = load(db.inner(), &project_id, uuid).await?;
-        for side in SIDES {
+        for (side, clip) in SIDES.into_iter().zip(comparison.clips) {
             let file = path(&app, uuid, side);
             if studio::casting::comparison_ready(file.clone()).await {
                 continue;
             }
             mark_played(db.inner(), &project_id, uuid, side, false).await?;
-            let clip = &comparison.record.clips()[side.index()];
             if routing::revision(&app, &clip.artifact.backend, &clip.artifact.model).as_deref()
                 != Some(clip.artifact.revision.as_str())
             {
@@ -484,15 +305,9 @@ pub(crate) async fn tts_comparison_generate(
                 continue;
             }
             let key = format!("blind-tts:{uuid}:{}:{}", side.key(), Uuid::new_v4());
-            if studio::casting::generate(
-                &app,
-                &key,
-                clip.request.clone(),
-                &file,
-                &CancellationToken::new(),
-            )
-            .await
-            .is_err()
+            if studio::casting::generate(&app, &key, clip.request, &file, &CancellationToken::new())
+                .await
+                .is_err()
             {
                 tracing::debug!(%uuid, side = side.key(), "comparison clip unavailable");
             }
@@ -515,9 +330,8 @@ pub(crate) async fn tts_comparison_audio(
     let db = app.state::<DatabaseConnection>();
     load(db.inner(), &project_id, uuid).await?;
     let file = path(&app, uuid, side);
-    let capture_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        studio::casting::load_normalized_audio(&capture_app, &file)
+        studio::casting::load_normalized_audio(&app, &file)
     })
     .await
     .map_err(|_| BindingError::ReadFailed)?
@@ -559,7 +373,13 @@ pub(crate) async fn tts_comparison_played(
 ) -> Result<(), BindingError> {
     let uuid = id(&comparison_id)?;
     let file = path(&app, uuid, side);
-    if !studio::casting::active_normalized_audio(&app, &audio_id, &file) {
+    let playback = app.clone();
+    let active = tauri::async_runtime::spawn_blocking(move || {
+        studio::casting::active_normalized_audio(&playback, &audio_id, &file)
+    })
+    .await
+    .map_err(|_| BindingError::ReadFailed)?;
+    if !active {
         return Err(BindingError::NotFound);
     }
     mark_played(
@@ -584,19 +404,20 @@ pub(crate) async fn tts_comparison_vote(
     let uuid = id(&comparison_id)?;
     let ballot_id = id(&ballot_id)?.to_string();
     let db = app.state::<DatabaseConnection>();
-    let ready = studio::casting::comparison_ready(path(&app, uuid, SampleSide::A)).await
-        && studio::casting::comparison_ready(path(&app, uuid, SampleSide::B)).await;
+    let ready = readiness(&app, uuid).await;
     let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
-    let comparison = record_vote(&tx, &project_id, uuid, vote, &ballot_id, ready).await?;
-    commit_feedback(&app, tx, comparison).await
+    let comparison =
+        record_vote(&tx, &project_id, uuid, vote, &ballot_id, ready == [true; 2]).await?;
+    commit_feedback(&app, tx, comparison, ready).await
 }
 
 async fn commit_feedback(
     app: &tauri::AppHandle,
     tx: sea_orm::DatabaseTransaction,
     comparison: Comparison,
+    ready: [bool; 2],
 ) -> Result<ComparisonView, BindingError> {
-    let receipt = view(app, &tx, comparison).await?;
+    let receipt = project_view(&tx, comparison, ready).await?;
     tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
     routing::preferences_changed(app);
     Ok(receipt)
@@ -642,7 +463,7 @@ async fn record_vote(
     .await
     .map_err(|_| BindingError::WriteFailed)?;
     let comparison = load(tx, project_id, uuid).await?;
-    for (clip, outcome) in comparison.record.clips().iter().zip(vote.evidence()) {
+    for (clip, outcome) in comparison.clips.iter().zip(vote.evidence()) {
         store::compare(tx, &clip.artifact, outcome)
             .await
             .map_err(|_| BindingError::WriteFailed)?;
@@ -660,23 +481,23 @@ pub(crate) async fn tts_comparison_rate(
     rating: Option<Rating>,
 ) -> Result<ComparisonView, BindingError> {
     let uuid = id(&comparison_id)?;
-    if !studio::casting::comparison_ready(path(&app, uuid, side)).await {
+    let ready = readiness(&app, uuid).await;
+    if !ready[side.index()] {
         return Err(BindingError::InvalidData);
     }
     let db = app.state::<DatabaseConnection>();
     let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
+    crate::project::store::lock(&tx, &project_id)
+        .await
+        .map_err(|_| BindingError::WriteFailed)?;
     let comparison = load(&tx, &project_id, uuid).await?;
     if !comparison.played[side.index()] {
         return Err(BindingError::InvalidData);
     }
-    routing::rate(
-        &tx,
-        &comparison.record.clips()[side.index()].artifact,
-        rating,
-    )
-    .await
-    .map_err(|_| BindingError::WriteFailed)?;
-    commit_feedback(&app, tx, comparison).await
+    routing::rate(&tx, &comparison.clips[side.index()].artifact, rating)
+        .await
+        .map_err(|_| BindingError::WriteFailed)?;
+    commit_feedback(&app, tx, comparison, ready).await
 }
 
 pub(super) async fn adoption_artifact(
@@ -689,7 +510,11 @@ pub(super) async fn adoption_artifact(
     side: SampleSide,
 ) -> Result<Artifact, BindingError> {
     let comparison = load(db, project, id(comparison_id)?).await?;
-    let clip = &comparison.record.clips()[side.index()];
+    let [a, b] = comparison.clips;
+    let clip = match side {
+        SampleSide::A => a,
+        SampleSide::B => b,
+    };
     if comparison.vote.is_none()
         || comparison.run != run
         || clip.artifact.target != routing::target_key(target)
@@ -697,60 +522,15 @@ pub(super) async fn adoption_artifact(
     {
         return Err(BindingError::InvalidData);
     }
-    Ok(clip.artifact.clone())
-}
-
-pub(crate) async fn reclaim(app: tauri::AppHandle) {
-    const RETAIN: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 60 * 60);
-    let generation = app.state::<ComparisonGeneration>();
-    let _guard = generation.0.lock().await;
-    let db = app.state::<DatabaseConnection>();
-    if db
-        .execute_raw(store::statement(
-            "DELETE FROM tts_comparisons WHERE started_at < unixepoch() - ?",
-            [(RETAIN.as_secs() as i64).into()],
-        ))
-        .await
-        .is_err()
-    {
-        return;
-    }
-    let Ok(mut entries) = tokio::fs::read_dir(root(&app)).await else {
-        return;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name();
-        if name
-            .to_str()
-            .and_then(|name| Uuid::parse_str(name).ok())
-            .is_none()
-        {
-            continue;
-        }
-        let Ok(kind) = entry.file_type().await else {
-            continue;
-        };
-        if !kind.is_dir() {
-            continue;
-        }
-        let expired = entry
-            .metadata()
-            .await
-            .ok()
-            .and_then(|metadata| metadata.modified().ok())
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > RETAIN);
-        if expired {
-            let _ = tokio::fs::remove_dir_all(entry.path()).await;
-        }
-    }
+    Ok(clip.artifact)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{engine, voices::studio::VoiceSelection};
 
-    fn clips() -> [Clip; 2] {
+    pub(super) fn clips() -> [Clip; 2] {
         ["first", "second"].map(|voice| Clip {
             request: StudioRequest::Audition {
                 backend: "kokoro".into(),
@@ -803,10 +583,8 @@ mod tests {
         let stored = Comparison {
             id: uuid,
             run: "run".into(),
-            record: ComparisonRecord::Current {
-                request_hash: "original".into(),
-                clips,
-            },
+            request_hash: Some("original".into()),
+            clips,
             played: [false, false],
             vote: None,
         };
@@ -824,19 +602,30 @@ mod tests {
         crate::project::store::save(&db, root.path(), &project, None).await?;
         let original_id = Uuid::new_v4();
         let newer_id = Uuid::new_v4();
-        let mut clips = clips();
-        let voice = clips[0].identity.voice.clone();
+        let voice = clips()[0].identity.voice.clone();
         for uuid in [original_id, newer_id] {
+            let mut clips = clips();
             clips[0].artifact.id = uuid.to_string();
+            let record = if uuid == original_id {
+                serde_json::to_string(&clips)?
+            } else {
+                serde_json::to_string(&FrozenRecord {
+                    request_hash: "newer".into(),
+                    clips,
+                })?
+            };
             db.execute_raw(store::statement(
                 "INSERT INTO tts_comparisons (id, project_id, run_id, target, record, vote)
                  VALUES (?, 'project', 'run', 'narrator', ?, 'a')",
-                [
-                    uuid.to_string().into(),
-                    serde_json::to_string(&clips)?.into(),
-                ],
+                [uuid.to_string().into(), record.into()],
             ))
             .await?;
+            let loaded = load(&db, "project", uuid).await?;
+            assert_eq!(
+                loaded.request_hash.as_deref(),
+                (uuid == newer_id).then_some("newer")
+            );
+            assert_eq!(loaded.clips[0].artifact.id, uuid.to_string());
         }
         let target = BindingTarget::Narrator;
         let original = original_id.to_string();

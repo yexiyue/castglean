@@ -201,13 +201,22 @@ pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Res
 }
 
 pub(crate) fn preferred(app: &tauri::AppHandle, backend: &str, model: &str) -> bool {
-    backend == BACKEND
-        && model == MODEL
-        && matches!(spawn_status(app), CudaStatus::Ready { enabled: true })
+    matches!(
+        model_status(app, backend, model),
+        CudaStatus::Ready { enabled: true }
+    )
 }
 
-pub(crate) fn ready(app: &tauri::AppHandle) -> bool {
-    matches!(spawn_status(app), CudaStatus::Ready { .. })
+pub(crate) fn ready(app: &tauri::AppHandle, backend: &str, model: &str) -> bool {
+    matches!(model_status(app, backend, model), CudaStatus::Ready { .. })
+}
+
+fn model_status(app: &tauri::AppHandle, backend: &str, model: &str) -> CudaStatus {
+    if (backend, model) == (BACKEND, MODEL) {
+        spawn_status(app)
+    } else {
+        CudaStatus::Unsupported
+    }
 }
 
 pub(crate) async fn load(app: &tauri::AppHandle, model: &str) -> anyhow::Result<CudaClient> {

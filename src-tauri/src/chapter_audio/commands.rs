@@ -1,37 +1,13 @@
 //! Thin IPC boundary: semantic identities in, views out; no paths cross IPC.
+use super::{db, sources, updated_view};
 use super::{
     group_voices::{GroupVoiceEdit, GroupVoiceSetting},
     store::{self, ChapterAudioState},
     types::*,
 };
-use crate::database::entity::chapter_audio_run as run;
 use crate::voice_binding::{CatalogView, VoiceValidity};
 use sea_orm::DatabaseConnection;
 use tauri::Manager;
-use tauri_specta::Event;
-
-fn db(app: &tauri::AppHandle) -> Result<DatabaseConnection, ChapterAudioError> {
-    Ok(app
-        .try_state::<DatabaseConnection>()
-        .ok_or(ChapterAudioError::ReadFailed)?
-        .inner()
-        .clone())
-}
-
-fn sources(app: &tauri::AppHandle) -> Result<std::path::PathBuf, ChapterAudioError> {
-    Ok(store::sources_root(&crate::storage::data(app)))
-}
-
-async fn emit(
-    app: &tauri::AppHandle,
-    state: &tauri::State<'_, ChapterAudioState>,
-    db: &DatabaseConnection,
-    row: &run::Model,
-) {
-    if let Ok(view) = store::run_view(db, state, row).await {
-        let _ = ChapterAudioUpdate(view).emit(app);
-    }
-}
 
 async fn resolve_narrator(
     app: &tauri::AppHandle,
@@ -73,22 +49,16 @@ pub(crate) async fn chapter_audio_check(
     };
     let input = resolve_narrator(&app, &project_id, &chapter_id, input, purpose).await?;
     let db = db(&app)?;
-    let root = sources(&app)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        let engine = app.state::<crate::engine::EngineState>();
         let state = app.state::<ChapterAudioState>();
         tauri::async_runtime::block_on(async {
-            let choice = input.device();
-            let outcome = super::plan::build(
+            let outcome = super::admission::build_plan(
+                &app,
                 &db,
-                &root,
-                &engine,
                 &project_id,
                 &chapter_id,
                 input,
-                |model, language, revision| {
-                    crate::tts_routing::synthesis_device(&app, choice, model, language, revision)
-                },
+                super::admission::DevicePolicy::Current,
             )
             .await?;
             let redo = match (&outcome, inherit_from) {
@@ -179,186 +149,9 @@ pub(crate) async fn chapter_audio_start(
         }
         _ => resolve_narrator(&app, &project_id, &chapter_id, input, purpose).await?,
     };
-    start_audio(app, project_id, chapter_id, input, request, None)
+    super::admission::start_audio(app, project_id, chapter_id, input, request, None)
         .await
         .map(|(status, _)| status)
-}
-
-pub(super) async fn start_audio(
-    app: tauri::AppHandle,
-    project_id: String,
-    chapter_id: String,
-    input: ChapterAudioInput,
-    request: ChapterAudioStart,
-    listening: Option<&crate::chapter_analysis::SourceBinding>,
-) -> Result<(ChapterAudioStatusView, bool), ChapterAudioError> {
-    let listening = listening.cloned();
-    // The host owns admission through dispatch, even if the IPC caller disconnects.
-    tauri::async_runtime::spawn(async move {
-        admit_audio(
-            app,
-            project_id,
-            chapter_id,
-            input,
-            request,
-            listening.as_ref(),
-        )
-        .await
-    })
-    .await
-    .map_err(|_| ChapterAudioError::WriteFailed)?
-}
-
-async fn admit_audio(
-    app: tauri::AppHandle,
-    project_id: String,
-    chapter_id: String,
-    input: ChapterAudioInput,
-    mut request: ChapterAudioStart,
-    listening: Option<&crate::chapter_analysis::SourceBinding>,
-) -> Result<(ChapterAudioStatusView, bool), ChapterAudioError> {
-    let state = app.state::<ChapterAudioState>();
-    let db = db(&app)?;
-    let root = sources(&app)?;
-    let gate = app.state::<crate::desktop_updates::InstallGate>();
-    let _admission =
-        crate::desktop_updates::admit(gate.inner()).map_err(|()| ChapterAudioError::Busy)?;
-    // 串行化“检查活动任务 → 写入新任务”，同一时间只允许一个启动路径。
-    let _starting = state.starting.lock().await;
-    store::reconcile_idle(&db, &state).await?;
-    if let Some(source) = listening
-        && let Some(row) = store::reusable_recording(&db, &state, source, input.mode()).await?
-    {
-        return Ok((store::status_view(&db, &state, &row).await?, false));
-    }
-    let fresh = matches!(&request, ChapterAudioStart::Fresh { .. });
-    let plan = tauri::async_runtime::spawn_blocking({
-        let app = app.clone();
-        let db = db.clone();
-        let (project_id, chapter_id) = (project_id.clone(), chapter_id.clone());
-        move || {
-            let engine = app.state::<crate::engine::EngineState>();
-            tauri::async_runtime::block_on(async {
-                let choice = if fresh { input.device() } else { None };
-                super::plan::build(
-                    &db,
-                    &root,
-                    &engine,
-                    &project_id,
-                    &chapter_id,
-                    input,
-                    |model, language, revision| {
-                        if fresh {
-                            crate::tts_routing::synthesis_device(
-                                &app, choice, model, language, revision,
-                            )
-                        } else {
-                            super::plan::SynthesisDevice::for_model(&app, choice, model)
-                        }
-                    },
-                )
-                .await
-            })
-        }
-    })
-    .await
-    .map_err(|_| ChapterAudioError::ReadFailed)??;
-    let plan = match plan {
-        super::plan::Outcome::Blocked(blockers) => {
-            return Err(ChapterAudioError::Blocked { blockers });
-        }
-        super::plan::Outcome::Ready(plan) => plan,
-    };
-    if let Some(source) = listening
-        && !plan.matches_source(source)
-    {
-        return Err(ChapterAudioError::Conflict);
-    }
-    if listening.is_some()
-        && let Some(row) =
-            store::latest_for_chapter(&db, &project_id, &chapter_id, Some(plan.mode())).await?
-    {
-        let units = store::units(&db, &row.id).await?;
-        if store::plan_matches(&row, &plan, &units)
-            && matches!(row.status.as_str(), "queued" | "running")
-            && row.kind == ChapterAudioKind::Generation.as_str()
-        {
-            return Ok((store::status_view(&db, &state, &row).await?, false));
-        }
-        if row.kind == ChapterAudioKind::Generation.as_str()
-            && store::resumable(&row, &plan, &units)
-            && units
-                .iter()
-                .filter(|unit| unit.status == "done")
-                .all(|unit| state.readable_unit(unit))
-        {
-            request = ChapterAudioStart::Resume { run_id: row.id };
-        }
-    }
-    let busy = ChapterAudioError::Busy;
-    if state.active() || store::any_active(&db).await? {
-        return Err(busy);
-    }
-    if app.state::<crate::voices::studio::StudioState>().active()
-        || app
-            .state::<crate::engine::EngineState>()
-            .active_preparations()
-            .map_err(|_| ChapterAudioError::ReadFailed)?
-            > 0
-    {
-        return Err(busy);
-    }
-    let row = tauri::async_runtime::spawn_blocking({
-        let (app, db) = (app.clone(), db.clone());
-        move || {
-            let state = app.state::<ChapterAudioState>();
-            tauri::async_runtime::block_on(super::admission::persist(
-                &app, &db, &state, project_id, chapter_id, plan, request,
-            ))
-        }
-    })
-    .await
-    .map_err(|_| ChapterAudioError::WriteFailed)??;
-    let run_id = row.id.clone();
-    state.begin(&run_id);
-    emit(&app, &state, &db, &row).await;
-    if app
-        .state::<crate::engine::resources::EngineThread>()
-        .chapter_audio(run_id.clone())
-        .await
-        .is_err()
-    {
-        state.finish(&run_id);
-        let result = store::finish(
-            &db,
-            &run_id,
-            store::Finish {
-                status: ChapterAudioStatus::Failed,
-                error: Some(super::execution::code::ENGINE),
-                detail: Some("engine thread unavailable".into()),
-                failed: None,
-                product: None,
-                settled: None,
-            },
-        )
-        .await;
-        let row = match result {
-            Ok(row) => row,
-            Err(error) => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let state = app.state::<ChapterAudioState>();
-                    if let Some(row) = store::retry_reconcile(&db, &state, &run_id).await {
-                        emit(&app, &state, &db, &row).await;
-                    }
-                });
-                return Err(error);
-            }
-        };
-        emit(&app, &state, &db, &row).await;
-    }
-    let row = store::find(&db, &run_id).await?;
-    Ok((store::status_view(&db, &state, &row).await?, true))
 }
 
 /// 当前来源中的任务与单元。显式版本仍可查历史；播放调用要求来源匹配。
@@ -491,15 +284,14 @@ pub(crate) async fn chapter_audio_adopt(
         &run_id,
         &operation_id,
         store::Decision::Adopt {
-            sources: Some(&sources(&app)?),
+            sources: Some(&sources(&app)),
         },
     )
     .await?;
     if row.kind == ChapterAudioKind::Retake.as_str() {
         crate::tts_routing::preferences_changed(&app);
     }
-    emit(&app, &state, &db, &row).await;
-    store::run_view(&db, &state, &row).await
+    updated_view(&app, &state, &db, &row).await
 }
 
 #[tauri::command]
@@ -516,7 +308,7 @@ pub(crate) async fn tts_retake_rating(
         return Err(ChapterAudioError::NotFound);
     }
     let artifact = store::retake_artifact(
-        Some(&sources(&app)?),
+        Some(&sources(&app)),
         &app.state::<ChapterAudioState>(),
         &db,
         &row,
@@ -543,7 +335,7 @@ pub(crate) async fn tts_rate_retake(
         return Err(ChapterAudioError::NotFound);
     }
     let artifact = store::retake_artifact(
-        Some(&sources(&app)?),
+        Some(&sources(&app)),
         &app.state::<ChapterAudioState>(),
         &db,
         &row,
@@ -577,8 +369,7 @@ pub(crate) async fn chapter_audio_reject(
         store::Decision::Reject,
     )
     .await?;
-    emit(&app, &state, &db, &row).await;
-    store::run_view(&db, &state, &row).await
+    updated_view(&app, &state, &db, &row).await
 }
 
 /// 工程内在途任务（供跨章指示）；没有时返回 null。
@@ -618,8 +409,7 @@ pub(crate) async fn chapter_audio_cancel(
     let db = db(&app)?;
     let row = store::request_cancel(&db, &run_id).await?;
     state.request_cancel(&run_id);
-    emit(&app, &state, &db, &row).await;
-    store::run_view(&db, &state, &row).await
+    updated_view(&app, &state, &db, &row).await
 }
 
 /// 停顿编排只修改独立制作设置，不调用语音引擎。
@@ -698,7 +488,7 @@ pub(crate) async fn chapter_audio_summaries(
                 return Err(ChapterAudioError::NotFound);
             }
             super::playback::summaries(
-                &sources(&app)?,
+                &sources(&app),
                 &row.source_sha256,
                 store::units(&database, &run_id).await?,
                 from_index,

@@ -41,7 +41,7 @@ pub(crate) use query::{
     binding as analysis_binding, characters as analysis_characters,
     read_text as read_analysis_text, version as analysis_version,
 };
-pub(crate) use source::line_at;
+pub(crate) use source::LineIndex;
 pub(crate) use store::state as analysis_state;
 pub(crate) use types::{
     Attribution, ByteRange, Character, GroupSpeechMode, Segment, SourceBinding,

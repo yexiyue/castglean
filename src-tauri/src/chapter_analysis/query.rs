@@ -339,7 +339,7 @@ pub(crate) async fn excerpt(
             end: end as u32,
         },
         text: text[range.start as usize..end].into(),
-        line: super::source::line_at(&text, range.start),
+        line: super::source::LineIndex::new(&text).at(range.start),
         truncated: end < range.end as usize,
     })
 }
@@ -957,8 +957,7 @@ pub(super) async fn group_edit_page(
     let version = version(db, project_id, version_id).await?;
     let source = &version.dependencies.source;
     let text = read_text(root, source)?;
-    let lines = crate::project::line_ranges(&text);
-    let line_at = |byte| lines.partition_point(|(_, end)| *end <= byte) as u32;
+    let lines = super::source::LineIndex::new(&text);
     let mut groups = std::collections::BTreeMap::new();
     let speech: Vec<_> = version
         .segments
@@ -991,7 +990,7 @@ pub(super) async fn group_edit_page(
                 .ok_or(AnalysisError::InvalidData)?;
             Ok(GroupEditRow {
                 id: segment.id,
-                line: line_at(segment.range.start),
+                line: lines.at(segment.range.start),
                 text: excerpt.trim().chars().take(160).collect(),
                 protected: version.protections.iter().any(|protection| {
                     protection.fields.contains(&ProtectedField::Attribution)
@@ -1011,7 +1010,7 @@ pub(super) async fn group_edit_page(
         groups: groups
             .into_iter()
             .map(|group| GroupEditOption {
-                line: line_at(group.anchor.start),
+                line: lines.at(group.anchor.start),
                 id: group.id,
                 name: group.name,
             })

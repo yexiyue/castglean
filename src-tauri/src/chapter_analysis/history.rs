@@ -93,7 +93,7 @@ pub(crate) async fn excerpt(
             start: range.start,
             end: end as u32,
         },
-        line: source::line_at(&text, range.start),
+        line: source::LineIndex::new(&text).at(range.start),
         text: text[range.start as usize..end].into(),
         truncated: end < range.end as usize,
     })
