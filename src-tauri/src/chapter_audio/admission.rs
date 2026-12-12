@@ -27,7 +27,7 @@ async fn chapter_source(
     Ok(row)
 }
 
-fn use_frozen_devices(
+fn restore_frozen_settings(
     app: &tauri::AppHandle,
     source: &run::Model,
     units: &[crate::database::entity::chapter_audio_unit::Model],
@@ -67,6 +67,7 @@ fn use_frozen_devices(
             return Err(ChapterAudioError::Conflict);
         }
         config.device = frozen.device;
+        config.style = frozen.style;
     }
     Ok(())
 }
@@ -103,7 +104,7 @@ async fn persist(
         ChapterAudioStart::Resume { run_id } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
             let units = store::units(db, &source.id).await?;
-            use_frozen_devices(app, &source, &units, &mut plan)?;
+            restore_frozen_settings(app, &source, &units, &mut plan)?;
             if !reuse::resumable(&source, &plan, &units) {
                 return Err(ChapterAudioError::Conflict);
             }
@@ -156,7 +157,7 @@ async fn persist(
         ChapterAudioStart::Retake { run_id, units } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
             let source_units = store::units(db, &source.id).await?;
-            use_frozen_devices(app, &source, &source_units, &mut plan)?;
+            restore_frozen_settings(app, &source, &source_units, &mut plan)?;
             // 重录只针对完整、与当前计划一致的当前采用版本。
             if source.status != "succeeded"
                 || source.adoption != ChapterAudioAdoption::Adopted.as_str()
@@ -184,9 +185,9 @@ async fn persist(
     Ok(row)
 }
 
-pub(super) enum DevicePolicy {
+pub(super) enum PlanPolicy {
     Current,
-    /// Validate the model now. The stored device is restored in use_frozen_devices.
+    /// Validate the model now and restore the original device and style at admission.
     Frozen,
 }
 
@@ -197,21 +198,26 @@ pub(super) async fn build_plan(
     project: &str,
     chapter: &str,
     input: ChapterAudioInput,
-    policy: DevicePolicy,
+    policy: PlanPolicy,
 ) -> Result<super::plan::Outcome, ChapterAudioError> {
     let choice = input.device();
+    let engine = app.state::<crate::engine::EngineState>();
     super::plan::build(
         db,
         &sources(app),
-        &app.state::<crate::engine::EngineState>(),
-        project,
-        chapter,
-        input,
+        &engine,
+        super::plan::Request {
+            project_id: project,
+            chapter_id: chapter,
+            input,
+            auto_style: matches!(policy, PlanPolicy::Current)
+                && crate::app_state::auto_style_enabled(app, project),
+        },
         |model, language, revision| match policy {
-            DevicePolicy::Current => {
+            PlanPolicy::Current => {
                 crate::tts_routing::synthesis_device(app, choice, model, language, revision)
             }
-            DevicePolicy::Frozen => SynthesisDevice::for_model(app, None, model),
+            PlanPolicy::Frozen => SynthesisDevice::for_model(app, None, model),
         },
     )
     .await
@@ -264,8 +270,8 @@ async fn admit_audio(
         return Ok((store::status_view(&db, &state, &row).await?, false));
     }
     let policy = match request {
-        ChapterAudioStart::Fresh { .. } => DevicePolicy::Current,
-        ChapterAudioStart::Resume { .. } | ChapterAudioStart::Retake { .. } => DevicePolicy::Frozen,
+        ChapterAudioStart::Fresh { .. } => PlanPolicy::Current,
+        ChapterAudioStart::Resume { .. } | ChapterAudioStart::Retake { .. } => PlanPolicy::Frozen,
     };
     let plan = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
@@ -298,16 +304,15 @@ async fn admit_audio(
     if listening.is_some()
         && let Some(row) =
             store::latest_for_chapter(&db, &project_id, &chapter_id, Some(plan.mode())).await?
+        && row.kind == ChapterAudioKind::Generation.as_str()
     {
         let units = store::units(&db, &row.id).await?;
-        if reuse::plan_matches(&row, &plan, &units)
-            && matches!(row.status.as_str(), "queued" | "running")
-            && row.kind == ChapterAudioKind::Generation.as_str()
-        {
+        let compatible = reuse::listening_matches(&row, &plan, &units);
+        if compatible && matches!(row.status.as_str(), "queued" | "running") {
             return Ok((store::status_view(&db, &state, &row).await?, false));
         }
-        if row.kind == ChapterAudioKind::Generation.as_str()
-            && reuse::resumable(&row, &plan, &units)
+        if compatible
+            && reuse::can_resume(&row)
             && units
                 .iter()
                 .filter(|unit| unit.status == "done")

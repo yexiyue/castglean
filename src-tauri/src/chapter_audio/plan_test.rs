@@ -95,6 +95,7 @@ fn kokoro(voices: &'static [&'static str]) -> impl Fn(&str, &str) -> Option<Mode
             text_semantics: "test-model:test-text".into(),
             ready: true,
             preset: true,
+            style: None,
             device: Ok(SynthesisDevice::Cpu),
             voices: voices.iter().map(|v| v.to_string()).collect(),
             state: "Ready".into(),
@@ -460,6 +461,94 @@ fn assemble_blocks_library_voices_and_checks_each_preset_model() {
 }
 
 #[test]
+fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
+    use crate::chapter_audio::style::NarrationStyle;
+    let text = "前章。好开心！  ";
+    let start = "前章。".len();
+    let end = text.trim_end().len();
+    let mut source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "source".into(),
+        sha256: "sha".into(),
+        start: start as u32,
+        end: end as u32,
+    };
+    let voice = preset("qwen", "1.7b-customvoice", "uncle_fu");
+    let facts = |_: &str, _: &str| {
+        Some(ModelFacts {
+            text_semantics: "test".into(),
+            ready: true,
+            preset: true,
+            style: Some(NarrationStyle::pending(start as u32)),
+            device: Ok(SynthesisDevice::Cpu),
+            voices: vec!["uncle_fu".into()],
+            state: "Ready".into(),
+        })
+    };
+    let single = ready(assemble_narrator(text, &source, Some(voice.clone()), facts));
+    source.end = text.len() as u32;
+    let segments = [
+        segment(
+            "s1",
+            start,
+            end,
+            Attribution::Resolved {
+                character_id: "x".into(),
+            },
+        ),
+        segment("s2", end, text.len(), Attribution::Unassigned),
+    ];
+    let multi = ready(assemble_multirole(
+        text,
+        &source,
+        "v1",
+        &segments,
+        Casting {
+            characters: &[character("x", "小林")],
+            bindings: &[binding(role("x"), Some(voice))],
+            group_settings: &[],
+        },
+        facts,
+    ));
+    assert_eq!(
+        single.units[0].config.style,
+        Some(NarrationStyle::pending(start as u32))
+    );
+    assert_eq!(single.units[0].config, multi.units[0].config);
+    assert_eq!(single.units[0].range, multi.units[0].range);
+    assert!(multi.units[1].empty && multi.units[1].config.style.is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
+async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
+    use crate::chapter_audio::style::NarrationStyle;
+    let root = tempfile::tempdir().unwrap();
+    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let engine = crate::engine::EngineState::new(
+        root.path().join("settings.json"),
+        cache.into(),
+        root.path().join("data"),
+        root.path().join("cache"),
+    );
+    let qwen = preset("qwen", "1.7b-customvoice", "uncle_fu");
+    let vox = preset("voxcpm", "2b-q8_0", "narrator");
+    let kokoro = preset("kokoro", "1.1-zh-g2pw", "zf_001");
+    for start in [None, Some(9)] {
+        let facts = preflight::model_facts(&engine, vec![&qwen, &vox, &kokoro], start, |_, _| {
+            Ok(SynthesisDevice::Cpu)
+        })
+        .await
+        .unwrap();
+        let expected = start.map(NarrationStyle::pending);
+        assert_eq!(facts("qwen", "1.7b-customvoice").unwrap().style, expected);
+        assert_eq!(facts("voxcpm", "2b-q8_0").unwrap().style, expected);
+        assert!(facts("kokoro", "1.1-zh-g2pw").unwrap().style.is_none());
+    }
+}
+
+#[test]
 fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
     let text = "旁白一句。";
     let segments = vec![segment("s1", 0, text.len(), Attribution::Narrator)];
@@ -473,6 +562,7 @@ fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
             text_semantics: "test-model:test-text".into(),
             ready: false,
             preset: true,
+            style: None,
             device: Ok(SynthesisDevice::Cpu),
             voices: vec!["zf_001".into()],
             state: "Missing".into(),

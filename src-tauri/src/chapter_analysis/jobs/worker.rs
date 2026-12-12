@@ -6,6 +6,7 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) async fn run(
+    app: Option<&tauri::AppHandle>,
     db: &DatabaseConnection,
     root: &Path,
     job: Job,
@@ -19,21 +20,15 @@ pub(crate) async fn run(
     let db = db.clone();
     let worker_db = db.clone();
     let worker_job = job.clone();
+    let app = app.cloned();
     let work = ai::ecs::inherit_model_slots(async move {
         if token.is_cancelled() {
             return Err(RunFailure::Cancelled);
         }
-        super::super::execute(
-            &worker_db,
-            &root,
-            &worker_job,
-            model.client,
-            model.generation.model.context_window,
-            model.generation.model.max_output_tokens,
-            Some(model.generation),
-            &token,
-        )
-        .await
+        let models =
+            super::super::agent_runtime::Models::for_job(model, app, worker_job.project_id.clone())
+                .await;
+        super::super::execute(&worker_db, &root, &worker_job, models, &token).await
     });
     tokio::spawn(async move {
         let mut handle = tokio::spawn(work);
@@ -67,6 +62,7 @@ pub(crate) async fn run(
 }
 
 pub(crate) async fn run_for_assistant(
+    app: Option<&tauri::AppHandle>,
     db: &DatabaseConnection,
     root: &Path,
     parent: &ai::runs::Lease,
@@ -86,5 +82,5 @@ pub(crate) async fn run_for_assistant(
     let job = Job::claim(db, &row.id, Some(parent))
         .await
         .map_err(|_| RunFailure::ToolFailed)?;
-    run(db, root, job, model, token).await
+    run(app, db, root, job, model, token).await
 }

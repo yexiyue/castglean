@@ -18,6 +18,7 @@ pub(crate) mod plan;
 mod playback;
 mod reuse;
 pub(crate) mod store;
+mod style;
 mod types;
 mod wav;
 mod waveform;

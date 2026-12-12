@@ -22,7 +22,10 @@ pub(crate) enum PlaybackMode {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct BookAudioPreferences {
+    #[serde(default)]
+    pub(crate) auto_style: bool,
     #[serde(default)]
     pub(crate) playback: PlaybackMode,
     pub(crate) mode: Option<ChapterAudioMode>,
@@ -40,6 +43,7 @@ pub(crate) struct BookAudioSettings {
 #[derive(Deserialize, specta::Type)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub(crate) enum BookAudioChange {
+    AutoStyle(bool),
     Mode(ChapterAudioMode),
     Playback(PlaybackMode),
     Device(Option<ChapterAudioDeviceChoice>),
@@ -61,6 +65,9 @@ impl AppState {
         if let Some(change) = change {
             let mut next = state.clone();
             match change {
+                BookAudioChange::AutoStyle(enabled) => {
+                    next.book_audio.entry(id.to_owned()).or_default().auto_style = enabled;
+                }
                 BookAudioChange::Playback(playback) => {
                     next.book_audio.entry(id.to_owned()).or_default().playback = playback;
                 }
@@ -114,6 +121,30 @@ pub(crate) async fn book_audio_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_style_is_opt_in_and_local_to_one_book() {
+        let legacy: BookAudioPreferences = serde_json::from_str("{}").unwrap();
+        assert!(!legacy.auto_style);
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("state.json");
+        let app = AppState::open(path.clone());
+        let edit = serde_json::from_str(r#"{"kind":"auto_style","value":true}"#).unwrap();
+        app.book_audio("a", Some(edit)).unwrap();
+        let reopened = AppState::open(path);
+        let book = reopened.book_audio("a", None).unwrap();
+        assert_eq!(
+            serde_json::to_value(book).unwrap()["preferences"]["autoStyle"],
+            true
+        );
+        assert!(
+            !reopened
+                .book_audio("b", None)
+                .unwrap()
+                .preferences
+                .auto_style
+        );
+    }
+
     #[test]
     fn hint_write_retries_failed_startup_read_and_preserves_other_books() {
         let root = tempfile::tempdir().unwrap();

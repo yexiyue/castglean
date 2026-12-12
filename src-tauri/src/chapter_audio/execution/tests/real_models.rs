@@ -123,11 +123,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         let loading = started.elapsed();
         let (cancel, mut receiver) = watch::channel(false);
         let seen = RefCell::new(Vec::new());
-        drive(
-            &db,
-            &state,
-            "r-real",
-            &text,
+        drive(ChapterRun{db: &db, state:&state, run_id:"r-real"}, &text, || None,
             &mut EngineSynth(&engine),
             &mut receiver,
             &|row| seen.borrow_mut().push(row),
@@ -228,6 +224,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
             model: model.into(),
             device: SynthesisDevice::Cpu,
             text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
+            style: None,
         };
         let kokoro = config("kokoro", "1.1-zh-g2pw");
         let moss = config("moss", "nano-candle");
@@ -251,7 +248,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
         let (_signal, mut cancel) = idle();
         let mut synth = ChapterSynth::new(registry, cancel.clone());
         let start = std::time::Instant::now();
-        drive(&fx.db, &fx.state, "legacy", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
+        drive(fx.job("legacy"), TEXT, || None, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
         let base = store::find(&fx.db, "legacy").await?;
         anyhow::ensure!(base.adoption == "adopted", "original synthesis failed: {:?}", base.error_detail);
@@ -274,7 +271,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
             kind: ChapterAudioKind::Redo,
             source_check: store::SourceCheck::Fixture,
         }, &scope).await?;
-        drive(&fx.db, &fx.state, "mixed", TEXT, &mut synth, &mut cancel, &|_| {}).await?;
+        drive(fx.job("mixed"), TEXT, || None, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
         let mixed = store::find(&fx.db, "mixed").await?;
         anyhow::ensure!(mixed.adoption == "adopted", "mixed synthesis failed: {:?}", mixed.error_detail);
@@ -345,6 +342,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
             model: model.into(),
             device: SynthesisDevice::Cpu,
             text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
+            style: None,
         };
         let kokoro = config("kokoro", "1.1-zh-g2pw");
         let other = config(backend, model);
@@ -396,7 +394,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
         synth.benchmark_seed = Some(42);
         let first = std::cell::Cell::new(None);
         let started = std::time::Instant::now();
-        let result = drive(&fx.db, &fx.state, "cpu-cache-bench", &text, &mut synth, &mut cancel, &|row| {
+        let result = drive(fx.job("cpu-cache-bench"), &text, || None, &mut synth, &mut cancel, &|row| {
             if first.get().is_none() && row.completed_units > 0 {
                 first.set(Some(started.elapsed()));
             }
@@ -459,10 +457,9 @@ async fn exercise_cpu_cache_lifecycle(
     let (sender, mut cancel) = idle();
     let mut synth = make_synth(cancel.clone());
     let result = drive(
-        &fx.db,
-        &fx.state,
-        RUN,
+        fx.job(RUN),
         text,
+        || None,
         &mut synth,
         &mut cancel,
         &|row| {
@@ -494,10 +491,9 @@ async fn exercise_cpu_cache_lifecycle(
     let mut synth = make_synth(cancel.clone());
     let remaining = RefCell::new(Vec::new());
     drive(
-        &fx.db,
-        &fx.state,
-        RUN,
+        fx.job(RUN),
         text,
+        || None,
         &mut synth,
         &mut cancel,
         &|row| {

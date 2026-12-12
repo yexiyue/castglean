@@ -1,8 +1,8 @@
-import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import {
   type ListeningBatch_Serialize as Batch,
   commands,
@@ -43,7 +43,9 @@ export function QueueProduction({
     }
   }
   const size = Number(count);
-  const validSize = Number.isInteger(size) && size >= 2 && size <= remaining;
+  const canProduce = !busy && workspace.settingsReady;
+  const canStart =
+    canProduce && Number.isInteger(size) && size >= 2 && size <= remaining;
   return (
     <footer className="grid gap-2 border-t px-3.5 py-2.5">
       {running && (
@@ -64,7 +66,7 @@ export function QueueProduction({
           size="xs"
           variant="outline"
           className="justify-self-end"
-          disabled={busy}
+          disabled={!canProduce}
           onClick={() =>
             void submit(() =>
               commands.listeningBatchResume(projectId, batch.id, configuration),
@@ -79,7 +81,7 @@ export function QueueProduction({
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!validSize) return;
+            if (!canStart) return;
             void submit(() =>
               startListeningRange({
                 projectId,
@@ -113,7 +115,7 @@ export function QueueProduction({
             type="submit"
             size="sm"
             variant="secondary"
-            disabled={busy || !validSize}
+            disabled={!canStart}
           >
             <Trans>生成并连播</Trans>
           </Button>

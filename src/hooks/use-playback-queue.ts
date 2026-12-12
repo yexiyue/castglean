@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
 import {
-  commands,
   type ChapterAudioMode,
   type Configuration,
+  commands,
   type VoiceRef,
 } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
@@ -17,6 +17,7 @@ export type QueueWorkspace = {
   chapterId: string;
   mode: ChapterAudioMode;
   narrator: VoiceRef | null;
+  settingsReady: boolean;
   configuration: Configuration | null;
 };
 

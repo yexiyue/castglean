@@ -220,7 +220,8 @@ if (params.get("fixture") === "desktop") {
       const key = "fixture-book-audio-" + args.projectId;
       const preferences = JSON.parse(sessionStorage.getItem(key) || '{"mode":null,"voice":null,"device":null}');
       if (args.change) {
-        if ("value" in args.change) preferences[args.change.kind] = args.change.value;
+        if (args.change.kind === "auto_style") preferences.autoStyle = args.change.value;
+        else if ("value" in args.change) preferences[args.change.kind] = args.change.value;
         sessionStorage.setItem(key, JSON.stringify(preferences));
         const guide = args.change.kind === "dismiss_guide";
         if (guide) sessionStorage.setItem("fixture-audio-guide", "seen");

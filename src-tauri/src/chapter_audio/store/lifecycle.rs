@@ -28,6 +28,32 @@ pub(crate) async fn set_stage(
     find(db, run_id).await
 }
 
+/// Freeze a decision before synthesis. A failed or cancelled call can then
+/// be resumed without needing to load the classifier again.
+pub(in crate::chapter_audio) async fn freeze_style(
+    db: &impl ConnectionTrait,
+    unit: &unit::Model,
+    config: &crate::chapter_audio::plan::UnitConfig,
+) -> Result<(), ChapterAudioError> {
+    let json = serde_json::to_string(config).map_err(|_| ChapterAudioError::InvalidData)?;
+    let updated = unit::Entity::update_many()
+        .col_expr(unit::Column::Config, sea_orm::sea_query::Expr::val(json))
+        .filter(unit::Column::Id.eq(&unit.id))
+        .filter(
+            unit::Column::Config.eq(unit
+                .config
+                .as_deref()
+                .ok_or(ChapterAudioError::InvalidData)?),
+        )
+        .exec(db)
+        .await
+        .map_err(write_failed)?;
+    if updated.rows_affected != 1 {
+        return Err(ChapterAudioError::Conflict);
+    }
+    Ok(())
+}
+
 /// 单元完成：产物引用、时长与任务计数同事务提交。`media` 为空表示空白单元。
 pub(crate) async fn complete_unit(
     db: &DatabaseConnection,

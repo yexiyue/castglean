@@ -73,9 +73,16 @@ impl Acceptance<'_> {
 impl WorkspaceTools {
     async fn run_analysis(&self, job: Ticket) -> Result<ResultReference, ToolFailure> {
         let model = self.model.clone().ok_or(AiError::InvalidRequest)?;
-        let result =
-            jobs::run_for_assistant(&self.db, &self.root, &self.lease, job, model, &self.token)
-                .await?;
+        let result = jobs::run_for_assistant(
+            self.app.as_ref(),
+            &self.db,
+            &self.root,
+            &self.lease,
+            job,
+            model,
+            &self.token,
+        )
+        .await?;
         #[cfg(test)]
         if std::env::var_os("CASTGLEAN_CRASH_AFTER_DOMAIN_PUBLICATION").is_some() {
             std::process::exit(78);

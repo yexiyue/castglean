@@ -52,7 +52,9 @@ pub(super) async fn run(db: &impl ConnectionTrait, run_id: &str) -> Result<Value
         run_id,
         input_id: origin,
         configuration: input.configuration,
-        window_version: WINDOW_VERSION,
+        window_version: rows
+            .first()
+            .map_or(WINDOW_VERSION, |row| row.content.format_version),
         windows: rows.iter().map(|row| row.content.plan.clone()).collect(),
         windows_complete: !rows.is_empty() && rows.iter().all(|r| r.status == "completed"),
     })

@@ -46,10 +46,13 @@ pub(crate) async fn exercise_real_plan(
         let mut engine = talechime::Engine::load(&registry, options, |_| {}).await?;
         let (_cancel, mut receiver) = watch::channel(false);
         drive(
-            db,
-            &state,
-            "integrated-run",
+            ChapterRun {
+                db,
+                state: &state,
+                run_id: "integrated-run",
+            },
             text,
+            || None,
             &mut EngineSynth(&engine),
             &mut receiver,
             &|_| {},
@@ -125,13 +128,16 @@ pub(crate) async fn exercise_real_plan(
 #[derive(Default)]
 struct Fake {
     calls: Vec<(String, String)>,
+    instructions: Vec<Option<String>>,
     fail_at: Option<usize>,
     drift_at: Option<usize>,
     cancel_at: Option<(usize, watch::Sender<bool>)>,
 }
 
 impl UnitSynth for Fake {
-    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+        let Utterance { text, voice, style } = utterance;
+        self.instructions.push(style.map(str::to_owned));
         let call = self.calls.len();
         self.calls.push((text.to_owned(), voice.to_owned()));
         if let Some((at, cancel)) = &self.cancel_at
@@ -199,8 +205,16 @@ async fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    fn job<'a>(&'a self, run_id: &'a str) -> ChapterRun<'a> {
+        ChapterRun {
+            db: &self.db,
+            state: &self.state,
+            run_id,
+        }
+    }
+
     async fn drive(&self, fake: &mut Fake, cancel: &mut watch::Receiver<bool>) {
-        drive(&self.db, &self.state, "r1", TEXT, fake, cancel, &|row| {
+        drive(self.job("r1"), TEXT, || None, fake, cancel, &|row| {
             self.seen.borrow_mut().push(row)
         })
         .await
@@ -358,10 +372,9 @@ async fn derived_runs_synthesize_only_changed_units_and_adopt_on_success() {
     .unwrap();
     let mut fake = Fake::default();
     drive(
-        &fx.db,
-        &fx.state,
-        "r2",
+        fx.job("r2"),
         TEXT,
+        || None,
         &mut fake,
         &mut receiver,
         &|_| {},
@@ -429,10 +442,9 @@ async fn retakes_finish_pending_until_the_user_decides() {
     .unwrap();
     let mut fake = Fake::default();
     drive(
-        &fx.db,
-        &fx.state,
-        "r2",
+        fx.job("r2"),
         TEXT,
+        || None,
         &mut fake,
         &mut receiver,
         &|_| {},
@@ -526,4 +538,5 @@ async fn resume_refuses_when_frozen_inputs_changed() {
     assert!(!reuse::resumable(&current, &rebuilt, &units));
 }
 
+mod narration;
 mod real_models;

@@ -74,10 +74,7 @@ async fn progress_reports_review_before_counting_the_window_complete() {
             &worker_db,
             root.path(),
             &lease,
-            model,
-            None,
-            None,
-            None,
+            Models::fixture(model, None, None),
             &CancellationToken::new(),
         )
         .await
@@ -257,6 +254,7 @@ fn segment(binding: &SourceBinding) -> Segment {
 }
 
 mod editing;
+mod emotion;
 
 #[tokio::test]
 #[ignore = "explicit real synthesis using prepared Kokoro resources"]
@@ -282,10 +280,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         &db,
         root.path(),
         &lease,
-        model,
-        None,
-        Some(512),
-        None,
+        Models::fixture(model, Some(512), None),
         &CancellationToken::new(),
     )
     .await
@@ -328,9 +323,12 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         &db,
         root.path(),
         &engine,
-        "project",
-        "chapter",
-        crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },
+        crate::chapter_audio::plan::Request {
+            project_id: "project",
+            chapter_id: "chapter",
+            input: crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },
+            auto_style: false,
+        },
         |_, _, _| Ok(crate::chapter_audio::plan::SynthesisDevice::Cpu),
     )
     .await
@@ -645,10 +643,7 @@ async fn selected_real_model_public_chapter_acceptance() {
                 &db,
                 root.path(),
                 &lease,
-                model,
-                None,
-                None,
-                None,
+                Models::fixture(model, None, None),
                 &CancellationToken::new(),
             ),
         )

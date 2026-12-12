@@ -11,7 +11,9 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
 
     impl UnitSynth for Switching {
         fn needs_load(&self, config: &UnitConfig) -> bool {
-            self.loaded.as_ref() != Some(config)
+            self.loaded
+                .as_ref()
+                .is_none_or(|current| !current.same_engine(config))
         }
 
         async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
@@ -23,8 +25,8 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
             Ok(())
         }
 
-        async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
-            self.fake.synthesize(text, voice).await
+        async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+            self.fake.synthesize(utterance).await
         }
     }
 
@@ -59,10 +61,9 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
     };
     let (_signal, mut cancel) = idle();
     drive(
-        &fx.db,
-        &fx.state,
-        "mixed",
+        fx.job("mixed"),
         TEXT,
+        || None,
         &mut synth,
         &mut cancel,
         &|row| {
@@ -97,10 +98,9 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
         fake: Fake::default(),
     };
     drive(
-        &fx.db,
-        &fx.state,
-        "mixed",
+        fx.job("mixed"),
         TEXT,
+        || None,
         &mut synth,
         &mut cancel,
         &|_| {},
@@ -180,10 +180,9 @@ async fn a_failed_unit_commit_never_logs_completion() {
     let (_guard, logs) = crate::logging::capture();
     let (_sender, mut cancel) = idle();
     let error = drive(
-        &fx.db,
-        &fx.state,
-        "r1",
+        fx.job("r1"),
         TEXT,
+        || None,
         &mut Fake::default(),
         &mut cancel,
         &|_| {},
@@ -208,10 +207,9 @@ async fn passes_original_special_characters_to_backend() {
     let mut fake = Fake::default();
     let (_cancel, mut receiver) = idle();
     drive(
-        &fx.db,
-        &fx.state,
-        "r1",
+        fx.job("r1"),
         &text,
+        || None,
         &mut fake,
         &mut receiver,
         &|_| {},

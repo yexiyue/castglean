@@ -816,7 +816,7 @@ export function ModelCenter(): ReactElement {
                           <p className="text-xs leading-5 text-muted-foreground">
                             {isAnalysis ? (
                               <Trans>
-                                分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。
+                                在本地分析中文段落的情绪。在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。
                               </Trans>
                             ) : (
                               <Trans>

@@ -167,6 +167,7 @@ pub(crate) async fn admit(
 #[derive(Clone)]
 pub(crate) struct Job {
     id: String,
+    project_id: String,
     generation: i64,
     parent: Option<runs::Lease>,
     direct: bool,
@@ -220,6 +221,7 @@ impl Job {
         tx.commit().await?;
         Ok(Self {
             id: row.id,
+            project_id: row.project_id,
             generation: row.generation,
             parent: parent.cloned(),
             direct: row.call_id.is_none(),

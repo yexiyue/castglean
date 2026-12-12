@@ -112,7 +112,6 @@ import {
   type ByteRange,
   commands,
   type LocalProjectSnapshot_Serialize,
-  type PlaybackMode,
   type ResultReference,
   type Segment,
   type SelectionAttributionTarget,
@@ -507,10 +506,15 @@ export function ImportedWorkspace({
     audio,
     audioMode,
     settings: bookSettings,
+    settingsReady,
     inspectingOtherMode,
     selectedAudioMode,
     setAudioMode,
     setViewMode,
+    playback,
+    setPlayback,
+    autoStyle,
+    setAutoStyle,
     audioDevice,
     isMac,
     setAudioDevice,
@@ -1332,12 +1336,14 @@ export function ImportedWorkspace({
     </div>
   );
   const analysisUnavailable = ai.active || requestUnavailable;
-  function runChapterAnalysis() {
-    if (analysisUnavailable || analysisStarting.current) return;
+  const attributionUnavailable =
+    analysisUnavailable || (audio.desktop && !settingsReady);
+  function startAttribution(action: "analyze" | "listen"): void {
+    if (attributionUnavailable || analysisStarting.current) return;
     analysisStarting.current = true;
     openAssistant();
     void ai
-      .send(t`分析本章`, "analyze")
+      .send(action === "listen" ? t`我想听这章的多角色版` : t`分析本章`, action)
       .catch(() => {
         // The assistant renders the scoped request error.
       })
@@ -1345,6 +1351,7 @@ export function ImportedWorkspace({
         analysisStarting.current = false;
       });
   }
+  const runChapterAnalysis = () => startAttribution("analyze");
   const runPendingReanalysis = useEffectEvent((chapterId: string) => {
     if (pendingReanalysis.current !== chapterId) return;
     pendingReanalysis.current = null;
@@ -1354,7 +1361,7 @@ export function ImportedWorkspace({
     runPendingReanalysis(chapter.id);
   }, [chapter.id]);
   function reanalyzeChapter(targetId: string) {
-    if (analysisUnavailable || analysisStarting.current) return;
+    if (attributionUnavailable || analysisStarting.current) return;
     if (targetId === chapter.id) {
       runChapterAnalysis();
     } else if (project.chapters.some((item) => item.id === targetId)) {
@@ -1386,6 +1393,7 @@ export function ImportedWorkspace({
     id: "analyze",
     label: currentAnalysis?.versionId ? t`重新分析` : t`分析本章角色`,
     Icon: AiDocumentScanIcon,
+    disabled: attributionUnavailable,
     execute: runChapterAnalysis,
   };
   const reanalysisWarning =
@@ -1396,6 +1404,7 @@ export function ImportedWorkspace({
     id: "split",
     label: t`检查分章`,
     Icon: FileSplitIcon,
+    disabled: analysisUnavailable,
     execute: runSplitCheck,
   };
   const castingCommands = [
@@ -1407,6 +1416,7 @@ export function ImportedWorkspace({
           "Assistant shortcut to suggest existing voices for unbound roles.",
       }),
       Icon: UserVoiceIcon,
+      disabled: analysisUnavailable,
       execute: () =>
         runCastingRequest(
           t`请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。`,
@@ -1420,6 +1430,7 @@ export function ImportedWorkspace({
           "Assistant shortcut to propose original voices for unbound roles.",
       }),
       Icon: AiVoiceIcon,
+      disabled: analysisUnavailable,
       execute: () =>
         runCastingRequest(
           t`请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。`,
@@ -1427,19 +1438,18 @@ export function ImportedWorkspace({
     },
   ];
   const assistantCommands = [analyzeCommand, splitCommand, ...castingCommands];
+  const chapterCommand = analysisVersion
+    ? {
+        id: "listen",
+        label: t`收听本章多角色版`,
+        Icon: HeadphonesIcon,
+        disabled: selectedModel ? attributionUnavailable : reader.readOnly,
+        execute: listenToChapter,
+      }
+    : analyzeCommand;
   const suggestedActions = inCharacterCenter
     ? castingCommands
-    : analysisVersion
-      ? [
-          {
-            id: "listen",
-            label: t`收听本章多角色版`,
-            Icon: HeadphonesIcon,
-            execute: listenToChapter,
-          },
-          splitCommand,
-        ]
-      : [analyzeCommand, splitCommand];
+    : [chapterCommand, splitCommand];
   const assistantSuggestions = (
     <div
       data-slot={
@@ -1447,18 +1457,14 @@ export function ImportedWorkspace({
       }
       className="flex flex-wrap gap-2"
     >
-      {suggestedActions.map(({ id, label, Icon, execute }) => (
+      {suggestedActions.map(({ id, label, Icon, disabled, execute }) => (
         <Button
           key={id}
           variant={
             id === "split" || inCharacterCenter ? "outline" : "secondary"
           }
           size="sm"
-          disabled={
-            id === "listen" && !selectedModel
-              ? reader.readOnly
-              : analysisUnavailable
-          }
+          disabled={disabled}
           data-action={id === "analyze" ? "analyze-chapter" : undefined}
           title={id === "analyze" ? reanalysisWarning : undefined}
           onClick={execute}
@@ -1687,18 +1693,7 @@ export function ImportedWorkspace({
   function listenToChapter() {
     if (!selectedModel) openSettings("models");
     else if (needsModelConfirmation) showWorkflowAssistant(chapter.id);
-    else if (!analysisUnavailable && !analysisStarting.current) {
-      analysisStarting.current = true;
-      openAssistant();
-      void ai
-        .send(t`我想听这章的多角色版`, "listen")
-        .catch(() => {
-          // The assistant renders the scoped request error.
-        })
-        .finally(() => {
-          analysisStarting.current = false;
-        });
-    }
+    else startAttribution("listen");
   }
 
   const closeBookAudioSettings = useCallback(() => {
@@ -1734,27 +1729,30 @@ export function ImportedWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeAudioDialog, closeBookAudioSettings]);
 
-  const preferences = bookSettings.snapshot;
   const showSettingsHint =
-    preferences && !preferences.guideSeen && !bookSettings.failed;
+    bookSettings.snapshot &&
+    !bookSettings.snapshot.guideSeen &&
+    !bookSettings.failed;
   const audioSettingsProps = {
     projectId: project.id,
     mode: audioMode,
-    playback: preferences?.preferences.playback ?? "continuous",
-    onPlayback: (value: PlaybackMode) =>
-      bookSettings.request({ kind: "playback", value }),
+    playback,
+    onPlayback: setPlayback,
+    autoStyle,
+    onAutoStyle: setAutoStyle,
     device: audioDevice,
     showMetal: isMac,
+    narrator: currentNarrator,
+    onMode: setAudioMode,
+    onDevice: setAudioDevice,
+    onNarrator: setNarratorVoice,
     versionModels:
       audio.status?.run.mode === audioMode ? audio.status.run.models : [],
-    narrator: currentNarrator,
     busy: !!audio.active || audio.starting,
+    settingsReady,
     analysisReady: !!analysisVersion,
     analysisBusy: !!selectedModel && analysisUnavailable,
     needsAnalysisModel: !selectedModel,
-    onMode: (value: typeof audioMode) => setAudioMode(value),
-    onDevice: setAudioDevice,
-    onNarrator: setNarratorVoice,
     // 朗读设置的入口在弹层里，离开设置页时弹层已关闭：焦点归还到弹层的触发按钮。
     onOpenSpeechSettings: (entry: HTMLElement) => {
       const returnFocusTo = audioDialogTrigger.current || entry;
@@ -2381,7 +2379,10 @@ export function ImportedWorkspace({
                   className="flex min-h-0 flex-col overflow-hidden text-base"
                 >
                   {analysisReadFailed && ai.active && (
-                    <p role="status" className="border-b px-3 py-2 text-xs text-muted-foreground">
+                    <p
+                      role="status"
+                      className="border-b px-3 py-2 text-xs text-muted-foreground"
+                    >
                       {t`暂时无法读取分析进度`}
                     </p>
                   )}
@@ -2477,7 +2478,7 @@ export function ImportedWorkspace({
                             suggestion.target.range,
                             suggestion,
                           ),
-                        onReanalyze: analysisUnavailable
+                        onReanalyze: attributionUnavailable
                           ? undefined
                           : reanalyzeChapter,
                         structureOperations: structure,
@@ -2753,6 +2754,7 @@ export function ImportedWorkspace({
                         chapterId: chapter.id,
                         mode: audioMode,
                         narrator: bookSettings.snapshot.preferences.voice,
+                        settingsReady,
                         configuration:
                           selectedModel && !needsModelConfirmation
                             ? {
@@ -2802,7 +2804,7 @@ export function ImportedWorkspace({
                 }
                 listenDisabled={
                   !!selectedAudioMode &&
-                  analysisUnavailable &&
+                  attributionUnavailable &&
                   !!selectedModel &&
                   !needsModelConfirmation
                 }

@@ -7,8 +7,14 @@ impl ChapterAudioState {
         Ok(Self::new(root))
     }
 }
-/// 沿用单元：计划下标、为派生任务签发的产物身份、时长。
-pub(super) type Staged = (usize, String, f64);
+/// An inherited recording keeps its resolved direction, even when the
+/// new plan has only requested automatic classification.
+pub(super) struct Staged {
+    pub index: usize,
+    pub media: String,
+    pub duration: f64,
+    pub config: Option<String>,
+}
 
 /// 沿用单元先落为派生任务目录内的独立副本（同卷硬链接，失败回退复制）；
 /// 记录提交后才登记为可播放身份。空白单元没有音频，不在此列。
@@ -42,7 +48,12 @@ pub(super) fn stage_inherited(
                     .persist(&to)
                     .map_err(|_| ChapterAudioError::WriteFailed)?;
             }
-            Ok((*index, media_id(), source.duration_ms.unwrap_or_default()))
+            Ok(Staged {
+                index: *index,
+                media: media_id(),
+                duration: source.duration_ms.unwrap_or_default(),
+                config: source.config.clone(),
+            })
         })
         .collect();
     if staged.is_err() {

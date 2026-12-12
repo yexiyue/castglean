@@ -583,6 +583,28 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
   });
 }
 
+for (const locale of ["zh", "en"]) {
+  test(`local emotion analysis appears as a read-only lookup (${locale})`, async ({ page }) => {
+    const en = locale === "en";
+    await page.goto(`${projectUrl}&subagentControls=1&locale=${locale}&theme=${en ? "dark" : "light"}`);
+    await openRightView(page, "assistant");
+    const input = page.getByRole("textbox", { name: en ? "Project question or additional details" : "工程问题或补充说明" });
+    await input.fill("分析本章");
+    await input.press("Enter");
+    const groups = page.getByRole("log").locator('[data-slot="activity-group"]');
+    await expect(groups).toHaveCount(3);
+    await page.evaluate(() => window.fixture.startActivityTool("tone", "analyze_emotion", { sha256: "digest", bytes: 23 }));
+    const toggle = groups.last().locator('[data-slot="activity-trigger"]');
+    await expect(toggle).toContainText(en ? "Analyze passage emotion" : "分析片段情绪");
+    await toggle.click();
+    await expect(toggle).toContainText(en ? "17 lookups" : "查阅 17 次");
+    await page.evaluate(() => window.fixture.finishActivityTool("tone"));
+    const step = groups.last().locator('[data-tool-call-id="tone"]');
+    await expect(step).toContainText(en ? "Analyze passage emotion" : "分析片段情绪");
+    await expect(step).not.toContainText("analyze_emotion");
+  });
+}
+
 test("only the newest working call shimmers through disclosure, completion and reduced motion", async ({ page }) => {
   await page.goto(projectUrl + "&subagentControls=1");
   await openRightView(page, "assistant");

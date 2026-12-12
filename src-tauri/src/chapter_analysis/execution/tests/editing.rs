@@ -174,11 +174,14 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
             &db,
             root.path(),
             &engine,
-            "project",
-            "chapter",
-            audio::ChapterAudioInput::Listening {
-                device: None,
-                narrator,
+            audio::plan::Request {
+                project_id: "project",
+                chapter_id: "chapter",
+                input: audio::ChapterAudioInput::Listening {
+                    device: None,
+                    narrator,
+                },
+                auto_style: false,
             },
             |_, _, _| Ok(audio::plan::SynthesisDevice::Cpu),
         )

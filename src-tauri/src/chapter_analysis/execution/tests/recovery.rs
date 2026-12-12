@@ -89,10 +89,7 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
         &db,
         root.path(),
         &lease,
-        model.clone(),
-        None,
-        Some(6),
-        None,
+        Models::fixture(model.clone(), Some(6), None),
         &CancellationToken::new(),
     )
     .await
@@ -184,10 +181,7 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
                 &db,
                 root.path(),
                 &next,
-                model.clone(),
-                None,
-                Some(6),
-                None,
+                Models::fixture(model.clone(), Some(6), None),
                 &CancellationToken::new(),
             )
             .await
@@ -196,6 +190,8 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
         );
         assert_eq!(count.load(Ordering::SeqCst), calls_before_retry);
     }
+    // A newly available resource must not add a tool to an existing window plan.
+    let emotion = crate::engine::EmotionSession::new(root.path());
     let mut restore = row.clone().into_active_model();
     restore.content = Set(row.content);
     restore.update(&db).await.unwrap();
@@ -203,10 +199,7 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
         &db,
         root.path(),
         &next,
-        model,
-        None,
-        Some(6),
-        None,
+        Models::fixture(model, Some(6), Some(emotion)),
         &CancellationToken::new(),
     )
     .await

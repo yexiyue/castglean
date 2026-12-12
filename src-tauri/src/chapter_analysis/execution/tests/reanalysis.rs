@@ -85,9 +85,15 @@ async fn cancellation_never_publishes_or_sends_another_window() {
     let token = CancellationToken::new();
     token.cancel();
     assert_eq!(
-        execute(&db, root.path(), &lease, model, None, None, None, &token)
-            .await
-            .unwrap_err(),
+        execute(
+            &db,
+            root.path(),
+            &lease,
+            Models::fixture(model, None, None),
+            &token
+        )
+        .await
+        .unwrap_err(),
         RunFailure::Cancelled
     );
     assert!(

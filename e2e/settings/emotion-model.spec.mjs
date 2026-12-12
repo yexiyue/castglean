@@ -34,7 +34,8 @@ test("emotion resources use the model center download and verification flow", as
   await button("卡片视图").click();
   await button(name).click();
   const dialog = page.getByRole("dialog", { name });
-  await expect(dialog).toContainText("尚未用于章节朗读");
+  await expect(dialog).toContainText("在「本书音频设置」中开启「自动朗读风格」");
+  await expect(dialog).toContainText("按情绪朗读旁白和台词");
   await expect(dialog).not.toContainText("声音能力");
   expect(await page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "subscribe_model_resources").length)).toBe(1);
   expect(await commands()).toEqual([]);
@@ -75,7 +76,8 @@ test("analysis deep links retain category and keep the ready model out of voice 
   const dialog = page.getByRole("dialog", { name });
   await dialog.waitFor();
   await expect(dialog).toContainText("Emotion classification");
-  await expect(dialog).toContainText("Chapter narration does not use it yet.");
+  await expect(dialog).toContainText("Automatic narration style");
+  await expect(dialog).toContainText("when identifying speakers");
   await expect(dialog.getByRole("button", { name: "Verify availability" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

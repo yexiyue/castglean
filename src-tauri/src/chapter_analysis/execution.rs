@@ -1,7 +1,6 @@
 //! Execute a claimed attribution job against its frozen source.
-use super::{input, jobs::Job, query, store, types::*};
+use super::{agent_runtime::Models, input, jobs::Job, query, store, types::*};
 use crate::ai::RunFailure;
-use rig_core::{DynModel, operation::Completion};
 use sea_orm::DatabaseConnection;
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
@@ -15,18 +14,11 @@ pub(super) fn failure(e: AnalysisError) -> RunFailure {
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Explicit frozen model configuration and authoritative execution dependencies"
-)]
 pub(crate) async fn execute(
     db: &DatabaseConnection,
     root: &Path,
     lease: &Job,
-    model: DynModel<Completion>,
-    context_window: Option<u32>,
-    max_output: Option<u32>,
-    generation: Option<super::Generation>,
+    models: Models,
     token: &CancellationToken,
 ) -> Result<(), RunFailure> {
     let input = input::read(db, lease.id())
@@ -42,19 +34,7 @@ pub(crate) async fn execute(
     )
     .await
     .map_err(failure)?;
-    super::execution_agent::execute(
-        db,
-        root,
-        lease,
-        model,
-        context_window,
-        max_output,
-        generation,
-        token,
-        &input,
-        &text,
-    )
-    .await
+    super::execution_agent::execute(db, root, lease, models, token, &input, &text).await
 }
 
 #[cfg(test)]

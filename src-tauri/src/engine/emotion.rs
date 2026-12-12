@@ -154,18 +154,32 @@ pub(super) async fn prepare(
     Ok(())
 }
 
+/// Metadata-only hint for chapter planning. Loading verifies the actual bytes.
+pub(crate) fn available(cache: &Path) -> bool {
+    FILES.into_iter().all(|file| {
+        let Ok(Some(path)) = cached(cache, file.name) else {
+            return false;
+        };
+        path.metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
+    })
+}
+
+fn load_classifier(cache: &Path) -> anyhow::Result<Classifier> {
+    let mut paths = FILES.map(|_| PathBuf::new());
+    for (file, path) in FILES.into_iter().zip(&mut paths) {
+        *path =
+            cached(cache, file.name)?.ok_or_else(|| anyhow::anyhow!("missing {}", file.name))?;
+    }
+    Classifier::load_files(paths.each_ref().map(PathBuf::as_path)).map_err(Into::into)
+}
+
+mod session;
+pub(crate) use session::{EmotionPool, EmotionSession};
+
 pub(super) async fn verify(cache: &Path) -> anyhow::Result<()> {
     let cache = cache.to_owned();
-    tokio::task::spawn_blocking(move || {
-        let mut paths = FILES.map(|_| PathBuf::new());
-        for (file, path) in FILES.into_iter().zip(&mut paths) {
-            *path = cached(&cache, file.name)?
-                .ok_or_else(|| anyhow::anyhow!("missing {}", file.name))?;
-        }
-        Classifier::load_files(paths.each_ref().map(PathBuf::as_path))?;
-        Ok(())
-    })
-    .await?
+    tokio::task::spawn_blocking(move || load_classifier(&cache).map(drop)).await?
 }
 
 #[cfg(test)]
@@ -202,6 +216,8 @@ mod tests {
         assert!(cached(&cache, FILES[0].name).is_err());
         fs::write(root.path().join(FILES[0].name), b"outside")?;
         assert!(cached(&cache, FILES[0].name).is_err());
+        assert!(!available(&cache));
+        assert!(load_classifier(&cache).is_err());
         Ok(())
     }
 
@@ -260,11 +276,13 @@ mod tests {
         );
         assert_eq!(plan.cache_dir, cache.display().to_string());
         let target = Target::resolve(&registry, BACKEND, Some(MODEL))?;
+        assert!(!available(cache));
         assert!(target.verify().await.is_err());
         let dir = snapshot(cache);
         assert!(!dir.exists());
         fs::create_dir_all(&dir)?;
         fs::write(dir.join(FILES[0].name), vec![0; FILES[0].size as usize])?;
+        assert!(!available(cache));
         assert_eq!(inspect(cache).await?.missing, FILES);
         assert!(target.verify().await.is_err());
         assert!(!dir.join(FILES[1].name).exists());
@@ -323,7 +341,11 @@ mod tests {
             fs::copy(source.join(file.name), dir.join(file.name))?;
         }
         let body = fs::read(source.join(config.name))?;
+        fs::write(dir.join(config.name), b"truncated")?;
+        assert!(!available(cache));
         fs::write(dir.join(config.name), vec![0; body.len()])?;
+        assert!(available(cache));
+        assert!(load_classifier(cache).is_err());
         let listener = TcpListener::bind("127.0.0.1:0")?;
         state.settings.lock().unwrap().download_endpoint =
             Some(format!("http://{}", listener.local_addr()?));

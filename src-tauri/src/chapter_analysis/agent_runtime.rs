@@ -6,6 +6,7 @@ use crate::ai::{
     hook::{Hook, Policy, ToolOutcome},
     output::Output,
 };
+use crate::engine::EmotionSession;
 use rig_agent::tool::ToolSet;
 use rig_core::{
     DynModel,
@@ -16,10 +17,85 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Instant};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use tokio_util::sync::CancellationToken;
 
 pub(super) const PROTOCOL: &str = "chapter-attribution/1";
+
+mod emotion;
+
+pub(crate) struct Models {
+    pub(super) client: DynModel<Completion>,
+    pub(super) max_output: Option<u32>,
+    pub(super) generation: Option<super::Generation>,
+    emotion: Option<Arc<EmotionSession>>,
+}
+
+impl Models {
+    pub(super) async fn for_job(
+        model: crate::ai::tasks::Model,
+        app: Option<tauri::AppHandle>,
+        project: String,
+    ) -> Self {
+        let emotion = if let Some(app) = app {
+            tokio::task::spawn_blocking(move || {
+                use tauri::Manager;
+                if !crate::app_state::auto_style_enabled(&app, &project) {
+                    return None;
+                }
+                app.state::<crate::engine::EngineState>().analysis_session()
+            })
+            .await
+            .ok()
+            .flatten()
+        } else {
+            None
+        };
+        Self {
+            client: model.client,
+            max_output: model.generation.model.max_output_tokens,
+            generation: Some(model.generation),
+            emotion,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture(
+        client: DynModel<Completion>,
+        max_output: Option<u32>,
+        emotion: Option<Arc<EmotionSession>>,
+    ) -> Self {
+        Self {
+            client,
+            max_output,
+            generation: None,
+            emotion,
+        }
+    }
+
+    pub(super) fn emotion_revision(&self) -> Option<&'static str> {
+        self.emotion.as_ref().map(|_| castglean_emotion::REVISION)
+    }
+
+    pub(super) fn window<'a>(
+        &'a self,
+        persistence: &'a Persistence,
+        revision: Option<&str>,
+    ) -> WindowRun<'a> {
+        WindowRun {
+            persistence,
+            emotion: self
+                .emotion
+                .as_ref()
+                .filter(|_| revision == Some(castglean_emotion::REVISION)),
+        }
+    }
+}
+
+pub(super) struct WindowRun<'a> {
+    persistence: &'a Persistence,
+    emotion: Option<&'a Arc<EmotionSession>>,
+}
 
 #[derive(Clone)]
 pub(super) struct Persistence {
@@ -86,12 +162,6 @@ pub(super) fn now_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
-fn safe_tool_name(name: &str) -> &str {
-    match name {
-        "read_source" | "patch_annotations" | "finish_analysis" => name,
-        _ => "invalid_tool",
-    }
-}
 fn summary(value: &Value) -> Value {
     let bytes = serde_json::to_vec(value).unwrap_or_default();
     json!({"sha256": crate::project::hash(&bytes),"bytes":bytes.len()})
@@ -102,7 +172,7 @@ impl Policy for AnalysisPolicy {
     }
 
     fn tool_name<'a>(&self, name: &'a str) -> Option<&'a str> {
-        Some(safe_tool_name(name))
+        Some(agent_core::known_tool(name).unwrap_or("invalid_tool"))
     }
 
     fn tool_input(&self, input: &Value) -> Value {
@@ -185,10 +255,11 @@ pub(super) async fn run(
     draft: SharedDraft,
     max_output: Option<u32>,
     token: &CancellationToken,
-    mut persist: Option<Persistence>,
+    window: Option<&WindowRun<'_>>,
     stage: &str,
 ) -> (Result<(), RunFailure>, Trace) {
     let start = Instant::now();
+    let persist = window.map(|run| run.persistence);
     let state = Arc::new(Mutex::new(State {
         trace: Trace {
             id: uuid::Uuid::new_v4().to_string(),
@@ -198,7 +269,7 @@ pub(super) async fn run(
             requests: vec![],
             elapsed_ms: 0,
             status: TraceStatus::Running,
-            run_id: persist.as_ref().map(|p| p.lease.id().to_owned()),
+            run_id: persist.map(|p| p.lease.id().to_owned()),
             started_at_ms: now_ms(),
             observed_at_ms: now_ms(),
         },
@@ -206,9 +277,8 @@ pub(super) async fn run(
         tool_started: None,
     }));
     let facts = persist
-        .as_mut()
-        .and_then(|p| p.facts.take())
-        .map(|(output, dispatch)| (output, dispatch.for_agent()));
+        .and_then(|p| p.facts.as_ref())
+        .map(|(output, dispatch)| (output.clone(), dispatch.for_agent()));
     let output = facts
         .as_ref()
         .filter(|_| stage != "review")
@@ -222,7 +292,7 @@ pub(super) async fn run(
         AnalysisPolicy {
             draft: draft.clone(),
             state: Arc::clone(&state),
-            persistence: persist,
+            persistence: persist.cloned(),
         },
         facts,
         token.clone(),
@@ -237,6 +307,20 @@ pub(super) async fn run(
         let mut tools = ToolSet::default();
         agent_core::register_tools(&mut tools, draft.clone())
             .map_err(|_| RunFailure::ToolFailed)?;
+        let drain = if stage == "analysis"
+            && let Some(session) = window.and_then(|w| w.emotion)
+        {
+            let (drain, active) = watch::channel(());
+            tools.add_tool(emotion::EmotionTool {
+                draft: draft.clone(),
+                session: session.clone(),
+                token: token.clone(),
+                active,
+            });
+            Some(drain)
+        } else {
+            None
+        };
         let outcome = crate::ai::ecs::execute(
             crate::ai::ecs::Request {
                 model,
@@ -255,6 +339,9 @@ pub(super) async fn run(
             hook,
         )
         .await;
+        if let Some(drain) = drain {
+            drain.closed().await;
+        }
         if token.is_cancelled() {
             return Err(RunFailure::Cancelled);
         }

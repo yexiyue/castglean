@@ -58,7 +58,7 @@ pub(crate) async fn chapter_audio_check(
                 &project_id,
                 &chapter_id,
                 input,
-                super::admission::DevicePolicy::Current,
+                super::admission::PlanPolicy::Current,
             )
             .await?;
             let redo = match (&outcome, inherit_from) {

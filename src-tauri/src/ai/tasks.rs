@@ -80,9 +80,11 @@ impl Execution<'_> {
             .await
             .map_err(|_| RunFailure::StorageFailed)?
             .ok_or(RunFailure::StorageFailed)?;
-        jobs::run_for_assistant(self.db, self.root, self.lease, row, model, self.token)
-            .await
-            .map(|_| ())
+        jobs::run_for_assistant(
+            self.app, self.db, self.root, self.lease, row, model, self.token,
+        )
+        .await
+        .map(|_| ())
     }
 
     pub(super) async fn casting(&self, model: Model) -> Result<(), RunFailure> {

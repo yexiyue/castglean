@@ -31,6 +31,7 @@ async fn derived_runs_inherit_identical_units_and_only_redo_changed_ones() {
         model: "nano-candle".into(),
         device: SynthesisDevice::Cpu,
         text_semantics: base.text_semantics.clone(),
+        style: None,
     };
     let same_name = redo_scope(
         &base,

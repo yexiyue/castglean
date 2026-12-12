@@ -9,6 +9,12 @@ use tauri::Manager;
 
 const STATE_VERSION: u32 = 1;
 
+pub(crate) fn auto_style_enabled(app: &tauri::AppHandle, project: &str) -> bool {
+    app.state::<Arc<AppState>>()
+        .book_audio(project, None)
+        .is_ok_and(|book| book.preferences.auto_style)
+}
+
 /// 前端可见的应用状态快照。
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

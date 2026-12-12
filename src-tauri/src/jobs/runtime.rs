@@ -191,8 +191,15 @@ impl Runtime {
                 };
                 match self.configure(config).await {
                     Ok(model) => {
-                        if let Err(error) =
-                            analysis::run(&self.db, &self.root, claim, model, &token).await
+                        if let Err(error) = analysis::run(
+                            self.app.get(),
+                            &self.db,
+                            &self.root,
+                            claim,
+                            model,
+                            &token,
+                        )
+                        .await
                         {
                             tracing::info!(%job_id,?error,"batch analysis stopped");
                         }

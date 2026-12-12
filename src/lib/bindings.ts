@@ -505,9 +505,9 @@ export type BindingTarget = { kind: "narrator" } | { kind: "character"; characte
 
 export type BookAudioChange = BookAudioChange_Serialize | BookAudioChange_Deserialize;
 
-export type BookAudioChange_Deserialize = { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+export type BookAudioChange_Deserialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
 
-export type BookAudioChange_Serialize = { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+export type BookAudioChange_Serialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
 
 /**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
 export type BookAudioChanged = BookAudioChanged_Serialize | BookAudioChanged_Deserialize;
@@ -521,6 +521,7 @@ export type BookAudioChanged_Serialize = string | null;
 export type BookAudioPreferences = BookAudioPreferences_Serialize | BookAudioPreferences_Deserialize;
 
 export type BookAudioPreferences_Deserialize = {
+	autoStyle?: boolean,
 	playback?: PlaybackMode,
 	mode?: ChapterAudioMode | null,
 	device?: ChapterAudioDeviceChoice | null,
@@ -528,6 +529,7 @@ export type BookAudioPreferences_Deserialize = {
 };
 
 export type BookAudioPreferences_Serialize = {
+	autoStyle: boolean,
 	playback: PlaybackMode,
 	mode: ChapterAudioMode | null,
 	device: ChapterAudioDeviceChoice | null,

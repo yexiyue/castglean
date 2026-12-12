@@ -22,6 +22,8 @@ pub(crate) mod progress;
 mod resource_tasks;
 pub(crate) mod resources;
 
+pub(crate) use emotion::{EmotionPool, EmotionSession, available as emotion_available};
+
 use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -227,6 +229,7 @@ pub(crate) struct EngineState {
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
     catalog_memo: catalog::Memo<std::sync::Arc<[ModelEntry]>>,
     analysis_memo: catalog::Memo<ModelEntry>,
+    pub(crate) emotion_pool: EmotionPool,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。
     default_cache_dir: PathBuf,
@@ -283,6 +286,7 @@ impl EngineState {
             resource_tasks: std::sync::Mutex::new(journal),
             catalog_memo: Default::default(),
             analysis_memo: Default::default(),
+            emotion_pool: Default::default(),
             model_stream: Default::default(),
             config_path,
             default_cache_dir,

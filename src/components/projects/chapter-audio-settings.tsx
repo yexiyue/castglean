@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import {
   CpuIcon,
@@ -12,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
@@ -23,6 +25,7 @@ import type {
 } from "@/lib/bindings";
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { modelId } from "@/lib/models";
 import { supportsNarration } from "@/lib/narrator-choice";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
@@ -30,12 +33,15 @@ export function ChapterAudioSettings({
   projectId,
   playback,
   onPlayback,
+  autoStyle,
+  onAutoStyle,
   mode,
   device,
   showMetal,
   versionModels,
   narrator,
   busy,
+  settingsReady,
   analysisReady,
   narratorOnly = false,
   analysisBusy,
@@ -50,12 +56,15 @@ export function ChapterAudioSettings({
   projectId: string;
   playback: PlaybackMode;
   onPlayback: (mode: PlaybackMode) => void;
+  autoStyle: boolean;
+  onAutoStyle: (enabled: boolean) => void;
   mode: ChapterAudioMode;
   device: ChapterAudioDeviceChoice | null;
   showMetal: boolean;
   versionModels: ChapterAudioModel[];
   narrator: VoiceRef | null;
   busy: boolean;
+  settingsReady: boolean;
   analysisReady: boolean;
   narratorOnly?: boolean;
   analysisBusy: boolean;
@@ -84,35 +93,34 @@ export function ChapterAudioSettings({
       ? [{ value: "metal" as const, label: "Metal", icon: <GpuCardIcon /> }]
       : []),
   ];
-  const showMultiRoleAction = mode !== "narrator" && !analysisReady;
-  const showFooter = !narratorOnly && (showMultiRoleAction || !!onRegenerate);
-
-  if (narratorOnly) {
+  function renderNarratorPicker(): ReactNode {
     return (
-      <div className="min-h-0">
-        <CharacterVoicePicker
-          production
-          selectImmediately
-          defaultOpen
-          workspaceId={projectId}
-          targetKey="book-narrator"
-          libraryVoices={[]}
-          models={models.entries.filter((entry) =>
-            supportsNarration(entry, device),
-          )}
-          busy={busy}
-          studio={studio}
-          current={narrator}
-          targetLabel={t`旁白`}
-          modelsLoading={models.loading}
-          modelsError={!!models.error}
-          onModelsRetry={() => void models.refresh()}
-          onPick={onNarrator}
-        />
-      </div>
+      <CharacterVoicePicker
+        production
+        selectImmediately
+        defaultOpen={narratorOnly}
+        workspaceId={projectId}
+        targetKey="book-narrator"
+        libraryVoices={[]}
+        models={models.entries.filter((entry) =>
+          supportsNarration(entry, device),
+        )}
+        busy={busy}
+        studio={studio}
+        current={narrator}
+        targetLabel={t`旁白`}
+        modelsLoading={models.loading}
+        modelsError={!!models.error}
+        onModelsRetry={() => void models.refresh()}
+        onPick={onNarrator}
+      />
     );
   }
+  if (narratorOnly)
+    return <div className="min-h-0">{renderNarratorPicker()}</div>;
 
+  const showMultiRoleAction = mode !== "narrator" && !analysisReady;
+  const showFooter = showMultiRoleAction || !!onRegenerate;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 py-4">
@@ -122,6 +130,7 @@ export function ChapterAudioSettings({
           </legend>
           <SegmentedControl
             aria-labelledby={`${radioId}-mode`}
+            disabled={!settingsReady}
             value={mode}
             onValueChange={onMode}
             options={[
@@ -183,58 +192,43 @@ export function ChapterAudioSettings({
             </p>
           )}
         </fieldset>
+        <Separator />
         {mode === "narrator" && (
-          <>
-            <Separator />
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-sm font-medium">
-                  <Trans comment="本书音频设置中的旁白音色分区标题">
-                    旁白音色
-                  </Trans>
-                </span>
-                <button
-                  type="button"
-                  data-settings-opener="speech"
-                  className="cursor-pointer text-xs text-muted-foreground underline underline-offset-3 transition-colors hover:text-foreground"
-                  onClick={(event) =>
-                    (
-                      onOpenSpeechSettings ??
-                      ((entry: HTMLElement) => openSettings("speech", entry))
-                    )(event.currentTarget)
-                  }
-                >
-                  <Trans comment="打开朗读设置，调整自动选择朗读模型的顺序">
-                    调整自动选择的顺序
-                  </Trans>
-                </button>
-              </div>
-              <p className="text-xs leading-5 text-muted-foreground">
-                <Trans>
-                  旁白音色按语音模型分组，可在模型中心准备其他模型。
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-sm font-medium">
+                <Trans comment="本书音频设置中的旁白音色分区标题">
+                  旁白音色
                 </Trans>
-              </p>
-              <CharacterVoicePicker
-                production
-                selectImmediately
-                workspaceId={projectId}
-                targetKey="book-narrator"
-                libraryVoices={[]}
-                models={models.entries.filter((entry) =>
-                  supportsNarration(entry, device),
-                )}
-                busy={busy}
-                studio={studio}
-                current={narrator}
-                targetLabel={t`旁白`}
-                modelsLoading={models.loading}
-                modelsError={!!models.error}
-                onModelsRetry={() => void models.refresh()}
-                onPick={onNarrator}
-              />
+              </span>
+              <button
+                type="button"
+                data-settings-opener="speech"
+                className="cursor-pointer text-xs text-muted-foreground underline underline-offset-3 transition-colors hover:text-foreground"
+                onClick={(event) =>
+                  (
+                    onOpenSpeechSettings ??
+                    ((entry: HTMLElement) => openSettings("speech", entry))
+                  )(event.currentTarget)
+                }
+              >
+                <Trans comment="打开朗读设置，调整自动选择朗读模型的顺序">
+                  调整自动选择的顺序
+                </Trans>
+              </button>
             </div>
-          </>
+            <p className="text-xs leading-5 text-muted-foreground">
+              <Trans>旁白音色按语音模型分组，可在模型中心准备其他模型。</Trans>
+            </p>
+            {renderNarratorPicker()}
+          </div>
         )}
+        <NarrationStyleSetting
+          mode={mode}
+          checked={autoStyle}
+          onChange={onAutoStyle}
+          disabled={busy}
+        />
       </div>
       {showFooter && (
         <div
@@ -247,11 +241,81 @@ export function ChapterAudioSettings({
             </Button>
           )}
           {showMultiRoleAction && (
-            <Button disabled={analysisBusy} onClick={onListen}>
+            <Button
+              disabled={!settingsReady || analysisBusy}
+              onClick={onListen}
+            >
               {needsAnalysisModel ? t`选择模型` : t`多角色朗读`}
             </Button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+function NarrationStyleSetting({
+  mode,
+  checked,
+  onChange,
+  disabled,
+}: {
+  mode: ChapterAudioMode;
+  checked: boolean;
+  onChange: (enabled: boolean) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const { entries } = useModelResources("analysis");
+  const [model] = entries;
+  const modelName = model?.name;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="cursor-pointer text-sm font-medium">
+          <Trans>自动朗读风格</Trans>
+        </label>
+        <Switch
+          id={id}
+          checked={checked}
+          onCheckedChange={onChange}
+          disabled={disabled}
+          aria-describedby={`${id}-description`}
+        />
+      </div>
+      <div
+        id={`${id}-description`}
+        className="text-xs leading-5 text-muted-foreground"
+      >
+        <p>
+          {mode === "narrator" ? (
+            <Trans>新生成的旁白按情绪调整语气，无需大语言模型。</Trans>
+          ) : (
+            <Trans>
+              分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。
+            </Trans>
+          )}
+        </p>
+        <p>
+          <Trans>仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。</Trans>
+        </p>
+        <p>
+          <Trans>两种制作方式共用此设置，已有录音不变。</Trans>
+        </p>
+        {checked && (
+          <p>
+            <Trans>使用其他音色、缺少模型或情绪不明确时，保持原声。</Trans>
+          </p>
+        )}
+      </div>
+      {checked && model && model.resource !== "Ready" && (
+        <Link
+          to="/models"
+          search={{ model: modelId(model) }}
+          className="w-fit text-xs underline underline-offset-3"
+        >
+          <Trans>在模型中心准备 {modelName}</Trans>
+        </Link>
       )}
     </div>
   );

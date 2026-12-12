@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Code {
+pub(in crate::chapter_analysis) enum Code {
     #[error("ambiguous_candidates")]
     AmbiguousCandidates,
     #[error("analysis_cannot_submit_review")]
@@ -53,6 +53,10 @@ pub(super) enum Code {
     DraftLock,
     #[error("duplicate_review_target")]
     DuplicateReviewTarget,
+    #[error("emotion_arguments")]
+    EmotionArguments,
+    #[error("emotion_target")]
+    EmotionTarget,
     #[error("evidence")]
     Evidence,
     #[error("evidence_reason_required")]

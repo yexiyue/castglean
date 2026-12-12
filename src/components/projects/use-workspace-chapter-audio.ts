@@ -8,6 +8,7 @@ import {
   type ChapterAudioInput,
   type ChapterAudioMode,
   commands,
+  type PlaybackMode,
   type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
@@ -43,6 +44,8 @@ export function useWorkspaceChapterAudio({
   useEffect(() => {
     setViewMode((target) => (target?.chapterId === chapterId ? target : null));
   }, [chapterId]);
+  const settingsReady = !!preferences && !settings.failed && !settings.saving;
+  const autoStyle = preferences?.autoStyle ?? false;
   const selectedAudioMode = preferences?.mode;
   const audioMode = selectedAudioMode ?? "narrator";
   const displayedMode =
@@ -54,6 +57,10 @@ export function useWorkspaceChapterAudio({
     setViewMode(null);
     settings.request({ kind: "mode", value });
   };
+  const setPlayback = (value: PlaybackMode) =>
+    settings.request({ kind: "playback", value });
+  const setAutoStyle = (value: boolean) =>
+    settings.request({ kind: "auto_style", value });
   const setAudioDevice = (value: ChapterAudioDeviceChoice | null) =>
     settings.request({ kind: "device", value });
   const setNarratorVoice = (value: VoiceRef) =>
@@ -88,11 +95,10 @@ export function useWorkspaceChapterAudio({
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
     displayedMode,
-    generationEnabled:
-      !!settings.snapshot && !settings.failed && !settings.saving,
+    generationEnabled: settingsReady,
     analysisVersion,
     narratorCatalogPreview: narratorVoice,
-    workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
+    workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}`,
   });
   const currentNarrator =
     selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
@@ -197,14 +203,7 @@ export function useWorkspaceChapterAudio({
     }
   }, [listenRequest, visible, audio.status, player.start]);
   function startChapterAudio(restart?: boolean) {
-    if (
-      !visible ||
-      readOnly ||
-      !settings.snapshot ||
-      settings.failed ||
-      settings.saving
-    )
-      return;
+    if (!visible || readOnly || !settingsReady) return;
     void afterPauseExit(async () => {
       const intent = chapterPlaybackIntent();
       const result = await audio.start(restart);
@@ -220,9 +219,14 @@ export function useWorkspaceChapterAudio({
     inspectingOtherMode,
     audioMode,
     settings,
+    settingsReady,
     selectedAudioMode,
     setAudioMode,
     setViewMode,
+    playback: preferences?.playback ?? "continuous",
+    setPlayback,
+    autoStyle,
+    setAutoStyle,
     audioDevice,
     isMac,
     setAudioDevice,

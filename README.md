@@ -152,7 +152,8 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
 - [x] 助手结果卡就地领域操作（`agent-card-direct-operations`）：统一三段式工具卡（展示行/进度/结果面，结果区折叠态外可见），选角建议卡内逐目标试听与采用绑定/画像（复用角色中心面板）、分章候选卡内整套采用/放弃、归属候选卡内采用/放弃并保留检查器段级修正；全部走既有幂等命令、宿主零改动。浏览器已覆盖归属候选原命令重试、选角进度锚定、选角卡内采用和分章整套采用；桌面真窗口验收待做，见[验证](openspec/changes/agent-card-direct-operations/validation.md)
-- [x] [本地段落情绪分类](crates/emotion/README.md)支持 CPU 推理。在「模型中心 → 文本分析」中可按需准备和验证 Liudev RoBERTa，复用原有下载任务与共享缓存。[验证范围](openspec/changes/manage-emotion-model/validation.md)限于资源管理与独立推理，章节朗读尚未使用分类结果，应用不附带权重。
+- [x] [本地段落情绪分类](crates/emotion/README.md)支持 CPU 推理。在「模型中心 → 文本分析」中可按需准备和验证 Liudev RoBERTa，复用原有下载任务与共享缓存。应用不附带权重。
+- [x] 在「本书音频设置」开启「自动朗读风格」，单音色和多角色共用，默认关闭。新生成时，Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色会按各自片段的情绪调整语气。缺少 Liudev、音色不支持或情绪不明确时正常朗读，已有录音保持原样。单音色和已有有效角色标注的合成无需大语言模型。多角色自动归属时，分析模型可按需调用只读工具 `analyze_emotion` 查询台词情绪，可能增加模型请求。[实现与验证范围](openspec/changes/apply-local-narration-style/validation.md)
 - [ ] 随后：助手驱动制作复用章节和队列宿主能力，补齐跨步骤目标推进；表达质量与演绎另列
 
 详细规划见 [docs/desktop-studio/execution-and-roadmap.md](docs/desktop-studio/execution-and-roadmap.md)。

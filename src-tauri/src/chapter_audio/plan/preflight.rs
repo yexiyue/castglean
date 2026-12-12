@@ -1,6 +1,7 @@
 //! Resolve bindings, source and local model resources before assembling a plan.
 use super::*;
 use crate::chapter_analysis::{AnalysisError, validate_analysis};
+use crate::chapter_audio::style::{self, NarrationStyle};
 use sea_orm::ConnectionTrait;
 use std::path::Path;
 
@@ -36,9 +37,10 @@ fn resource_state_label(state: &crate::engine::ResourceState) -> String {
 }
 
 /// Limit resource scans to presets used by this plan.
-async fn model_facts<F>(
+pub(super) async fn model_facts<F>(
     engine: &crate::engine::EngineState,
     voices: Vec<&VoiceRef>,
+    style_start: Option<u32>,
     select: F,
 ) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<F>, ChapterAudioError>
 where
@@ -51,14 +53,19 @@ where
             VoiceRef::Library { .. } => None,
         })
         .collect();
-    let entries = crate::engine::catalog::list_matching_models(engine, |backend, model| {
-        requested.contains(&(backend, model))
-    })
-    .await
-    .map_err(|_| ChapterAudioError::ReadFailed)?;
     let registry = engine
         .registry()
         .map_err(|_| ChapterAudioError::ReadFailed)?;
+    let entries =
+        crate::engine::catalog::scan_matching_models(engine, &registry, |backend, model| {
+            requested.contains(&(backend, model))
+        })
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
+    // Probe the classifier once, only when an eligible preset needs it.
+    let available = std::cell::LazyCell::new(|| {
+        crate::engine::emotion_available(registry.downloads().cache_dir())
+    });
     let entries: Vec<_> = entries
         .into_iter()
         .filter_map(|entry| {
@@ -68,6 +75,9 @@ where
                 text_semantics,
                 ready: entry.resource == crate::engine::ResourceState::Ready,
                 preset: entry.capabilities.preset,
+                style: style_start
+                    .filter(|_| style::supports(&entry) && *available)
+                    .map(NarrationStyle::pending),
                 voices: entry
                     .voice_catalog
                     .into_iter()
@@ -153,32 +163,44 @@ pub(in crate::chapter_audio) async fn casting_scope(
     })
 }
 
+pub(crate) struct Request<'a> {
+    pub project_id: &'a str,
+    pub chapter_id: &'a str,
+    pub input: ChapterAudioInput,
+    pub auto_style: bool,
+}
+
 /// 装配：采用分析 + 不可变来源 + 绑定 + 引擎目录 → 阻塞或计划。
 /// 在 blocking 上下文调用（读来源文件与磁盘盘点）。
 pub(crate) async fn build(
     db: &impl ConnectionTrait,
     root: &Path,
     engine: &crate::engine::EngineState,
-    project_id: &str,
-    chapter_id: &str,
-    input: ChapterAudioInput,
+    request: Request<'_>,
     select: impl Fn(
         &crate::engine::ModelEntry,
         crate::tts_routing::Language,
         &str,
     ) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
 ) -> Result<Outcome, ChapterAudioError> {
+    let Request {
+        project_id,
+        chapter_id,
+        input,
+        auto_style,
+    } = request;
     let binding = crate::chapter_analysis::analysis_binding(db, project_id, chapter_id).await?;
     let text = crate::chapter_analysis::read_analysis_text(root, &binding)?;
     let chapter = text
         .get(binding.start as usize..binding.end as usize)
         .filter(|chapter| !chapter.is_empty())
         .ok_or(ChapterAudioError::InvalidData)?;
+    let style_start = auto_style.then_some(binding.start);
     let language = crate::tts_routing::Language::of(chapter);
     let select =
         |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
     if let ChapterAudioInput::Narrator { voice, .. } = input {
-        let facts = model_facts(engine, voice.iter().collect(), select).await?;
+        let facts = model_facts(engine, voice.iter().collect(), style_start, select).await?;
         return Ok(assemble_narrator(&text, &binding, voice, facts));
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
@@ -266,7 +288,7 @@ pub(crate) async fn build(
             _ => None,
         }
     }));
-    let facts = model_facts(engine, voices, select).await?;
+    let facts = model_facts(engine, voices, style_start, select).await?;
     Ok(assemble_multirole(
         &text,
         &binding,

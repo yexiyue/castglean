@@ -12,7 +12,7 @@ mod checkpoint;
 mod dto;
 mod error;
 use anyhow::{Result, bail, ensure};
-use error::Code;
+pub(super) use error::Code;
 use rig_core::tool::args_schema;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,18 @@ pub(super) fn prompt() -> &'static str {
 }
 pub(super) const MAX_TOOL_CALLS: usize = 32;
 pub(super) const MAX_REPAIR_ROUNDS: usize = 3;
+/// Keep audit records and persisted tool observations on the same allowlist.
+pub(super) fn known_tool(name: &str) -> Option<&'static str> {
+    [
+        "read_source",
+        "analyze_emotion",
+        "patch_annotations",
+        "finish_analysis",
+    ]
+    .into_iter()
+    .find(|&known| known == name)
+}
+
 pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/3";
 
 #[derive(Clone, Serialize)]
@@ -141,7 +153,7 @@ struct Rejection {
     code: Code,
     details: Value,
 }
-fn code(error: &anyhow::Error) -> Code {
+pub(super) fn code(error: &anyhow::Error) -> Code {
     error
         .downcast_ref::<Rejection>()
         .map(|r| r.code)
@@ -184,6 +196,12 @@ struct Finish {
     expected_revision: u64,
     #[serde(default)]
     issues: Vec<ReviewSuggestion>,
+}
+
+pub(super) struct SourcePassage<'a> {
+    pub before: &'a str,
+    pub prefix: &'a str,
+    pub text: &'a str,
 }
 
 pub(super) struct Draft {
@@ -329,6 +347,36 @@ impl Draft {
             end: self.pieces[b].end,
         })
     }
+    pub(super) fn reserve_emotion(
+        &mut self,
+        args: Option<ReadSource>,
+    ) -> Result<SourcePassage<'_>> {
+        // Reserve a call before yielding, including rejected invocations.
+        let active = self.ensure_active();
+        self.calls += 1;
+        active?;
+        ensure!(
+            self.state.evaluation_task == "analysis",
+            Code::ToolNotOffered
+        );
+        let ReadSource { from, to } = args.ok_or(Code::EmotionArguments)?;
+        let range = self.range(&from, &to)?;
+        let source = &self.state.source.text;
+        let text = &source[range.start..range.end];
+        ensure!(
+            text.chars().nth(120).is_none() && !text.trim().is_empty(),
+            Code::EmotionTarget
+        );
+        // At a window boundary only the already supplied read-only overlap may be used.
+        let before = self.state.aliases["readOnlyBefore"]
+            .as_str()
+            .unwrap_or_default();
+        Ok(SourcePassage {
+            before,
+            prefix: &source[..range.start],
+            text,
+        })
+    }
     fn operation(&self, tool: &str, id: &str, args: &Value) -> Result<(String, Option<Value>)> {
         ensure!(!id.trim().is_empty() && id.len() <= 128, Code::OperationId);
         let fingerprint = hash(serde_json::to_string(&(tool, args))?.as_bytes());
@@ -432,6 +480,15 @@ impl Draft {
             .insert(p.operation_id, (fingerprint, reply.clone()));
         Ok(reply)
     }
+    fn ensure_active(&self) -> Result<()> {
+        ensure!(!self.done, Code::DraftAlreadyFinished);
+        ensure!(self.calls < MAX_TOOL_CALLS, Code::ToolBudgetExhausted);
+        ensure!(
+            self.repair_rounds < MAX_REPAIR_ROUNDS,
+            Code::RepairBudgetExhausted
+        );
+        Ok(())
+    }
     fn execute(
         &mut self,
         name: &str,
@@ -457,12 +514,7 @@ impl Draft {
                 }
             }
         }
-        ensure!(!self.done, Code::DraftAlreadyFinished);
-        ensure!(self.calls < MAX_TOOL_CALLS, Code::ToolBudgetExhausted);
-        ensure!(
-            self.repair_rounds < MAX_REPAIR_ROUNDS,
-            Code::RepairBudgetExhausted
-        );
+        self.ensure_active()?;
         ensure!(
             self.definitions()
                 .iter()
@@ -652,21 +704,23 @@ impl Draft {
         if compact_finalizing {
             value["repairRounds"] = json!(self.repair_rounds);
         }
+        self.record_call(name, &value, before, start);
+        value
+    }
+    pub(super) fn record_call(&mut self, name: &str, value: &Value, before: u64, start: Instant) {
         self.logs.push(audit::Audit::observe(
             name,
-            &value,
+            value,
             before,
             self.revision,
             start.elapsed().as_secs_f64() * 1000.0,
         ));
-
-        value
     }
 }
 
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ReadSource {
+pub(super) struct ReadSource {
     from: String,
     to: String,
 }

@@ -774,6 +774,10 @@ msgstr "与当前绑定一致"
 #~ msgid "专业任务"
 #~ msgstr "专业任务"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "两种制作方式共用此设置，已有录音不变。"
+msgstr "两种制作方式共用此设置，已有录音不变。"
+
 #. 模型预置音色数量的单位词
 #. 模型预置音色数量的单位词
 #: src/components/models/model-center.tsx
@@ -899,6 +903,10 @@ msgstr "仅支持 .txt 文件"
 #: src/components/projects/import-dropzone.tsx
 msgid "仅支持 .txt，可一次添加多个文件。"
 msgstr "仅支持 .txt，可一次添加多个文件。"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。"
+msgstr "仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "仅支持 TXT 文件，请检查拖入或选择的文件。"
@@ -1073,6 +1081,10 @@ msgstr "使用 CPU"
 #: src/components/projects/chapter-group-voice-panel.tsx
 #~ msgid "使用共用音色"
 #~ msgstr "使用共用音色"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "使用其他音色、缺少模型或情绪不明确时，保持原声。"
+msgstr "使用其他音色、缺少模型或情绪不明确时，保持原声。"
 
 #. 设置类别，主流程使用说明
 #: src/components/settings/settings-panel.tsx
@@ -1788,10 +1800,6 @@ msgstr "出现记录"
 msgid "分卷设置"
 msgstr "分卷设置"
 
-#: src/components/models/model-center.tsx
-msgid "分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。"
-msgstr "分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。"
-
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析使用的模型"
 #~ msgstr "分析使用的模型"
@@ -1862,6 +1870,10 @@ msgstr "分析本章"
 msgid "分析本章角色"
 msgstr "分析本章角色"
 
+#: src/components/assistant-ui/tools/tool-presentation.ts
+msgid "分析片段情绪"
+msgstr "分析片段情绪"
+
 #: src/components/analysis/version-history.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "分析版本历史"
@@ -1882,6 +1894,10 @@ msgstr "分析结果读取未完成，已有内容可能过时。"
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "分析角色归属"
 #~ msgstr "分析角色归属"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
+msgstr "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 
 #: src/components/assistant-ui/tools/subagent-messages.tsx
 #~ msgid "分析章节"
@@ -2748,6 +2764,10 @@ msgstr "在原文中点击拆分位置，也可使用方向键定位"
 msgid "在文件夹中显示"
 msgstr "在文件夹中显示"
 
+#: src/components/models/model-center.tsx
+msgid "在本地分析中文段落的情绪。在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
+msgstr "在本地分析中文段落的情绪。在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
+
 #: src/components/projects/character-target-detail.tsx
 msgid "在本章复用"
 msgstr "在本章复用"
@@ -2755,6 +2775,10 @@ msgstr "在本章复用"
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #~ msgid "在检查器中逐片段审阅"
 #~ msgstr "在检查器中逐片段审阅"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "在模型中心准备 {modelName}"
+msgstr "在模型中心准备 {modelName}"
 
 #. 使用指南第三步说明
 #: src/components/settings/guide-settings.tsx
@@ -5484,6 +5508,10 @@ msgstr "新建群体"
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "新建角色"
 msgstr "新建角色"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "新生成的旁白按情绪调整语气，无需大语言模型。"
+msgstr "新生成的旁白按情绪调整语气，无需大语言模型。"
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "新的 Kokoro 章节生成任务将使用 CUDA。"
@@ -9163,6 +9191,10 @@ msgstr "自动（最低支持档位）"
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "自动（推荐）"
 msgstr "自动（推荐）"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "自动朗读风格"
+msgstr "自动朗读风格"
 
 #. 初始导入卡说明
 #: src/routes/new.tsx

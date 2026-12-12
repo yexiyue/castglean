@@ -31,10 +31,10 @@ pub(crate) use query::{
 };
 pub(super) use query::{adopted, complete_units, matches_current_source};
 mod lifecycle;
-pub(super) use lifecycle::retake_artifact;
 pub(crate) use lifecycle::{
     Decision, Finish, begin_unit, complete_unit, decide, finish, request_cancel, resume, set_stage,
 };
+pub(super) use lifecycle::{freeze_style, retake_artifact};
 
 mod staging;
 pub(super) use staging::media_id;
@@ -508,7 +508,15 @@ async fn write_run(
     let mut pending = staged.iter().peekable();
     for (index, planned) in plan.units.iter().enumerate() {
         let (target_kind, character_id) = planned.target.columns();
-        let inherited = pending.next_if(|(at, _, _)| *at == index);
+        let inherited = pending.next_if(|unit| unit.index == index);
+        let config = match inherited.and_then(|unit| unit.config.as_ref()) {
+            Some(frozen) => Some(frozen.clone()),
+            None if planned.empty => None,
+            None => Some(
+                serde_json::to_string(&planned.config)
+                    .map_err(|_| ChapterAudioError::InvalidData)?,
+            ),
+        };
         unit::ActiveModel {
             id: Set(uuid::Uuid::new_v4().to_string()),
             run_id: Set(run_id.to_owned()),
@@ -520,10 +528,7 @@ async fn write_run(
             target_kind: Set(target_kind.to_owned()),
             character_id: Set(character_id.to_owned()),
             voice: Set(planned.voice.clone()),
-            config: Set((!planned.empty)
-                .then(|| serde_json::to_string(&planned.config))
-                .transpose()
-                .map_err(|_| ChapterAudioError::InvalidData)?),
+            config: Set(config),
             status: Set(if inherited.is_some() {
                 "done"
             } else if planned.empty {
@@ -532,8 +537,8 @@ async fn write_run(
                 "pending"
             }
             .into()),
-            media_id: Set(inherited.map(|(_, media, _)| media.clone())),
-            duration_ms: Set(inherited.map(|(_, _, duration)| *duration)),
+            media_id: Set(inherited.map(|unit| unit.media.clone())),
+            duration_ms: Set(inherited.map(|unit| unit.duration)),
             error: Set(None),
             error_detail: Set(None),
         }
@@ -558,8 +563,8 @@ async fn write_run(
     }
     transaction.commit().await.map_err(write_failed)?;
     if let Some(state) = state {
-        for (index, media, _) in staged {
-            state.publish_media(media, state.unit_path(run_id, *index as u32));
+        for unit in staged {
+            state.publish_media(&unit.media, state.unit_path(run_id, unit.index as u32));
         }
     }
     Ok(row)

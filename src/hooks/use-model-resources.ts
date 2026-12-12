@@ -116,9 +116,9 @@ function readResources(cacheChanged: boolean): Promise<void> {
   })();
   return pending;
 }
-/** Only the model center opts into the full inventory. */
+/** Voice pickers default to speech. All scopes share one host subscription. */
 export function useModelResources(
-  scope: "speech" | "all" = "speech",
+  scope: "speech" | "analysis" | "all" = "speech",
 ): ModelResources {
   const snapshot = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {

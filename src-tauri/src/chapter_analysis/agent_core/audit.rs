@@ -34,12 +34,7 @@ impl Audit {
         elapsed_ms: f64,
     ) -> Self {
         Self {
-            tool: match tool {
-                "read_source" => "read_source",
-                "patch_annotations" => "patch_annotations",
-                "finish_analysis" => "finish_analysis",
-                _ => "unknown_tool",
-            },
+            tool: known_tool(tool).unwrap_or("unknown_tool"),
             status: if value["ok"] == true {
                 Status::Completed
             } else {

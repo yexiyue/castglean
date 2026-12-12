@@ -1,8 +1,7 @@
 //! Chapter attribution phase checkpoints; publication remains the existing whole-chapter transaction.
 use super::{
-    Generation,
     agent_core::{CoreCharacter, CoreRange, Draft, ValidatedAnalysis},
-    agent_runtime::{self, Persistence},
+    agent_runtime::{self, Models, Persistence},
     checkpoint::{Outcome, ReviewProgress, WindowRecord, WindowReview},
     execution::failure,
     input, query, store,
@@ -13,7 +12,6 @@ use crate::{
     ai::{RunFailure, dispatch::ToolDispatch, output::Output},
     database::entity::analysis_window,
 };
-use rig_core::{DynModel, operation::Completion};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, Set,
     TransactionTrait,
@@ -199,22 +197,20 @@ fn convert(
         })
         .collect()
 }
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The execution boundary takes a lease, frozen inputs and the existing model context explicitly."
-)]
 pub(super) async fn execute(
     db: &DatabaseConnection,
     root: &Path,
     lease: &super::jobs::Job,
-    model: DynModel<Completion>,
-    context_window: Option<u32>,
-    max_output: Option<u32>,
-    generation: Option<Generation>,
+    models: Models,
     token: &CancellationToken,
     input: &input::Input,
     text: &str,
 ) -> Result<(), RunFailure> {
+    let context_window = models
+        .generation
+        .as_ref()
+        .and_then(|generation| generation.model.context_window);
+    let max_output = models.max_output;
     let binding = &input.dependencies.source;
     let context = json!({
         "characters": input.characters,
@@ -231,7 +227,7 @@ pub(super) async fn execute(
             &input.configuration,
             context_window,
             max_output,
-            &generation,
+            &models.generation,
         ))
         .map_err(|_| RunFailure::InvalidResponse)?,
     );
@@ -269,6 +265,7 @@ pub(super) async fn execute(
                     windows::identity(plan).map_err(failure)?,
                     context_hash.clone(),
                     configuration_hash.clone(),
+                    models.emotion_revision().map(str::to_owned),
                 )),
                 status: Set("pending".into()),
             }
@@ -287,6 +284,12 @@ pub(super) async fn execute(
         Some((output, ToolDispatch::new(db.clone(), parent.clone())))
     } else {
         None
+    };
+    let persistence = Persistence {
+        db: db.clone(),
+        lease: lease.clone(),
+        dependencies: input.dependencies.clone(),
+        facts,
     };
     let mut local = BTreeMap::new();
     let mut genders = BTreeMap::new();
@@ -346,20 +349,15 @@ pub(super) async fn execute(
             )?);
             continue;
         }
-        let persistence = Persistence {
-            db: db.clone(),
-            lease: lease.clone(),
-            dependencies: input.dependencies.clone(),
-            facts: facts.clone(),
-        };
+        let window = models.window(&persistence, record.emotion_revision.as_deref());
         let draft =
             Draft::analysis(source, known, aliases).map_err(|_| RunFailure::InvalidResponse)?;
         let (result, _) = agent_runtime::run(
-            model.clone(),
+            models.client.clone(),
             draft.clone(),
             max_output,
             token,
-            Some(persistence.clone()),
+            Some(&window),
             "analysis",
         )
         .await;
@@ -388,11 +386,11 @@ pub(super) async fn execute(
             })?;
         tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
         let (result, _) = agent_runtime::run(
-            model.clone(),
+            models.client.clone(),
             draft.clone(),
             max_output,
             token,
-            Some(persistence),
+            Some(&window),
             "review",
         )
         .await;

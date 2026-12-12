@@ -15,9 +15,17 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 mod preflight;
 mod segmentation;
-pub(crate) use preflight::build;
 pub(super) use preflight::casting_scope;
+pub(crate) use preflight::{Request, build};
 pub(crate) use segmentation::split_range;
+
+fn mode_for_version(version_id: Option<&str>) -> ChapterAudioMode {
+    if version_id.is_some() {
+        ChapterAudioMode::MultiRole
+    } else {
+        ChapterAudioMode::Narrator
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct UnitConfig {
@@ -25,6 +33,8 @@ pub(crate) struct UnitConfig {
     pub model: String,
     pub device: SynthesisDevice,
     pub text_semantics: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<super::style::NarrationStyle>,
 }
 
 impl UnitConfig {
@@ -35,6 +45,7 @@ impl UnitConfig {
             model: "1.1-zh-g2pw".into(),
             device: SynthesisDevice::Cpu,
             text_semantics: "test-model:test-text".into(),
+            style: None,
         }
     }
 
@@ -47,16 +58,59 @@ impl UnitConfig {
         match &unit.config {
             // Serde also accepts positional arrays for structs. Only JSON objects
             // belong to this column, even when the array fields happen to match.
-            Some(value) if value.trim_start().starts_with('{') => serde_json::from_str(value).ok(),
+            Some(value) if value.trim_start().starts_with('{') => {
+                let config: Self = serde_json::from_str(value).ok()?;
+                if let Some(style) = &config.style
+                    && (run.mode != mode_for_version(run.analysis_version_id.as_deref()).as_str()
+                        || !style.valid_for(&config)
+                        || (unit.status == "done" && style.pending_prediction()))
+                {
+                    return None;
+                }
+                Some(config)
+            }
             Some(_) => None,
             None if run.models.is_none() => Some(Self {
                 backend: run.backend.clone(),
                 model: run.model.clone(),
                 device: SynthesisDevice::parse(&run.device)?,
                 text_semantics: run.text_semantics.clone(),
+                style: None,
             }),
             None => None,
         }
+    }
+
+    /// A saved direction is only meaningful within the original chapter.
+    pub(super) fn stored_for_chapter(
+        run: &crate::database::entity::chapter_audio_run::Model,
+        unit: &crate::database::entity::chapter_audio_unit::Model,
+        start: i32,
+    ) -> Option<Self> {
+        let start = u32::try_from(start).ok()?;
+        Self::stored(run, unit).filter(|config| {
+            config
+                .style
+                .as_ref()
+                .is_none_or(|style| style.chapter_start == start)
+        })
+    }
+
+    // Directions are per synthesis call, not part of the loaded engine.
+    pub(super) fn same_engine(&self, other: &Self) -> bool {
+        self.backend == other.backend
+            && self.model == other.model
+            && self.device == other.device
+            && self.text_semantics == other.text_semantics
+    }
+
+    pub(super) fn matches_plan(&self, planned: &Self) -> bool {
+        self.same_engine(planned)
+            && match (&self.style, &planned.style) {
+                (Some(saved), Some(requested)) => saved.matches_plan(requested),
+                (None, None) => true,
+                _ => false,
+            }
     }
 
     pub(super) fn model_view(&self) -> ChapterAudioModel {
@@ -167,6 +221,7 @@ pub(crate) enum Outcome {
 pub(crate) struct ModelFacts {
     pub ready: bool,
     pub preset: bool,
+    pub style: Option<super::style::NarrationStyle>,
     pub device: Result<SynthesisDevice, ChapterAudioBlockerKind>,
     pub voices: Vec<String>,
     /// 资源状态短标签（Missing/Downloading/...），用于阻塞详情。
@@ -469,6 +524,7 @@ fn resolve_voices<'a>(
                     Ok(ModelFacts {
                         device: Ok(device),
                         text_semantics,
+                        style,
                         ..
                     }) => {
                         voices.insert(
@@ -480,6 +536,7 @@ fn resolve_voices<'a>(
                                     model: model.clone(),
                                     device: *device,
                                     text_semantics: text_semantics.clone(),
+                                    style: style.clone(),
                                 },
                             },
                         );
@@ -525,13 +582,17 @@ fn build_units(
                 || text
                     .get(range.start as usize..range.end as usize)
                     .is_none_or(|s| s.trim().is_empty());
+            let mut config = resolved.config.clone();
+            if empty {
+                config.style = None;
+            }
             units.push(PlannedUnit {
                 segment_id: segment.id.to_owned(),
                 line: lines.at(range.start),
                 range,
                 target: target.clone(),
                 voice: resolved.voice.to_owned(),
-                config: resolved.config.clone(),
+                config,
                 empty,
             });
         }
@@ -640,11 +701,7 @@ impl Plan {
     }
 
     pub(crate) fn mode(&self) -> ChapterAudioMode {
-        if self.version_id.is_some() {
-            ChapterAudioMode::MultiRole
-        } else {
-            ChapterAudioMode::Narrator
-        }
+        mode_for_version(self.version_id.as_deref())
     }
 
     pub(super) fn models(&self) -> Vec<ChapterAudioModel> {

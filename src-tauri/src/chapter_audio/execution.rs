@@ -7,8 +7,9 @@ use super::{
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
+use crate::engine::EmotionSession;
 use sea_orm::DatabaseConnection;
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
 use tauri::Manager;
 use tokio::sync::{Semaphore, watch};
@@ -33,7 +34,14 @@ fn brief(detail: &str) -> String {
     detail.chars().take(500).collect()
 }
 
-pub(super) trait UnitSynth {
+/// Per-call inputs never change the identity of the loaded speech engine.
+struct Utterance<'a> {
+    text: &'a str,
+    voice: &'a str,
+    style: Option<&'a str>,
+}
+
+trait UnitSynth {
     fn needs_load(&self, _config: &UnitConfig) -> bool {
         false
     }
@@ -46,7 +54,7 @@ pub(super) trait UnitSynth {
         Ok(())
     }
 
-    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String>;
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String>;
 }
 
 async fn cancelled(cancel: &mut watch::Receiver<bool>) {
@@ -63,36 +71,19 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
 #[cfg(test)]
 struct EngineSynth<'a>(&'a Engine);
 
-#[cfg(windows)]
-struct CudaSynth<'a> {
-    client: &'a mut crate::engine::cuda::Client,
-    cancel: watch::Receiver<bool>,
-}
-
-#[cfg(windows)]
-impl UnitSynth for CudaSynth<'_> {
-    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
-        tokio::select! {
-            result = self.client.synthesize(text.to_owned(), voice.to_owned()) =>
-                result.map_err(|error| error.to_string()),
-            _ = cancelled(&mut self.cancel) => {
-                let _ = self.client.terminate().await;
-                Err("cancelled".into())
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 impl UnitSynth for EngineSynth<'_> {
-    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
-        synthesize_preset(self.0, text, voice).await
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+        synthesize_preset(self.0, utterance).await
     }
 }
 
-async fn synthesize_preset(engine: &Engine, text: &str, voice: &str) -> Result<Pcm, String> {
+async fn synthesize_preset(
+    engine: &Engine,
+    Utterance { text, voice, style }: Utterance<'_>,
+) -> Result<Pcm, String> {
     let stream = engine
-        .synthesize(text.to_owned(), voice, None)
+        .synthesize(text.to_owned(), voice, style.map(str::to_owned))
         .await
         .map_err(|e| e.to_string())?;
     collect(stream).await
@@ -232,11 +223,15 @@ impl UnitSynth for ChapterSynth {
             .loaded
             .iter()
             .chain(self.standby.iter())
-            .any(|(key, _)| key == config)
+            .any(|(key, _)| key.same_engine(config))
     }
 
     async fn select_loaded(&mut self, config: &UnitConfig) -> Result<(), String> {
-        if self.standby.as_ref().is_some_and(|(key, _)| key == config) {
+        if self
+            .standby
+            .as_ref()
+            .is_some_and(|(key, _)| key.same_engine(config))
+        {
             std::mem::swap(&mut self.loaded, &mut self.standby);
             tracing::debug!(event = "chapter_cpu_model_cache_hit", backend = %config.backend, model = %config.model);
         }
@@ -270,7 +265,7 @@ impl UnitSynth for ChapterSynth {
         self.release_standby_under_pressure().await
     }
 
-    async fn synthesize(&mut self, text: &str, voice: &str) -> Result<Pcm, String> {
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
         match self.loaded.as_mut().map(|(_, model)| model) {
             Some(LoadedModel::Local(engine)) => {
                 #[cfg(test)]
@@ -279,39 +274,55 @@ impl UnitSynth for ChapterSynth {
                         seed: talechime::SeedPolicy::Pinned(seed),
                         ..Default::default()
                     };
+                    let Utterance { text, voice, style } = utterance;
                     let stream = engine
-                        .synthesize_with_options(text.to_owned(), voice, None, options)
+                        .synthesize_with_options(
+                            text.to_owned(),
+                            voice,
+                            style.map(str::to_owned),
+                            options,
+                        )
                         .await
                         .map_err(|error| error.to_string())?;
                     return collect(stream).await;
                 }
-                synthesize_preset(engine, text, voice).await
+                synthesize_preset(engine, utterance).await
             }
             #[cfg(windows)]
             Some(LoadedModel::Cuda(client)) => {
-                CudaSynth {
-                    client,
-                    cancel: self.cancel.clone(),
+                // The Windows worker currently serves only Kokoro.
+                debug_assert!(utterance.style.is_none());
+                tokio::select! {
+                    result = client.synthesize(utterance.text.to_owned(), utterance.voice.to_owned()) =>
+                        result.map_err(|error| error.to_string()),
+                    _ = cancelled(&mut self.cancel) => {
+                        let _ = client.terminate().await;
+                        Err("cancelled".into())
+                    }
                 }
-                .synthesize(text, voice)
-                .await
             }
             None => Err("no model loaded".into()),
         }
     }
 }
 
+struct ChapterRun<'a> {
+    db: &'a DatabaseConnection,
+    state: &'a ChapterAudioState,
+    run_id: &'a str,
+}
+
 /// 逐单元合成并持久化，返回前写入终态。已完成单元在失败/取消后保留；
 /// 续跑时已完成与空白占位单元直接跳过，只补失败/未做的部分。
-pub(super) async fn drive<S: UnitSynth>(
-    db: &DatabaseConnection,
-    state: &ChapterAudioState,
-    run_id: &str,
+async fn drive<S: UnitSynth>(
+    run: ChapterRun<'_>,
     text: &str,
+    session: impl FnOnce() -> Option<Arc<EmotionSession>>,
     synth: &mut S,
     cancel: &mut watch::Receiver<bool>,
     notify: &impl Fn(run::Model),
 ) -> Result<(), ChapterAudioError> {
+    let ChapterRun { db, state, run_id } = run;
     tokio::fs::create_dir_all(state.run_dir(run_id))
         .await
         .map_err(|_| ChapterAudioError::WriteFailed)?;
@@ -332,7 +343,10 @@ pub(super) async fn drive<S: UnitSynth>(
     if run.status == "queued" {
         notify(store::set_stage(db, run_id, ChapterAudioStatus::Running, "loading").await?);
     }
-    for unit in store::units(db, run_id).await? {
+    let units = store::units(db, run_id).await?;
+    let chapter_start = units.first().map_or(0, |unit| unit.range_start);
+    let emotion = std::cell::LazyCell::new(session);
+    for unit in units {
         if *cancel.borrow() {
             notify(
                 store::finish(
@@ -366,7 +380,7 @@ pub(super) async fn drive<S: UnitSynth>(
             notify(store::finish(db, run_id, fail(code::SOURCE, None).await).await?);
             return Ok(());
         };
-        let Some(config) = UnitConfig::stored(&run, &unit) else {
+        let Some(mut config) = UnitConfig::stored_for_chapter(&run, &unit, chapter_start) else {
             notify(
                 store::finish(
                     db,
@@ -417,8 +431,29 @@ pub(super) async fn drive<S: UnitSynth>(
                 continue;
             }
         }
+        if let Some(style) = config.style.take_if(|style| style.pending_prediction()) {
+            let prefix = text
+                .get(chapter_start as usize..unit.range_start as usize)
+                .ok_or(ChapterAudioError::InvalidData)?;
+            config.style = style.resolve(emotion.as_ref(), prefix, slice).await;
+            store::freeze_style(db, &unit, &config).await?;
+            if *cancel.borrow() {
+                continue;
+            }
+        }
+        let instruction = config
+            .style
+            .as_ref()
+            .and_then(|style| style.instruction(&config.backend));
+        // Device routing samples measure speech synthesis only.
         let unit_started = std::time::Instant::now();
-        let result = synth.synthesize(slice, &unit.voice).await;
+        let result = synth
+            .synthesize(Utterance {
+                text: slice,
+                voice: &unit.voice,
+                style: instruction,
+            })
+            .await;
         let synth_ms = unit_started.elapsed().as_secs_f64() * 1000.0;
         let pcm = match result {
             Ok(pcm) => pcm,
@@ -695,6 +730,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
             return Ok(());
         };
+        let cache = registry.downloads().cache_dir().to_owned();
         let mut synth = ChapterSynth::new(
             registry,
             #[cfg(windows)]
@@ -702,10 +738,13 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             cancel.clone(),
         );
         let driven = drive(
-            &db,
-            &state,
-            &run_id,
+            ChapterRun {
+                db: &db,
+                state: &state,
+                run_id: &run_id,
+            },
             &text,
+            || engine_state.emotion_pool.session(&cache),
             &mut synth,
             &mut cancel,
             &notify,

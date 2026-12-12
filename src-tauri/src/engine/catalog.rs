@@ -90,8 +90,16 @@ pub(crate) async fn list_matching_models(
     state: &EngineState,
     includes: impl Fn(&str, &str) -> bool,
 ) -> anyhow::Result<Vec<ModelEntry>> {
+    scan_matching_models(state, &state.registry()?, includes).await
+}
+
+/// Use one registry snapshot for availability, model revisions and the Hub location.
+pub(crate) async fn scan_matching_models(
+    state: &EngineState,
+    registry: &talechime::Registry,
+    includes: impl Fn(&str, &str) -> bool,
+) -> anyhow::Result<Vec<ModelEntry>> {
     let started = std::time::Instant::now();
-    let registry = state.registry()?;
     let mut entries = Vec::new();
     for capabilities in registry.catalog()? {
         if !includes(

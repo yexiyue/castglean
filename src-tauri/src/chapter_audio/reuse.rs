@@ -1,5 +1,8 @@
 //! 续跑、局部重做和重录的输入比对。来源单元只借用一次，沿用范围按新计划顺序排列。
-use super::{plan::Plan, types::*};
+use super::{
+    plan::{Plan, UnitConfig},
+    types::*,
+};
 use crate::database::entity::{chapter_audio_run as run, chapter_audio_unit as unit};
 use std::collections::{HashMap, HashSet};
 
@@ -57,6 +60,7 @@ pub(super) fn redo_scope<'a>(
     has_audio: impl Fn(&unit::Model) -> bool,
 ) -> RedoScope<'a> {
     let compatible = same_inputs(source, plan);
+    let start = source_units.first().map_or(0, |unit| unit.range_start);
     let by_range: HashMap<_, _> = source_units
         .iter()
         .map(|unit| ((unit.range_start, unit.range_end), unit))
@@ -74,8 +78,8 @@ pub(super) fn redo_scope<'a>(
                 if compatible
                     && unit.status == "done"
                     && unit.voice == planned.voice
-                    && super::plan::UnitConfig::stored(source, unit).as_ref()
-                        == Some(&planned.config)
+                    && UnitConfig::stored_for_chapter(source, unit, start)
+                        .is_some_and(|config| config.matches_plan(&planned.config))
                     && has_audio(unit) =>
             {
                 scope.inherited.push((index, unit));
@@ -109,8 +113,23 @@ pub(super) fn retake_scope<'a>(
     Ok(scope)
 }
 
-/// 冻结输入与单元计划是否与当前计划完全一致；不看任务状态。
 pub(super) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
+    matches_units(row, plan, units, UnitConfig::matches_plan)
+}
+
+/// Continuing a listening job keeps its frozen directions even when the book
+/// preference or classifier availability changed. New recordings compare style.
+pub(super) fn listening_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
+    matches_units(row, plan, units, UnitConfig::same_engine)
+}
+
+fn matches_units(
+    row: &run::Model,
+    plan: &Plan,
+    units: &[unit::Model],
+    compatible: fn(&UnitConfig, &UnitConfig) -> bool,
+) -> bool {
+    let start = units.first().map_or(0, |unit| unit.range_start);
     same_inputs(row, plan)
         && row.analysis_version_id == plan.version_id
         && units.len() == plan.units.len()
@@ -122,13 +141,17 @@ pub(super) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model])
                 && unit.character_id == planned.target.columns().1
                 && (unit.status == "empty") == planned.empty
                 && (planned.empty
-                    || super::plan::UnitConfig::stored(row, unit).as_ref() == Some(&planned.config))
+                    || UnitConfig::stored_for_chapter(row, unit, start)
+                        .is_some_and(|config| compatible(&config, &planned.config)))
         })
 }
 
 /// 终态任务是否可以续跑：冻结输入与单元计划必须与当前计划完全一致。
 pub(super) fn resumable(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
+    can_resume(row) && plan_matches(row, plan, units)
+}
+
+pub(super) fn can_resume(row: &run::Model) -> bool {
     ChapterAudioStatus::parse(&row.status)
         .is_some_and(|status| !status.active() && status != ChapterAudioStatus::Succeeded)
-        && plan_matches(row, plan, units)
 }

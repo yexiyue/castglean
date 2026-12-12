@@ -31,6 +31,7 @@ const presentations = {
   propose_characters: { title: msg`提出角色建议`, icon: UsersIcon },
   check_draft: { title: msg`检查归属草稿`, icon: SquareCheckIcon },
   read_source: { title: msg`读取原文片段`, icon: FileTextIcon },
+  analyze_emotion: { title: msg`分析片段情绪`, icon: AiDocumentScanIcon },
   patch_annotations: { title: msg`调整片段归属`, icon: PencilLineIcon },
   finish_analysis: { title: msg`提交分析结果`, icon: SquareCheckIcon },
   finish_casting: { title: msg`提交选角建议`, icon: SquareCheckIcon },

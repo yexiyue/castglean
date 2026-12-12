@@ -6,7 +6,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 
 // Bump for changes to persisted analysis semantics. See docs/engineering.md.
-pub(super) const WINDOW_VERSION: u32 = 9;
+pub(super) const WINDOW_VERSION: u32 = 10;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,6 +41,8 @@ pub(crate) struct WindowRecord {
     pub(super) plan: WindowIdentity,
     pub(super) context_hash: String,
     pub(super) configuration_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) emotion_revision: Option<String>,
     pub(super) outcome: Option<Outcome>,
 }
 impl WindowRecord {
@@ -48,18 +50,22 @@ impl WindowRecord {
         plan: WindowIdentity,
         context_hash: String,
         configuration_hash: String,
+        emotion_revision: Option<String>,
     ) -> Self {
         Self {
             format_version: WINDOW_VERSION,
             plan,
             context_hash,
             configuration_hash,
+            emotion_revision,
             outcome: None,
         }
     }
 
     pub(super) fn validate(&self) -> bool {
-        self.format_version == WINDOW_VERSION
+        // v9 had the same immutable inputs and output, without the optional tool.
+        (self.format_version == WINDOW_VERSION
+            || (self.format_version == 9 && self.emotion_revision.is_none()))
             && self
                 .outcome
                 .as_ref()
@@ -79,11 +85,16 @@ mod tests {
     }
     #[test]
     fn json_boundary_rejects_old_and_unstructured_windows() {
-        let record = WindowRecord::planned(plan(), "context".into(), "config".into());
+        let record = WindowRecord::planned(plan(), "context".into(), "config".into(), None);
         let mut document = serde_json::to_value(&record).unwrap();
         document["analysis"] = serde_json::json!({});
         assert!(serde_json::from_value::<WindowRecord>(document).is_err());
         let mut old = record;
+        old.format_version = 9;
+        assert!(old.validate());
+        old.emotion_revision = Some(castglean_emotion::REVISION.into());
+        assert!(!old.validate());
+        old.emotion_revision = None;
         old.format_version = 8;
         assert!(!old.validate());
     }

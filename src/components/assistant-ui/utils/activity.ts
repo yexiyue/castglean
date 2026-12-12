@@ -1,5 +1,5 @@
 import type { PartState, ToolCallMessagePartProps } from "@assistant-ui/react";
-import { taskStateOf, type TaskViewState } from "./task";
+import { type TaskViewState, taskStateOf } from "./task";
 
 /** A reasoning run or a tool call, as a row shows it. */
 export type ActivityPart = Extract<
@@ -16,6 +16,7 @@ const READ_TOOLS: ReadonlySet<string> = new Set([
   "read_context",
   "read_analysis",
   "read_source",
+  "analyze_emotion",
 ]);
 
 export type ActivityKind = "reasoning" | "read" | "run" | "task";
