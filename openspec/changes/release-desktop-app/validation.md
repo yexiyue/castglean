@@ -107,3 +107,33 @@ Windows 发布 job 先以 Release 配置构建 CUDA worker，再构建 CPU 宿�
 2026-12-07 修正：复核目录改为仓库中不存在的 `redownloaded`。本机抽取 publish 步骤脚本通过 `bash -n`；在含 `public/` 的沙箱里用 `file://` 地址执行下载校验段，旧写法复现 `File exists`，新写法通过，摘要不符和资产缺失分别以非零状态退出。本机校验工具为 `shasum -a 256`，CI 仍使用 GNU `sha256sum`。
 
 同日用匿名地址复核公开资产：`SHA256SUMS` 摘要与草稿任务输出一致，`CastGlean-LICENSE.txt` 一致；其余资产因下载超时未完成。完整的发布后复核随下一个候选标签验证。
+
+## 2026-12-12 RC 16 发布前审查与回归
+
+比较基线为 `v0.1.0-rc.14`，包含审查开始时的 14 笔提交和未提交源码。[RC 15 构建](https://github.com/yexiyue/castglean/actions/runs/48924155452)在发现[后台刷新清空选声搜索词](../../../docs/knowledge/lessons/voice-picker-query.md)后主动取消，未生成公开版本。原标签保留。修复后用 `v0.1.0-rc.16`（`0c3a646a`）重新构建。升级前请阅读[助手历史清理和备份说明](../../../.github/release-notes/v0.1.0-rc.16.md)。
+
+### Standards
+
+审查提出的 7 项规范问题均已修复。恢复自动顺序现在显式清空手动优先级。成功导入后的快照读取失败只重试读取，避免重复导入。保存队列消息时保护草稿，只保存适用模型的优先级，传播偏好读取失败，在盲听事务内构造投票与评价回执，并恢复协议测试与实现同文件维护。另采纳 2 项简化建议，复用语音目录读取逻辑和运行状态枚举。
+
+### Spec
+
+审查提出的 6 项偏差均已修复。盲听保留期内可以回看、修改和撤销单样本评价，损坏的样本可以单独重试。混合文件排序只重排带编号文件，逐文件建书失败在对应文件下提示。窄窗口播报条目范围，只有一页时不再显示页长选择器。
+
+### 验证边界
+
+- 前端生产构建、格式与 lint 通过，单测 144 项通过。中英文目录各 2621 项，缺译为零。OpenSpec 严格检查 63 项通过。
+- 两版间 Rust 源码相同。格式、全目标 Clippy、rustdoc 和绑定导出通过。Rust 库 576 项通过、15 项忽略，另有集成测试 2 项通过、2 项忽略。RC 16 首轮退出恢复测试曾在 `committed_transcript_and_tools_survive_process_exit_before_rig_answer` 的部分转录场景缺少续写内容。未改断言，单独复跑 10 次、全库复跑 3 轮均通过，原因尚未确认。
+- RC 16 选声回归等待两次宿主状态读取，连续 5 次通过。Chromium 并发回归 338 项通过，切换减少动态效果时有 1 项未观察到中间帧。全套串行无重试 339 项通过。标签后另外调整测试，等待媒体查询引起的箭头节点替换完成再操作，单项连续 12 次通过。
+- 本轮未用签名安装包验证真机升级、真实模型合成、原生 WebView 交互和 Windows CUDA。
+
+### 公开发行结果
+
+2026-12-12 13:33（上海），[RC 16](https://github.com/yexiyue/castglean/releases/tag/v0.1.0-rc.16) 公开为预发布。[首次运行](https://github.com/yexiyue/castglean/actions/runs/48928616984)的两个构建任务、草稿和发布任务均成功。发布任务匿名下载并比对更新清单和摘要表中的全部文件，验证了 RC 14 后修正的复核目录逻辑。
+
+独立核对 10 项公开资产的 GitHub 摘要和 [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.1.0-rc.16/SHA256SUMS)。更新清单提供两个带签名的下载地址。构建清单的两个目标均来自 CastGlean `0c3a646a41207c93a1bbdc57d4b7877bb21e5ce7` 和 TaleChime `08129613273685a3fe483a90ac1d6f59b9899a55`。macOS 使用 ad-hoc 签名，Windows 没有 Authenticode 签名。
+
+| 安装包 | SHA-256 |
+| --- | --- |
+| `CastGlean_0.1.0-rc.16_aarch64.dmg` | `d8fb7fe586e1c7e752013b68a5e258b2bc2df9f9af4b292af75c8a75961c16a3` |
+| `CastGlean_0.1.0-rc.16_x64-setup.exe` | `466af008f7d9c35f756938fc9bfe578e0f691be98e768e4b40bdea8b68c667a8` |

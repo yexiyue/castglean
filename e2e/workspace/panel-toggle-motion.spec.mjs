@@ -36,12 +36,18 @@ test("panel arrows follow reduced motion changes in an open workspace", async ({
   await expect(directory).toHaveAttribute("aria-expanded", "true");
   await expect(directory.locator("svg path")).toHaveAttribute("d", collapseArrow);
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  // The media event replaces the animated path with a static one, or vice versa.
+  async function changeMotion(reducedMotion) {
+    const previous = await directory.locator("svg path").elementHandle();
+    await page.emulateMedia({ reducedMotion });
+    await page.waitForFunction((path) => !path.isConnected, previous);
+  }
+  await changeMotion("reduce");
   const reducedPaths = await toggleAndObserveArrow(directory, expandArrow);
   await expect(directory).toHaveAttribute("aria-expanded", "false");
   expect(reducedPaths).toEqual([expandArrow]);
 
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await changeMotion("no-preference");
   const animatedPaths = await toggleAndObserveArrow(directory, collapseArrow);
   await expect(directory).toHaveAttribute("aria-expanded", "true");
   expect(
