@@ -24,6 +24,7 @@ const versions = new Map<string, Entry>();
 let state: Entry | null = null;
 let previous: any = null;
 const pauseReceipts = new Map<string, any>();
+const retakeRatings = new Map<string, string>();
 let sequence = 0;
 
 /**
@@ -80,6 +81,16 @@ function register(entry: Entry) {
 
 export function audioMock(command: string, args: any, models: FixtureModel[]): { handled: boolean; value?: any } {
   const fixture = (window as any).fixture;
+  if (command === "tts_retake_rating" || command === "tts_rate_retake") {
+    const key = JSON.stringify([args.projectId, args.runId, args.index]);
+    if (command === "tts_retake_rating") {
+      if (fixture.failRetakeRatingRead) throw "read_failed";
+      return { handled: true, value: retakeRatings.get(key) ?? null };
+    }
+    if (args.rating) retakeRatings.set(key, args.rating);
+    else retakeRatings.delete(key);
+    return { handled: true, value: null };
+  }
   if (command === "chapter_audio_check") {
     const blockers = args.input.mode === "multi_role" ? (fixture.generationBlockers ?? []).filter((blocker: any) => !(args.input.device === "cpu" && blocker.kind === "metal_unavailable")) : [];
     // 用例通过 fixture.redo 声明可沿用的范围；没有声明时宿主不报告重做范围。

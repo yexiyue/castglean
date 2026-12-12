@@ -112,7 +112,7 @@ test("locating an audio clip retries in the playback area without moving the rea
   await page.screenshot({ path: testInfo.outputPath("locate-failure.png"), animations: "disabled" });
 
   await bar.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "本书音频设置" });
+  const settings = page.getByRole("region", { name: "本书音频设置" });
   await expect(settings.locator('[data-slot="workspace-read-failure"]')).toHaveCount(0);
   await expect(feedback).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -146,7 +146,7 @@ test("locating an audio clip retries in the playback area without moving the rea
 test("the multi-role listening button submits the same chapter goal as the assistant", async ({page}) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
   await page.getByRole("button", {name:"本书音频设置",exact:true}).click();
-  const settings = page.getByRole("dialog", {name:"本书音频设置"});
+  const settings = page.getByRole("region", {name:"本书音频设置"});
   await settings.getByRole("radio",{name:"多角色",exact:true}).check();
   await settings.getByRole("button",{name:"多角色朗读",exact:true}).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls

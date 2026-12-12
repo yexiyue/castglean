@@ -34,13 +34,6 @@ export function VoiceCandidate({
       mutationDisabled={mutation.auditionPending}
       action={mutation.operation?.busy ? mutation.operation.action : null}
       failure={mutation.stopFailed ? "remove" : null}
-      onPlay={() =>
-        void player.play(
-          candidate.audio,
-          candidate.voice.name,
-          candidate.voice.transcript,
-        )
-      }
       auditionResults={
         <StudioJobs
           studio={studio}

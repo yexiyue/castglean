@@ -29,7 +29,13 @@ import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { HeadingRulesEditor } from "@/components/projects/heading-rules-editor";
 import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -434,97 +440,81 @@ export function StructureActions({
         }}
       >
         <DialogContent
-          className={open === "rules" ? "sm:max-w-3xl" : undefined}
+          scrollable={open === "rules" ? "large" : undefined}
+          padding="none"
+          className={
+            open === "rules"
+              ? "sm:data-[scrollable=large]:max-w-3xl"
+              : "sm:max-w-md"
+          }
           finalFocus={() =>
             jumpReturnFocus.current?.isConnected
               ? jumpReturnFocus.current
               : (titleTrigger.current ?? true)
           }
         >
-          <DialogTitle>
-            {open === "edit"
-              ? t`编辑章节`
-              : open === "volume"
-                ? t`分卷设置`
-                : open === "rules"
-                  ? t`标题规则`
-                  : t`转到行`}
-          </DialogTitle>
-          {open !== "jump" && (
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p>
-                <Trans>工程：{project.title}</Trans>
-              </p>
-              {open === "rules" && (
-                <p>
+          <DialogHeader>
+            <DialogTitle>
+              {open === "edit"
+                ? t`编辑章节`
+                : open === "volume"
+                  ? t`分卷设置`
+                  : open === "rules"
+                    ? t`标题规则`
+                    : t`转到行`}
+            </DialogTitle>
+          </DialogHeader>
+          {open === "rules" ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+              <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-5">
+                <p className="wrap-break-word text-foreground">
+                  <Trans>工程：{project.title}</Trans>
+                </p>
+                <p className="text-muted-foreground">
                   <Trans>规则会重新检查整个目录。</Trans>
                 </p>
-              )}
-              {open !== "rules" && (
-                <>
-                  <p>
-                    <Trans>章节：{frozen.chapter.title}</Trans>
-                  </p>
-                  <p>
-                    <Trans>
-                      来源：
-                      {project.sources.find(
-                        (source) => source.id === frozen.chapter.sourceId,
-                      )?.filename ?? ""}{" "}
-                      · 第{" "}
-                      {(open === "edit"
-                        ? (frozen.chapter.heading ?? 0)
-                        : frozen.line) + 1}{" "}
-                      行
-                    </Trans>
-                  </p>
-                </>
-              )}
+              </div>
+              <div className="space-y-1 text-xs leading-5 text-muted-foreground">
+                <p>
+                  <Trans>
+                    调整章节边界后，相关分析可能失效；历史与人工记录保留，不会自动迁移。
+                  </Trans>
+                </p>
+                <p>
+                  <Trans>
+                    历史音频会保留；边界变化后需要重新检查音频是否适用。
+                  </Trans>
+                </p>
+              </div>
+              <HeadingRulesEditor
+                key={frozen.revision}
+                initialRules={rulesInitial}
+                disabled={busy || pending}
+                onApply={(rules) => void save({ kind: "rules", rules })}
+                onDraftChange={(rules) => {
+                  const values = workspace(project.id);
+                  const saved = values["structure:rules"] as
+                    | { baseline: HeadingRule[]; frozen: typeof frozen }
+                    | undefined;
+                  const baseline = saved?.baseline ?? project.rules;
+                  if (JSON.stringify(rules) === JSON.stringify(baseline))
+                    delete values["structure:rules"];
+                  else
+                    values["structure:rules"] = {
+                      rules: structuredClone(rules),
+                      baseline: structuredClone(baseline),
+                      frozen: saved?.frozen ?? frozen,
+                    };
+                }}
+                onDiscard={() => {
+                  delete workspace(project.id)["structure:rules"];
+                  setOpen(null);
+                }}
+              />
             </div>
-          )}
-          {open !== "jump" ? (
-            <p className="text-xs text-muted-foreground">
-              <Trans>
-                调整章节边界后，相关分析可能失效；历史与人工记录保留，不会自动迁移。
-              </Trans>
-            </p>
-          ) : null}
-          {open !== "jump" && (
-            <p className="text-xs text-muted-foreground">
-              <Trans>
-                历史音频会保留；边界变化后需要重新检查音频是否适用。
-              </Trans>
-            </p>
-          )}
-          {open === "rules" ? (
-            <HeadingRulesEditor
-              key={frozen.revision}
-              initialRules={rulesInitial}
-              disabled={busy || pending}
-              onApply={(rules) => void save({ kind: "rules", rules })}
-              onDraftChange={(rules) => {
-                const values = workspace(project.id);
-                const saved = values["structure:rules"] as
-                  | { baseline: HeadingRule[]; frozen: typeof frozen }
-                  | undefined;
-                const baseline = saved?.baseline ?? project.rules;
-                if (JSON.stringify(rules) === JSON.stringify(baseline))
-                  delete values["structure:rules"];
-                else
-                  values["structure:rules"] = {
-                    rules: structuredClone(rules),
-                    baseline: structuredClone(baseline),
-                    frozen: saved?.frozen ?? frozen,
-                  };
-              }}
-              onDiscard={() => {
-                delete workspace(project.id)["structure:rules"];
-                setOpen(null);
-              }}
-            />
           ) : (
             <form
-              className="space-y-3"
+              className="flex min-h-0 flex-1 flex-col"
               noValidate
               onSubmit={form.handleSubmit(({ title, volume, jump }) => {
                 if (open === "jump") {
@@ -551,83 +541,122 @@ export function StructureActions({
                   });
               })}
             >
-              {open === "jump" ? (
-                <Field data-invalid={!!form.formState.errors.jump}>
-                  <FieldLabel htmlFor={`${formId}-line`}>
-                    <Trans>转到行</Trans>
-                  </FieldLabel>
-                  <Input
-                    {...form.register("jump")}
-                    id={`${formId}-line`}
-                    aria-label={t`原文行号`}
-                    autoFocus
-                    type="number"
-                    min={1}
-                    disabled={busy}
-                    aria-invalid={!!form.formState.errors.jump}
-                    aria-describedby={
-                      form.formState.errors.jump
-                        ? `${formId}-line-error`
-                        : undefined
-                    }
-                  />
-                  {form.formState.errors.jump && (
-                    <FieldError id={`${formId}-line-error`}>
-                      <Trans>请输入有效行号。</Trans>
-                    </FieldError>
-                  )}
-                </Field>
-              ) : (
-                <Field data-invalid={!!form.formState.errors.title}>
-                  <FieldLabel htmlFor={`${formId}-title`}>
-                    {open === "edit" ? t`章节标题` : t`新卷标题`}
-                  </FieldLabel>
-                  <Input
-                    {...form.register("title")}
-                    id={`${formId}-title`}
-                    autoFocus
-                    maxLength={120}
-                    disabled={busy}
-                    aria-label={open === "edit" ? t`章节标题` : t`新卷标题`}
-                    aria-invalid={!!form.formState.errors.title}
-                    aria-describedby={
-                      form.formState.errors.title
-                        ? `${formId}-title-error`
-                        : undefined
-                    }
-                  />
-                  {form.formState.errors.title && (
-                    <FieldError id={`${formId}-title-error`}>
-                      <Trans>请输入标题。</Trans>
-                    </FieldError>
-                  )}
-                </Field>
-              )}
-              {open === "edit" ? (
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-volume`}>
-                    <Trans>所属卷</Trans>
-                  </FieldLabel>
-                  <NativeSelect
-                    id={`${formId}-volume`}
-                    disabled={busy}
-                    {...form.register("volume")}
-                  >
-                    <option value="">{t`按标题位置分组`}</option>
-                    {project.volumes
-                      .filter((v) => v.sourceId === frozen.chapter.sourceId)
-                      .map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.title}
-                        </option>
-                      ))}
-                  </NativeSelect>
-                </Field>
-              ) : null}
-              <div className="flex justify-end gap-2">
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+                {open !== "jump" && (
+                  <>
+                    <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-5">
+                      <p className="wrap-break-word text-foreground">
+                        <Trans>工程：{project.title}</Trans>
+                      </p>
+                      <p className="wrap-break-word text-foreground">
+                        <Trans>章节：{frozen.chapter.title}</Trans>
+                      </p>
+                      <p className="wrap-break-word text-muted-foreground tabular-nums">
+                        <Trans>
+                          来源：
+                          {project.sources.find(
+                            (source) => source.id === frozen.chapter.sourceId,
+                          )?.filename ?? ""}{" "}
+                          · 第{" "}
+                          {(open === "edit"
+                            ? (frozen.chapter.heading ?? 0)
+                            : frozen.line) + 1}{" "}
+                          行
+                        </Trans>
+                      </p>
+                    </div>
+                    <div className="space-y-1 text-xs leading-5 text-muted-foreground">
+                      <p>
+                        <Trans>
+                          调整章节边界后，相关分析可能失效；历史与人工记录保留，不会自动迁移。
+                        </Trans>
+                      </p>
+                      <p>
+                        <Trans>
+                          历史音频会保留；边界变化后需要重新检查音频是否适用。
+                        </Trans>
+                      </p>
+                    </div>
+                  </>
+                )}
+                {open === "jump" ? (
+                  <Field data-invalid={!!form.formState.errors.jump}>
+                    <FieldLabel htmlFor={`${formId}-line`}>
+                      <Trans>转到行</Trans>
+                    </FieldLabel>
+                    <Input
+                      {...form.register("jump")}
+                      id={`${formId}-line`}
+                      aria-label={t`原文行号`}
+                      autoFocus
+                      type="number"
+                      min={1}
+                      disabled={busy}
+                      aria-invalid={!!form.formState.errors.jump}
+                      aria-describedby={
+                        form.formState.errors.jump
+                          ? `${formId}-line-error`
+                          : undefined
+                      }
+                    />
+                    {form.formState.errors.jump && (
+                      <FieldError id={`${formId}-line-error`}>
+                        <Trans>请输入有效行号。</Trans>
+                      </FieldError>
+                    )}
+                  </Field>
+                ) : (
+                  <Field data-invalid={!!form.formState.errors.title}>
+                    <FieldLabel htmlFor={`${formId}-title`}>
+                      {open === "edit" ? t`章节标题` : t`新卷标题`}
+                    </FieldLabel>
+                    <Input
+                      {...form.register("title")}
+                      id={`${formId}-title`}
+                      autoFocus
+                      maxLength={120}
+                      disabled={busy}
+                      aria-label={open === "edit" ? t`章节标题` : t`新卷标题`}
+                      aria-invalid={!!form.formState.errors.title}
+                      aria-describedby={
+                        form.formState.errors.title
+                          ? `${formId}-title-error`
+                          : undefined
+                      }
+                    />
+                    {form.formState.errors.title && (
+                      <FieldError id={`${formId}-title-error`}>
+                        <Trans>请输入标题。</Trans>
+                      </FieldError>
+                    )}
+                  </Field>
+                )}
+                {open === "edit" ? (
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-volume`}>
+                      <Trans>所属卷</Trans>
+                    </FieldLabel>
+                    <NativeSelect
+                      id={`${formId}-volume`}
+                      disabled={busy}
+                      {...form.register("volume")}
+                    >
+                      <option value="">{t`按标题位置分组`}</option>
+                      {project.volumes
+                        .filter((v) => v.sourceId === frozen.chapter.sourceId)
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.title}
+                          </option>
+                        ))}
+                    </NativeSelect>
+                  </Field>
+                ) : null}
+              </div>
+              <DialogFooter>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   disabled={busy}
                   onClick={() => {
                     if (draftKey.current && draftStore.current)
@@ -644,7 +673,7 @@ export function StructureActions({
                 >
                   {open === "jump" ? t`前往` : t`保存`}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           )}
         </DialogContent>

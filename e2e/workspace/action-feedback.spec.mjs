@@ -57,18 +57,17 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
 
 test("shelf read recovery and drag feedback keep the import target in place", async ({ page }) => {
   await page.goto("/?fixture=desktop&onboardingCompleted=1&projectListFailure=1");
-  const issue = page.getByRole("button", { name: "无法读取本地工程列表。" });
+  const issue = page.getByRole("main", { name: "书架" }).getByRole("alert");
   const create = page.getByRole("button", { name: "导入小说", exact: true });
-  await expect(issue).toBeVisible();
+  await expect(issue).toContainText("无法读取本地工程列表。");
   const bounds = await create.boundingBox();
-  await issue.click();
   await page.evaluate(async () => {
     const { commands } = await import("/src/lib/bindings.ts");
     commands.localProjectList = async () => [{
       id: "book", title: "公开测试书", description: "", revision: 1, sourceCount: 1, chapterCount: 2,
     }];
   });
-  await page.getByRole("dialog").getByRole("button", { name: "重新读取" }).click();
+  await issue.getByRole("button", { name: "重新读取" }).click();
   await expect(issue).toBeHidden();
   await expect(page.getByRole("link", { name: /公开测试书/ })).toBeVisible();
   // Loading a second card may increase the CSS grid row's intrinsic height.
@@ -79,4 +78,20 @@ test("shelf read recovery and drag feedback keep the import target in place", as
   expect(await create.boundingBox()).toEqual(readyBounds);
   await page.evaluate(() => window.fixture.fireDragEvent("leave", []));
   await expect(page.getByText("松开以导入小说")).toBeHidden();
+});
+
+test("shelf first read reserves a book grid and keeps import available", async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 680 });
+  await page.goto("/?fixture=desktop&guideLoading=1&theme=dark&locale=en");
+  await expect(page.getByRole("button", { name: "Import novel", exact: true })).toBeEnabled();
+  const results = page.getByRole("main", { name: "Bookshelf" }).locator('[data-slot="list-results"]');
+  await expect(results).toHaveAttribute("aria-busy", "true");
+  await expect(results.locator(".project-card-columns > div")).toHaveCount(4);
+  await expect(results.locator('[data-app-state="empty"]')).toHaveCount(0);
+  await expect(results.locator("a, button")).toHaveCount(0);
+  await page.getByRole("button", { name: "Global search" }).click();
+  const search = page.getByRole("dialog", { name: "Global search" });
+  await search.getByRole("combobox").fill("novel");
+  await expect(search.locator('[data-slot="list-results"]')).toHaveAttribute("aria-busy", "true");
+  await expect(search.locator('[data-app-state="search"]')).toHaveCount(0);
 });

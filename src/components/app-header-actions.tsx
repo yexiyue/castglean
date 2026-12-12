@@ -1,6 +1,7 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Link, useLocation } from "@tanstack/react-router";
-import { SettingsIcon } from "@/components/icons";
+import type { ReactElement } from "react";
+import { type FillableIcon, HomeIcon, SettingsIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,
@@ -9,7 +10,47 @@ import {
 } from "@/components/ui/tooltip";
 import { useOpenSettings } from "@/lib/desktop-session";
 import { cn } from "@/lib/utils";
-import logoUrl from "../../assets/brand/logo.png";
+
+export function RailItem({
+  active,
+  className,
+  icon: Icon,
+  label,
+  render,
+}: {
+  active: boolean;
+  className?: string;
+  icon: FillableIcon;
+  label: string;
+  render: ReactElement;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={render}
+        aria-current={active ? "page" : undefined}
+        aria-label={label}
+        data-static-press=""
+        className={buttonVariants({
+          variant: "ghost",
+          size: "icon-lg",
+          className: cn(
+            "text-muted-foreground transition-colors active:bg-foreground/12 aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground aria-[current=page]:hover:bg-foreground/12 aria-[current=page]:active:bg-foreground/14 motion-reduce:transition-none",
+            className,
+          ),
+        })}
+      >
+        <span aria-hidden="true" data-slot="rail-icon" data-selected={active}>
+          <Icon className="size-5" data-icon="outline" />
+          <Icon className="size-5" data-icon="filled" filled />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function RailHomeLink() {
   const { t } = useLingui();
@@ -17,64 +58,39 @@ export function RailHomeLink() {
     select: (location) => location.pathname === "/",
   });
   const label = t({
-    comment: "侧栏品牌图标，返回工程列表",
+    comment: "侧栏房屋图标，返回工程列表",
     message: "工程首页",
   });
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Link
-            to="/"
-            activeOptions={{ exact: true }}
-            aria-label={label}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              buttonVariants({
-                variant: active ? "secondary" : "ghost",
-                size: "icon-lg",
-              }),
-              "shrink-0 translate-y-2",
-            )}
-          />
-        }
-      >
-        <img src={logoUrl} alt="" className="size-7 object-contain" />
-      </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
+    <RailItem
+      active={active}
+      className="relative top-2"
+      icon={HomeIcon}
+      label={label}
+      render={<Link to="/" activeOptions={{ exact: true }} />}
+    />
   );
 }
 
-export function SettingsTrigger() {
+function SettingsTrigger() {
   const { t } = useLingui();
   const openSettings = useOpenSettings();
   const { pathname } = useLocation();
   const active = pathname === "/settings";
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant={active ? "secondary" : "ghost"}
-            size="icon-lg"
-            onClick={(event) => openSettings(undefined, event.currentTarget)}
-            data-settings-opener="gear"
-            aria-current={active ? "page" : undefined}
-            aria-label={t({ comment: "打开应用设置", message: "设置" })}
-          />
-        }
-      >
-        <SettingsIcon
-          className={
-            active ? "text-accent-foreground/70" : "text-muted-foreground"
-          }
+    <RailItem
+      active={active}
+      icon={SettingsIcon}
+      label={t({ comment: "打开应用设置", message: "设置" })}
+      render={
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          onClick={(event) => openSettings(undefined, event.currentTarget)}
+          data-settings-opener="gear"
         />
-      </TooltipTrigger>
-      <TooltipContent side="right">
-        <Trans comment="打开应用设置">设置</Trans>
-      </TooltipContent>
-    </Tooltip>
+      }
+    />
   );
 }
 

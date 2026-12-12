@@ -1,5 +1,5 @@
-import { interruptedByPause } from "./media-playback";
 import type { VoiceWaveform } from "./bindings";
+import { interruptedByPause, requiresPlaybackGesture } from "./media-playback";
 
 export interface PlaybackWaveform {
   duration: number;
@@ -10,10 +10,12 @@ export interface VoiceAudioSource {
   id: string;
   label: string;
   transcript?: string;
+  onStarted?: () => void;
   playback?: {
     media: HTMLAudioElement;
     waveform: PlaybackWaveform;
     onError: () => void;
+    onPlaying: () => void;
   };
 }
 
@@ -102,8 +104,9 @@ export class VoicePlayback {
     const playback = this.playback;
     this.playback = undefined;
     if (playback) {
-      const { media, onError } = playback;
+      const { media, onError, onPlaying } = playback;
       media.removeEventListener("error", onError);
+      media.removeEventListener("playing", onPlaying);
       media.pause();
       media.removeAttribute("src");
       media.load();
@@ -125,9 +128,11 @@ export class VoicePlayback {
     label: string,
     transcript?: string,
     autoplay = false,
+    onStarted?: () => void,
   ): Promise<void> {
     const request = ++this.request;
-    const source = { id, label, transcript };
+    const source: VoiceAudioSource = { id, label, transcript };
+    if (onStarted) source.onStarted = onStarted;
     const held = this.currentLease?.id === id ? this.currentLease : undefined;
     const fail = () => {
       if (request !== this.request || this.snapshot.error) return;
@@ -157,10 +162,14 @@ export class VoicePlayback {
         media,
         waveform,
         onError: fail,
+        onPlaying: () => {
+          if (request === this.request && !media.paused) onStarted?.();
+        },
       };
       this.playback = playback;
       media.addEventListener("error", playback.onError);
-      this.publish({ id, label, transcript, playback });
+      media.addEventListener("playing", playback.onPlaying);
+      this.publish({ ...source, playback });
       if (autoplay) {
         try {
           await media.play();
@@ -168,7 +177,7 @@ export class VoicePlayback {
           // Keep prepared media when a webview requires a fresh click after IPC.
           if (
             !interruptedByPause(media, error) &&
-            !(error instanceof DOMException && error.name === "NotAllowedError")
+            !requiresPlaybackGesture(error)
           )
             throw error;
         }

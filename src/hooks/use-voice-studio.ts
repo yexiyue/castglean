@@ -28,6 +28,7 @@ export function useVoiceStudio() {
     candidates: [],
   });
   const [engines, setEngines] = useState<DesignEngineEntry[]>([]);
+  const [hasCatalog, setHasCatalog] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [subscriptionError, setSubscriptionError] = useState(false);
@@ -40,6 +41,8 @@ export function useVoiceStudio() {
   const refresh = useCallback(async () => {
     if (!desktop) return;
     const current = ++generation.current;
+    setLoading(true);
+    setLoadError(false);
     try {
       const [next, catalog] = await Promise.all([
         commands.voiceStudioSnapshot(),
@@ -60,7 +63,7 @@ export function useVoiceStudio() {
           candidates: next.candidates,
         }));
         setEngines(catalog);
-        setLoadError(false);
+        setHasCatalog(true);
       }
     } catch (cause) {
       if (mounted.current && current === generation.current) setLoadError(true);
@@ -158,16 +161,21 @@ export function useVoiceStudio() {
   return {
     ...snapshot,
     engines,
+    hasCatalog,
     error,
     loadError,
     retryLoad: () => {
-      if (subscriptionError) setSubscriptionAttempt((attempt) => attempt + 1);
-      else void refresh().catch(() => {});
+      if (subscriptionError) {
+        setLoading(true);
+        setLoadError(false);
+        setSubscriptionAttempt((attempt) => attempt + 1);
+      } else void refresh().catch(() => {});
     },
     pending:
       pending ||
       [...operations.entries.keys()].some((key) => key.startsWith("studio:")),
-    loading,
+    loading: loading && !hasCatalog,
+    refreshing: loading && hasCatalog,
     desktop,
     refresh,
     run,

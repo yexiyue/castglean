@@ -23,6 +23,7 @@ mod novel_import;
 mod project;
 mod storage;
 mod timestamp;
+mod tts_routing;
 mod voice_binding;
 mod voices;
 
@@ -98,6 +99,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::commands::chapter_audio_next,
             chapter_audio::commands::chapter_audio_versions,
             chapter_audio::commands::chapter_audio_adopt,
+            chapter_audio::commands::tts_retake_rating,
+            chapter_audio::commands::tts_rate_retake,
             chapter_audio::commands::chapter_audio_reject,
             chapter_audio::commands::chapter_audio_active,
             chapter_audio::commands::chapter_audio_recent_tasks,
@@ -114,10 +117,22 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voice_binding::commands::voice_binding_suggestion,
             voice_binding::commands::voice_binding_adopt_binding,
             voice_binding::commands::casting_preview_audio,
+            voice_binding::commands::tts_casting_rating,
+            voice_binding::commands::tts_rate_casting,
+            voice_binding::comparison::tts_comparison_history,
+            voice_binding::comparison::tts_comparison_create,
+            voice_binding::comparison::tts_comparison_generate,
+            voice_binding::comparison::tts_comparison_audio,
+            voice_binding::comparison::tts_comparison_played,
+            voice_binding::comparison::tts_comparison_vote,
+            voice_binding::comparison::tts_comparison_rate,
             voice_binding::commands::casting_adopt_design,
             voice_binding::commands::voice_binding_adopt_profile,
             agent_commands::agent_session_create,
             agent_commands::agent_sessions,
+            agent_commands::agent_queue,
+            agent_commands::agent_queue_edit,
+            agent_commands::agent_session_activity,
             agent_commands::agent_request_status,
             agent_commands::agent_history,
             agent_commands::agent_start,
@@ -173,6 +188,9 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::commands::dismiss_voice_transfer,
             voices::commands::release_voice_selection,
             engine::commands::list_models,
+            tts_routing::policy::tts_recommend,
+            tts_routing::policy::speech_model_order,
+            tts_routing::policy::speech_model_order_save,
             engine::designs::list_design_engines,
             voices::studio::commands::voice_studio_snapshot,
             voices::studio::commands::start_voice_job,
@@ -212,6 +230,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::ChapterListeningRequested,
             chapter_audio::ChapterListeningReady,
             app_state::book_audio::BookAudioChanged,
+            tts_routing::TtsPreferencesChanged,
+            ai::queue::MessageQueueChanged,
         ])
 }
 
@@ -252,6 +272,7 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
+        .manage(voice_binding::comparison::ComparisonGeneration::default())
         .manage(diagnostics::DiagnosticsPreview::default())
         .manage(std::sync::Arc::new(ai::ecs::Controls::default()))
         .plugin(
@@ -297,6 +318,7 @@ pub fn run() {
             stage("novel_import", || novel_import::init(app.handle()))?;
             stage("engine", || engine::init(app.handle()))?;
             stage("voices", || voices::init(app.handle()))?;
+            tauri::async_runtime::spawn(voice_binding::comparison::reclaim(app.handle().clone()));
             stage("chapter_audio", || chapter_audio::init(app.handle()))?;
             stage("deletion_cleanup", || {
                 project::recover_deletions(app.handle())

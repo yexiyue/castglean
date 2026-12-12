@@ -75,7 +75,9 @@ export function useListeningBatch(
   }, [status, failed, refresh]);
   return {
     batch:
-      batch && batch.projectId === projectId && (!batchId || batch.id === batchId)
+      batch &&
+      batch.projectId === projectId &&
+      (!batchId || batch.id === batchId)
         ? batch
         : null,
     refresh,

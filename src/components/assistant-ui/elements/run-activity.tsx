@@ -31,9 +31,9 @@ export function RunActivity({
         </CollapsibleTrigger>
         <CollapsibleContent
           data-slot="reasoning-content"
-          className="max-h-64 overflow-y-auto ps-3.5 pb-2 text-muted-foreground"
+          className="text-muted-foreground"
         >
-          {children}
+          <div className="max-h-64 overflow-y-auto ps-3.5 pb-2">{children}</div>
         </CollapsibleContent>
       </Collapsible>
     </div>

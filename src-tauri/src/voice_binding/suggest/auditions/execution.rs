@@ -234,6 +234,13 @@ pub(in crate::voice_binding::suggest) async fn resume(
             Ok(candidate) => {
                 preview.candidate = candidate;
                 preview.status = PreviewStatus::Available;
+                preview.feedback = crate::tts_routing::Artifact::audition(
+                    app,
+                    format!("casting:{}", attempt.id),
+                    cast.project_id.clone(),
+                    &preview.target,
+                    &attempt.request,
+                );
             }
             Err(_) => {
                 preview.status = if token.is_cancelled() {

@@ -33,6 +33,7 @@ for (const locale of ["zh", "en"]) {
 
     await assistant.getByRole("button", { name: en ? "Send" : "发送", exact: true }).click();
     const result = assistant.locator('[data-slot="selection-attribution-suggestion"]');
+    await expect(assistant.locator('[data-slot="turn-process-trigger"]')).toHaveAttribute("aria-expanded", "false");
     const review = result.getByRole("button", { name: en ? "Review selection attribution" : "核对选区归属", exact: true });
     await expect(review).toBeVisible();
     const [request] = await calls();

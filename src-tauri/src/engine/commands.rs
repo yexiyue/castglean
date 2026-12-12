@@ -46,6 +46,18 @@ pub(crate) async fn list_models(
     .map_err(EngineCommandError::from)
 }
 
+pub(crate) async fn routing_models(
+    app: tauri::AppHandle,
+) -> Result<Vec<ModelEntry>, EngineCommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<EngineState>();
+        tauri::async_runtime::block_on(catalog::routing_models(&state))
+    })
+    .await
+    .map_err(|_| EngineCommandError::Internal)?
+    .map_err(EngineCommandError::from)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn get_engine_settings(

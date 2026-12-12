@@ -139,6 +139,7 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await expect.poll(() => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1)?.args.runId)).toBe("narrator-run");
   await bar.getByRole("button", { name: "版本", exact: true }).click();
   await page.getByRole("menuitem", { name: /待采用/ }).click();
+  await page.evaluate(() => { window.fixture.failRetakeRatingRead = true; });
   await bar.getByRole("button", { name: "待采用", exact: true }).click();
   await expect(pending.getByText("已重录 1 段，等待决定", { exact: true })).toBeVisible();
   await expect(page.locator('[data-action="chapter-audio-adopt"]')).toHaveCount(1);
@@ -151,6 +152,18 @@ test("retakes wait for an explicit decision and are adopted or discarded in plac
   await pending.getByRole("button", { name: "试听重录片段", exact: true }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_playback").at(-1).args)).toMatchObject({ runId: "retake-1", fromIndex: 2, clipOnly: true });
+  const retryRating = pending.getByRole("button", { name: "重新读取评价", exact: true });
+  await expect(retryRating).toBeVisible();
+  await expect(pending.getByRole("button", { name: "赞", exact: true })).toHaveCount(0);
+  await page.evaluate(() => { window.fixture.failRetakeRatingRead = false; });
+  await retryRating.click();
+  const like = pending.getByRole("button", { name: "赞", exact: true });
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "tts_rate_retake").at(-1).args)).toMatchObject({ runId: "retake-1", index: 2, rating: "like" });
+  expect(await decisions(page)).toEqual([]);
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
 
   await pending.getByRole("button", { name: "放弃", exact: true }).click();
   await expect(pending).toHaveCount(0);

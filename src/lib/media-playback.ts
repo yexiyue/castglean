@@ -4,3 +4,7 @@ export function interruptedByPause(media: HTMLMediaElement, error: unknown) {
     media.paused && error instanceof DOMException && error.name === "AbortError"
   );
 }
+
+export function requiresPlaybackGesture(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "NotAllowedError";
+}

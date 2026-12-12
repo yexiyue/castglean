@@ -97,3 +97,38 @@ try {
   console.log("PASS shared field errors, focus, disabled and controlled keyboard behavior in both themes");
 } finally { await browser.close(); }
 });
+
+test("shared buttons scale in place and respect reduced motion", async ({ page }) => {
+  await page.goto("/__geometry?theme=light");
+  const button = page.getByRole("button", { name: "Small button", exact: true });
+  const scale = () => button.evaluate((element) => {
+    const transform = getComputedStyle(element).transform;
+    return transform === "none" ? 1 : new DOMMatrixReadOnly(transform).a;
+  });
+  const center = (box) => [box.x + box.width / 2, box.y + box.height / 2];
+  await button.hover();
+  const before = await button.boundingBox();
+  await expect.poll(scale).toBe(1);
+  await page.mouse.down();
+  await expect.poll(scale).toBeCloseTo(0.97, 2);
+  const pressed = center(await button.boundingBox());
+  expect(pressed[0]).toBeCloseTo(center(before)[0], 1);
+  expect(pressed[1]).toBeCloseTo(center(before)[1], 1);
+  await page.mouse.up();
+  await expect.poll(scale).toBeCloseTo(1, 3);
+
+  await button.focus();
+  await page.keyboard.down("Enter");
+  await expect.poll(scale).toBeCloseTo(0.97, 2);
+  await page.keyboard.up("Enter");
+  await expect.poll(scale).toBeCloseTo(1, 3);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await button.hover();
+  await page.mouse.down();
+  await button.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  expect(await scale()).toBe(1);
+  await page.mouse.up();
+});

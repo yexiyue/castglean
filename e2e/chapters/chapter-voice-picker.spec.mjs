@@ -15,6 +15,7 @@ try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&manyPresetVoices=1&voiceAudition=1&queuedAuditions=1");
   const panel = page.getByRole("region", { name: "本章声音设置" });
   const inspector = page.getByRole("complementary", { name: "AI 助手与检查器" });
+  await openRightView(page, "inspector");
   const hint = inspector.getByText("选择正文片段", { exact: true });
   await hint.waitFor();
   assert.equal(await inspector.locator('[data-slot="separator"]:visible').count(), 0);

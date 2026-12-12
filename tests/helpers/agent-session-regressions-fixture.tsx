@@ -21,6 +21,16 @@ const submissions: unknown[] = [];
 const question = { id: "question", reason: "human_input", message: "请补充章节范围", responseSchema: { type: "string" } };
 const current = page(1, (scenario === "interrupt" || scenario === "casting") ? "waiting_for_input" : scenario === "stop" ? "running" : "succeeded");
 current.session.title = "已有会话";
+if (fixtureParams.has("olderReadFailure")) current.before = 1;
+if (scenario === "paging") {
+  current.before = 20;
+  for (let i = 31; i >= 20; i--) {
+    current.messages.unshift({ id: "q" + i, role: "user", content: "问题 " + i },
+      { id: "a" + i, role: "assistant", content: "答复 " + i });
+  }
+  current.records = current.messages.map(m => ({ ...current.records[0], id: m.id, role: m.role }));
+  if (fixtureParams.has("live")) current.run.status = "running";
+}
 if (scenario === "retry") {
   current.run.status = "failed";
   if (fixtureParams.has("longReply")) {
@@ -103,6 +113,13 @@ mockIPC((command, args) => {
   switch (command) {
     case "agent_sessions": return { sessions: [current.session], before: null };
     case "agent_history":
+      if (scenario === "paging" && args?.before === 20) {
+        return page(1, current.run.status, [
+          { id: "q1", role: "user", content: "最早的问题" },
+          { id: "a1", role: "assistant", content: "最早的答复" },
+        ]);
+      }
+      if (fixtureParams.has("olderReadFailure") && args?.before != null) throw "storage_failed";
       return structuredClone(current);
     case "agent_subscribe":
       if (failNextSubscription) {
@@ -115,6 +132,12 @@ mockIPC((command, args) => {
     case "agent_acknowledge": case "agent_unsubscribe": return;
     case "agent_start":
       submissions.push(args);
+      if (fixtureParams.has("olderReadFailure")) {
+        current.interrupts = [];
+        current.run.status = "running";
+        current.session.sequence++;
+        return structuredClone(current.run);
+      }
       if (scenario === "retry") {
         current.interrupts = [];
         current.run.retryOf = current.run.id;

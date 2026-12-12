@@ -91,7 +91,7 @@ try {
   page = await open("/voices");
   await clearSearch(page, "搜索预置音色");
   await page.getByRole("button", { name: /Heart/ }).click();
-  await page.getByRole("dialog").waitFor();
+  await page.locator('[data-slot="voice-inspector"]').waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "我的音色", exact: true }).click();
   await clearSearch(page, "搜索我的音色");
@@ -100,7 +100,7 @@ try {
   await page.getByText("已选择 1 个音色", { exact: true }).waitFor();
   await page.getByRole("button", { name: "取消全选", exact: true }).click();
   await page.getByRole("button", { name: /山风/ }).first().click();
-  await page.getByRole("dialog").waitFor();
+  await page.locator('[data-slot="voice-inspector"]').waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
   await page.getByRole("dialog").waitFor();
@@ -112,7 +112,7 @@ try {
   page = await open("/voices/new");
   await page.getByRole("textbox", { name: "音色名称", exact: true }).fill("保留草稿");
   await page.getByRole("textbox", { name: "声音描述", exact: true }).fill("温柔的讲述声音");
-  assert.equal(await page.getByRole("combobox", { name: "计算设备", exact: true }).isVisible(), false);
+  assert.equal(await page.getByRole("radiogroup", { name: "计算设备", exact: true }).isVisible(), false);
   await page.getByText("高级选项", { exact: true }).click();
   const seed = page.getByRole("textbox", { name: "随机种子（可选）", exact: true });
   await seed.fill("-1"); await page.getByRole("alert").filter({ hasText: "随机种子请输入" }).waitFor();

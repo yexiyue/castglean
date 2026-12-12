@@ -84,6 +84,11 @@ if (params.get("fixture") === "desktop") {
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
   if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
   if (params.has("duplicateVoiceNames")) entries[0].voice_catalog = [{ id: "one", name: "同名声音" }, { id: "two", name: "同名声音" }];
+  // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
+  if (params.has("speechCandidates")) {
+    const candidate = (backend, model, name, resource) => ({ backend, model, name, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 1, resource, unavailable_reason: null });
+    entries.push(candidate("moss", "nano-candle", "MOSS Nano Candle", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 固定音色", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
+  }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
   const otherAuditionModel = entries.find((entry) => entry.model === "other");
   window.fixture.setAuditionModelAvailable = (available) => { const index = entries.findIndex((entry) => entry.model === "other"); if (!available && index >= 0) entries.splice(index, 1); if (available && index < 0 && otherAuditionModel) entries.push(otherAuditionModel); window.fixture.modelChannel?.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); };
@@ -373,7 +378,13 @@ if (params.get("fixture") === "desktop") {
     if (command === "app_state_complete_onboarding") { writeFixtureOnboarding(); return { onboardingCompleted: true }; }
     if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }
     if (command === "local_project_create") { created = { id: createdBooks.size ? `created-project-${createdBooks.size + 1}` : "created-project", title: args.title, description: args.description, revision: 1, sources: [], chapters: [], volumes: [], corrections: [], rules: [], issues: [], canUndo: false }; createdBooks.set(created.id, created); persistCreated(); return structuredClone(created); }
-    if (command === "local_project_snapshot" && createdBooks.has(args.id)) return structuredClone(createdBooks.get(args.id));
+    if (command === "local_project_snapshot" && createdBooks.has(args.id)) {
+      if (window.fixture.failImportRefresh) {
+        window.fixture.failImportRefresh = false;
+        throw "read_failed";
+      }
+      return structuredClone(createdBooks.get(args.id));
+    }
     if (command === "local_project_snapshot" && created?.id === args.id) return structuredClone(created);
     if (command === "local_source_select") {
       if (window.fixture.failSelect) throw "read_failed";
@@ -471,7 +482,51 @@ if (params.get("fixture") === "desktop") {
     if (command === "subscribe_model_resources") { if (params.has("guideLoading")) return new Promise(() => {}); if (window.fixture.failModelRead) throw "read_failed"; window.fixture.modelChannel = args.onEvent; args.onEvent.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); return 1; }
     if (command === "unsubscribe_model_resources") return null;
     if (command === "list_models") return entries;
-    if (command === "list_design_engines") { if (window.fixture.failDesignRead) throw "read_failed"; return structuredClone(engines); }
+    if (command === "tts_recommend") {
+      if (params.has("recommendationDiskBlock")) {
+        return { language: "chinese", readyVoice: null, primary: null, lighter: null, blockers: ["disk"] };
+      }
+      const model = entries.find((entry) => entry.capabilities.preset &&
+        entry.available_devices.includes(args.device === "metal" ? "Metal" : "Cpu"));
+      const ready = model?.resource === "Ready";
+      return {
+        language: args.language ?? "chinese",
+        readyVoice: ready && model ? { kind: "preset", backend: model.backend, model: model.model, voice: model.default_voice } : null,
+        primary: model ? { backend: model.backend, model: model.model, name: model.name, device: "Cpu",
+          ready, missingBytes: ready ? 0 : 1000 } : null,
+        lighter: null,
+        blockers: [],
+      };
+    }
+    if (command === "speech_model_order" || command === "speech_model_order_save") {
+      if (params.has("speechOrderFailure") || window.fixture.failSpeechOrder) throw "read_failed";
+      if (command === "speech_model_order_save") {
+        if (!Array.isArray(args.order)) throw "invalid_order";
+        window.fixture.speechOrder = args.order;
+      }
+      const saved = window.fixture.speechOrder ?? [];
+      const rankOf = (entry) => { const index = saved.findIndex((key) => key.backend === entry.backend && key.model === entry.model); return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
+      const narrating = entries.filter((entry) => entry.capabilities.preset && entry.voice_catalog.length > 0).map((entry, position) => {
+        const ready = entry.resource === "Ready";
+        // 与宿主规则一致：Kokoro 中文模型不适用于「其他语言」的书籍。
+        const unsupported = args.language === "other" && entry.backend === "kokoro";
+        return { entry, position, rank: rankOf(entry), automatic: ready && !unsupported, blockers: [...(ready ? [] : ["not_ready"]), ...(unsupported ? ["language"] : [])], verified: entry.backend !== "qwen3", device: entry.backend === "cosyvoice3" ? null : "Cpu", startupMs: ready ? [2100, 900, 3400][Math.min(position, 2)] : null };
+      });
+      narrating.sort((a, b) => Number(b.automatic) - Number(a.automatic) || a.rank - b.rank || a.position - b.position);
+      const first = narrating.find((row) => row.automatic);
+      return { language: args.language ?? "chinese", customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
+    }
+    if (command === "list_design_engines") {
+      if (params.has("holdDesignRead"))
+        return new Promise((resolve, reject) => {
+          window.fixture.finishDesignRead = (failed: boolean) => {
+            if (failed) reject("read_failed");
+            else resolve(structuredClone(engines));
+          };
+        });
+      if (window.fixture.failDesignRead) throw "read_failed";
+      return structuredClone(engines);
+    }
     if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
     if (params.has("referenceRecovery") && command === "select_voice_reference") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));
@@ -513,7 +568,15 @@ if (params.get("fixture") === "desktop") {
       const task = { id: 1, sequence: 1, kind: "Import", state: "Completed", stage: "Completed", completed: 1, total: 1, bytes: 32000, preview: null, items: [{ name: "山风", entry: 1, files: ["公开样本.voice"], status: "Imported", local_id: voice.id, error: null }], error: null, filename: "公开样本.voice" };
       return [task, { ...task, id: 2, kind: "Inspect", items: [], preview: { id: 2, entries: [{ index: 1, voice, existing_voice: voice, existing_id: voice.id, sources: [0], conflicts: ["SameName"] }] } }];
     }
-    if (command === "list_library_voices") { if (window.fixture.failVoiceRead) throw "read_failed"; return { voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] }; }
+    if (command === "list_library_voices") {
+      const read = () => {
+        if (window.fixture.failVoiceRead) throw "read_failed";
+        return { voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
+      };
+      if (params.has("holdVoiceRead"))
+        return new Promise<void>((resolve) => { window.fixture.releaseVoiceRead = resolve; }).then(read);
+      return read();
+    }
     if (params.has("voiceLibraryDeletion") && command === "delete_library_voice") { const index = libraryVoices.findIndex((voice) => voice.id === args.id); if (index >= 0) libraryVoices.splice(index, 1); return true; }
     if (params.has("manyVoices") && (command === "rename_library_voice" || command === "describe_library_voice")) {
       const fingerprint = JSON.stringify([command, args.id, args.name, args.description]);
@@ -532,7 +595,16 @@ if (params.get("fixture") === "desktop") {
       if (args.playing) return new Promise((resolve) => { window.fixture.releaseVoiceLease = () => resolve(null); });
       return null;
     }
-    if (command === "llm_snapshot") return llmSnapshot();
+    if (command === "llm_snapshot") {
+      if (params.has("holdLlmSnapshot"))
+        return new Promise((resolve, reject) => {
+          window.fixture.finishLlmRead = (failed: boolean) => {
+            if (failed) reject("storage");
+            else resolve(llmSnapshot());
+          };
+        });
+      return llmSnapshot();
+    }
     if (command === "llm_cleanup_credentials" && params.has("llmFixture")) {
       if (window.fixture.failLlmCleanup) throw "credential_unavailable";
       llmCredentialsCleaned = true;

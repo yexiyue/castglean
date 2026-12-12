@@ -1,10 +1,25 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
+import {
+  CheckIcon,
+  FileSplitIcon,
+  SlidersHorizontalIcon,
+  TrashIcon,
+} from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   commands,
   type ProposalInfo_Serialize,
@@ -78,14 +93,44 @@ export function SplitResultSurface({
   const stale =
     !!proposal &&
     (proposal.stale || proposal.baseRevision !== context.projectRevision);
+  const statusBadge = proposal
+    ? proposal.status === "adopted"
+      ? { label: t`已采用`, variant: "secondary" as const }
+      : proposal.status === "discarded"
+        ? { label: t`已放弃`, variant: "outline" as const, muted: true }
+        : stale
+          ? { label: t`已过期`, variant: "warning" as const }
+          : { label: t`待审阅`, variant: "outline" as const }
+    : null;
+  const canDecide = proposal?.status === "pending" && !stale && !!operations;
+  const addedCount = proposal?.content.addedLines.length ?? 0;
+  const removedCount = proposal?.content.removedLines.length ?? 0;
+  const showFooter = canDecide || !!context.onReview;
   return (
     <Card size="sm" data-split-review-card={reference.id} variant="muted">
       <CardHeader>
-        <CardTitle className="font-semibold">
+        <CardTitle className="flex items-center gap-1.5 font-semibold">
+          <FileSplitIcon
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
           <Trans>候选分章方案</Trans>
         </CardTitle>
+        {statusBadge ? (
+          <CardAction>
+            <Badge
+              role="status"
+              variant={statusBadge.variant}
+              className={
+                statusBadge.muted ? "text-muted-foreground" : undefined
+              }
+            >
+              {statusBadge.label}
+            </Badge>
+          </CardAction>
+        ) : null}
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-2.5">
         {reading && !proposal ? (
           <p role="status" className="py-1 text-xs text-muted-foreground">
             <Trans>正在读取分章方案…</Trans>
@@ -107,28 +152,58 @@ export function SplitResultSurface({
         )}
         {proposal ? (
           <>
-            <p className="text-xs wrap-anywhere text-muted-foreground">
+            <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
               <Trans>
-                {proposal.content.chapters.length} 章 · 新增{" "}
-                {proposal.content.addedLines.length} · 移除{" "}
-                {proposal.content.removedLines.length}
+                <span className="font-semibold text-foreground">
+                  {proposal.content.chapters.length}
+                </span>{" "}
+                章 · 新增{" "}
+                <span
+                  className={
+                    addedCount > 0
+                      ? "font-semibold text-foreground"
+                      : "font-medium"
+                  }
+                >
+                  {addedCount}
+                </span>{" "}
+                · 移除{" "}
+                <span
+                  className={
+                    removedCount > 0
+                      ? "font-semibold text-foreground"
+                      : "font-medium"
+                  }
+                >
+                  {removedCount}
+                </span>
               </Trans>
             </p>
-            <p role="status" className="text-xs font-medium">
-              {proposal.status === "adopted"
-                ? t`已采用`
-                : proposal.status === "discarded"
-                  ? t`已放弃`
-                  : stale
-                    ? t`方案已过期，采用前请重新生成。`
-                    : t`待审阅`}
-            </p>
-            {proposal.status === "pending" && !stale && operations ? (
-              confirming ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    <Trans>采用后应用为当前目录。</Trans>
-                  </span>
+            {proposal.status === "pending" && stale ? (
+              <p className="text-xs text-warning-foreground">
+                <Trans>方案已过期，采用前请重新生成。</Trans>
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </CardContent>
+      {showFooter ? (
+        <CardFooter className="justify-between gap-2 border-border/50 bg-background/55 py-2">
+          {canDecide ? (
+            confirming ? (
+              <>
+                <span className="min-w-0 text-xs text-muted-foreground">
+                  <Trans>采用后应用为当前目录。</Trans>
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => setConfirming(false)}
+                  >
+                    <Trans>取消</Trans>
+                  </Button>
                   <Button
                     size="sm"
                     disabled={!!operation || reading || failed}
@@ -136,54 +211,62 @@ export function SplitResultSurface({
                   >
                     <Trans>确认采用</Trans>
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setConfirming(false)}
-                  >
-                    <Trans>取消</Trans>
-                  </Button>
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    disabled={!!operation || reading || failed}
-                    onClick={() => setConfirming(true)}
-                  >
-                    <Trans>采用方案</Trans>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-1">
+                  {context.onReview ? (
+                    <TooltipIconButton
+                      tooltip={t`审阅调整`}
+                      side="top"
+                      className="size-7 text-muted-foreground hover:text-foreground"
+                      onClick={(event) =>
+                        context.onReview?.(reference, event.currentTarget)
+                      }
+                    >
+                      <SlidersHorizontalIcon className="size-3.5" />
+                    </TooltipIconButton>
+                  ) : null}
+                  <TooltipIconButton
+                    tooltip={t`放弃`}
+                    side="top"
+                    className="size-7 text-muted-foreground hover:text-destructive"
                     disabled={!!operation || reading || failed}
                     onClick={() => decide("discard")}
                   >
-                    <Trans>放弃</Trans>
-                  </Button>
+                    <TrashIcon className="size-3.5" />
+                  </TooltipIconButton>
                 </div>
-              )
-            ) : null}
-          </>
-        ) : null}
-        {context.onReview ? (
-          <div className="flex justify-start pt-1">
+                <Button
+                  size="sm"
+                  disabled={!!operation || reading || failed}
+                  onClick={() => setConfirming(true)}
+                >
+                  <CheckIcon data-icon="inline-start" />
+                  <Trans>采用方案</Trans>
+                </Button>
+              </>
+            )
+          ) : context.onReview ? (
             <Button
               size="sm"
+              className="ml-auto"
               variant={
                 proposal?.status === "pending" && !operations
                   ? "default"
-                  : "ghost"
+                  : "outline"
               }
               onClick={(event) =>
                 context.onReview?.(reference, event.currentTarget)
               }
             >
-              <Trans>打开审阅弹窗调整</Trans>
+              <SlidersHorizontalIcon data-icon="inline-start" />
+              <Trans>审阅调整</Trans>
             </Button>
-          </div>
-        ) : null}
-      </CardContent>
+          ) : null}
+        </CardFooter>
+      ) : null}
     </Card>
   );
 

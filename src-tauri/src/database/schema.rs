@@ -2,7 +2,8 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 21;
+const VERSION: i64 = 24;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 24";
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
@@ -37,57 +38,83 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         .await?
         .ok_or_else(|| anyhow::anyhow!("missing database schema version"))?;
     let version: i64 = row.try_get("", "user_version")?;
-    if version == VERSION {
-        transaction.commit().await?;
-        return Ok(());
-    }
-    if matches!(version, 19 | 20) {
-        if version == 19 {
-            // The legacy candidate format was retired with the pre-Rig ledger.
+    match version {
+        VERSION => return Ok(transaction.commit().await?),
+        0 => create_schema(db, &transaction).await?,
+        19 | 20 => migrate_assistant(&transaction, version).await?,
+        21 | 23 => {}
+        22 => {
             apply(
                 &transaction,
-                &[
-                    "DELETE FROM split_proposals",
-                    "ALTER TABLE ai_runs DROP COLUMN agent_checkpoint",
-                    "ALTER TABLE ai_runs ADD COLUMN runtime_started BOOLEAN NOT NULL DEFAULT FALSE",
-                    "ALTER TABLE ai_runs ADD COLUMN tool_intents JSON",
-                    "ALTER TABLE ai_sessions DROP COLUMN context_summary",
-                    "ALTER TABLE ai_sessions ADD COLUMN context_compaction_run_id TEXT",
-                    RIG_SESSION_STORAGE,
-                ],
+                &["UPDATE tts_comparisons SET played_a = 0, played_b = 0"],
             )
             .await?;
         }
-        // Domain candidates keep their source run ID even after the assistant
-        // ledger has been discarded. The project still owns their lifetime.
-        apply(&transaction, &[
+        _ => return Err(UnsupportedSchema { version }.into()),
+    }
+    if version < 22 {
+        apply(&transaction, crate::tts_routing::SCHEMA).await?;
+    }
+    apply(&transaction, &[
+        "CREATE TABLE IF NOT EXISTS ai_plans (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, items TEXT NOT NULL CHECK(json_valid(items)))",
+        "CREATE TABLE IF NOT EXISTS ai_message_queues (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, revision INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document)))",
+        CURRENT_VERSION,
+    ]).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+async fn migrate_assistant(transaction: &impl ConnectionTrait, version: i64) -> anyhow::Result<()> {
+    if version == 19 {
+        // The legacy candidate format was retired with the pre-Rig ledger.
+        apply(
+            transaction,
+            &[
+                "DELETE FROM split_proposals",
+                "ALTER TABLE ai_runs DROP COLUMN agent_checkpoint",
+                "ALTER TABLE ai_runs ADD COLUMN runtime_started BOOLEAN NOT NULL DEFAULT FALSE",
+                "ALTER TABLE ai_runs ADD COLUMN tool_intents JSON",
+                "ALTER TABLE ai_sessions DROP COLUMN context_summary",
+                "ALTER TABLE ai_sessions ADD COLUMN context_compaction_run_id TEXT",
+                RIG_SESSION_STORAGE,
+            ],
+        )
+        .await?;
+    }
+    // Domain candidates keep their source run ID even after the assistant
+    // ledger has been discarded. The project still owns their lifetime.
+    apply(
+        transaction,
+        &[
             "CREATE TABLE split_proposals_v21 (
-                id TEXT PRIMARY KEY NOT NULL,
-                project_id TEXT NOT NULL REFERENCES projects(id),
-                run_id TEXT NOT NULL,
-                base_revision INTEGER NOT NULL,
-                source_hashes JSON NOT NULL,
-                version INTEGER NOT NULL,
-                content JSON NOT NULL,
-                status TEXT NOT NULL
-            )",
+            id TEXT PRIMARY KEY NOT NULL,
+            project_id TEXT NOT NULL REFERENCES projects(id),
+            run_id TEXT NOT NULL,
+            base_revision INTEGER NOT NULL,
+            source_hashes JSON NOT NULL,
+            version INTEGER NOT NULL,
+            content JSON NOT NULL,
+            status TEXT NOT NULL
+        )",
             "INSERT INTO split_proposals_v21
-                SELECT id, project_id, run_id, base_revision, source_hashes, version, content, status
-                FROM split_proposals",
+            SELECT id, project_id, run_id, base_revision, source_hashes, version, content, status
+            FROM split_proposals",
             "DROP TABLE split_proposals",
             "ALTER TABLE split_proposals_v21 RENAME TO split_proposals",
             "DELETE FROM ai_interrupts",
             "DELETE FROM ai_messages",
             "DELETE FROM ai_runs",
             "DELETE FROM ai_sessions",
-            "PRAGMA user_version = 21",
-        ]).await?;
-        transaction.commit().await?;
-        return Ok(());
-    }
-    if version != 0 {
-        return Err(UnsupportedSchema { version }.into());
-    }
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn create_schema(
+    db: &DatabaseConnection,
+    transaction: &impl ConnectionTrait,
+) -> anyhow::Result<()> {
     db.get_schema_builder()
         .register(project::Entity)
         .register(source::Entity)
@@ -117,9 +144,9 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         .register(chapter_audio_unit::Entity)
         .register(chapter_group_voice::Entity)
         .register(chapter_audio_arrangement::Entity)
-        .apply(&transaction)
+        .apply(transaction)
         .await?;
-    apply(&transaction, &[
+    apply(transaction, &[
         "CREATE UNIQUE INDEX source_project_identity ON sources(id, project_id)",
         "CREATE UNIQUE INDEX volume_source_identity ON volumes(id, source_id)",
         "CREATE UNIQUE INDEX run_session_identity ON ai_runs(id, session_id)",
@@ -147,8 +174,6 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         DELETION_CLEANUP,
         LISTENING_BATCHES,
         RIG_SESSION_STORAGE,
-        "PRAGMA user_version = 21",
     ]).await?;
-    transaction.commit().await?;
     Ok(())
 }

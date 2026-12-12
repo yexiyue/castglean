@@ -4,7 +4,9 @@ import { test } from "../managed-browser.mjs";
 
 test("theme-contrast", async ({ flowBrowser: browser }) => {
 const css = await readFile(new URL("../../src/index.css", import.meta.url), "utf8");
-const declarations = (selector) => new Set([...css.match(selector)[1].matchAll(/--([\w-]+)\s*:/g)].map((match) => match[1]).filter((name) => !["app-header-height", "scrollbar-size", "scrollbar-thumb", "radius", "corner-control", "corner-item", "corner-surface", "corner-overlay"].includes(name)));
+// Speaker tints are shared by both themes, with mix amounts defined at the point of use.
+const speakerTokens = ["blue", "rose", "teal", "purple", "amber", "cyan", "green", "magenta"].map((name) => "speaker-" + name);
+const declarations = (selector) => new Set([...css.match(selector)[1].matchAll(/--([\w-]+)\s*:/g)].map((match) => match[1]).filter((name) => ![...speakerTokens, "app-header-height", "scrollbar-size", "scrollbar-thumb", "radius", "corner-control", "corner-item", "corner-surface", "corner-overlay"].includes(name)));
 assert.deepEqual(declarations(/:root\s*\{([^}]+)\}/), declarations(/\.dark\s*\{([^}]+)\}/));
 
 
@@ -13,6 +15,15 @@ try {
   for (const theme of ["light", "dark"]) {
     const page = await browser.newPage();
     await page.goto(`http://localhost:1437/__geometry?theme=${theme}`);
+    const speakers = await page.evaluate((names) => {
+      const root = getComputedStyle(document.documentElement);
+      return names.map((name) => {
+        const value = root.getPropertyValue("--" + name).trim();
+        return CSS.supports("color", value) ? value : null;
+      });
+    }, speakerTokens);
+    assert.ok(speakers.every(Boolean), theme);
+    assert.equal(new Set(speakers).size, speakerTokens.length);
     const results = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
       const canvas = document.createElement("canvas");

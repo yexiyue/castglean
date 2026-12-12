@@ -148,6 +148,7 @@ impl Execution<'_> {
                 preflight,
                 settings.device,
                 settings.voice.as_ref(),
+                crate::tts_routing::Purpose::Listening,
                 self.token,
             )
             .await

@@ -12,7 +12,11 @@ pub(crate) async fn voice_studio_snapshot(
     state: State<'_, StudioState>,
 ) -> Result<StudioSnapshot, String> {
     let tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
-    let jobs = tasks.snapshots();
+    let jobs = tasks
+        .snapshots()
+        .into_iter()
+        .filter(|job| !tasks.is_private(job.id))
+        .collect();
     let sequence = tasks.revision();
     drop(tasks);
     let candidates = state
@@ -33,6 +37,17 @@ pub(crate) async fn start_voice_job(
     key: String,
     request: StudioRequest,
 ) -> Result<u32, String> {
+    if key.starts_with("blind-tts:") {
+        return Err("invalid request identity".into());
+    }
+    submit_job(app, key, request).await
+}
+
+pub(super) async fn submit_job(
+    app: tauri::AppHandle,
+    key: String,
+    request: StudioRequest,
+) -> Result<u32, String> {
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _admission =
         crate::desktop_updates::admit(gate.inner()).map_err(|()| "update_in_progress")?;
@@ -44,6 +59,7 @@ pub(crate) async fn start_voice_job(
     {
         return Err("chapter audio generation is using the engine".into());
     }
+    let private = key.starts_with("blind-tts:");
     let (job, created) = app
         .state::<StudioState>()
         .tasks
@@ -51,7 +67,9 @@ pub(crate) async fn start_voice_job(
         .map_err(|_| "studio unavailable")?
         .begin(key, request)?;
     if created {
-        let _ = StudioUpdate(job.clone()).emit(&app);
+        if !private {
+            let _ = StudioUpdate(job.clone()).emit(&app);
+        }
         if let Err(error) = app
             .state::<crate::engine::resources::EngineThread>()
             .studio(job.clone())
@@ -59,6 +77,9 @@ pub(crate) async fn start_voice_job(
         {
             if let Ok(mut tasks) = app.state::<StudioState>().tasks.lock() {
                 tasks.update(job.id, JobState::Failed, "failed", Some(Err(error.clone())));
+                if private {
+                    let _ = tasks.dismiss(job.id);
+                }
             }
             return Err(error);
         }
@@ -108,12 +129,13 @@ pub(crate) fn validate_text(text: &str) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn cancel_voice_job(app: tauri::AppHandle, id: u32) -> Result<(), String> {
-    let job = app
-        .state::<StudioState>()
-        .tasks
-        .lock()
-        .map_err(|_| "studio unavailable")?
-        .cancel(id)?;
+    let state = app.state::<StudioState>();
+    let mut tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
+    if tasks.is_private(id) {
+        return Err("unknown job".into());
+    }
+    let job = tasks.cancel(id)?;
+    drop(tasks);
     StudioUpdate(job).emit(&app).map_err(|e| e.to_string())
 }
 #[tauri::command]
@@ -443,13 +465,16 @@ pub(crate) async fn dismiss_voice_job(
     state: State<'_, StudioState>,
     id: u32,
 ) -> Result<(), String> {
+    dismiss_job(&state, id, false)
+}
+
+pub(super) fn dismiss_job(state: &StudioState, id: u32, internal: bool) -> Result<(), String> {
     let mut tasks = state.tasks.lock().map_err(|_| "studio unavailable")?;
+    if !internal && tasks.is_private(id) {
+        return Err("unknown job".into());
+    }
     let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
-    let job = tasks
-        .snapshots()
-        .into_iter()
-        .find(|job| job.id == id)
-        .ok_or("unknown job")?;
+    let job = tasks.get(id).ok_or("unknown job")?;
     if let Some(audio) = &job.audio {
         if store.media.get(audio).is_some_and(|m| !m.leases.is_empty()) {
             return Err("stop playback first".into());

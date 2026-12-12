@@ -1,5 +1,6 @@
-//! 宿主持久化引导状态、书籍朗读设置及续听书签。
+//! 宿主持久化引导状态、书籍朗读设置、朗读模型顺序及续听书签。
 pub(crate) mod book_audio;
+pub(crate) mod speech;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -47,6 +48,8 @@ struct StoredState {
     book_audio: std::collections::BTreeMap<String, book_audio::BookAudioPreferences>,
     #[serde(default)]
     audio_guide_seen: bool,
+    #[serde(default)]
+    speech: speech::SpeechPreferences,
     // Accept older state files while dropping the retired hint on the next save.
     #[serde(default, rename = "trackGuideSeen", skip_serializing)]
     _legacy_track_guide: bool,
@@ -62,6 +65,7 @@ impl Default for StoredState {
             version: STATE_VERSION,
             book_audio: Default::default(),
             audio_guide_seen: false,
+            speech: Default::default(),
             _legacy_track_guide: false,
             onboarding_completed: false,
             bookmark: None,

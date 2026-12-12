@@ -211,7 +211,7 @@ pub(crate) async fn execute(
             "只判断 excerpt.selection 中这段原文的归属，before 和 after 只用于提供上下文。用 suggest_selection_attribution 提交一条建议。证据不足时保留未知。".to_owned()
         }
         Scope::Project => format!(
-            "你是小说工程助手。以下是本次冻结的上下文。{serialized} 多角色朗读必须调用 listen_to_chapter。检查分章时先查看目录和必要原文，按需 compare_rules 试算，再用 finish_splitting 发布一个待人工采用的方案。工具行号从 0 开始，向用户报告时从 1 开始。按用户要求用 analyze_chapter 分析归属、用 cast_voices 生成选角建议。根据工具的实际结果继续。用户要求并行任务或分析多章时，用 task 将彼此独立的工作委派给不同子 agent。先查目录确定目标；每个章节分析任务必须用 analyze_chapter 指定一个明确、不同的 chapter_id。可在同一轮发起多项 task；用 message 补充要求，等报告后按目标汇总成功与失败。"
+            "你是小说工程助手。以下是本次冻结的上下文。{serialized} 多角色朗读必须调用 listen_to_chapter。检查分章时先查看目录和必要原文，按需 compare_rules 试算，再用 finish_splitting 发布一个待人工采用的方案。工具行号从 0 开始，向用户报告时从 1 开始。按用户要求用 analyze_chapter 分析归属、用 cast_voices 生成选角建议。多步骤任务用 update_plan 保存并更新自己的有序计划，完成后按实际结果标记。给复杂子任务开放 update_plan 以维护各自的计划。根据工具的实际结果继续。用户要求并行任务或分析多章时，用 task 将彼此独立的工作委派给不同子 agent。先查目录确定目标；每个章节分析任务必须用 analyze_chapter 指定一个明确、不同的 chapter_id。可在同一轮发起多项 task；用 message 补充要求，等报告后按目标汇总成功与失败。"
         ),
     };
     if scope == Scope::Project && !compact {
@@ -1407,6 +1407,43 @@ mod tests {
         matches!(part, MessagePart::Tool { name, state: ToolState::Completed, output: Some(value), .. }
             if name == "suggest_selection_attribution" && value["target"] == json!(target) && value["speaker"]["name"] == "阿岚")
     }));
+        }
+
+        #[tokio::test]
+        async fn model_plan_updates_reach_the_session_and_survive_a_later_reply() {
+            let server = Fixture::raw(|index, _, body| {
+                let first = index == 0;
+                let reply = if first {
+                    assert!(
+                        body["tools"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|tool| tool["function"]["name"] == "update_plan")
+                    );
+                    let args =
+                        json!({"items":[{"id":"chapter","text":"核对章节","status":"active"}]});
+                    json!({"role":"assistant","tool_calls":[{"index":0,"id":"planning","type":"function","function":{"name":"update_plan","arguments":args.to_string()}}]})
+                } else {
+                    json!({"role":"assistant","content":"已记录计划。"})
+                };
+                (200, "text/event-stream", sse(index, reply, first))
+            });
+            let (root, db, project) = fixture().await;
+            store::save(&db, root.path(), &project, None).await.unwrap();
+            let session = session(&db).await;
+            let lease = start(&db, &session, WorkspaceAction::Auto, message("拟定计划")).await;
+            execute(
+                tool_context(root.path(), &db, &lease),
+                model(&server.endpoint),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+            let page = ai::history_page(&db, &session, None, 1).await.unwrap();
+            assert_eq!(page.plan[0].id, "chapter");
+            assert!(matches!(page.plan[0].status, ai::plan::PlanStatus::Active));
         }
 
         #[tokio::test]

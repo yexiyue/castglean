@@ -7,23 +7,34 @@ import { z } from "zod";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
-import { AiVoiceIcon, ArrowLeftIcon, AudioLinesIcon } from "@/components/icons";
+import {
+  AiVoiceIcon,
+  ArrowLeftIcon,
+  AudioLinesIcon,
+  CpuIcon,
+  GpuCardIcon,
+} from "@/components/icons";
 import { PageShell } from "@/components/page-shell";
+import { ListRefreshing, ListResults } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { synthesisDeviceLabel } from "@/lib/models";
 import { DesignResources } from "./design-resources";
 import { StudioJobs } from "./studio-jobs";
 import { VoiceCandidate } from "./voice-candidate";
@@ -76,6 +87,13 @@ export function VoiceStudioPage() {
   const { t } = useLingui();
   const formId = useId();
   const studio = useVoiceStudio();
+  const candidateLoadingLabel = t`正在读取音色候选…`;
+  const designReadFailed = studio.loadError && !studio.hasCatalog;
+  const designCatalogStatus = studio.loading
+    ? t`正在读取音色设计引擎…`
+    : designReadFailed
+      ? t`无法读取声音工作室状态`
+      : null;
   const designCandidates = studio.candidates.filter(
     (candidate) => !studio.originForCandidate(candidate.id),
   );
@@ -171,7 +189,7 @@ export function VoiceStudioPage() {
       })}
     >
       {!studio.desktop ? (
-        <div className="mx-auto w-full max-w-6xl px-6 py-12 pb-32">
+        <div className="w-full px-5 py-12 pb-32">
           <BrowserPreviewGuide
             summary={
               <Trans>
@@ -181,7 +199,7 @@ export function VoiceStudioPage() {
           />
         </div>
       ) : (
-        <div className="mx-auto grid min-h-full w-full max-w-6xl gap-5 p-5 pb-28 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="grid min-h-full w-full gap-5 p-5 pb-28 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <section className="flex min-w-0 flex-col gap-4">
             <div className="flex justify-end">
               <Button
@@ -251,6 +269,7 @@ export function VoiceStudioPage() {
                         ref={field.ref}
                         onBlur={field.onBlur}
                         value={engine?.id ?? ""}
+                        disabled={!!designCatalogStatus}
                         onChange={(e) => {
                           update("engine", e.target.value);
                           update("device", "");
@@ -258,7 +277,10 @@ export function VoiceStudioPage() {
                       >
                         {!engine && (
                           <option value="" disabled>
-                            {draft.engine ? t`已选引擎不可用` : t`暂无可用引擎`}
+                            {designCatalogStatus ??
+                              (draft.engine
+                                ? t`已选引擎不可用`
+                                : t`暂无可用引擎`)}
                           </option>
                         )}
                         {studio.engines.map((e) => (
@@ -355,38 +377,46 @@ export function VoiceStudioPage() {
                     </>
                   }
                 >
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <Field>
-                      <FieldLabel htmlFor={`${formId}-device`}>
+                      <FieldTitle
+                        id={`${formId}-device-label`}
+                        className="leading-snug"
+                      >
                         <Trans comment="音色设计推理的计算设备">计算设备</Trans>
-                      </FieldLabel>
+                      </FieldTitle>
                       <Controller
                         control={form.control}
                         name="device"
-                        render={({ field }) => (
-                          <NativeSelect
+                        render={() => (
+                          <SegmentedControl
                             id={`${formId}-device`}
-                            ref={field.ref}
-                            onBlur={field.onBlur}
+                            aria-labelledby={`${formId}-device-label`}
                             value={device ?? ""}
-                            onChange={(e) =>
-                              update(
-                                "device",
-                                e.target.value as InferenceDevice,
-                              )
+                            disabled={
+                              !!designCatalogStatus || !engine?.devices.length
                             }
-                          >
-                            {!device && (
-                              <option value="" disabled>
-                                {draft.device
-                                  ? t`已选设备不可用`
-                                  : t`暂无可用设备`}
-                              </option>
-                            )}
-                            {engine?.devices.map((d) => (
-                              <option key={d}>{d}</option>
-                            ))}
-                          </NativeSelect>
+                            invalid={
+                              !!draft.device &&
+                              !device &&
+                              !!engine?.devices.length
+                            }
+                            emptyLabel={
+                              designCatalogStatus ??
+                              (draft.device
+                                ? t`已选设备不可用`
+                                : t`暂无可用设备`)
+                            }
+                            options={(engine?.devices ?? []).map((item) => ({
+                              value: item,
+                              label: synthesisDeviceLabel(item),
+                              icon:
+                                item === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
+                            }))}
+                            onValueChange={(next) =>
+                              update("device", next as InferenceDevice)
+                            }
+                          />
                         )}
                       />
                     </Field>
@@ -476,7 +506,11 @@ export function VoiceStudioPage() {
                   </p>
                 )}
                 {(!engine?.ready || studio.loadError) && (
-                  <DesignResources studio={studio} query={engine?.name ?? ""} />
+                  <DesignResources
+                    studio={studio}
+                    query={engine?.name ?? ""}
+                    embedded
+                  />
                 )}
               </>
             ) : (
@@ -530,30 +564,68 @@ export function VoiceStudioPage() {
             )}
           </section>
           <section className="flex min-w-0 flex-col gap-4 border-t border-border bg-muted/25 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-            <h2 className="font-medium">
-              <Trans comment="尚未正式保存的声音">音色候选</Trans>
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-medium">
+                <Trans comment="尚未正式保存的声音">音色候选</Trans>
+              </h2>
+              {studio.refreshing && (
+                <ListRefreshing label={candidateLoadingLabel} />
+              )}
+            </div>
             <StudioJobs studio={studio} scope={designScope} />
-            {!designCandidates.length && (
-              <AppState
-                icon={draft.method === "design" ? AiVoiceIcon : AudioLinesIcon}
-                title={<Trans>还没有候选音色</Trans>}
-                description={
-                  draft.method === "design" ? (
-                    <Trans>
-                      用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。
-                    </Trans>
-                  ) : null
-                }
-              />
-            )}
-            {designCandidates.map((candidate) => (
-              <VoiceCandidate
-                key={candidate.id}
-                candidate={candidate}
-                studio={studio}
-              />
-            ))}
+            <ListResults
+              scroll={false}
+              className="gap-4"
+              loadingLabel={studio.loading ? candidateLoadingLabel : undefined}
+            >
+              {studio.loading ? (
+                <article className="rounded-xl border">
+                  <div className="space-y-3 p-4">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <Skeleton className="h-5 w-24" />
+                      <Skeleton className="h-3 w-16" />
+                    </div>
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-8 w-24" />
+                  </div>
+                  <div className="border-t px-4 py-3">
+                    <Skeleton className="h-8 w-20" />
+                  </div>
+                </article>
+              ) : designReadFailed ? (
+                <AppState
+                  kind="error"
+                  title={<Trans>无法读取声音工作室状态</Trans>}
+                  actions={
+                    <Button variant="outline" onClick={studio.retryLoad}>
+                      <Trans comment="重新读取音色候选">重试读取</Trans>
+                    </Button>
+                  }
+                />
+              ) : !designCandidates.length ? (
+                <AppState
+                  icon={
+                    draft.method === "design" ? AiVoiceIcon : AudioLinesIcon
+                  }
+                  title={<Trans>还没有候选音色</Trans>}
+                  description={
+                    draft.method === "design" ? (
+                      <Trans>
+                        用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。
+                      </Trans>
+                    ) : null
+                  }
+                />
+              ) : (
+                designCandidates.map((candidate) => (
+                  <VoiceCandidate
+                    key={candidate.id}
+                    candidate={candidate}
+                    studio={studio}
+                  />
+                ))
+              )}
+            </ListResults>
           </section>
         </div>
       )}

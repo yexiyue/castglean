@@ -1,5 +1,5 @@
-import { isTauri } from "@tauri-apps/api/core";
 import { useRouter } from "@tanstack/react-router";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   createContext,
   type ReactNode,
@@ -96,6 +96,7 @@ type ProjectsState = {
   bindImportSession: (session: ImportSession, projectId: string) => void;
   prepareImportSelections: () => Promise<void>;
   loading: boolean;
+  hasProjectList: boolean;
   loadError: boolean;
   reloadProjects: () => void;
 };
@@ -211,6 +212,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
     0,
   );
   const [loading, setLoading] = useState(desktop);
+  const [hasProjectList, setHasProjectList] = useState(false);
   const [listAttempt, setListAttempt] = useState(0);
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
@@ -234,6 +236,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
       .localProjectList()
       .then((items) => {
         if (!active) return;
+        setHasProjectList(true);
         setLoadError(false);
         setProjects((current) => [
           ...current,
@@ -306,6 +309,7 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
         upsertProject,
         removeProject,
         loading,
+        hasProjectList,
         loadError,
         reloadProjects: () => setListAttempt((n) => n + 1),
         pendingSources,

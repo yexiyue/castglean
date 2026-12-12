@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { AppState } from "@/components/app-state";
 import {
   ListMusicIcon,
   PlayIcon,
@@ -13,6 +14,7 @@ import {
   BatchSummary,
   useChapterStageLabel,
 } from "@/components/listening/batch-progress";
+import { ListResults } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -20,6 +22,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
@@ -91,15 +94,36 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
         ?.querySelector(`[data-chapter-id="${CSS.escape(selected)}"]`)
         ?.scrollIntoView({ block: "nearest" });
   }, [selected, chapters]);
-  if (!chapters)
-    return loadFailed ? (
-      <Button size="xs" variant="ghost" onClick={queue.retry}>
-        <Trans>重新读取章节</Trans>
-      </Button>
-    ) : (
-      <p role="status" className="px-3.5 py-2 text-xs">
-        <Trans>正在读取章节</Trans>
-      </p>
+  if (!chapters?.length)
+    return (
+      <ListResults
+        className="min-h-36"
+        loadingLabel={!chapters && !loadFailed ? t`正在读取章节` : undefined}
+      >
+        {loadFailed ? (
+          <AppState
+            kind="error"
+            compact
+            title={<Trans>无法读取播放章节</Trans>}
+            actions={
+              <Button size="xs" variant="ghost" onClick={queue.retry}>
+                <Trans>重新读取章节</Trans>
+              </Button>
+            }
+          />
+        ) : chapters ? (
+          <AppState compact title={<Trans>暂无章节</Trans>} />
+        ) : (
+          <ol className="px-1.5 py-1">
+            {[1, 2, 3, 4].map((row) => (
+              <li key={row} className="flex min-h-9 items-center gap-2 px-2">
+                <Skeleton className="size-3.5 shrink-0" />
+                <Skeleton className="h-4 w-36" />
+              </li>
+            ))}
+          </ol>
+        )}
+      </ListResults>
     );
 
   const progress =

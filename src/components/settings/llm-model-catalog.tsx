@@ -1,7 +1,9 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { type RefObject, useId, useRef, useState } from "react";
+import { AppState } from "@/components/app-state";
 import { RefreshCwIcon } from "@/components/icons";
+import { ListResults } from "@/components/resource-list";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ListedModel, LlmModel } from "@/lib/bindings";
 import {
   compactTokens,
@@ -69,6 +72,8 @@ export function LlmModelCatalog({
         (selected.has(model.modelId) && !alreadyAdded.has(model.modelId))),
   );
   const count = selectedEntries.length;
+  const initialLoading = refreshing && unique.length === 0;
+  const loadingLabel = t`正在获取模型列表…`;
 
   function close() {
     setQuery("");
@@ -84,11 +89,11 @@ export function LlmModelCatalog({
     >
       <DialogContent
         scrollable="large"
+        padding="none"
         initialFocus={search}
         finalFocus={returnFocus}
-        className="gap-3"
       >
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle>
             <Trans
               context="LLM service model selection"
@@ -105,113 +110,161 @@ export function LlmModelCatalog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <SearchInput
-            ref={search}
-            value={query}
-            aria-label={t({
-              message: "搜索模型",
-              comment: "按显示名称或模型 ID 筛选文本模型",
-            })}
-            placeholder={t({
-              message: "搜索模型名称或 ID…",
-              comment: "模型列表搜索框提示",
-            })}
-            className="min-w-36 flex-1"
-            onValueChange={(value) => {
-              setQuery(value);
-              if (list.current) list.current.scrollTop = 0;
-            }}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={refreshing}
-            onClick={onRefresh}
-          >
-            <RefreshCwIcon data-icon="inline-start" aria-hidden />
-            <Trans comment="用当前草稿重新获取厂商模型列表">刷新列表</Trans>
-          </Button>
-        </div>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            <Plural value={filtered.length} one="# 个模型" other="# 个模型" />
-          </span>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${groupId}-selected`}
-              checked={onlySelected}
-              onCheckedChange={setOnlySelected}
-            />
-            <label htmlFor={`${groupId}-selected`}>
-              <Trans comment="模型选择器筛选选中的未添加项目">仅看已选</Trans>
-            </label>
-          </div>
-        </div>
-        <fieldset
-          ref={list}
-          disabled={refreshing}
-          aria-busy={refreshing}
-          className="min-h-36 overflow-y-auto overscroll-contain border-y focus-visible:outline-ring"
-        >
-          <legend className="sr-only">
-            <Trans comment="模型选择对话框内的复选框组名称">可选模型</Trans>
-          </legend>
-          {refreshing ? (
-            <p
-              role="status"
-              className="px-3 py-5 text-sm text-muted-foreground"
-            >
-              <Trans>正在获取模型列表…</Trans>
-            </p>
-          ) : null}
-          {filtered.length ? (
-            <ul className="list-disc divide-y divide-border marker:text-transparent">
-              {filtered.map((entry) => {
-                const { modelId } = entry.model;
-                const configured = alreadyAdded.has(modelId);
-                const checked = selected.has(modelId);
-                return (
-                  <CatalogModelOption
-                    key={modelId}
-                    entry={entry}
-                    configured={configured}
-                    checked={checked}
-                    disabled={
-                      configured || (!checked && count >= availableSlots)
-                    }
-                    onCheckedChange={(next) =>
-                      setSelected((current) => {
-                        const updated = new Set(current);
-                        if (next) updated.add(modelId);
-                        else updated.delete(modelId);
-                        return updated;
-                      })
-                    }
-                  />
-                );
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <SearchInput
+              ref={search}
+              value={query}
+              aria-label={t({
+                message: "搜索模型",
+                comment: "按显示名称或模型 ID 筛选文本模型",
               })}
-            </ul>
-          ) : !refreshing ? (
-            <p className="px-3 py-5 text-sm text-muted-foreground">
-              {unique.length ? (
-                <Trans>当前筛选下没有匹配的模型。</Trans>
-              ) : (
-                <Trans>服务未返回模型，可手动添加。</Trans>
-              )}
-            </p>
+              placeholder={t({
+                message: "搜索模型名称或 ID…",
+                comment: "模型列表搜索框提示",
+              })}
+              className="min-w-36 flex-1"
+              onValueChange={(value) => {
+                setQuery(value);
+                if (list.current) list.current.scrollTop = 0;
+              }}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              <RefreshCwIcon
+                data-icon="inline-start"
+                aria-hidden
+                className={cn(refreshing && "motion-safe:animate-spin")}
+              />
+              <Trans comment="用当前草稿重新获取厂商模型列表">刷新列表</Trans>
+            </Button>
+          </div>
+          <span className="sr-only" role="status">
+            {refreshing && !initialLoading ? loadingLabel : null}
+          </span>
+          {error && unique.length > 0 ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
-        </fieldset>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              <Plural value={filtered.length} one="# 个模型" other="# 个模型" />
+            </span>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`${groupId}-selected`}
+                checked={onlySelected}
+                onCheckedChange={setOnlySelected}
+              />
+              <label htmlFor={`${groupId}-selected`}>
+                <Trans comment="模型选择器筛选选中的未添加项目">仅看已选</Trans>
+              </label>
+            </div>
+          </div>
+          <ListResults
+            className="min-h-36 border-y"
+            loadingLabel={initialLoading ? loadingLabel : undefined}
+          >
+            {initialLoading ? (
+              <ul className="divide-y divide-border">
+                {[1, 2, 3].map((row) => (
+                  <li
+                    key={row}
+                    className="flex min-h-12 items-center gap-3 px-3"
+                  >
+                    <Skeleton className="size-4 shrink-0" />
+                    <Skeleton className="h-4 w-32 max-w-full" />
+                  </li>
+                ))}
+              </ul>
+            ) : error && unique.length === 0 ? (
+              <AppState
+                kind="error"
+                compact
+                title={error}
+                actions={
+                  <Button variant="outline" size="sm" onClick={onRefresh}>
+                    <Trans>重试读取</Trans>
+                  </Button>
+                }
+              />
+            ) : filtered.length === 0 ? (
+              <AppState
+                kind={unique.length ? "search" : "empty"}
+                compact
+                title={
+                  unique.length ? (
+                    <Trans>当前筛选下没有匹配的模型。</Trans>
+                  ) : (
+                    <Trans>服务未返回模型，可手动添加。</Trans>
+                  )
+                }
+                actions={
+                  unique.length ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setQuery("");
+                        setOnlySelected(false);
+                      }}
+                    >
+                      <Trans>清除筛选</Trans>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <fieldset
+                ref={list}
+                disabled={refreshing}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-ring"
+              >
+                <legend className="sr-only">
+                  <Trans comment="模型选择对话框内的复选框组名称">
+                    可选模型
+                  </Trans>
+                </legend>
+                <ul className="list-disc divide-y divide-border marker:text-transparent">
+                  {filtered.map((entry) => {
+                    const { modelId } = entry.model;
+                    const configured = alreadyAdded.has(modelId);
+                    const checked = selected.has(modelId);
+                    return (
+                      <CatalogModelOption
+                        key={modelId}
+                        entry={entry}
+                        configured={configured}
+                        checked={checked}
+                        disabled={
+                          configured || (!checked && count >= availableSlots)
+                        }
+                        onCheckedChange={(next) =>
+                          setSelected((current) => {
+                            const updated = new Set(current);
+                            if (next) updated.add(modelId);
+                            else updated.delete(modelId);
+                            return updated;
+                          })
+                        }
+                      />
+                    );
+                  })}
+                </ul>
+              </fieldset>
+            )}
+          </ListResults>
+        </div>
         <DialogFooter className="items-center">
-          <span className="mr-auto text-xs text-muted-foreground">
+          <span className="mr-auto text-xs text-muted-foreground tabular-nums">
             <Plural value={count} one="已选 # 个" other="已选 # 个" />
           </span>
-          <Button variant="ghost" onClick={close}>
+          <Button variant="outline" onClick={close}>
             <Trans comment="关闭模型选择器并丢弃此次勾选">取消</Trans>
           </Button>
           <Button

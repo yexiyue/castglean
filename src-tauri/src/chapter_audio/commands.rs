@@ -35,7 +35,10 @@ async fn emit(
 
 async fn resolve_narrator(
     app: &tauri::AppHandle,
+    project: &str,
+    chapter: &str,
     input: ChapterAudioInput,
+    purpose: crate::tts_routing::Purpose,
 ) -> Result<ChapterAudioInput, ChapterAudioError> {
     let ChapterAudioInput::Narrator {
         voice: None,
@@ -44,7 +47,7 @@ async fn resolve_narrator(
     else {
         return Ok(input);
     };
-    let pool = crate::voice_binding::ready_presets(app, device)
+    let pool = crate::voice_binding::ready_presets(app, device, project, chapter, purpose)
         .await
         .map_err(|_| ChapterAudioError::ReadFailed)?;
     Ok(ChapterAudioInput::Narrator {
@@ -63,7 +66,12 @@ pub(crate) async fn chapter_audio_check(
     input: ChapterAudioInput,
     inherit_from: Option<String>,
 ) -> Result<ChapterAudioCheck, ChapterAudioError> {
-    let input = resolve_narrator(&app, input).await?;
+    let purpose = if inherit_from.is_some() {
+        crate::tts_routing::Purpose::Production
+    } else {
+        crate::tts_routing::Purpose::Listening
+    };
+    let input = resolve_narrator(&app, &project_id, &chapter_id, input, purpose).await?;
     let db = db(&app)?;
     let root = sources(&app)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -78,7 +86,9 @@ pub(crate) async fn chapter_audio_check(
                 &project_id,
                 &chapter_id,
                 input,
-                |model| super::plan::SynthesisDevice::for_model(&app, choice, model),
+                |model, language, revision| {
+                    crate::tts_routing::synthesis_device(&app, choice, model, language, revision)
+                },
             )
             .await?;
             let redo = match (&outcome, inherit_from) {
@@ -119,6 +129,7 @@ pub(crate) async fn chapter_audio_start(
     chapter_id: String,
     input: ChapterAudioInput,
     request: ChapterAudioStart,
+    autoplay: Option<bool>,
 ) -> Result<ChapterAudioStatusView, ChapterAudioError> {
     if matches!(&request, ChapterAudioStart::Fresh { inherit_from: None })
         && let ChapterAudioInput::Listening { device, narrator } = &input
@@ -132,7 +143,42 @@ pub(crate) async fn chapter_audio_start(
         )
         .await;
     }
-    let input = resolve_narrator(&app, input).await?;
+    let purpose = if autoplay == Some(true) {
+        crate::tts_routing::Purpose::Listening
+    } else {
+        crate::tts_routing::Purpose::Production
+    };
+    let input = match (&request, &input) {
+        (
+            ChapterAudioStart::Resume { run_id } | ChapterAudioStart::Retake { run_id, .. },
+            ChapterAudioInput::Narrator {
+                voice: None,
+                device,
+            },
+        ) => {
+            let db = db(&app)?;
+            let previous = store::find(&db, run_id).await?;
+            if previous.project_id != project_id || previous.chapter_id != chapter_id {
+                return Err(ChapterAudioError::NotFound);
+            }
+            let voice = store::units(&db, run_id)
+                .await?
+                .into_iter()
+                .find_map(|unit| {
+                    let config = super::plan::UnitConfig::stored(&previous, &unit)?;
+                    Some(crate::voice_binding::VoiceRef::Preset {
+                        backend: config.backend,
+                        model: config.model,
+                        voice: unit.voice,
+                    })
+                });
+            ChapterAudioInput::Narrator {
+                voice,
+                device: *device,
+            }
+        }
+        _ => resolve_narrator(&app, &project_id, &chapter_id, input, purpose).await?,
+    };
     start_audio(app, project_id, chapter_id, input, request, None)
         .await
         .map(|(status, _)| status)
@@ -201,7 +247,15 @@ async fn admit_audio(
                     &project_id,
                     &chapter_id,
                     input,
-                    |model| super::plan::SynthesisDevice::for_model(&app, choice, model),
+                    |model, language, revision| {
+                        if fresh {
+                            crate::tts_routing::synthesis_device(
+                                &app, choice, model, language, revision,
+                            )
+                        } else {
+                            super::plan::SynthesisDevice::for_model(&app, choice, model)
+                        }
+                    },
                 )
                 .await
             })
@@ -436,11 +490,71 @@ pub(crate) async fn chapter_audio_adopt(
         &project_id,
         &run_id,
         &operation_id,
-        store::Decision::Adopt,
+        store::Decision::Adopt {
+            sources: Some(&sources(&app)?),
+        },
     )
     .await?;
+    if row.kind == ChapterAudioKind::Retake.as_str() {
+        crate::tts_routing::preferences_changed(&app);
+    }
     emit(&app, &state, &db, &row).await;
     store::run_view(&db, &state, &row).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn tts_retake_rating(
+    app: tauri::AppHandle,
+    project_id: String,
+    run_id: String,
+    index: u32,
+) -> Result<Option<crate::tts_routing::Rating>, ChapterAudioError> {
+    let db = db(&app)?;
+    let row = store::find(&db, &run_id).await?;
+    if row.project_id != project_id {
+        return Err(ChapterAudioError::NotFound);
+    }
+    let artifact = store::retake_artifact(
+        Some(&sources(&app)?),
+        &app.state::<ChapterAudioState>(),
+        &db,
+        &row,
+        index,
+    )
+    .await?;
+    crate::tts_routing::rating(&db, &artifact.id)
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn tts_rate_retake(
+    app: tauri::AppHandle,
+    project_id: String,
+    run_id: String,
+    index: u32,
+    rating: Option<crate::tts_routing::Rating>,
+) -> Result<(), ChapterAudioError> {
+    let db = db(&app)?;
+    let row = store::find(&db, &run_id).await?;
+    if row.project_id != project_id {
+        return Err(ChapterAudioError::NotFound);
+    }
+    let artifact = store::retake_artifact(
+        Some(&sources(&app)?),
+        &app.state::<ChapterAudioState>(),
+        &db,
+        &row,
+        index,
+    )
+    .await?;
+    crate::tts_routing::rate(&db, &artifact, rating)
+        .await
+        .map_err(|_| ChapterAudioError::WriteFailed)?;
+    crate::tts_routing::preferences_changed(&app);
+    Ok(())
 }
 
 /// 放弃待采用版本：幂等；不删除任何音频，当前采用版本不变。

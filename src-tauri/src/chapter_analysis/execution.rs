@@ -561,7 +561,7 @@ mod tests {
                     device: None,
                     narrator,
                 },
-                |_| Ok(audio::plan::SynthesisDevice::Cpu),
+                |_, _, _| Ok(audio::plan::SynthesisDevice::Cpu),
             )
         };
         let blocker = |outcome| match outcome {
@@ -666,7 +666,7 @@ mod tests {
             "project",
             "chapter",
             crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },
-            |_| Ok(crate::chapter_audio::plan::SynthesisDevice::Cpu),
+            |_, _, _| Ok(crate::chapter_audio::plan::SynthesisDevice::Cpu),
         )
         .await
         .unwrap()

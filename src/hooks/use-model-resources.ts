@@ -6,6 +6,7 @@ import type { ModelEntry } from "@/lib/models";
 
 export type ModelResources = {
   entries: ModelEntry[];
+  hasSnapshot: boolean;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -14,6 +15,7 @@ export type ModelResources = {
 const listeners = new Set<() => void>();
 let state: ModelResources = {
   entries: [],
+  hasSnapshot: false,
   loading: true,
   error: null,
   refresh,
@@ -51,7 +53,12 @@ function refresh(): Promise<void> {
       if (message.type === "snapshot") {
         for (const update of message.updates)
           latest.set(`${update.backend}/${update.model}`, update);
-        publish({ entries: message.entries, loading: false, error: null });
+        publish({
+          entries: message.entries,
+          hasSnapshot: true,
+          loading: false,
+          error: null,
+        });
         return;
       }
       const update = message.update,

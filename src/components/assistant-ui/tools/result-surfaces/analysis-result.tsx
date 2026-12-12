@@ -1,12 +1,22 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
+import {
+  BookOpenIcon,
+  CheckIcon,
+  RefreshCwIcon,
+  TrashIcon,
+  UserRoundCheckIcon,
+} from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
   CardContent,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -154,14 +164,34 @@ export function AnalysisResultSurface({
     }
   }
 
-  function candidateStatus(value: Candidate_Serialize): string {
-    if (value.status === "applied") return t`已采用`;
-    if (value.status === "discarded") return t`已放弃`;
+  function candidateDetail(value: Candidate_Serialize): string | null {
+    if (value.status === "applied" || value.status === "discarded") return null;
     if (value.sourceChanged)
       return t`章节来源已变化，请重新分析或打开检查器核对。`;
     if (value.stale) return t`归属候选已过期，请重新分析。`;
     return t`候选待采用 · 覆盖 ${value.differences.length} 处归属`;
   }
+  const candidateDetailText = candidate ? candidateDetail(candidate) : null;
+  const statusBadge =
+    result.kind === "published"
+      ? { label: t`已保存`, variant: "secondary" as const }
+      : candidate
+        ? candidate.status === "applied"
+          ? { label: t`已采用`, variant: "secondary" as const }
+          : candidate.status === "discarded"
+            ? { label: t`已放弃`, variant: "outline" as const, muted: true }
+            : candidate.sourceChanged || candidate.stale
+              ? { label: t`已过期`, variant: "warning" as const }
+              : { label: t`待采用`, variant: "outline" as const }
+        : null;
+  const canDecideCandidate =
+    candidate?.status === "pending" && !operation && !!operations;
+  const showFooter = !!context.onReview || canDecideCandidate;
+  const reviewLabel = t({
+    message: "查看归属",
+    comment:
+      "Open the saved speaker assignments or attribution candidate in the chapter reader.",
+  });
 
   return (
     <div data-analysis-review-card={reference.id} className="space-y-3">
@@ -186,18 +216,30 @@ export function AnalysisResultSurface({
       {(result.kind !== "reading" || context.onReview) && (
         <Card size="sm" variant="muted">
           <CardHeader>
-            <CardTitle className="font-semibold">
+            <CardTitle className="flex items-center gap-1.5 font-semibold">
+              <UserRoundCheckIcon
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
               <Trans>角色归属</Trans>
             </CardTitle>
-            {result.kind === "published" && (
-              <CardAction className="text-xs leading-5 text-muted-foreground">
-                <Trans>已保存</Trans>
+            {statusBadge && (
+              <CardAction>
+                <Badge
+                  role="status"
+                  variant={statusBadge.variant}
+                  className={
+                    statusBadge.muted ? "text-muted-foreground" : undefined
+                  }
+                >
+                  {statusBadge.label}
+                </Badge>
               </CardAction>
             )}
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-2.5">
             {result.kind === "published" && result.counts && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 <Plural
                   value={result.counts.segments}
                   one="已标注 # 个片段"
@@ -235,9 +277,15 @@ export function AnalysisResultSurface({
                 }}
               />
             )}
-            {candidate && (
-              <p role="status" className="text-xs font-medium">
-                {candidateStatus(candidate)}
+            {candidateDetailText && (
+              <p
+                className={
+                  candidate?.sourceChanged || candidate?.stale
+                    ? "text-xs text-warning-foreground"
+                    : "text-xs text-muted-foreground tabular-nums"
+                }
+              >
+                {candidateDetailText}
               </p>
             )}
             {operation?.failed && operations && (
@@ -271,24 +319,48 @@ export function AnalysisResultSurface({
                 </Button>
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              {context.onReview && (
-                <Button
-                  size="sm"
-                  onClick={(event) =>
-                    context.onReview?.(reference, event.currentTarget)
-                  }
-                >
-                  <Trans comment="Open the saved speaker assignments or attribution candidate in the chapter reader.">
-                    查看归属
-                  </Trans>
-                </Button>
-              )}
-              {candidate?.status === "pending" && !operation && operations && (
+          </CardContent>
+          {showFooter && (
+            <CardFooter className="justify-between gap-2 border-border/50 bg-background/55 py-2">
+              {canDecideCandidate && candidate ? (
                 <>
+                  <div className="flex items-center gap-1">
+                    {context.onReview && (
+                      <TooltipIconButton
+                        tooltip={reviewLabel}
+                        side="top"
+                        className="size-7 text-muted-foreground hover:text-foreground"
+                        onClick={(event) =>
+                          context.onReview?.(reference, event.currentTarget)
+                        }
+                      >
+                        <BookOpenIcon className="size-3.5" />
+                      </TooltipIconButton>
+                    )}
+                    {context.onReanalyze && (
+                      <TooltipIconButton
+                        tooltip={t`重新分析`}
+                        side="top"
+                        className="size-7 text-muted-foreground hover:text-foreground"
+                        onClick={() =>
+                          context.onReanalyze?.(candidate.chapterId)
+                        }
+                      >
+                        <RefreshCwIcon className="size-3.5" />
+                      </TooltipIconButton>
+                    )}
+                    <TooltipIconButton
+                      tooltip={t`放弃候选`}
+                      side="top"
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                      disabled={busy || prepareFailed}
+                      onClick={() => void submit(true)}
+                    >
+                      <TrashIcon className="size-3.5" />
+                    </TooltipIconButton>
+                  </div>
                   <Button
                     size="sm"
-                    variant={context.onReview ? "secondary" : "default"}
                     disabled={
                       busy ||
                       prepareFailed ||
@@ -298,29 +370,25 @@ export function AnalysisResultSurface({
                     }
                     onClick={() => void submit(false)}
                   >
+                    <CheckIcon data-icon="inline-start" />
                     <Trans>采用候选</Trans>
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || prepareFailed}
-                    onClick={() => void submit(true)}
-                  >
-                    <Trans>放弃候选</Trans>
-                  </Button>
-                  {context.onReanalyze && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => context.onReanalyze?.(candidate.chapterId)}
-                    >
-                      <Trans>重新分析</Trans>
-                    </Button>
-                  )}
                 </>
-              )}
-            </div>
-          </CardContent>
+              ) : context.onReview ? (
+                <Button
+                  size="sm"
+                  className="ml-auto"
+                  variant={result.kind === "published" ? "default" : "outline"}
+                  onClick={(event) =>
+                    context.onReview?.(reference, event.currentTarget)
+                  }
+                >
+                  <BookOpenIcon data-icon="inline-start" />
+                  {reviewLabel}
+                </Button>
+              ) : null}
+            </CardFooter>
+          )}
         </Card>
       )}
     </div>

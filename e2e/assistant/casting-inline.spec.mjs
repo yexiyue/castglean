@@ -7,6 +7,8 @@ async function openCasting(page, extra) {
     window.Audio = class extends EventTarget {
       paused = true;
       ended = false;
+      currentTime = 0;
+      duration = 2;
       load() {}
       removeAttribute() {}
       pause() {
@@ -14,8 +16,13 @@ async function openCasting(page, extra) {
         this.dispatchEvent(new Event("pause"));
       }
       play() {
+        if (window.fixture.blockAutoplay) {
+          window.fixture.blockedAuditions = (window.fixture.blockedAuditions ?? 0) + 1;
+          return Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+        }
         this.paused = false;
         this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
         return Promise.resolve();
       }
     };
@@ -33,6 +40,90 @@ async function openCasting(page, extra) {
   const narrator = result.getByRole("button", { name: /^旁白/ });
   await narrator.click();
   return { input, result, narrator };
+}
+
+async function verifyBlindComparison(page, theme, testInfo) {
+  const { result } = await openCasting(page, `castingBlind=1&theme=${theme}`);
+  await result.getByRole("button", { name: "双样本盲听" }).press("Enter");
+  const blind = result.getByRole("region", { name: "双样本盲听" });
+  await blind.getByRole("textbox", { name: "盲听文本" }).fill("山风吹过松林。");
+  await blind.getByRole("button", { name: "生成两段试听" }).click();
+  await expect(blind.getByRole("button", { name: "试听 A" })).toBeEnabled();
+  await expect(blind.getByRole("button", { name: "试听 B" })).toBeDisabled();
+  await blind.getByRole("button", { name: "重试未完成样本" }).click();
+  await expect(blind.getByRole("button", { name: "更喜欢 A" })).toBeDisabled();
+  await expect(blind.getByText(/Heart|Bella/)).toHaveCount(0);
+  await page.evaluate(() => { window.fixture.blockAutoplay = true; });
+  await blind.getByRole("button", { name: "试听 A" }).click();
+  const playA = blind.getByRole("button", { name: "试听 A" });
+  await expect.poll(() => page.evaluate(() => window.fixture.blockedAuditions ?? 0)).toBeGreaterThan(0);
+  await expect(playA).toBeEnabled();
+  await expect(blind.getByRole("button", { name: "赞", exact: true })).toHaveCount(0);
+  await expect(blind.getByRole("button", { name: "更喜欢 A" })).toBeDisabled();
+  await page.evaluate(() => { window.fixture.blockAutoplay = false; });
+  await playA.click();
+  await expect(page.getByText("音色试听", { exact: true })).toHaveCount(0);
+  await expect(blind.getByRole("button", { name: "赞", exact: true })).toHaveCount(1);
+  await blind.getByRole("button", { name: "试听 B" }).click();
+  await blind.getByRole("button", { name: "更喜欢 A" }).click();
+  await expect(blind.getByText("Heart · Kokoro")).toBeVisible();
+  await expect(blind.getByText("Bella · Kokoro")).toBeVisible();
+  const dislike = blind.getByRole("button", { name: "踩", exact: true }).first();
+  const like = blind.getByRole("button", { name: "赞", exact: true }).first();
+  const likeGlyph = await like.locator("svg").innerHTML();
+  const dislikeGlyph = await dislike.locator("svg").innerHTML();
+  const rating = like.locator("..");
+  const captureRating = async (name) => {
+    await page.mouse.move(100, 60);
+    await rating.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await rating.screenshot({ path: testInfo.outputPath(name), animations: "disabled" });
+  };
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(dislike).toHaveAttribute("aria-pressed", "false");
+  await dislike.click();
+  await expect(dislike).toHaveAttribute("aria-pressed", "true");
+  expect(await dislike.locator("svg").innerHTML()).toBe(dislikeGlyph);
+  await captureRating("rating-dislike.png");
+  // 点踩原因是官方 Select：点开触发器再选项，核对显示文字与写下去的值。
+  await blind.getByRole("combobox", { name: "点踩原因" }).click();
+  await page.getByRole("option", { name: "读错或有杂音", exact: true }).click();
+  await expect(blind.getByRole("combobox", { name: "点踩原因" })).toHaveText("读错或有杂音");
+  await expect.poll(() => page.evaluate(() => window.fixture.calls.filter(
+    ({ command }) => command === "tts_comparison_rate"
+  ).at(-1)?.args)).toMatchObject({ side: "a", rating: "pronunciation" });
+  await dislike.click();
+  await expect(dislike).toHaveAttribute("aria-pressed", "false");
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  expect(await like.locator("svg").innerHTML()).toBe(likeGlyph);
+  await captureRating("rating-like.png");
+  await blind.getByRole("button", { name: "发起新一轮盲听" }).click();
+  await blind.getByRole("button", { name: "生成两段试听" }).click();
+  await blind.getByRole("button", { name: "上一轮盲听" }).click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await blind.getByRole("button", { name: "下一轮盲听" }).click();
+  await expect(blind.getByRole("button", { name: "重试未完成样本" })).toBeVisible();
+  await blind.getByRole("button", { name: "上一轮盲听" }).click();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  const calls = await page.evaluate(() => window.fixture.calls);
+  expect(calls.filter(({ command }) => command === "voice_binding_adopt_binding")).toHaveLength(0);
+  const created = calls.find(({ command }) => command === "tts_comparison_create");
+  await blind.getByRole("button", { name: "采用绑定" }).first().click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls.find(
+    ({ command }) => command === "voice_binding_adopt_binding"
+  )?.args.source)).toEqual({
+    kind: "comparison",
+    comparisonId: created.args.request.id,
+    side: "a",
+  });
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`blind comparison recovers a failed side and shows saved rating (${theme})`, async ({ page }, testInfo) => {
+    await verifyBlindComparison(page, theme, testInfo);
+  });
 }
 
 for (const locale of ["zh", "en"]) {

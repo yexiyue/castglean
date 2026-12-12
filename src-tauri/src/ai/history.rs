@@ -97,8 +97,32 @@ pub(super) fn session_info(row: ai_session::Model) -> Result<SessionInfo, AiErro
             .map_err(|_| AiError::StorageFailed)?,
     })
 }
+// Creation uses fractional Unix seconds for ordering. Older records and
+// completion timestamps use whole seconds.
+fn whole_seconds(timestamp: &str) -> Option<u32> {
+    let seconds = match timestamp.split_once('.') {
+        Some((seconds, fraction))
+            if (1..=9).contains(&fraction.len())
+                && fraction.bytes().all(|digit| digit.is_ascii_digit()) =>
+        {
+            seconds
+        }
+        Some(_) => return None,
+        None => timestamp,
+    };
+    seconds.parse().ok()
+}
+
 pub(super) fn run_info(row: ai_run::Model) -> Result<RunInfo, AiError> {
+    let started_at_seconds = whole_seconds(&row.created_at);
+    let elapsed_seconds = row
+        .finished_at
+        .as_deref()
+        .and_then(whole_seconds)
+        .and_then(|end| end.checked_sub(started_at_seconds?));
     Ok(RunInfo {
+        started_at_seconds,
+        elapsed_seconds,
         workspace_context: row.workspace_context.map(decode).transpose()?,
         id: row.id,
         session_id: row.session_id,
@@ -197,6 +221,7 @@ pub(crate) async fn page(
         .into_iter()
         .map(|row| row.request)
         .collect();
+    let plan = super::plan::read(&tx, &session.id).await?;
     tx.commit().await?;
     for message in &messages {
         if !matches!(message.role.as_str(), "user" | "assistant")
@@ -215,6 +240,7 @@ pub(crate) async fn page(
         .map(message_info)
         .collect::<Result<_, _>>()?;
     Ok(HistoryPage {
+        plan,
         interrupts,
         contexts,
         session: session_info(session)?,
@@ -279,4 +305,46 @@ pub(crate) fn current_sessions() -> sea_orm::sea_query::SelectStatement {
         .column(ai_session::Column::Id)
         .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
         .into_query()
+}
+
+#[derive(serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SessionActivity {
+    Running,
+    Question,
+    Approval,
+}
+
+#[derive(serde::Serialize, specta::Type)]
+pub(crate) struct ActiveSession {
+    pub id: String,
+    pub title: String,
+    pub activity: SessionActivity,
+}
+
+pub(crate) async fn session_activity(
+    db: &DatabaseConnection,
+    project: &str,
+) -> Result<Vec<ActiveSession>, AiError> {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let rows = db.query_all_raw(Statement::from_sql_and_values(DbBackend::Sqlite,
+        "SELECT s.id,s.title,CASE
+         WHEN EXISTS(SELECT 1 FROM ai_interrupts WHERE session_id=s.id AND consumed_by IS NULL AND json_extract(request,'$.reason')=?) THEN 'approval'
+         WHEN EXISTS(SELECT 1 FROM ai_interrupts WHERE session_id=s.id AND consumed_by IS NULL) THEN 'question'
+         WHEN EXISTS(SELECT 1 FROM ai_runs WHERE session_id=s.id AND status IN ('queued','running','cancelling')) THEN 'running'
+         END AS activity FROM ai_sessions s WHERE project_id=? AND task_kind='project_assistant' AND protocol_version=? AND activity IS NOT NULL ORDER BY (activity='running'), s.created_at DESC,s.id DESC",
+        [crate::voice_binding::suggest::auditions::APPROVAL_REASON.into(),project.into(), super::PROTOCOL_VERSION.into()])).await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(ActiveSession {
+                id: row.try_get("", "id")?,
+                title: row.try_get("", "title")?,
+                activity: match row.try_get::<String>("", "activity")?.as_str() {
+                    "approval" => SessionActivity::Approval,
+                    "question" => SessionActivity::Question,
+                    _ => SessionActivity::Running,
+                },
+            })
+        })
+        .collect()
 }

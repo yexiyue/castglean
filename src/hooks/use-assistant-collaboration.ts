@@ -1,5 +1,8 @@
 import { useState } from "react";
-import type { AgentControl, AgentPage } from "@/lib/bindings";
+import type {
+  AgentControl,
+  AgentPage_Serialize as AgentPage,
+} from "@/lib/bindings";
 
 type Destination = {
   runId: string;
@@ -12,6 +15,7 @@ export function useAssistantCollaboration(
   readOnly: boolean,
 ) {
   const [destination, setDestination] = useState<Destination>();
+  const [stops, setStops] = useState<Record<string, "pending" | "failed">>({});
   const run = page?.run;
   const enabled =
     !readOnly &&
@@ -22,11 +26,26 @@ export function useAssistantCollaboration(
     enabled && page
       ? page.records
           .filter((record) => record.runId === run.id)
-          .flatMap((record) => record.subagents)
+          .flatMap((record) => record.subagents ?? [])
           .filter((task) => task.state === "running")
           .map((task) => [task.id, task] as const)
       : [],
   );
+  // A resumed task can have the same tool id and a new start time.
+  const stopKeys = new Map(
+    Array.from(runningTasks, ([id, task]) => [
+      id,
+      JSON.stringify([page?.session.id, run?.id, id, task.timing?.startedAtMs]),
+    ]),
+  );
+  const activeKeys = new Set(stopKeys.values());
+  if (Object.keys(stops).some((key) => !activeKeys.has(key))) {
+    setStops(
+      Object.fromEntries(
+        Object.entries(stops).filter(([key]) => activeKeys.has(key)),
+      ),
+    );
+  }
   const task =
     destination && destination.runId === run?.id
       ? runningTasks.get(destination.taskId)
@@ -49,8 +68,18 @@ export function useAssistantCollaboration(
         current === destination ? undefined : current,
       );
     },
+    stopState: (id: string) => stops[stopKeys.get(id) ?? ""],
     async stopTask(id: string) {
-      if (runningTasks.has(id)) await control(id, { kind: "stop" });
+      const key = stopKeys.get(id);
+      if (!key || stops[key] === "pending") return;
+      setStops((previous) => ({ ...previous, [key]: "pending" }));
+      try {
+        await control(id, { kind: "stop" });
+      } catch {
+        setStops((previous) =>
+          previous[key] ? { ...previous, [key]: "failed" } : previous,
+        );
+      }
     },
   };
 }

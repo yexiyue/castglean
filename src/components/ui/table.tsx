@@ -65,6 +65,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
 function TableRow({
   className,
   interactive = false,
+  progress,
   ...props
 }: React.ComponentProps<"tr"> & {
   /**
@@ -74,16 +75,31 @@ function TableRow({
    * 逃出整行、铺满窗口，导致点击任何位置都触发行内操作。
    */
   interactive?: boolean;
+  /**
+   * 行底进度条（0–100）。由 `list-progress` 以行背景的渐变在底边画 3px 细条：
+   * 表格行在 WebKit 不可定位，不能靠行内绝对定位的子元素来画。paused 用弱化色。
+   */
+  progress?: { value: number; paused?: boolean } | null;
 }) {
+  const percent =
+    progress == null ? null : Math.min(100, Math.max(0, progress.value));
   return (
     <tr
       data-slot="table-row"
       data-interactive={interactive || undefined}
+      data-progress={percent === null ? undefined : percent}
+      data-progress-paused={progress?.paused || undefined}
       className={cn(
         "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
         interactive && "cursor-pointer",
+        percent === null ? undefined : "list-progress",
         className,
       )}
+      style={
+        percent === null
+          ? undefined
+          : ({ "--list-progress": `${percent}%` } as React.CSSProperties)
+      }
       {...props}
     />
   );
@@ -105,8 +121,13 @@ const headVariants = cva(
         md: "max-w-56",
         lg: "max-w-64",
       },
+      /** end：可比较的数值（数量、时长、大小、时间）右对齐。不叫 align，避免与单元格的废弃 HTML align 属性撞名。 */
+      alignText: {
+        start: "",
+        end: "text-right",
+      },
     },
-    defaultVariants: { width: "auto", truncate: "none" },
+    defaultVariants: { width: "auto", truncate: "none", alignText: "start" },
   },
 );
 
@@ -114,18 +135,19 @@ function TableHead({
   className,
   width,
   truncate,
+  alignText,
   ...props
 }: React.ComponentProps<"th"> & VariantProps<typeof headVariants>) {
   return (
     <th
       data-slot="table-head"
-      className={cn(headVariants({ width, truncate }), className)}
+      className={cn(headVariants({ width, truncate, alignText }), className)}
       {...props}
     />
   );
 }
 
-const cellVariants = cva("px-3 py-2.5 align-middle whitespace-nowrap", {
+const cellVariants = cva("px-3 py-2 align-middle whitespace-nowrap", {
   variants: {
     tone: {
       default: "",
@@ -146,6 +168,11 @@ const cellVariants = cva("px-3 py-2.5 align-middle whitespace-nowrap", {
       time: "w-28",
       full: "w-full",
     },
+    /** end：可比较的数值右对齐，配合 numeric 使用。 */
+    alignText: {
+      start: "",
+      end: "text-right",
+    },
     /** overlap：抬升行内交互控件所在的格（勾选框等），避免被行的悬浮底色压住。 */
     overlap: {
       true: "relative z-10",
@@ -155,6 +182,7 @@ const cellVariants = cva("px-3 py-2.5 align-middle whitespace-nowrap", {
     tone: "default",
     truncate: "none",
     width: "auto",
+    alignText: "start",
   },
 });
 
@@ -164,6 +192,7 @@ function TableCell({
   numeric,
   truncate,
   width,
+  alignText,
   overlap,
   ...props
 }: React.ComponentProps<"td"> & VariantProps<typeof cellVariants>) {
@@ -171,7 +200,7 @@ function TableCell({
     <td
       data-slot="table-cell"
       className={cn(
-        cellVariants({ tone, numeric, truncate, width, overlap }),
+        cellVariants({ tone, numeric, truncate, width, alignText, overlap }),
         className,
       )}
       {...props}

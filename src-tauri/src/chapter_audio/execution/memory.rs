@@ -1,6 +1,6 @@
 /// A failed read must not reuse a previous estimate when deciding to retain a model.
 #[cfg(not(target_os = "macos"))]
-pub(super) fn available_bytes() -> Option<u64> {
+pub(crate) fn available_bytes() -> Option<u64> {
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing()
             .with_memory(sysinfo::MemoryRefreshKind::nothing().with_ram()),
@@ -10,7 +10,7 @@ pub(super) fn available_bytes() -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn available_bytes() -> Option<u64> {
+pub(crate) fn available_bytes() -> Option<u64> {
     let mut level: libc::c_int = 0;
     let mut size = size_of::<libc::c_int>();
     // SAFETY: The name is terminated, and level and size are writable for this read.

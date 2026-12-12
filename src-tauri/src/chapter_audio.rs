@@ -22,6 +22,7 @@ pub(crate) mod store;
 mod types;
 mod waveform;
 
+pub(crate) use execution::memory::available_bytes as available_synthesis_memory;
 pub(crate) use execution::run;
 #[cfg(test)]
 pub(crate) use execution::tests::exercise_real_plan;

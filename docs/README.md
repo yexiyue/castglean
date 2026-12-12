@@ -25,3 +25,5 @@
 - [AG-UI 协议调研与 agent 线接入方案](research/ag-ui-adoption.md)：agent 线（Stitchwork/rig）与 CastGlean 桌面前后端切换 AG-UI + assistant-ui 的调研与方案，含 Rust types-only 选型；桌面已切换，验收进度见 OpenSpec。
 - [选角试听预览与审批闸门](research/casting-preview-approval.md)：选角子代理试听生成工具、HITL 审批模式调研与已拍板方案（审批处挂起等待），未实现。
 - [Agent 状态供给方案](research/agent-state-provision.md)：尾部状态块等五种主流模式调研与已拍板混合方案（受理快照+尾部状态块+按需工具+UI 投影，投影层实现不落事实），未实现。
+- [资源列表的排版、表格与分页](research/resource-list-layout-and-pagination.md)：模型中心与音色中心四处列表的现状审计、shadcn 官方可复用件、主流设计系统与同类产品的做法，以及统一方案；方案已实现，取舍见[决定记录](knowledge/decisions/resource-list-layout.md)，macOS 原生窗口未验。
+- [本机语音模型推荐与自动选择顺序](research/tts-model-recommendation-and-priority.md)：模型中心页顶推荐面板的现状审计、宿主推荐与路由的事实、设计规范与产品先例、拖拽排序组件选型和候选方案。调研后用户拍板「行内标记 + 设置「朗读」分区」「拖拽或上移下移，可恢复」，已于同日实现，见[决定记录](knowledge/decisions/speech-model-order.md)。

@@ -36,7 +36,7 @@ try {
  assert.equal(await splitCard.count(), 1);
  assert.match(await splitCard.innerText(), /章 · 新增 0 · 移除 0/);
  assert.equal(await page.getByText(/proposal_id/).count(), 0);
- await splitCard.getByRole("button",{name:"打开审阅弹窗调整",exact:true}).click();
+ await splitCard.getByRole("button",{name:"审阅调整",exact:true}).click();
  const proposal=page.getByRole("dialog",{name:"分章方案",exact:true});await proposal.waitFor();
  await proposal.getByRole("button",{name:"采用整套方案",exact:true}).click();
  await page.getByRole("dialog",{name:"确认采用分章方案"}).getByRole("button",{name:"确认采用"}).click();

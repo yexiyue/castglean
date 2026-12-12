@@ -1,4 +1,3 @@
-import { Radio } from "@animate-ui/react/primitives/base-ui/radio";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
@@ -7,7 +6,10 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import {
+  BookOpenIcon,
   CheckIcon,
+  FilesIcon,
+  FileTextIcon,
   FileUploadIcon,
   LoaderCircleIcon,
   PlusIcon,
@@ -27,7 +29,10 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup } from "@/components/ui/radio-group";
+import {
+  SegmentedControl,
+  type SegmentedControlOption,
+} from "@/components/ui/segmented-control";
 import { useDragImport } from "@/hooks/use-drag-import";
 import {
   commands,
@@ -36,11 +41,10 @@ import {
 } from "@/lib/bindings";
 import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
 import {
-  compareNaturalFilenames,
   hasGarbledSamples,
   inferBookTitle,
   isSupportedEncoding,
-  shouldAutoSortFilenames,
+  sortNumberedFiles,
   stripTxtExtension,
 } from "@/lib/import-helpers";
 import {
@@ -98,41 +102,31 @@ function ImportModeSegmented({
   onChange,
 }: ImportModeSegmentedProps) {
   const { t } = useLingui();
-  const options: { value: ImportMode; label: string }[] = [
-    { value: "book", label: t`整本自动分章` },
-    { value: "chapters", label: t`每文件一章` },
+  const options: SegmentedControlOption<ImportMode>[] = [
+    { value: "book", label: t`整本自动分章`, icon: <BookOpenIcon /> },
+    {
+      value: "chapters",
+      label: t`每文件一章`,
+      icon: <FileTextIcon />,
+    },
   ];
   if (allowSeparate) {
-    options.push({ value: "separate", label: t`每文件一本书` });
+    options.push({
+      value: "separate",
+      label: t`每文件一本书`,
+      icon: <FilesIcon />,
+    });
   }
   return (
-    <RadioGroup
+    <SegmentedControl
       aria-label={t`TXT 导入方式`}
       aria-describedby={describedBy}
       value={value}
       disabled={disabled}
-      onValueChange={(next: string) => {
-        if (next === "book" || next === "chapters" || next === "separate") {
-          onChange(next);
-        }
-      }}
-      className={cn(
-        "inline-flex h-8 items-center gap-0.5 rounded-lg bg-muted p-0.75",
-        fullWidth ? "w-full" : "w-full md:w-auto",
-      )}
-    >
-      {options.map((option) => (
-        <Radio.Root
-          key={option.value}
-          value={option.value}
-          nativeButton
-          render={<button type="button" />}
-          className="inline-flex h-full flex-1 items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs dark:aria-checked:bg-card"
-        >
-          {option.label}
-        </Radio.Root>
-      ))}
-    </RadioGroup>
+      fullWidth={fullWidth}
+      onValueChange={onChange}
+      options={options}
+    />
   );
 }
 
@@ -185,6 +179,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   } | null>(null);
   const [navigationBlocked, setNavigationBlocked] = useState(false);
   const importingRef = useRef(false);
+  const [refreshId, setRefreshId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
 
@@ -262,7 +257,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   async function importSource(
     project: LocalProjectSnapshot_Serialize,
     file: FilePreview,
-  ): Promise<LocalProjectSnapshot_Serialize> {
+  ): Promise<number> {
     const importReq = session.operations[file.id] ?? {
       projectId: project.id,
       revision: project.revision,
@@ -279,7 +274,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     };
     session.operations[file.id] = importReq;
     try {
-      await commands.localProjectImport(importReq);
+      return (await commands.localProjectImport(importReq)).revision;
     } catch (cause) {
       if (
         typeof cause === "string" &&
@@ -301,7 +296,6 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       }
       throw cause;
     }
-    return commands.localProjectSnapshot(project.id);
   }
 
   const failure = useCallback(
@@ -400,27 +394,28 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
             fileId: file.id,
           });
         }
-        if (session.mode === "separate") {
-          const existing = session.bookDrafts[file.id];
-          const bookTitle =
-            stripTxtExtension(file.filename) ||
-            title ||
-            file.filename.slice(0, 80);
-          project = existing
-            ? await commands.localProjectSnapshot(existing)
-            : await commands.localProjectCreate(bookTitle, "");
-          session.bookDrafts[file.id] = project.id;
-        } else {
-          project ??= await commands.localProjectCreate(
-            title,
-            draft.description,
-          );
-        }
-        if (!firstId) firstId = project.id;
-        if (project.id === firstId) accept(project);
-        else upsertProject(project);
         try {
-          project = await importSource(project, file);
+          if (session.mode === "separate") {
+            const existing = session.bookDrafts[file.id];
+            const bookTitle =
+              stripTxtExtension(file.filename) ||
+              title ||
+              file.filename.slice(0, 80);
+            project = existing
+              ? await commands.localProjectSnapshot(existing)
+              : await commands.localProjectCreate(bookTitle, "");
+            session.bookDrafts[file.id] = project.id;
+          } else {
+            project ??= await commands.localProjectCreate(
+              title,
+              draft.description,
+            );
+          }
+          if (!firstId) firstId = project.id;
+          if (project.id === firstId) accept(project);
+          else upsertProject(project);
+          const revision = await importSource(project, file);
+          project = { ...project, revision };
         } catch (cause) {
           updateImportSession(session, (value) => {
             value.errors[file.id] =
@@ -431,8 +426,6 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           }
           throw cause;
         }
-        if (project.id === firstId) accept(project);
-        else upsertProject(project);
         updateImportSession(session, (value) => {
           value.files = value.files.filter((f) => f.id !== file.id);
           value.completed.push({
@@ -443,6 +436,20 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           delete value.operations[file.id];
           finishBatchIfEmpty(value);
         });
+        // The receipt is authoritative even if refreshing the book fails.
+        try {
+          project = await commands.localProjectSnapshot(project.id);
+        } catch {
+          if (mounted.current) {
+            if (project.id === firstId) setCurrent(project);
+            setRefreshId(project.id);
+            setProjectState("failed");
+            setError(t`文件已导入，无法刷新工程。请重新读取工程。`);
+          }
+          return;
+        }
+        if (project.id === firstId) accept(project);
+        else upsertProject(project);
         if (!mounted.current) return;
       }
     } finally {
@@ -469,12 +476,9 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     if (!selected.length) return;
     const hadPending = session.files.length > 0;
     const combined = [...session.files, ...selected];
-    const nextFiles =
-      !session.manualOrder && shouldAutoSortFilenames(combined)
-        ? [...combined].sort((a, b) =>
-            compareNaturalFilenames(a.filename, b.filename),
-          )
-        : combined;
+    const nextFiles = session.manualOrder
+      ? combined
+      : sortNumberedFiles(combined);
     updateImportSession(session, (value) => {
       value.files = nextFiles;
     });
@@ -522,10 +526,17 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   });
 
   async function reloadProject(): Promise<void> {
-    const id = current?.id ?? requestedDraft;
+    const id = refreshId ?? current?.id ?? requestedDraft;
     if (!id) return;
     const next = await commands.localProjectSnapshot(id);
-    accept(next);
+    if (refreshId && id !== current?.id) upsertProject(next);
+    else accept(next);
+    setRefreshId(null);
+    if (refreshId && !session.files.length) {
+      setDraft({ title: "", description: "" });
+      await openChapters(current?.id ?? id);
+      return;
+    }
     setProjectState("ready");
     updateImportSession(session, (value) => {
       for (const fileId of Object.keys(value.errors)) {
@@ -579,8 +590,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
         });
       } catch (cause) {
         updateImportSession(session, (value) => {
-          value.errors[file.id] =
-            typeof cause === "string" ? cause : "unknown";
+          value.errors[file.id] = typeof cause === "string" ? cause : "unknown";
         });
         throw cause;
       }
@@ -749,7 +759,8 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   }
 
   const modeHint = describeImportMode();
-  const showTopError = (Boolean(error) || loadError) && !dragging && !inlineError;
+  const showTopError =
+    (Boolean(error) || loadError) && !dragging && !inlineError;
   const showReload =
     projectState === "failed" ||
     Object.values(session.errors).includes("conflict");

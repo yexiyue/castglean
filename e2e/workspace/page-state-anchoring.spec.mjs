@@ -33,7 +33,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await page.getByRole("searchbox", { name: "搜索模型" }).fill("不存在");
     const modelState = page.locator('[data-app-state="search"]').filter({ hasText: "没有匹配的模型" });
     await assertCentered(modelState, 350);
-    assert.equal(await page.locator('[class*="resource-model-columns"]:visible').count(), 0);
+    assert.equal(await page.locator('[data-slot="list-table"]:visible, [data-slot="list-cards"]:visible').count(), 0);
 
     await page.goto("http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1");
     await assertCentered(page.locator('[data-app-state="empty"]').filter({ hasText: "还没有工程" }), 350);
@@ -49,7 +49,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await page.goto("http://localhost:1437/voices?fixture=desktop&library=mine");
     const openVoice = page.getByRole("button", { name: "查看音色「山风」" });
     await openVoice.click();
-    const voice = page.getByRole("dialog", { name: "山风" });
+    const voice = page.getByRole("region", { name: "山风" });
     await voice.locator('[data-app-state="empty"]').getByText("暂无工程绑定此音色。").waitFor();
     await page.keyboard.press("Escape");
     await voice.waitFor({ state: "hidden" });
@@ -76,7 +76,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await (await chapterTask(page, "分析本章角色")).click();
     await page.locator("[data-segment-id]").first().waitFor();
     await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-    const audioSettings = page.getByRole("dialog", { name: "本书音频设置" });
+    const audioSettings = page.getByRole("region", { name: "本书音频设置" });
     await audioSettings.getByRole("radio", { name: "多角色" }).check();
     await expect(audioSettings.getByRole("radio", { name: "多角色" })).toBeChecked();
     assert.equal(await audioSettings.locator('[data-slot="separator"]').count(), 0);

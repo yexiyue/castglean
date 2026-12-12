@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { commands } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { synthesisDeviceLabel } from "@/lib/models";
 
 const itemSchema = z.object({
   id: z.string(),
@@ -183,8 +184,8 @@ export function CastingApproval({
                   </label>
                   <p className="text-xs wrap-anywhere text-muted-foreground">
                     {source.kind === "directory"
-                      ? `${source.label} · ${source.backend} / ${source.model} · ${source.device}`
-                      : `${source.engine} · ${source.device} · ${source.description}`}
+                      ? `${source.label} · ${source.backend} / ${source.model} · ${synthesisDeviceLabel(source.device)}`
+                      : `${source.engine} · ${synthesisDeviceLabel(source.device)} · ${source.description}`}
                   </p>
                   {resource ? null : (
                     <p className="text-xs text-muted-foreground">

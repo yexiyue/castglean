@@ -6,18 +6,21 @@ import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import { DetailHero } from "@/components/detail-hero";
 import { PlusIcon, UploadIcon } from "@/components/icons";
-import { type ListView, ListViewMenu } from "@/components/list-view-menu";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelSelect } from "@/components/models/model-select";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import { PageShell } from "@/components/page-shell";
+import {
+  ListPage,
+  ListRefreshError,
+  ListRefreshing,
+  ListResults,
+  ListToolbar,
+  type ListView,
+  ListViewToggle,
+} from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useModelResources } from "@/hooks/use-model-resources";
@@ -28,7 +31,7 @@ import { modelId } from "@/lib/models";
 import { AuditionPanel } from "./audition-panel";
 import { ImportVoiceDialog } from "./import-voice-dialog";
 import { MyVoiceLibrary } from "./my-voice-library";
-import { VoiceDetailContent } from "./voice-detail-content";
+import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
 import { VoiceLibraryRows } from "./voice-library-rows";
 import { VoiceTransferTasks } from "./voice-transfer-tasks";
 
@@ -64,6 +67,14 @@ export function VoiceLibrary() {
   );
   const voice = presets.find((item) => item.key === selected);
   const browser = !isTauri();
+  const initialLoading = resources.loading && !resources.hasSnapshot;
+  const loadingLabel = t`正在读取预置音色…`;
+  const errorTitle = t`预置音色读取失败`;
+  const retry = (
+    <Button variant="outline" onClick={() => void resources.refresh()}>
+      <Trans>重试读取</Trans>
+    </Button>
+  );
   return (
     <PageShell
       active="voices"
@@ -111,100 +122,140 @@ export function VoiceLibrary() {
       }
     >
       {browser ? (
-        <div
-          className="mx-auto w-full max-w-6xl px-6 py-12"
-          style={{ paddingBottom: "max(3rem, var(--voice-player-inset, 0px))" }}
-        >
+        <ListPage>
           <BrowserPreviewGuide
+            className="min-h-80"
             summary={
               <Trans>
                 预置音色、音色包导入与音色创建依赖本机模型和文件，请在桌面应用中使用。
               </Trans>
             }
           />
-        </div>
+        </ListPage>
+      ) : library === "mine" ? (
+        <MyVoiceLibrary
+          transfers={transfers}
+          view={view}
+          viewControl={<ListViewToggle value={view} onChange={setView} />}
+          onImport={() => setImportOpen(true)}
+        />
       ) : (
-        <div
-          className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 px-5 pt-5"
-          style={{ paddingBottom: "max(2rem, var(--voice-player-inset, 0px))" }}
+        <VoiceInspectorSplit
+          inspector={
+            voice ? (
+              <VoiceInspector
+                title={voice.name}
+                onClose={() => setSelected(null)}
+              >
+                <DetailHero
+                  surface="panel"
+                  onClose={() => setSelected(null)}
+                  icon={<ModelLogo backend={voice.model.backend} size="lg" />}
+                  title={voice.name}
+                  badge={
+                    <Badge variant="outline" className="bg-background/80">
+                      <Trans comment="模型附带的声音，不能在音色库中重命名或删除">
+                        模型预置音色
+                      </Trans>
+                    </Badge>
+                  }
+                  description={voice.model.name}
+                  meta={
+                    <>
+                      <span>{`${voice.model.backend}/${voice.model.model || "—"}`}</span>
+                      <span
+                        aria-hidden="true"
+                        className="text-muted-foreground/60"
+                      >
+                        ·
+                      </span>
+                      <ResourceStateBadge resource={voice.model.resource} />
+                    </>
+                  }
+                />
+                <AuditionPanel
+                  key={voice.key}
+                  layout="panel"
+                  studio={studio}
+                  voice={{ kind: "preset", voice: voice.id }}
+                  fixedModel={modelId(voice.model)}
+                />
+              </VoiceInspector>
+            ) : null
+          }
         >
-          {library === "preset" && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SearchInput
-                className="w-64 max-w-full"
-                aria-label={t`搜索预置音色`}
-                placeholder={t`搜索音色或模型…`}
-                value={query}
-                onValueChange={setQuery}
-              />
-              <div className="flex max-w-full flex-wrap items-center gap-2">
-                <div className="w-56 max-w-full">
-                  <ModelSelect
-                    allowAll
-                    disabled={resources.loading || !!resources.error}
-                    value={model}
-                    onChange={(value) => {
-                      setSelected(null);
-                      void navigate({
-                        search: (previous) => ({ ...previous, model: value }),
-                      });
-                    }}
-                  />
-                </div>
-                <ListViewMenu value={view} onChange={setView} />
-              </div>
-            </div>
-          )}
-          <VoiceTransferTasks
-            transfers={transfers}
-            nonExportOnly={library === "mine"}
-            onPreview={() => setImportOpen(true)}
-          />
-          {library === "mine" ? (
-            <MyVoiceLibrary
-              transfers={transfers}
-              view={view}
-              viewControl={<ListViewMenu value={view} onChange={setView} />}
-            />
-          ) : resources.loading ? (
-            <AppState
-              anchored
-              kind="loading"
-              title={<Trans>正在读取预置音色…</Trans>}
-            />
-          ) : resources.error ? (
-            <AppState
-              anchored
-              kind="error"
-              title={<Trans>预置音色读取失败</Trans>}
-              description={<Trans>请重新读取模型资源目录。</Trans>}
-              actions={
-                <Button
-                  variant="outline"
-                  onClick={() => void resources.refresh()}
-                >
-                  <Trans>重试读取</Trans>
-                </Button>
+          <ListPage>
+            <ListToolbar
+              leading={
+                <SearchInput
+                  className="w-64 max-w-full"
+                  aria-label={t`搜索预置音色`}
+                  placeholder={t`搜索音色或模型…`}
+                  value={query}
+                  onValueChange={setQuery}
+                />
+              }
+              trailing={
+                <>
+                  {resources.loading && resources.hasSnapshot && (
+                    <ListRefreshing label={loadingLabel} />
+                  )}
+                  <div className="w-56 max-w-full">
+                    <ModelSelect
+                      allowAll
+                      disabled={!resources.hasSnapshot}
+                      value={model}
+                      onChange={(value) => {
+                        setSelected(null);
+                        void navigate({
+                          search: (previous) => ({
+                            ...previous,
+                            model: value,
+                          }),
+                        });
+                      }}
+                    />
+                  </div>
+                  <ListViewToggle value={view} onChange={setView} />
+                </>
               }
             />
-          ) : (
-            <>
-              <VoiceLibraryRows
-                preset
-                view={view}
-                resetKey={`${model}|${query.trim()}`}
-                items={visiblePresets.map((item) => ({
-                  id: item.key,
-                  name: item.name,
-                  backend: item.model.backend,
-                  detail: item.id,
-                  source: item.model.name,
-                  sourceDetail: `${item.model.backend}/${item.model.model || "—"}`,
-                }))}
-                onOpen={setSelected}
-              />
-              {visiblePresets.length === 0 &&
-              (query.trim() || model !== "all") ? (
+            <VoiceTransferTasks
+              transfers={transfers}
+              onPreview={() => setImportOpen(true)}
+            />
+            {resources.error && resources.hasSnapshot && (
+              <ListRefreshError message={errorTitle} action={retry} />
+            )}
+            <ListResults
+              loadingLabel={initialLoading ? loadingLabel : undefined}
+            >
+              {initialLoading ? (
+                <VoiceLibraryRows preset view={view} items={[]} loading />
+              ) : resources.error && !resources.hasSnapshot ? (
+                <AppState
+                  kind="error"
+                  title={errorTitle}
+                  description={<Trans>请重新读取模型资源目录。</Trans>}
+                  actions={retry}
+                />
+              ) : visiblePresets.length > 0 ? (
+                <VoiceLibraryRows
+                  preset
+                  view={view}
+                  activeId={selected}
+                  resetKey={`${model}|${query.trim()}`}
+                  items={visiblePresets.map((item) => ({
+                    id: item.key,
+                    name: item.name,
+                    backend: item.model.backend,
+                    detail: item.id,
+                    source: item.model.name,
+                    sourceDetail: `${item.model.backend}/${item.model.model || "—"}`,
+                  }))}
+                  onOpen={setSelected}
+                />
+              ) : query.trim() || model !== "all" ? (
                 <AppState
                   kind="search"
                   title={<Trans>没有匹配的音色</Trans>}
@@ -214,7 +265,10 @@ export function VoiceLibrary() {
                       onClick={() => {
                         setQuery("");
                         void navigate({
-                          search: (previous) => ({ ...previous, model: "all" }),
+                          search: (previous) => ({
+                            ...previous,
+                            model: "all",
+                          }),
                         });
                       }}
                     >
@@ -226,8 +280,7 @@ export function VoiceLibrary() {
                     </Button>
                   }
                 />
-              ) : null}
-              {!presets.length && !query.trim() && model === "all" && (
+              ) : (
                 <AppState
                   kind="empty"
                   title={<Trans>没有可用的预置音色</Trans>}
@@ -241,62 +294,15 @@ export function VoiceLibrary() {
                   }
                 />
               )}
-            </>
-          )}
-        </div>
+            </ListResults>
+          </ListPage>
+        </VoiceInspectorSplit>
       )}
       <ImportVoiceDialog
         open={importOpen}
         onOpenChange={setImportOpen}
         transfers={transfers}
       />
-      <Dialog
-        open={!!voice}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-      >
-        <DialogContent padding="none" className="sm:max-w-lg">
-          {voice && (
-            <>
-              {/* Hero 卡头：模型标识 + 名称 + 类型徽章，与模型中心详情同构。 */}
-              <DetailHero>
-                <div className="flex min-w-0 items-center gap-3 pr-8">
-                  <ModelLogo backend={voice.model.backend} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <DialogTitle>
-                      <span className="wrap-break-word">{voice.name}</span>
-                    </DialogTitle>
-                    <DialogDescription>
-                      <span className="wrap-break-word">
-                        {voice.model.name}
-                      </span>
-                    </DialogDescription>
-                  </div>
-                  <Badge variant="outline">
-                    <Trans comment="模型附带的声音，不能在音色库中重命名或删除">
-                      模型预置音色
-                    </Trans>
-                  </Badge>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
-                  <span>{`${voice.model.backend}/${voice.model.model || "—"}`}</span>
-                </div>
-              </DetailHero>
-              <VoiceDetailContent
-                audition={
-                  <AuditionPanel
-                    key={voice.key}
-                    studio={studio}
-                    voice={{ kind: "preset", voice: voice.id }}
-                    fixedModel={modelId(voice.model)}
-                  />
-                }
-              />
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </PageShell>
   );
 }

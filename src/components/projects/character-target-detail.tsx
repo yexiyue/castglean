@@ -70,6 +70,7 @@ export function CharacterTargetDetail({
   onBindVoice,
   onProfileSave,
   onDesign,
+  designFormSlot,
   designSlot,
 }: {
   projectId: string;
@@ -113,6 +114,7 @@ export function CharacterTargetDetail({
     expectedRevision: number,
   ) => void;
   onDesign: (target: BindingTarget) => void;
+  designFormSlot?: ReactNode;
   designSlot: ReactNode;
 }) {
   const { t } = useLingui();
@@ -304,6 +306,7 @@ export function CharacterTargetDetail({
         onError={onError}
         onBindVoice={onBindVoice}
         onDesign={onDesign}
+        designFormSlot={designFormSlot}
         designSlot={designSlot}
         genderSlot={
           target.kind === "character" && (

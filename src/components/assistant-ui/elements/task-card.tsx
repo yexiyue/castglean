@@ -5,7 +5,7 @@ import {
   BanIcon,
   CheckIcon,
   ChevronRightIcon,
-  LoaderCircleIcon,
+  WrenchIcon,
   XIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -59,12 +59,9 @@ export function TaskStateIcon({
   }
   if (state === "working") {
     return (
-      <LoaderCircleIcon
+      <WrenchIcon
         aria-hidden
-        className={cn(
-          "text-muted-foreground size-3.5 shrink-0 animate-spin motion-reduce:animate-none",
-          className,
-        )}
+        className={cn("text-muted-foreground size-3.5 shrink-0", className)}
       />
     );
   }

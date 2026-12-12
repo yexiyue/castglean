@@ -1,6 +1,6 @@
 # 图标导航栏与唯一设置入口
 
-日期：2026-11-15。状态：已实现（应用级侧栏 56px 图标栏、工程内左栏同形态、设置只由顶栏齿轮进入）。
+日期：2026-11-15，更新于 2026-12-11。两级侧栏均为 56px 图标栏，设置入口位于左栏底部。
 
 ## 背景
 
@@ -11,20 +11,31 @@
 ## 决定
 
 - 两处栏统一为 56px 纯图标栏，名称由悬停提示与无障碍名称（`aria-label`）提供，选中项保留强调底与 `aria-current`。
-- 设置入口唯一：删除侧栏底部「设置」，只保留顶栏齿轮（顶栏在所有页面常驻，含工程内界面）。
-- 2026-11-18 更新：侧栏顶部 Logo 是唯一的常驻工程首页入口，在首页显示选中底色。
+- 2026-11-17 更新：设置由最左栏底部的齿轮进入。
+- 2026-12-09 更新：两级侧栏顶部的工程首页入口使用 IconMCP `home`。各目的地使用相同尺寸的线框与实心变体，当前页同时显示实心、强调底与 `aria-current="page"`。悬停保持线框，键盘焦点通过描边单独显示。实心变体在本地根据线框原稿绘制，保留房门、模型星芒、书脊、齿轮内孔等细节。
+- 侧栏按下反馈用底色，图标位置固定。旧样式的通用按钮按下位移覆盖了首页的常驻定位，导致首页跳动尤其明显。首页改用相对定位，侧栏各项只对颜色做过渡。
 - `AGENTS.md` 的「导航直接显示名称」条款随之改写：导航目的地用图标承载，名称通过悬停提示与无障碍名称提供；共享资源仍有稳定入口，不藏在状态菜单里。
 
 ## 取舍
 
-- **可发现性下降**：名称不再常显，依赖悬停或读屏。缓解：图标语义明确（书库、波形、CPU、书、角色、耳机）、选中项有强调底、tooltip 即时出现、每个图标都有无障碍名称。备选的「选中项常驻文字」（方案 B）与「悬停展开飞出面板」（方案 C）被用户否决，理由是桌面生产工具的既有习惯（Codex 等）即纯图标栏。
-- **tooltip 只在鼠标下有效**：本应用无触屏目标；键盘与读屏走 `aria-label`，不依赖 tooltip。
+- 名称由悬停或键盘聚焦时的提示呈现，链接和按钮也提供无障碍名称。图形依次使用房屋、声波、模型、书、角色和耳机。
 - **AGENTS 规则改写**：这条规则原本是为「不要把入口藏进悬停菜单」而设，本次改的是「名称是否常显」，「稳定入口」的要求保留。
 
 ## 验证证据
 
-- 浏览器回归：`e2e/workspace/icon-navigation.spec.mjs`（纯图标、悬停提示、设置唯一入口、Logo 导航与首页选中态）、`e2e/workspace/project-navigation.spec.mjs`（工程内栏形态一致、悬停提示、键盘与 aria-current）、`e2e/settings/resource-layout.spec.mjs`（导航项几何更新为 36px/0px/10px）。
-- macOS 真实窗口（2026-11-15）：1360×859 与 1024×680、浅色与深色、中文与英文下，应用级侧栏与工程内左栏均为 56px 图标栏，悬停时右侧出现名称提示；侧栏内已无设置入口，音色表格与分页在窄窗口下无横向溢出。完整证据见 [验证记录](../openspec/changes/archive/2026-11-19-icon-navigation-rails/validation.md)。
+- 2026-12-11 的 11 项 Chromium 定向回归覆盖两级侧栏的中英文与亮暗主题、键盘导航、减少动态效果，以及侧栏外四类控件切换前后的图形与选择语义。另在 1024×680 的 WebKit 中核对了中文浅色、英文深色的模型中心视图切换。同日用内置盘上的同一调试构建打开 macOS 原生窗口（1360×859），确认进入模型中心后左栏当前项为实心，点击卡片视图后两个视图按钮仍各有一个线框图标，按下态移到卡片按钮。
+- 2026-12-09 浏览器回归覆盖中英文、亮暗主题、两级导航、图形切换、悬停与键盘焦点。[应用级导航](../../../e2e/workspace/icon-navigation.spec.mjs) · [工程内导航](../../../e2e/workspace/project-navigation.spec.mjs)
+- 同日按当时的全局实心方案复测了 1024×680 下两种主题的视图与评价图标，采样淡换中间帧并检查快速反向切换、减少动态效果、键盘触发与焦点。使用浏览器合成宿主检查评价写回和清除。[视图切换](../../../e2e/settings/resource-layout.spec.mjs) · [盲听评价](../../../e2e/assistant/casting-inline.spec.mjs)
+- 2026-12-09 macOS 原生 WebView（1360×859、中文浅色）：模型中心的星芒镂空在实心图标中可见，首页及音色中心为线框；点击房屋返回首页，房屋切换为实心。
+- macOS 真实窗口（2026-11-15，早期样式）：1360×859 与 1024×680、浅色与深色、中文与英文下，应用级侧栏与工程内左栏均为 56px 图标栏，悬停时右侧出现名称提示。[历史验证记录](../../../openspec/changes/archive/2026-11-19-icon-navigation-rails/validation.md)
+
+## 其他选中交互
+
+Fluent 2 将这两个图标变体称为 Regular 和 Filled，并使用 Filled 强调 selected state。Material Symbols 通过 `FILL` 轴表达状态变化。[Fluent 2 Iconography](https://fluent2.microsoft.design/iconography) · [Material Symbols](https://developers.google.com/fonts/docs/material_symbols#fill_axis)
+
+语音合成／音色设计等文字页签有下划线。设置分类、章节目录和角色列表用行底色标记当前对象，章节与角色另用字重。播放列表用扬声器标记播放对象，目录与助手面板开关用箭头方向表达展开状态。
+
+2026-12-11，用户反馈内容区选中时的实心图形过重，取代 12 月 9 日将实心变体推广到所有选择控件的决定。仅应用级与工程内左侧导航在原位淡换 150 毫秒，减少动态效果时直接切换。资源列表的表格／卡片、试听赞踩和子任务追问使用固定线框图标，以按钮底色和 `aria-pressed` 表达选择。工作台右侧的助手／检查器页签用下划线和 `aria-selected` 标记当前面板。 [侧栏实现](../../../src/components/app-header-actions.tsx)
 
 ## 未验证边界
 
@@ -34,6 +45,6 @@
 
 ## 关联
 
-- 规格与任务：[icon-navigation-rails](../openspec/changes/archive/2026-11-19-icon-navigation-rails/proposal.md)。
+- 现行规格见[图标导航栏](../../../openspec/specs/desktop-workflow-layout/spec.md#requirement-图标导航栏)，早期任务见 [icon-navigation-rails](../../../openspec/changes/archive/2026-11-19-icon-navigation-rails/proposal.md)。
 - 侧栏导航决定：[桌面上下文栏与任务流程减负](desktop-workflow-layout.md)。
 - 界面一致性：[全应用控件与交互一致性](desktop-interface-consistency.md)。

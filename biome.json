@@ -46,9 +46,7 @@
         "noLabelWithoutControl": {
           "level": "error",
           "options": {
-            "inputComponents": [
-              "NativeSelect"
-            ]
+            "inputComponents": ["NativeSelect"]
           }
         }
       }
@@ -56,9 +54,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "src/components/assistant-ui/elements/**"
-      ],
+      "includes": ["src/components/assistant-ui/elements/**"],
       "linter": {
         "rules": {
           "nursery": {

@@ -42,6 +42,7 @@ export function CharacterVoiceAssignment({
   onError,
   onBindVoice,
   onDesign,
+  designFormSlot,
   designSlot,
   genderSlot,
 }: {
@@ -61,6 +62,7 @@ export function CharacterVoiceAssignment({
   onError: () => void;
   onBindVoice: (target: BindingTarget, voice: VoiceRef | null) => void;
   onDesign: (target: BindingTarget) => void;
+  designFormSlot?: ReactNode;
   designSlot: ReactNode;
   /** The casting gender setting; it narrows what this section offers. */
   genderSlot?: ReactNode;
@@ -228,6 +230,7 @@ export function CharacterVoiceAssignment({
         />
       )}
       {catalogBlock}
+      {designFormSlot}
       <StudioJobs studio={studio} scope={designScope} />
       {designSlot}
       {genderSlot}

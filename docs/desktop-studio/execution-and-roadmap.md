@@ -36,6 +36,8 @@
 
 日期：2026-10-31。状态：设计建议与验收顺序，不是当前实现承诺；桌面框架已确定采用 Tauri 2，详见[技术选型](technology-choice.md)；本文不冻结数据 Schema。
 
+工程助手的有序计划与稍后发送的消息由宿主保存。子任务详情展示自己的清单和已发布的分析、分章、选角或音频；会话切换器根据运行和未消费的中断定位待处理任务。[工作状态规格](../../openspec/changes/add-assistant-work-management/specs/agent-workspace/spec.md)
+
 ## 职责与依赖
 
 2026-11-08 交付增量：统一三图标工程外壳、单一章节目录/正文与工程 AI 助手；结构检查和归属分析按任务调用不同能力。切章保留阅读上下文、会话和草稿，每次运行固定自己的目标。宿主上下文与 SQLite v3 迁移保留旧历史，领域校验和人工保护继续独立，见[单一助手决定](../knowledge/decisions/unified-project-assistant.md)与[融合验收](project-assistant-validation.md)。此为当时状态；声音绑定现已完成主链验收，章节音频仍待实现，当前优先级以下方分阶段交付为准。

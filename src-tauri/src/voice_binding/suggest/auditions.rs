@@ -747,6 +747,8 @@ pub(crate) struct Preview {
     pub design: Option<DesignDraft>,
     pub candidate: Option<crate::voices::LibraryVoice>,
     pub status: PreviewStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<crate::tts_routing::Artifact>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -782,6 +784,7 @@ fn preview(item: &Item, id: String, status: PreviewStatus) -> Preview {
         design,
         candidate: None,
         status,
+        feedback: None,
     }
 }
 

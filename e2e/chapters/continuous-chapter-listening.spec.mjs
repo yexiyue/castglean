@@ -192,7 +192,7 @@ test("transport follows the listening chapter and scrubs only on release", async
   await expect(bar.getByText("所选章节还没有可播放的音频", { exact: true })).toBeVisible();
   await expect(panel).toBeHidden();
   await expect(next).toBeFocused();
-  expect(await layout()).toEqual(beforeFailure);
+  await expect.poll(layout).toEqual(beforeFailure);
   await queue.click();
   await expect(panel.getByText("所选章节还没有可播放的音频")).toBeVisible();
   await expect(nowPlaying).toContainText("第2章");

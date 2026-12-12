@@ -49,7 +49,7 @@ impl UnitConfig {
         }
     }
 
-    pub(super) fn current(
+    pub(crate) fn current(
         registry: &talechime::Registry,
         backend: &str,
         model: &str,
@@ -149,6 +149,7 @@ pub(crate) enum Outcome {
 }
 
 /// 引擎目录事实的纯投影；真实目录由装配层提供。
+#[derive(Clone)]
 pub(crate) struct ModelFacts {
     pub ready: bool,
     pub preset: bool,
@@ -723,7 +724,7 @@ async fn model_facts<F>(
     select: F,
 ) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<F>, ChapterAudioError>
 where
-    F: Fn(&crate::engine::ModelEntry) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
+    F: Fn(&crate::engine::ModelEntry, &str) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
 {
     let requested: BTreeSet<_> = voices
         .into_iter()
@@ -742,24 +743,30 @@ where
         .map_err(|_| ChapterAudioError::ReadFailed)?;
     let entries: Vec<_> = entries
         .into_iter()
-        .map(|entry| {
-            let device = select(&entry);
-            (entry, device)
+        .filter_map(|entry| {
+            let text_semantics = UnitConfig::current(&registry, &entry.backend, &entry.model)?;
+            let facts = ModelFacts {
+                device: select(&entry, &text_semantics),
+                text_semantics,
+                ready: entry.resource == crate::engine::ResourceState::Ready,
+                preset: entry.capabilities.preset,
+                voices: entry
+                    .voice_catalog
+                    .into_iter()
+                    .map(|voice| voice.id)
+                    .collect(),
+                state: resource_state_label(&entry.resource),
+            };
+            Some((entry.backend, entry.model, facts))
         })
         .collect();
-    Ok(move |backend: &str, model: &str| -> Option<ModelFacts> {
-        let (entry, device) = entries
+    Ok(move |backend: &str, model: &str| {
+        entries
             .iter()
-            .find(|(e, _)| e.backend == backend && e.model == model)?;
-        let text_semantics = UnitConfig::current(&registry, backend, model)?;
-        Some(ModelFacts {
-            text_semantics,
-            ready: matches!(entry.resource, crate::engine::ResourceState::Ready),
-            preset: entry.capabilities.preset,
-            device: *device,
-            voices: entry.voice_catalog.iter().map(|v| v.id.clone()).collect(),
-            state: resource_state_label(&entry.resource),
-        })
+            .find(|(entry_backend, entry_model, _)| {
+                entry_backend == backend && entry_model == model
+            })
+            .map(|(_, _, facts)| facts.clone())
     })
 }
 
@@ -837,17 +844,21 @@ pub(crate) async fn build(
     project_id: &str,
     chapter_id: &str,
     input: ChapterAudioInput,
-    select: impl Fn(&crate::engine::ModelEntry) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
+    select: impl Fn(
+        &crate::engine::ModelEntry,
+        crate::tts_routing::Language,
+        &str,
+    ) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
 ) -> Result<Outcome, ChapterAudioError> {
     let binding = crate::chapter_analysis::analysis_binding(db, project_id, chapter_id).await?;
     let text = crate::chapter_analysis::read_analysis_text(root, &binding)?;
-    if binding.start >= binding.end
-        || text
-            .get(binding.start as usize..binding.end as usize)
-            .is_none()
-    {
-        return Err(ChapterAudioError::InvalidData);
-    }
+    let chapter = text
+        .get(binding.start as usize..binding.end as usize)
+        .filter(|chapter| !chapter.is_empty())
+        .ok_or(ChapterAudioError::InvalidData)?;
+    let language = crate::tts_routing::Language::of(chapter);
+    let select =
+        |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
     if let ChapterAudioInput::Narrator { voice, .. } = input {
         let facts = model_facts(engine, voice.iter().collect(), select).await?;
         return Ok(assemble_narrator(&text, &binding, voice, facts));

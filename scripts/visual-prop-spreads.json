@@ -136,6 +136,9 @@
   "src/components/ui/toast.tsx": {
     "props": 10
   },
+  "src/components/ui/toggle-group.tsx": {
+    "props": 2
+  },
   "src/components/ui/toggle.tsx": {
     "props": 1
   },

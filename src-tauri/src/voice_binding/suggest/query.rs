@@ -2,7 +2,7 @@
 use super::super::types::*;
 use crate::database::entity::{casting_suggestion, character};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, Order, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, Order, QueryFilter, QueryOrder};
 
 /// A published suggestion with read-time staleness against current digests.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,7 +17,7 @@ pub(crate) struct SuggestionSnapshot {
 /// Read one suggestion (or the project's latest) and mark staleness against the
 /// caller-provided current character and catalog digests.
 pub(crate) async fn suggestion(
-    db: &DatabaseConnection,
+    db: &impl sea_orm::ConnectionTrait,
     project_id: &str,
     run_id: Option<&str>,
     current_character_digest: &str,
@@ -95,7 +95,7 @@ mod read_tests {
     use super::super::freeze;
     use super::*;
     use crate::database::entity::{casting_input, character_alias};
-    use sea_orm::{ActiveModelTrait, Set, TransactionTrait};
+    use sea_orm::{ActiveModelTrait, DatabaseConnection, Set, TransactionTrait};
 
     async fn fixture() -> (tempfile::TempDir, DatabaseConnection) {
         let (root, db, project) = crate::project::test_support::fixture().await;

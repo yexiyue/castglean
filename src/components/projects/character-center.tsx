@@ -1,6 +1,8 @@
 import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CharacterDesignForm } from "@/components/casting/design-form";
+import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -21,7 +23,6 @@ import {
 } from "@/lib/bindings";
 import { cn } from "@/lib/utils";
 import { characterDisplayLabel, sameTarget } from "@/lib/voice-audition";
-import { CharacterDesignDialog } from "./character-design-dialog";
 import { CharacterTargetDetail } from "./character-target-detail";
 import {
   type CenterSelection,
@@ -113,6 +114,7 @@ function ProjectCharacterCenter({
     target: BindingTarget;
     draft: DesignDraft;
   } | null>(null);
+  const designPanelRef = useRef<HTMLElement>(null);
   const detailScroll = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const refreshGeneration = useRef(0);
@@ -359,7 +361,55 @@ function ProjectCharacterCenter({
                 profiles.find((p) => sameTarget(p.target, target))?.text ?? "",
             },
           });
+          requestAnimationFrame(() => {
+            designPanelRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "nearest",
+            });
+          });
         }}
+        designFormSlot={
+          design && sameTarget(design.target, selection.target) ? (
+            <section
+              ref={designPanelRef}
+              aria-label={t`为「${title(design.target)}」设计音色`}
+              data-slot="character-design-panel"
+              className="flex flex-col gap-4 rounded-xl border border-border bg-muted/30 p-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm leading-5 font-semibold tracking-tight">
+                    <Trans>为「{title(design.target)}」设计音色</Trans>
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                    <Trans>
+                      生成候选后可在下方直接试听并确认入库（描述必填），再回到绑定。
+                    </Trans>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t`关闭`}
+                  onClick={() => setDesign(null)}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+              <CharacterDesignForm
+                key={JSON.stringify(design.target)}
+                projectId={projectId}
+                target={design.target}
+                targetLabel={title(design.target)}
+                initial={design.draft}
+                studio={studio}
+                closeOnSubmit={false}
+                onClose={() => setDesign(null)}
+              />
+            </section>
+          ) : null
+        }
         designSlot={
           <>
             {renderCandidates(candidatesForDetail)}
@@ -439,18 +489,6 @@ function ProjectCharacterCenter({
           {renderDetail()}
         </section>
       </div>
-
-      {design ? (
-        <CharacterDesignDialog
-          key={JSON.stringify(design.target)}
-          projectId={projectId}
-          target={design.target}
-          targetLabel={title(design.target)}
-          initial={design.draft}
-          studio={studio}
-          onClose={() => setDesign(null)}
-        />
-      ) : null}
     </div>
   );
 }

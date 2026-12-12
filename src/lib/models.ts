@@ -1,13 +1,26 @@
 import { msg } from "@lingui/core/macro";
 import prettyBytes from "pretty-bytes";
 
-import type { ModelEntry, PrepareOutcome, ResourceState } from "@/lib/bindings";
+import type {
+  InferenceDevice,
+  ModelEntry,
+  PrepareOutcome,
+  ResourceState,
+} from "@/lib/bindings";
 
 export type { ModelEntry, PrepareOutcome, ResourceState };
 
 /** 模型条目的稳定标识：`backend/model`。 */
 export function modelId(entry: ModelEntry): string {
   return `${entry.backend}/${entry.model}`;
+}
+
+/** 合成设备的展示名：Metal 与 CUDA 用官方写法，CPU 保持大写。 */
+export function synthesisDeviceLabel(device: InferenceDevice | string): string {
+  if (device === "Cpu") return "CPU";
+  if (device === "Cuda") return "CUDA";
+  if (device === "Metal") return "Metal";
+  return device;
 }
 
 export function findModel(

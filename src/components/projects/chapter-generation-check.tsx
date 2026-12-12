@@ -85,7 +85,7 @@ export function ChapterGenerationCheck({
         )}
       </p>
       {audio.preflight === "failed" && (
-        <div className="flex items-center justify-between gap-2 p-4">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
           <p role="status" className="text-sm text-muted-foreground">
             <Trans>无法检查生成条件</Trans>
           </p>
@@ -99,7 +99,7 @@ export function ChapterGenerationCheck({
         </div>
       )}
       {audio.preflight === "ready" && (
-        <div className="space-y-1 p-4 text-sm text-muted-foreground">
+        <div className="space-y-1 px-5 py-4 text-sm text-muted-foreground">
           <p>
             <Trans>生成条件已满足。</Trans>
           </p>
@@ -111,13 +111,13 @@ export function ChapterGenerationCheck({
         </div>
       )}
       {audio.preflight === "checking" && (
-        <p role="status" className="p-4 text-sm text-muted-foreground">
+        <p role="status" className="px-5 py-4 text-sm text-muted-foreground">
           <Trans>正在检查生成条件…</Trans>
         </p>
       )}
       {groups.map(({ title, items }) =>
         items.length > 0 ? (
-          <section key={title} className="px-4 pt-4 pb-2">
+          <section key={title} className="px-5 pt-4 pb-3">
             <h3 className="flex items-baseline gap-2 text-sm font-semibold">
               {title}
               <span className="text-xs font-normal text-muted-foreground tabular-nums">

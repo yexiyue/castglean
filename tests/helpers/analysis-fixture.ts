@@ -31,11 +31,16 @@ const characterReceipts = new Map<string, any>();
 const structureReceipts = new Map<string, any>();
 const splitReceipts = new Map<string, any>();
 const sessions = new Map<string, any>();
+const followups = new Map<string, any>();
 const agentChannels = new Map<string, any>();
 let serial = 0;
 let splitProposal: any = null;
 const castBindings: any[] = [];
 const castingDesignReceipts = new Map<string, unknown>();
+let comparison: { id: string; vote: "a" | "b" | "tie" | null; clips: Array<{
+  side: "a" | "b"; ready: boolean; played: boolean; identity: unknown; rating: string | null;
+}> } | null = null;
+const comparisons: NonNullable<typeof comparison>[] = [];
 const castModel = {
   backend: "kokoro", model: "nano", name: "Kokoro Nano",
   compiled_devices: ["Cpu"], available_devices: ["Cpu"],
@@ -51,7 +56,10 @@ const castSuggestion = {
   targets: [
     { target: { kind: "narrator" }, profile: "沉稳男声",
       voiceCandidates: fixtureParams.get("castingDesign") === "only" ? [] : [
-        { voice: { kind: "preset", backend: "kokoro", model: "nano", voice: "weiguo" }, label: "Weiguo", reason: "低沉稳定", validity: "valid" },
+        ...(fixtureParams.has("castingBlind") ? [
+          { voice: { kind: "preset", backend: "kokoro", model: "kokoro", voice: "af_heart" }, label: "Heart", reason: "公开试听 A", validity: "valid" },
+          { voice: { kind: "preset", backend: "kokoro", model: "kokoro", voice: "af_bella" }, label: "Bella", reason: "公开试听 B", validity: "valid" },
+        ] : [{ voice: { kind: "preset", backend: "kokoro", model: "nano", voice: "weiguo" }, label: "Weiguo", reason: "低沉稳定", validity: "valid" }]),
         ...(fixtureParams.has("castingPreviewRace")
           ? [{ voice: { kind: "library", id: "voice-lib-1" }, label: "库内少年", reason: "音色接近", validity: "valid" }]
           : []),
@@ -213,9 +221,51 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "chapter_analysis_segments": value = {segments:(versions.get(a.versionId) ?? []).filter((s: any) => s.range.start < a.range.end && s.range.end > a.range.start),nextStart:null}; break;
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }
+ case "agent_session_activity":
+   value = [...sessions.values()].filter(h => h.session.projectId === a.projectId && h.session.taskKind === "project_assistant")
+     .map(h => ({id:h.session.id,title:h.session.title,activity:h.interrupts.length
+       ? (h.interrupts.some((i:any)=>i.reason === "casting_audition_approval") ? "approval" : "question")
+       : (["queued","running","cancelling"].includes(h.run?.status) ? "running" : null)})).filter(r=>r.activity);
+   break;
+ case "agent_queue":
+ case "agent_queue_edit": {
+   const queue = followups.get(a.sessionId) ?? {revision:0, items:[], paused:false, lastStarted:null};
+   if (command === "agent_queue_edit") {
+     if (queue.revision !== a.revision) throw "conflict";
+     const edit = a.edit, index = queue.items.findIndex((i:any)=>i.id===edit.id);
+     if (edit.type === "add") queue.items.push(edit.item);
+     if (edit.type === "move") queue.items.splice(edit.index,0,queue.items.splice(index,1)[0]);
+     if (edit.type === "remove") queue.items.splice(index,1);
+     if (edit.type === "edit") queue.items[index].text=edit.text;
+     if (edit.type === "resume") queue.paused=false;
+     queue.revision++;
+     followups.set(a.sessionId,queue);
+   }
+   value=structuredClone({...queue,latestRunId:sessions.get(a.sessionId)?.run?.id??null});
+   break;
+ }
  case "agent_sessions": value = { sessions: [...sessions.values()].filter(s => s.session.taskKind === a.taskKind && (a.taskKind === "project_assistant" || s.session.chapterId === a.chapterId)).map(s => s.session), before: null }; break;
  case "agent_session_create": { if (!sessions.has(a.request.id)) sessions.set(a.request.id, { session: { ...a.request, configuration: null, budget: { requests: 0, inputBytes: 0, toolCalls: 0, toolBytes: 0 }, sequence: 0 }, messages: [], records: [], runs: [], castingProgress: {}, interrupts: [], contexts: {}, declarations: [], run: null, before: null }); value = sessions.get(a.request.id).session; break; }
- case "agent_history": if((window as any).fixture.failAgentHistory) throw "storage_failed"; value = sessions.get(a.sessionId); break;
+ case "agent_history": {
+   if (window.fixture.failAgentHistory) throw "storage_failed";
+   if (a.before != null && fixtureParams.has("olderChild")) {
+     const current = sessions.get(a.sessionId);
+     const id = "older-child", recordId = "older-reply", title = "归档分析";
+     value = {...current, before:null,
+       records:[{...current.records.at(-1),id:recordId,runId:null,status:"complete",subagents:[{id,title,parent:null,state:"completed",timing:null}]}],
+       declarations:[{type:"SUBAGENT_STARTED",subagentRunId:id,parentToolCallId:id,parentMessageId:recordId,name:title},{type:"SUBAGENT_FINISHED",subagentRunId:id}],
+       messages:[{id:recordId,role:"assistant",toolCalls:[{id,type:"function",function:{name:"task",arguments:JSON.stringify({description:title})}}]},
+         {id:"old-child-reply",role:"assistant",subagentRunId:id,content:"归档的检查结果。"},
+         {id:"old-receipt",role:"tool",toolCallId:id,content:'{"status":"completed"}'}]};
+     break;
+   }
+   if (window.fixture.holdAgentHistory) {
+     value = new Promise(resolve => {
+       window.fixture.releaseAgentHistory = () => resolve(structuredClone(sessions.get(a.sessionId)));
+     });
+   } else value = sessions.get(a.sessionId);
+   break;
+ }
  case "agent_fork": {
    const source = sessions.get(a.sessionId);
    const end = source.messages.findIndex((message: any) => message.id === a.messageId);
@@ -239,7 +289,22 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    const child = history.records.flatMap((row: any) => row.subagents ?? [])
      .find((task: any) => task.id === a.subagentId);
    if (history.run.id !== a.runId || (a.subagentId && !child)) throw "invalid_request";
+   if (a.action.kind === "message") {
+     history.messages.push({
+       id: crypto.randomUUID(), role: "user", content: a.action.text,
+       ...(child && { subagentRunId: child.id }),
+     });
+     if (fixtureParams.has("deferFollowup")) {
+       history.session.sequence++;
+       value = null;
+       break;
+     }
+   }
    if (a.action.kind === "stop") {
+     if (window.fixture.rejectChildStopOnce) {
+       window.fixture.rejectChildStopOnce = false;
+       throw "invalid_request";
+     }
      child.state = "interrupted";
      const receipt = history.messages.find((message: any) => message.role === "tool" && message.toolCallId === child.id);
      child.timing.completedAtMs = String(Date.now());
@@ -296,6 +361,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    history.contexts[r.input.runId] = r.workspaceContext;
    history.messages.push(
      user,
+     { id: replyId, role: "reasoning", content: "核对选区附近的说话人线索。" },
      { id: replyId, role: "assistant", content: "", toolCalls: [{
        id: toolCallId, type: "function", function: { name: "suggest_selection_attribution", arguments: "{}" },
      }] },
@@ -304,7 +370,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
        speaker: { type: "existing", character_id: "character-a" }, reason: "附近原文明示是阿岚在说话。",
      } }) },
    );
-   history.records.push({ id: replyId, runId: r.input.runId, status: "complete", usage: null, results: [], tools: {} });
+   history.records.push({ id: replyId, role: "assistant", runId: r.input.runId, status: "complete", usage: null, results: [], tools: {} });
    value = history.run;
    break;
  }
@@ -370,6 +436,15 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    history.run = { id:r.input.runId,sessionId:r.input.threadId,configuration:r.configuration,status:resumed?"succeeded":"waiting_for_input",error:null,retryOf:null,budget:history.session.budget,baseRevision:1,workspaceContext:null };
    history.runs = [history.run];
    history.interrupts = resumed ? [] : [{id:"question",reason:"human_input",message:"使用哪种标题规则？",toolCallId:"ask",responseSchema:{type:"string"}}];
+   if (fixtureParams.has("agentApproval") && !resumed) {
+     history.run.workspaceContext = {action:"cast", chapterId:null};
+     history.contexts[history.run.id] = history.run.workspaceContext;
+     history.interrupts = [{
+       id:"audition", reason:"casting_audition_approval", responseSchema:{type:"object"},
+       metadata:{castingAuditionPlan:{items:[{id:"voice", targetName:"旁白", text:"公开试听文本",
+         resource:"Ready", source:{kind:"directory", label:"候选", backend:"qwen", model:"clone", device:"Cpu"}}]}}
+     }];
+   }
    if(fixtureParams.has("agentLong") && !resumed) history.interrupts[0].message="长问题：请确认标题规则与原文范围。".repeat(55);
    if(fixtureParams.has("agentMultiple") && !resumed) history.interrupts.push({id:"second-question",reason:"human_input",message:"保留哪些卷标题？",responseSchema:{type:"string"}});
    if(fixtureParams.has("agentUnsupported") && !resumed) history.interrupts[0].responseSchema={type:"object"};
@@ -402,6 +477,8 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  history.records.push({ id: replyId, role:"assistant", subagents:[], runId, forkable: r.workspaceContext?.action === "auto" && !r.workspaceContext.selection, status: "complete", usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: null }, results, tools: {} });
  if (fixtureParams.has("subagentControls")) {
    history.run.status = "running";
+   if (fixtureParams.has("olderChild")) history.before = 10;
+   history.run.startedAtSeconds = Math.floor(Date.now() / 1000) - 7;
    const record = history.records.at(-1);
    record.role = "assistant";
    record.status = "streaming";
@@ -425,14 +502,39 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
      {id:replyId,role:"assistant",toolCalls:[{id:"child-1",type:"function",
        function:{name:"task",arguments:'{"description":"第二章分析"}'}}]},
      {id:replyId,role:"assistant",toolCalls:[...options.slice(2),{id:failedId,type:"function",
-       function:{name:"chapter_lookup",arguments:'{"id":"chapter"}'}}]},
+       function:{name:"compare_rules",arguments:'{"id":"chapter"}'}}]},
      {id:replyId,role:"assistant",content:""},
      {id:"child-1:reply",role:"assistant",subagentRunId:"child-1",content:"正在阅读第二章。"},
      {id:`${replyId}:tool:child-1`,role:"tool",toolCallId:"child-1",content:JSON.stringify({ status:"running", timing:record.subagents[0].timing })},
-     ...options.map((tool) => ({id:`${replyId}:tool:${tool.id}`,role:"tool",toolCallId:tool.id,content:'{"output":{"lines":2}}'})),
+     ...options.map((tool) => ({id:`${replyId}:tool:${tool.id}`,role:"tool",toolCallId:tool.id,content: tool.id === "read-17"
+       ? JSON.stringify({output: Array.from({length: 60}, (_, i) => `Excerpt ${i + 1}`)})
+       : '{"output":{"lines":2}}'})),
      {id:`${replyId}:tool:${failedId}`,role:"tool",toolCallId:failedId,content:"PRIVATE_PROVIDER_RESPONSE",error:"tool_failed"},
    );
    history.declarations = [{type:"SUBAGENT_STARTED",subagentRunId:"child-1",parentToolCallId:"child-1",parentMessageId:replyId,name:"第二章分析"}];
+   if (fixtureParams.has("sessionWork")) {
+     history.plan=Array.from({length:22},(_,i)=>({id:String(i),text:`核对章节 ${i+1}`,status:i<18?"done":i===18?"active":"pending"}));
+     record.subagents[0].plan=[{id:"verify",text:"确认第二章归属",status:"active"}];
+     const segments=makeSegments("chapter-1");
+     versions.set("child-version",segments);
+     states.set("chapter-1",{versionId:"child-version",revision:1,humanRevision:0});
+     record.subagents[0].results=[{kind:"chapter_analysis",id:"child-version",summary:"第二章归属结果"}];
+   }
+   if (fixtureParams.has("parallelChildren")) {
+     for (const [id, parent, title, content] of [
+       ["child-2", null, "第三章分析", "第三章有两名说话人。"],
+       ["nested-child", "child-1", "核对引语", "引语出现在第二段。"],
+     ]) {
+       const task = {id,parent,title,state:"running",timing:{startedAtMs:String(Date.now()-1500),completedAtMs:null}};
+       record.subagents.push(task);
+       const parentMessageId = parent ? parent + ":reply" : replyId;
+       history.declarations.push({type:"SUBAGENT_STARTED",subagentRunId:id,parentToolCallId:id,parentMessageId,name:title});
+       history.messages.push({id:parentMessageId, role:"assistant", ...(parent && {subagentRunId:parent}),
+         toolCalls:[{id,type:"function",function:{name:"task",arguments:JSON.stringify({description:title})}}]},
+         {id:id+":reply",role:"assistant",subagentRunId:id,content},
+         {id:parentMessageId+":tool:"+id,role:"tool",toolCallId:id,...(parent && {subagentRunId:parent}),content:JSON.stringify({status:task.state,timing:task.timing})});
+     }
+   }
  }
  if (fixtureParams.has("splitToolReview") && splitting) {
    const reference = results[0];
@@ -483,14 +585,72 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    if(history.nativeEvents){a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events:history.nativeEvents});value=null;break;}
    const replayId = history.run?.id ?? `history:${a.sessionId}`;
    const events: any[] = [{type:"RUN_STARTED",threadId:a.sessionId,runId:replayId}];
-   if (fixtureParams.has("subagentControls") && history.declarations?.length) {
+   if (fixtureParams.has("subagentControls") && history.declarations?.length && history.run?.id !== followups.get(a.sessionId)?.lastStarted) {
      const reply = history.records.at(-1);
+     const updateActivity = (append: (page: any) => void) => {
+       const live = sessions.get(a.sessionId);
+       append(live);
+       live.session.sequence++;
+       a.channel.onmessage({ type:"events", cursor:live.session.sequence, restore:false, page:structuredClone(live),
+         events:[{type:"MESSAGES_SNAPSHOT",messages:live.messages}] });
+     };
+     window.fixture.appendChildText = (id: string, text: string) =>
+       updateActivity(live => live.messages.push({id:id+":reply",role:"assistant",subagentRunId:id,content:text}));
+     window.fixture.appendActivityReply = (text: string) => {
+       updateActivity(live => live.messages.push({id:reply.id,role:"assistant",content:text}));
+     };
+     const terminal = {type:"RUN_FINISHED",threadId:a.sessionId,runId:history.run.id,outcome:{type:"success"}};
+     if (fixtureParams.has("sessionWork")) window.fixture.advanceQueued = async () => {
+       const live=sessions.get(a.sessionId), queue=followups.get(a.sessionId);
+       if (live.run.status !== "succeeded" || !queue.items.length) throw Error("queue not ready");
+       const item=queue.items.shift(); queue.lastStarted=item.id; queue.revision++;
+       live.run={...live.run,id:item.id,status:"succeeded",workspaceContext:item.workspaceContext};
+       live.runs.push(live.run); live.contexts[item.id]=item.workspaceContext;
+       for (const [role,content] of [["user",item.text],["assistant","已处理排队消息。"]]) {
+         const id=item.id+role;
+         live.messages.push({role,content,id});
+         live.records.push({id,role,status:"complete",runId:item.id,tools:{},subagents:[],results:[]});
+       }
+       live.session.sequence++;
+       await (await import("@tauri-apps/api/event")).emit("message-queue-changed",{session:a.sessionId});
+     };
+     window.fixture.settleActivity = () => {
+       const live = sessions.get(a.sessionId);
+       const record = live.records.at(-1);
+       live.run.status = "succeeded";
+       live.run.elapsedSeconds = 607;
+       record.status = "complete";
+       if (!fixtureParams.has("staleChildState")) record.subagents[0].state = "completed";
+       const receipt = live.messages.find((m: any) => m.role === "tool" && m.toolCallId === "child-1");
+       receipt.content = JSON.stringify({status:"completed"});
+       const finishedChild = {type:"SUBAGENT_FINISHED",subagentRunId:"child-1"};
+       live.declarations.push(finishedChild);
+       live.session.sequence++;
+       a.channel.onmessage({type:"events",cursor:live.session.sequence,restore:false,page:structuredClone(live),
+         events:[finishedChild,{type:"TOOL_CALL_RESULT",messageId:receipt.id,toolCallId:"child-1",content:receipt.content},
+           {type:"MESSAGES_SNAPSHOT",messages:live.messages},terminal]});
+     };
+     window.fixture.startActivityTool = (id: string, name: string, args: object) =>
+       updateActivity(live => live.messages.push({id:reply.id,role:"assistant",
+         toolCalls:[{id,type:"function",function:{name,arguments:JSON.stringify(args)}}]}));
+     window.fixture.finishActivityTool = (id: string) =>
+       updateActivity(live => live.messages.push({id:`${reply.id}:tool:${id}`,role:"tool",toolCallId:id,content:"{}"}));
+     window.fixture.appendActivityStep = (reasoning?: string) => updateActivity(live => {
+       if (reasoning) live.messages.push({id:reply.id,role:"reasoning",content:reasoning});
+       const id = `phase-read-${live.session.sequence}`;
+       live.messages.push({id:reply.id,role:"assistant",toolCalls:[{id,type:"function",function:{name:"read_source",arguments:"{}"}}]},
+         {id:`${reply.id}:tool:${id}`,role:"tool",toolCallId:id,content:"{}"});
+     });
      events.push(
        {type:"TEXT_MESSAGE_START",messageId:reply.id,role:"assistant"},
        {type:"TEXT_MESSAGE_END",messageId:reply.id},
+       {type:"TOOL_CALL_START",toolCallId:"child-1",toolCallName:"task",parentMessageId:reply.id},
+       {type:"TOOL_CALL_ARGS",toolCallId:"child-1",delta:JSON.stringify({description:"第二章分析"})},
+       {type:"TOOL_CALL_END",toolCallId:"child-1"},
        ...history.declarations,
        {type:"MESSAGES_SNAPSHOT",messages:history.messages},
      );
+     if (history.run.status === "succeeded") events.push(terminal);
      a.channel.onmessage({type:"events",cursor:history.session.sequence,restore:true,page:history,events});
      value = null; break;
    }
@@ -633,6 +793,50 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "llm_update_connection": { value=analysisMock("llm_snapshot",{}).value; value.connections[0].models=a.change.models; value.connections[0].revision=2; break; }
  case "llm_snapshot": value = { connections: [{ id: "test", name: "合成测试", revision: 1, protocol: "openai", endpoint: "https://example.invalid", hasKey: false, probes: [], models: [{ id: "model", modelId: fixtureParams.has("unknown-reasoning")?"unknown-model":"zcode/GLM-5.3-Flash", name: "合成模型", contextWindow: 8192, maxOutputTokens: null, reasoning:"lowest" }] }], defaultModel: fixtureParams.has("no-default") ? null : { connectionId: "test", modelId: "model" }, cleanupRequired: false,reasoningCatalog:[{protocol:"openai",modelId:"zcode/GLM-5.3-Flash",choices:["low","high","max"]}] }; break;
  case "voice_binding_suggestion": if(fixtureParams.has("failCastSuggestion")) throw "storage_failed"; value = castSuggestion; break;
+ case "tts_comparison_history": {
+   comparison = comparisons[a.offset] ?? null;
+   value = [structuredClone(comparison), a.offset + 1 < comparisons.length]; break;
+ }
+ case "tts_comparison_create": {
+   comparison = { id: a.request.id, vote: null, clips: (["a", "b"] as const).map((side) => ({
+     side, ready: false, played: false, identity: null, rating: null,
+   })) };
+   comparisons.unshift(comparison);
+   value = structuredClone(comparison); break;
+ }
+ case "tts_comparison_generate": {
+   if (!comparison) throw "not_found";
+   const retry = comparison.clips[0].ready;
+   comparison.clips[0].ready = true;
+   comparison.clips[1].ready = retry;
+   value = structuredClone(comparison); break;
+ }
+ case "tts_comparison_audio": {
+   const clip = comparison?.clips.find((clip) => clip.side === a.side);
+   if (!clip?.ready) throw "not_found";
+   value = `blind-fixture-${clip.side}`; break;
+ }
+ case "tts_comparison_played": {
+   const clip = comparison?.id === a.comparisonId ? comparison.clips.find((clip) => clip.side === a.side) : null;
+   if (!clip?.ready || a.audioId !== `blind-fixture-${clip.side}`) throw "not_found";
+   clip.played = true;
+   value = null; break;
+ }
+ case "tts_comparison_vote": {
+   if (!comparison?.clips.every((clip) => clip.played)) throw "invalid_data";
+   comparison.vote = a.vote;
+   comparison.clips.forEach((clip, index) => {
+     const candidate = castSuggestion.targets[0].voiceCandidates[index];
+     clip.identity = { label: candidate.label, model: "Kokoro", voice: candidate.voice };
+   });
+   value = structuredClone(comparison); break;
+ }
+ case "tts_comparison_rate": {
+   const clip = comparison?.clips.find((clip) => clip.side === a.side);
+   if (!clip?.played) throw "not_found";
+   clip.rating = a.rating;
+   value = structuredClone(comparison); break;
+ }
  case "casting_preview_audio": {
    if (a.runId !== "cast-run" || a.previewId !== "cast-preview") throw "not_found";
    value = "synthetic-casting-audio";

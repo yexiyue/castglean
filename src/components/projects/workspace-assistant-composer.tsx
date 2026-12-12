@@ -1,5 +1,6 @@
 import type { Unstable_SlashCommand } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { FollowupQueue } from "@/components/assistant-ui/thread/message-queue";
 import { ModelSelector } from "@/components/assistant-ui/elements/model-selector";
 import { ContextUsage } from "@/components/assistant-ui/input/context-usage";
 import { ReasoningPicker } from "@/components/assistant-ui/input/reasoning-picker";
@@ -51,6 +52,10 @@ export function WorkspaceAssistantComposer({
   } = assistant;
   const run = ai.snapshot?.run;
   const { enabled: controlling, target } = ai.collaboration;
+  const quotedText = (text: string) =>
+    context
+      ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
+      : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
       {needsModelConfirmation ? (
@@ -68,6 +73,29 @@ export function WorkspaceAssistantComposer({
           </Button>
         </div>
       ) : null}
+      <FollowupQueue
+        key={ai.sessionId}
+        ai={ai}
+        text={
+          draft.trim() && context && !context.selection
+            ? quotedText(draft)
+            : draft
+        }
+        context={
+          context && {
+            chapterId: context.chapterId,
+            selection: context.selection,
+          }
+        }
+        showAdd={
+          !!(ai.active || ai.messageQueue.queue?.items.length) && !target
+        }
+        requestReady={!requestUnavailable}
+        onAdded={() => {
+          onDraftChange("", draft);
+          if (context) clearReference(ai.sessionId, context);
+        }}
+      />
       <SessionInput
         focusToken={target?.focusToken ?? context}
         recipient={
@@ -106,7 +134,7 @@ export function WorkspaceAssistantComposer({
           try {
             const message =
               context && (controlling || !context.selection)
-                ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
+                ? quotedText(text)
                 : text;
             if (controlling) {
               await ai.collaboration.send(message);

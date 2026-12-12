@@ -277,6 +277,37 @@ export function ResourceProgressPanel({
   );
 }
 
+const transferFallback = {
+  paused: msg`已暂停`,
+  downloading: msg`下载中`,
+};
+
+/**
+ * 进行中传输的一行小字（速度与百分比）；其余状态返回 null。
+ * 表格的状态列与卡片的次级说明共用。
+ */
+export function listTransferLabel(
+  state: ResourceState,
+  t: ReturnType<typeof useLingui>["t"],
+): string | null {
+  if (!transferActive(state)) return null;
+  const variant = variantOf(state);
+  const percent = downloadPercent(state);
+  const rate = variant === "Downloading" ? downloadProgress(state) : null;
+  const parts: string[] = [];
+  if (rate?.bytesPerSecond) parts.push(`${formatBytes(rate.bytesPerSecond)}/s`);
+  if (percent != null) parts.push(`${Math.floor(percent)}%`);
+  if (!parts.length)
+    parts.push(
+      t(
+        variant === "Paused"
+          ? transferFallback.paused
+          : transferFallback.downloading,
+      ),
+    );
+  return parts.join(" · ");
+}
+
 /**
  * 列表用紧凑传输指示：不改变卡片/行高——速度与百分比是一行小字，
  * 进度是贴底边的 3px 细条；详细信息仍进详情弹窗。
@@ -289,22 +320,11 @@ export function ListTransferText({
   className?: string;
 }) {
   const { t } = useLingui();
-  const variant = variantOf(state);
-  if (!transferActive(state)) return null;
-  const percent = downloadPercent(state);
-  const rate = variant === "Downloading" ? downloadProgress(state) : null;
-  const parts: string[] = [];
-  if (rate?.bytesPerSecond) parts.push(`${formatBytes(rate.bytesPerSecond)}/s`);
-  if (percent != null) parts.push(`${Math.floor(percent)}%`);
-  if (!parts.length)
-    parts.push(
-      variant === "Paused"
-        ? t({ message: "已暂停" })
-        : t({ message: "下载中" }),
-    );
+  const text = listTransferLabel(state, t);
+  if (text === null) return null;
   return (
     <span className={className}>
-      {parts.join(" · ")}
+      {text}
       <span className="sr-only">
         {t({ comment: "列表传输指示前的状态词", message: "传输状态" })}
       </span>
@@ -312,25 +332,16 @@ export function ListTransferText({
   );
 }
 
-export function ListProgressBar({ state }: { state: ResourceState }) {
-  const variant = variantOf(state);
+/**
+ * 列表里的行内进度：进行中的传输返回 0–100 的百分比与暂停标记，由表格行
+ * 与卡片的背景细条（`list-progress`）绘制，不改变行高与卡片内距；
+ * 详细信息仍进详情弹窗。
+ */
+export function listProgress(
+  state: ResourceState,
+): { value: number; paused: boolean } | null {
   if (!transferActive(state)) return null;
-  const percent = downloadPercent(state);
-  if (percent == null) return null;
-  const paused = variant === "Paused";
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute inset-x-0 bottom-0 block h-0.75 overflow-hidden rounded-b-lg bg-muted"
-    >
-      <span
-        className={paused ? "bg-muted-foreground" : "bg-primary"}
-        style={{
-          display: "block",
-          height: "100%",
-          width: `${Math.min(100, Math.max(0, percent))}%`,
-        }}
-      />
-    </span>
-  );
+  const value = downloadPercent(state);
+  if (value == null) return null;
+  return { value, paused: variantOf(state) === "Paused" };
 }

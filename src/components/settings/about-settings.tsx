@@ -79,7 +79,10 @@ export function AboutSettings() {
         return;
       }
       setInventory(null);
-      const result = await commands.diagnosticsExport(target, inventory.previewId);
+      const result = await commands.diagnosticsExport(
+        target,
+        inventory.previewId,
+      );
       setExportState({ kind: "done", path: result.path });
     } catch {
       setExportState({ kind: "failed" });

@@ -222,7 +222,14 @@ async fn chapter(
         return checkpoint(db, batch, index, ChapterStage::Reused).await;
     }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
-        let choices = voice_binding::ready_presets(app, batch.device).await?;
+        let choices = voice_binding::ready_presets(
+            app,
+            batch.device,
+            &batch.project,
+            &source.chapter_id,
+            crate::tts_routing::Purpose::Production,
+        )
+        .await?;
         batch.narrator = choices.default_narrator().cloned();
         anyhow::ensure!(batch.narrator.is_some(), "voice_required");
         batch.save(db).await?;
@@ -263,6 +270,7 @@ async fn chapter(
             preflight,
             batch.device,
             batch.narrator.as_ref(),
+            crate::tts_routing::Purpose::Production,
             token,
         )
         .await

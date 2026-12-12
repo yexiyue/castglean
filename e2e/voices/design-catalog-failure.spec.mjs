@@ -19,13 +19,14 @@ try {
   assert.equal(await page.getByRole("button", { name: "生成音色候选" }).isEnabled(), true);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => call.command === "start_voice_job").length), 1);
   await page.goto("http://localhost:1437/voices/new?fixture=desktop&designListenFailure=1");
-  await page.getByText("无法读取声音工作室状态").waitFor();
+  const engine = page.getByRole("region", { name: "音色设计引擎" });
+  await engine.getByText("无法读取声音工作室状态").waitFor();
   const attempts = await page.evaluate(() => window.fixture.designListenAttempts);
   await page.evaluate(() => { window.fixture.failDesignListen = false; });
-  await page.getByRole("button", { name: "重试", exact: true }).click();
-  await page.getByText("无法读取声音工作室状态").waitFor({ state: "hidden" });
+  await engine.getByRole("button", { name: "重试", exact: true }).click();
+  await engine.getByText("无法读取声音工作室状态").waitFor({ state: "hidden" });
   assert.ok(await page.evaluate(() => window.fixture.designListenAttempts) > attempts);
-  await page.getByLabel("设计引擎").waitFor();
+  await page.getByLabel("设计引擎", { exact: true }).waitFor();
   console.log("PASS failed engine catalog refresh blocks stale selection and retries read only");
 } finally { await browser.close(); }
 });

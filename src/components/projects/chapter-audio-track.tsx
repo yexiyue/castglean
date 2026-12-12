@@ -73,6 +73,7 @@ export function ChapterAudioTrack({
   narratorSelected,
   analysisReady,
   settingsFailed,
+  settingsOpen,
   onOptions,
   onReturn,
   player,
@@ -100,6 +101,7 @@ export function ChapterAudioTrack({
   narratorSelected: boolean;
   analysisReady: boolean;
   settingsFailed?: boolean;
+  settingsOpen?: boolean;
   onOptions: () => void;
   onReturn: () => void;
   player: ChapterPlayerSession;
@@ -510,6 +512,7 @@ export function ChapterAudioTrack({
       narratorSelected={narratorSelected}
       analysisReady={analysisReady}
       settingsFailed={settingsFailed}
+      settingsOpen={settingsOpen}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
@@ -540,377 +543,384 @@ export function ChapterAudioTrack({
         }}
       >
         {controls}
-        {status && <CollapsibleContent>
-          {drag ? (
-            <HotkeysProvider scope="audio-drag" exclusive>
-              <DragCancelHotkey onCancel={cancelDrag} />
-            </HotkeysProvider>
-          ) : null}
-          {status.arrangement.stale && (
-            <p role="status" className="px-3 text-xs">
-              <Trans>
-                当前声音或分析已变化，旧音频保留；重做后可编辑。
-              </Trans>
-            </p>
-          )}
-          {error && !pauseOperation.current && !failedPrevious && (
-            <p role="alert" className="px-3 text-xs text-destructive">
-              <Trans>停顿修改未保存，请检查当前值后重试。</Trans>
-            </p>
-          )}
-          {pendingRecovery}
-          {previousNotice}
-          {previousFailure}
-          {playbackUsesPreviousPauses && (
-            <p role="status" className="px-3 text-xs">
-              <Trans>停顿已更新，重新播放后生效。</Trans>
-            </p>
-          )}
-          {open && (
-            <div
-              ref={viewport}
-              data-slot="audio-track-scroll"
-              className="relative h-20 overflow-x-auto overflow-y-hidden border-t bg-muted/30"
-              onWheel={() => setFollow(false)}
-              onPointerDown={() => setFollow(false)}
-              onScroll={(e) => {
-                scrollLeft.current = e.currentTarget.scrollLeft;
-                setView({
-                  left: scrollLeft.current,
-                  width: e.currentTarget.clientWidth,
-                });
-              }}
-            >
+        {status && (
+          <CollapsibleContent>
+            {drag ? (
+              <HotkeysProvider scope="audio-drag" exclusive>
+                <DragCancelHotkey onCancel={cancelDrag} />
+              </HotkeysProvider>
+            ) : null}
+            {status.arrangement.stale && (
+              <p role="status" className="px-3 text-xs">
+                <Trans>当前声音或分析已变化，旧音频保留；重做后可编辑。</Trans>
+              </p>
+            )}
+            {error && !pauseOperation.current && !failedPrevious && (
+              <p role="alert" className="px-3 text-xs text-destructive">
+                <Trans>停顿修改未保存，请检查当前值后重试。</Trans>
+              </p>
+            )}
+            {pendingRecovery}
+            {previousNotice}
+            {previousFailure}
+            {playbackUsesPreviousPauses && (
+              <p role="status" className="px-3 text-xs">
+                <Trans>停顿已更新，重新播放后生效。</Trans>
+              </p>
+            )}
+            {open && (
               <div
-                style={{
-                  width: Math.max(total, view.width),
-                  height: "100%",
-                  position: "relative",
+                ref={viewport}
+                data-slot="audio-track-scroll"
+                className="relative h-20 overflow-x-auto overflow-y-hidden border-t bg-muted/30"
+                onWheel={() => setFollow(false)}
+                onPointerDown={() => setFollow(false)}
+                onScroll={(e) => {
+                  scrollLeft.current = e.currentTarget.scrollLeft;
+                  setView({
+                    left: scrollLeft.current,
+                    width: e.currentTarget.clientWidth,
+                  });
                 }}
               >
                 <div
-                  aria-hidden="true"
-                  data-slot="chapter-track-ticks"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-5 overflow-hidden"
+                  style={{
+                    width: Math.max(total, view.width),
+                    height: "100%",
+                    position: "relative",
+                  }}
                 >
-                  {ticks.map(({ label, left }) => (
-                    <span
-                      key={left}
-                      style={{ left }}
-                      className="absolute bottom-0 border-l border-border px-1 text-xs leading-none text-muted-foreground tabular-nums"
-                    >
-                      {label}
-                    </span>
-                  ))}
-                </div>
-                {visible.map(({ unit, left, width, gap, duration }) => {
-                  const clipDuration =
-                    unit.mediaId && unit.durationMs != null
-                      ? formatTrackTime(unit.durationMs)
-                      : null;
-                  const generating =
-                    current === unit.index && status.run.status === "running";
-                  const currentPlayback =
-                    playingHere && player.state.unit?.index === unit.index;
-                  const playbackStoppedHere = stoppedAfter === unit.index;
-                  const stopLabel = playbackStoppedHere
-                    ? t`播放在此段末尾停止`
-                    : undefined;
-                  const playbackPlaying = player.state.playing;
-                  const playbackState = currentPlayback
-                    ? playbackPlaying
-                      ? "playing"
-                      : "paused"
-                    : undefined;
-                  const canLocate = !status.arrangement.stale;
-                  let clipState = "waiting";
-                  let label = t`等待生成`;
-                  let StateIcon = ClockIcon;
-                  if (unit.status === "failed") {
-                    clipState = "failed";
-                    label = t`生成失败`;
-                    StateIcon = CircleAlertIcon;
-                  } else if (unit.mediaId) {
-                    clipState = "ready";
-                    label = unit.characterName ?? t`旁白`;
-                  } else if (generating) {
-                    clipState = "generating";
-                    label = t`正在生成…`;
-                    StateIcon = LoaderCircleIcon;
-                  }
-                  const canPlay = clipState === "ready";
-                  const speakerColor =
-                    clipState === "ready" && unit.characterId
-                      ? speakerColors.get(unit.characterId)
+                  <div
+                    aria-hidden="true"
+                    data-slot="chapter-track-ticks"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-5 overflow-hidden"
+                  >
+                    {ticks.map(({ label, left }) => (
+                      <span
+                        key={left}
+                        style={{ left }}
+                        className="absolute bottom-0 border-l border-border px-1 text-xs leading-none text-muted-foreground tabular-nums"
+                      >
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                  {visible.map(({ unit, left, width, gap, duration }) => {
+                    const clipDuration =
+                      unit.mediaId && unit.durationMs != null
+                        ? formatTrackTime(unit.durationMs)
+                        : null;
+                    const generating =
+                      current === unit.index && status.run.status === "running";
+                    const currentPlayback =
+                      playingHere && player.state.unit?.index === unit.index;
+                    const playbackStoppedHere = stoppedAfter === unit.index;
+                    const stopLabel = playbackStoppedHere
+                      ? t`播放在此段末尾停止`
                       : undefined;
-                  const waveform = unit.mediaId
-                    ? waveforms[unit.mediaId]
-                    : undefined;
-                  const waveformOnly = width < 84 && !!waveform?.length;
-                  const PlaybackIcon = playbackPlaying ? PlayIcon : PauseIcon;
-                  const playbackLabel = playbackPlaying
-                    ? t({
-                        comment:
-                          "An audio clip is currently playing in the chapter track",
-                        message: "播放中",
-                      })
-                    : t`已暂停`;
-                  return (
-                    <div
-                      key={unit.index}
-                      style={{
-                        position: "absolute",
-                        left,
-                        width: width + gap,
-                        top: 26,
-                        height: 36,
-                      }}
-                      className="group/clip flex"
-                    >
-                      <Tooltip>
-                        <TooltipTrigger
-                          delay={450}
-                          render={
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              data-unit-index={unit.index}
-                              data-speaker-color={speakerColor}
-                              data-clip-status={clipState}
-                              data-playback-state={playbackState}
-                              data-playback-stop={
-                                playbackStoppedHere || undefined
-                              }
-                              aria-description={stopLabel}
-                              aria-pressed={selected === unit.index}
-                              style={{ width, minWidth: 1 }}
-                              className={cn(
-                                "flex h-9 min-w-0 shrink-0 cursor-pointer gap-1.5 overflow-hidden rounded-full audio-clip px-2 text-xs transition-colors focus-visible:ring-inset",
-                                !waveformOnly && "justify-start",
-                                speakerColor !== undefined && "speaker-color",
-                                clipState === "failed" && "text-destructive",
-                                clipState === "waiting" &&
-                                  "text-muted-foreground",
-                              )}
-                              onClick={() => {
-                                lastSelectedSegment.current = unit.segmentId;
-                                setSelected(unit.index);
-                                setPause(null);
-                                if (canLocate) onLocate(unit.range);
-                              }}
-                              aria-keyshortcuts={
-                                canPlay ? "Shift+Enter" : undefined
-                              }
-                              onKeyDown={(event) => {
-                                if (
-                                  event.key === "Enter" &&
-                                  event.shiftKey &&
-                                  canPlay
-                                ) {
-                                  event.preventDefault();
-                                  void player.start(unit.index);
+                    const playbackPlaying = player.state.playing;
+                    const playbackState = currentPlayback
+                      ? playbackPlaying
+                        ? "playing"
+                        : "paused"
+                      : undefined;
+                    const canLocate = !status.arrangement.stale;
+                    let clipState = "waiting";
+                    let label = t`等待生成`;
+                    let StateIcon = ClockIcon;
+                    if (unit.status === "failed") {
+                      clipState = "failed";
+                      label = t`生成失败`;
+                      StateIcon = CircleAlertIcon;
+                    } else if (unit.mediaId) {
+                      clipState = "ready";
+                      label = unit.characterName ?? t`旁白`;
+                    } else if (generating) {
+                      clipState = "generating";
+                      label = t`正在生成…`;
+                      StateIcon = LoaderCircleIcon;
+                    }
+                    const canPlay = clipState === "ready";
+                    const speakerColor =
+                      clipState === "ready" && unit.characterId
+                        ? speakerColors.get(unit.characterId)
+                        : undefined;
+                    const waveform = unit.mediaId
+                      ? waveforms[unit.mediaId]
+                      : undefined;
+                    const waveformOnly = width < 84 && !!waveform?.length;
+                    const PlaybackIcon = playbackPlaying ? PlayIcon : PauseIcon;
+                    const playbackLabel = playbackPlaying
+                      ? t({
+                          comment:
+                            "An audio clip is currently playing in the chapter track",
+                          message: "播放中",
+                        })
+                      : t`已暂停`;
+                    return (
+                      <div
+                        key={unit.index}
+                        style={{
+                          position: "absolute",
+                          left,
+                          width: width + gap,
+                          top: 26,
+                          height: 36,
+                        }}
+                        className="group/clip flex"
+                      >
+                        <Tooltip>
+                          <TooltipTrigger
+                            delay={450}
+                            render={
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                data-unit-index={unit.index}
+                                data-speaker-color={speakerColor}
+                                data-clip-status={clipState}
+                                data-playback-state={playbackState}
+                                data-playback-stop={
+                                  playbackStoppedHere || undefined
                                 }
-                              }}
-                              onDoubleClick={() => {
-                                if (canPlay) void player.start(unit.index);
-                              }}
-                            >
-                              {playbackState && (
-                                <>
-                                  <PlaybackIcon
-                                    aria-hidden="true"
-                                    data-slot="clip-playback-icon"
-                                    className="size-3.5"
-                                  />
-                                  <span className="sr-only">
-                                    {playbackLabel}
-                                  </span>
-                                </>
-                              )}
-                              {clipState !== "ready" && (
-                                <StateIcon
-                                  aria-hidden="true"
-                                  className={cn(
-                                    "size-3.5",
-                                    clipState === "generating" &&
-                                      "motion-safe:animate-spin",
-                                  )}
-                                />
-                              )}
-                              <span
-                                className={
-                                  waveformOnly
-                                    ? "sr-only"
-                                    : "min-w-0 truncate font-medium"
+                                aria-description={stopLabel}
+                                aria-pressed={selected === unit.index}
+                                style={{ width, minWidth: 1 }}
+                                className={cn(
+                                  "flex h-9 min-w-0 shrink-0 cursor-pointer gap-1.5 overflow-hidden rounded-full audio-clip px-2 text-xs transition-colors focus-visible:ring-inset",
+                                  !waveformOnly && "justify-start",
+                                  speakerColor !== undefined && "speaker-color",
+                                  clipState === "failed" && "text-destructive",
+                                  clipState === "waiting" &&
+                                    "text-muted-foreground",
+                                )}
+                                onClick={() => {
+                                  lastSelectedSegment.current = unit.segmentId;
+                                  setSelected(unit.index);
+                                  setPause(null);
+                                  if (canLocate) onLocate(unit.range);
+                                }}
+                                aria-keyshortcuts={
+                                  canPlay ? "Shift+Enter" : undefined
                                 }
+                                onKeyDown={(event) => {
+                                  if (
+                                    event.key === "Enter" &&
+                                    event.shiftKey &&
+                                    canPlay
+                                  ) {
+                                    event.preventDefault();
+                                    void player.start(unit.index);
+                                  }
+                                }}
+                                onDoubleClick={() => {
+                                  if (canPlay) void player.start(unit.index);
+                                }}
                               >
-                                {label}
-                              </span>
-                              {!!waveform?.length && (
-                                <svg
-                                  aria-hidden="true"
-                                  viewBox={`0 0 ${waveform.length} 24`}
-                                  preserveAspectRatio="none"
-                                  className="size-full max-h-5 min-w-0 flex-1 text-primary"
-                                >
-                                  <path
-                                    d={waveform
-                                      .map(
-                                        (peak, i) =>
-                                          `M${i} ${12 - peak * 11}V${12 + peak * 11}`,
-                                      )
-                                      .join(" ")}
-                                    stroke="currentColor"
-                                    strokeWidth={0.42}
+                                {playbackState && (
+                                  <>
+                                    <PlaybackIcon
+                                      aria-hidden="true"
+                                      data-slot="clip-playback-icon"
+                                      className="size-3.5"
+                                    />
+                                    <span className="sr-only">
+                                      {playbackLabel}
+                                    </span>
+                                  </>
+                                )}
+                                {clipState !== "ready" && (
+                                  <StateIcon
+                                    aria-hidden="true"
+                                    className={cn(
+                                      "size-3.5",
+                                      clipState === "generating" &&
+                                        "motion-safe:animate-spin",
+                                    )}
                                   />
-                                </svg>
-                              )}
-                            </Button>
-                          }
-                        />
-                        <TooltipContent
-                          data-slot="audio-clip-tooltip"
-                          className="flex-col items-start gap-1"
-                        >
-                          <span className="font-medium">
-                            {label}
-                            {clipDuration && ` · ${clipDuration}`}
-                            {playbackState && ` · ${playbackLabel}`}
-                            {stopLabel && ` · ${stopLabel}`}
-                          </span>
-                          {summaries[unit.index] && (
-                            <span className="wrap-anywhere whitespace-pre-line">
-                              {summaries[unit.index]}
-                            </span>
-                          )}
-                          {canLocate && (
-                            <span>
-                              <Trans comment="Click an audio clip to locate its original text">
-                                单击定位原文
-                              </Trans>
-                            </span>
-                          )}
-                          {canPlay && (
-                            <span>
-                              <Trans comment="Double-click or press Shift+Enter to start playing this audio clip">
-                                双击或 Shift+Enter 播放
-                              </Trans>
-                            </span>
-                          )}
-                        </TooltipContent>
-                      </Tooltip>
-                      {gap > 0 && (
-                        <button
-                          type="button"
-                          aria-label={t`片段 ${unit.index + 1} 后的停顿`}
-                          draggable={duration > 0}
-                          style={{ width: gap }}
-                          className={cn(
-                            "z-10 shrink-0 overflow-hidden rounded-full text-xs text-muted-foreground select-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring",
-                            duration > 0 && "bg-muted tabular-nums",
-                          )}
-                          onDragStart={(e) =>
-                            e.dataTransfer.setData(
-                              PAUSE_DRAG_TYPE,
-                              String(unit.index),
-                            )
-                          }
-                          onDragOver={(e) => {
-                            if (e.dataTransfer.types.includes(PAUSE_DRAG_TYPE))
-                              e.preventDefault();
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const source =
-                              e.dataTransfer.getData(PAUSE_DRAG_TYPE);
-                            if (
-                              !/^\d+$/.test(source) ||
-                              Number(source) === unit.index
-                            )
-                              return;
-                            void edit({
-                              kind: "move",
-                              after_index: Number(source),
-                              to_index: unit.index,
-                            });
-                          }}
-                          onClick={() => {
-                            setPause(unit.index);
-                          }}
-                        >
-                          {duration > 0 ? (
-                            `${duration / 1000}s`
-                          ) : (
-                            <span
-                              aria-hidden="true"
-                              className="opacity-0 group-focus-within/clip:opacity-100 group-hover/clip:opacity-100"
-                            >
-                              +
-                            </span>
-                          )}
-                        </button>
-                      )}
-                      {duration > 0 && (
-                        <button
-                          type="button"
-                          role="slider"
-                          aria-label={t`片段 ${ph({ segment: unit.index + 1 })} 后的停顿时长`}
-                          aria-valuemin={0}
-                          aria-valuemax={10}
-                          aria-valuenow={duration / 1000}
-                          aria-valuetext={t`${ph({ seconds: (duration / 1000).toFixed(2) })} 秒，每次调整 0.01 秒`}
-                          disabled={
-                            busy ||
-                            status.arrangement.stale ||
-                            pauseOperation.current !== null
-                          }
-                          className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize touch-none"
-                          onPointerDown={(e) => {
-                            e.preventDefault();
-                            setDrag({
-                              index: unit.index,
-                              x: e.clientX,
-                              ms: duration,
-                            });
-                            setPreview({ index: unit.index, ms: duration });
-                          }}
-                          onKeyDown={(e) => {
-                            if (
-                              [
-                                "ArrowRight",
-                                "ArrowUp",
-                                "ArrowLeft",
-                                "ArrowDown",
-                                "Home",
-                                "End",
-                              ].includes(e.key)
-                            ) {
-                              e.preventDefault();
-                              const next =
-                                e.key === "Home"
-                                  ? 0
-                                  : e.key === "End"
-                                    ? 10000
-                                    : duration +
-                                      (["ArrowRight", "ArrowUp"].includes(e.key)
-                                        ? 10
-                                        : -10);
-                              void edit({
-                                kind: "set",
-                                after_index: unit.index,
-                                duration_ms: Math.max(0, Math.min(10000, next)),
-                              });
+                                )}
+                                <span
+                                  className={
+                                    waveformOnly
+                                      ? "sr-only"
+                                      : "min-w-0 truncate font-medium"
+                                  }
+                                >
+                                  {label}
+                                </span>
+                                {!!waveform?.length && (
+                                  <svg
+                                    aria-hidden="true"
+                                    viewBox={`0 0 ${waveform.length} 24`}
+                                    preserveAspectRatio="none"
+                                    className="size-full max-h-5 min-w-0 flex-1 text-primary"
+                                  >
+                                    <path
+                                      d={waveform
+                                        .map(
+                                          (peak, i) =>
+                                            `M${i} ${12 - peak * 11}V${12 + peak * 11}`,
+                                        )
+                                        .join(" ")}
+                                      stroke="currentColor"
+                                      strokeWidth={0.42}
+                                    />
+                                  </svg>
+                                )}
+                              </Button>
                             }
-                          }}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                          />
+                          <TooltipContent
+                            data-slot="audio-clip-tooltip"
+                            className="flex-col items-start gap-1"
+                          >
+                            <span className="font-medium">
+                              {label}
+                              {clipDuration && ` · ${clipDuration}`}
+                              {playbackState && ` · ${playbackLabel}`}
+                              {stopLabel && ` · ${stopLabel}`}
+                            </span>
+                            {summaries[unit.index] && (
+                              <span className="wrap-anywhere whitespace-pre-line">
+                                {summaries[unit.index]}
+                              </span>
+                            )}
+                            {canLocate && (
+                              <span>
+                                <Trans comment="Click an audio clip to locate its original text">
+                                  单击定位原文
+                                </Trans>
+                              </span>
+                            )}
+                            {canPlay && (
+                              <span>
+                                <Trans comment="Double-click or press Shift+Enter to start playing this audio clip">
+                                  双击或 Shift+Enter 播放
+                                </Trans>
+                              </span>
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
+                        {gap > 0 && (
+                          <button
+                            type="button"
+                            aria-label={t`片段 ${unit.index + 1} 后的停顿`}
+                            draggable={duration > 0}
+                            style={{ width: gap }}
+                            className={cn(
+                              "z-10 shrink-0 overflow-hidden rounded-full text-xs text-muted-foreground select-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring",
+                              duration > 0 && "bg-muted tabular-nums",
+                            )}
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                PAUSE_DRAG_TYPE,
+                                String(unit.index),
+                              )
+                            }
+                            onDragOver={(e) => {
+                              if (
+                                e.dataTransfer.types.includes(PAUSE_DRAG_TYPE)
+                              )
+                                e.preventDefault();
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const source =
+                                e.dataTransfer.getData(PAUSE_DRAG_TYPE);
+                              if (
+                                !/^\d+$/.test(source) ||
+                                Number(source) === unit.index
+                              )
+                                return;
+                              void edit({
+                                kind: "move",
+                                after_index: Number(source),
+                                to_index: unit.index,
+                              });
+                            }}
+                            onClick={() => {
+                              setPause(unit.index);
+                            }}
+                          >
+                            {duration > 0 ? (
+                              `${duration / 1000}s`
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="opacity-0 group-focus-within/clip:opacity-100 group-hover/clip:opacity-100"
+                              >
+                                +
+                              </span>
+                            )}
+                          </button>
+                        )}
+                        {duration > 0 && (
+                          <button
+                            type="button"
+                            role="slider"
+                            aria-label={t`片段 ${ph({ segment: unit.index + 1 })} 后的停顿时长`}
+                            aria-valuemin={0}
+                            aria-valuemax={10}
+                            aria-valuenow={duration / 1000}
+                            aria-valuetext={t`${ph({ seconds: (duration / 1000).toFixed(2) })} 秒，每次调整 0.01 秒`}
+                            disabled={
+                              busy ||
+                              status.arrangement.stale ||
+                              pauseOperation.current !== null
+                            }
+                            className="absolute top-0 right-0 z-20 h-full w-2 cursor-ew-resize touch-none"
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              setDrag({
+                                index: unit.index,
+                                x: e.clientX,
+                                ms: duration,
+                              });
+                              setPreview({ index: unit.index, ms: duration });
+                            }}
+                            onKeyDown={(e) => {
+                              if (
+                                [
+                                  "ArrowRight",
+                                  "ArrowUp",
+                                  "ArrowLeft",
+                                  "ArrowDown",
+                                  "Home",
+                                  "End",
+                                ].includes(e.key)
+                              ) {
+                                e.preventDefault();
+                                const next =
+                                  e.key === "Home"
+                                    ? 0
+                                    : e.key === "End"
+                                      ? 10000
+                                      : duration +
+                                        (["ArrowRight", "ArrowUp"].includes(
+                                          e.key,
+                                        )
+                                          ? 10
+                                          : -10);
+                                void edit({
+                                  kind: "set",
+                                  after_index: unit.index,
+                                  duration_ms: Math.max(
+                                    0,
+                                    Math.min(10000, next),
+                                  ),
+                                });
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </CollapsibleContent>}
+            )}
+          </CollapsibleContent>
+        )}
         {!status && (pendingRecovery || previousNotice || previousFailure) && (
           <div className="absolute inset-x-2 bottom-full z-10 w-fit max-w-full rounded-lg border bg-popover shadow-sm">
             {pendingRecovery}

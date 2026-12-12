@@ -2,9 +2,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
+import { AppState } from "@/components/app-state";
 import {
   ChevronDownIcon,
   DownloadIcon,
@@ -12,6 +20,11 @@ import {
   LoaderCircleIcon,
   PlusIcon,
 } from "@/components/icons";
+import {
+  ListRefreshError,
+  ListRefreshing,
+  ListResults,
+} from "@/components/resource-list";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,6 +54,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import {
   publishLlmSnapshot,
+  refreshLlmConnections,
   useLlmConnections,
 } from "@/hooks/use-llm-connections";
 import type {
@@ -58,6 +72,12 @@ import { commands } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { llmErrorKey, llmErrors } from "@/lib/llm";
 import { reasoningChoices, useReasoningLabels } from "@/lib/reasoning";
+import {
+  LlmConnectionDetail,
+  LlmConnectionList,
+  LlmConnectionSkeletons,
+  type ProbeRun,
+} from "./llm-connection-browser";
 import { LlmModelCatalog } from "./llm-model-catalog";
 import {
   compactTokens,
@@ -65,11 +85,6 @@ import {
   matchesLlmModel,
 } from "./llm-model-label";
 import { LlmProbeAnnouncement, probeKinds } from "./llm-model-probe-row";
-import {
-  LlmConnectionDetail,
-  LlmConnectionList,
-  type ProbeRun,
-} from "./llm-connection-browser";
 import { customProviderId, LlmProviderPicker } from "./llm-provider-picker";
 import {
   type LlmProviderPreset,
@@ -227,6 +242,15 @@ export function LlmSettings({
   const formId = useId();
   const connectionSection = useRef<HTMLElement>(null);
   const snapshot = useLlmConnections();
+  const [readingConnections, setReadingConnections] = useState(isTauri);
+  const [connectionReadError, setConnectionReadError] = useState<ReturnType<
+    typeof llmErrorKey
+  > | null>(null);
+  const connectionLoadingLabel = t`正在读取文本模型连接…`;
+  const initialRead = readingConnections && !snapshot;
+  const readError = connectionReadError
+    ? i18n._(llmErrors[connectionReadError])
+    : null;
   const { workspace } = useDesktopSession();
   const setSnapshot = publishLlmSnapshot;
   const [{ view, focus }, setNavigation] = useState<{
@@ -360,22 +384,29 @@ export function LlmSettings({
     };
   }, [unsavedConnection, workspace]);
 
+  const readConnections = useCallback(async () => {
+    setReadingConnections(true);
+    setConnectionReadError(null);
+    try {
+      await refreshLlmConnections();
+    } catch (cause) {
+      if (mounted.current) setConnectionReadError(llmErrorKey(cause));
+    } finally {
+      if (mounted.current) setReadingConnections(false);
+    }
+  }, []);
+  const retryConnections = (
+    <Button variant="outline" onClick={() => void readConnections()}>
+      <Trans comment="重新读取 LLM 配置">重新读取</Trans>
+    </Button>
+  );
   useEffect(() => {
     mounted.current = true;
-    if (isTauri()) {
-      void commands
-        .llmSnapshot()
-        .then((data) => {
-          if (mounted.current) setSnapshot(data);
-        })
-        .catch((cause) => {
-          if (mounted.current) setError(i18n._(llmErrors[llmErrorKey(cause)]));
-        });
-    }
+    if (isTauri()) void readConnections();
     return () => {
       mounted.current = false;
     };
-  }, [i18n]);
+  }, [readConnections]);
 
   useEffect(() => {
     if (busy || !focus || !pendingFocus.current) return;
@@ -967,15 +998,20 @@ export function LlmSettings({
         titleId={view.kind === "detail" ? `${formId}-detail` : undefined}
         back={back}
         action={
-          view.kind === "list" && snapshot ? (
-            <Button
-              id={`${formId}-add`}
-              disabled={busy}
-              onClick={() => show({ kind: "add" }, "provider-search")}
-            >
-              <PlusIcon data-icon="inline-start" aria-hidden />
-              <Trans comment="添加 LLM 服务配置">添加连接</Trans>
-            </Button>
+          view.kind === "list" && isTauri() ? (
+            <div className="flex items-center gap-2">
+              {readingConnections && snapshot && (
+                <ListRefreshing label={connectionLoadingLabel} />
+              )}
+              <Button
+                id={`${formId}-add`}
+                disabled={busy || !snapshot}
+                onClick={() => show({ kind: "add" }, "provider-search")}
+              >
+                <PlusIcon data-icon="inline-start" aria-hidden />
+                <Trans comment="添加 LLM 服务配置">添加连接</Trans>
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -1073,17 +1109,6 @@ export function LlmSettings({
           </AlertDescription>
         </Alert>
       ) : null}
-      {!snapshot ? (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => setSnapshot(await commands.llmSnapshot()))
-          }
-        >
-          <Trans comment="重新读取 LLM 配置">重新读取</Trans>
-        </Button>
-      ) : null}
       {snapshot?.cleanupRequired ? (
         <div className="space-y-2 text-sm">
           <p>
@@ -1106,12 +1131,37 @@ export function LlmSettings({
           </Button>
         </div>
       ) : null}
-      {view.kind === "list" && snapshot ? (
-        <LlmConnectionList
-          idPrefix={formId}
-          snapshot={snapshot}
-          onDetail={showDetail}
-        />
+      {view.kind === "list" ? (
+        <>
+          {readError && snapshot && (
+            <ListRefreshError message={readError} action={retryConnections} />
+          )}
+          <ListResults
+            scroll={false}
+            loadingLabel={initialRead ? connectionLoadingLabel : undefined}
+          >
+            {!isTauri() ? (
+              <AppState
+                kind="unavailable"
+                title={<Trans>文本模型连接需要桌面应用</Trans>}
+              />
+            ) : initialRead ? (
+              <LlmConnectionSkeletons />
+            ) : snapshot ? (
+              <LlmConnectionList
+                idPrefix={formId}
+                snapshot={snapshot}
+                onDetail={showDetail}
+              />
+            ) : (
+              <AppState
+                kind="error"
+                title={readError}
+                actions={retryConnections}
+              />
+            )}
+          </ListResults>
+        </>
       ) : null}
       {adding ? (
         <LlmProviderPicker
@@ -1722,13 +1772,29 @@ export function LlmSettings({
                     )}
                   </ul>
                 ) : (
-                  <p className="border-t py-3 text-sm text-muted-foreground">
-                    {modelRows.length ? (
-                      <Trans>当前筛选下没有匹配的模型。</Trans>
-                    ) : (
-                      <Trans>获取此连接的模型或手动添加模型 ID。</Trans>
-                    )}
-                  </p>
+                  <AppState
+                    kind={modelRows.length ? "search" : "empty"}
+                    compact
+                    className="min-h-32"
+                    title={
+                      modelRows.length ? (
+                        <Trans>当前筛选下没有匹配的模型。</Trans>
+                      ) : (
+                        <Trans>获取此连接的模型或手动添加模型 ID。</Trans>
+                      )
+                    }
+                    actions={
+                      modelRows.length ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setModelQuery("")}
+                        >
+                          <Trans>清除搜索</Trans>
+                        </Button>
+                      ) : undefined
+                    }
+                  />
                 )}
                 {models.length >= MAX_CONNECTION_MODELS ? (
                   <FieldDescription>
@@ -1770,7 +1836,7 @@ export function LlmSettings({
           )}
           {active && (
             <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-              <DialogContent>
+              <DialogContent padding="none" className="sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle>
                     <Trans comment="手动添加模型弹窗标题">添加模型</Trans>
@@ -1783,7 +1849,7 @@ export function LlmSettings({
                   </DialogDescription>
                 </DialogHeader>
                 <form
-                  className="space-y-4"
+                  className="flex min-h-0 flex-1 flex-col"
                   noValidate
                   onSubmit={manualModel.handleSubmit(
                     ({ modelId, modelName }) => {
@@ -1810,57 +1876,63 @@ export function LlmSettings({
                     },
                   )}
                 >
-                  <Field data-invalid={!!manualModel.formState.errors.modelId}>
-                    <FieldLabel htmlFor={`${formId}-new-model-id`}>
-                      <Trans>模型 ID</Trans>
-                    </FieldLabel>
-                    <Input
-                      id={`${formId}-new-model-id`}
-                      {...manualModel.register("modelId")}
-                      aria-invalid={!!manualModel.formState.errors.modelId}
-                      aria-describedby={
-                        manualModel.formState.errors.modelId
-                          ? `${formId}-new-model-id-error`
-                          : undefined
-                      }
-                    />
-                    {manualModel.formState.errors.modelId && (
-                      <FieldError id={`${formId}-new-model-id-error`}>
-                        {manualModel.formState.errors.modelId.type ===
-                        "duplicate" ? (
-                          <Trans>此模型 ID 已在连接中。</Trans>
-                        ) : (
-                          <Trans>请输入有效的模型 ID，最多 256 个字符。</Trans>
-                        )}
-                      </FieldError>
-                    )}
-                  </Field>
-                  <Field
-                    data-invalid={!!manualModel.formState.errors.modelName}
-                  >
-                    <FieldLabel htmlFor={`${formId}-new-model-name`}>
-                      <Trans>模型显示名称</Trans>
-                    </FieldLabel>
-                    <Input
-                      id={`${formId}-new-model-name`}
-                      {...manualModel.register("modelName")}
-                      aria-invalid={!!manualModel.formState.errors.modelName}
-                      aria-describedby={
-                        manualModel.formState.errors.modelName
-                          ? `${formId}-new-model-name-error`
-                          : undefined
-                      }
-                    />
-                    {manualModel.formState.errors.modelName && (
-                      <FieldError id={`${formId}-new-model-name-error`}>
-                        <Trans>请输入有效的显示名称，最多 120 个字符。</Trans>
-                      </FieldError>
-                    )}
-                  </Field>
+                  <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+                    <Field
+                      data-invalid={!!manualModel.formState.errors.modelId}
+                    >
+                      <FieldLabel htmlFor={`${formId}-new-model-id`}>
+                        <Trans>模型 ID</Trans>
+                      </FieldLabel>
+                      <Input
+                        id={`${formId}-new-model-id`}
+                        {...manualModel.register("modelId")}
+                        aria-invalid={!!manualModel.formState.errors.modelId}
+                        aria-describedby={
+                          manualModel.formState.errors.modelId
+                            ? `${formId}-new-model-id-error`
+                            : undefined
+                        }
+                      />
+                      {manualModel.formState.errors.modelId && (
+                        <FieldError id={`${formId}-new-model-id-error`}>
+                          {manualModel.formState.errors.modelId.type ===
+                          "duplicate" ? (
+                            <Trans>此模型 ID 已在连接中。</Trans>
+                          ) : (
+                            <Trans>
+                              请输入有效的模型 ID，最多 256 个字符。
+                            </Trans>
+                          )}
+                        </FieldError>
+                      )}
+                    </Field>
+                    <Field
+                      data-invalid={!!manualModel.formState.errors.modelName}
+                    >
+                      <FieldLabel htmlFor={`${formId}-new-model-name`}>
+                        <Trans>模型显示名称</Trans>
+                      </FieldLabel>
+                      <Input
+                        id={`${formId}-new-model-name`}
+                        {...manualModel.register("modelName")}
+                        aria-invalid={!!manualModel.formState.errors.modelName}
+                        aria-describedby={
+                          manualModel.formState.errors.modelName
+                            ? `${formId}-new-model-name-error`
+                            : undefined
+                        }
+                      />
+                      {manualModel.formState.errors.modelName && (
+                        <FieldError id={`${formId}-new-model-name-error`}>
+                          <Trans>请输入有效的显示名称，最多 120 个字符。</Trans>
+                        </FieldError>
+                      )}
+                    </Field>
+                  </div>
                   <DialogFooter>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       disabled={busy || !!pendingSave}
                       onClick={() => setManualOpen(false)}
                     >

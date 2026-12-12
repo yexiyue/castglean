@@ -78,7 +78,7 @@ test("append from the chapter directory refreshes the same open book", async ({p
   await page.getByTitle("章节更多操作",{exact:true}).click();
   await page.getByRole("menuitem",{name:"追加原文文件",exact:true}).click();
   const form = page.getByRole("main", {name:"导入小说"});
-  await expect(form.getByLabel("TXT 导入方式")).toHaveValue("chapters");
+  await expect(form.getByRole("radio", { name: "每文件一章", exact: true })).toBeChecked();
   await page.evaluate(() => { window.fixture.selectedFiles = [{id:"extra",filename:"续篇.txt",encoding:"utf-8",bytes:80,samples:["第二章"]}]; });
   await form.getByRole("button",{name:"选择 TXT 文件"}).click();
   await form.getByRole("button",{name:/^导入 \d+ 个文件$/}).click();
@@ -88,9 +88,9 @@ test("append from the chapter directory refreshes the same open book", async ({p
   await expect(page.getByRole("button",{name:"下一章",exact:true})).toBeEnabled();
 });
 
-for (const [mode, label] of [
-  ["chapters", "每个文件作为一章"],
-  ["separate", "每个文件单独成书"],
+for (const [mode, label, option] of [
+  ["chapters", "每个文件作为一章", "每文件一章"],
+  ["separate", "每个文件单独成书", "每文件一本书"],
 ]) {
   test(`chapter menu imports in ${mode} mode and resumes the same batch`, async ({
     page,
@@ -100,6 +100,7 @@ for (const [mode, label] of [
     );
     const menu = page.getByTitle("章节更多操作", { exact: true });
     const form = page.getByRole("main", { name: "导入小说" });
+    const radio = form.getByRole("radio", { name: option, exact: true });
     await menu.click();
     await page.getByRole("menuitem", { name: "小说格式", exact: true }).click();
     await page.getByRole("menuitemradio", { name: label }).click();
@@ -115,7 +116,7 @@ for (const [mode, label] of [
     });
     await menu.click();
     await page.getByRole("menuitem", { name: "导入小说", exact: true }).click();
-    await expect(form.getByLabel("TXT 导入方式")).toHaveValue(mode);
+    await expect(radio).toBeChecked();
     // 入口只进入导入页；文件选择器由页内按钮打开。
     expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "local_source_select").length)).toBe(0);
     await form.getByRole("button", { name: "选择 TXT 文件", exact: true }).click();
@@ -132,7 +133,7 @@ for (const [mode, label] of [
     }
     await menu.click();
     await page.getByRole("menuitem", { name: "导入小说", exact: true }).click();
-    await expect(form.getByLabel("TXT 导入方式")).toHaveValue(mode);
+    await expect(form.getByRole("radiogroup", { name: "TXT 导入方式" })).toBeDisabled();
     await page.evaluate(() => {
       window.fixture.failImportSelection = null;
     });

@@ -2,6 +2,7 @@ const settingsSections = [
   "general",
   "models",
   "storage",
+  "speech",
   "language",
   "shortcuts",
   "about",

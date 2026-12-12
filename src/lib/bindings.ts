@@ -49,7 +49,7 @@ export const commands = {
 	/**  Bounded PCM envelopes for visible, already-issued chapter media. */
 	chapterAudioWaveforms: (mediaIds: string[]) => __TAURI_INVOKE<{ [key in string]: (number | null)[] }>("chapter_audio_waveforms", { mediaIds }),
 	/**  发起生成：全局至多一个活动任务；阻塞时不落任何任务记录。 */
-	chapterAudioStart: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, request: ChapterAudioStart_Deserialize) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize>("chapter_audio_start", { projectId, chapterId, input, request }),
+	chapterAudioStart: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, request: ChapterAudioStart_Deserialize, autoplay: boolean | null) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize>("chapter_audio_start", { projectId, chapterId, input, request, autoplay }),
 	listeningBatchStart: (request: BatchRequest_Deserialize) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_start", { request }),
 	listeningBatchStatus: (projectId: string, batchId: string | null) => __TAURI_INVOKE<ListeningBatch_Serialize | null>("listening_batch_status", { projectId, batchId }),
 	listeningBatchResume: (projectId: string, batchId: string, configuration: Configuration_Deserialize | null) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_resume", { projectId, batchId, configuration }),
@@ -65,6 +65,8 @@ export const commands = {
 	chapterAudioVersions: (projectId: string, chapterId: string, mode: ChapterAudioMode) => __TAURI_INVOKE<ChapterAudioRunView_Serialize[]>("chapter_audio_versions", { projectId, chapterId, mode }),
 	/**  采用版本：幂等；只接受完整且与当前归属、声音一致的版本。 */
 	chapterAudioAdopt: (projectId: string, runId: string, operationId: string) => __TAURI_INVOKE<ChapterAudioRunView_Serialize>("chapter_audio_adopt", { projectId, runId, operationId }),
+	ttsRetakeRating: (projectId: string, runId: string, index: number) => __TAURI_INVOKE<Rating | null>("tts_retake_rating", { projectId, runId, index }),
+	ttsRateRetake: (projectId: string, runId: string, index: number, rating: Rating | null) => __TAURI_INVOKE<null>("tts_rate_retake", { projectId, runId, index, rating }),
 	/**  放弃待采用版本：幂等；不删除任何音频，当前采用版本不变。 */
 	chapterAudioReject: (projectId: string, runId: string, operationId: string) => __TAURI_INVOKE<ChapterAudioRunView_Serialize>("chapter_audio_reject", { projectId, runId, operationId }),
 	/**  工程内在途任务（供跨章指示）；没有时返回 null。 */
@@ -83,12 +85,24 @@ export const commands = {
 	voiceBindingProfileSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, text: string) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_profile_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, text }),
 	voiceBindingGenderSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, gender: VoiceGender | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_gender_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, gender }),
 	voiceBindingSuggestion: (projectId: string, runId: string | null) => __TAURI_INVOKE<SuggestionView_Serialize | null>("voice_binding_suggestion", { projectId, runId }),
-	voiceBindingAdoptBinding: (projectId: string, runId: string, target: BindingTarget, voice: VoiceRef, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_binding", { projectId, runId, target, voice, commandId, expectedProjectRevision, expectedBindingRevision }),
+	voiceBindingAdoptBinding: (projectId: string, runId: string, target: BindingTarget, voice: VoiceRef, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number, source: BindingAdoptionSource | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_binding", { projectId, runId, target, voice, commandId, expectedProjectRevision, expectedBindingRevision, source }),
 	castingPreviewAudio: (projectId: string, runId: string, previewId: string) => __TAURI_INVOKE<string>("casting_preview_audio", { projectId, runId, previewId }),
+	ttsCastingRating: (projectId: string, runId: string, previewId: string) => __TAURI_INVOKE<Rating | null>("tts_casting_rating", { projectId, runId, previewId }),
+	ttsRateCasting: (projectId: string, runId: string, previewId: string, rating: Rating | null) => __TAURI_INVOKE<null>("tts_rate_casting", { projectId, runId, previewId, rating }),
+	ttsComparisonHistory: (projectId: string, runId: string, target: BindingTarget, offset: number) => __TAURI_INVOKE<[ComparisonView_Serialize | null, boolean]>("tts_comparison_history", { projectId, runId, target, offset }),
+	ttsComparisonCreate: (request: ComparisonRequest_Deserialize) => __TAURI_INVOKE<ComparisonView_Serialize>("tts_comparison_create", { request }),
+	ttsComparisonGenerate: (projectId: string, comparisonId: string) => __TAURI_INVOKE<ComparisonView_Serialize>("tts_comparison_generate", { projectId, comparisonId }),
+	ttsComparisonAudio: (projectId: string, comparisonId: string, side: SampleSide) => __TAURI_INVOKE<string>("tts_comparison_audio", { projectId, comparisonId, side }),
+	ttsComparisonPlayed: (projectId: string, comparisonId: string, side: SampleSide, audioId: string) => __TAURI_INVOKE<null>("tts_comparison_played", { projectId, comparisonId, side, audioId }),
+	ttsComparisonVote: (projectId: string, comparisonId: string, vote: ComparisonVote, ballotId: string) => __TAURI_INVOKE<ComparisonView_Serialize>("tts_comparison_vote", { projectId, comparisonId, vote, ballotId }),
+	ttsComparisonRate: (projectId: string, comparisonId: string, side: SampleSide, rating: Rating | null) => __TAURI_INVOKE<ComparisonView_Serialize>("tts_comparison_rate", { projectId, comparisonId, side, rating }),
 	castingAdoptDesign: (projectId: string, runId: string, previewId: string, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number) => __TAURI_INVOKE<CastingAdoption_Serialize>("casting_adopt_design", { projectId, runId, previewId, commandId, expectedProjectRevision, expectedBindingRevision }),
 	voiceBindingAdoptProfile: (projectId: string, runId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_profile", { projectId, runId, target, commandId, expectedProjectRevision, expectedProfileRevision }),
 	agentSessionCreate: (request: CreateSession_Deserialize) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_session_create", { request }),
 	agentSessions: (projectId: string, taskKind: string, chapterId: string | null, before: SessionCursor | null) => __TAURI_INVOKE<SessionPage_Serialize>("agent_sessions", { projectId, taskKind, chapterId, before }),
+	agentQueue: (sessionId: string) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue", { sessionId }),
+	agentQueueEdit: (sessionId: string, revision: number, edit: QueueEdit_Deserialize) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue_edit", { sessionId, revision, edit }),
+	agentSessionActivity: (projectId: string) => __TAURI_INVOKE<ActiveSession[]>("agent_session_activity", { projectId }),
 	agentRequestStatus: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize | null>("agent_request_status", { request }),
 	agentHistory: (sessionId: string, before: number | null, limit: number) => __TAURI_INVOKE<AgentPage_Serialize>("agent_history", { sessionId, before, limit }),
 	agentStart: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize>("agent_start", { request }),
@@ -148,6 +162,9 @@ export const commands = {
 	dismissVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_transfer", { id }),
 	releaseVoiceSelection: (id: number) => __TAURI_INVOKE<null>("release_voice_selection", { id }),
 	listModels: (backend: string | null, model: string | null) => __TAURI_INVOKE<ModelEntry_Serialize[]>("list_models", { backend, model }),
+	ttsRecommend: (projectId: string | null, chapterId: string | null, device: ChapterAudioDeviceChoice | null, language: Language | null) => __TAURI_INVOKE<Recommendation_Serialize>("tts_recommend", { projectId, chapterId, device, language }),
+	speechModelOrder: (language: Language) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order", { language }),
+	speechModelOrderSave: (language: Language, order: SpeechModelKey[]) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order_save", { language, order }),
 	listDesignEngines: () => __TAURI_INVOKE<DesignEngineEntry_Serialize[]>("list_design_engines"),
 	voiceStudioSnapshot: () => __TAURI_INVOKE<StudioSnapshot_Serialize>("voice_studio_snapshot"),
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
@@ -190,12 +207,20 @@ export const events = {
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
+	messageQueueChanged: makeEvent<MessageQueueChanged, MessageQueueChanged>("message-queue-changed"),
 	studioUpdate: makeEvent<StudioUpdate_Serialize, StudioUpdate_Deserialize>("studio-update"),
+	ttsPreferencesChanged: makeEvent<TtsPreferencesChanged, TtsPreferencesChanged>("tts-preferences-changed"),
 	voiceTransferEvent: makeEvent<VoiceTransferEvent_Serialize, VoiceTransferEvent_Deserialize>("voice-transfer-event"),
 	windowCloseRequested: makeEvent<WindowCloseRequested, WindowCloseRequested>("window-close-requested"),
 };
 
 /* Types */
+export type ActiveSession = {
+	id: string,
+	title: string,
+	activity: SessionActivity,
+};
+
 export type AdvertisedReasoning = {
 	endpoint: string,
 	protocol: LlmProtocol,
@@ -214,6 +239,7 @@ export type AgentFrame_Serialize = { type: "events"; cursor: number; restore: bo
 export type AgentPage = AgentPage_Serialize | AgentPage_Deserialize;
 
 export type AgentPage_Deserialize = {
+	plan: PlanItem[],
 	interrupts: unknown[],
 	contexts: { [key in string]: WorkspaceContext_Deserialize },
 	session: SessionInfo_Deserialize,
@@ -233,6 +259,7 @@ export type AgentPage_Deserialize = {
 };
 
 export type AgentPage_Serialize = {
+	plan?: PlanItem[],
 	interrupts: unknown[],
 	contexts: { [key in string]: WorkspaceContext_Serialize },
 	session: SessionInfo_Serialize,
@@ -372,6 +399,17 @@ export type Arrangement = {
 	stale: boolean,
 };
 
+export type Artifact = {
+	id: string,
+	project: string,
+	target: string,
+	language: Language,
+	backend: string,
+	model: string,
+	revision: string,
+	voice: string,
+};
+
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
 
 export type AutomaticBasis = "narrator" | "matched" | "provisional" | "narrator_fallback";
@@ -420,6 +458,8 @@ export type BatchRequest_Serialize = {
 };
 
 export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
+
+export type BindingAdoptionSource = { kind: "preview"; previewId: string } | { kind: "comparison"; comparisonId: string; side: SampleSide };
 
 /**  Domain validation and persistence errors, named for stable IPC classification. */
 export type BindingError = "invalid_target" | "invalid_voice_ref" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
@@ -965,6 +1005,60 @@ export type CommandResult_Serialize = {
 	resultId: string | null,
 };
 
+export type ComparisonClip = ComparisonClip_Serialize | ComparisonClip_Deserialize;
+
+export type ComparisonClip_Deserialize = {
+	side: SampleSide,
+	ready: boolean,
+	played: boolean,
+	identity?: SampleIdentity | null,
+	rating?: Rating | null,
+};
+
+export type ComparisonClip_Serialize = {
+	side: SampleSide,
+	ready: boolean,
+	played: boolean,
+	identity: SampleIdentity | null,
+	rating: Rating | null,
+};
+
+export type ComparisonRequest = ComparisonRequest_Serialize | ComparisonRequest_Deserialize;
+
+export type ComparisonRequest_Deserialize = {
+	id: string,
+	projectId: string,
+	runId: string,
+	target: BindingTarget,
+	voices: VoiceRef[],
+	text?: string | null,
+};
+
+export type ComparisonRequest_Serialize = {
+	id: string,
+	projectId: string,
+	runId: string,
+	target: BindingTarget,
+	voices: VoiceRef[],
+	text: string | null,
+};
+
+export type ComparisonView = ComparisonView_Serialize | ComparisonView_Deserialize;
+
+export type ComparisonView_Deserialize = {
+	id: string,
+	clips: ComparisonClip_Deserialize[],
+	vote?: ComparisonVote | null,
+};
+
+export type ComparisonView_Serialize = {
+	id: string,
+	clips: ComparisonClip_Serialize[],
+	vote: ComparisonVote | null,
+};
+
+export type ComparisonVote = "a" | "b" | "tie";
+
 export type Configuration = Configuration_Serialize | Configuration_Deserialize;
 
 export type Configuration_Deserialize = {
@@ -1434,6 +1528,8 @@ export type IssuePage_Serialize = {
 
 export type JobState = "Queued" | "Running" | "Cancelling" | "Cancelled" | "Failed" | "Succeeded";
 
+export type Language = "chinese" | "english" | "other" | "unknown";
+
 export type LibraryVoice = LibraryVoice_Serialize | LibraryVoice_Deserialize;
 
 export type LibraryVoice_Deserialize = {
@@ -1631,6 +1727,28 @@ export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "unb
 
 export type ManualSpeaker = { type: "narrator" } | { type: "existing"; character_id: string } | { type: "new"; name: string };
 
+export type MessageQueue = MessageQueue_Serialize | MessageQueue_Deserialize;
+
+export type MessageQueueChanged = {
+	session: string,
+};
+
+export type MessageQueue_Deserialize = {
+	revision: number,
+	items: QueuedMessage_Deserialize[],
+	paused: boolean,
+	latestRunId?: string | null,
+	lastStarted?: string | null,
+};
+
+export type MessageQueue_Serialize = {
+	revision: number,
+	items: QueuedMessage_Serialize[],
+	paused: boolean,
+	latestRunId: string | null,
+	lastStarted: string | null,
+};
+
 export type ModelCapabilities = {
 	/**  模型自带可用音色。 */
 	preset: boolean,
@@ -1737,6 +1855,14 @@ export type Pause = {
 	durationMs: number,
 };
 
+export type PlanItem = {
+	id: string,
+	text: string,
+	status: PlanStatus,
+};
+
+export type PlanStatus = "pending" | "active" | "done";
+
 export type Playback = Playback_Serialize | Playback_Deserialize;
 
 export type PlaybackMode = "continuous" | "chapter";
@@ -1789,6 +1915,7 @@ export type Preview_Deserialize = {
 	design?: DesignDraft_Deserialize | null,
 	candidate?: LibraryVoice_Deserialize | null,
 	status: PreviewStatus,
+	feedback?: Artifact | null,
 };
 
 export type Preview_Serialize = {
@@ -1798,6 +1925,7 @@ export type Preview_Serialize = {
 	design: DesignDraft_Serialize | null,
 	candidate: LibraryVoice_Serialize | null,
 	status: PreviewStatus,
+	feedback?: Artifact,
 };
 
 export type ProbeKind = "connection" | "tools" | "structured";
@@ -1923,8 +2051,76 @@ export type ProposalInfo_Serialize = {
 
 export type ProposalStatus = "pending" | "adopted" | "discarded";
 
+export type QueueEdit = QueueEdit_Serialize | QueueEdit_Deserialize;
+
+export type QueueEdit_Deserialize = { type: "add"; item: QueuedMessage_Deserialize } | { type: "edit"; id: string; text: string } | { type: "remove"; id: string } | { type: "move"; id: string; index: number } | { type: "resume"; configuration: Configuration_Deserialize; revision: number };
+
+export type QueueEdit_Serialize = { type: "add"; item: QueuedMessage_Serialize } | { type: "edit"; id: string; text: string } | { type: "remove"; id: string } | { type: "move"; id: string; index: number } | { type: "resume"; configuration: Configuration_Serialize; revision: number };
+
+export type QueuedMessage = QueuedMessage_Serialize | QueuedMessage_Deserialize;
+
+export type QueuedMessage_Deserialize = {
+	id: string,
+	text: string,
+	configuration: Configuration_Deserialize,
+	confirmRebind: boolean,
+	expectedProjectRevision: number,
+	workspaceContext: WorkspaceContext_Deserialize,
+};
+
+export type QueuedMessage_Serialize = {
+	id: string,
+	text: string,
+	configuration: Configuration_Serialize,
+	confirmRebind: boolean,
+	expectedProjectRevision: number,
+	workspaceContext: WorkspaceContext_Serialize,
+};
+
+export type Rating = "like" | "dislike" | "voice_fit" | "pronunciation" | "too_slow";
+
 /**  App-owned names; Rig's provider-specific effort/budget encoding stays in Rust. */
 export type ReasoningSetting = "lowest" | "provider_default" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type Recommendation = Recommendation_Serialize | Recommendation_Deserialize;
+
+export type RecommendationBlocker = "memory" | "disk";
+
+export type Recommendation_Deserialize = {
+	language: Language,
+	readyVoice?: VoiceRef | null,
+	primary?: RecommendedModel_Deserialize | null,
+	lighter?: RecommendedModel_Deserialize | null,
+	blockers: RecommendationBlocker[],
+};
+
+export type Recommendation_Serialize = {
+	language: Language,
+	readyVoice: VoiceRef | null,
+	primary: RecommendedModel_Serialize | null,
+	lighter: RecommendedModel_Serialize | null,
+	blockers: RecommendationBlocker[],
+};
+
+export type RecommendedModel = RecommendedModel_Serialize | RecommendedModel_Deserialize;
+
+export type RecommendedModel_Deserialize = {
+	backend: string,
+	model: string,
+	name: string,
+	device: InferenceDevice,
+	ready: boolean,
+	missingBytes?: number | null,
+};
+
+export type RecommendedModel_Serialize = {
+	backend: string,
+	model: string,
+	name: string,
+	device: InferenceDevice,
+	ready: boolean,
+	missingBytes: number | null,
+};
 
 export type Record = Record_Serialize | Record_Deserialize;
 
@@ -2095,6 +2291,8 @@ export type RunInfo = RunInfo_Serialize | RunInfo_Deserialize;
 
 export type RunInfo_Deserialize = {
 	workspaceContext?: WorkspaceContext_Deserialize | null,
+	startedAtSeconds?: number | null,
+	elapsedSeconds?: number | null,
 	id: string,
 	sessionId: string,
 	retryOf?: string | null,
@@ -2107,6 +2305,8 @@ export type RunInfo_Deserialize = {
 
 export type RunInfo_Serialize = {
 	workspaceContext: WorkspaceContext_Serialize | null,
+	startedAtSeconds: number | null,
+	elapsedSeconds: number | null,
 	id: string,
 	sessionId: string,
 	retryOf: string | null,
@@ -2118,6 +2318,14 @@ export type RunInfo_Serialize = {
 };
 
 export type RunStatus = "queued" | "running" | "cancelling" | "waiting_for_input" | "succeeded" | "failed" | "cancelled" | "interrupted";
+
+export type SampleIdentity = {
+	label: string,
+	model: string,
+	voice: VoiceRef,
+};
+
+export type SampleSide = "a" | "b";
 
 export type Segment = {
 	id: string,
@@ -2153,6 +2361,8 @@ export type SelectionAttributionTarget = {
 	revision: number,
 	range: ByteRange,
 };
+
+export type SessionActivity = "running" | "question" | "approval";
 
 export type SessionCursor = {
 	createdAt: string,
@@ -2214,6 +2424,63 @@ export type SourceInfo = {
 	bytes: number,
 	lines: number,
 };
+
+export type SpeechModelBlocker = "not_ready" | "device" | "language" | "memory";
+
+export type SpeechModelKey = {
+	backend: string,
+	model: string,
+};
+
+export type SpeechModelOrder = SpeechModelOrder_Serialize | SpeechModelOrder_Deserialize;
+
+export type SpeechModelOrder_Deserialize = {
+	language: Language,
+	/**  已保存手动顺序。 */
+	customized: boolean,
+	defaultVoice?: VoiceRef | null,
+	/**  参与自动选择的模型在前，即尝试顺序；其余在后。 */
+	rows: SpeechModelRow_Deserialize[],
+};
+
+export type SpeechModelOrder_Serialize = {
+	language: Language,
+	/**  已保存手动顺序。 */
+	customized: boolean,
+	defaultVoice: VoiceRef | null,
+	/**  参与自动选择的模型在前，即尝试顺序；其余在后。 */
+	rows: SpeechModelRow_Serialize[],
+};
+
+export type SpeechModelRow = SpeechModelRow_Serialize | SpeechModelRow_Deserialize;
+
+export type SpeechModelRow_Deserialize = {
+	backend: string,
+	model: string,
+	/**  当前书籍语言与自动设备下参与自动选择。 */
+	automatic: boolean,
+	blockers: SpeechModelBlocker[],
+	/**  当前语言与设备组合有发布验证证据。 */
+	verified: boolean,
+	device?: InferenceDevice | null,
+	/**  冷启动到首段可播放的毫秒数；没有可比样本时为空。 */
+	startupMs?: number | null,
+};
+
+export type SpeechModelRow_Serialize = {
+	backend: string,
+	model: string,
+	/**  当前书籍语言与自动设备下参与自动选择。 */
+	automatic: boolean,
+	blockers: SpeechModelBlocker[],
+	/**  当前语言与设备组合有发布验证证据。 */
+	verified: boolean,
+	device: InferenceDevice | null,
+	/**  冷启动到首段可播放的毫秒数；没有可比样本时为空。 */
+	startupMs: number | null,
+};
+
+export type SpeechOrderError = "catalog" | "preferences";
 
 export type StorageLocations = {
 	active_data: string,
@@ -2304,6 +2571,8 @@ export type SubagentStatus = SubagentStatus_Serialize | SubagentStatus_Deseriali
  *  the ordered AG-UI snapshot, not through a second IPC representation.
  */
 export type SubagentStatus_Deserialize = {
+	plan: PlanItem[],
+	results: ResultReference_Deserialize[],
 	id: string,
 	parent?: string | null,
 	title: string,
@@ -2316,6 +2585,8 @@ export type SubagentStatus_Deserialize = {
  *  the ordered AG-UI snapshot, not through a second IPC representation.
  */
 export type SubagentStatus_Serialize = {
+	plan?: PlanItem[],
+	results?: ResultReference_Serialize[],
 	id: string,
 	parent: string | null,
 	title: string,
@@ -2428,6 +2699,8 @@ export type TokenUsage_Serialize = {
 };
 
 export type ToolState = "running" | "completed" | "failed" | "interrupted";
+
+export type TtsPreferencesChanged = null;
 
 export type UnitSummary = {
 	index: number,

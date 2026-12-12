@@ -14,6 +14,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   EllipsisIcon,
+  FileSplitIcon,
   PencilIcon,
 } from "@/components/icons";
 import { ProjectSearch } from "@/components/projects/project-search";
@@ -22,6 +23,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -56,7 +59,8 @@ type Row = {
   chapter?: Chapter_Serialize;
   ordinal?: number;
 };
-const ROW_HEIGHT = 48;
+const ROW_HEIGHT = 36;
+const ISSUE_ROW_HEIGHT = 56;
 
 export function ChapterDirectory({
   project,
@@ -104,7 +108,12 @@ export function ChapterDirectory({
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [issueTop, setIssueTop] = useState(0);
   const [issueHeight, setIssueHeight] = useState(0);
-  const issueViewport = useRef<HTMLDivElement>(null);
+  const [issueFilter, setIssueFilter] = useState<string>("all");
+  const [issueViewportEl, setIssueViewportEl] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const issuesTrigger = useRef<HTMLButtonElement>(null);
+  const openingStructureFromIssues = useRef(false);
   const revealChapter = useRef<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [active, setActive] = useState("");
@@ -228,41 +237,87 @@ export function ChapterDirectory({
     else onLocate(issue.sourceId, issue.line);
   }
   const issueRows = useMemo(() => {
-    if (review)
-      return review.issues.map((item) => ({
-        issue: { sourceId: item.sourceId, line: item.line ?? 0, kind: item.id },
-        kind: item.title,
-        chapterTitle: item.chapterTitle,
-        filename: item.filename,
-        detail: item.detail,
-      }));
-    const chapterAtLine = chapterLineIndex(project.chapters);
-    const filenames = new Map(
-      project.sources.map((source) => [source.id, source.filename]),
+    const sourceOrder = new Map(
+      project.sources.map((source, index) => [source.id, index]),
     );
-    return project.issues.map((issue) => {
-      const chapterTitle =
-        chapterAtLine(issue.sourceId, issue.line)?.title ?? "";
-      const filename = filenames.get(issue.sourceId) ?? "";
-      const kind =
-        issue.kind === "duplicate_heading"
-          ? t`标题重复`
-          : issue.kind === "short_chapter"
-            ? t`章节过短`
-            : issue.kind === "long_chapter"
-              ? t`章节过长`
-              : issue.kind === "numbering_gap"
-                ? t`章节编号跳变`
-                : t`未识别到标题`;
-      return {
-        issue,
-        kind,
-        chapterTitle,
-        filename,
-        detail: undefined as string | undefined,
-      };
+    const unsorted = review
+      ? review.issues.map((item, order) => ({
+          order,
+          issue: {
+            sourceId: item.sourceId,
+            line: item.line ?? 0,
+            hasLine: item.line !== undefined,
+            kind: item.id,
+          },
+          kind: item.title,
+          chapterTitle: item.chapterTitle,
+          filename: item.filename,
+          detail: item.detail,
+        }))
+      : (() => {
+          const chapterAtLine = chapterLineIndex(project.chapters);
+          const filenames = new Map(
+            project.sources.map((source) => [source.id, source.filename]),
+          );
+          return project.issues.map((issue, order) => {
+            const chapterTitle =
+              chapterAtLine(issue.sourceId, issue.line)?.title ?? "";
+            const filename = filenames.get(issue.sourceId) ?? "";
+            const kind =
+              issue.kind === "duplicate_heading"
+                ? t`标题重复`
+                : issue.kind === "short_chapter"
+                  ? t`章节过短`
+                  : issue.kind === "long_chapter"
+                    ? t`章节过长`
+                    : issue.kind === "numbering_gap"
+                      ? t`章节编号跳变`
+                      : t`未识别到标题`;
+            return {
+              order,
+              issue: { ...issue, hasLine: true },
+              kind,
+              chapterTitle,
+              filename,
+              detail: undefined as string | undefined,
+            };
+          });
+        })();
+    return [...unsorted].sort((a, b) => {
+      if (a.issue.hasLine !== b.issue.hasLine) {
+        return a.issue.hasLine ? -1 : 1;
+      }
+      if (a.issue.hasLine && b.issue.hasLine) {
+        const sourceDiff =
+          (sourceOrder.get(a.issue.sourceId) ?? 0) -
+          (sourceOrder.get(b.issue.sourceId) ?? 0);
+        if (sourceDiff !== 0) return sourceDiff;
+        if (a.issue.line !== b.issue.line) return a.issue.line - b.issue.line;
+      }
+      return a.order - b.order;
     });
   }, [project.chapters, project.sources, project.issues, review, t]);
+  const issueKindCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of issueRows) {
+      counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([kind, count]) => ({ kind, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [issueRows]);
+  const activeIssueFilter = issueKindCounts.some(
+    (item) => item.kind === issueFilter,
+  )
+    ? issueFilter
+    : "all";
+  const filteredIssueRows = useMemo(
+    () =>
+      activeIssueFilter === "all"
+        ? issueRows
+        : issueRows.filter((row) => row.kind === activeIssueFilter),
+    [issueRows, activeIssueFilter],
+  );
   const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 5);
   const end = Math.min(
     rows.length,
@@ -274,8 +329,10 @@ export function ChapterDirectory({
   );
   if (activeRow && activeIndex < start) indices.unshift(activeIndex);
   else if (activeRow && activeIndex >= end) indices.push(activeIndex);
-  const firstIssue = Math.max(0, Math.floor(issueTop / ROW_HEIGHT) - 5);
-  const lastIssue = Math.ceil((issueTop + issueHeight) / ROW_HEIGHT) + 8;
+  const visibleIssueHeight = Math.max(issueHeight, 480);
+  const firstIssue = Math.max(0, Math.floor(issueTop / ISSUE_ROW_HEIGHT) - 5);
+  const lastIssue =
+    Math.ceil((issueTop + visibleIssueHeight) / ISSUE_ROW_HEIGHT) + 8;
 
   useLayoutEffect(() => {
     if (revealChapter.current !== active || !activeRow?.chapter) return;
@@ -284,14 +341,13 @@ export function ChapterDirectory({
   }, [active, activeIndex, activeRow, scrollToIndex]);
 
   useEffect(() => {
-    if (!issuesOpen || !issueViewport.current) return;
-    const element = issueViewport.current;
-    const observer = new ResizeObserver(() =>
-      setIssueHeight(element.clientHeight),
-    );
-    observer.observe(element);
+    if (!issueViewportEl) return;
+    const measure = () => setIssueHeight(issueViewportEl.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(issueViewportEl);
     return () => observer.disconnect();
-  }, [issuesOpen]);
+  }, [issueViewportEl]);
 
   function revealDirectoryChapter(chapterId: string, resetRanges = false) {
     const group = entries.find(
@@ -350,115 +406,219 @@ export function ChapterDirectory({
           open={issuesOpen}
           onOpenChange={(open) => {
             setIssuesOpen(open);
-            if (open) setIssueTop(0);
+            if (open) {
+              setIssueTop(0);
+              setIssueFilter("all");
+              openingStructureFromIssues.current = false;
+            }
           }}
         >
           <DialogTrigger
             render={
-              <Button variant="ghost" size="icon-sm" className="relative" />
+              <Button
+                ref={issuesTrigger}
+                variant="ghost"
+                size={issueCount > 0 ? "sm" : "icon-sm"}
+                className={cn(
+                  issueCount > 0 &&
+                    "h-7 gap-1 px-1.5 text-muted-foreground hover:text-foreground",
+                )}
+              />
             }
             aria-label={t`待检查`}
-            title={t`待检查`}
+            title={issueCount > 0 ? `${t`待检查`} · ${issueCount}` : t`待检查`}
           >
-            <CircleAlertIcon />
+            <CircleAlertIcon className="size-4 shrink-0" />
             {issueCount > 0 && (
-              <span
-                aria-hidden
-                className="absolute -top-1 -right-1 rounded-md bg-background px-1 text-xs tabular-nums"
-              >
-                {issueCount}
+              <span aria-hidden className="text-xs font-medium tabular-nums">
+                {issueCount > 99 ? "99+" : issueCount}
               </span>
             )}
           </DialogTrigger>
-          <DialogContent>
-            <DialogTitle>
-              <Trans>待检查</Trans> · {issueCount}
-            </DialogTitle>
-            <DialogDescription>
-              {review?.description ?? t`章节结构问题与人物归属审阅分别记录。`}
-            </DialogDescription>
-            {issueRows.length === 0 ? (
-              <AppState
-                compact
-                kind={review?.failed ? "error" : "empty"}
-                icon={review?.failed ? CircleAlertIcon : CircleCheckIcon}
-                title={review?.emptyTitle ?? t`暂无本地检查项`}
-                description={review?.emptyDescription}
-              />
-            ) : (
+          <DialogContent
+            scrollable="standard"
+            padding="none"
+            finalFocus={() => !openingStructureFromIssues.current}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                <Trans>待检查</Trans> ·{" "}
+                <span className="tabular-nums">{issueCount}</span>
+              </DialogTitle>
+              <DialogDescription>
+                {review?.description ?? t`章节结构问题与人物归属审阅分别记录。`}
+              </DialogDescription>
+            </DialogHeader>
+            {issueKindCounts.length > 1 && (
               <div
-                ref={issueViewport}
-                data-slot="chapter-issues-scroll"
-                className="max-h-[min(50vh,28rem)] overflow-y-auto"
-                onScroll={(event) => {
-                  const element = event.currentTarget;
-                  setIssueTop(element.scrollTop);
-                  if (
-                    review?.hasMore &&
-                    element.scrollHeight -
-                      element.scrollTop -
-                      element.clientHeight <
-                      400
-                  )
-                    review.onLoadMore?.();
-                }}
+                data-slot="chapter-issues-filter"
+                className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
               >
-                <div
-                  className="relative"
-                  style={{ height: issueRows.length * ROW_HEIGHT }}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={activeIssueFilter === "all" ? "secondary" : "ghost"}
+                  aria-pressed={activeIssueFilter === "all"}
+                  onClick={() => {
+                    setIssueFilter("all");
+                    setIssueTop(0);
+                    if (issueViewportEl) issueViewportEl.scrollTop = 0;
+                  }}
                 >
-                  {issueRows
-                    .slice(firstIssue, lastIssue)
-                    .map(
-                      (
-                        { issue, kind, chapterTitle, filename, detail },
-                        offset,
-                      ) => (
-                        <button
-                          type="button"
-                          key={`${issue.sourceId}-${issue.line}-${issue.kind}`}
-                          style={{
-                            top: (firstIssue + offset) * ROW_HEIGHT + 2,
-                            height: ROW_HEIGHT - 4,
-                          }}
-                          className="absolute inset-x-1 flex flex-col justify-center rounded-md px-3 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                          title={[chapterTitle, filename]
-                            .filter(Boolean)
-                            .join(" · ")}
-                          onClick={() => {
-                            setIssuesOpen(false);
-                            locateIssue(issue);
-                          }}
-                        >
-                          <span>{kind}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {detail ?? <Trans>第 {issue.line + 1} 行</Trans>}
-                          </span>
-                        </button>
-                      ),
-                    )}
-                </div>
+                  <Trans>全部</Trans>
+                  <span className="text-muted-foreground tabular-nums">
+                    {issueRows.length}
+                  </span>
+                </Button>
+                {issueKindCounts.map(({ kind, count }) => (
+                  <Button
+                    key={kind}
+                    type="button"
+                    size="xs"
+                    variant={activeIssueFilter === kind ? "secondary" : "ghost"}
+                    aria-pressed={activeIssueFilter === kind}
+                    onClick={() => {
+                      setIssueFilter(kind);
+                      setIssueTop(0);
+                      if (issueViewportEl) issueViewportEl.scrollTop = 0;
+                    }}
+                  >
+                    {kind}
+                    <span className="text-muted-foreground tabular-nums">
+                      {count}
+                    </span>
+                  </Button>
+                ))}
               </div>
             )}
-            {review?.failed && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={review.onRetry}
-              >
-                <Trans>重试读取</Trans>
-              </Button>
-            )}
-            {review?.hasMore && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={review.onLoadMore}
-              >
-                <Trans>读取更多</Trans>
-              </Button>
+            <div className="flex min-h-0 flex-1 flex-col px-5 py-3">
+              {filteredIssueRows.length === 0 ? (
+                <AppState
+                  compact
+                  kind={review?.failed ? "error" : "empty"}
+                  icon={review?.failed ? CircleAlertIcon : CircleCheckIcon}
+                  title={review?.emptyTitle ?? t`暂无本地检查项`}
+                  description={review?.emptyDescription}
+                />
+              ) : (
+                <div
+                  ref={setIssueViewportEl}
+                  data-slot="chapter-issues-scroll"
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                  onScroll={(event) => {
+                    const element = event.currentTarget;
+                    setIssueTop(element.scrollTop);
+                    if (
+                      review?.hasMore &&
+                      element.scrollHeight -
+                        element.scrollTop -
+                        element.clientHeight <
+                        400
+                    )
+                      review.onLoadMore?.();
+                  }}
+                >
+                  <div
+                    className="relative"
+                    style={{
+                      height: filteredIssueRows.length * ISSUE_ROW_HEIGHT,
+                    }}
+                  >
+                    {filteredIssueRows
+                      .slice(firstIssue, lastIssue)
+                      .map(
+                        (
+                          { issue, kind, chapterTitle, filename, detail },
+                          offset,
+                        ) => {
+                          const showFilename =
+                            project.sources.length > 1 && Boolean(filename);
+                          const secondaryParts = [
+                            detail && detail !== chapterTitle
+                              ? detail
+                              : undefined,
+                            issue.hasLine
+                              ? t`第 ${issue.line + 1} 行`
+                              : undefined,
+                            showFilename ? filename : undefined,
+                          ].filter(Boolean);
+                          const primaryText = chapterTitle || kind;
+                          const showKindTag =
+                            Boolean(chapterTitle) && secondaryParts.length > 0;
+                          const secondaryText =
+                            secondaryParts.length > 0
+                              ? secondaryParts.join(" · ")
+                              : kind;
+                          return (
+                            <button
+                              type="button"
+                              key={`${issue.sourceId}-${issue.line}-${issue.kind}`}
+                              style={{
+                                top:
+                                  (firstIssue + offset) * ISSUE_ROW_HEIGHT + 2,
+                                height: ISSUE_ROW_HEIGHT - 4,
+                              }}
+                              className="absolute inset-x-0 flex flex-col justify-center gap-0.5 rounded-lg px-3 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                              title={[kind, chapterTitle, filename]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              onClick={() => {
+                                setIssuesOpen(false);
+                                locateIssue(issue);
+                              }}
+                            >
+                              <span className="flex w-full items-center justify-between gap-2">
+                                <span className="min-w-0 truncate font-medium text-foreground">
+                                  {primaryText}
+                                </span>
+                                {showKindTag && (
+                                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                                    {kind}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="w-full truncate text-xs text-muted-foreground tabular-nums">
+                                {secondaryText}
+                              </span>
+                            </button>
+                          );
+                        },
+                      )}
+                  </div>
+                </div>
+              )}
+            </div>
+            {(review?.failed || review?.hasMore || onCheckStructure) && (
+              <DialogFooter>
+                {onCheckStructure && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      openingStructureFromIssues.current = true;
+                      setIssuesOpen(false);
+                      onCheckStructure(issuesTrigger.current ?? undefined);
+                    }}
+                  >
+                    <FileSplitIcon />
+                    <Trans>检查分章</Trans>
+                  </Button>
+                )}
+                {review?.failed && (
+                  <Button variant="outline" size="sm" onClick={review.onRetry}>
+                    <Trans>重试读取</Trans>
+                  </Button>
+                )}
+                {review?.hasMore && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={review.onLoadMore}
+                  >
+                    <Trans>读取更多</Trans>
+                  </Button>
+                )}
+              </DialogFooter>
             )}
           </DialogContent>
         </Dialog>
@@ -467,7 +627,7 @@ export function ChapterDirectory({
       <div
         ref={viewport}
         data-slot="chapter-directory-scroll"
-        className="group/directory min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="group/directory min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         role="tree"
         aria-label={t`章节树`}
         tabIndex={0}
@@ -524,11 +684,12 @@ export function ChapterDirectory({
                   }
                   title={row.title}
                   style={{
-                    paddingLeft: row.level === 2 ? 20 : 8,
+                    paddingLeft: row.level === 2 ? 22 : 8,
                   }}
                   className={cn(
-                    "flex size-full cursor-pointer items-center gap-2 rounded-md pr-2 text-sm transition-colors hover:bg-muted/70",
+                    "flex size-full cursor-pointer items-center gap-2 rounded-md pr-2 text-left text-sm transition-colors hover:bg-muted/70",
                     chapter && onEdit && "pr-9",
+                    !chapter && "font-medium text-muted-foreground",
                     row.key === (selectedId ?? selected) &&
                       "bg-accent/50 font-medium text-foreground hover:bg-accent/65",
                     row.key === activeRow?.key &&
@@ -540,7 +701,7 @@ export function ChapterDirectory({
                   }}
                 >
                   {row.chapter ? (
-                    <span className="w-8 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                    <span className="w-6 shrink-0 text-right text-xs text-muted-foreground/75 tabular-nums">
                       {row.ordinal}
                     </span>
                   ) : (
@@ -551,9 +712,7 @@ export function ChapterDirectory({
                       )}
                     />
                   )}
-                  <span className="line-clamp-2 min-w-0 leading-5 wrap-break-word">
-                    {row.title}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row.title}</span>
                 </button>
                 {chapter && onEdit && (
                   <DropdownMenu>

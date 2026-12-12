@@ -19,7 +19,10 @@ fn publish(
         .tasks
         .lock()
         .ok()
-        .and_then(|mut tasks| tasks.update(id, state, stage, result));
+        .and_then(|mut tasks| {
+            let private = tasks.is_private(id);
+            tasks.update(id, state, stage, result).filter(|_| !private)
+        });
     if let Some(job) = update {
         let _ = StudioUpdate(job).emit(app);
     }
@@ -36,6 +39,7 @@ fn commit(
     }
     let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
     let output = produce(&mut store)?;
+    let private = tasks.is_private(id);
     let update = tasks.update(
         id,
         JobState::Succeeded,
@@ -46,12 +50,13 @@ fn commit(
         })),
     );
     drop(tasks);
-    if let Some(job) = update {
+    if let Some(job) = update.filter(|_| !private) {
         let _ = StudioUpdate(job).emit(app);
     }
     Ok(output)
 }
 pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphore>) {
+    let queued_at = std::time::Instant::now();
     let Some(cancel) = app
         .state::<StudioState>()
         .tasks
@@ -66,7 +71,7 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
         let job = &job;
         async move {
             publish(app, job.id, JobState::Running, "loading", None);
-            execute(app, job, &mut cancel).await
+            execute(app, job, &mut cancel, queued_at.elapsed()).await
         }
     })
     .await;
@@ -85,6 +90,7 @@ async fn execute(
     app: &tauri::AppHandle,
     job: &StudioJob,
     cancel: &mut watch::Receiver<bool>,
+    wait: std::time::Duration,
 ) -> JobResult {
     if app
         .state::<crate::engine::EngineState>()
@@ -144,6 +150,9 @@ async fn execute(
             text,
             style,
         } => {
+            let started = std::time::Instant::now();
+            let revision =
+                crate::chapter_audio::plan::UnitConfig::current(&registry, backend, model);
             let mut options = ModelOptions::new(backend, registry.root());
             options.model = Some(model.clone());
             options.device = (*device).into();
@@ -157,10 +166,58 @@ async fn execute(
                 engine.close().await.map_err(|e| e.to_string())?;
                 return Err("cancelled".into());
             }
-            audition(app, job.id, engine, voice, text, style.clone(), cancel).await
+            let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let mut timing = (0.0, 0.0);
+            let result = audition(
+                app,
+                job.id,
+                engine,
+                voice,
+                text,
+                style.clone(),
+                cancel,
+                &mut timing,
+            )
+            .await;
+            if result.is_ok()
+                && let Some(revision) = revision
+                && let Some(db) = app.try_state::<sea_orm::DatabaseConnection>()
+            {
+                let device = match device {
+                    crate::engine::InferenceDevice::Cpu => "cpu",
+                    crate::engine::InferenceDevice::Metal => "metal",
+                    crate::engine::InferenceDevice::Cuda => "cuda",
+                };
+                let wait_ms = wait.as_secs_f64() * 1000.0;
+                if let Err(error) = crate::tts_routing::sample(
+                    db.inner(),
+                    crate::tts_routing::Sample {
+                        backend,
+                        model,
+                        revision: &revision,
+                        device,
+                        cold: true,
+                        preview: true,
+                        wait_ms,
+                        load_ms,
+                        first_ms: Some(wait_ms + started.elapsed().as_secs_f64() * 1000.0),
+                        synth_ms: timing.0,
+                        audio_ms: timing.1,
+                    },
+                )
+                .await
+                {
+                    tracing::debug!(%error, "could not record Studio synthesis timing");
+                }
+            }
+            result
         }
     }
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The Studio invocation includes timing and cancellation"
+)]
 async fn audition(
     app: &tauri::AppHandle,
     id: u32,
@@ -169,6 +226,7 @@ async fn audition(
     text: &str,
     style: Option<String>,
     cancel: &mut watch::Receiver<bool>,
+    timing: &mut (f64, f64),
 ) -> JobResult {
     let result = async {
         let (voice_id, asset) = match voice {
@@ -189,11 +247,17 @@ async fn audition(
             }
         };
         publish(app, id, JobState::Running, "generating", None);
+        let synth_started = std::time::Instant::now();
         let stream = engine
             .synthesize(text, &voice_id, style)
             .await
             .map_err(|e| e.to_string())?;
         let pcm = super::audio::collect(stream, cancel).await?;
+        *timing = (
+            synth_started.elapsed().as_secs_f64() * 1000.0,
+            pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)
+                * 1000.0,
+        );
         let mut bytes = Cursor::new(Vec::new());
         {
             let spec = hound::WavSpec {

@@ -1,10 +1,7 @@
-import { Trans } from "@lingui/react/macro";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   createContext,
-  lazy,
   type ReactNode,
-  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -12,9 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { AudioLinesIcon, XIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { commands } from "@/lib/bindings";
 import { pauseChapterPlayback } from "@/lib/chapter-playback";
 import {
@@ -22,21 +16,73 @@ import {
   type VoicePlaybackSnapshot,
 } from "@/lib/voice-playback";
 
-const WavePlayer = lazy(() => import("@/components/waves-cn/wave-player"));
+const INLINE_WAVEFORM_BARS = 32;
+
+function downsamplePeaks(
+  peaks: number[][] | undefined,
+  barCount = INLINE_WAVEFORM_BARS,
+): number[] | null {
+  const channel = peaks?.[0];
+  if (!channel || channel.length === 0) return null;
+  const bars: number[] = [];
+  const bucketSize = channel.length / barCount;
+  let maxPeak = 0;
+  for (let index = 0; index < barCount; index++) {
+    const start = Math.floor(index * bucketSize);
+    const end = Math.max(start + 1, Math.floor((index + 1) * bucketSize));
+    let peak = 0;
+    for (
+      let cursor = start;
+      cursor < end && cursor < channel.length;
+      cursor++
+    ) {
+      const amplitude = Math.abs(channel[cursor] ?? 0);
+      if (amplitude > peak) peak = amplitude;
+    }
+    bars.push(peak);
+    if (peak > maxPeak) maxPeak = peak;
+  }
+  if (maxPeak <= 0) return bars.map(() => 0.18);
+  return bars.map((value) => Math.max(0.14, value / maxPeak));
+}
+
 const PlayerContext = createContext<{
-  play: (id: string, label: string, transcript?: string) => Promise<void>;
+  play: (
+    id: string,
+    label: string,
+    transcript?: string,
+    onStarted?: () => void,
+  ) => Promise<void>;
   toggle: (id: string, label: string, transcript?: string) => Promise<void>;
+  activeId: string | null;
   playingId: string | null;
+  loadingId: string | null;
+  errorId: string | null;
   inlineErrorId: string | null;
+  currentTime: number;
+  duration: number;
+  peaks: number[] | null;
+  seek: (id: string, fraction: number) => void;
   reserveInline: () => () => boolean;
-  toggleInline: (id: string, label: string) => Promise<void>;
+  toggleInline: (
+    id: string,
+    label: string,
+    onStarted?: () => void,
+  ) => Promise<void>;
   stopInline: (id: string) => void;
   stop: () => Promise<void>;
 }>({
   play: async () => {},
   toggle: async () => {},
+  activeId: null,
   playingId: null,
+  loadingId: null,
+  errorId: null,
   inlineErrorId: null,
+  currentTime: 0,
+  duration: 0,
+  peaks: null,
+  seek: () => {},
   reserveInline: () => () => false,
   toggleInline: async () => {},
   stopInline: () => {},
@@ -58,44 +104,54 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         setSnapshot,
       ),
   );
-  const panel = useRef<HTMLElement | null>(null);
   const inlineId = useRef<string | null>(null);
   const playbackRequest = useRef(0);
   const media = source?.playback?.media;
   const [playingMedia, setPlayingMedia] = useState<HTMLAudioElement | null>(
     null,
   );
+  const [currentTime, setCurrentTime] = useState(0);
   useEffect(() => {
-    if (!media) return;
+    if (!media) {
+      setPlayingMedia(null);
+      setCurrentTime(0);
+      return;
+    }
     const sync = () =>
       setPlayingMedia(media.paused || media.ended ? null : media);
+    const syncTime = () => {
+      const time = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+      setCurrentTime(media.ended ? 0 : time);
+    };
     const events = ["play", "pause", "ended", "error", "emptied"];
+    const timeEvents = [
+      "timeupdate",
+      "seeked",
+      "loadedmetadata",
+      "ended",
+      "emptied",
+    ];
     for (const event of events) media.addEventListener(event, sync);
+    for (const event of timeEvents) media.addEventListener(event, syncTime);
     sync();
+    syncTime();
     return () => {
       for (const event of events) media.removeEventListener(event, sync);
+      for (const event of timeEvents)
+        media.removeEventListener(event, syncTime);
     };
   }, [media]);
+  const activeId = source?.id ?? null;
   const playingId =
     !error && media && playingMedia === media ? source.id : null;
-  const visible = inlineId.current === null && Boolean(source || error);
-  const inlineErrorId = error ? inlineId.current : null;
-  useEffect(() => {
-    if (!visible || !panel.current) return;
-    const element = panel.current;
-    const update = () =>
-      document.documentElement.style.setProperty(
-        "--voice-player-inset",
-        `${Math.ceil(element.getBoundingClientRect().height) + 40}px`,
-      );
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    update();
-    return () => {
-      observer.disconnect();
-      document.documentElement.style.removeProperty("--voice-player-inset");
-    };
-  }, [visible]);
+  const loadingId = !error && source && !source.playback ? source.id : null;
+  const errorId = error ? (source?.id ?? inlineId.current) : null;
+  const inlineErrorId = errorId;
+  const duration = source?.playback?.waveform.duration ?? 0;
+  const peaks = useMemo(
+    () => downsamplePeaks(source?.playback?.waveform.peaks),
+    [source?.playback?.waveform.peaks],
+  );
   const stop = useCallback(() => {
     playbackRequest.current++;
     inlineId.current = null;
@@ -109,38 +165,79 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
     },
     [playback],
   );
+  const seek = useCallback(
+    (id: string, fraction: number) => {
+      if (!source || source.id !== id || !source.playback) return;
+      const total = source.playback.waveform.duration;
+      if (!Number.isFinite(total) || total <= 0) return;
+      const nextTime = Math.min(total, Math.max(0, fraction * total));
+      source.playback.media.currentTime = nextTime;
+      setCurrentTime(nextTime);
+    },
+    [source],
+  );
   const context = useMemo(
     () => ({
-      play: async (id: string, label: string, transcript?: string) => {
+      play: async (
+        id: string,
+        label: string,
+        transcript?: string,
+        onStarted?: () => void,
+      ) => {
         playbackRequest.current++;
         inlineId.current = null;
         // 同一时间至多一个音源：开始试听前暂停整章播放。
         pauseChapterPlayback();
-        await playback.play(id, label, transcript);
+        await playback.play(id, label, transcript, true, onStarted);
       },
       toggle: async (id: string, label: string, transcript?: string) => {
         playbackRequest.current++;
         inlineId.current = null;
         pauseChapterPlayback();
-        await playback.toggle(id, label, transcript);
+        await playback.toggle(id, label, transcript, true);
       },
       reserveInline: () => {
         const request = ++playbackRequest.current;
         return () => request === playbackRequest.current;
       },
-      toggleInline: async (id: string, label: string) => {
+      toggleInline: async (
+        id: string,
+        label: string,
+        onStarted?: () => void,
+      ) => {
         const movingToInline = inlineId.current !== id;
         inlineId.current = id;
         pauseChapterPlayback();
-        if (movingToInline) await playback.play(id, label, undefined, true);
+        if (movingToInline)
+          await playback.play(id, label, undefined, true, onStarted);
         else await playback.toggle(id, label, undefined, true);
       },
       stopInline,
-      inlineErrorId,
+      activeId,
       playingId,
+      loadingId,
+      errorId,
+      inlineErrorId,
+      currentTime,
+      duration,
+      peaks,
+      seek,
       stop,
     }),
-    [playback, playingId, inlineErrorId, stop, stopInline],
+    [
+      playback,
+      activeId,
+      playingId,
+      loadingId,
+      errorId,
+      inlineErrorId,
+      currentTime,
+      duration,
+      peaks,
+      seek,
+      stop,
+      stopInline,
+    ],
   );
   useEffect(
     () => () => {
@@ -149,84 +246,5 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
     },
     [playback],
   );
-  return (
-    <PlayerContext value={context}>
-      {children}
-      {visible && (
-        <aside
-          ref={panel}
-          className="fixed inset-x-6 bottom-5 z-60 mx-auto flex max-w-5xl flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg"
-          aria-label={source?.label}
-        >
-          <div className="flex items-start gap-4">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <AudioLinesIcon className="size-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">
-                <Trans comment="底部全局播放器的用途标签">音色试听</Trans>
-              </p>
-              <p className="truncate text-sm font-medium">{source?.label}</p>
-            </div>
-            <Button variant="ghost" size="sm" onClick={stop}>
-              <XIcon data-icon="inline-start" />
-              <Trans comment="停止音色试听并释放音频">停止</Trans>
-            </Button>
-          </div>
-          <div className="flex min-h-24 items-center">
-            {error ? (
-              <div className="flex items-center gap-2 text-sm">
-                <span role="status">
-                  {source ? (
-                    <Trans>播放失败</Trans>
-                  ) : (
-                    <Trans>停止试听失败</Trans>
-                  )}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    if (!source) {
-                      void stop();
-                      return;
-                    }
-                    void context.play(
-                      source.id,
-                      source.label,
-                      source.transcript,
-                    );
-                  }}
-                >
-                  {source ? <Trans>重试试听</Trans> : <Trans>重试停止</Trans>}
-                </Button>
-              </div>
-            ) : (
-              source && (
-                <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-                  {source.playback ? (
-                    <WavePlayer
-                      key={source.id}
-                      src={convertFileSrc(source.id, "voice-audio")}
-                      media={source.playback.media}
-                      peaks={source.playback.waveform.peaks}
-                      duration={source.playback.waveform.duration}
-                      onError={source.playback.onError}
-                    />
-                  ) : (
-                    <Skeleton className="h-24 w-full" />
-                  )}
-                </Suspense>
-              )
-            )}
-          </div>
-          {source?.transcript && (
-            <p className="max-h-14 overflow-y-auto border-t pt-3 text-xs leading-relaxed text-muted-foreground">
-              {source.transcript}
-            </p>
-          )}
-        </aside>
-      )}
-    </PlayerContext>
-  );
+  return <PlayerContext value={context}>{children}</PlayerContext>;
 }

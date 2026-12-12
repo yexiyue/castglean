@@ -1,9 +1,9 @@
 // UI helpers adapted from waves-cn (MIT); WaveSurfer 8 owns playback and plugins.
 // https://github.com/Ziane-Badreddine/waves-cn
 import { useCallback, useEffect, useRef, useState } from "react";
-import { interruptedByPause } from "./media-playback";
 import WaveSurfer from "wavesurfer.js";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
+import { interruptedByPause, requiresPlaybackGesture } from "./media-playback";
 
 export function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -97,7 +97,10 @@ export function useWavePlayer({
     const unsubscribe = [
       ws.on("ready", () => {
         setIsReady(true);
-        void ws.play().catch(reportError);
+        void ws.play().catch((error) => {
+          // A webview can require a fresh click after loading the waveform.
+          if (!requiresPlaybackGesture(error)) reportError(error);
+        });
       }),
       ws.on("play", () => setIsPlaying(true)),
       ws.on("pause", () => setIsPlaying(false)),

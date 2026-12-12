@@ -10,7 +10,11 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  optimizeDeps: { include: ["@base-ui/react/tabs", "@lobehub/icons"] },
+  optimizeDeps: {
+    // Keep generated Rust docs out of dependency discovery.
+    entries: ["index.html"],
+    include: ["@base-ui/react/tabs", "@lobehub/icons"],
+  },
   resolve: {
     alias: {
       "@": "/src",

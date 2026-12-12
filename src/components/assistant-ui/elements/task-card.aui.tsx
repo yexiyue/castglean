@@ -13,7 +13,10 @@ import {
 } from "@assistant-ui/react";
 import { Trans } from "@lingui/react/macro";
 import { type FC, type ReactNode, useState } from "react";
-import { MarkdownReasoning, MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
+import {
+  MarkdownReasoning,
+  MarkdownText,
+} from "@/components/assistant-ui/elements/markdown-text";
 import { TaskCard } from "@/components/assistant-ui/elements/task-card";
 import { ToolFallbackError } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {

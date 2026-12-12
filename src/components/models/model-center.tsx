@@ -5,8 +5,8 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import { DetailHero } from "@/components/detail-hero";
-import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
 import {
+  AudioWaveformIcon,
   ChevronRightIcon,
   DownloadIcon,
   FolderIcon,
@@ -15,18 +15,41 @@ import {
   RotateCcwIcon,
   SquareIcon,
 } from "@/components/icons";
-import { type ListView, ListViewMenu } from "@/components/list-view-menu";
+import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelProperties } from "@/components/models/model-properties";
 import {
-  ListProgressBar,
   ListTransferText,
+  listProgress,
+  listTransferLabel,
   ModelFailureNotice,
   ResourceProgressPanel,
 } from "@/components/models/model-resource-feedback";
 import { OpenModelCacheButton } from "@/components/models/open-model-cache-button";
 import { ResourceStateBadge } from "@/components/models/resource-state-badge";
+import {
+  ModelRecommendationBlockers,
+  RecommendationBadge,
+  type RecommendationKind,
+  useRecommendationReason,
+} from "@/components/models/speech-recommendation";
 import { PageShell } from "@/components/page-shell";
+import {
+  ListCard,
+  ListCardSkeletons,
+  ListCards,
+  ListPage,
+  ListPagination,
+  ListRefreshError,
+  ListRefreshing,
+  ListResults,
+  ListSkeletonRows,
+  ListTable,
+  ListToolbar,
+  type ListView,
+  ListViewToggle,
+  openFromRow,
+} from "@/components/resource-list";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,11 +61,21 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DesignResources } from "@/components/voices/design-resources";
+import { useListPagination } from "@/hooks/use-list-pagination";
 import { useModelResources } from "@/hooks/use-model-resources";
+import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
-import type { ModelPreparationPlan } from "@/lib/bindings";
+import type { InferenceDevice, ModelPreparationPlan } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
 import type { ModelEntry } from "@/lib/models";
@@ -53,10 +86,10 @@ import {
   modelId,
   variantOf,
 } from "@/lib/models";
-import { cn } from "@/lib/utils";
 
 type ModelEntryProps = { entry: ModelEntry };
 
+/** 模型的声音能力：一行以间隔点分隔的次要文字，字号与颜色随所在容器。 */
 function CapabilityBadges({ entry }: ModelEntryProps): ReactElement | null {
   const { t } = useLingui();
   const labels = [
@@ -68,15 +101,7 @@ function CapabilityBadges({ entry }: ModelEntryProps): ReactElement | null {
       t({ comment: "支持风格指令的模型能力", message: "风格指令" }),
   ].filter((label) => typeof label === "string");
   if (!labels.length) return null;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {labels.map((label) => (
-        <span key={label} className="text-xs text-muted-foreground">
-          {label}
-        </span>
-      ))}
-    </div>
-  );
+  return <span>{labels.join(" · ")}</span>;
 }
 
 export function ModelCenter(): ReactElement {
@@ -136,13 +161,72 @@ export function ModelCenter(): ReactElement {
   }, [preparation, preparing, t]);
 
   const entries = resources.entries;
+  const initialLoading = resources.loading && !resources.hasSnapshot;
+  const loadingLabel = t`正在读取模型目录…`;
+  const errorTitle = t`模型目录读取失败`;
+  const retry = (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => void resources.refresh()}
+    >
+      <Trans>重试读取</Trans>
+    </Button>
+  );
   const selected = entries.find((entry) => modelId(entry) === selectedId);
   const selectedFailure = selected ? failureKind(selected.resource) : null;
+  const prepareSpaceShort =
+    storage != null &&
+    storage.available_bytes != null &&
+    storage.available_bytes < (storage.peak_additional_bytes ?? 0);
   const visible = entries.filter((entry) =>
     `${entry.name} ${entry.backend} ${entry.model}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   );
+  const listLabel = t({
+    comment: "语音合成模型列表与分页导航的名称",
+    message: "语音合成模型",
+  });
+  const pagination = useListPagination({
+    scope: "models",
+    total: visible.length,
+    resetKey: query.trim(),
+  });
+  const { recommendation: advice } = useTtsRecommendation(
+    true,
+    null,
+    null,
+    null,
+    null,
+  );
+  const reasonOf = useRecommendationReason();
+  // 一个朗读模型都没就绪时，才在推荐先准备（与轻量备选）的模型行上标记并写明依据。
+  const prepare =
+    advice?.primary && !advice.primary.ready
+      ? {
+          primary: advice.primary,
+          lighter:
+            advice.lighter && !advice.lighter.ready ? advice.lighter : null,
+        }
+      : null;
+  const markerOf = (entry: ModelEntry): RecommendationKind | null =>
+    prepare?.primary.backend === entry.backend &&
+    prepare.primary.model === entry.model
+      ? "primary"
+      : prepare?.lighter?.backend === entry.backend &&
+          prepare.lighter.model === entry.model
+        ? "lighter"
+        : null;
+  const deviceOf = (marker: RecommendationKind): InferenceDevice => {
+    const model = marker === "lighter" ? prepare?.lighter : prepare?.primary;
+    return model?.device ?? "Cpu";
+  };
+  // 内存或缓存卷空间不足、没有可推荐先准备的模型时，原因在工具栏下方就地说明。
+  const blocked =
+    advice && !advice.primary && advice.blockers.length > 0
+      ? advice.blockers
+      : null;
 
   function reportIssue(entry: ModelEntry, message: string): void {
     setActionIssue({ modelId: modelId(entry), message });
@@ -247,7 +331,7 @@ export function ModelCenter(): ReactElement {
   return (
     <PageShell
       active="models"
-      fill="scroll"
+      fill
       title={t({ comment: "应用级共享模型资源页面标题", message: "模型中心" })}
       description={t({ message: "准备制作所需的模型，声音和工程保持独立。" })}
       navigation={
@@ -275,38 +359,75 @@ export function ModelCenter(): ReactElement {
         ) : undefined
       }
       actions={
-        <Button
-          variant="outline"
-          data-settings-opener="model-storage"
-          onClick={(event) => openSettings("storage", event.currentTarget)}
-        >
-          <FolderIcon data-icon="inline-start" />
-          <Trans comment="打开应用资源存储偏好">存储设置</Trans>
-        </Button>
+        <>
+          <Button
+            variant="outline"
+            data-settings-opener="speech"
+            onClick={(event) => openSettings("speech", event.currentTarget)}
+          >
+            <AudioWaveformIcon data-icon="inline-start" />
+            <Trans comment="打开朗读设置：默认旁白与自动选择顺序">
+              朗读设置
+            </Trans>
+          </Button>
+          <Button
+            variant="outline"
+            data-settings-opener="model-storage"
+            onClick={(event) => openSettings("storage", event.currentTarget)}
+          >
+            <FolderIcon data-icon="inline-start" />
+            <Trans comment="打开应用资源存储偏好">存储设置</Trans>
+          </Button>
+        </>
       }
     >
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-4 p-5">
+      <ListPage>
         {isTauri() && category === "speech" && <CudaRuntimeControl />}
         {isTauri() && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchInput
-              className="w-64 max-w-full"
-              aria-label={t({
-                comment: "按名称或用途筛选模型",
-                message: "搜索模型",
-              })}
-              placeholder={t({ message: "名称或模型用途…" })}
-              value={query}
-              disabled={
-                !isTauri() ||
-                (category === "speech"
-                  ? entries.length === 0
-                  : studio.engines.length === 0)
-              }
-              onValueChange={setQuery}
-            />
-            <ListViewMenu value={view} onChange={setView} />
-          </div>
+          <ListToolbar
+            leading={
+              <SearchInput
+                className="w-64 max-w-full"
+                aria-label={t({
+                  comment: "按名称或用途筛选模型",
+                  message: "搜索模型",
+                })}
+                placeholder={t({ message: "名称或模型用途…" })}
+                value={query}
+                disabled={
+                  category === "speech"
+                    ? resources.error !== null && !resources.hasSnapshot
+                    : studio.loadError && !studio.hasCatalog
+                }
+                onValueChange={setQuery}
+              />
+            }
+            trailing={
+              <>
+                {category === "speech" &&
+                  resources.loading &&
+                  resources.hasSnapshot && (
+                    <ListRefreshing label={loadingLabel} />
+                  )}
+                {category === "design" && studio.refreshing && (
+                  <ListRefreshing label={t`正在读取音色设计引擎…`} />
+                )}
+                <ListViewToggle value={view} onChange={setView} />
+              </>
+            }
+          />
+        )}
+        {blocked && (
+          <p
+            role="status"
+            data-slot="model-recommendation-blocked"
+            className="text-xs leading-5 text-muted-foreground"
+          >
+            <Trans comment="没有可推荐先准备的朗读模型时的说明">
+              暂时没有可推荐先准备的朗读模型：
+            </Trans>{" "}
+            <ModelRecommendationBlockers blockers={blocked} />
+          </p>
         )}
 
         {!isTauri() ? (
@@ -319,301 +440,367 @@ export function ModelCenter(): ReactElement {
             }
           />
         ) : category === "design" ? (
-          <DesignResources studio={studio} query={query} view={view} />
+          <DesignResources
+            studio={studio}
+            query={query}
+            view={view}
+            onClearSearch={() => setQuery("")}
+          />
         ) : (
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-w-0 flex-1 flex-col">
-              {resources.loading ? (
-                <AppState
-                  anchored
-                  kind="loading"
-                  title={<Trans>正在读取模型目录…</Trans>}
-                />
-              ) : resources.error ? (
-                <AppState
-                  anchored
-                  kind="error"
-                  title={<Trans>模型目录读取失败</Trans>}
-                  actions={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void resources.refresh()}
-                    >
-                      <Trans>重试读取</Trans>
-                    </Button>
-                  }
-                />
-              ) : !visible.length ? null : view === "cards" ? (
-                <section
-                  className="grid resource-card-columns gap-4"
-                  aria-label={t({
-                    comment: "语音合成模型卡片目录",
-                    message: "模型",
-                  })}
-                >
-                  {visible.map((entry) => {
-                    const id = modelId(entry);
-                    return (
-                      <section
-                        key={id}
-                        data-model-id={id}
-                        aria-label={entry.name}
-                        className={cn(
-                          "relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 transition-colors hover:border-ring/50",
-                          selectedId === id && "border-ring/60 bg-accent/30",
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <ModelLogo backend={entry.backend} />
-                          <div className="min-w-0 flex-1">
-                            <h2 className="text-sm font-medium">
-                              {entry.name}
-                            </h2>
-                            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-                              <span>
-                                {`${entry.voices} ${t({
-                                  comment: "模型预置音色数量的单位词",
-                                  message: "个音色",
-                                })}`}
-                              </span>
-                              <ListTransferText state={entry.resource} />
-                            </p>
-                          </div>
-                          <ResourceStateBadge resource={entry.resource} />
-                        </div>
-                        <CapabilityBadges entry={entry} />
-                        <div className="mt-auto flex justify-end pt-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-muted-foreground hover:text-foreground"
-                            onClick={() =>
-                              void navigate({ search: { model: id } })
-                            }
-                          >
-                            <Trans comment="查看模型资源、能力和准备操作">
-                              管理模型
-                            </Trans>
-                            <ChevronRightIcon data-icon="inline-end" />
-                          </Button>
-                        </div>
-                        <ListProgressBar state={entry.resource} />
-                      </section>
-                    );
-                  })}
-                </section>
-              ) : (
-                <div className="@container min-w-0">
-                  <div
-                    aria-hidden="true"
-                    className="hidden gap-4 border-b px-3 py-2 text-xs text-muted-foreground @min-[560px]:grid @min-[560px]:resource-model-columns"
-                  >
-                    <span>
-                      <Trans comment="模型列表的名称列">模型名称</Trans>
-                    </span>
-                    <span>
-                      <Trans comment="模型列表的能力列">能力</Trans>
-                    </span>
-                    <span>
-                      <Trans comment="模型列表的预置音色数量列">音色</Trans>
-                    </span>
-                    <span>
-                      <Trans comment="模型资源状态列">资源状态</Trans>
-                    </span>
-                    <span />
-                  </div>
-                  <ul className="border-b border-border">
-                    {visible.map((entry) => {
+          <>
+            {resources.error && resources.hasSnapshot && (
+              <ListRefreshError message={errorTitle} action={retry} />
+            )}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <ListResults
+                loadingLabel={initialLoading ? loadingLabel : undefined}
+              >
+                {resources.error && !resources.hasSnapshot ? (
+                  <AppState kind="error" title={errorTitle} actions={retry} />
+                ) : !initialLoading && !visible.length ? (
+                  query.trim() ? (
+                    <AppState
+                      kind="search"
+                      title={<Trans>没有匹配的模型</Trans>}
+                      actions={
+                        <Button variant="outline" onClick={() => setQuery("")}>
+                          <Trans comment="重置搜索关键词">清除搜索</Trans>
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <AppState
+                      kind="empty"
+                      title={<Trans>本构建没有编译进任何模型</Trans>}
+                      description={
+                        <Trans>
+                          模型目录由应用构建决定；重新构建时选择需要的声音引擎。
+                        </Trans>
+                      }
+                    />
+                  )
+                ) : view === "cards" ? (
+                  <ListCards scrollKey={pagination.page}>
+                    {initialLoading && <ListCardSkeletons status />}
+                    {pagination.slice(visible).map((entry) => {
                       const id = modelId(entry);
-                      const active = selectedId === id;
+                      const open = () =>
+                        void navigate({ search: { model: id } });
+                      const marker = markerOf(entry);
+                      const meta = [
+                        marker ? reasonOf(marker, deviceOf(marker)) : null,
+                        entry.capabilities.preset &&
+                          `${entry.voices} ${t({
+                            comment: "模型预置音色数量的单位词",
+                            message: "个音色",
+                          })}`,
+                        listTransferLabel(entry.resource, t),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
                       return (
-                        <li
+                        <ListCard
                           key={id}
-                          data-model-id={id}
-                          aria-label={entry.name}
-                          className={cn(
-                            "relative overflow-hidden border-b border-border last:border-b-0",
-                            active ? "bg-accent/30" : "hover:bg-accent/40",
-                          )}
+                          icon={<ModelLogo backend={entry.backend} />}
+                          title={entry.name}
+                          description={<CapabilityBadges entry={entry} />}
+                          // 标题行只放名称与资源状态：推荐标记放进标题行会把名称挤成两行。
+                          meta={
+                            <>
+                              {marker ? (
+                                <RecommendationBadge kind={marker} />
+                              ) : null}
+                              {meta ? (
+                                <>
+                                  {marker ? " · " : null}
+                                  {meta}
+                                </>
+                              ) : null}
+                            </>
+                          }
+                          status={
+                            <ResourceStateBadge resource={entry.resource} />
+                          }
+                          progress={listProgress(entry.resource)}
+                          openLabel={entry.name}
+                          onOpen={open}
+                        />
+                      );
+                    })}
+                  </ListCards>
+                ) : (
+                  <ListTable label={listLabel} scrollKey={pagination.page}>
+                    <TableHeader sticky>
+                      <TableRow>
+                        <TableHead width="full">
+                          <Trans comment="模型列表的名称列">模型名称</Trans>
+                        </TableHead>
+                        <TableHead
+                          truncate="lg"
+                          className="hidden @min-[640px]:table-cell"
                         >
-                          <button
-                            type="button"
-                            aria-label={entry.name}
-                            aria-haspopup="dialog"
-                            onClick={() =>
-                              void navigate({ search: { model: id } })
-                            }
-                            className="grid w-full items-center gap-x-4 gap-y-2 rounded-md p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[560px]:resource-model-columns"
+                          <Trans comment="模型列表的能力列">能力</Trans>
+                        </TableHead>
+                        <TableHead
+                          width="time"
+                          alignText="end"
+                          className="hidden @min-[520px]:table-cell"
+                        >
+                          <Trans comment="模型列表的预置音色数量列">音色</Trans>
+                        </TableHead>
+                        <TableHead truncate="md">
+                          <Trans comment="模型资源状态列">资源状态</Trans>
+                        </TableHead>
+                        <TableHead width="icon">
+                          <span className="sr-only">
+                            <Trans comment="模型行末尾的详情列">详情</Trans>
+                          </span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {initialLoading && (
+                        <ListSkeletonRows>
+                          <TableCell>
+                            <div className="flex items-center gap-2.5">
+                              <Skeleton className="size-6 shrink-0" />
+                              <Skeleton className="h-4 w-28 max-w-full" />
+                            </div>
+                          </TableCell>
+                          <TableCell
+                            truncate="lg"
+                            className="hidden @min-[640px]:table-cell"
                           >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <ModelLogo backend={entry.backend} size="sm" />
-                              <span className="truncate text-sm font-medium">
-                                {entry.name}
-                              </span>
-                            </div>
-                            <div className="col-span-2 min-w-0 text-xs text-muted-foreground @min-[560px]:col-span-1">
+                            <Skeleton className="h-3 w-24" />
+                          </TableCell>
+                          <TableCell
+                            width="time"
+                            className="hidden @min-[520px]:table-cell"
+                          >
+                            <Skeleton className="ml-auto h-3 w-6" />
+                          </TableCell>
+                          <TableCell truncate="md">
+                            <Skeleton className="h-4 w-14" />
+                          </TableCell>
+                          <TableCell width="icon" />
+                        </ListSkeletonRows>
+                      )}
+                      {pagination.slice(visible).map((entry) => {
+                        const id = modelId(entry);
+                        const open = () =>
+                          void navigate({ search: { model: id } });
+                        const marker = markerOf(entry);
+                        return (
+                          <TableRow
+                            key={id}
+                            interactive
+                            progress={listProgress(entry.resource)}
+                            onClick={(event) => openFromRow(event, open)}
+                          >
+                            <TableCell>
+                              <div className="flex min-w-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label={entry.name}
+                                  aria-haspopup="dialog"
+                                  onClick={open}
+                                  className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <ModelLogo
+                                    backend={entry.backend}
+                                    size="sm"
+                                  />
+                                  <span className="min-w-0 truncate text-sm font-medium">
+                                    {entry.name}
+                                  </span>
+                                </button>
+                                {marker ? (
+                                  <RecommendationBadge kind={marker} />
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell
+                              tone="muted"
+                              truncate="lg"
+                              className="hidden @min-[640px]:table-cell"
+                            >
                               <CapabilityBadges entry={entry} />
-                            </div>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {entry.voices}
-                            </span>
-                            <div className="flex flex-col items-start gap-1">
-                              <ResourceStateBadge resource={entry.resource} />
-                              <ListTransferText
-                                state={entry.resource}
-                                className="text-xs text-muted-foreground tabular-nums"
-                              />
-                            </div>
-                            <span className="justify-self-end text-muted-foreground">
+                            </TableCell>
+                            <TableCell
+                              tone="muted"
+                              numeric
+                              alignText="end"
+                              className="hidden @min-[520px]:table-cell"
+                            >
+                              {entry.capabilities.preset ? entry.voices : "—"}
+                            </TableCell>
+                            <TableCell truncate="md">
+                              <div className="flex flex-col items-start gap-1">
+                                <ResourceStateBadge resource={entry.resource} />
+                                {marker ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {reasonOf(marker, deviceOf(marker))}
+                                  </span>
+                                ) : null}
+                                <ListTransferText
+                                  state={entry.resource}
+                                  className="text-xs text-muted-foreground tabular-nums"
+                                />
+                              </div>
+                            </TableCell>
+                            <TableCell width="icon" tone="muted">
                               <ChevronRightIcon
                                 aria-hidden="true"
                                 className="size-4"
                               />
-                            </span>
-                          </button>
-                          <ListProgressBar state={entry.resource} />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              {!resources.loading &&
-                !resources.error &&
-                visible.length === 0 &&
-                entries.length > 0 && (
-                  <AppState
-                    kind="search"
-                    title={<Trans>没有匹配的模型</Trans>}
-                    actions={
-                      <Button variant="outline" onClick={() => setQuery("")}>
-                        <Trans comment="重置搜索关键词">清除搜索</Trans>
-                      </Button>
-                    }
-                  />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </ListTable>
                 )}
-              {!resources.loading &&
-                entries.length === 0 &&
-                !resources.error && (
-                  <AppState
-                    kind="empty"
-                    title={<Trans>本构建没有编译进任何模型</Trans>}
-                    description={
-                      <Trans>
-                        模型目录由应用构建决定；重新构建时选择需要的声音引擎。
-                      </Trans>
-                    }
-                  />
-                )}
-            </div>
+              </ListResults>
 
-            <Dialog
-              open={!!selected}
-              onOpenChange={(open) => {
-                if (!open) {
-                  setActionIssue(null);
-                  void navigate({ search: {} });
-                }
-              }}
-            >
-              <DialogContent padding="none" className="sm:max-w-lg">
-                {selected && (
-                  <>
-                    {/* Hero 卡头：标识 + 状态 + 元信息，全宽色带构成“档案卡”的第一层。 */}
-                    <DetailHero>
-                      <div className="flex min-w-0 items-center gap-3 pr-8">
-                        <ModelLogo backend={selected.backend} size="lg" />
-                        <div className="min-w-0 flex-1">
-                          <DialogTitle className="truncate">
-                            {selected.name}
-                          </DialogTitle>
-                          <DialogDescription className="truncate">
-                            {`${selected.backend}/${selected.model || "—"}`}
-                          </DialogDescription>
-                        </div>
-                        <ResourceStateBadge resource={selected.resource} />
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-                        <span>
-                          {`${selected.voices} ${t({
-                            comment: "模型预置音色数量的单位词",
-                            message: "个音色",
-                          })}`}
-                        </span>
-                        <CapabilityBadges entry={selected} />
-                      </div>
-                    </DetailHero>
-                    <div className="flex flex-col gap-4 px-5 pt-4">
-                      {actionIssue?.modelId === modelId(selected) &&
-                        !preparing && (
-                          <p role="alert" className="text-sm text-destructive">
-                            {actionIssue.message}
+              {visible.length > 0 && (
+                <ListPagination
+                  label={listLabel}
+                  total={visible.length}
+                  page={pagination.page}
+                  pageCount={pagination.pageCount}
+                  pageSize={pagination.pageSize}
+                  onPageChange={pagination.setPage}
+                  onPageSizeChange={pagination.setPageSize}
+                />
+              )}
+
+              <Dialog
+                open={!!selected}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setActionIssue(null);
+                    void navigate({ search: {} });
+                  }
+                }}
+              >
+                <DialogContent
+                  padding="none"
+                  className="flex flex-col overflow-hidden sm:max-w-lg"
+                >
+                  {selected && (
+                    <>
+                      <DetailHero
+                        icon={
+                          <ModelLogo backend={selected.backend} size="lg" />
+                        }
+                        title={selected.name}
+                        description={`${selected.backend}/${selected.model || "—"}`}
+                        meta={
+                          <>
+                            <ResourceStateBadge resource={selected.resource} />
+                            {selected.capabilities.preset && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="text-muted-foreground/60"
+                                >
+                                  ·
+                                </span>
+                                <span>
+                                  {`${selected.voices} ${t({
+                                    comment: "模型预置音色数量的单位词",
+                                    message: "个音色",
+                                  })}`}
+                                </span>
+                              </>
+                            )}
+                            {(selected.capabilities.preset ||
+                              selected.capabilities.reference_cloning ||
+                              selected.capabilities.style) && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="text-muted-foreground/60"
+                                >
+                                  ·
+                                </span>
+                                <CapabilityBadges entry={selected} />
+                              </>
+                            )}
+                          </>
+                        }
+                      />
+                      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+                        {actionIssue?.modelId === modelId(selected) &&
+                          !preparing && (
+                            <p
+                              role="alert"
+                              className="text-sm text-destructive"
+                            >
+                              {actionIssue.message}
+                            </p>
+                          )}
+                        {/* 状态层（最优先）：进行中的传输/准备单独成卡片，其余状态由头部徽章表达。 */}
+                        {["Downloading", "Preparing", "Paused"].includes(
+                          variantOf(selected.resource),
+                        ) && (
+                          <div className="rounded-xl bg-muted/40 p-4">
+                            <ResourceProgressPanel
+                              resource={selected.resource}
+                            />
+                          </div>
+                        )}
+                        {selectedFailure && (
+                          <ModelFailureNotice
+                            failure={selectedFailure}
+                            onOpenSettings={() => openSettings("storage")}
+                          />
+                        )}
+                        {selected.unavailable_reason && (
+                          <p
+                            role="status"
+                            className="text-xs text-muted-foreground"
+                          >
+                            {selected.unavailable_reason ===
+                            "NoCompiledDevice" ? (
+                              <Trans>
+                                当前构建未包含此模型可用的计算设备。
+                              </Trans>
+                            ) : (
+                              <Trans>本机没有此模型可用的计算设备。</Trans>
+                            )}
                           </p>
                         )}
-                      {/* 状态层（最优先）：进行中的传输/准备单独成卡片，其余状态由头部徽章表达。 */}
-                      {["Downloading", "Preparing", "Paused"].includes(
-                        variantOf(selected.resource),
-                      ) && (
-                        <div className="rounded-xl bg-muted/40 p-4">
-                          <ResourceProgressPanel resource={selected.resource} />
-                        </div>
-                      )}
-                      {selectedFailure && (
-                        <ModelFailureNotice
-                          failure={selectedFailure}
-                          onOpenSettings={() => openSettings("storage")}
+                        {/* 参考层：属性直接排布，分组图标与主次分级提供层次。 */}
+                        <ModelProperties entry={selected} />
+                        {variantOf(selected.resource) !== "Ready" && (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            <Trans>
+                              准备模型不会更改工程的模型选择，也不会替换角色音色。
+                            </Trans>
+                          </p>
+                        )}
+                      </div>
+                      <DialogFooter>
+                        <PrepareActions
+                          entry={selected}
+                          busy={busy === modelId(selected)}
+                          verifying={verifying === modelId(selected)}
+                          onPrepare={() => setPreparing(selected)}
+                          onPause={() => stopPrepare(selected, "pause")}
+                          onResume={() => setPreparing(selected)}
+                          onCancel={() => stopPrepare(selected, "cancel")}
+                          onVerify={() => void startVerify(selected)}
                         />
-                      )}
-                      {selected.unavailable_reason && (
-                        <p
-                          role="status"
-                          className="text-xs text-muted-foreground"
-                        >
-                          {selected.unavailable_reason ===
-                          "NoCompiledDevice" ? (
-                            <Trans>当前构建未包含此模型可用的计算设备。</Trans>
-                          ) : (
-                            <Trans>本机没有此模型可用的计算设备。</Trans>
-                          )}
-                        </p>
-                      )}
-                      {/* 参考层：属性直接排布，分组图标与主次分级提供层次。 */}
-                      <ModelProperties entry={selected} />
-                      <p className="pb-1 text-xs leading-5 text-muted-foreground">
-                        <Trans>
-                          准备模型不会更改工程的模型选择，也不会替换角色音色。
-                        </Trans>
-                      </p>
-                    </div>
-                    <DialogFooter className="m-0">
-                      {selected.capabilities.reference_cloning && (
-                        <Link
-                          to="/voices/new"
-                          search={{ model: modelId(selected) }}
-                          className={buttonVariants({ variant: "outline" })}
-                        >
-                          <Trans comment="用该模型进入音色创建">创建音色</Trans>
-                        </Link>
-                      )}
-                      <PrepareActions
-                        entry={selected}
-                        busy={busy === modelId(selected)}
-                        verifying={verifying === modelId(selected)}
-                        onPrepare={() => setPreparing(selected)}
-                        onPause={() => stopPrepare(selected, "pause")}
-                        onResume={() => setPreparing(selected)}
-                        onCancel={() => stopPrepare(selected, "cancel")}
-                        onVerify={() => void startVerify(selected)}
-                      />
-                    </DialogFooter>
-                  </>
-                )}
-              </DialogContent>
-            </Dialog>
-          </div>
+                      </DialogFooter>
+                    </>
+                  )}
+                </DialogContent>
+              </Dialog>
+            </div>
+          </>
         )}
-      </div>
+      </ListPage>
 
       <Dialog
         open={!!preparing}
@@ -623,73 +810,89 @@ export function ModelCenter(): ReactElement {
           }
         }}
       >
-        <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogContent padding="none" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               <Trans comment="模型下载前的确认对话框标题">准备模型资源</Trans>
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="wrap-break-word">
               {preparing
                 ? `${preparing.name}（${preparing.backend}/${preparing.model}）`
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          {preparing && actionIssue?.modelId === modelId(preparing) && (
-            <p role="alert" className="text-sm text-destructive">
-              {actionIssue.message}
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+            {preparing && actionIssue?.modelId === modelId(preparing) && (
+              <p role="alert" className="text-sm text-destructive">
+                {actionIssue.message}
+              </p>
+            )}
+            <dl className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3.5 text-sm">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  <Trans comment="该模型尚需下载的体积">待下载体积</Trans>
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {storage ? formatBytes(storage.download_bytes) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  <Trans comment="资源准备确认中的保守空间估算">
+                    峰值额外空间
+                  </Trans>
+                </dt>
+                <dd className="tabular-nums">
+                  {storage ? formatBytes(storage.peak_additional_bytes) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  <Trans comment="存储位置所在磁盘的可用空间">可用空间</Trans>
+                </dt>
+                <dd
+                  className={
+                    prepareSpaceShort
+                      ? "font-medium text-destructive tabular-nums"
+                      : "tabular-nums"
+                  }
+                >
+                  {storage ? formatBytes(storage.available_bytes) : "—"}
+                </dd>
+              </div>
+              <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
+                <dt className="text-xs text-muted-foreground">
+                  <Trans comment="下载缓存所在目录">存储位置</Trans>
+                </dt>
+                <dd className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                    title={storage?.cache_dir}
+                  >
+                    {storage?.cache_dir ?? "—"}
+                  </span>
+                  <OpenModelCacheButton variant="ghost" />
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs leading-5 text-muted-foreground">
+              <Trans>
+                将复用已校验的缓存，下载缺少的资源，完整校验后才会就绪。
+              </Trans>
             </p>
-          )}
-          <dl className="flex flex-col gap-3 rounded-xl bg-muted/40 p-4 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">
-                <Trans comment="该模型尚需下载的体积">待下载体积</Trans>
-              </dt>
-              <dd>{storage ? formatBytes(storage.download_bytes) : "—"}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">
-                <Trans comment="下载缓存所在目录">存储位置</Trans>
-              </dt>
-              <dd className="max-w-3/5 truncate" title={storage?.cache_dir}>
-                {storage?.cache_dir ?? "—"}
-                <OpenModelCacheButton />
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-muted-foreground">
-                <Trans comment="存储位置所在磁盘的可用空间">可用空间</Trans>
-              </dt>
-              <dd>{storage ? formatBytes(storage.available_bytes) : "—"}</dd>
-            </div>
-          </dl>
-          <dl className="flex flex-col gap-2 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt>
-                <Trans comment="资源准备确认中的保守空间估算">
-                  峰值额外空间
-                </Trans>
-              </dt>
-              <dd>
-                {storage ? formatBytes(storage.peak_additional_bytes) : "—"}
-              </dd>
-            </div>
-          </dl>
-          <p className="text-sm leading-6 text-muted-foreground">
-            <Trans>
-              将复用已校验的缓存，下载缺少的资源，完整校验后才会就绪。
-            </Trans>
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setPreparing(null);
-              openSettings("storage");
-            }}
-          >
-            <Trans comment="打开应用资源存储偏好">存储设置</Trans>
-          </Button>
+          </div>
           <DialogFooter>
-            <DialogClose render={<Button variant="ghost" />}>
+            <Button
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground sm:mr-auto"
+              onClick={() => {
+                setPreparing(null);
+                openSettings("storage");
+              }}
+            >
+              <Trans comment="打开应用资源存储偏好">存储设置</Trans>
+            </Button>
+            <DialogClose render={<Button variant="outline" />}>
               <Trans comment="关闭资源准备确认，不发起下载">取消</Trans>
             </DialogClose>
             <Button
@@ -697,9 +900,7 @@ export function ModelCenter(): ReactElement {
                 !preparing ||
                 busy === modelId(preparing) ||
                 !storage ||
-                (storage.available_bytes != null &&
-                  storage.available_bytes <
-                    (storage.peak_additional_bytes ?? 0))
+                prepareSpaceShort
               }
               onClick={() => preparing && void startPrepare(preparing)}
             >
@@ -756,6 +957,15 @@ function PrepareActions({
     return (
       <>
         <Button
+          variant="ghost"
+          className="text-muted-foreground hover:text-foreground sm:mr-auto"
+          disabled={busy}
+          onClick={() => void onCancel()}
+        >
+          <SquareIcon data-icon="inline-start" />
+          <Trans comment="取消任务，已下载的缓存仍保留">取消下载</Trans>
+        </Button>
+        <Button
           variant="outline"
           disabled={busy}
           onClick={() => void onPause()}
@@ -763,16 +973,20 @@ function PrepareActions({
           <PauseIcon data-icon="inline-start" />
           <Trans comment="停止网络请求，保存断点和任务">暂停下载</Trans>
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void onCancel()}>
-          <SquareIcon data-icon="inline-start" />
-          <Trans comment="取消任务，已下载的缓存仍保留">取消下载</Trans>
-        </Button>
       </>
     );
   }
   if (variant === "Paused") {
     return (
       <>
+        <Button
+          variant="ghost"
+          className="text-muted-foreground hover:text-foreground sm:mr-auto"
+          disabled={busy}
+          onClick={() => void onCancel()}
+        >
+          <Trans comment="移除暂停任务记录，保留共享缓存">取消下载</Trans>
+        </Button>
         <Button disabled={busy} onClick={onResume}>
           <PlayIcon data-icon="inline-start" />
           {typeof entry.resource !== "string" && entry.resource.Interrupted ? (
@@ -781,16 +995,22 @@ function PrepareActions({
             <Trans comment="从保存的下载断点恢复任务">继续下载</Trans>
           )}
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void onCancel()}>
-          <Trans comment="移除暂停任务记录，保留共享缓存">取消下载</Trans>
-        </Button>
       </>
     );
   }
   if (variant === "Ready") {
+    const hasPreset = entry.capabilities.preset;
+    const hasClone = entry.capabilities.reference_cloning;
+    const hasPrimaryAction = hasPreset || hasClone;
     return (
       <>
         <Button
+          variant={hasPrimaryAction ? "ghost" : "outline"}
+          className={
+            hasPrimaryAction
+              ? "text-muted-foreground hover:text-foreground sm:mr-auto"
+              : undefined
+          }
           disabled={verifying || entry.available_devices.length === 0}
           onClick={onVerify}
         >
@@ -800,13 +1020,26 @@ function PrepareActions({
             <Trans comment="加载一次模型以验证可用，随后释放">验证可用性</Trans>
           )}
         </Button>
-        <Link
-          to="/voices"
-          search={{ model: modelId(entry), library: "preset" }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          <Trans comment="查看该模型随附的声音">浏览预置音色</Trans>
-        </Link>
+        {hasClone && (
+          <Link
+            to="/voices/new"
+            search={{ model: modelId(entry) }}
+            className={buttonVariants({
+              variant: hasPreset ? "outline" : "default",
+            })}
+          >
+            <Trans comment="用该模型进入音色创建">创建音色</Trans>
+          </Link>
+        )}
+        {hasPreset && (
+          <Link
+            to="/voices"
+            search={{ model: modelId(entry), library: "preset" }}
+            className={buttonVariants({ variant: "default" })}
+          >
+            <Trans comment="查看该模型随附的声音">浏览预置音色</Trans>
+          </Link>
+        )}
       </>
     );
   }
@@ -818,13 +1051,24 @@ function PrepareActions({
     label = <Trans comment="重新确认失败的模型准备任务">重试准备</Trans>;
   }
   return (
-    <Button disabled={busy} onClick={onPrepare}>
-      {isRetry ? (
-        <RotateCcwIcon data-icon="inline-start" />
-      ) : (
-        <DownloadIcon data-icon="inline-start" />
+    <>
+      {entry.capabilities.reference_cloning && (
+        <Link
+          to="/voices/new"
+          search={{ model: modelId(entry) }}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          <Trans comment="用该模型进入音色创建">创建音色</Trans>
+        </Link>
       )}
-      {label}
-    </Button>
+      <Button disabled={busy} onClick={onPrepare}>
+        {isRetry ? (
+          <RotateCcwIcon data-icon="inline-start" />
+        ) : (
+          <DownloadIcon data-icon="inline-start" />
+        )}
+        {label}
+      </Button>
+    </>
   );
 }

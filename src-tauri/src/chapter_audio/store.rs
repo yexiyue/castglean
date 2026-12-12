@@ -1172,9 +1172,66 @@ fn status_name(status: ChapterAudioStatus) -> &'static str {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Decision {
-    Adopt,
+pub(crate) enum Decision<'a> {
+    Adopt { sources: Option<&'a Path> },
     Reject,
+}
+
+pub(super) async fn retake_artifact(
+    root: Option<&Path>,
+    state: &ChapterAudioState,
+    db: &impl ConnectionTrait,
+    row: &run::Model,
+    index: u32,
+) -> Result<crate::tts_routing::Artifact, ChapterAudioError> {
+    use crate::tts_routing::{Artifact, Language};
+    let indexes = serde_json::from_str::<Vec<u32>>(&row.redo_indexes)
+        .map_err(|_| ChapterAudioError::InvalidData)?;
+    if row.kind != ChapterAudioKind::Retake.as_str()
+        || row.status != "succeeded"
+        || !indexes.contains(&index)
+    {
+        return Err(ChapterAudioError::InvalidData);
+    }
+    let unit = units(db, &row.id)
+        .await?
+        .into_iter()
+        .find(|unit| {
+            u32::try_from(unit.index) == Ok(index)
+                && unit.status == "done"
+                && state.readable_unit(unit)
+        })
+        .ok_or(ChapterAudioError::NotFound)?;
+    let config =
+        super::plan::UnitConfig::stored(row, &unit).ok_or(ChapterAudioError::InvalidData)?;
+    let language = if let Some(root) = root {
+        let root = root.to_owned();
+        let digest = row.source_sha256.clone();
+        let range = (unit.range_start as u32, unit.range_end as u32);
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::project::source_asset_prefixes(&root, &digest, &[range], 80)
+                .map_or(Language::Unknown, |parts| Language::of(&parts.concat()))
+        })
+        .await
+        .unwrap_or_default()
+    } else {
+        Language::Unknown
+    };
+    let target = if unit.character_id.is_empty() {
+        unit.target_kind
+    } else {
+        format!("{}:{}", unit.target_kind, unit.character_id)
+    };
+    Ok(Artifact {
+        id: format!("retake:{}", unit.id),
+        project: row.project_id.clone(),
+        target,
+        language,
+        backend: config.backend,
+        model: config.model,
+        revision: config.text_semantics,
+        voice: unit.voice,
+    })
 }
 
 /// 在同一事务内让旧版让位，部分唯一索引约束当前采用指针。
@@ -1210,13 +1267,13 @@ pub(crate) async fn decide(
     project_id: &str,
     run_id: &str,
     operation_id: &str,
-    decision: Decision,
+    decision: Decision<'_>,
 ) -> Result<run::Model, ChapterAudioError> {
     if operation_id.is_empty() || operation_id.len() > 128 {
         return Err(ChapterAudioError::InvalidData);
     }
     let operation = match decision {
-        Decision::Adopt => "chapter_audio_adopt",
+        Decision::Adopt { .. } => "chapter_audio_adopt",
         Decision::Reject => "chapter_audio_reject",
     };
     let request = crate::project::hash(format!("{operation}:{project_id}:{run_id}").as_bytes());
@@ -1245,11 +1302,11 @@ pub(crate) async fn decide(
     }
     let current = ChapterAudioAdoption::parse(&row.adoption)?;
     let next = match decision {
-        Decision::Adopt if current == ChapterAudioAdoption::Adopted => current,
-        Decision::Adopt if current == ChapterAudioAdoption::Rejected => {
+        Decision::Adopt { .. } if current == ChapterAudioAdoption::Adopted => current,
+        Decision::Adopt { .. } if current == ChapterAudioAdoption::Rejected => {
             return Err(ChapterAudioError::Conflict);
         }
-        Decision::Adopt => {
+        Decision::Adopt { sources } => {
             // 只采用完整、与当前归属和声音一致的版本。
             if row.status != "succeeded" || !complete(&tx, state, &row).await? {
                 return Err(ChapterAudioError::Conflict);
@@ -1258,6 +1315,16 @@ pub(crate) async fn decide(
                 return Err(ChapterAudioError::Conflict);
             }
             supersede_adopted(&tx, &row).await?;
+            if row.kind == ChapterAudioKind::Retake.as_str()
+                && let [index] = serde_json::from_str::<Vec<u32>>(&row.redo_indexes)
+                    .map_err(|_| ChapterAudioError::InvalidData)?
+                    .as_slice()
+            {
+                let artifact = retake_artifact(sources, state, &tx, &row, *index).await?;
+                crate::tts_routing::adoption(&tx, &artifact)
+                    .await
+                    .map_err(write_failed)?;
+            }
             ChapterAudioAdoption::Adopted
         }
         Decision::Reject => match current {
@@ -3210,9 +3277,16 @@ mod tests {
         // 未完成的重录版本不能被采用，也不能导出。
         let unfinished = find(&db, "take").await.unwrap();
         assert_eq!(
-            decide(&db, &state, "p", "take", "early", Decision::Adopt)
-                .await
-                .unwrap_err(),
+            decide(
+                &db,
+                &state,
+                "p",
+                "take",
+                "early",
+                Decision::Adopt { sources: None }
+            )
+            .await
+            .unwrap_err(),
             ChapterAudioError::Conflict
         );
         assert_eq!(
@@ -3265,9 +3339,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            decide(&db, &state, "p", "take", "op-reject", Decision::Adopt)
-                .await
-                .unwrap_err(),
+            decide(
+                &db,
+                &state,
+                "p",
+                "take",
+                "op-reject",
+                Decision::Adopt { sources: None }
+            )
+            .await
+            .unwrap_err(),
             ChapterAudioError::Conflict
         );
         assert_eq!(
@@ -3301,16 +3382,55 @@ mod tests {
         .unwrap();
         let second = generated(&db, &state, "take2").await;
         assert_eq!(second.adoption, "pending");
+        db.execute_unprepared(
+            "CREATE TRIGGER fail_tts_feedback BEFORE INSERT ON tts_feedback
+            BEGIN SELECT RAISE(ABORT, 'feedback write fault'); END",
+        )
+        .await
+        .unwrap();
         assert_eq!(
-            decide(&db, &state, "p", "take2", "op-adopt", Decision::Adopt)
-                .await
-                .unwrap()
-                .adoption,
-            "adopted"
+            decide(
+                &db,
+                &state,
+                "p",
+                "take2",
+                "op-adopt",
+                Decision::Adopt { sources: None }
+            )
+            .await
+            .unwrap_err(),
+            ChapterAudioError::WriteFailed
         );
-        decide(&db, &state, "p", "take2", "op-adopt", Decision::Adopt)
+        assert_eq!(find(&db, "take2").await.unwrap().adoption, "pending");
+        assert_eq!(find(&db, "v1").await.unwrap().adoption, "adopted");
+        db.execute_unprepared("DROP TRIGGER fail_tts_feedback")
             .await
             .unwrap();
+
+        assert_eq!(
+            decide(
+                &db,
+                &state,
+                "p",
+                "take2",
+                "op-adopt",
+                Decision::Adopt { sources: None }
+            )
+            .await
+            .unwrap()
+            .adoption,
+            "adopted"
+        );
+        decide(
+            &db,
+            &state,
+            "p",
+            "take2",
+            "op-adopt",
+            Decision::Adopt { sources: None },
+        )
+        .await
+        .unwrap();
         assert_eq!(
             decide(&db, &state, "p", "take2", "op-adopt", Decision::Reject)
                 .await
@@ -3318,6 +3438,20 @@ mod tests {
             ChapterAudioError::Conflict
         );
         assert_eq!(find(&db, "v1").await.unwrap().adoption, "none");
+        let feedback = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT artifact, adopted FROM tts_feedback",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let unit = &units(&db, "take2").await.unwrap()[3];
+        assert_eq!(
+            feedback.try_get::<String>("", "artifact").unwrap(),
+            format!("retake:{}", unit.id)
+        );
+        assert!(feedback.try_get::<bool>("", "adopted").unwrap());
         let adopted = find(&db, "take2").await.unwrap();
         assert!(crate::chapter_audio::export::require_adopted(&adopted).is_ok());
         assert_eq!(
@@ -3329,17 +3463,31 @@ mod tests {
         // 产物缺失的版本不能被采用。
         std::fs::remove_file(state.unit_path("v1", 3)).unwrap();
         assert_eq!(
-            decide(&db, &state, "p", "v1", "readopt-missing", Decision::Adopt)
-                .await
-                .unwrap_err(),
+            decide(
+                &db,
+                &state,
+                "p",
+                "v1",
+                "readopt-missing",
+                Decision::Adopt { sources: None }
+            )
+            .await
+            .unwrap_err(),
             ChapterAudioError::Conflict
         );
 
         // 重新采用先前的版本：较新的版本让位，章节状态与当前版本都回到它。
         std::fs::copy(state.unit_path("take2", 3), state.unit_path("v1", 3)).unwrap();
-        decide(&db, &state, "p", "v1", "readopt", Decision::Adopt)
-            .await
-            .unwrap();
+        decide(
+            &db,
+            &state,
+            "p",
+            "v1",
+            "readopt",
+            Decision::Adopt { sources: None },
+        )
+        .await
+        .unwrap();
         assert_eq!(find(&db, "take2").await.unwrap().adoption, "none");
         for current in [
             latest_for_chapter(&db, "p", "c", None)

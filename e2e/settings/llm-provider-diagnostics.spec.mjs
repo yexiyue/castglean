@@ -3,6 +3,33 @@ import { test } from "../managed-browser.mjs";
 
 const settings = "/settings?fixture=desktop&llmFixture=1&section=models&locale=zh";
 
+test("connection first read uses the card region for loading and retry", async ({ flowBrowser }) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 720, height: 680 } });
+  await page.goto(settings + "&holdLlmSnapshot=1");
+  const results = page.locator('[data-slot="list-results"]');
+  await expect(results.locator("ul > li")).toHaveCount(3);
+  await expect(results).toHaveAttribute("aria-busy", "true");
+  const add = page.getByRole("button", { name: "添加连接", exact: true });
+  await expect(add).toBeDisabled();
+  const loadingTop = (await results.boundingBox()).y;
+  const finish = (failed) => page.waitForFunction((failed) => {
+    const complete = window.fixture.finishLlmRead;
+    if (!complete) return false;
+    window.fixture.finishLlmRead = null;
+    complete(failed);
+    return true;
+  }, failed);
+  await finish(true);
+  const failure = results.getByRole("alert");
+  await expect(failure).toBeVisible();
+  await failure.getByRole("button", { name: "重新读取" }).click();
+  await expect(results).toHaveAttribute("aria-busy", "true");
+  await finish(false);
+  await expect(add).toBeEnabled();
+  expect((await results.boundingBox()).y).toBe(loadingTop);
+  await expect(results.getByRole("alert")).toHaveCount(0);
+});
+
 test("cloud and local presets automatically join returned models to the draft", async ({
   flowBrowser,
 }) => {
@@ -354,6 +381,11 @@ test("catalog retains selections across search and refresh errors and opens mode
     (element) => element.scrollHeight > element.clientHeight,
   )).toBe(true);
   await expect(catalog.getByRole("checkbox", { name: /^Existing model/ })).toBeDisabled();
+  await search.fill("unmatched-model");
+  const empty = catalog.locator('[data-app-state="search"]');
+  await expect(empty).toBeVisible();
+  await empty.getByRole("button", { name: "清除筛选" }).click();
+  await expect(search).toHaveValue("");
   await search.fill("remote-model");
   await catalog.getByRole("checkbox", { name: /^Remote model/ }).press("Space");
   await search.fill("sample/extra");

@@ -50,21 +50,16 @@ export function extractSingleLineExcerpt(samples: readonly string[]): string {
   return "";
 }
 
-/** 自然数字文件名排序：确保 1001-1500章 排在 1501-2000章 之前，第2章 排在 第10章 之前。 */
-export function compareNaturalFilenames(a: string, b: string): number {
-  return naturalCollator.compare(a, b);
-}
-
-/** 仅在至少两个文件名包含数字编号时自动按自然数字序排列，避免把「序章 / 正文 / 番外」等无编号文件打乱。 */
-export function shouldAutoSortFilenames(
-  files: readonly { filename: string }[],
-): boolean {
-  let numbered = 0;
-  for (const file of files) {
-    if (/\d/.test(file.filename)) numbered++;
-    if (numbered >= 2) return true;
-  }
-  return false;
+/** 仅重排带编号的文件，序章、番外等保留选入位置。 */
+export function sortNumberedFiles<T extends { filename: string }>(
+  files: T[],
+): T[] {
+  const numbered = (file: T) => /\d/.test(file.filename);
+  const ordered = files.filter(numbered);
+  if (ordered.length < 2) return files;
+  ordered.sort((a, b) => naturalCollator.compare(a.filename, b.filename));
+  let index = 0;
+  return files.map((file) => (numbered(file) ? ordered[index++] : file));
 }
 
 /**
@@ -109,7 +104,9 @@ export function inferBookTitle(files: readonly { filename: string }[]): string {
   if (
     !endsWithSeparator &&
     TRAILING_VOLUME_PREFIX.test(cleaned) &&
-    remainders.some((rest) => /^\d|[一二三四五六七八九十百千万上中下]/.test(rest))
+    remainders.some((rest) =>
+      /^\d|[一二三四五六七八九十百千万上中下]/.test(rest),
+    )
   ) {
     cleaned = cleaned
       .replace(TRAILING_VOLUME_PREFIX, "")

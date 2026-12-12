@@ -1,13 +1,16 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { CastingBlindComparison } from "@/components/casting/blind-comparison";
 import { InfoIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import { StudioJobs } from "@/components/voices/studio-jobs";
+import { TtsArtifactRating } from "@/components/voices/tts-rating";
 import { useVoicePlayer } from "@/components/voices/voice-player";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { ModelEntry } from "@/lib/bindings";
 import {
+  type BindingAdoptionSource,
   type BindingStateView_Serialize,
   type BindingTarget,
   commands,
@@ -73,23 +76,58 @@ export function CastingSuggestionPanel({
   );
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [savedWithoutBinding, setSavedWithoutBinding] = useState(false);
+  const [blind, setBlind] = useState(false);
   const preview = suggestion.previews?.find((item) =>
     sameTarget(item.target, target),
   );
   const designPreview = preview?.design ? preview : undefined;
-  function playPreview(id: string, label: string) {
-    void studio.run(async () => {
-      const audio = await commands.castingPreviewAudio(
-        projectId,
-        suggestion.runId,
-        id,
-      );
-      await player.play(audio, label);
-    });
-  }
   const entry = suggestion.targets.find((item) =>
     sameTarget(item.target, target),
   );
+  const comparable =
+    entry?.voiceCandidates.filter(
+      (candidate) =>
+        candidate.validity === "valid" &&
+        (candidate.voice.kind === "library"
+          ? models.some(
+              (model) =>
+                model.capabilities.reference_cloning &&
+                model.resource === "Ready" &&
+                model.available_devices.length > 0,
+            )
+          : presetPlayable(models, candidate.voice)),
+    ) ?? [];
+  const bindingAdoption = useRef<{ key: string; id: string } | null>(null);
+  function adopt(voice: VoiceRef, source: BindingAdoptionSource | null) {
+    const revision = binding?.revision ?? 0;
+    const key = JSON.stringify([
+      projectId,
+      suggestion.runId,
+      target,
+      voice,
+      source,
+      projectRevision,
+      revision,
+    ]);
+    const id =
+      bindingAdoption.current?.key === key
+        ? bindingAdoption.current.id
+        : crypto.randomUUID();
+    bindingAdoption.current = { key, id };
+    return run(async () => {
+      await commands.voiceBindingAdoptBinding(
+        projectId,
+        suggestion.runId,
+        target,
+        voice,
+        id,
+        projectRevision,
+        revision,
+        source,
+      );
+      if (bindingAdoption.current?.id === id) bindingAdoption.current = null;
+    });
+  }
   async function run(fn: () => Promise<unknown>) {
     setPending(true);
     setFailed(false);
@@ -177,114 +215,155 @@ export function CastingSuggestionPanel({
             </p>
           ) : null}
           {!inline && profileDetails}
-          <ul className="flex flex-col gap-1">
-            {entry.voiceCandidates.map((candidate) => {
-              const audio =
-                preview?.voice && sameVoice(preview.voice, candidate.voice)
-                  ? preview
-                  : undefined;
-              const playable = audio
-                ? audio.status === "available"
-                : presetPlayable(models, candidate.voice);
-              const bound = binding?.voice
-                ? sameVoice(binding.voice, candidate.voice)
-                : false;
-              const auditionScope = JSON.stringify([
-                "casting-suggestion",
-                projectId,
-                suggestion.runId,
-                target,
-                voiceKey(candidate.voice),
-              ]);
-              return (
-                <li
-                  key={voiceKey(candidate.voice)}
-                  className="flex min-w-0 flex-col gap-2 text-sm"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate">
-                      {candidate.label || voiceLabel(candidate.voice)}
-                      {candidate.validity !== "valid" ? (
-                        <span className="ml-2 text-xs text-warning-foreground">
-                          <Trans>当前目录已缺失</Trans>
+          {entry.voiceCandidates.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-fit"
+              aria-expanded={blind}
+              disabled={busy}
+              onClick={() => setBlind(!blind)}
+            >
+              {blind ? <Trans>返回选角建议</Trans> : <Trans>双样本盲听</Trans>}
+            </Button>
+          )}
+          {blind ? (
+            <CastingBlindComparison
+              key={JSON.stringify([projectId, suggestion.runId, target])}
+              projectId={projectId}
+              runId={suggestion.runId}
+              target={target}
+              voices={comparable.map((candidate) => candidate.voice)}
+              onAdopt={adopt}
+            />
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {entry.voiceCandidates.map((candidate) => {
+                const audio =
+                  preview?.voice && sameVoice(preview.voice, candidate.voice)
+                    ? preview
+                    : undefined;
+                const playable = audio
+                  ? audio.status === "available"
+                  : presetPlayable(models, candidate.voice);
+                const bound = binding?.voice
+                  ? sameVoice(binding.voice, candidate.voice)
+                  : false;
+                const auditionScope = JSON.stringify([
+                  "casting-suggestion",
+                  projectId,
+                  suggestion.runId,
+                  target,
+                  voiceKey(candidate.voice),
+                ]);
+                return (
+                  <li
+                    key={voiceKey(candidate.voice)}
+                    className="flex min-w-0 flex-col gap-2 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">
+                        {candidate.label || voiceLabel(candidate.voice)}
+                        {candidate.validity !== "valid" ? (
+                          <span className="ml-2 text-xs text-warning-foreground">
+                            <Trans>当前目录已缺失</Trans>
+                          </span>
+                        ) : null}
+                        <span className="block text-xs text-muted-foreground">
+                          {candidate.reason}
                         </span>
-                      ) : null}
-                      <span className="block text-xs text-muted-foreground">
-                        {candidate.reason}
                       </span>
-                    </span>
-                    {inline && (audio || candidate.voice.kind === "library") ? (
-                      <InlineVoicePreview
-                        label={t`试听`}
-                        name={candidate.label || voiceLabel(candidate.voice)}
-                        disabled={candidate.validity !== "valid" || !playable}
-                        loadAudio={() =>
-                          audio
-                            ? commands.castingPreviewAudio(
-                                projectId,
-                                suggestion.runId,
-                                audio.id,
-                              )
-                            : candidate.voice.kind === "library"
-                              ? commands.voiceReferenceAudio(candidate.voice.id)
-                              : Promise.reject(new Error("missing_preview"))
-                        }
-                      />
-                    ) : (
+                      {audio || candidate.voice.kind === "library" ? (
+                        <InlineVoicePreview
+                          variant="compact"
+                          label={t`试听`}
+                          name={candidate.label || voiceLabel(candidate.voice)}
+                          disabled={candidate.validity !== "valid" || !playable}
+                          loadAudio={() =>
+                            audio
+                              ? commands.castingPreviewAudio(
+                                  projectId,
+                                  suggestion.runId,
+                                  audio.id,
+                                )
+                              : candidate.voice.kind === "library"
+                                ? commands.voiceReferenceAudio(
+                                    candidate.voice.id,
+                                  )
+                                : Promise.reject(new Error("missing_preview"))
+                          }
+                        />
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={candidate.validity !== "valid" || !playable}
+                          onClick={() =>
+                            playVoiceRef({
+                              voice: candidate.voice,
+                              studio,
+                              player,
+                              models,
+                              scope: auditionScope,
+                            })
+                          }
+                        >
+                          <Trans>试听</Trans>
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="ghost"
-                        disabled={candidate.validity !== "valid" || !playable}
+                        variant="outline"
+                        disabled={
+                          busy || candidate.validity !== "valid" || bound
+                        }
                         onClick={() =>
-                          audio
-                            ? playPreview(audio.id, candidate.label)
-                            : playVoiceRef({
-                                voice: candidate.voice,
-                                studio,
-                                player,
-                                models,
-                                scope: auditionScope,
-                              })
+                          void adopt(
+                            candidate.voice,
+                            audio?.status === "available"
+                              ? { kind: "preview", previewId: audio.id }
+                              : null,
+                          )
                         }
                       >
-                        <Trans>试听</Trans>
+                        {bound ? (
+                          <Trans>当前绑定</Trans>
+                        ) : (
+                          <Trans>采用绑定</Trans>
+                        )}
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy || candidate.validity !== "valid" || bound}
-                      onClick={() =>
-                        void run(() =>
-                          commands.voiceBindingAdoptBinding(
+                    </div>
+                    {audio?.status === "available" && audio.feedback && (
+                      <TtsArtifactRating
+                        key={audio.id}
+                        read={() =>
+                          commands.ttsCastingRating(
                             projectId,
                             suggestion.runId,
-                            target,
-                            candidate.voice,
-                            crypto.randomUUID(),
-                            projectRevision,
-                            binding?.revision ?? 0,
-                          ),
-                        )
-                      }
-                    >
-                      {bound ? (
-                        <Trans>当前绑定</Trans>
-                      ) : (
-                        <Trans>采用绑定</Trans>
-                      )}
-                    </Button>
-                  </div>
-                  <StudioJobs
-                    studio={studio}
-                    scope={auditionScope}
-                    models={models}
-                    inline={inline}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+                            audio.id,
+                          )
+                        }
+                        write={(rating) =>
+                          commands.ttsRateCasting(
+                            projectId,
+                            suggestion.runId,
+                            audio.id,
+                            rating,
+                          )
+                        }
+                      />
+                    )}
+                    <StudioJobs
+                      studio={studio}
+                      scope={auditionScope}
+                      models={models}
+                      inline={inline}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {preview && preview.status !== "available" ? (
             <p role="status" className="text-xs text-muted-foreground">
               {preview.status === "unapproved" ? (
@@ -312,33 +391,18 @@ export function CastingSuggestionPanel({
                   {designPreview.design.prompt}
                 </p>
               )}
-              <div className="flex flex-wrap items-start gap-1">
-                {inline ? (
-                  <InlineVoicePreview
-                    label={t`试听设计候选`}
-                    name={designPreview.candidate.name}
-                    loadAudio={() =>
-                      commands.castingPreviewAudio(
-                        projectId,
-                        suggestion.runId,
-                        designPreview.id,
-                      )
-                    }
-                  />
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      playPreview(
-                        designPreview.id,
-                        designPreview.candidate?.name ?? "",
-                      )
-                    }
-                  >
-                    <Trans>试听设计候选</Trans>
-                  </Button>
-                )}
+              <InlineVoicePreview
+                label={t`试听设计候选`}
+                name={designPreview.candidate.name}
+                loadAudio={() =>
+                  commands.castingPreviewAudio(
+                    projectId,
+                    suggestion.runId,
+                    designPreview.id,
+                  )
+                }
+              />
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Button
                   size="sm"
                   variant="secondary"

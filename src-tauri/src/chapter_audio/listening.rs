@@ -201,6 +201,7 @@ pub(super) async fn start_chapter(
         check,
         device,
         narrator.as_ref(),
+        crate::tts_routing::Purpose::Listening,
         &tokio_util::sync::CancellationToken::new(),
     )
     .await
@@ -223,6 +224,10 @@ pub(super) async fn start_chapter(
     .map(|(status, _)| status)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Casting preflight, preferences and cancellation share one admission"
+)]
 pub(crate) async fn complete_cast(
     app: &tauri::AppHandle,
     source: &SourceBinding,
@@ -230,6 +235,7 @@ pub(crate) async fn complete_cast(
     check: super::ChapterAudioCheck,
     device: Option<super::ChapterAudioDeviceChoice>,
     narrator: Option<&crate::voice_binding::VoiceRef>,
+    purpose: crate::tts_routing::Purpose,
     token: &CancellationToken,
 ) -> Result<(), PrepareError> {
     use crate::voice_binding;
@@ -244,9 +250,10 @@ pub(crate) async fn complete_cast(
         return Err(PrepareError::Cancelled);
     }
     let db = app.state::<DatabaseConnection>();
-    let pool = voice_binding::ready_presets(app, device)
-        .await
-        .map_err(|_| PrepareError::Assignment)?;
+    let pool =
+        voice_binding::ready_presets(app, device, &source.project_id, &source.chapter_id, purpose)
+            .await
+            .map_err(|_| PrepareError::Assignment)?;
     let scope = load_casting_scope(app, db.inner(), source).await?;
     if !voice_binding::casting_needed(db.inner(), &source.project_id, &scope, &pool, narrator)
         .await

@@ -14,7 +14,7 @@ pub(crate) async fn generate(
     path: &Path,
     cancel: &CancellationToken,
 ) -> Result<Option<super::super::LibraryVoice>, String> {
-    let job_id = commands::start_voice_job(app.clone(), id.to_owned(), request).await?;
+    let job_id = commands::submit_job(app.clone(), id.to_owned(), request).await?;
     let state = app.state::<StudioState>();
     let mut cancelled = false;
     let job = loop {
@@ -29,7 +29,9 @@ pub(crate) async fn generate(
         }
         if !cancelled && cancel.is_cancelled() {
             cancelled = true;
-            let _ = commands::cancel_voice_job(app.clone(), job_id).await;
+            if let Ok(mut tasks) = state.tasks.lock() {
+                let _ = tasks.cancel(job_id);
+            }
         }
         tokio::time::sleep(std::time::Duration::from_millis(75)).await;
     };
@@ -51,7 +53,7 @@ pub(crate) async fn generate(
     {
         let _ = store.discard(id);
     }
-    let _ = commands::dismiss_voice_job(state, job_id).await;
+    let _ = commands::dismiss_job(&state, job_id, true);
     result
 }
 
@@ -86,11 +88,111 @@ fn capture(
 
 pub(crate) fn load_audio(app: &tauri::AppHandle, path: &Path) -> Result<String, String> {
     let bytes = read_audio(path)?;
+    register_audio(app, &bytes)
+}
+
+fn comparison_samples(path: &Path) -> Result<(hound::WavSpec, Vec<i16>), String> {
+    let original = read_audio(path)?;
+    let mut reader = hound::WavReader::new(io::Cursor::new(original)).map_err(|e| e.to_string())?;
+    let spec = reader.spec();
+    let samples: Vec<i16> = reader
+        .samples()
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())?;
+    if samples.is_empty() || spec.sample_rate == 0 {
+        return Err("empty comparison audio".into());
+    }
+    Ok((spec, samples))
+}
+
+pub(crate) async fn comparison_ready(path: std::path::PathBuf) -> bool {
+    tauri::async_runtime::spawn_blocking(move || comparison_samples(&path).is_ok())
+        .await
+        .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn comparison_rejects_missing_corrupt_and_truncated_samples() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("clip.wav");
+    assert!(!comparison_ready(path.clone()).await);
+    std::fs::write(&path, b"not audio").unwrap();
+    assert!(!comparison_ready(path.clone()).await);
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+    writer.write_sample(123_i16).unwrap();
+    writer.finalize().unwrap();
+    assert!(comparison_ready(path.clone()).await);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(45)
+        .unwrap();
+    assert!(!comparison_ready(path).await);
+}
+
+pub(crate) fn load_normalized_audio(app: &tauri::AppHandle, path: &Path) -> Result<String, String> {
+    let modified = std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .map_err(|error| error.to_string())?;
+    let (spec, samples) = comparison_samples(path)?;
+    let peak = samples
+        .iter()
+        .map(|&sample| f64::from(sample).abs())
+        .fold(0.0, f64::max);
+    let energy: f64 = samples
+        .iter()
+        .map(|&sample| f64::from(sample).powi(2))
+        .sum();
+    let rms = (energy / samples.len().max(1) as f64).sqrt();
+    // Equalize the average level while keeping transients below full scale.
+    let gain = (3_200.0 / rms.max(1.0))
+        .min(29_000.0 / peak.max(1.0))
+        .min(4.0);
+    let mut output = io::Cursor::new(Vec::new());
+    let mut writer = hound::WavWriter::new(&mut output, spec).map_err(|e| e.to_string())?;
+    for sample in samples {
+        writer
+            .write_sample((f64::from(sample) * gain).round() as i16)
+            .map_err(|e| e.to_string())?;
+    }
+    writer.finalize().map_err(|e| e.to_string())?;
+    let state = app.state::<StudioState>();
+    let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
+    let id = store.audio(output.get_ref(), None)?;
+    let media = store.media.get_mut(&id).ok_or("audio missing")?;
+    media.retained = false;
+    media.normalized_source = Some((path.to_owned(), modified));
+    Ok(id)
+}
+
+pub(crate) fn active_normalized_audio(app: &tauri::AppHandle, id: &str, path: &Path) -> bool {
+    let Ok(modified) = std::fs::metadata(path).and_then(|metadata| metadata.modified()) else {
+        return false;
+    };
+    app.state::<StudioState>().store.lock().is_ok_and(|store| {
+        store.media.get(id).is_some_and(|media| {
+            !media.leases.is_empty()
+                && media
+                    .normalized_source
+                    .as_ref()
+                    .is_some_and(|(source, timestamp)| source == path && *timestamp == modified)
+        })
+    })
+}
+
+fn register_audio(app: &tauri::AppHandle, bytes: &[u8]) -> Result<String, String> {
     app.state::<StudioState>()
         .store
         .lock()
         .map_err(|_| "studio unavailable")?
-        .audio(&bytes, None)
+        .audio(bytes, None)
 }
 
 fn read_audio(path: &Path) -> Result<Vec<u8>, String> {

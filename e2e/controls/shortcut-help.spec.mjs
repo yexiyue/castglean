@@ -12,7 +12,7 @@ try {
     await directory.waitFor();
     const expanded = await directory.getAttribute("aria-expanded");
     await page.getByRole("button", { name: locale === "zh" ? "设置" : "Settings", exact: true }).click();
-    await page.getByRole("button", { name: locale === "zh" ? "快捷键" : "Keyboard shortcuts", exact: true }).click();
+    await page.getByRole("link", { name: locale === "zh" ? "快捷键" : "Keyboard shortcuts", exact: true }).click();
     const dialog = page.locator('[data-slot="settings-page"]');
     const rows = dialog.locator("dl > div");
     await rows.first().waitFor();
@@ -27,15 +27,15 @@ try {
     await search.press("Escape");
     assert.equal(await search.inputValue(), "");
     assert.equal(await dialog.isVisible(), true);
-    await page.getByRole("button", { name: locale === "zh" ? "返回" : "Back", exact: true }).click();
+    await page.getByRole("button", { name: locale === "zh" ? "退出设置" : "Exit settings", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await directory.getAttribute("aria-expanded"), expanded, "background shortcuts do not alter the workspace");
     await page.keyboard.press(platform === "mac" ? "Meta+B" : "Control+B");
     await page.waitForFunction((previous) => document.querySelector('[aria-controls$="-directory"]')?.getAttribute("aria-expanded") !== previous, expanded);
-    const inspector = page.locator('button[aria-controls$="-assistant"]:last-child');
+    const inspector = page.locator('button[aria-controls$="-assistant"]');
     const inspectorExpanded = await inspector.getAttribute("aria-expanded");
     await page.keyboard.press(platform === "mac" ? "Meta+Alt+B" : "Control+Alt+B");
-    await page.waitForFunction((previous) => document.querySelector('button[aria-controls$="-assistant"]:last-child')?.getAttribute("aria-expanded") !== previous, inspectorExpanded);
+    await page.waitForFunction((previous) => document.querySelector('button[aria-controls$="-assistant"]')?.getAttribute("aria-expanded") !== previous, inspectorExpanded);
     await context.close();
   }
   const mac = await browser.newContext({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });

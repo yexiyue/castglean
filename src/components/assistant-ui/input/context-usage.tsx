@@ -5,7 +5,10 @@ import { ContextBreakdown } from "@/components/assistant-ui/elements/context-bre
 import { Button } from "@/components/ui/button";
 import { PopoverTitle } from "@/components/ui/popover";
 import { activeRun } from "@/lib/ai";
-import type { AgentPage, LlmSnapshot } from "@/lib/bindings";
+import type {
+  AgentPage_Serialize as AgentPage,
+  LlmSnapshot,
+} from "@/lib/bindings";
 
 /** Provider-reported latest request; never sum turns or estimate tokens from text. */
 export function ContextUsage({

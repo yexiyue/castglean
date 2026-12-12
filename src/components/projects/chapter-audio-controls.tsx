@@ -1,4 +1,3 @@
-import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -30,8 +29,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { TtsArtifactRating } from "@/components/voices/tts-rating";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
+import { usePlaybackQueue } from "@/hooks/use-playback-queue";
 import {
   type ChapterAudioRedo,
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
@@ -46,11 +48,11 @@ import {
   playablePreview,
   versionRole,
 } from "@/lib/chapter-audio";
+import { cn } from "@/lib/utils";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
+import { ChapterSeekBar } from "./chapter-seek-bar";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
-import { usePlaybackQueue } from "@/hooks/use-playback-queue";
-import { ChapterSeekBar } from "./chapter-seek-bar";
 import { usePrepareNarrator } from "./prepare-narrator";
 
 /** 一项内容拆到左区和右区后的两个落点；任一侧都可以没有内容。 */
@@ -197,12 +199,14 @@ function AudioIconButton({
   onClick,
   disabled,
   action,
+  expanded,
 }: {
   action?: string;
   icon: AppIcon;
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  expanded?: boolean;
 }) {
   return (
     <Tooltip>
@@ -212,8 +216,12 @@ function AudioIconButton({
             data-action={action}
             size="icon-sm"
             variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            className={cn(
+              "text-muted-foreground hover:text-foreground",
+              expanded && "bg-accent text-foreground",
+            )}
             aria-label={label}
+            aria-expanded={expanded}
             disabled={disabled}
             onClick={onClick}
           />
@@ -391,69 +399,79 @@ function PendingDecision({
         unit.range.end === retaken.range.end,
     );
   return (
+    // 试听、评价、决定各占一行：可选的评价不夹在试听与必做的决定之间。
     <div
       data-slot="chapter-audio-pending"
-      className="flex min-w-0 flex-wrap items-center gap-1"
+      className="flex min-w-0 flex-col gap-1.5"
     >
-      <span className="w-full">
+      <span>
         <Plural
           value={pending.run.redoIndexes.length}
           one="已重录 # 段，等待决定"
           other="已重录 # 段，等待决定"
         />
       </span>
-      {original && originalUnit && (
+      <div className="flex flex-wrap items-center gap-1">
+        {original && originalUnit && (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() =>
+              void player.start(originalUnit.index, original, {
+                clipOnly: true,
+              })
+            }
+          >
+            <Trans>试听当前片段</Trans>
+          </Button>
+        )}
         <Button
           size="xs"
           variant="ghost"
-          onClick={() =>
-            void player.start(originalUnit.index, original, { clipOnly: true })
-          }
+          disabled={!retaken}
+          onClick={() => {
+            if (retaken)
+              void player.start(retaken.index, pending, { clipOnly: true });
+          }}
         >
-          <Trans>试听当前片段</Trans>
+          <Trans>试听重录片段</Trans>
         </Button>
-      )}
-      <Button
-        size="xs"
-        variant="ghost"
-        disabled={!retaken}
-        onClick={() => {
-          if (retaken)
-            void player.start(retaken.index, pending, { clipOnly: true });
-        }}
-      >
-        <Trans>试听重录片段</Trans>
-      </Button>
-      <Button
-        size="xs"
-        data-action="chapter-audio-adopt"
-        disabled={audio.deciding}
-        onClick={() => void audio.decide(pending.run.id, "adopt")}
-      >
-        <Trans>采用</Trans>
-      </Button>
-      <Button
-        size="xs"
-        variant="ghost"
-        data-action="chapter-audio-reject"
-        disabled={audio.deciding}
-        onClick={() => {
-          // 放弃正在试听的重录版本时停止播放，不让已丢弃的音频继续播放。
-          if (player.state.target?.runId === pending.run.id) player.stop();
-          void audio.decide(pending.run.id, "reject");
-        }}
-      >
-        <Trans>放弃</Trans>
-      </Button>
-      {audio.viewing && (
+      </div>
+      <RetakeRatings status={pending} />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            size="xs"
+            variant="ghost"
+            data-action="chapter-audio-reject"
+            disabled={audio.deciding}
+            onClick={() => {
+              // 放弃正在试听的重录版本时停止播放，不让已丢弃的音频继续播放。
+              if (player.state.target?.runId === pending.run.id) player.stop();
+              void audio.decide(pending.run.id, "reject");
+            }}
+          >
+            <Trans>放弃</Trans>
+          </Button>
+          {audio.viewing && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => audio.viewVersion(null)}
+            >
+              <Trans>返回章节状态</Trans>
+            </Button>
+          )}
+        </div>
         <Button
           size="xs"
-          variant="ghost"
-          onClick={() => audio.viewVersion(null)}
+          data-action="chapter-audio-adopt"
+          disabled={audio.deciding}
+          onClick={() => void audio.decide(pending.run.id, "adopt")}
         >
-          <Trans>返回章节状态</Trans>
+          <Trans>采用</Trans>
         </Button>
-      )}
+      </div>
       {audio.decision && <DecisionFailure failure={audio.decision} />}
     </div>
   );
@@ -485,6 +503,9 @@ function HistoryView({
           <Trans>正在查看历史版本</Trans>
         )}
       </span>
+      {status.run.kind === "retake" && status.run.status === "succeeded" && (
+        <RetakeRatings status={status} />
+      )}
       {status.run.adoption !== "adopted" &&
         (adoptable ? (
           <Button
@@ -512,6 +533,36 @@ function HistoryView({
       </Button>
     </div>
   );
+}
+
+function RetakeRatings({ status }: { status: ChapterAudioStatusView }) {
+  const { projectId, id, redoIndexes } = status.run;
+  return status.units
+    .filter((unit) => unit.mediaId && redoIndexes.includes(unit.index))
+    .map((unit) => {
+      const number = unit.index + 1;
+      return (
+        <fieldset
+          key={unit.mediaId}
+          className="flex min-w-0 flex-wrap items-center gap-1"
+        >
+          {redoIndexes.length > 1 && (
+            <legend className="text-xs text-muted-foreground">
+              <Trans>第 {number} 段</Trans>
+            </legend>
+          )}
+          <span className="text-xs text-muted-foreground">
+            <Trans comment="重录结果评价的引导词">这段重录</Trans>
+          </span>
+          <TtsArtifactRating
+            read={() => commands.ttsRetakeRating(projectId, id, unit.index)}
+            write={(rating) =>
+              commands.ttsRateRetake(projectId, id, unit.index, rating)
+            }
+          />
+        </fieldset>
+      );
+    });
 }
 
 function versionTime(createdAt: string, locale: string): string | null {
@@ -820,6 +871,7 @@ export function ChapterAudioControls({
   narratorSelected,
   analysisReady,
   settingsFailed,
+  settingsOpen,
   onOptions,
   onStart,
   onCheck,
@@ -839,6 +891,7 @@ export function ChapterAudioControls({
   narratorSelected: boolean;
   analysisReady: boolean;
   settingsFailed?: boolean;
+  settingsOpen?: boolean;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
@@ -899,9 +952,11 @@ export function ChapterAudioControls({
   const activeHere =
     active?.chapterId === chapterId && active.mode === audio.mode;
   const narrator = usePrepareNarrator({
+    projectId: audio.projectId,
+    chapterId,
     scope:
       audio.desktop && audio.mode === "narrator" && !status
-        ? JSON.stringify([chapterId, audio.device])
+        ? JSON.stringify([audio.projectId, chapterId, audio.device])
         : null,
     device: audio.device,
     ready: audio.preflight === "ready",
@@ -1251,6 +1306,7 @@ export function ChapterAudioControls({
             <AudioIconButton
               icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
               action="book-audio-settings"
+              expanded={settingsOpen}
               label={
                 settingsFailed
                   ? t`无法读取或保存本书的音频设置。`

@@ -10,12 +10,13 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [桌面开发启动与 Vite 依赖扫描](lessons/tauri-dev-dependency-scan.md) | 2026-12-10，限定 Vite 的应用入口，避免扫描 Rust 生成文档。分段核对 Vite 就绪、Cargo 构建和 macOS 原生窗口出现时间 |
 | [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-03 的 RC 14 已公开，发布后的匿名复核因脚本目录重名未执行；脚本已修正，随下一候选标签验证 |
 | [原生窗口统一验收清单](plans/native-acceptance-checklist.md) | 2026-12-07 汇总，尚未执行：按流程步骤列出各变更仍未做的原生窗口、其他平台、读屏、输入法与人工听感验收，对应到变更任务；实现缺口单列在末尾 |
 | [Archify 架构变更验收](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/validation.md) | 2026-11-26：基线、双前端口径和宿主复测、自动化与 macOS 验证；[逐条清单](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/archify-reconciliation.md)记录原始 147 条和复测新增 20 条的逐项处置 |
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，包含三栏播放栏的章名、切章、制作进度与恢复操作的优先级，以及助手会话 |
 | [播放栏的状态与操作分区](decisions/playback-bar-zones.md) | 2026-12-07：常驻与跨页播放栏分为左侧只读状态、中间走带、右侧操作三区；播放列表入口迁到右侧图标，阻塞在左说明、在右处理；含窄宽度取舍和把带状态的内容拆到两区的踩坑。浏览器回归通过，macOS 真实窗口未验 |
-| [官方视觉基线](decisions/default-ui-baseline.md) | 2026-11-18 恢复 Base Nova + Neutral 和 assistant-ui Base UI，取代静阅青和旧间距档位 |
+| [官方视觉基线](decisions/default-ui-baseline.md) | Base Nova + Neutral 和 assistant-ui Base UI。2026-12-09 记录 Animate UI 迁移及 macOS 原生亮暗复测，覆盖两级侧栏按压、普通按钮、助手页签与 Toast |
 | [Agent 会话区全面 assistant-ui 化](decisions/agent-ui-on-assistant-ui.md) | 2026-11-17 随 `rebuild-agent-ui-on-assistant-ui` 落地：task-index 零聚合删除、子代理消息原生嵌套、vendored elements 约定（豁免/登记/i18n）、threadList 引用稳定化死循环教训、快捷入口结果双路径；桌面真窗口验收未做 |
 | [单助手朗读与真实播放](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) | 2026-11-30，根消息生命周期、绑定修订与端到端桌面验收。 |
 | [历史方案，已由单助手朗读替代](../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/design.md) | 2026-11-26：复用 AG-UI 消息与 assistant-ui 只读嵌套会话，保留任务事务与子任务归属。只读嵌套会话的设计未采用；变更本身于 2026-12-07 按已完成归档，交付与验证见[验证记录](../../openspec/changes/archive/2026-12-07-unify-assistant-conversations/validation.md) |
@@ -27,10 +28,10 @@
 | [AG-UI 助手工作区交互重写方案](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) | 2026-11-17 已实现并完成本轮自动化与 macOS 原生闭环（其他平台/真实 IME 等边界见验证记录）：现有任务/状态/整组回答已切共享组件，详见[实施及来源](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)；审阅往返直接重写；[设计与边界](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/design.md)区分基础 UI 与 assistant-guided-production 的目标步骤、领域决定及音频卡，不保留旧交互兼容层 |
 | [桌面 AG-UI 重写调研与类型实测](../research/ag-ui-adoption.md) | 2026-11-17 完成桌面协议切换，2026-11-30 升级到 `ag-ui` 1.0.0，修正 `subagents` 字段并将宿主的消息投影改为类型化构造。[OpenSpec](../../openspec/changes/rewrite-agent-ag-ui/proposal.md)与[应用验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)区分自动化、真实模型和桌面验收 |
 | [单章工作流的 assistant-ui 组件调研](../research/assistant-ui-workflow-components.md) | 2026-11-21：单章状态栏直接复用工作台动作，记录建议、AG-UI 状态订阅、类型化工具卡和 Tool UI 注册表的适用场景；补充选角音频候选在会话内的播放与采用 |
-| [AG-UI runtime 的受理与恢复边界](lessons/ag-ui-runtime-restore.md) | 2026-11-17：异步受理与草稿、受理后停止失败、完整已加载历史、工具-only 根问题与回答恢复、分页子任务归因、空会话导航、快照/活动回复归属、runId 和 RxJS 版本约束；2026-11-26 补充快捷任务流式消息重复及修复证据；2026-11-28 补充重试时清除旧执行提示的浏览器回归；2026-12-08 核对失败提示与同会话重同步时的消息保留 |
+| [AG-UI runtime 的受理与恢复边界](lessons/ag-ui-runtime-restore.md) | 2026-11-17：异步受理与草稿、受理后停止失败、完整已加载历史、工具-only 根问题与回答恢复、分页子任务归因、空会话导航、快照/活动回复归属、runId 和 RxJS 版本约束；2026-11-26 补充快捷任务流式消息重复及修复证据；2026-11-28 补充重试时清除旧执行提示的浏览器回归；2026-12-08 核对失败提示；2026-12-11 更新运行中重连保留正文和展开步骤、ZCode 操作分组、组内跟随滚动、历史翻页锚定、成功回复的过程折叠与子任务只读导航、宿主接续队列及真实桌面 GLM 验收 |
 | [桌面反馈贴近操作](decisions/localized-feedback.md) | 2026-11-21：章节下一步合入播放栏，示例、模型与音色反馈就地呈现；包含官方模式调研与触点巡查。2026-11-24 固定播放栏单行，版本与停顿详情移入状态浮层。2026-12-01 播放中断保留恢复目标，操作失败沿用原控件。2026-12-08 连接删除改为弹窗确认，对象离开视图的成功用顶部短暂提示回执；同日扩到删除小说、库内音色、音色候选与旧密钥清理，并定下移除后的焦点落点 |
-| [页面状态锚定与整页状态外壳](decisions/page-state-anchoring.md) | 2026-11-22：空态和搜索无结果在所属内容区垂直居中，保留路由导航和各自的加载、错误反馈 |
-| [图标导航栏与唯一设置入口](decisions/icon-navigation-rails.md) | 已实现并经 macOS 真实窗口验收：应用级侧栏与工程内左栏统一为 56px 纯图标栏（悬停提示 + 无障碍名称），设置由左栏底部齿轮进入，侧栏品牌标记返回工程首页；可发现性下降的取舍与未验边界已记录 |
+| [页面状态锚定与整页状态外壳](decisions/page-state-anchoring.md) | 2026-12-10：模型中心、音色中心、书架及内嵌集合使用与实际内容一致的首次读取骨架，空态和首次读取失败在所属结果区居中；整页路由保留导航外壳 |
+| [图标导航栏与唯一设置入口](decisions/icon-navigation-rails.md) | 2026-12-11：仅两级左侧导航用线框与实心区分当前页。视图、评价、助手／检查器与追问目标使用固定线框图标 |
 | [IconMCP 图标与注册表接入](../engineering.md#iconmcp-图标) | 2026-12-02 起，应用图标作为本地 SVG 组件随前端发布，shadcn CLI 生成的图标占位符按项目图标模块接入 |
 | [表格行整行可点的 WebKit 限制](lessons/webkit-table-row-positioning.md) | 已修复（macOS 真实 WebView 实证）：WebKit 忽略 `<tr>` 上的 `position: relative`，首格按钮的拉伸覆盖层会铺满窗口、点击任意位置都弹详情；改为行级 `onClick` 并跳过行内控件，配单测与 e2e 回归 |
 | [首次使用引导](decisions/first-run-onboarding.md) | 桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化。2026-12-02 移除设置内「使用指南」。真实导入后自动收尾未在原生窗口走完 |
@@ -73,7 +74,8 @@
 | [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
-| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-07：有效归属生效时补值（只填分析槽位，人工设置已在时照样记录）、稳定保留现有音色、回听复用录音、默认旁白取第一个就绪模型，以及群体继承旁白的条件 |
+| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-07：有效归属生效时补值（只填分析槽位，人工设置已在时照样记录）、稳定保留现有音色、回听复用录音及群体继承旁白的条件。默认旁白后来并入个性化路由 |
+| [本机模型推荐与个性化选角](../../openspec/changes/personalize-tts-routing/design.md) | 2026-12-09：本机兼容性与已有合成证据决定准备建议，盲听和单条评价按实际产物影响后续自动选择。涉及角色一致性、冷／热耗时与验证范围。评审修正记录和当前验证见[验收记录](../../openspec/changes/personalize-tts-routing/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
 | [专业任务工具收敛与效率验证](../desktop-studio/task-efficiency-validation.md) | 领域纯试算、原子候选与直接交接；类型化评测、独立输入绑定及完整计量，含双轴审查和真实对照边界 |
@@ -108,6 +110,10 @@
 | [分章清洗与跨来源目录](../../openspec/changes/clean-chapter-structure/design.md) | 2026-12-08：四个 TXT 已通过 macOS 原生窗口的确认排除、恢复、每组 100 改 50 和跨来源显示验收。见[验收](../../openspec/changes/clean-chapter-structure/validation.md#macos-原生窗口) |
 | [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
+| [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
+| [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-09 已实现：模型中心去掉页顶推荐面板、改为行内标记；设置新增「朗读」分区，自动选择顺序可拖动手柄或用行菜单调整并可恢复（三项用户决定）；手动顺序存 `app-state.json`，默认旁白、未绑定角色与首次准备推荐共用；同轮把盲听投票、赞踩与重录评价按动作分组。含被否决方案与踩坑，Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验。2026-12-12 补充保存空数组恢复排序、按适用性过滤和读取失败处理 |
+| [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型 |
+| [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
 | [桌面上下文栏与任务流程减负](decisions/desktop-workflow-layout.md) | 已实现：替代标题说明式页头、集合操作集中、连续创建/选文件、紧凑表单/候选分区；含 Apple/Atlassian/Carbon 调研与取消/重试、键盘、128 组页面检查；分章已并入窗口顶栏，补充实际路由的两侧面板与 8 组布局验证；2026-11-14 侧栏收敛为纯目的地导航并统一「新建工程」命名 |
 | [会话模型、上下文用量与默认限制](decisions/ai-conversation-controls.md) | 已实现：移除正常会话固定配额、真实服务商 token 用量、可选窗口/输出参数和直接切换下次模型；190 项宿主测试/Clippy 与浏览器回归通过，原生 UI/真实厂商另验 |

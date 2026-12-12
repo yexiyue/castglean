@@ -22,6 +22,7 @@ import {
   type PropsWithChildren,
   type ReactNode,
   useContext,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -99,8 +100,12 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
  */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
-  /** Renders a reply-wide activity group at the first grouped activity. */
-  ActivityGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
+  ActivityGroup?:
+    | ComponentType<{
+        group: ThreadGroupPart;
+        hideSteps?: boolean;
+      }>
+    | undefined;
   /** A component, or plain content rendered as-is in the empty thread. */
   Welcome?: ComponentType | ReactNode | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
@@ -130,6 +135,7 @@ type ThreadGroupKey =
   | "group-chainOfThought"
   | "group-reasoning"
   | "group-tool"
+  | "group-text"
   | "group-task";
 
 const TASK_GROUP_PATH: readonly ThreadGroupKey[] = [
@@ -151,6 +157,11 @@ const taskAwareGroupBy = (
 };
 
 export type ThreadProps = {
+  /** Local submissions scroll the host thread to its latest turn. */
+  promptSubmission?: number;
+  replaying?: boolean;
+  running?: boolean;
+  viewportLabel?: string;
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
   composer?: ReactNode;
@@ -199,6 +210,10 @@ const ThreadHistorySkeleton: FC = () => {
 };
 
 export const Thread: FC<ThreadProps> = ({
+  promptSubmission,
+  replaying = false,
+  running = false,
+  viewportLabel,
   components = EMPTY_COMPONENTS,
   autoFocus = true,
   composer,
@@ -207,16 +222,38 @@ export const Thread: FC<ThreadProps> = ({
 
   return (
     <ThreadComponentsContext.Provider value={components}>
-      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} composer={composer} />
+      <ThreadRoot
+        promptSubmission={promptSubmission}
+        replaying={replaying}
+        running={running}
+        viewportLabel={viewportLabel}
+        isEmpty={isEmpty}
+        autoFocus={autoFocus}
+        composer={composer}
+      />
     </ThreadComponentsContext.Provider>
   );
 };
 
 const ThreadRoot: FC<{
+  promptSubmission: number | undefined;
+  replaying: boolean;
+  running: boolean;
+  viewportLabel?: string;
   isEmpty: boolean;
   autoFocus: boolean;
   composer?: ReactNode;
-}> = ({ isEmpty, autoFocus, composer }) => {
+}> = ({
+  promptSubmission,
+  replaying,
+  running,
+  viewportLabel,
+  isEmpty,
+  autoFocus,
+  composer,
+}) => {
+  const followNewPrompt = promptSubmission !== undefined;
+  const hasMessages = useAuiState((s) => s.thread.messages.length > 0);
   const {
     Welcome = ThreadWelcome,
     EarlierLoader,
@@ -227,6 +264,21 @@ const ThreadRoot: FC<{
   const viewportContentRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const hasComposer = Boolean(composer);
+  const following = useRef(true);
+  const replayInProgress = useRef(replaying);
+  replayInProgress.current = replaying;
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (
+      promptSubmission === undefined ||
+      !viewport ||
+      viewport.closest("[inert]") ||
+      !hasMessages
+    )
+      return;
+    following.current = true;
+    viewport.scrollTop = viewport.scrollHeight;
+  }, [promptSubmission, hasMessages]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -242,7 +294,41 @@ const ThreadRoot: FC<{
         scrollHeight - clientHeight - scrollTop > 1,
       );
     };
+    let previousTop = viewport.scrollTop;
+    const nearBottom = () =>
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 2;
+    const readingActivity = (target: EventTarget | null) =>
+      target instanceof Element &&
+      !!target.closest(
+        '[data-slot="activity-group"], [data-slot="turn-process-trigger"]',
+      );
+    const onScroll = () => {
+      if (!viewport.clientHeight) return;
+      if (nearBottom() && !readingActivity(document.activeElement))
+        following.current = true;
+      else if (viewport.scrollTop < previousTop) following.current = false;
+      previousTop = viewport.scrollTop;
+      updateEdges();
+    };
+    const inspecting = (event: Event) => {
+      if (readingActivity(event.target)) following.current = false;
+    };
     const observer = new ResizeObserver(() => {
+      if (!viewport.clientHeight) return;
+      // A wheel or scrollbar move can precede its scroll event by a frame.
+      // Reconcile the current offset before following any streamed growth.
+      if (viewport.scrollTop < previousTop - 1 && !nearBottom())
+        following.current = false;
+      if (
+        followNewPrompt &&
+        following.current &&
+        !viewport.closest("[inert]") &&
+        !readingActivity(document.activeElement) &&
+        !replayInProgress.current
+      ) {
+        viewport.scrollTop = viewport.scrollHeight;
+      }
+      previousTop = viewport.scrollTop;
       updateEdges();
       viewport.style.scrollPaddingBottom = `${footer.offsetHeight + 8}px`;
       const toolbar = footer.querySelector("[data-composer-toolbar]");
@@ -260,15 +346,19 @@ const ThreadRoot: FC<{
     observer.observe(viewport);
     observer.observe(content);
     observer.observe(footer);
-    viewport.addEventListener("scroll", updateEdges, { passive: true });
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    viewport.addEventListener("click", inspecting, true);
+    viewport.addEventListener("focusin", inspecting);
     updateEdges();
     return () => {
       observer.disconnect();
-      viewport.removeEventListener("scroll", updateEdges);
+      viewport.removeEventListener("scroll", onScroll);
+      viewport.removeEventListener("click", inspecting, true);
+      viewport.removeEventListener("focusin", inspecting);
       viewport.style.removeProperty("scroll-padding-bottom");
       region?.style.removeProperty("--thread-scrollbar-end");
     };
-  }, [hasComposer]);
+  }, [hasComposer, followNewPrompt]);
 
   return (
     <ThreadPrimitive.Root
@@ -286,11 +376,16 @@ const ThreadRoot: FC<{
       <div className="aui-thread-scroll-region relative isolate flex min-h-0 flex-1 flex-col">
         <ThreadPrimitive.Viewport
           ref={viewportRef}
-          turnAnchor="top"
+          turnAnchor="bottom"
+          autoScroll={!followNewPrompt}
+          scrollToBottomOnInitialize={!followNewPrompt}
+          scrollToBottomOnThreadSwitch={!followNewPrompt}
+          scrollToBottomOnRunStart={!followNewPrompt}
           role="log"
+          aria-label={viewportLabel}
           aria-relevant="additions"
           data-slot="aui_thread-viewport"
-          className="relative flex min-h-0 flex-1 flex-col overflow-y-scroll scroll-smooth"
+          className="relative flex min-h-0 flex-1 flex-col overflow-y-scroll"
         >
           <div
             ref={viewportContentRef}
@@ -325,7 +420,7 @@ const ThreadRoot: FC<{
               ref={footerRef}
               className={cn(
                 "aui-thread-viewport-footer bg-card flex flex-col overflow-visible",
-                hasComposer && "border-t border-border/60 pt-2",
+                hasComposer && "pt-2",
                 ComposerComponent && "pb-4 md:pb-6",
                 (!isEmpty || composer) && "sticky bottom-0 z-10 mt-auto",
               )}
@@ -336,7 +431,7 @@ const ThreadRoot: FC<{
                   className="aui-thread-edge aui-thread-edge-bottom aui-thread-edge-docked"
                 />
               )}
-              <ThreadScrollToBottom />
+              <ThreadScrollToBottom running={running} />
               {composer}
               {ComposerComponent ? (
                 <ComposerComponent autoFocus={autoFocus} />
@@ -442,15 +537,23 @@ const ThreadLoadEarlier: FC = () => {
   );
 };
 
-const ThreadScrollToBottom: FC = () => {
+const ThreadScrollToBottom: FC<{ running?: boolean }> = ({
+  running = false,
+}) => {
   const { t } = useLingui();
+  const runtimeRunning = useAuiState((s) => s.thread.isRunning);
+  const active = running || runtimeRunning;
   return (
     <ThreadPrimitive.ScrollToBottom asChild>
       <TooltipIconButton
         tooltip={t`回到最新`}
         aria-label={t`回到最新`}
         variant="outline"
-        className="aui-thread-scroll-to-bottom dark:border-border dark:bg-card dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible"
+        data-running={active ? "true" : undefined}
+        className={cn(
+          "aui-thread-scroll-to-bottom absolute bottom-full left-1/2 z-30 mb-2.5 size-8 -translate-x-1/2 rounded-full border-border/80 bg-card/90 bg-clip-border shadow-xs backdrop-blur-md hover:bg-accent disabled:invisible",
+          active && "aui-thread-scroll-to-bottom-running",
+        )}
       >
         <ArrowDownIcon />
       </TooltipIconButton>
@@ -611,20 +714,90 @@ const MessageError: FC<{ showRuntimeError: boolean }> = ({
   );
 };
 
+type CompletedTurn = {
+  summaryStart: number | undefined;
+  elapsedSeconds: number | null | undefined;
+  failed: number;
+};
+
+function TurnProcessTrigger({
+  turn: { elapsedSeconds, failed },
+  open,
+  onToggle,
+  contentId,
+}: {
+  turn: CompletedTurn;
+  open: boolean;
+  onToggle: () => void;
+  contentId: string;
+}) {
+  const { t } = useLingui();
+  let label = t`查看过程`;
+  if (elapsedSeconds != null) {
+    const minutes = Math.floor(elapsedSeconds / 60);
+    const seconds = elapsedSeconds % 60;
+    label =
+      minutes > 0
+        ? t`用时 ${minutes} 分 ${seconds} 秒`
+        : seconds > 0
+          ? t`用时 ${seconds} 秒`
+          : t`用时不足 1 秒`;
+  }
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      data-slot="turn-process-trigger"
+      aria-expanded={open}
+      aria-controls={contentId}
+      title={open ? t`收起过程` : t`查看过程`}
+      onClick={onToggle}
+      className="group/process -ml-1.5 mb-1 h-auto min-h-7 max-w-full gap-1.5 px-1.5 font-normal text-muted-foreground"
+    >
+      <span className="tabular-nums">{label}</span>
+      {failed > 0 && (
+        <>
+          <span aria-hidden className="text-muted-foreground/60">
+            ·
+          </span>
+          <span className="text-warning-foreground tabular-nums">
+            {t`${failed} 步失败`}
+          </span>
+        </>
+      )}
+      <ChevronRightIcon
+        aria-hidden
+        className="size-3 shrink-0 group-aria-expanded/process:rotate-90"
+      />
+    </Button>
+  );
+}
+
 const AssistantMessage: FC<{
+  turn?: CompletedTurn;
   hiddenToolCallIds?: ReadonlySet<string> | undefined;
   showIndicator?: boolean;
+  activityFooter?: ReactNode;
   showRuntimeError?: boolean;
   artifacts?: ReactNode;
   moreActions?: ReactNode;
+  readOnly?: boolean;
 }> = ({
+  turn,
   hiddenToolCallIds,
   showIndicator = true,
+  activityFooter,
   showRuntimeError = true,
   artifacts,
   moreActions,
+  readOnly = false,
 }) => {
   const { t } = useLingui();
+  const contentId = useId();
+  const [processOpen, setProcessOpen] = useState(false);
+  const summaryStart = turn?.summaryStart ?? 0;
+  const canFold = summaryStart > 0;
+  const hideSteps = canFold && !processOpen;
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
@@ -638,9 +811,11 @@ const AssistantMessage: FC<{
   const defaultGroupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
   // Hidden leaves must stay outside tool groups so they are excluded from counts.
   const groupBy: typeof defaultGroupBy = (part, context) =>
-    part.type === "tool-call" && hiddenToolCallIds?.has(part.toolCallId)
-      ? []
-      : defaultGroupBy(part, context);
+    turn && part.type === "text"
+      ? ["group-text"]
+      : part.type === "tool-call" && hiddenToolCallIds?.has(part.toolCallId)
+        ? []
+        : defaultGroupBy(part, context);
 
   return (
     <MessagePrimitive.Root
@@ -650,19 +825,56 @@ const AssistantMessage: FC<{
         "relative",
         !artifacts &&
           "[contain-intrinsic-size:auto_200px] [content-visibility:auto]",
-        "fade-in slide-in-from-bottom-1 animate-in duration-150 motion-reduce:animate-none",
       )}
     >
+      {turn && canFold && (
+        <div className="mb-2 border-b border-border/50 pb-1">
+          <TurnProcessTrigger
+            turn={turn}
+            open={processOpen}
+            onToggle={() => setProcessOpen(!processOpen)}
+            contentId={contentId}
+          />
+        </div>
+      )}
       <div
+        id={contentId}
+        onFocusCapture={(event) => {
+          if (turn && !canFold)
+            setProcessOpen(
+              Boolean(
+                event.target.closest(
+                  '[data-slot="activity-list"], [data-slot="activity-trigger"], [data-slot="turn-text"]',
+                ),
+              ),
+            );
+        }}
+        onBlurCapture={(event) => {
+          if (!canFold && !event.currentTarget.contains(event.relatedTarget))
+            setProcessOpen(false);
+        }}
         data-slot="aui_assistant-message-content"
         className="min-w-0 space-y-1 text-sm wrap-break-word text-foreground [&_.aui-md-h1]:text-base [&_.aui-md-h2]:text-base [&_.aui-md-h3]:text-sm"
       >
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
             switch (part.type) {
+              case "group-text":
+                return (
+                  <div
+                    data-slot="turn-text"
+                    hidden={
+                      hideSteps &&
+                      (part.indices[0] ?? summaryStart) < summaryStart
+                    }
+                    className="space-y-1"
+                  >
+                    {children}
+                  </div>
+                );
               case "group-chainOfThought":
                 return ActivityGroupComponent ? (
-                  <ActivityGroupComponent group={part} />
+                  <ActivityGroupComponent group={part} hideSteps={hideSteps} />
                 ) : (
                   <div data-slot="aui_chain-of-thought">{children}</div>
                 );
@@ -707,7 +919,7 @@ const AssistantMessage: FC<{
               case "data":
                 return part.dataRendererUI;
               case "indicator":
-                return showIndicator ? (
+                return showIndicator && !activityFooter ? (
                   <AssistantActivity
                     active
                     label={t({
@@ -725,14 +937,17 @@ const AssistantMessage: FC<{
         <MessageError showRuntimeError={showRuntimeError} />
       </div>
       {artifacts}
+      {activityFooter}
 
-      <div
-        data-slot="aui_assistant-message-footer"
-        className="flex min-h-7.5 items-center pt-1.5"
-      >
-        <BranchPicker />
-        <AssistantActionBar hasReply={hasReply} moreActions={moreActions} />
-      </div>
+      {!readOnly && (
+        <div
+          data-slot="aui_assistant-message-footer"
+          className="flex min-h-7.5 items-center pt-1.5"
+        >
+          <BranchPicker />
+          <AssistantActionBar hasReply={hasReply} moreActions={moreActions} />
+        </div>
+      )}
     </MessagePrimitive.Root>
   );
 };
@@ -797,7 +1012,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(36px,1fr)_minmax(0,max-content)] content-start gap-y-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      className="grid auto-rows-auto grid-cols-[minmax(36px,1fr)_minmax(0,max-content)] content-start gap-y-2 [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">

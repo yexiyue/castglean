@@ -34,12 +34,11 @@ test("library reference retry keeps the temporary WAV until the player stops", a
     };
   }, wavUrl);
   await page.locator("tbody tr").first().locator("td").nth(2).click();
-  await page.getByRole("dialog").getByRole("button", { name: "播放原始录音" }).click();
-  await page.keyboard.press("Escape");
-  const player = page.getByRole("complementary", { name: "山风", exact: true });
-  await player.getByRole("button", { name: "重试试听" }).click();
+  const inspector = page.locator('[data-slot="voice-inspector"]');
+  await inspector.getByRole("button", { name: "播放原始录音" }).click();
+  await inspector.getByRole("button", { name: "重试试听" }).click();
   await page.waitForFunction(() => window.reference.media?.currentTime > 0);
-  await player.getByRole("button", { name: "停止", exact: true }).click();
+  await inspector.getByRole("button", { name: "关闭", exact: true }).click();
   await page.waitForFunction(() => window.reference.deleted);
   const calls = await page.evaluate(() => window.reference.calls);
   assert.deepEqual(calls.map(call => call.acquire), [true, false]);
@@ -55,19 +54,18 @@ const route = "http://localhost:1437/voices/new?fixture=desktop&inspectors=1&aud
 async function start() {
   const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
   await candidate.getByRole("button", { name: "打开试听配置" }).click();
-  const dialog = page.getByRole("dialog", { name: "打开试听配置" });
+  const dialog = candidate.getByRole("region", { name: "试听配置" });
   await dialog.getByRole("textbox", { name: "试听文本" }).fill("公开回执测试");
   await dialog.getByRole("button", { name: "生成试听" }).click();
-  return dialog;
+  return { candidate, dialog };
 }
 try {
   await page.goto(route);
   await page.waitForFunction(() => typeof window.fixture.fireWindowClose === "function");
   await page.evaluate(() => { window.fixture.loseAuditionReply = true; });
-  const dialog = await start();
-  await page.keyboard.press("Escape");
+  const { candidate, dialog } = await start();
+  await candidate.getByRole("button", { name: "收起试听配置" }).click();
   await dialog.waitFor({ state: "hidden" });
-  const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
   const openPicker = candidate.getByRole("button", { name: "打开试听配置" });
   await page.waitForFunction((element) => element === document.activeElement, await openPicker.elementHandle());
   assert.equal(await candidate.getByRole("button", { name: "移除候选" }).isDisabled(), true);
@@ -95,12 +93,9 @@ try {
   }, wavUrl);
   assert.equal(decoded.duration, 2);
   assert.ok(decoded.peak > 0.1, "decoded WAV must contain audible samples");
-  await page.getByRole("button", { name: "播放结果", exact: true }).click();
-  const player = page.getByRole("complementary", { name: "模型试听" });
-  const play = player.getByRole("button", { name: "播放", exact: true });
-  await play.waitFor();
-  await page.waitForFunction((element) => !element.disabled, await play.elementHandle());
-  await play.click();
+  const jobCard = page.locator('[data-slot="studio-job"]').first();
+  const player = jobCard.locator('[data-slot="voice-inline-player"]');
+  await player.getByRole("button", { name: "播放结果", exact: true }).click();
   await page.waitForFunction(() => window.testAudios.some((audio) => !audio.paused && audio.currentTime > 0));
   const geometry = () => player.boundingBox();
   const beforeFailure = await geometry();
@@ -111,14 +106,14 @@ try {
   await retryPreview.click();
   await page.waitForFunction(() => window.testAudios.some(audio => !audio.paused && audio.currentTime > 0));
   assert.deepEqual(await geometry(), beforeFailure);
-  await player.getByRole("button", { name: "停止", exact: true }).click();
-  await player.waitFor({ state: "hidden" });
+  await jobCard.getByRole("button", { name: "关闭结果", exact: true }).click();
+  await jobCard.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.testAudios.every((audio) => audio.paused && !audio.getAttribute("src"))), true);
 
   await page.goto(route);
   await page.evaluate(() => { window.fixture.failStudioReadAfterStart = true; });
   const second = await start();
-  await page.keyboard.press("Escape"); await second.waitFor({ state: "hidden" });
+  await second.candidate.getByRole("button", { name: "收起试听配置" }).click(); await second.dialog.waitFor({ state: "hidden" });
   await page.getByText("试听任务已创建，读取任务状态失败。").waitFor();
   await page.evaluate(() => { window.fixture.failStudioRead = false; window.fixture.failStudioReadAfterStart = false; });
   await page.getByRole("button", { name: /重新读取「.*」试听任务/ }).click();
@@ -127,7 +122,7 @@ try {
   await page.goto(route);
   await page.evaluate(() => { window.fixture.loseAuditionReply = true; });
   const third = await start();
-  await page.keyboard.press("Escape"); await third.waitFor({ state: "hidden" });
+  await third.candidate.getByRole("button", { name: "收起试听配置" }).click(); await third.dialog.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: /重试「.*」的原试听请求/ }).waitFor();
   await page.locator('a[href="/models"]').first().click();
   await page.locator('a[href="/voices"]').first().click();

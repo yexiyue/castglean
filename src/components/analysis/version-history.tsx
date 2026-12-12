@@ -172,7 +172,7 @@ export function VersionHistory({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scrollable="standard">
+      <DialogContent scrollable="standard" padding="none">
         <DialogHeader>
           <DialogTitle>
             <Trans>分析版本历史</Trans>
@@ -181,19 +181,21 @@ export function VersionHistory({
             <Trans>历史仅供查看，不覆盖当前分析或人工修改。</Trans>
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4">
           <div className={selected ? "hidden" : "flex flex-col gap-1"}>
             {versions.map((v) => (
               <Button
                 key={v.id}
                 variant="ghost"
-                className="justify-start text-left"
+                className="h-auto justify-start rounded-lg px-3 py-2 text-left"
                 onClick={() => setSelected(v)}
               >
-                <span>
-                  {chapters.find((c) => c.id === v.chapterId)?.title ??
-                    t`已调整的章节`}
-                  <span className="block text-xs text-muted-foreground">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">
+                    {chapters.find((c) => c.id === v.chapterId)?.title ??
+                      t`已调整的章节`}
+                  </span>
+                  <span className="block text-xs text-muted-foreground tabular-nums">
                     {new Date(Number(v.createdAt) * 1000).toLocaleString(
                       i18n.locale,
                     )}{" "}
@@ -206,6 +208,7 @@ export function VersionHistory({
               <Button
                 size="sm"
                 variant="outline"
+                className="mt-2 self-start"
                 onClick={async () => {
                   if (listingMore.current) return;
                   listingMore.current = true;
@@ -285,28 +288,28 @@ export function VersionHistory({
                 </Button>
               ) : null}
               {snippet ? (
-                <pre className="max-h-40 overflow-y-auto border-t pt-3 font-sans text-sm leading-7 wrap-anywhere whitespace-pre-wrap">
+                <pre className="max-h-40 overflow-y-auto rounded-lg border border-border bg-muted/30 p-3 font-sans text-sm leading-7 wrap-anywhere whitespace-pre-wrap">
                   {snippet.text}
                   {snippet.truncated ? "…" : ""}
                 </pre>
               ) : null}
             </div>
           ) : null}
+          {failed ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5">
+              <p role="alert" className="text-sm text-destructive">
+                <Trans>历史暂时无法读取，当前结果未改变。</Trans>
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setReloadKey((n) => n + 1)}
+              >
+                <Trans>重试读取</Trans>
+              </Button>
+            </div>
+          ) : null}
         </div>
-        {failed ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setReloadKey((n) => n + 1)}
-          >
-            <Trans>重试读取</Trans>
-          </Button>
-        ) : null}
-        {failed ? (
-          <p role="alert" className="text-sm text-destructive">
-            <Trans>历史暂时无法读取，当前结果未改变。</Trans>
-          </p>
-        ) : null}
       </DialogContent>
     </Dialog>
   );

@@ -106,6 +106,7 @@ pub(super) struct ListenToChapter {
 }
 
 pub(super) enum Command {
+    UpdatePlan(crate::ai::plan::UpdatePlan),
     ListenToChapter(ListenToChapter),
     RequestInput(RequestInput),
     Directory(Directory),

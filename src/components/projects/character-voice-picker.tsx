@@ -195,7 +195,11 @@ export function CharacterVoicePicker({
             render={
               <Button
                 variant="outline"
-                className="max-w-[min(100%,24rem)] min-w-0"
+                className={
+                  production && selectImmediately
+                    ? "min-w-0 flex-1 justify-between"
+                    : "max-w-[min(100%,24rem)] min-w-0"
+                }
               />
             }
             aria-label={t`选择音色`}
@@ -208,6 +212,17 @@ export function CharacterVoicePicker({
               {selected?.name ?? t`选择音色`}
             </span>
           </ComboboxTrigger>
+          {production && selectImmediately && selected && (
+            <Button
+              size="default"
+              variant="outline"
+              disabled={busy || !selected.playable}
+              aria-label={t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`}
+              onClick={() => preview(selected)}
+            >
+              <Trans comment="合成一段用于试听的声音">生成试听</Trans>
+            </Button>
+          )}
           {secondaryAction}
         </div>
         <ComboboxContent
@@ -288,7 +303,13 @@ export function CharacterVoicePicker({
         </div>
       )}
       {selected && (production || !alreadyBound) && (
-        <div className="flex min-w-0 flex-col gap-2 border-t pt-2">
+        <div
+          className={
+            production && selectImmediately
+              ? "flex min-w-0 flex-col gap-1"
+              : "flex min-w-0 flex-col gap-2 border-t pt-2"
+          }
+        >
           <p className="text-xs wrap-anywhere text-muted-foreground">
             {selected.source}
             {all.some(
@@ -300,31 +321,33 @@ export function CharacterVoicePicker({
               ? ` · ${choiceId(selected)}`
               : null}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !selected.playable}
-              aria-label={t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-              onClick={() => preview(selected)}
-            >
-              {production ? (
-                <Trans comment="合成一段用于试听的声音">生成试听</Trans>
-              ) : (
-                <Trans>试听</Trans>
-              )}
-            </Button>
-            {!selectImmediately && (
+          {!(production && selectImmediately) && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                disabled={busy || alreadyBound}
-                aria-label={t`将「${selected.name}」绑定给「${targetLabel}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-                onClick={() => onPick(selected.voice)}
+                variant="outline"
+                disabled={busy || !selected.playable}
+                aria-label={t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`}
+                onClick={() => preview(selected)}
               >
-                <Trans>绑定</Trans>
+                {production ? (
+                  <Trans comment="合成一段用于试听的声音">生成试听</Trans>
+                ) : (
+                  <Trans>试听</Trans>
+                )}
               </Button>
-            )}
-          </div>
+              {!selectImmediately && (
+                <Button
+                  size="sm"
+                  disabled={busy || alreadyBound}
+                  aria-label={t`将「${selected.name}」绑定给「${targetLabel}」，来源：${selected.source}，ID：${choiceId(selected)}`}
+                  onClick={() => onPick(selected.voice)}
+                >
+                  <Trans>绑定</Trans>
+                </Button>
+              )}
+            </div>
+          )}
           {!selected.playable && (
             <p className="w-full text-xs text-muted-foreground">
               <Trans>此模型没有可用的试听设备。</Trans>

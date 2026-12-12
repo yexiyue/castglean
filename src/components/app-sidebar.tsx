@@ -1,5 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
-import { RailFooter, RailHomeLink } from "@/components/app-header-actions";
+import {
+  RailFooter,
+  RailHomeLink,
+  RailItem,
+} from "@/components/app-header-actions";
 import { BookOpenIcon, HeadphonesIcon, UsersIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,11 +11,6 @@ import {
   SidebarContent,
   SidebarHeader,
 } from "@/components/ui/sidebar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 
 export function AppSidebar({
   section = "chapters",
@@ -65,24 +64,18 @@ export function AppSidebar({
           <ul className="flex w-full flex-col items-center gap-1">
             {nav.map((item) => (
               <li key={item.id}>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        variant={item.id === section ? "secondary" : "ghost"}
-                        size="icon-lg"
-                        onClick={() => onSectionChange(item.id)}
-                        aria-current={item.id === section ? "page" : undefined}
-                        aria-label={item.label}
-                      />
-                    }
-                  >
-                    <item.icon />
-                  </TooltipTrigger>
-                  <TooltipContent side="right" sideOffset={10}>
-                    {item.label}
-                  </TooltipContent>
-                </Tooltip>
+                <RailItem
+                  active={item.id === section}
+                  icon={item.icon}
+                  label={item.label}
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-lg"
+                      onClick={() => onSectionChange(item.id)}
+                    />
+                  }
+                />
               </li>
             ))}
           </ul>

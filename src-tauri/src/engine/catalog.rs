@@ -2,10 +2,56 @@
 use talechime::Capabilities;
 
 use super::{EngineState, ModelCapabilities, ModelEntry, inventory};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+pub(super) struct CatalogMemo {
+    completed: Instant,
+    sequence: u32,
+    cache_dir: PathBuf,
+    entries: Vec<ModelEntry>,
+}
 
 /// 模型中心快照：真实构建支持 + 盘点状态 + 进行中任务叠加。
 pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    list_matching_models(state, |_, _| true).await
+    catalog_snapshot(state, Duration::from_millis(400)).await
+}
+
+/// Recommendation reuses a recently verified full catalog. Synthesis
+/// admission and resource preparation still validate their actual inputs.
+pub(crate) async fn routing_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
+    catalog_snapshot(state, Duration::from_secs(60)).await
+}
+
+async fn catalog_snapshot(
+    state: &EngineState,
+    max_age: Duration,
+) -> anyhow::Result<Vec<ModelEntry>> {
+    let requested = Instant::now();
+    let mut memo = state.catalog_memo.lock().await;
+    let sequence = state.model_stream.sequence().map_err(anyhow::Error::msg)?;
+    let cache_dir = state.download_config()?.cache_dir;
+    if let Some(memo) = memo.as_ref()
+        && memo.completed >= requested.checked_sub(max_age).unwrap_or(requested)
+        && memo.cache_dir == cache_dir
+        && memo.sequence == sequence
+    {
+        return Ok(memo.entries.clone());
+    }
+    let entries = list_matching_models(state, |_, _| true).await?;
+    if state.model_stream.sequence().ok() == Some(sequence)
+        && state.download_config()?.cache_dir == cache_dir
+    {
+        *memo = Some(CatalogMemo {
+            completed: Instant::now(),
+            sequence,
+            cache_dir,
+            entries: entries.clone(),
+        });
+    }
+    Ok(entries)
 }
 
 pub(crate) async fn list_matching_models(

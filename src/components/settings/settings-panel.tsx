@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
 import {
+  AudioWaveformIcon,
   FolderIcon,
   GlobeIcon,
   InfoIcon,
@@ -36,6 +37,7 @@ import type { SettingsSection } from "@/lib/settings-navigation";
 import { LlmSettings } from "./llm-settings";
 import { SettingsColumns } from "./settings-columns";
 import { SettingsPageHeader } from "./settings-page-header";
+import { SpeechSettings } from "./speech-settings";
 import { ShortcutHelp } from "./shortcut-help";
 
 export function SettingsPanel({
@@ -99,6 +101,14 @@ export function SettingsPanel({
         message: "存储位置",
       }),
       icon: FolderIcon,
+    },
+    {
+      id: "speech",
+      label: t({
+        comment: "设置类别，默认旁白与朗读模型的自动选择顺序",
+        message: "朗读",
+      }),
+      icon: AudioWaveformIcon,
     },
     {
       id: "language",
@@ -359,6 +369,7 @@ export function SettingsPanel({
                 )}
               </FieldGroup>
             )}
+            {activeSection === "speech" && <SpeechSettings />}
             {activeSection === "shortcuts" && <ShortcutHelp />}
             {activeSection === "about" && <AboutSettings />}
           </div>

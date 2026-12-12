@@ -92,7 +92,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --playback-accent: oklch(0.50 0.076 178);
+  --playback-accent: oklch(0.5 0.076 178);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
@@ -250,6 +250,28 @@
   }
 }
 
+[data-slot="rail-icon"] {
+  display: inline-grid;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+[data-slot="rail-icon"] > svg {
+  grid-area: 1 / 1;
+}
+
+[data-slot="rail-icon"][data-selected="false"] > [data-icon="filled"],
+[data-slot="rail-icon"][data-selected="true"] > [data-icon="outline"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="rail-icon"] > svg {
+    /* Animate UI transition.swap, with fixed icon geometry. */
+    transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
 @utility workspace-surface {
   @apply mt-1 mr-1 mb-1 rounded-xl rounded-br-2xl bg-card shadow-[0_0_8px_var(--tw-shadow-color)] shadow-foreground/8 dark:shadow-none;
 }
@@ -340,7 +362,11 @@
 
   /* These states take precedence over the shared ghost-button hover. */
   &[data-unit-index][data-clip-status] {
-    background-color: color-mix(in srgb, var(--clip-tint) var(--clip-fill), transparent);
+    background-color: color-mix(
+      in srgb,
+      var(--clip-tint) var(--clip-fill),
+      transparent
+    );
 
     &[data-playback-stop] {
       outline: 2px solid var(--foreground);
@@ -348,35 +374,46 @@
     }
 
     &:hover {
-      background-color: color-mix(in srgb, var(--clip-tint) var(--clip-hover), transparent);
+      background-color: color-mix(
+        in srgb,
+        var(--clip-tint) var(--clip-hover),
+        transparent
+      );
     }
 
     &[aria-pressed="true"] {
-      background-color: color-mix(in srgb, var(--clip-tint) var(--clip-selection), transparent);
+      background-color: color-mix(
+        in srgb,
+        var(--clip-tint) var(--clip-selection),
+        transparent
+      );
     }
   }
 }
 
-/* Resource lists share their column geometry between the header and each row. */
-@utility resource-card-columns {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-}
-
-/* 工程首页启动卡：比资源卡更窄，少工程时也能成组。 */
+/* 资源列表的卡片网格由列表骨架给出；首页启动卡更窄，少工程时也能成组。 */
 @utility project-card-columns {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
 }
 
-@utility resource-model-columns {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 4rem 7.5rem 1.5rem;
-}
+/* 列表行与卡片的行内进度：以背景渐变在底边画 3px 细条，不依赖行内定位。 */
+@utility list-progress {
+  background-image: linear-gradient(
+    to right,
+    var(--primary) var(--list-progress),
+    transparent var(--list-progress)
+  );
+  background-size: 100% 3px;
+  background-position: bottom;
+  background-repeat: no-repeat;
 
-@utility resource-design-columns {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 7.5rem 1.5rem;
-}
-
-@utility resource-compact-columns {
-  grid-template-columns: minmax(0, 1fr) auto;
+  &[data-progress-paused] {
+    background-image: linear-gradient(
+      to right,
+      var(--muted-foreground) var(--list-progress),
+      transparent var(--list-progress)
+    );
+  }
 }
 
 /* Native Windows snap hit testing mirrors hover onto this class. */
@@ -402,6 +439,25 @@
   .splitting-assistant {
     max-width: 48%;
   }
+}
+
+.aui-activity-scroll {
+  --activity-top: currentColor;
+  --activity-bottom: currentColor;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--activity-top),
+    currentColor 12px,
+    currentColor calc(100% - 12px),
+    var(--activity-bottom)
+  );
+}
+
+.aui-activity-scroll[data-above] {
+  --activity-top: transparent;
+}
+.aui-activity-scroll[data-below] {
+  --activity-bottom: transparent;
 }
 
 .aui-thread-edge {
@@ -476,6 +532,45 @@
 
 @media (forced-colors: active) {
   .aui-thread-edge {
+    display: none;
+  }
+}
+
+.aui-thread-scroll-to-bottom-running::after {
+  content: "";
+  position: absolute;
+  inset: -0.75px;
+  border-radius: 9999px;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    transparent 0deg,
+    transparent 90deg,
+    color-mix(in oklab, var(--foreground) 55%, transparent) 360deg
+  );
+  mask-image:
+    linear-gradient(var(--foreground) 0 0),
+    linear-gradient(var(--foreground) 0 0);
+  mask-clip: content-box, border-box;
+  mask-composite: exclude;
+  animation: aui-scroll-ring-spin 1s linear infinite;
+}
+
+@keyframes aui-scroll-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aui-thread-scroll-to-bottom-running::after {
+    background: color-mix(in oklab, var(--foreground) 45%, transparent);
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .aui-thread-scroll-to-bottom-running::after {
     display: none;
   }
 }

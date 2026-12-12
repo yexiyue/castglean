@@ -259,7 +259,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 21);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 24);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(
@@ -313,10 +313,39 @@ mod tests {
         .unwrap();
     }
 
-    /// 把当前结构的库退回 v12 的形状，用于验证增量升级。
+    #[tokio::test]
+    async fn comparison_migration_preserves_votes_and_requires_new_playback() -> anyhow::Result<()>
+    {
+        let (root, db) = fixture().await;
+        execute(
+            &db,
+            "INSERT INTO tts_comparisons
+            (id, project_id, run_id, target, record, vote, played_a, played_b)
+            VALUES ('legacy', 'p', 'run', 'narrator', '[]', 'b', 1, 1)",
+        )
+        .await?;
+        execute(
+            &db,
+            "INSERT INTO tts_comparison_ballots VALUES ('ballot', 'legacy', 'b')",
+        )
+        .await?;
+        execute(&db, "PRAGMA user_version = 22").await?;
+        db.close().await?;
+        let db = open(&root.path().join("test.sqlite3")).await?;
+        let row = db.query_one_raw(Statement::from_string(DbBackend::Sqlite,
+            "SELECT c.vote, c.played_a, c.played_b, b.vote AS ballot
+             FROM tts_comparisons c JOIN tts_comparison_ballots b ON b.comparison_id = c.id WHERE c.id = 'legacy'"
+        )).await?.unwrap();
+        assert_eq!(row.try_get::<String>("", "vote")?, "b");
+        assert_eq!(row.try_get::<String>("", "ballot")?, "b");
+        assert!(!row.try_get::<bool>("", "played_a")?);
+        assert!(!row.try_get::<bool>("", "played_b")?);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn older_schema_versions_are_rejected_without_rewriting() {
-        for version in 1..11 {
+        for version in 1..19 {
             let (root, db) = fixture().await;
             execute(&db, &format!("PRAGMA user_version = {version}"))
                 .await
@@ -499,6 +528,17 @@ mod tests {
         .await
         .unwrap();
         execute(&db, "INSERT INTO split_proposals VALUES ('candidate', 'p', 'old-run', 1, '{}', 1, '{}', 'pending')").await.unwrap();
+        // RC 14 predates both TTS feedback and the assistant work tables.
+        for table in [
+            "ai_message_queues",
+            "ai_plans",
+            "tts_comparison_ballots",
+            "tts_comparisons",
+            "tts_feedback",
+            "tts_timing",
+        ] {
+            execute(&db, &format!("DROP TABLE {table}")).await.unwrap();
+        }
         execute(&db, "PRAGMA user_version = 20").await.unwrap();
         db.close().await.unwrap();
 
@@ -508,6 +548,11 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+        let tables = reopened.query_all_raw(Statement::from_string(DbBackend::Sqlite,
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN
+             ('ai_message_queues', 'ai_plans', 'tts_comparison_ballots', 'tts_comparisons', 'tts_feedback', 'tts_timing')"
+        )).await.unwrap();
+        assert_eq!(tables.len(), 6);
         assert_eq!(row.run_id, "old-run");
         assert_eq!(row.status, "pending");
         assert!(

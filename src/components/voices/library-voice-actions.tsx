@@ -173,23 +173,20 @@ export function LibraryVoiceActions({
           voice={voice}
           busy={studio.pending || !studio.desktop}
           failed={feedback === "play-error"}
-          onPlay={() =>
-            void studio.run(async () => {
-              setFeedback(null);
-              let audio: string;
-              try {
-                audio = await commands.voiceReferenceAudio(voice.id);
-              } catch {
-                setFeedback("play-error");
-                return;
-              }
-              await player.play(audio, savedName, voice.transcript);
-            })
-          }
+          onLoadAudio={async () => {
+            setFeedback(null);
+            try {
+              return await commands.voiceReferenceAudio(voice.id);
+            } catch (cause) {
+              setFeedback("play-error");
+              throw cause;
+            }
+          }}
         />
       }
       audition={
         <AuditionPanel
+          layout="section"
           studio={studio}
           voice={{ kind: "library", id: voice.id }}
         />

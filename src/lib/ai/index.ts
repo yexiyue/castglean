@@ -7,3 +7,4 @@ export {
   type ModelBinding,
 } from "./agent";
 export { type AgentStart, PendingAiStarts } from "./pending-starts";
+export { DesktopTranscriptAgent } from "./transcript-agent";

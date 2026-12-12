@@ -4,23 +4,36 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { SectionTag } from "@/components/detail-properties";
+import {
+  AudioLinesIcon,
+  CpuIcon,
+  GpuCardIcon,
+  InfoIcon,
+  LoaderCircleIcon,
+  PlayIcon,
+  RotateCcwIcon,
+} from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice, VoiceSelection } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { modelId } from "@/lib/models";
+import { modelId, synthesisDeviceLabel } from "@/lib/models";
 import { auditionIdentity } from "@/lib/studio-operations";
+import { cn } from "@/lib/utils";
 import { StudioJobs } from "./studio-jobs";
 
 const schema = z.object({
@@ -38,22 +51,18 @@ type Props = {
   studio: VoiceStudio;
   voice: VoiceSelection;
   fixedModel?: string;
+  /**
+   * - `dialog`: 独立试听弹窗（如预置音色），自带滚动正文与底部操作栏。
+   * - `panel`: 独立非模态右侧检查器（如预置音色），自带滚动正文与吸底操作栏。
+   * - `section`: 多分区详情页中的子区（如我的音色），带统一分区标签与原始录音区分。
+   * - `embedded`: 外层已有标题的轻弹窗（如候选试听配置）。
+   */
+  layout?: "dialog" | "panel" | "section" | "embedded";
 };
 
 export function AuditionPanel(props: Props) {
   const identity = auditionIdentity(props.voice, props.fixedModel);
-  return (
-    <div className="flex flex-col gap-3">
-      <AuditionForm key={identity} {...props} identity={identity} />
-      <StudioJobs
-        studio={props.studio}
-        scope={identity}
-        candidateId={
-          props.voice.kind === "candidate" ? props.voice.id : undefined
-        }
-      />
-    </div>
-  );
+  return <AuditionForm key={identity} {...props} identity={identity} />;
 }
 
 function AuditionForm({
@@ -61,6 +70,7 @@ function AuditionForm({
   voice,
   fixedModel,
   identity,
+  layout = "embedded",
 }: Props & { identity: string }) {
   const formId = useId();
   const { t } = useLingui();
@@ -127,6 +137,9 @@ function AuditionForm({
     model.resource !== "Ready" ||
     !device;
   const count = [...values.text].length;
+  const dirty = (Object.keys(baseline) as Array<keyof Draft>).some(
+    (field) => values[field] !== baseline[field],
+  );
   const textError = form.formState.errors.text?.message;
   function update(key: keyof Draft, value: string) {
     form.setValue(key, value, {
@@ -141,6 +154,11 @@ function AuditionForm({
       ),
     );
     setDraft((previous) => ({ ...previous, [key]: value }));
+  }
+  function resetDraft() {
+    form.reset(baseline);
+    setDraft(baseline);
+    operations.setDraftDirty(identity, false);
   }
   const submit = form.handleSubmit((input) => {
     if (blocked || !model || !device) return;
@@ -167,24 +185,35 @@ function AuditionForm({
       identity,
     );
   });
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => void submit(event)}
-      noValidate
-    >
-      <h3 className="text-sm font-medium">
-        <Trans comment="用所选模型合成新文字，与原始参考区分">模型试听</Trans>
-      </h3>
+  const fields = (
+    <>
+      {layout === "section" && (
+        <SectionTag icon={AudioLinesIcon}>
+          <Trans comment="用所选模型合成新文字，与原始参考区分">模型试听</Trans>
+        </SectionTag>
+      )}
       {pendingOperation && (
         <p role="status" className="text-xs text-muted-foreground">
           <Trans>试听请求待确认，关闭此面板后可在页面顶部恢复。</Trans>
         </p>
       )}
       <Field data-invalid={!!textError}>
-        <FieldLabel htmlFor={`${formId}-text`}>
-          <Trans>试听文本</Trans>
-        </FieldLabel>
+        <div className="flex items-baseline justify-between gap-3">
+          <FieldLabel htmlFor={`${formId}-text`}>
+            <Trans>试听文本</Trans>
+          </FieldLabel>
+          <span
+            id={`${formId}-count`}
+            className={cn(
+              "text-xs tabular-nums",
+              count > 500
+                ? "font-medium text-destructive"
+                : "text-muted-foreground",
+            )}
+          >
+            <Trans>{count} / 500 字符</Trans>
+          </span>
+        </div>
         <Controller
           control={form.control}
           name="text"
@@ -192,16 +221,25 @@ function AuditionForm({
             <Textarea
               {...field}
               id={`${formId}-text`}
+              className="max-h-48 min-h-24 resize-none leading-relaxed"
               disabled={busy}
               aria-invalid={!!textError}
               aria-describedby={`${formId}-count${textError ? ` ${formId}-text-error` : ""}`}
               onChange={(event) => update("text", event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  (event.metaKey || event.ctrlKey) &&
+                  event.key === "Enter" &&
+                  !event.nativeEvent.isComposing &&
+                  !blocked
+                ) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
             />
           )}
         />
-        <FieldDescription id={`${formId}-count`}>
-          <Trans>{count} / 500 字符</Trans>
-        </FieldDescription>
         {textError && (
           <FieldError id={`${formId}-text-error`}>
             {textError === "required" ? (
@@ -214,86 +252,89 @@ function AuditionForm({
           </FieldError>
         )}
       </Field>
-      {(!fixedModel || showDevice) && (
+      {!fixedModel ? (
         <FieldGroup layout="responsive-pair">
-          {!fixedModel && (
-            <Field>
-              <FieldLabel htmlFor={`${formId}-model`}>
-                <Trans>模型</Trans>
-              </FieldLabel>
-              <Controller
-                control={form.control}
-                name="model"
-                render={({ field }) => (
-                  <NativeSelect
-                    id={`${formId}-model`}
-                    className="w-full"
-                    disabled={
-                      resources.loading ||
-                      !!resources.error ||
-                      !models.length ||
-                      busy
-                    }
-                    value={model ? modelId(model) : ""}
-                    onBlur={field.onBlur}
-                    ref={field.ref}
-                    onChange={(event) => {
-                      update("model", event.target.value);
-                      update("device", "");
-                      form.clearErrors("style");
-                    }}
-                  >
-                    <option value="" disabled>
-                      {values.model ? t`已选模型不可用` : t`请选择模型`}
+          <Field>
+            <FieldLabel htmlFor={`${formId}-model`}>
+              <Trans>模型</Trans>
+            </FieldLabel>
+            <Controller
+              control={form.control}
+              name="model"
+              render={({ field }) => (
+                <NativeSelect
+                  id={`${formId}-model`}
+                  className="w-full"
+                  disabled={
+                    resources.loading ||
+                    !!resources.error ||
+                    !models.length ||
+                    busy
+                  }
+                  value={model ? modelId(model) : ""}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  onChange={(event) => {
+                    update("model", event.target.value);
+                    update("device", "");
+                    form.clearErrors("style");
+                  }}
+                >
+                  <option value="" disabled>
+                    {values.model ? t`已选模型不可用` : t`请选择模型`}
+                  </option>
+                  {models.map((entry) => (
+                    <option key={modelId(entry)} value={modelId(entry)}>
+                      {entry.name}
                     </option>
-                    {models.map((entry) => (
-                      <option key={modelId(entry)} value={modelId(entry)}>
-                        {entry.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                )}
-              />
-            </Field>
-          )}
+                  ))}
+                </NativeSelect>
+              )}
+            />
+          </Field>
           {showDevice && (
             <Field>
-              <FieldLabel htmlFor={`${formId}-device`}>
+              <FieldTitle
+                id={`${formId}-device-label`}
+                className="leading-snug"
+              >
                 <Trans>计算设备</Trans>
-              </FieldLabel>
+              </FieldTitle>
               <Controller
                 control={form.control}
                 name="device"
-                render={({ field }) => (
-                  <NativeSelect
+                render={() => (
+                  <SegmentedControl
                     id={`${formId}-device`}
-                    className="w-full"
+                    aria-labelledby={`${formId}-device-label`}
                     disabled={
                       !model?.available_devices.length ||
                       busy ||
                       resources.loading ||
                       !!resources.error
                     }
+                    invalid={
+                      !!values.device &&
+                      !device &&
+                      !!model?.available_devices.length
+                    }
                     value={device ?? ""}
-                    onBlur={field.onBlur}
-                    ref={field.ref}
-                    onChange={(event) => update("device", event.target.value)}
-                  >
-                    {!device && (
-                      <option value="" disabled>
-                        {values.device ? t`已选设备不可用` : t`暂无可用设备`}
-                      </option>
-                    )}
-                    {model?.available_devices.map((entry) => (
-                      <option key={entry}>{entry}</option>
-                    ))}
-                  </NativeSelect>
+                    emptyLabel={
+                      values.device ? t`已选设备不可用` : t`暂无可用设备`
+                    }
+                    options={(model?.available_devices ?? []).map((entry) => ({
+                      value: entry,
+                      label: synthesisDeviceLabel(entry),
+                      icon: entry === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
+                    }))}
+                    onValueChange={(next) => update("device", next)}
+                  />
                 )}
               />
             </Field>
           )}
         </FieldGroup>
-      )}
+      ) : null}
       {model?.capabilities.style && (
         <Field data-invalid={!!form.formState.errors.style}>
           <FieldLabel htmlFor={`${formId}-style`}>
@@ -306,6 +347,7 @@ function AuditionForm({
               <Textarea
                 {...field}
                 id={`${formId}-style`}
+                className="max-h-36 min-h-16 resize-none leading-relaxed"
                 disabled={busy}
                 aria-invalid={!!form.formState.errors.style}
                 aria-describedby={
@@ -331,6 +373,43 @@ function AuditionForm({
             </FieldError>
           )}
         </Field>
+      )}
+      {fixedModel && showDevice && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <FieldTitle id={`${formId}-device-label`} muted>
+            <Trans>计算设备</Trans>
+          </FieldTitle>
+          <Controller
+            control={form.control}
+            name="device"
+            render={() => (
+              <SegmentedControl
+                id={`${formId}-device`}
+                size="sm"
+                aria-labelledby={`${formId}-device-label`}
+                disabled={
+                  !model?.available_devices.length ||
+                  busy ||
+                  resources.loading ||
+                  !!resources.error
+                }
+                invalid={
+                  !!values.device &&
+                  !device &&
+                  !!model?.available_devices.length
+                }
+                value={device ?? ""}
+                emptyLabel={values.device ? t`已选设备不可用` : t`暂无可用设备`}
+                options={(model?.available_devices ?? []).map((entry) => ({
+                  value: entry,
+                  label: synthesisDeviceLabel(entry),
+                  icon: entry === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
+                }))}
+                onValueChange={(next) => update("device", next)}
+              />
+            )}
+          />
+        </div>
       )}
       {voice.kind !== "preset" && (
         <p className="text-xs text-muted-foreground">
@@ -370,13 +449,21 @@ function AuditionForm({
         </p>
       )}
       {model && model.resource !== "Ready" && (
-        <Link
-          to="/models"
-          search={{ model: modelId(model) }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          <Trans>前往准备模型资源</Trans>
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+          <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <InfoIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>
+              <Trans>模型资源尚未就绪，准备完成后即可生成试听。</Trans>
+            </span>
+          </p>
+          <Link
+            to="/models"
+            search={{ model: modelId(model) }}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            <Trans>前往准备模型资源</Trans>
+          </Link>
+        </div>
       )}
       {model?.resource === "Ready" && !device && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -387,23 +474,99 @@ function AuditionForm({
           )}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={blocked}>
-          <Trans comment="用当前声音和模型生成新试听">生成试听</Trans>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => {
-            form.reset(baseline);
-            setDraft(baseline);
-            operations.setDraftDirty(identity, false);
-          }}
-        >
-          <Trans>重置试听配置</Trans>
-        </Button>
+    </>
+  );
+  const resetButton = dirty ? (
+    <Button
+      type="button"
+      variant="ghost"
+      className={cn(
+        "text-muted-foreground hover:text-foreground",
+        (layout === "dialog" || layout === "panel") && "sm:mr-auto",
+      )}
+      disabled={busy}
+      onClick={resetDraft}
+    >
+      <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+      <Trans>重置试听配置</Trans>
+    </Button>
+  ) : null;
+  const submitButton = (
+    <Button
+      type="submit"
+      form={layout === "dialog" || layout === "panel" ? formId : undefined}
+      disabled={blocked}
+    >
+      {busy ? (
+        <LoaderCircleIcon
+          aria-hidden="true"
+          data-icon="inline-start"
+          className="motion-safe:animate-spin"
+        />
+      ) : (
+        <PlayIcon aria-hidden="true" data-icon="inline-start" />
+      )}
+      <Trans comment="用当前声音和模型生成新试听">生成试听</Trans>
+    </Button>
+  );
+  const jobs = (
+    <StudioJobs
+      studio={studio}
+      scope={identity}
+      models={resources.entries}
+      candidateId={voice.kind === "candidate" ? voice.id : undefined}
+      className={
+        layout === "dialog" || layout === "panel"
+          ? "border-t border-border pt-4"
+          : undefined
+      }
+    />
+  );
+  if (layout === "dialog" || layout === "panel") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          <form
+            id={formId}
+            className="flex flex-col gap-4"
+            onSubmit={(event) => void submit(event)}
+            noValidate
+          >
+            {fields}
+          </form>
+          {jobs}
+        </div>
+        {layout === "dialog" ? (
+          <DialogFooter>
+            {resetButton}
+            {submitButton}
+          </DialogFooter>
+        ) : (
+          <div
+            data-slot="panel-footer"
+            className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-muted/50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-end"
+          >
+            {resetButton}
+            {submitButton}
+          </div>
+        )}
       </div>
-    </form>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => void submit(event)}
+        noValidate
+      >
+        {fields}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {submitButton}
+          {resetButton}
+        </div>
+      </form>
+      {jobs}
+    </div>
   );
 }

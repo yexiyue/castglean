@@ -1,11 +1,7 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId, useRef, useState } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
 import { FileSplitIcon, ListTreeIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,23 +11,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import {
   type ChapterGrouping,
   maxChapterGroupSize,
 } from "./chapter-directory-groups";
 
-const groupingSchema = z
-  .object({ enabled: z.boolean(), size: z.string() })
-  .transform(({ enabled, size }, context) => {
-    const digits = size.normalize("NFKC").trim();
-    const count = /^[0-9]+$/.test(digits) ? Number(digits) : 0;
-    const validSize = count >= 1 && count <= maxChapterGroupSize ? count : null;
-    if (enabled && validSize === null) {
-      context.addIssue({ code: "custom", path: ["size"] });
-      return z.NEVER;
-    }
-    return { enabled, size: validSize };
-  });
+const GROUP_SIZE_PRESETS = [50, 100, 200] as const;
+
+function parseGroupSize(raw: string): number | null {
+  const digits = raw.normalize("NFKC").trim();
+  if (!/^[0-9]+$/.test(digits)) return null;
+  const count = Number(digits);
+  return count >= 1 && count <= maxChapterGroupSize ? count : null;
+}
 
 export function ChapterDirectoryOptions({
   grouping,
@@ -45,29 +38,38 @@ export function ChapterDirectoryOptions({
   const { t } = useLingui();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const sizeInput = useRef<HTMLInputElement>(null);
   const openingStructure = useRef(false);
   const [open, setOpen] = useState(false);
-  const form = useForm({
-    resolver: zodResolver(groupingSchema),
-    defaultValues: { enabled: grouping.enabled, size: String(grouping.size) },
-  });
-  const enabled = useWatch({ control: form.control, name: "enabled" });
-  const invalid = enabled && !!form.formState.errors.size;
-  const sizeField = form.register("size");
+  const [sizeText, setSizeText] = useState(String(grouping.size));
+  const [invalid, setInvalid] = useState(false);
   const title = t({
     comment: "Opens the chapter directory's view options from its toolbar.",
     message: "目录选项",
   });
+
+  function commitSize(closeOnValid: boolean) {
+    const parsed = parseGroupSize(sizeText);
+    if (parsed === null) {
+      setInvalid(true);
+      if (closeOnValid) sizeInput.current?.focus();
+      return;
+    }
+    setInvalid(false);
+    setSizeText(String(parsed));
+    if (parsed !== grouping.size || !grouping.enabled) {
+      onChange({ enabled: true, size: parsed });
+    }
+    if (closeOnValid) setOpen(false);
+  }
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         if (next) {
-          form.reset({
-            enabled: grouping.enabled,
-            size: String(grouping.size),
-          });
+          setSizeText(String(grouping.size));
+          setInvalid(false);
           openingStructure.current = false;
         }
         setOpen(next);
@@ -80,74 +82,115 @@ export function ChapterDirectoryOptions({
       >
         <ListTreeIcon />
       </PopoverTrigger>
-      <PopoverContent align="end" finalFocus={() => !openingStructure.current}>
+      <PopoverContent
+        align="end"
+        className="w-56 gap-3 p-3"
+        finalFocus={() => !openingStructure.current}
+      >
         <PopoverTitle id={`${id}-title`}>{title}</PopoverTitle>
-        <form
-          aria-labelledby={`${id}-title`}
-          className="flex flex-col gap-3"
-          noValidate
-          onSubmit={form.handleSubmit(({ enabled, size }) => {
-            onChange({ enabled, size: size ?? grouping.size });
-            setOpen(false);
-          })}
-        >
-          <Field orientation="horizontal">
-            <Controller
-              control={form.control}
-              name="enabled"
-              render={({ field }) => (
-                <Checkbox
-                  id={`${id}-enabled`}
-                  name={field.name}
-                  ref={field.ref}
-                  checked={field.value}
-                  onBlur={field.onBlur}
-                  onCheckedChange={field.onChange}
-                />
-              )}
-            />
-            <FieldLabel htmlFor={`${id}-enabled`}>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor={`${id}-enabled`}
+              className="cursor-pointer text-sm leading-none select-none"
+            >
               <Trans comment="Groups unvolumed audiobook chapters into ranges of their printed chapter numbers.">
                 按章号分组
               </Trans>
-            </FieldLabel>
-          </Field>
-          <Field data-invalid={invalid || undefined}>
-            <FieldLabel htmlFor={`${id}-size`}>
-              <Trans comment="Size of a chapter-number range. Missing chapters do not reduce the range.">
-                每组章数
-              </Trans>
-            </FieldLabel>
-            <Input
-              id={`${id}-size`}
-              inputMode="numeric"
-              autoComplete="off"
-              required={enabled}
-              disabled={!enabled}
-              name={sizeField.name}
-              ref={sizeField.ref}
-              onChange={sizeField.onChange}
-              onBlur={sizeField.onBlur}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? `${id}-error` : undefined}
+            </label>
+            <Switch
+              id={`${id}-enabled`}
+              size="sm"
+              checked={grouping.enabled}
+              onCheckedChange={(checked) => {
+                setInvalid(false);
+                if (checked) {
+                  const nextSize = parseGroupSize(sizeText) ?? grouping.size;
+                  setSizeText(String(nextSize));
+                  onChange({ enabled: true, size: nextSize });
+                } else {
+                  onChange({ enabled: false, size: grouping.size });
+                }
+              }}
             />
-            {invalid && (
-              <FieldError id={`${id}-error`}>
-                <Trans>请输入 1 到 {maxChapterGroupSize} 之间的整数。</Trans>
-              </FieldError>
-            )}
-          </Field>
-          <Button type="submit" size="sm" className="self-end">
-            <Trans>保存</Trans>
-          </Button>
-        </form>
+          </div>
+          {grouping.enabled && (
+            <form
+              aria-labelledby={`${id}-title`}
+              className="flex flex-col gap-2"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                commitSize(true);
+              }}
+            >
+              <Field data-invalid={invalid || undefined}>
+                <FieldLabel
+                  htmlFor={`${id}-size`}
+                  className="text-xs text-muted-foreground"
+                >
+                  <Trans comment="Size of a chapter-number range. Missing chapters do not reduce the range.">
+                    每组章数
+                  </Trans>
+                </FieldLabel>
+                <div className="grid grid-cols-3 gap-1">
+                  {GROUP_SIZE_PRESETS.map((preset) => {
+                    const active = grouping.size === preset && !invalid;
+                    return (
+                      <Button
+                        key={preset}
+                        type="button"
+                        size="xs"
+                        variant={active ? "secondary" : "ghost"}
+                        aria-pressed={active}
+                        className="tabular-nums"
+                        onClick={() => {
+                          setSizeText(String(preset));
+                          setInvalid(false);
+                          onChange({ enabled: true, size: preset });
+                        }}
+                      >
+                        {preset}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <Input
+                  ref={sizeInput}
+                  id={`${id}-size`}
+                  className="h-8 tabular-nums"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={sizeText}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setSizeText(next);
+                    if (invalid && parseGroupSize(next) !== null) {
+                      setInvalid(false);
+                    }
+                  }}
+                  onBlur={() => commitSize(false)}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? `${id}-error` : undefined}
+                />
+                {invalid && (
+                  <FieldError id={`${id}-error`}>
+                    <Trans>
+                      请输入 1 到 {maxChapterGroupSize} 之间的整数。
+                    </Trans>
+                  </FieldError>
+                )}
+              </Field>
+            </form>
+          )}
+        </div>
         {onCheckStructure && (
           <>
             <Separator />
             <Button
               size="sm"
               variant="ghost"
-              className="justify-start"
+              className="w-full justify-start"
               onClick={() => {
                 openingStructure.current = true;
                 setOpen(false);

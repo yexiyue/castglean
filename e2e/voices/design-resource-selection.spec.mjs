@@ -10,7 +10,7 @@ try {
   await page.getByLabel("音色名称").fill("公开测试");
   await page.getByLabel("声音描述").fill("清晰的声音");
   await page.getByRole("button", { name: "高级选项" }).click();
-  await page.getByLabel("计算设备").selectOption("Metal");
+  await page.getByRole("radiogroup", { name: "计算设备" }).getByRole("radio", { name: "Metal", exact: true }).click();
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("button", { name: "生成音色候选" }).isEnabled(), true);
   const returnToCreation = async () => {

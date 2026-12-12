@@ -1,34 +1,104 @@
-import assert from "node:assert/strict";
-import { test } from "../managed-browser.mjs";
+import { expect, test } from "@playwright/test";
 
-test("icon-navigation", async ({ flowBrowser: browser }) => {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-  try {
-    await page.goto("http://localhost:1437/?fixture=desktop");
-    const nav = page.getByRole("navigation", { name: "应用导航", exact: true });
-    for (const name of ["音色中心", "模型中心"]) {
-      const item = nav.getByRole("link", { name, exact: true });
-      await item.waitFor();
-      // 纯图标：名称只来自无障碍名称与悬停提示，不常显文字。
-      assert.equal(await item.locator("span").count(), 0);
-    }
-    const home = page.getByRole("link", { name: "工程首页", exact: true });
-    assert.equal(await home.count(), 1);
-    assert.equal(await home.getAttribute("aria-current"), "page");
-    assert.equal(await home.locator("img").count(), 1);
-    assert.equal(await home.evaluate(el => getComputedStyle(el).backgroundColor),
-      await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--secondary").trim()));
-    const models = nav.getByRole("link", { name: "模型中心", exact: true });
-    await models.hover();
-    await page.locator('[data-slot="tooltip-content"]', { hasText: "模型中心" }).waitFor();
-    // 底部栏只保留设置入口，界面里没有第二个同名入口。
-    assert.equal(await page.getByRole("button", { name: "设置", exact: true }).count(), 1);
-    await models.click();
-    await page.waitForURL(url => url.pathname === "/models");
-    assert.equal(await home.getAttribute("aria-current"), null);
-    await home.click();
-    await page.waitForURL(url => url.pathname === "/");
-    assert.equal(await home.getAttribute("aria-current"), "page");
+const names = {
+  zh: {
+    nav: "应用导航",
+    home: "工程首页",
+    voices: "音色中心",
+    models: "模型中心",
+    settings: "设置",
+  },
+  en: {
+    nav: "Application navigation",
+    home: "Project home",
+    voices: "Voice center",
+    models: "Model Center",
+    settings: "Settings",
+  },
+};
 
-  } finally { await browser.close(); }
-});
+async function clickWithoutMoving(page, item) {
+  await item.hover();
+  const before = await item.boundingBox();
+  await page.mouse.down();
+  const pressed = await item.evaluate((element) => {
+    element.getAnimations().forEach((animation) => animation.finish());
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  await page.mouse.up();
+  expect(pressed).toEqual(before);
+  return before;
+}
+
+for (const [locale, labels] of Object.entries(names)) {
+  for (const theme of ["light", "dark"]) {
+    test(`icon navigation ${locale} ${theme}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1024, height: 680 });
+      await page.goto(`/?fixture=desktop&locale=${locale}&theme=${theme}`);
+      const rail = page.locator('[data-slot="library-sidebar"]');
+      const nav = rail.getByRole("navigation", { name: labels.nav, exact: true });
+      const home = nav.getByRole("link", { name: labels.home, exact: true });
+      const voices = nav.getByRole("link", { name: labels.voices, exact: true });
+      const models = nav.getByRole("link", { name: labels.models, exact: true });
+      const settings = page.getByRole("button", { name: labels.settings, exact: true });
+      const fill = (item) => item.locator('svg[data-icon="filled"]');
+      const current = rail.locator('[aria-current="page"]');
+
+      for (const item of [home, voices, models, settings]) {
+        await expect(item.locator('[data-slot="rail-icon"][aria-hidden="true"]')).toBeVisible();
+        await expect(item).toHaveText("");
+      }
+      await expect(home.locator("img")).toHaveCount(0);
+      await expect(current).toHaveCount(1);
+      await expect(home).toHaveAttribute("aria-current", "page");
+      await expect(fill(home)).toHaveCSS("opacity", "1");
+      await expect(fill(voices)).toHaveCSS("opacity", "0");
+      await expect(fill(models)).toHaveCSS("opacity", "0");
+      await expect(home).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+      await models.hover();
+      const tooltip = page.locator('[data-slot="tooltip-content"]');
+      await expect(tooltip.getByText(labels.models, { exact: true })).toBeVisible();
+      await expect(fill(models)).toHaveCSS("opacity", "0");
+      const modelPosition = await clickWithoutMoving(page, models);
+      await page.waitForURL((url) => url.pathname === "/models");
+      await expect.poll(() => models.boundingBox()).toEqual(modelPosition);
+      await expect(current).toHaveCount(1);
+      await expect(models).toHaveAttribute("aria-current", "page");
+      await expect(fill(models)).toHaveCSS("opacity", "1");
+      await expect(fill(home)).toHaveCSS("opacity", "0");
+      await page.mouse.move(150, 300);
+      await rail.screenshot({
+        path: testInfo.outputPath("navigation-models.png"),
+        animations: "disabled",
+      });
+
+      await home.focus();
+      await page.keyboard.press("Tab");
+      await expect(voices).toBeFocused();
+      await expect(voices).not.toHaveCSS("box-shadow", "none");
+      await expect(fill(voices)).toHaveCSS("opacity", "0");
+      await page.keyboard.press("Enter");
+      await page.waitForURL((url) => url.pathname === "/voices");
+      await expect(current).toHaveCount(1);
+      await expect(voices).toHaveAttribute("aria-current", "page");
+      await expect(fill(voices)).toHaveCSS("opacity", "1");
+
+      await expect(settings).toHaveCount(1);
+      const settingsPosition = await clickWithoutMoving(page, settings);
+      await page.waitForURL((url) => url.pathname === "/settings");
+      await expect.poll(() => settings.boundingBox()).toEqual(settingsPosition);
+      await expect(current).toHaveCount(1);
+      await expect(settings).toHaveAttribute("aria-current", "page");
+      await expect(fill(settings)).toHaveCSS("opacity", "1");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(fill(home)).toHaveCSS("transition-duration", "0s");
+      const homePosition = await clickWithoutMoving(page, home);
+      await page.waitForURL((url) => url.pathname === "/");
+      await expect.poll(() => home.boundingBox()).toEqual(homePosition);
+      await expect(home).toHaveAttribute("aria-current", "page");
+      await expect(fill(home)).toHaveCSS("opacity", "1");
+    });
+  }
+}

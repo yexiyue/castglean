@@ -5,7 +5,7 @@ use super::{
     types::*,
 };
 use crate::project::receipts::CommandResult;
-use sea_orm::DatabaseConnection;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
@@ -328,12 +328,28 @@ pub(crate) async fn voice_binding_suggestion(
     }))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "IPC surface mirrors the explicit adoption contract"
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
 )]
+pub(crate) enum BindingAdoptionSource {
+    Preview {
+        preview_id: String,
+    },
+    Comparison {
+        comparison_id: String,
+        side: super::comparison::SampleSide,
+    },
+}
+
 #[tauri::command]
 #[specta::specta]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Binding identity, revisions and explicit adoption evidence"
+)]
 pub(crate) async fn voice_binding_adopt_binding(
     app: tauri::AppHandle,
     project_id: String,
@@ -343,20 +359,57 @@ pub(crate) async fn voice_binding_adopt_binding(
     command_id: String,
     expected_project_revision: u32,
     expected_binding_revision: u32,
+    source: Option<BindingAdoptionSource>,
 ) -> Result<CommandResult, BindingError> {
+    use crate::project::receipts;
     let db = app.state::<DatabaseConnection>().inner().clone();
     let voices = app.state::<crate::voices::VoiceState>();
     let _guard = voices.binding_changes.lock().await;
+    let edit = store::BindingEdit::Bind {
+        voice: voice.clone(),
+        origin: BindingOrigin::Suggestion {
+            run_id: run_id.clone(),
+        },
+    };
+    let binding_hash = store::binding_fingerprint(
+        &project_id,
+        &target,
+        expected_project_revision,
+        expected_binding_revision,
+        &edit,
+    )?;
+    let fingerprint = match &source {
+        Some(source) => {
+            receipts::fingerprint("voice_binding_adopt_binding", &(binding_hash, source))
+                .map_err(|_| BindingError::InvalidData)?
+        }
+        None => binding_hash,
+    };
+    if let Some(result) = receipts::replay(&db, &command_id, "voice_binding", &fingerprint)
+        .await
+        .map_err(|_| BindingError::Conflict)?
+    {
+        return Ok(result);
+    }
     let catalog = catalog::read(app.clone()).await?;
-    let characters = super::suggest::current_character_digest(&db, &project_id).await?;
+    let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
+    if crate::project::store::lock(&tx, &project_id)
+        .await
+        .map_err(|_| BindingError::NotFound)?
+        != expected_project_revision
+    {
+        return Err(BindingError::Conflict);
+    }
+    let characters = super::suggest::current_character_digest(&tx, &project_id).await?;
     let snapshot = super::suggest::suggestion(
-        &db,
+        &tx,
         &project_id,
         Some(&run_id),
         &characters,
         &catalog.digest(),
     )
     .await?
+    .filter(|suggestion| !suggestion.characters_stale)
     .ok_or(BindingError::NotFound)?;
     let entry =
         super::suggest::suggested_entry(&snapshot, &target).ok_or(BindingError::NotFound)?;
@@ -367,21 +420,58 @@ pub(crate) async fn voice_binding_adopt_binding(
     {
         return Err(BindingError::InvalidData);
     }
-    let run = snapshot.run_id.clone();
-    store::apply(
-        &db,
+    let artifact = match source {
+        Some(BindingAdoptionSource::Comparison {
+            comparison_id,
+            side,
+        }) => Some(
+            super::comparison::adoption_artifact(
+                &tx,
+                &project_id,
+                &run_id,
+                &target,
+                &voice,
+                &comparison_id,
+                side,
+            )
+            .await?,
+        ),
+        Some(BindingAdoptionSource::Preview { preview_id }) => snapshot
+            .suggestion
+            .previews
+            .iter()
+            .find(|preview| {
+                preview.id == preview_id
+                    && preview.target == target
+                    && preview.voice.as_ref() == Some(&voice)
+                    && preview.status == super::suggest::auditions::PreviewStatus::Available
+            })
+            .ok_or(BindingError::InvalidData)?
+            .feedback
+            .clone(),
+        None => None,
+    };
+    let result = store::apply_locked(
+        &tx,
         &project_id,
         &target,
         &command_id,
-        expected_project_revision,
         expected_binding_revision,
         &CatalogView::from_snapshot(&catalog),
-        store::BindingEdit::Bind {
-            voice,
-            origin: BindingOrigin::Suggestion { run_id: run },
-        },
+        edit,
+        &fingerprint,
     )
-    .await
+    .await?;
+    if let Some(artifact) = &artifact {
+        crate::tts_routing::adoption(&tx, artifact)
+            .await
+            .map_err(|_| BindingError::WriteFailed)?;
+    }
+    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
+    if artifact.is_some() {
+        crate::tts_routing::preferences_changed(&app);
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -441,6 +531,45 @@ pub(crate) async fn casting_preview_audio(
     })
     .await
     .map_err(|_| BindingError::ReadFailed)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn tts_casting_rating(
+    app: tauri::AppHandle,
+    project_id: String,
+    run_id: String,
+    preview_id: String,
+) -> Result<Option<crate::tts_routing::Rating>, BindingError> {
+    let db = app.state::<DatabaseConnection>();
+    let preview =
+        super::adoption::read_casting_preview(db.inner(), &project_id, &run_id, &preview_id)
+            .await?;
+    let artifact = preview.feedback.ok_or(BindingError::NotFound)?;
+    crate::tts_routing::rating(db.inner(), &artifact.id)
+        .await
+        .map_err(|_| BindingError::ReadFailed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn tts_rate_casting(
+    app: tauri::AppHandle,
+    project_id: String,
+    run_id: String,
+    preview_id: String,
+    rating: Option<crate::tts_routing::Rating>,
+) -> Result<(), BindingError> {
+    let db = app.state::<DatabaseConnection>();
+    let preview =
+        super::adoption::read_casting_preview(db.inner(), &project_id, &run_id, &preview_id)
+            .await?;
+    let artifact = preview.feedback.ok_or(BindingError::NotFound)?;
+    crate::tts_routing::rate(db.inner(), &artifact, rating)
+        .await
+        .map_err(|_| BindingError::WriteFailed)?;
+    crate::tts_routing::preferences_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]

@@ -36,9 +36,7 @@ export function PageShell({
     "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2";
   const headerContent = (
     <>
-      <h1
-        className={navigation ? "sr-only" : "min-w-0 text-sm font-semibold"}
-      >
+      <h1 className={navigation ? "sr-only" : "min-w-0 text-sm font-semibold"}>
         {title}
       </h1>
       {navigation && <div className="min-w-0">{navigation}</div>}

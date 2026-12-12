@@ -11,9 +11,8 @@ import {
   FileAudioIcon,
   FingerprintIcon,
 } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import type { LibraryVoice } from "@/lib/bindings";
-import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";
+import { InlineVoicePreview } from "./inline-voice-preview";
 
 export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
   const { i18n } = useLingui();
@@ -24,37 +23,16 @@ export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
       ? "—"
       : value.toLocaleString(i18n.locale);
   };
-  const duration = formatVoiceDuration(voice.duration, i18n.locale);
   return (
     <div className="flex flex-col gap-4" data-slot="voice-properties">
-      <PropertyGroup
-        title={<Trans comment="库内音色的内容与来源分组">声音资产</Trans>}
-        icon={AudioLinesIcon}
-      >
-        <Property
-          label={<Trans comment="音色详情中的声音描述">声音描述</Trans>}
-        >
+      <section className="flex flex-col gap-2">
+        <SectionTag icon={AudioLinesIcon}>
+          <Trans comment="音色详情中的声音描述">声音描述</Trans>
+        </SectionTag>
+        <p className="text-sm leading-6 wrap-break-word text-foreground">
           {voice.description?.trim() || "—"}
-        </Property>
-        <Property
-          label={<Trans comment="声音的来源引擎或用户录音">来源</Trans>}
-        >
-          {voice.source?.trim() || "—"}
-        </Property>
-      </PropertyGroup>
-      <PropertyGroup
-        title={<Trans comment="库内音色的原始录音规格分组">录音信息</Trans>}
-        icon={FileAudioIcon}
-      >
-        <Property label={<Trans comment="音色原始录音长度">录音时长</Trans>}>
-          {duration === null ? "—" : <Trans>{duration} 秒</Trans>}
-        </Property>
-        <Property
-          label={<Trans comment="音色原始录音占用的存储空间">录音大小</Trans>}
-        >
-          {formatVoiceSize(voice.bytes, i18n.locale)}
-        </Property>
-      </PropertyGroup>
+        </p>
+      </section>
       <PropertyGroup
         title={<Trans comment="音色的稳定标识与时间记录分组">标识</Trans>}
         icon={FingerprintIcon}
@@ -92,30 +70,31 @@ export function VoiceReference({
   voice,
   busy = false,
   failed = false,
-  onPlay,
+  onLoadAudio,
 }: {
   voice: LibraryVoice;
   busy?: boolean;
   failed?: boolean;
-  onPlay?: () => void;
+  onLoadAudio?: () => Promise<string>;
 }) {
+  const { t } = useLingui();
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTag icon={FileAudioIcon}>
           <Trans comment="库内音色的原始声音及其准确参考文本">原始录音</Trans>
         </SectionTag>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy || !onPlay}
-          onClick={onPlay}
-        >
-          <Trans comment="播放库内音色的原始录音，不运行模型">
-            播放原始录音
-          </Trans>
-        </Button>
       </div>
+      <InlineVoicePreview
+        key={voice.id}
+        name={voice.name}
+        label={t({
+          comment: "播放库内音色的原始录音，不运行模型",
+          message: "播放原始录音",
+        })}
+        disabled={busy || !onLoadAudio}
+        loadAudio={onLoadAudio}
+      />
       <p className="text-xs text-muted-foreground">
         <Trans>直接播放保存的录音，无需加载模型。</Trans>
       </p>
@@ -152,34 +131,47 @@ export function VoiceDetailContent({
   management?: ReactNode;
 }) {
   return (
-    <div
-      className="flex flex-col gap-4 px-5 pt-4"
-      style={{ paddingBottom: "max(3rem, var(--voice-player-inset, 0px))" }}
-    >
-      {properties}
-      {reference && (
-        <section className="flex flex-col gap-3">{reference}</section>
-      )}
-      {references && (
-        <section className="flex flex-col gap-3">{references}</section>
-      )}
-      <section className="flex flex-col gap-4">
-        {audition}
-        {results}
-      </section>
-      {management && (
-        <AuxiliaryDialog
-          title={
-            <>
-              {" "}
-              <Trans comment="展开音色名称编辑、导出和永久删除操作">
-                管理音色
-              </Trans>{" "}
-            </>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 py-4">
+        {reference && (
+          <section className="flex flex-col gap-3">{reference}</section>
+        )}
+        <section
+          className={
+            reference
+              ? "flex flex-col gap-4 border-t border-border pt-4"
+              : "flex flex-col gap-4"
           }
         >
-          <div className="space-y-5 pt-4">{management}</div>
-        </AuxiliaryDialog>
+          {audition}
+          {results}
+        </section>
+        {properties && (
+          <section className="flex flex-col gap-4 border-t border-border pt-4">
+            {properties}
+          </section>
+        )}
+        {references && (
+          <section className="flex flex-col gap-3 border-t border-border pt-4">
+            {references}
+          </section>
+        )}
+      </div>
+      {management && (
+        <div
+          data-slot="panel-footer"
+          className="flex shrink-0 items-center justify-start gap-2 border-t border-border bg-muted/50 px-5 py-3.5"
+        >
+          <AuxiliaryDialog
+            title={
+              <Trans comment="展开音色名称编辑、导出和永久删除操作">
+                管理音色
+              </Trans>
+            }
+          >
+            <div className="space-y-5">{management}</div>
+          </AuxiliaryDialog>
+        </div>
       )}
     </div>
   );

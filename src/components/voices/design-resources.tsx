@@ -2,34 +2,61 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import { DetailHero } from "@/components/detail-hero";
-import { SectionTag } from "@/components/detail-properties";
+import { Property, PropertyGroup } from "@/components/detail-properties";
 import { ChevronRightIcon, SlidersHorizontalIcon } from "@/components/icons";
-import type { ListView } from "@/components/list-view-menu";
 import { ModelLogo } from "@/components/models/model-logo";
 import {
-  ListProgressBar,
   ListTransferText,
+  listProgress,
+  listTransferLabel,
   ModelFailureNotice,
   ResourceProgressPanel,
 } from "@/components/models/model-resource-feedback";
 import { ResourceStateBadge } from "@/components/models/resource-state-badge";
+import {
+  ListCard,
+  ListCardSkeletons,
+  ListCards,
+  ListPagination,
+  ListRefreshError,
+  ListRefreshing,
+  ListResults,
+  ListSkeletonRows,
+  ListTable,
+  type ListView,
+  openFromRow,
+} from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useListPagination } from "@/hooks/use-list-pagination";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   commands,
   type DesignEngineEntry,
   type StorageStatus,
 } from "@/lib/bindings";
-import { failureKind, formatBytes, variantOf } from "@/lib/models";
-import { cn } from "@/lib/utils";
+import {
+  failureKind,
+  formatBytes,
+  synthesisDeviceLabel,
+  variantOf,
+} from "@/lib/models";
 import { StudioJobs } from "./studio-jobs";
 
 function preparationScope(engineId: string): string {
@@ -39,36 +66,29 @@ function preparationScope(engineId: string): string {
 /** 引擎属性瓦片：与模型属性一致的双列“标签在上、值在下”排布。 */
 function EngineProperties({ engine }: { engine: DesignEngineEntry }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 py-1">
-      <div className="flex min-w-0 flex-col gap-1">
-        <dt className="text-xs text-muted-foreground">
-          <Trans>待下载体积</Trans>
-        </dt>
-        <dd className="text-sm tabular-nums">
-          {formatBytes(engine.missing_bytes)}
-        </dd>
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <dt className="text-xs text-muted-foreground">
-          <Trans>试听文本上限</Trans>
-        </dt>
-        <dd className="text-sm tabular-nums">{engine.text_max_chars}</dd>
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <dt className="text-xs text-muted-foreground">
-          <Trans>声音描述上限（字节）</Trans>
-        </dt>
-        <dd className="text-sm tabular-nums">{engine.description_max_bytes}</dd>
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <dt className="text-xs text-muted-foreground">
-          <Trans>声音描述上限（字符）</Trans>
-        </dt>
-        <dd className="text-sm tabular-nums">
+    <PropertyGroup
+      title={<Trans comment="设计引擎的设备与输入限制分组">模型属性</Trans>}
+      icon={SlidersHorizontalIcon}
+    >
+      {!engine.ready && (
+        <Property label={<Trans>待下载体积</Trans>}>
+          <span className="tabular-nums">
+            {formatBytes(engine.missing_bytes)}
+          </span>
+        </Property>
+      )}
+      <Property label={<Trans>试听文本上限</Trans>}>
+        <span className="tabular-nums">{engine.text_max_chars}</span>
+      </Property>
+      <Property secondary label={<Trans>声音描述上限（字节）</Trans>}>
+        <span className="tabular-nums">{engine.description_max_bytes}</span>
+      </Property>
+      <Property secondary label={<Trans>声音描述上限（字符）</Trans>}>
+        <span className="tabular-nums">
           {engine.description_max_chars ?? "—"}
-        </dd>
-      </div>
-    </dl>
+        </span>
+      </Property>
+    </PropertyGroup>
   );
 }
 
@@ -76,10 +96,18 @@ export function DesignResources({
   studio,
   query = "",
   view = "table",
+  embedded = false,
+  onClearSearch,
 }: {
   studio: VoiceStudio;
   query?: string;
   view?: ListView;
+  /**
+   * 内嵌在创建音色表单里（所选引擎未就绪时）：保留带名称的区域，表格按内容
+   * 撑高并随页面滚动，不分页，也没有卡片视图。
+   */
+  embedded?: boolean;
+  onClearSearch?: () => void;
 }) {
   const { t } = useLingui();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -87,44 +115,26 @@ export function DesignResources({
     engine: DesignEngineEntry;
     storage: StorageStatus;
   } | null>(null);
-  if (!studio.desktop)
-    return (
-      <AppState
-        kind="unavailable"
-        title={<Trans>音色设计需要桌面应用</Trans>}
-      />
-    );
-  if (studio.loadError) {
-    return (
-      <AppState
-        kind="error"
-        title={<Trans>无法读取声音工作室状态</Trans>}
-        actions={
-          <Button variant="outline" onClick={studio.retryLoad}>
-            <Trans comment="重新读取设计引擎目录">重试</Trans>
-          </Button>
-        }
-      />
-    );
-  }
-  if (!studio.engines.length) {
-    if (studio.loading || studio.pending)
-      return (
-        <p role="status" className="text-sm text-muted-foreground">
-          <Trans>正在读取音色设计引擎…</Trans>
-        </p>
-      );
-    return (
-      <AppState
-        title={<Trans>暂无音色设计引擎</Trans>}
-        description={<Trans>此版本未提供音色设计模型。</Trans>}
-      />
-    );
-  }
   const engines = studio.engines.filter((engine) =>
     `${engine.name} ${engine.id}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
+  );
+  const label = t({
+    comment: "音色设计引擎列表与分页导航的名称",
+    message: "音色设计引擎",
+  });
+  const pagination = useListPagination({
+    scope: "models",
+    total: engines.length,
+    resetKey: query.trim(),
+  });
+  const loadingLabel = t`正在读取音色设计引擎…`;
+  const errorTitle = t`无法读取声音工作室状态`;
+  const retry = (
+    <Button variant="outline" onClick={studio.retryLoad}>
+      <Trans comment="重新读取设计引擎目录">重试</Trans>
+    </Button>
   );
   const preparationOf = (engine: DesignEngineEntry) =>
     [...studio.jobs]
@@ -136,123 +146,195 @@ export function DesignResources({
           ["Queued", "Running", "Cancelling"].includes(job.state),
       );
   const selected = engines.find((engine) => engine.id === selectedId);
-  return (
-    <section
-      className="flex min-w-0 flex-1 flex-col"
-      aria-label={t({
-        comment: "独立于朗读模型的资源目录",
-        message: "音色设计引擎",
-      })}
-    >
-      <div className="flex min-w-0 flex-1 flex-col">
-        {!engines.length ? null : view === "cards" ? (
-          <div className="grid resource-card-columns gap-4">
-            {engines.map((engine) => {
+  const openEngine = (engine: DesignEngineEntry) => setSelectedId(engine.id);
+  const content = (
+    <>
+      {!studio.desktop ? (
+        <AppState
+          kind="unavailable"
+          title={<Trans>音色设计需要桌面应用</Trans>}
+        />
+      ) : studio.loadError && !studio.hasCatalog ? (
+        <AppState kind="error" title={errorTitle} actions={retry} />
+      ) : !studio.loading && !engines.length ? (
+        query.trim() ? (
+          <AppState
+            kind="search"
+            title={<Trans>没有匹配的模型</Trans>}
+            actions={
+              onClearSearch && (
+                <Button variant="outline" onClick={onClearSearch}>
+                  <Trans comment="重置搜索关键词">清除搜索</Trans>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <AppState
+            title={<Trans>暂无音色设计引擎</Trans>}
+            description={<Trans>此版本未提供音色设计模型。</Trans>}
+          />
+        )
+      ) : !embedded && view === "cards" ? (
+        <ListCards scrollKey={pagination.page}>
+          {studio.loading && <ListCardSkeletons status />}
+          {pagination.slice(engines).map((engine) => {
+            const resource = preparationOf(engine)?.resource ?? engine.resource;
+            return (
+              <ListCard
+                key={engine.id}
+                icon={<ModelLogo backend={engine.id} />}
+                title={engine.name}
+                description={
+                  engine.devices.map(synthesisDeviceLabel).join(" · ") ||
+                  t({ message: "本机没有可用设备" })
+                }
+                meta={listTransferLabel(resource, t) ?? undefined}
+                status={<ResourceStateBadge resource={resource} />}
+                progress={listProgress(resource)}
+                openLabel={engine.name}
+                onOpen={() => openEngine(engine)}
+              />
+            );
+          })}
+        </ListCards>
+      ) : (
+        <ListTable
+          label={embedded ? undefined : label}
+          scrollKey={pagination.page}
+          fill={!embedded}
+        >
+          <TableHeader sticky>
+            <TableRow>
+              <TableHead width="full">
+                <Trans comment="设计引擎列表的名称列">引擎</Trans>
+              </TableHead>
+              <TableHead
+                truncate="md"
+                className="hidden @min-[520px]:table-cell"
+              >
+                <Trans comment="设计引擎可用的计算设备列">设备</Trans>
+              </TableHead>
+              <TableHead truncate="md">
+                <Trans comment="模型资源状态列">资源状态</Trans>
+              </TableHead>
+              <TableHead width="icon">
+                <span className="sr-only">
+                  <Trans comment="设计引擎行末尾的详情列">详情</Trans>
+                </span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {studio.loading && (
+              <ListSkeletonRows compact={embedded}>
+                <TableCell>
+                  <div className="flex items-center gap-2.5">
+                    <Skeleton className="size-6 shrink-0" />
+                    <Skeleton className="h-4 w-28 max-w-full" />
+                  </div>
+                </TableCell>
+                <TableCell
+                  truncate="md"
+                  className="hidden @min-[520px]:table-cell"
+                >
+                  <Skeleton className="h-3 w-16" />
+                </TableCell>
+                <TableCell truncate="md">
+                  <Skeleton className="h-4 w-14" />
+                </TableCell>
+                <TableCell width="icon" />
+              </ListSkeletonRows>
+            )}
+            {pagination.slice(engines).map((engine) => {
               const resource =
                 preparationOf(engine)?.resource ?? engine.resource;
               return (
-                <button
+                <TableRow
                   key={engine.id}
-                  type="button"
-                  aria-pressed={selectedId === engine.id}
-                  onClick={() =>
-                    setSelectedId(selectedId === engine.id ? null : engine.id)
+                  interactive
+                  progress={listProgress(resource)}
+                  onClick={(event) =>
+                    openFromRow(event, () => openEngine(engine))
                   }
-                  className={cn(
-                    "relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 text-left transition-colors outline-none hover:border-ring/50 focus-visible:ring-2 focus-visible:ring-ring",
-                    selectedId === engine.id && "border-ring/60 bg-accent/30",
-                  )}
                 >
-                  <span className="flex items-start gap-3">
-                    <ModelLogo backend={engine.id} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {engine.name}
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-                        <span className="truncate">
-                          {engine.devices.join(" · ") ||
-                            t({ message: "本机没有可用设备" })}
-                        </span>
-                        <ListTransferText state={resource} />
-                      </span>
-                    </span>
-                    <ResourceStateBadge resource={resource} />
-                  </span>
-                  <span className="mt-auto flex items-center justify-end gap-1 pt-1 text-xs text-muted-foreground">
-                    <Trans comment="打开设计引擎详情面板">管理引擎</Trans>
-                    <ChevronRightIcon className="size-3.5" />
-                  </span>
-                  <ListProgressBar state={resource} />
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="@container min-w-0">
-            <div
-              aria-hidden="true"
-              className="hidden gap-4 border-b px-3 py-2 text-xs text-muted-foreground @min-[560px]:grid @min-[560px]:resource-design-columns"
-            >
-              <span>
-                <Trans comment="设计引擎列表的名称列">引擎</Trans>
-              </span>
-              <span>
-                <Trans comment="设计引擎可用的计算设备列">设备</Trans>
-              </span>
-              <span>
-                <Trans comment="模型资源状态列">资源状态</Trans>
-              </span>
-              <span />
-            </div>
-            <ul className="border-b border-border">
-              {engines.map((engine) => {
-                const resource =
-                  preparationOf(engine)?.resource ?? engine.resource;
-                const active = selectedId === engine.id;
-                return (
-                  <li
-                    key={engine.id}
-                    className={cn(
-                      "relative overflow-hidden border-b border-border last:border-b-0",
-                      active ? "bg-accent/30" : "hover:bg-accent/40",
-                    )}
-                  >
+                  <TableCell>
                     <button
                       type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedId(active ? null : engine.id)}
-                      className="grid w-full resource-compact-columns items-center gap-x-4 gap-y-1.5 p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring @min-[560px]:resource-design-columns"
+                      aria-label={engine.name}
+                      aria-haspopup="dialog"
+                      onClick={() => openEngine(engine)}
+                      className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <ModelLogo backend={engine.id} size="sm" />
-                        <span className="truncate text-sm font-medium">
-                          {engine.name}
-                        </span>
+                      <ModelLogo backend={engine.id} size="sm" />
+                      <span className="min-w-0 truncate text-sm font-medium">
+                        {engine.name}
                       </span>
-                      <span className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums @min-[560px]:col-span-1 @min-[560px]:row-start-auto">
-                        <span className="truncate">
-                          {engine.devices.join(" · ") ||
-                            t({ message: "本机没有可用设备" })}
-                        </span>
-                        <ListTransferText state={resource} />
-                      </span>
-                      <span className="flex flex-col items-start gap-1">
-                        <ResourceStateBadge resource={resource} />
-                      </span>
-                      <ChevronRightIcon className="col-start-2 row-start-1 size-4 justify-self-end text-muted-foreground @min-[560px]:col-start-auto @min-[560px]:row-start-auto" />
                     </button>
-                    <ListProgressBar state={resource} />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-        {!engines.length && (
-          <AppState kind="search" title={<Trans>没有匹配的模型</Trans>} />
-        )}
-      </div>
+                  </TableCell>
+                  <TableCell
+                    tone="muted"
+                    truncate="md"
+                    className="hidden @min-[520px]:table-cell"
+                  >
+                    {engine.devices.map(synthesisDeviceLabel).join(" · ") ||
+                      t({ message: "本机没有可用设备" })}
+                  </TableCell>
+                  <TableCell truncate="md">
+                    <div className="flex flex-col items-start gap-1">
+                      <ResourceStateBadge resource={resource} />
+                      <ListTransferText
+                        state={resource}
+                        className="text-xs text-muted-foreground tabular-nums"
+                      />
+                    </div>
+                  </TableCell>
+                  <TableCell width="icon" tone="muted">
+                    <ChevronRightIcon aria-hidden="true" className="size-4" />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </ListTable>
+      )}
+      {!embedded && engines.length > 0 && (
+        <ListPagination
+          label={label}
+          total={engines.length}
+          page={pagination.page}
+          pageCount={pagination.pageCount}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
+      )}
+    </>
+  );
+  const results = (
+    <>
+      {embedded && studio.refreshing && <ListRefreshing label={loadingLabel} />}
+      {studio.loadError && studio.hasCatalog && (
+        <ListRefreshError message={errorTitle} action={retry} />
+      )}
+      <ListResults
+        scroll={!embedded}
+        loadingLabel={studio.loading ? loadingLabel : undefined}
+      >
+        {content}
+      </ListResults>
+    </>
+  );
+  return (
+    <>
+      {embedded ? (
+        // 嵌在随页面滚动的表单里：区域保留名称供读屏与回归定位，不占满剩余高度。
+        <section aria-label={label} className="flex min-w-0 flex-col">
+          {results}
+        </section>
+      ) : (
+        results
+      )}
 
       <DesignEngineDetails
         engine={selected}
@@ -276,29 +358,58 @@ export function DesignResources({
           if (!open) setConfirming(null);
         }}
       >
-        <DialogContent>
+        <DialogContent padding="none" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               <Trans>准备音色设计资源</Trans>
             </DialogTitle>
             <DialogDescription>{confirming?.engine.name}</DialogDescription>
           </DialogHeader>
-          {confirming && (
-            <div className="space-y-2 text-sm">
-              <p>
-                <Trans>
-                  待下载：{formatBytes(confirming.engine.missing_bytes)}
-                </Trans>
-              </p>
-              <p className="break-all">{confirming.storage.cache_dir}</p>
-              <p>
-                <Trans>
-                  可用空间：{formatBytes(confirming.storage.available_bytes)}
-                </Trans>
-              </p>
-            </div>
-          )}
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+            {confirming && (
+              <dl className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3.5 text-sm">
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    <Trans>待下载体积</Trans>
+                  </dt>
+                  <dd className="font-medium tabular-nums">
+                    {formatBytes(confirming.engine.missing_bytes)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    <Trans comment="存储位置所在磁盘的可用空间">可用空间</Trans>
+                  </dt>
+                  <dd
+                    className={
+                      confirming.storage.available_bytes != null &&
+                      confirming.storage.available_bytes <
+                        (confirming.engine.missing_bytes ?? 0)
+                        ? "font-medium text-destructive tabular-nums"
+                        : "tabular-nums"
+                    }
+                  >
+                    {formatBytes(confirming.storage.available_bytes)}
+                  </dd>
+                </div>
+                <div className="flex flex-col gap-1 border-t border-border pt-2.5">
+                  <dt className="text-xs text-muted-foreground">
+                    <Trans comment="下载缓存所在目录">存储位置</Trans>
+                  </dt>
+                  <dd
+                    className="truncate text-xs text-muted-foreground"
+                    title={confirming.storage.cache_dir}
+                  >
+                    {confirming.storage.cache_dir}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </div>
           <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>
+              <Trans comment="关闭资源准备确认，不发起下载">取消</Trans>
+            </DialogClose>
             <Button
               disabled={
                 !confirming ||
@@ -326,7 +437,7 @@ export function DesignResources({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   );
 }
 
@@ -351,24 +462,22 @@ const DesignEngineDetails = ({
     !!scope && studio.jobs.some((job) => studio.scopeForJob(job.id) === scope);
   return (
     <Dialog open={!!engine} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent padding="none" className="sm:max-w-lg">
+      <DialogContent
+        padding="none"
+        className="flex flex-col overflow-hidden sm:max-w-lg"
+      >
         {engine && resource != null && (
           <>
-            {/* Hero 卡头：与模型详情弹窗同构的“档案卡”第一层。 */}
-            <DetailHero>
-              <div className="flex min-w-0 items-center gap-3 pr-8">
-                <ModelLogo backend={engine.id} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <DialogTitle className="truncate">{engine.name}</DialogTitle>
-                  <DialogDescription className="truncate">
-                    {engine.devices.join(" · ") ||
-                      t({ message: "本机没有可用设备" })}
-                  </DialogDescription>
-                </div>
-                <ResourceStateBadge resource={resource} />
-              </div>
-            </DetailHero>
-            <div className="flex flex-col gap-4 px-5 pt-4">
+            <DetailHero
+              icon={<ModelLogo backend={engine.id} size="lg" />}
+              title={engine.name}
+              description={
+                engine.devices.map(synthesisDeviceLabel).join(" · ") ||
+                t({ message: "本机没有可用设备" })
+              }
+              meta={<ResourceStateBadge resource={resource} />}
+            />
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
               {hasScopedJob && <StudioJobs studio={studio} scope={scope} />}
               {!hasScopedJob &&
                 ["Downloading", "Preparing", "Paused"].includes(
@@ -381,18 +490,15 @@ const DesignEngineDetails = ({
               {!hasScopedJob && failure && (
                 <ModelFailureNotice failure={failure} />
               )}
-              <section className="flex flex-col gap-3">
-                <SectionTag icon={SlidersHorizontalIcon}>
-                  <Trans comment="设计引擎的设备与输入限制分组">模型属性</Trans>
-                </SectionTag>
-                <EngineProperties engine={engine} />
-              </section>
-              <p className="pb-1 text-xs leading-5 text-muted-foreground">
-                <Trans>准备资源不影响已保存的音色和工程。</Trans>
-              </p>
-            </div>
-            <DialogFooter className="m-0">
+              <EngineProperties engine={engine} />
               {!engine.ready && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  <Trans>准备资源不影响已保存的音色和工程。</Trans>
+                </p>
+              )}
+            </div>
+            {!engine.ready && (
+              <DialogFooter>
                 <Button
                   disabled={
                     !engine.devices.length || studio.pending || !!preparation
@@ -401,8 +507,8 @@ const DesignEngineDetails = ({
                 >
                   <Trans comment="查看设计权重下载确认">准备资源</Trans>
                 </Button>
-              )}
-            </DialogFooter>
+              </DialogFooter>
+            )}
           </>
         )}
       </DialogContent>

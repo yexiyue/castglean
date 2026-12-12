@@ -150,15 +150,10 @@ export function ChapterVoiceAuditions({
                 compact={{
                   name,
                   model: model?.name ?? request.model,
-                  playing: !!job.audio && player.playingId === job.audio,
                   onBind:
                     bind && (!voice || !sameVoice(voice, choice))
                       ? () => bind(choice)
                       : undefined,
-                }}
-                onPlay={() => {
-                  if (job.audio)
-                    void player.toggle(job.audio, name, request.text);
                 }}
                 onCancel={() =>
                   void studio.run(() => commands.cancelVoiceJob(job.id))
@@ -166,7 +161,8 @@ export function ChapterVoiceAuditions({
                 onRetry={() => void studio.start(request, null, auditionScope)}
                 onDismiss={() =>
                   void studio.run(async () => {
-                    if (job.audio) await player.stop();
+                    if (job.audio && player.activeId === job.audio)
+                      await player.stop();
                     await commands.dismissVoiceJob(job.id);
                   })
                 }

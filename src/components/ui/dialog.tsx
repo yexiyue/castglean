@@ -89,8 +89,8 @@ function DialogContent({
         data-scrollable={scrollable}
         data-padding={padding}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 auto-rows-max gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-          "data-[padding=none]:p-0 data-[scrollable]:flex data-[scrollable]:flex-col data-[scrollable=standard]:max-h-[80vh] data-[scrollable=large]:max-h-[85vh] sm:data-[scrollable=large]:max-w-2xl",
+          "group/dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-1/2 auto-rows-max gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+          "data-[padding=none]:flex data-[padding=none]:flex-col data-[padding=none]:gap-0 data-[padding=none]:overflow-hidden data-[padding=none]:p-0 data-[scrollable]:flex data-[scrollable]:flex-col data-[scrollable=large]:max-h-[85vh] data-[scrollable=standard]:max-h-[80vh] sm:data-[scrollable=large]:max-w-2xl sm:data-[scrollable=standard]:max-w-lg",
           className,
         )}
         {...props}
@@ -102,7 +102,10 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                className={cn(
+                  "absolute",
+                  padding === "none" ? "top-3.5 right-3.5" : "top-2 right-2",
+                )}
                 size="icon-sm"
               />
             }
@@ -122,7 +125,10 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn(
+        "flex shrink-0 flex-col gap-1.5 pr-8 group-data-[padding=none]/dialog-content:border-b group-data-[padding=none]/dialog-content:border-border group-data-[padding=none]/dialog-content:px-5 group-data-[padding=none]/dialog-content:py-4 group-data-[padding=none]/dialog-content:pr-12",
+        className,
+      )}
       {...props}
     />
   );
@@ -140,7 +146,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[padding=none]/dialog-content:m-0 group-data-[padding=none]/dialog-content:px-5 group-data-[padding=none]/dialog-content:py-3.5 sm:flex-row sm:items-center sm:justify-end",
         className,
       )}
       {...props}
@@ -159,10 +165,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn(
-        "font-heading text-base leading-none font-medium",
-        className,
-      )}
+      className={cn("font-heading text-base leading-6 font-medium", className)}
       {...props}
     />
   );

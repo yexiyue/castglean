@@ -216,6 +216,7 @@ pub(crate) struct EngineState {
     settings: std::sync::Mutex<config::EngineSettings>,
     task_states: std::sync::Mutex<HashMap<ResourceKey, ResourceState>>,
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
+    catalog_memo: tokio::sync::Mutex<Option<catalog::CatalogMemo>>,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。
     default_cache_dir: PathBuf,
@@ -270,6 +271,7 @@ impl EngineState {
             settings: std::sync::Mutex::new(settings),
             task_states,
             resource_tasks: std::sync::Mutex::new(journal),
+            catalog_memo: Default::default(),
             model_stream: Default::default(),
             config_path,
             default_cache_dir,

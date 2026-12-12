@@ -10,17 +10,23 @@ try {
     await page.goto(`http://localhost:1437/project/fixture-project?fixture=desktop&locale=${locale}&theme=${theme}`);
     const names = locale === "zh" ? ["章节制作", "工程角色", "制作结果"] : ["Chapter production", "Project characters", "Production results"];
     const nav = page.getByRole("navigation", { name: locale === "zh" ? "工程导航" : "Project navigation" });
+    const filled = 'svg[data-icon="filled"]';
+    const current = nav.locator('[aria-current="page"]');
     for (const name of names) {
       const button = nav.getByRole("button", { name, exact: true });
       await button.waitFor();
       // 名称由无障碍名称与悬停提示承载，图标本身不常显文字。
-      assert.equal(await button.locator("span").count(), 0);
+      await expect(button).toHaveText("");
       assert.equal(await button.evaluate((element) => element.scrollWidth <= element.clientWidth), true, `${locale} ${name} clipped`);
     }
+    await expect(current).toHaveCount(1);
+    await expect(current.locator(filled)).toHaveCSS("opacity", "1");
     await nav.getByRole("button", { name: names[0], exact: true }).hover();
     await page.locator('[data-slot="tooltip-content"]', { hasText: names[0] }).waitFor();
     await nav.getByRole("button", { name: names[2], exact: true }).click();
     assert.equal(await nav.getByRole("button", { name: names[2], exact: true }).getAttribute("aria-current"), "page");
+    await expect(current).toHaveCount(1);
+    await expect(current.locator(filled)).toHaveCSS("opacity", "1");
     await page.getByText(locale === "zh" ? "在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。" : "Choose voices, generate audio and preview it in Chapter Studio. A cross-chapter results list is not available yet.", { exact: true }).waitFor();
     assert.equal(await page.getByText(locale === "zh" ? "音频制作尚未接入" : "Audio production is not available yet", { exact: true }).count(), 0);
     await page.getByRole("button", { name: locale === "zh" ? "返回章节制作" : "Back to chapters", exact: true }).click();
@@ -62,6 +68,7 @@ browserTest("persistent history returns from the inspector roles action", async 
   const inspector = page.getByRole("complementary", { name: "AI 助手与检查器" });
   await inspector.getByRole("button", { name: "角色", exact: true }).click();
   await expect(characters).toHaveAttribute("aria-current", "page");
+  await expect(characters.locator('svg[data-icon="filled"]')).toHaveCSS("opacity", "1");
   await expect(back).toBeEnabled();
   await expect(forward).toBeDisabled();
   const rightColumn = page.locator('.workspace-pane:has(aside[aria-label="AI 助手与检查器"])');
@@ -73,8 +80,12 @@ browserTest("persistent history returns from the inspector roles action", async 
   await expect(chapters).toHaveAttribute("aria-current", "page");
   await expect(page.locator('main[data-chapter-id="chapter-1"]')).toBeVisible();
   await expect.poll(() => source.evaluate((element) => element.scrollTop)).toBe(200);
-  await expect(inspector.getByRole("tab", { name: "片段属性" })).toHaveAttribute("aria-selected", "true");
+  const inspectorTab = inspector.getByRole("tab", { name: "片段属性" });
+  await expect(inspectorTab).toHaveAttribute("aria-selected", "true");
+  const inspectorGlyph = await inspectorTab.locator("svg").innerHTML();
   await openRightView(page, "assistant");
+  await expect(inspectorTab).toHaveAttribute("aria-selected", "false");
+  expect(await inspectorTab.locator("svg").innerHTML()).toBe(inspectorGlyph);
   await expect(draft).toHaveValue("导航保留的草稿");
   await expect(forward).toBeEnabled();
 

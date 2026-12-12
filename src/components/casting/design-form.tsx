@@ -3,6 +3,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { CpuIcon, GpuCardIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -10,14 +11,17 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { BindingTarget, DesignDraft } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { synthesisDeviceLabel } from "@/lib/models";
 import { AUDITION_TEXT } from "@/lib/voice-audition";
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -47,6 +51,8 @@ export type DesignFormProps = {
   onClose: () => void;
   scope?: string;
   disabled?: boolean;
+  /** 提交后是否自动收起表单；角色详情内联工作区保持展开以便连续微调对比。 */
+  closeOnSubmit?: boolean;
 };
 
 export function CharacterDesignForm({
@@ -58,6 +64,7 @@ export function CharacterDesignForm({
   onClose,
   scope,
   disabled,
+  closeOnSubmit = true,
 }: DesignFormProps) {
   const { t } = useLingui();
   const id = useId();
@@ -150,16 +157,11 @@ export function CharacterDesignForm({
       { projectId, target },
       scope ?? JSON.stringify(["character-design", projectId, target]),
     );
-    onClose();
+    if (closeOnSubmit) onClose();
   });
-  return (
-    <form
-      aria-label={t`为「${targetLabel}」设计音色`}
-      className="flex min-h-0 flex-col gap-3"
-      onSubmit={(event) => void submit(event)}
-      noValidate
-    >
-      <FieldGroup className={scope ? "gap-3" : "min-h-0 overflow-y-auto"}>
+  const fields = (
+    <>
+      <FieldGroup className={scope ? "gap-3" : "gap-4"}>
         <Field data-invalid={!!form.formState.errors.name}>
           <FieldLabel htmlFor={`${id}-name`}>
             <Trans>音色名称</Trans>
@@ -216,66 +218,70 @@ export function CharacterDesignForm({
             )}
           </FieldError>
         </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-engine`}>
-            <Trans>设计引擎</Trans>
-          </FieldLabel>
-          <Controller
-            control={form.control}
-            name="engine"
-            render={({ field }) => (
-              <NativeSelect
-                id={`${id}-engine`}
-                ref={field.ref}
-                onBlur={field.onBlur}
-                value={engine?.id ?? ""}
-                onChange={(event) => {
-                  update("engine", event.target.value);
-                  update("device", "");
-                }}
-              >
-                {!engine && (
-                  <option value="" disabled>
-                    {values.engine ? t`已选引擎不可用` : t`暂无可用引擎`}
-                  </option>
-                )}
-                {studio.engines.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                    {entry.ready ? "" : t`（未就绪）`}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-device`}>
-            <Trans>计算设备</Trans>
-          </FieldLabel>
-          <Controller
-            control={form.control}
-            name="device"
-            render={({ field }) => (
-              <NativeSelect
-                id={`${id}-device`}
-                ref={field.ref}
-                onBlur={field.onBlur}
-                value={device ?? ""}
-                onChange={(event) => update("device", event.target.value)}
-              >
-                {!device && (
-                  <option value="" disabled>
-                    {values.device ? t`已选设备不可用` : t`暂无可用设备`}
-                  </option>
-                )}
-                {engine?.devices.map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </NativeSelect>
-            )}
-          />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${id}-engine`}>
+              <Trans>设计引擎</Trans>
+            </FieldLabel>
+            <Controller
+              control={form.control}
+              name="engine"
+              render={({ field }) => (
+                <NativeSelect
+                  id={`${id}-engine`}
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  value={engine?.id ?? ""}
+                  onChange={(event) => {
+                    update("engine", event.target.value);
+                    update("device", "");
+                  }}
+                >
+                  {!engine && (
+                    <option value="" disabled>
+                      {values.engine ? t`已选引擎不可用` : t`暂无可用引擎`}
+                    </option>
+                  )}
+                  {studio.engines.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                      {entry.ready ? "" : t`（未就绪）`}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            />
+          </Field>
+          <Field>
+            <FieldTitle id={`${id}-device-label`} className="leading-snug">
+              <Trans>计算设备</Trans>
+            </FieldTitle>
+            <Controller
+              control={form.control}
+              name="device"
+              render={() => (
+                <SegmentedControl
+                  id={`${id}-device`}
+                  aria-labelledby={`${id}-device-label`}
+                  disabled={!engine?.devices.length}
+                  invalid={
+                    !!values.device && !device && !!engine?.devices.length
+                  }
+                  value={device ?? ""}
+                  emptyLabel={
+                    values.device ? t`已选设备不可用` : t`暂无可用设备`
+                  }
+                  options={(engine?.devices ?? []).map((item) => ({
+                    value: item,
+                    label: synthesisDeviceLabel(item),
+                    icon: item === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
+                  }))}
+                  onValueChange={(next) => update("device", next)}
+                />
+              )}
+            />
+          </Field>
+        </div>
         <Field data-invalid={!!form.formState.errors.text}>
           <FieldLabel htmlFor={`${id}-text`}>
             <Trans>试音文本</Trans>
@@ -330,25 +336,51 @@ export function CharacterDesignForm({
           )}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={blocked}>
-          <Trans>生成音色候选</Trans>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            form.reset(baseline);
-            setDraft(baseline);
-            operations.setDraftDirty(identity, false);
-          }}
-        >
-          <Trans>重置设计草稿</Trans>
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          <Trans>暂时关闭</Trans>
-        </Button>
-      </div>
+    </>
+  );
+  const resetDraft = () => {
+    form.reset(baseline);
+    setDraft(baseline);
+    operations.setDraftDirty(identity, false);
+  };
+  return (
+    <form
+      aria-label={t`为「${targetLabel}」设计音色`}
+      className="flex min-h-0 flex-col gap-3"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      {fields}
+      {scope ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={blocked}>
+            <Trans>生成音色候选</Trans>
+          </Button>
+          <Button type="button" variant="ghost" onClick={resetDraft}>
+            <Trans>重置设计草稿</Trans>
+          </Button>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            <Trans>暂时关闭</Trans>
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+          <Button
+            type="button"
+            variant="ghost"
+            className="sm:mr-auto"
+            onClick={resetDraft}
+          >
+            <Trans>重置设计草稿</Trans>
+          </Button>
+          <Button type="button" variant="outline" onClick={onClose}>
+            <Trans>暂时关闭</Trans>
+          </Button>
+          <Button type="submit" disabled={blocked}>
+            <Trans>生成音色候选</Trans>
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
 import {
@@ -11,7 +12,6 @@ import {
   type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
-import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterPlayback } from "./chapter-playback-provider";
 import { useSegmentPlayback } from "./use-segment-playback";
 
@@ -74,7 +74,10 @@ export function useWorkspaceChapterAudio({
     };
   }, [readOnly]);
   const narratorVoice = useDefaultNarrator(
-    !readOnly && audioMode === "narrator", audioDevice,
+    !readOnly && audioMode === "narrator",
+    audioDevice,
+    project.id,
+    chapterId,
   );
   const audioInput = useMemo<ChapterAudioInput>(
     () =>
@@ -99,13 +102,22 @@ export function useWorkspaceChapterAudio({
   useEffect(() => {
     if (readOnly || !isTauri()) return;
     let active = true;
-    const subscription = events.chapterListeningRequested.listen(({ payload }) => {
-      if (active && payload.projectId === project.id && payload.chapterId === chapterId)
-        followListeningRequest();
-    });
+    const subscription = events.chapterListeningRequested.listen(
+      ({ payload }) => {
+        if (
+          active &&
+          payload.projectId === project.id &&
+          payload.chapterId === chapterId
+        )
+          followListeningRequest();
+      },
+    );
     return () => {
       active = false;
-      void subscription.then((stop) => stop(), () => {});
+      void subscription.then(
+        (stop) => stop(),
+        () => {},
+      );
     };
   }, [readOnly, project.id, chapterId]);
   const currentNarrator =
@@ -145,7 +157,11 @@ export function useWorkspaceChapterAudio({
     view: "settings" | "check";
   } | null>(null);
   const activeAudioDialog =
-    audioDialog?.chapterId === chapterId && visible ? audioDialog.view : null;
+    audioDialog &&
+    visible &&
+    (audioDialog.view === "settings" || audioDialog.chapterId === chapterId)
+      ? audioDialog.view
+      : null;
 
   function showAudioDialog(
     view: "settings" | "check",
@@ -161,6 +177,10 @@ export function useWorkspaceChapterAudio({
 
   function openChapterAudioSettings() {
     void afterPauseExit(() => {
+      if (activeAudioDialog === "settings") {
+        setAudioDialog(null);
+        return;
+      }
       setViewMode(null);
       if (settings.snapshot && !settings.snapshot.guideSeen)
         settings.request({ kind: "dismiss_guide" });
@@ -196,7 +216,10 @@ export function useWorkspaceChapterAudio({
     const first = unitTimeline(status.units)[0];
     if (first) {
       setListenRequest(null);
-      void player.start(first.unit.index, status, { follow: true, continueBook: true });
+      void player.start(first.unit.index, status, {
+        follow: true,
+        continueBook: true,
+      });
     }
   }, [listenRequest, visible, audio.status, player.start]);
   function startChapterAudio(restart?: boolean) {

@@ -38,6 +38,31 @@ function matchSlashCommand(text: string, _char: string, cursor: number) {
     : null;
 }
 
+export function focusSessionAnswer(answerTarget?: string) {
+  const answer = answerTarget
+    ? (document.getElementById(`${answerTarget}-casting`) ??
+      document.getElementById(answerTarget))
+    : null;
+  if (!answer || answer.closest("[inert]")) return false;
+  const trigger = answer.querySelector<HTMLButtonElement>(
+    "[data-casting-approval-trigger]",
+  );
+  if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+  requestAnimationFrame(() => {
+    if (!answer.isConnected) return;
+    answer.scrollIntoView({ block: "nearest" });
+    const field = answer.querySelector<HTMLElement>(
+      trigger
+        ? '[role="checkbox"]:not(:disabled):not([aria-disabled="true"])'
+        : "textarea",
+    );
+    const destination = field ?? trigger;
+    destination?.scrollIntoView({ block: "nearest" });
+    destination?.focus({ preventScroll: true });
+  });
+  return true;
+}
+
 /** Thread composer with host-owned drafts and durable task actions. */
 export function SessionInput({
   label,
@@ -135,28 +160,7 @@ export function SessionInput({
           size="sm"
           variant="secondary"
           onClick={() => {
-            const answer = answerTarget
-              ? (document.getElementById(`${answerTarget}-casting`) ??
-                document.getElementById(answerTarget))
-              : null;
-            if (!answer) return;
-            const trigger = answer.querySelector<HTMLButtonElement>(
-              "[data-casting-approval-trigger]",
-            );
-            if (trigger?.getAttribute("aria-expanded") === "false")
-              trigger.click();
-            requestAnimationFrame(() => {
-              if (!answer.isConnected) return;
-              answer.scrollIntoView({ block: "nearest" });
-              const field = answer.querySelector<HTMLElement>(
-                trigger
-                  ? '[role="checkbox"]:not(:disabled):not([aria-disabled="true"])'
-                  : "textarea",
-              );
-              const destination = field ?? trigger;
-              destination?.scrollIntoView({ block: "nearest" });
-              destination?.focus({ preventScroll: true });
-            });
+            focusSessionAnswer(answerTarget);
           }}
         >
           <Trans>返回回答</Trans>
@@ -332,9 +336,9 @@ export function SessionInput({
             {active && (
               <InputGroupButton
                 size="icon-sm"
-                variant="default"
+                variant={activeSend ? "outline" : "default"}
                 data-action="agent-stop"
-                className="shrink-0"
+                className="shrink-0 rounded-full"
                 aria-label={stopLabel}
                 title={stopLabel}
                 disabled={stopPending}
@@ -352,9 +356,13 @@ export function SessionInput({
                 type="submit"
                 size="icon-sm"
                 variant="default"
-                className="shrink-0"
-                aria-label={t`发送`}
-                title={t`Enter 发送 · Shift + Enter 换行`}
+                className="shrink-0 rounded-full"
+                aria-label={active && activeSend ? t`发送补充` : t`发送`}
+                title={
+                  active && activeSend
+                    ? t`Enter 发送补充 · Shift + Enter 换行`
+                    : t`Enter 发送 · Shift + Enter 换行`
+                }
                 disabled={disabled || !value.trim()}
               >
                 <ArrowUpIcon />

@@ -9,7 +9,8 @@ try {
   const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
   const open = candidate.getByRole("button", { name: "打开试听配置" });
   await open.click();
-  const dialog = page.getByRole("dialog", { name: "打开试听配置" });
+  const collapse = candidate.getByRole("button", { name: "收起试听配置" });
+  const dialog = candidate.getByRole("region", { name: "试听配置" });
   const fields = dialog.locator('[data-slot="field-group"]').first();
   const layout = await fields.evaluate(element => ({ display: getComputedStyle(element).display, columns: getComputedStyle(element).gridTemplateColumns.split(" ").length, gap: getComputedStyle(element).gap }));
   assert.deepEqual(layout, { display: "grid", columns: 2, gap: "12px" });
@@ -39,21 +40,23 @@ try {
   await page.evaluate(() => window.fixture.setAuditionModelAvailable(true));
   await page.waitForFunction((element) => element.value === "kokoro/other", await model.elementHandle());
   await model.selectOption("kokoro/kokoro");
-  const device = dialog.getByRole("combobox", { name: "计算设备" });
-  await device.selectOption("Metal");
+  const device = dialog.getByRole("radiogroup", { name: "计算设备" });
+  await device.getByRole("radio", { name: "Metal", exact: true }).click();
   await page.evaluate(() => window.fixture.setAuditionDeviceAvailable(false));
   await dialog.getByText("已选设备不可用，请重新选择。").waitFor();
   assert.equal(await submit.isDisabled(), true);
   await page.evaluate(() => window.fixture.setAuditionDeviceAvailable(true));
-  await page.waitForFunction((element) => element.value === "Metal", await device.elementHandle());
+  const metal = device.getByRole("radio", { name: "Metal", exact: true });
+  await metal.waitFor();
+  await page.waitForFunction((element) => element?.getAttribute("aria-checked") === "true", await metal.elementHandle());
   assert.equal(await text.inputValue(), "  公开试听文本\n第二行  ");
   assert.equal(await style.inputValue(), "平静叙述");
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "start_voice_job")), false);
-  await page.keyboard.press("Escape");
+  await collapse.click();
   await dialog.waitFor({ state: "hidden" });
   await open.click();
   assert.equal(await text.inputValue(), "  公开试听文本\n第二行  ");
-  await page.keyboard.press("Escape");
+  await collapse.click();
   await page.locator('a[href="/models"]').first().click();
   await page.locator('a[href="/voices"]').first().click();
   await page.getByRole("link", { name: "创建音色", exact: true }).click();
@@ -74,7 +77,7 @@ try {
   assert.notEqual(await text.inputValue(), "  公开试听文本\n第二行  ");
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await text.fill("候选删除后不再保留的草稿");
-  await page.keyboard.press("Escape");
+  await collapse.click();
   await dialog.waitFor({ state: "hidden" });
   const currentCandidate = page.getByRole("article").filter({ hasText: "山风候选" });
   await page.evaluate(async () => {
@@ -104,8 +107,7 @@ try {
   await page.locator('a[href="/voices"]').first().click();
   await page.getByRole("tab", { name: "我的音色" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
-  // 提示也是 role=dialog 且标题含「山风」，这里只要音色详情本身。
-  const voiceDialog = page.getByRole("dialog", { name: "山风", exact: true });
+  const voiceDialog = page.getByRole("region", { name: "山风", exact: true });
   await voiceDialog.getByRole("textbox", { name: "试听文本" }).fill("库音色删除后的草稿");
   await voiceDialog.getByRole("button", { name: "管理音色" }).click();
   await page.getByRole("dialog", { name: "管理音色" }).getByRole("button", { name: "删除音色…" }).click();
@@ -114,7 +116,7 @@ try {
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&locale=en&theme=dark");
   await page.getByRole("article").filter({ hasText: "山风候选" }).getByRole("button", { name: "Open audition settings" }).click();
-  const englishDialog = page.getByRole("dialog", { name: "Open audition settings" });
+  const englishDialog = page.getByRole("region", { name: "Audition settings" });
   const englishText = englishDialog.getByRole("textbox", { name: "Audition text" });
   await englishText.fill("");
   await englishDialog.getByRole("button", { name: "Generate audition" }).click();

@@ -176,7 +176,7 @@ try {
  assert.equal(await page.locator('[data-source-line="4"]').textContent(), "　\t \r\n");
  assert.ok(await page.locator('[data-source-row="4"]').evaluate(el => el.getBoundingClientRect().height) > 0);
  await page.getByRole("link", { name: "工程首页", exact: true }).click();
- await page.getByRole("main", { name: "工程", exact: true }).waitFor(); await page.goBack();
+ await page.getByRole("main", { name: "书架", exact: true }).waitFor(); await page.goBack();
  await row(page, 4).waitFor({ state: "visible" });
  await setCompact(page, true); await row(page, 3).waitFor({ state: "attached" });
  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);

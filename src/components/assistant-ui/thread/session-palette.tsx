@@ -1,5 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useRef, useState } from "react";
+import { focusSessionAnswer } from "@/components/assistant-ui/input/session-input";
+import { commands, type ActiveSession } from "@/lib/bindings";
+import { useEffect, useRef, useState } from "react";
 import { ThreadList } from "@/components/assistant-ui/elements/thread-list";
 import { ChevronDownIcon, MessageSquarePlusIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,72 @@ export function SessionPalette({
     ai.sessions.find((session) => session.id === ai.sessionId)?.title ??
     t`新建会话`;
   const label = t`切换会话`;
+  const [activity, setActivity] = useState<ActiveSession[]>([]);
+  const [activityError, setActivityError] = useState(false);
+  const [answerSession, setAnswerSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    let timer: number;
+    async function read() {
+      try {
+        const rows = await commands.agentSessionActivity(ai.projectId);
+        if (live) {
+          setActivity(rows);
+          setActivityError(false);
+        }
+      } catch {
+        if (live) setActivityError(true);
+      }
+      if (live) timer = window.setTimeout(read, 2500);
+    }
+    void read();
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, ai.projectId]);
+  useEffect(() => {
+    if (
+      !answerSession ||
+      open ||
+      ai.loading ||
+      ai.snapshot?.session.id !== answerSession
+    )
+      return;
+    if (!ai.snapshot.interrupts.length) {
+      setAnswerSession(null);
+      return;
+    }
+    const focus = () => {
+      if (focusSessionAnswer(`agent-answers-${answerSession}`)) {
+        observer.disconnect();
+        setAnswerSession(null);
+      }
+    };
+    const observer = new MutationObserver(focus);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["inert"],
+    });
+    const frame = requestAnimationFrame(focus);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [answerSession, open, ai.loading, ai.snapshot]);
+  const labels = {
+    running: t`运行中`,
+    question: t`待回答`,
+    approval: t`待审批`,
+  };
+  const activeIds = new Set(activity.map((row) => row.id));
+  const threads = [
+    ...activity.map((row) => ({ ...row, activity: labels[row.activity] })),
+    ...ai.sessions.filter((row) => !activeIds.has(row.id)),
+  ];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -48,19 +116,29 @@ export function SessionPalette({
       <PopoverContent
         align="end"
         initialFocus={input}
-        finalFocus={trigger}
+        finalFocus={answerSession ? false : trigger}
         className="max-h-(--available-height) max-w-[calc(100vw-1rem)] overflow-y-auto"
       >
         <PopoverTitle className="sr-only">{label}</PopoverTitle>
         <ThreadList
-          threads={ai.sessions}
+          threads={threads}
           activeId={ai.sessionId}
           inputRef={input}
           onSelect={(id) => {
+            const target = activity.find((row) => row.id === id);
+            setAnswerSession(
+              target && target.activity !== "running" ? id : null,
+            );
             setOpen(false);
-            ai.selectSession(id);
+            ai.selectSession(id, !!target && target.activity !== "running");
           }}
         />
+        {activityError && (
+          <span
+            role="status"
+            className="text-xs text-muted-foreground"
+          >{t`会话状态暂时不可用`}</span>
+        )}
         <div className="flex flex-wrap gap-1">
           <Button
             variant="ghost"

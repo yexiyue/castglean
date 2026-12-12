@@ -10,7 +10,13 @@ import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   commands,
   type LocalProjectSnapshot_Serialize,
@@ -367,55 +373,73 @@ export function SplitProposal({
           if (!busy) setConfirmAdopt(open);
         }}
       >
-        <DialogContent initialFocus={cancelAdopt} showCloseButton={!busy}>
-          <DialogTitle>
-            <Trans>确认采用分章方案</Trans>
-          </DialogTitle>
-          <p className="text-sm">
-            <Trans>工程：{project.title}</Trans>
-          </p>
-          <p className="text-sm">
-            <Trans>
-              新增 {counts.added} · 移除 {counts.removed} · 调整{" "}
-              {counts.changed}
-            </Trans>
-          </p>
-          <ul className="max-h-32 space-y-1 overflow-auto text-sm">
-            {changes
-              .filter((change) => change.kind !== "unchanged")
-              .slice(0, 5)
-              .map((change) => {
-                const filename =
-                  project.sources.find(
-                    (source) => source.id === change.chapter.sourceId,
-                  )?.filename ?? "";
-                return (
-                  <li key={change.key}>
-                    {change.chapter.title} · {filename} ·{" "}
-                    <Trans>第 {(change.chapter.heading ?? 0) + 1} 行</Trans>
-                  </li>
-                );
-              })}
-          </ul>
-          {counts.added + counts.removed + counts.changed > 5 && (
-            <p className="text-xs text-muted-foreground">
-              <Trans>其余变更可在方案列表中查看。</Trans>
-            </p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              边界变化可能使相关分析失效；历史与人工记录保留，不会自动迁移。
-            </Trans>
-          </p>
-          <p className="text-sm text-muted-foreground">
-            <Trans>历史音频会保留；边界变化后需要重新检查音频是否适用。</Trans>
-          </p>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              <Trans>方案状态未能保存，请重新读取并检查工程修订。</Trans>
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
+        <DialogContent
+          scrollable="standard"
+          padding="none"
+          initialFocus={cancelAdopt}
+          showCloseButton={!busy}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>确认采用分章方案</Trans>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-5 py-4">
+            <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-5">
+              <p className="font-medium wrap-break-word text-foreground">
+                <Trans>工程：{project.title}</Trans>
+              </p>
+              <p className="text-muted-foreground tabular-nums">
+                <Trans>
+                  新增 {counts.added} · 移除 {counts.removed} · 调整{" "}
+                  {counts.changed}
+                </Trans>
+              </p>
+            </div>
+            <ul className="max-h-36 space-y-1.5 overflow-y-auto rounded-lg border border-border px-3.5 py-2.5 text-xs leading-5">
+              {changes
+                .filter((change) => change.kind !== "unchanged")
+                .slice(0, 5)
+                .map((change) => {
+                  const filename =
+                    project.sources.find(
+                      (source) => source.id === change.chapter.sourceId,
+                    )?.filename ?? "";
+                  return (
+                    <li
+                      key={change.key}
+                      className="wrap-break-word tabular-nums"
+                    >
+                      {change.chapter.title} · {filename} ·{" "}
+                      <Trans>第 {(change.chapter.heading ?? 0) + 1} 行</Trans>
+                    </li>
+                  );
+                })}
+            </ul>
+            {counts.added + counts.removed + counts.changed > 5 && (
+              <p className="text-xs text-muted-foreground">
+                <Trans>其余变更可在方案列表中查看。</Trans>
+              </p>
+            )}
+            <div className="space-y-1 text-xs leading-5 text-muted-foreground">
+              <p>
+                <Trans>
+                  边界变化可能使相关分析失效；历史与人工记录保留，不会自动迁移。
+                </Trans>
+              </p>
+              <p>
+                <Trans>
+                  历史音频会保留；边界变化后需要重新检查音频是否适用。
+                </Trans>
+              </p>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                <Trans>方案状态未能保存，请重新读取并检查工程修订。</Trans>
+              </p>
+            )}
+          </div>
+          <DialogFooter>
             <Button
               ref={cancelAdopt}
               variant="outline"
@@ -436,7 +460,7 @@ export function SplitProposal({
             >
               <Trans>确认采用</Trans>
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>

@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DialogFooter } from "@/components/ui/dialog";
 import {
   Pagination,
   PaginationContent,
@@ -82,150 +83,154 @@ export function ChapterCleanupReview({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      {empty ? (
-        <p className="text-sm text-muted-foreground">
-          <Trans>没有发现清理候选或重号，也没有已排除的章节。</Trans>
-        </p>
-      ) : (
-        <Tabs
-          value={section}
-          onValueChange={(value) => {
-            if (
-              value === "candidates" ||
-              value === "duplicates" ||
-              value === "excluded"
-            ) {
-              setSection(value);
-            }
-          }}
-          className="min-h-0"
-        >
-          <TabsList
-            animateIndicator={false}
-            aria-label={t`章节清理结果`}
-            className="w-full shrink-0 flex-wrap group-data-horizontal/tabs:h-auto"
-          >
-            <TabsTrigger
-              value="candidates"
-              className="min-h-7 text-xs whitespace-normal"
-            >
-              <Trans comment="清理审阅标签，括号内是宿主建议排除的章节数">
-                建议排除（{candidates.length}）
-              </Trans>
-            </TabsTrigger>
-            <TabsTrigger
-              value="duplicates"
-              className="min-h-7 text-xs whitespace-normal"
-            >
-              <Trans comment="清理审阅标签，括号内是重复章号的组数">
-                重号提醒（{duplicateNumbers.length}）
-              </Trans>
-            </TabsTrigger>
-            <TabsTrigger
-              value="excluded"
-              className="min-h-7 text-xs whitespace-normal"
-            >
-              <Trans comment="清理审阅标签，括号内是已排除、可恢复的章节数">
-                已排除（{excluded.length}）
-              </Trans>
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent
-            key={section}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4">
+        {empty ? (
+          <p className="text-sm text-muted-foreground">
+            <Trans>没有发现清理候选或重号，也没有已排除的章节。</Trans>
+          </p>
+        ) : (
+          <Tabs
             value={section}
-            className="flex min-h-0 flex-col"
+            onValueChange={(value) => {
+              if (
+                value === "candidates" ||
+                value === "duplicates" ||
+                value === "excluded"
+              ) {
+                setSection(value);
+              }
+            }}
+            className="min-h-0"
           >
-            {section === "duplicates" ? (
-              duplicateRows.length ? (
-                <div className="flex min-h-0 flex-col gap-2">
-                  <p className="shrink-0 text-xs text-muted-foreground">
-                    <Trans>
-                      这些有正文的章节使用了相同的章号。系统会保留这些章节。
-                    </Trans>
+            <TabsList
+              animateIndicator={false}
+              aria-label={t`章节清理结果`}
+              className="w-full shrink-0 flex-wrap group-data-horizontal/tabs:h-auto"
+            >
+              <TabsTrigger
+                value="candidates"
+                className="min-h-7 text-xs whitespace-normal"
+              >
+                <Trans comment="清理审阅标签，括号内是宿主建议排除的章节数">
+                  建议排除（{candidates.length}）
+                </Trans>
+              </TabsTrigger>
+              <TabsTrigger
+                value="duplicates"
+                className="min-h-7 text-xs whitespace-normal"
+              >
+                <Trans comment="清理审阅标签，括号内是重复章号的组数">
+                  重号提醒（{duplicateNumbers.length}）
+                </Trans>
+              </TabsTrigger>
+              <TabsTrigger
+                value="excluded"
+                className="min-h-7 text-xs whitespace-normal"
+              >
+                <Trans comment="清理审阅标签，括号内是已排除、可恢复的章节数">
+                  已排除（{excluded.length}）
+                </Trans>
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent
+              key={section}
+              value={section}
+              className="flex min-h-0 flex-col"
+            >
+              {section === "duplicates" ? (
+                duplicateRows.length ? (
+                  <div className="flex min-h-0 flex-col gap-2">
+                    <p className="shrink-0 text-xs text-muted-foreground">
+                      <Trans>
+                        这些有正文的章节使用了相同的章号。系统会保留这些章节。
+                      </Trans>
+                    </p>
+                    <ReviewList items={duplicateRows}>
+                      {({ chapter, number, first }, index) => (
+                        <li key={`${number}:${chapter.id}`}>
+                          {first || index % PAGE_SIZE === 0 ? (
+                            <h3 className="pt-2 text-xs font-medium">
+                              <Trans comment="重号提醒中一组章节使用的同一个章号">
+                                重复章号 {number}
+                              </Trans>
+                            </h3>
+                          ) : null}
+                          <ChapterReviewRow
+                            chapter={chapter}
+                            filename={filenames.get(chapter.sourceId)}
+                            disabled={mutating}
+                            onLocate={onLocate}
+                          />
+                        </li>
+                      )}
+                    </ReviewList>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    <Trans>没有发现正文重号。</Trans>
                   </p>
-                  <ReviewList items={duplicateRows}>
-                    {({ chapter, number, first }, index) => (
-                      <li key={`${number}:${chapter.id}`}>
-                        {first || index % PAGE_SIZE === 0 ? (
-                          <h3 className="pt-2 text-xs font-medium">
-                            <Trans comment="重号提醒中一组章节使用的同一个章号">
-                              重复章号 {number}
-                            </Trans>
-                          </h3>
-                        ) : null}
-                        <ChapterReviewRow
-                          chapter={chapter}
-                          filename={filenames.get(chapter.sourceId)}
-                          disabled={mutating}
-                          onLocate={onLocate}
-                        />
-                      </li>
-                    )}
-                  </ReviewList>
-                </div>
+                )
+              ) : entries.length ? (
+                <ReviewList
+                  items={entries}
+                  toolbar={
+                    <label
+                      htmlFor={selectAllId}
+                      className="flex items-center gap-2 text-xs"
+                    >
+                      <Checkbox
+                        id={selectAllId}
+                        checked={allSelected}
+                        indeterminate={!allSelected && selectedCount > 0}
+                        disabled={mutating}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds(
+                            checked
+                              ? new Set(
+                                  entries.map(({ chapter }) => chapter.id),
+                                )
+                              : new Set(),
+                          );
+                        }}
+                      />
+                      <Trans comment="选择当前章节清理标签中所有页面的章节">
+                        全选本组
+                      </Trans>
+                    </label>
+                  }
+                >
+                  {({ chapter, reason }) => (
+                    <li key={chapter.id}>
+                      <ChapterReviewRow
+                        chapter={chapter}
+                        filename={filenames.get(chapter.sourceId)}
+                        reason={reason}
+                        disabled={mutating}
+                        selection={{
+                          checked: selectedIds.has(chapter.id),
+                          onChange: (checked) =>
+                            selectChapter(chapter.id, checked),
+                        }}
+                        onLocate={restoring ? undefined : onLocate}
+                      />
+                    </li>
+                  )}
+                </ReviewList>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  <Trans>没有发现正文重号。</Trans>
+                  {restoring ? (
+                    <Trans>没有已排除的章节。</Trans>
+                  ) : (
+                    <Trans>没有建议排除的章节。</Trans>
+                  )}
                 </p>
-              )
-            ) : entries.length ? (
-              <ReviewList
-                items={entries}
-                toolbar={
-                  <label
-                    htmlFor={selectAllId}
-                    className="flex items-center gap-2 text-xs"
-                  >
-                    <Checkbox
-                      id={selectAllId}
-                      checked={allSelected}
-                      indeterminate={!allSelected && selectedCount > 0}
-                      disabled={mutating}
-                      onCheckedChange={(checked) => {
-                        setSelectedIds(
-                          checked
-                            ? new Set(entries.map(({ chapter }) => chapter.id))
-                            : new Set(),
-                        );
-                      }}
-                    />
-                    <Trans comment="选择当前章节清理标签中所有页面的章节">
-                      全选本组
-                    </Trans>
-                  </label>
-                }
-              >
-                {({ chapter, reason }) => (
-                  <li key={chapter.id}>
-                    <ChapterReviewRow
-                      chapter={chapter}
-                      filename={filenames.get(chapter.sourceId)}
-                      reason={reason}
-                      disabled={mutating}
-                      selection={{
-                        checked: selectedIds.has(chapter.id),
-                        onChange: (checked) =>
-                          selectChapter(chapter.id, checked),
-                      }}
-                      onLocate={restoring ? undefined : onLocate}
-                    />
-                  </li>
-                )}
-              </ReviewList>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {restoring ? (
-                  <Trans>没有已排除的章节。</Trans>
-                ) : (
-                  <Trans>没有建议排除的章节。</Trans>
-                )}
-              </p>
-            )}
-          </TabsContent>
-        </Tabs>
-      )}
-      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t pt-3">
+              )}
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
+      <DialogFooter>
         <Button
           type="button"
           variant="outline"
@@ -259,7 +264,7 @@ export function ChapterCleanupReview({
             )}
           </Button>
         ) : null}
-      </div>
+      </DialogFooter>
     </div>
   );
 }

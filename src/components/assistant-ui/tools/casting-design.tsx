@@ -158,13 +158,13 @@ function CastingDesignCandidate({
       >
         {candidate.voice.transcript}
       </p>
-      <div className="flex flex-wrap items-start gap-1">
-        <InlineVoicePreview
-          audioId={candidate.audio}
-          name={candidate.voice.name}
-          label={t({ message: "试听设计候选" })}
-          disabled={!!mutation.operation}
-        />
+      <InlineVoicePreview
+        audioId={candidate.audio}
+        name={candidate.voice.name}
+        label={t({ message: "试听设计候选" })}
+        disabled={!!mutation.operation}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
         {libraryId ? (
           <Button
             size="sm"

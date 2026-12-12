@@ -203,7 +203,7 @@ export function ImportVoiceDialog({
   }
   return (
     <Dialog open={open} onOpenChange={(next) => void close(next)}>
-      <DialogContent scrollable="large">
+      <DialogContent scrollable="large" padding="none">
         <DialogHeader>
           <DialogTitle>
             <Trans comment="批量导入音色资产的对话框标题">导入音色包</Trans>
@@ -214,352 +214,378 @@ export function ImportVoiceDialog({
             </Trans>
           </DialogDescription>
         </DialogHeader>
-        {!transfers.desktop ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              请在桌面应用中导入音色，浏览器预览不会写入本机音色库。
-            </Trans>
-          </p>
-        ) : (
-          <>
-            <Button
-              variant="outline"
-              disabled={
-                transfers.busy || !!selection || !!preview || !!submission
-              }
-              onClick={() => void choose()}
-            >
-              <Trans comment="系统文件选择器支持选择多个音色包">
-                选择音色包
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          {!transfers.desktop ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>
+                请在桌面应用中导入音色，浏览器预览不会写入本机音色库。
               </Trans>
-            </Button>
-            {selection && (
-              <fieldset className="rounded-xl border border-border p-3">
-                <legend className="px-1 text-xs">
-                  <Trans comment="本次检查包括哪些已选包文件">待检查文件</Trans>
-                </legend>
-                {selection.files.map((file) => (
-                  <label
-                    key={file.index}
-                    htmlFor={`voice-file-${file.index}`}
-                    className="flex min-w-0 items-center gap-2 py-1 text-sm"
-                  >
-                    <Checkbox
-                      id={`voice-file-${file.index}`}
-                      checked={included.includes(file.index)}
-                      disabled={transfers.busy || !!preview || !!submission}
-                      onCheckedChange={(checked) =>
-                        update("included", (previous) =>
-                          checked
-                            ? [...previous, file.index]
-                            : previous.filter((i) => i !== file.index),
-                        )
-                      }
-                    />
-                    <span className="truncate">{file.name}</span>
-                  </label>
-                ))}
-                {!preview && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={
-                      transfers.busy || !!submission || included.length === 0
-                    }
-                    onClick={() => void inspect()}
-                  >
-                    <Trans comment="排除问题文件后重新校验剩余音色包">
-                      重新检查所选文件
+            </p>
+          ) : (
+            <>
+              <div>
+                <Button
+                  variant="outline"
+                  disabled={
+                    transfers.busy || !!selection || !!preview || !!submission
+                  }
+                  onClick={() => void choose()}
+                >
+                  <Trans comment="系统文件选择器支持选择多个音色包">
+                    选择音色包
+                  </Trans>
+                </Button>
+              </div>
+              {selection && (
+                <fieldset className="rounded-xl border border-border p-3">
+                  <legend className="px-1 text-xs">
+                    <Trans comment="本次检查包括哪些已选包文件">
+                      待检查文件
                     </Trans>
-                  </Button>
-                )}
-              </fieldset>
-            )}
-            {inspection && !preview && (
-              <VoiceTransferFeedback
-                task={inspection}
-                busy={transfers.pending}
-                onCancel={() => void transfers.cancel(inspection.id)}
-                onPreview={() => void choose()}
-                filenames={inspectionRequest?.filenames}
-              />
-            )}
-            {preview && (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <p>
-                    <Plural value={chosen.length} other="已选择 # 个音色" />
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={!!submission || transfers.busy}
-                      onClick={() => update("excluded", () => [])}
+                  </legend>
+                  {selection.files.map((file) => (
+                    <label
+                      key={file.index}
+                      htmlFor={`voice-file-${file.index}`}
+                      className="flex min-w-0 items-center gap-2 py-1 text-sm"
                     >
-                      <Trans comment="选择导入预览中的全部音色">全选</Trans>
-                    </Button>
+                      <Checkbox
+                        id={`voice-file-${file.index}`}
+                        checked={included.includes(file.index)}
+                        disabled={transfers.busy || !!preview || !!submission}
+                        onCheckedChange={(checked) =>
+                          update("included", (previous) =>
+                            checked
+                              ? [...previous, file.index]
+                              : previous.filter((i) => i !== file.index),
+                          )
+                        }
+                      />
+                      <span className="truncate">{file.name}</span>
+                    </label>
+                  ))}
+                  {!preview && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={!!submission || transfers.busy}
-                      onClick={() =>
-                        update("excluded", () =>
-                          entries.map((entry) => keyFor(entry.index)),
-                        )
+                      disabled={
+                        transfers.busy || !!submission || included.length === 0
                       }
+                      onClick={() => void inspect()}
                     >
-                      <Trans comment="取消导入预览中的全部音色选择">
-                        取消全选
+                      <Trans comment="排除问题文件后重新校验剩余音色包">
+                        重新检查所选文件
                       </Trans>
                     </Button>
-                  </div>
-                </div>
-                {duplicatedTargets && (
-                  <p
-                    id="voice-import-conflict"
-                    tabIndex={-1}
-                    role="alert"
-                    className="text-xs text-destructive"
-                  >
-                    <Trans>
-                      同一身份只能保留一项，其余请选择跳过或作为新音色导入。
-                    </Trans>
-                  </p>
-                )}
-                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-                  {entries.map((entry) => (
-                    <div
-                      key={entry.index}
-                      className="rounded-xl border border-border p-3"
-                    >
-                      <label
-                        htmlFor={`voice-entry-${entry.index}`}
-                        className="flex items-start gap-3"
+                  )}
+                </fieldset>
+              )}
+              {inspection && !preview && (
+                <VoiceTransferFeedback
+                  task={inspection}
+                  busy={transfers.pending}
+                  onCancel={() => void transfers.cancel(inspection.id)}
+                  onPreview={() => void choose()}
+                  filenames={inspectionRequest?.filenames}
+                />
+              )}
+              {preview && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <p>
+                      <Plural value={chosen.length} other="已选择 # 个音色" />
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!!submission || transfers.busy}
+                        onClick={() => update("excluded", () => [])}
                       >
-                        <Checkbox
-                          id={`voice-entry-${entry.index}`}
-                          className="mt-1"
-                          checked={!excluded.has(keyFor(entry.index))}
-                          disabled={!!submission}
-                          onCheckedChange={(checked) =>
-                            update("excluded", (previous) => {
-                              const next = new Set(previous);
-                              if (checked) next.delete(keyFor(entry.index));
-                              else next.add(keyFor(entry.index));
-                              return [...next];
-                            })
-                          }
-                        />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium wrap-break-word">
-                            {entry.voice.name}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {(entry.voice.duration ?? 0).toFixed(1)} s ·{" "}
-                            {((entry.voice.bytes ?? 0) / 1024).toFixed(1)} KiB ·{" "}
-                            {entry.voice.source ??
-                              t({
-                                comment: "音色来自用户参考录音",
-                                message: "参考录音",
-                              })}
-                          </span>
-                        </span>
-                      </label>
-                      {inspectionRequest &&
-                        entry.sources.some(
-                          (source) => inspectionRequest.filenames[source],
-                        ) && (
-                          <p className="mt-2 text-xs wrap-break-word text-muted-foreground">
-                            <Trans>
-                              来源文件：
-                              {entry.sources
-                                .map(
-                                  (source) =>
-                                    inspectionRequest.filenames[source],
-                                )
-                                .filter(Boolean)
-                                .join("、")}
-                            </Trans>
-                          </p>
-                        )}
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {[...new Set(entry.conflicts)].map((conflict) => (
-                          <Badge variant="outline" key={conflict}>
-                            {t(voiceConflictMessages[conflict])}
-                          </Badge>
-                        ))}
-                      </div>
-                      {entry.existing_id && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          <Trans comment="冲突预览中已存在的本地音色名称">
-                            本地音色：
-                            {entry.existing_voice?.name ?? entry.existing_id}
-                          </Trans>
-                        </p>
-                      )}
-                      <AuxiliaryDialog
-                        title={
-                          <>
-                            {" "}
-                            <Trans comment="展开导入资产与已有资产的参考文本">
-                              查看参考信息
-                            </Trans>{" "}
-                          </>
+                        <Trans comment="选择导入预览中的全部音色">全选</Trans>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!!submission || transfers.busy}
+                        onClick={() =>
+                          update("excluded", () =>
+                            entries.map((entry) => keyFor(entry.index)),
+                          )
                         }
                       >
-                        <p className="mt-2 whitespace-pre-wrap">
-                          <Trans comment="音色包中录音的参考文本">
-                            包内参考文本：{entry.voice.transcript}
-                          </Trans>
-                        </p>
-                        {entry.existing_voice && (
-                          <p className="mt-2 whitespace-pre-wrap">
-                            <Trans comment="已在本地保存音色的参考文本">
-                              本地参考文本：{entry.existing_voice.transcript}
+                        <Trans comment="取消导入预览中的全部音色选择">
+                          取消全选
+                        </Trans>
+                      </Button>
+                    </div>
+                  </div>
+                  {duplicatedTargets && (
+                    <p
+                      id="voice-import-conflict"
+                      tabIndex={-1}
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      <Trans>
+                        同一身份只能保留一项，其余请选择跳过或作为新音色导入。
+                      </Trans>
+                    </p>
+                  )}
+                  <div className="flex flex-col gap-3">
+                    {entries.map((entry) => (
+                      <div
+                        key={entry.index}
+                        className="rounded-xl border border-border bg-muted/20 p-3.5"
+                      >
+                        <label
+                          htmlFor={`voice-entry-${entry.index}`}
+                          className="flex items-start gap-3"
+                        >
+                          <Checkbox
+                            id={`voice-entry-${entry.index}`}
+                            className="mt-1"
+                            checked={!excluded.has(keyFor(entry.index))}
+                            disabled={!!submission}
+                            onCheckedChange={(checked) =>
+                              update("excluded", (previous) => {
+                                const next = new Set(previous);
+                                if (checked) next.delete(keyFor(entry.index));
+                                else next.add(keyFor(entry.index));
+                                return [...next];
+                              })
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium wrap-break-word">
+                              {entry.voice.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {(entry.voice.duration ?? 0).toFixed(1)} s ·{" "}
+                              {((entry.voice.bytes ?? 0) / 1024).toFixed(1)} KiB
+                              ·{" "}
+                              {entry.voice.source ??
+                                t({
+                                  comment: "音色来自用户参考录音",
+                                  message: "参考录音",
+                                })}
+                            </span>
+                          </span>
+                        </label>
+                        {inspectionRequest &&
+                          entry.sources.some(
+                            (source) => inspectionRequest.filenames[source],
+                          ) && (
+                            <p className="mt-2 text-xs wrap-break-word text-muted-foreground">
+                              <Trans>
+                                来源文件：
+                                {entry.sources
+                                  .map(
+                                    (source) =>
+                                      inspectionRequest.filenames[source],
+                                  )
+                                  .filter(Boolean)
+                                  .join("、")}
+                              </Trans>
+                            </p>
+                          )}
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {[...new Set(entry.conflicts)].map((conflict) => (
+                            <Badge variant="outline" key={conflict}>
+                              {t(voiceConflictMessages[conflict])}
+                            </Badge>
+                          ))}
+                        </div>
+                        {entry.existing_id && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            <Trans comment="冲突预览中已存在的本地音色名称">
+                              本地音色：
+                              {entry.existing_voice?.name ?? entry.existing_id}
                             </Trans>
                           </p>
                         )}
-                      </AuxiliaryDialog>
-                      <label className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                        <Trans comment="选择此音色的导入冲突策略">
-                          处理方式
-                        </Trans>
-                        <NativeSelect
-                          id={`voice-action-${entry.index}`}
-                          aria-label={t`处理方式：${entry.voice.name}`}
-                          aria-invalid={
-                            attempted &&
-                            !excluded.has(keyFor(entry.index)) &&
-                            !actionFor(entry.index)
-                          }
-                          aria-describedby={
-                            attempted &&
-                            !excluded.has(keyFor(entry.index)) &&
-                            !actionFor(entry.index)
-                              ? `voice-action-error-${entry.index}`
-                              : undefined
-                          }
-                          value={actionFor(entry.index)}
-                          disabled={
-                            excluded.has(keyFor(entry.index)) ||
-                            transfers.busy ||
-                            !!submission
-                          }
-                          onChange={(event) =>
-                            update("choices", (previous) => ({
-                              ...previous,
-                              [keyFor(entry.index)]: event.target.value as
-                                | VoiceImportAction
-                                | "",
-                            }))
-                          }
-                        >
-                          <option value="">
-                            <Trans comment="同 ID 不同声音时必须作出明确选择">
-                              请选择处理方式
-                            </Trans>
-                          </option>
-                          {!entry.conflicts.includes("IdentityConflict") && (
-                            <option value="Import">
-                              <Trans comment="新增音色或保留已经存在的本地信息">
-                                导入，保留已有信息
+                        <div className="mt-2.5">
+                          <AuxiliaryDialog
+                            title={
+                              <>
+                                {" "}
+                                <Trans comment="展开导入资产与已有资产的参考文本">
+                                  查看参考信息
+                                </Trans>{" "}
+                              </>
+                            }
+                          >
+                            <p className="text-sm leading-6 whitespace-pre-wrap">
+                              <Trans comment="音色包中录音的参考文本">
+                                包内参考文本：{entry.voice.transcript}
                               </Trans>
-                            </option>
-                          )}
-                          {(!entry.existing_id ||
-                            entry.conflicts.includes("IdentityConflict")) && (
-                            <option value="ImportAsNew">
-                              <Trans comment="分配新身份导入，不覆盖旧音色">
-                                作为新音色导入
+                            </p>
+                            {entry.existing_voice && (
+                              <p className="border-t border-border pt-3 text-sm leading-6 whitespace-pre-wrap">
+                                <Trans comment="已在本地保存音色的参考文本">
+                                  本地参考文本：
+                                  {entry.existing_voice.transcript}
+                                </Trans>
+                              </p>
+                            )}
+                          </AuxiliaryDialog>
+                        </div>
+                        <div className="mt-3 grid gap-2.5 border-t border-border/60 pt-3 sm:grid-cols-2">
+                          <label className="grid gap-1 text-xs">
+                            <span className="font-medium text-muted-foreground">
+                              <Trans comment="选择此音色的导入冲突策略">
+                                处理方式
                               </Trans>
-                            </option>
-                          )}
-                          <option value="Skip">
-                            <Trans comment="跳过此项音色">跳过</Trans>
-                          </option>
-                        </NativeSelect>
-                        {attempted &&
-                          !excluded.has(keyFor(entry.index)) &&
-                          !actionFor(entry.index) && (
-                            <span
-                              id={`voice-action-error-${entry.index}`}
-                              role="alert"
-                              className="text-destructive"
-                            >
-                              <Trans>请选择处理方式。</Trans>
                             </span>
-                          )}
-                      </label>
-                      {actionFor(entry.index) !== "Skip" &&
-                      !(entry.voice.description ?? "").trim() ? (
-                        <label
-                          htmlFor={`voice-description-${entry.index}`}
-                          className="mt-2 flex flex-wrap items-center gap-2 text-xs"
-                        >
-                          <Trans comment="入库必填的声音描述输入">
-                            声音描述（必填）
-                          </Trans>
-                          <Input
-                            id={`voice-description-${entry.index}`}
-                            className="h-7 max-w-64"
-                            value={descriptions[keyFor(entry.index)] ?? ""}
-                            disabled={
-                              excluded.has(keyFor(entry.index)) ||
-                              transfers.busy ||
-                              !!submission
-                            }
-                            aria-required={true}
-                            aria-label={t`声音描述：${entry.voice.name}`}
-                            aria-invalid={
-                              attempted && missingDescription.includes(entry)
-                            }
-                            aria-describedby={
-                              attempted && missingDescription.includes(entry)
-                                ? `voice-description-error-${entry.index}`
-                                : undefined
-                            }
-                            onChange={(event) =>
-                              update("descriptions", (previous) => ({
-                                ...previous,
-                                [keyFor(entry.index)]: event.target.value,
-                              }))
-                            }
-                          />
-                          {attempted && missingDescription.includes(entry) && (
-                            <span
-                              id={`voice-description-error-${entry.index}`}
-                              role="alert"
-                              className="text-destructive"
+                            <NativeSelect
+                              id={`voice-action-${entry.index}`}
+                              aria-label={t`处理方式：${entry.voice.name}`}
+                              aria-invalid={
+                                attempted &&
+                                !excluded.has(keyFor(entry.index)) &&
+                                !actionFor(entry.index)
+                              }
+                              aria-describedby={
+                                attempted &&
+                                !excluded.has(keyFor(entry.index)) &&
+                                !actionFor(entry.index)
+                                  ? `voice-action-error-${entry.index}`
+                                  : undefined
+                              }
+                              value={actionFor(entry.index)}
+                              disabled={
+                                excluded.has(keyFor(entry.index)) ||
+                                transfers.busy ||
+                                !!submission
+                              }
+                              onChange={(event) =>
+                                update("choices", (previous) => ({
+                                  ...previous,
+                                  [keyFor(entry.index)]: event.target.value as
+                                    | VoiceImportAction
+                                    | "",
+                                }))
+                              }
                             >
-                              <Trans>请填写声音描述。</Trans>
-                            </span>
-                          )}
-                        </label>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  <Trans>
-                    不会覆盖已有声音。导入中途取消时，已完成的音色会保留。
-                  </Trans>
-                </p>
-              </>
-            )}
-          </>
-        )}
-        {transfers.error && <VoiceTransferFailure error={transfers.error} />}
-        {submission && (
-          <p role="status" className="text-sm">
-            <Trans>导入请求的结果尚未确认。可重试同一请求以恢复任务。</Trans>{" "}
-            <Trans>停止恢复不会撤销可能已开始的任务，请先检查任务结果。</Trans>
-          </p>
-        )}
+                              <option value="">
+                                <Trans comment="同 ID 不同声音时必须作出明确选择">
+                                  请选择处理方式
+                                </Trans>
+                              </option>
+                              {!entry.conflicts.includes(
+                                "IdentityConflict",
+                              ) && (
+                                <option value="Import">
+                                  <Trans comment="新增音色或保留已经存在的本地信息">
+                                    导入，保留已有信息
+                                  </Trans>
+                                </option>
+                              )}
+                              {(!entry.existing_id ||
+                                entry.conflicts.includes(
+                                  "IdentityConflict",
+                                )) && (
+                                <option value="ImportAsNew">
+                                  <Trans comment="分配新身份导入，不覆盖旧音色">
+                                    作为新音色导入
+                                  </Trans>
+                                </option>
+                              )}
+                              <option value="Skip">
+                                <Trans comment="跳过此项音色">跳过</Trans>
+                              </option>
+                            </NativeSelect>
+                            {attempted &&
+                              !excluded.has(keyFor(entry.index)) &&
+                              !actionFor(entry.index) && (
+                                <span
+                                  id={`voice-action-error-${entry.index}`}
+                                  role="alert"
+                                  className="text-destructive"
+                                >
+                                  <Trans>请选择处理方式。</Trans>
+                                </span>
+                              )}
+                          </label>
+                          {actionFor(entry.index) !== "Skip" &&
+                          !(entry.voice.description ?? "").trim() ? (
+                            <label
+                              htmlFor={`voice-description-${entry.index}`}
+                              className="grid gap-1 text-xs"
+                            >
+                              <span className="font-medium text-muted-foreground">
+                                <Trans comment="入库必填的声音描述输入">
+                                  声音描述（必填）
+                                </Trans>
+                              </span>
+                              <Input
+                                id={`voice-description-${entry.index}`}
+                                className="h-8"
+                                value={descriptions[keyFor(entry.index)] ?? ""}
+                                disabled={
+                                  excluded.has(keyFor(entry.index)) ||
+                                  transfers.busy ||
+                                  !!submission
+                                }
+                                aria-required={true}
+                                aria-label={t`声音描述：${entry.voice.name}`}
+                                aria-invalid={
+                                  attempted &&
+                                  missingDescription.includes(entry)
+                                }
+                                aria-describedby={
+                                  attempted &&
+                                  missingDescription.includes(entry)
+                                    ? `voice-description-error-${entry.index}`
+                                    : undefined
+                                }
+                                onChange={(event) =>
+                                  update("descriptions", (previous) => ({
+                                    ...previous,
+                                    [keyFor(entry.index)]: event.target.value,
+                                  }))
+                                }
+                              />
+                              {attempted &&
+                                missingDescription.includes(entry) && (
+                                  <span
+                                    id={`voice-description-error-${entry.index}`}
+                                    role="alert"
+                                    className="text-destructive"
+                                  >
+                                    <Trans>请填写声音描述。</Trans>
+                                  </span>
+                                )}
+                            </label>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    <Trans>
+                      不会覆盖已有声音。导入中途取消时，已完成的音色会保留。
+                    </Trans>
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          {transfers.error && <VoiceTransferFailure error={transfers.error} />}
+          {submission && (
+            <p role="status" className="text-sm">
+              <Trans>导入请求的结果尚未确认。可重试同一请求以恢复任务。</Trans>{" "}
+              <Trans>
+                停止恢复不会撤销可能已开始的任务，请先检查任务结果。
+              </Trans>
+            </p>
+          )}
+        </div>
         <DialogFooter>
           {submission && (
             <Button
               variant="ghost"
+              className="sm:mr-auto"
               disabled={transfers.pending}
               onClick={() => setSubmission(null)}
             >
@@ -569,6 +595,7 @@ export function ImportVoiceDialog({
           {(selection || preview) && !submission && (
             <Button
               variant="ghost"
+              className="sm:mr-auto"
               disabled={transfers.busy}
               onClick={() => void discard()}
             >
@@ -576,7 +603,7 @@ export function ImportVoiceDialog({
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="outline"
             disabled={transfers.pending}
             onClick={() => void close(false)}
           >

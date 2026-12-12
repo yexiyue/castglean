@@ -1,9 +1,10 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { ModelEntry } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { cn } from "@/lib/utils";
 import { StudioJobFeedback } from "./studio-job-feedback";
 import { useVoicePlayer } from "./voice-player";
 
@@ -13,14 +14,15 @@ export function StudioJobs({
   models,
   candidateId,
   inline = false,
+  className,
 }: {
   studio: VoiceStudio;
   scope: string;
   models?: ModelEntry[];
   candidateId?: string;
   inline?: boolean;
+  className?: string;
 }) {
-  const { t } = useLingui();
   const player = useVoicePlayer();
   const { openSettings } = useDesktopSession();
   const [failedScope, setFailedScope] = useState<string | null>(null);
@@ -48,7 +50,10 @@ export function StudioJobs({
   );
   if (jobs.length === 0) return null;
   return (
-    <div data-slot="voice-operation-results" className="flex flex-col gap-3">
+    <div
+      data-slot="voice-operation-results"
+      className={cn("flex flex-col gap-3", className)}
+    >
       {failedScope === scope && (
         <p role="alert" className="text-xs text-destructive">
           <Trans>音色操作未完成</Trans>
@@ -83,7 +88,6 @@ export function StudioJobs({
                 ? {
                     name,
                     model: model?.name ?? request.model,
-                    playing: !!job.audio && player.playingId === job.audio,
                   }
                 : undefined
             }
@@ -91,25 +95,12 @@ export function StudioJobs({
             onRetry={() =>
               void studio.start(job.request, studio.originForJob(job.id), scope)
             }
-            onPlay={() => {
-              if (job.audio)
-                void (name ? player.toggle : player.play)(
-                  job.audio,
-                  name ??
-                    (job.request.kind === "design"
-                      ? job.request.name
-                      : t({ message: "模型试听" })),
-                  job.request.kind !== "prepare_design"
-                    ? job.request.text
-                    : undefined,
-                );
-            }}
             onCancel={() =>
               void runAction(() => commands.cancelVoiceJob(job.id))
             }
             onDismiss={() => {
               void runAction(async () => {
-                if (job.audio && player.playingId === job.audio)
+                if (job.audio && player.activeId === job.audio)
                   await player.stop();
                 await commands.dismissVoiceJob(job.id);
               });

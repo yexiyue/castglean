@@ -10,11 +10,13 @@ export function useVoiceLibrary(revision: string) {
     diagnostics: [],
   });
   const [error, setError] = useState<VoiceError | null>(null);
+  const [hasSnapshot, setHasSnapshot] = useState(false);
   const [loading, setLoading] = useState(desktop);
   const generation = useRef(0);
   const acceptInventory = useCallback((next: VoiceInventory) => {
     generation.current += 1;
     setInventory(next);
+    setHasSnapshot(true);
     setError(null);
     setLoading(false);
   }, []);
@@ -22,11 +24,13 @@ export function useVoiceLibrary(revision: string) {
     async (propagateError = false) => {
       if (!desktop) return;
       const current = ++generation.current;
+      setLoading(true);
+      setError(null);
       try {
         const next = await commands.listLibraryVoices();
         if (generation.current === current) {
           setInventory(next);
-          setError(null);
+          setHasSnapshot(true);
         }
       } catch (cause) {
         if (generation.current === current) setError(cause as VoiceError);
@@ -44,5 +48,13 @@ export function useVoiceLibrary(revision: string) {
       generation.current += 1;
     };
   }, [revision, refresh]);
-  return { ...inventory, error, loading, refresh, acceptInventory, desktop };
+  return {
+    ...inventory,
+    hasSnapshot,
+    error,
+    loading,
+    refresh,
+    acceptInventory,
+    desktop,
+  };
 }

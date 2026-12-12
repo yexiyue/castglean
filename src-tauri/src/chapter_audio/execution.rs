@@ -16,7 +16,7 @@ use tauri::Manager;
 use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
-mod memory;
+pub(super) mod memory;
 
 /// 单元级收集上限：远高于 120 字符单元的正常时长，仅用于拒绝失控输出。
 const MAX_UNIT_SECONDS: u64 = 180;
@@ -391,6 +391,19 @@ pub(super) async fn drive<S: UnitSynth>(
         .await
         .map_err(|_| ChapterAudioError::WriteFailed)?;
     let run = store::find(db, run_id).await?;
+    let started = std::time::Instant::now();
+    let wait_ms = if run.completed_units == 0 {
+        crate::timestamp::unix_seconds()
+            .parse::<u64>()
+            .ok()
+            .zip(run.created_at.parse::<u64>().ok())
+            .map_or(0.0, |(now, admitted)| {
+                now.saturating_sub(admitted).min(600) as f64 * 1000.0
+            })
+    } else {
+        0.0
+    };
+    let mut first_new_audio = true;
     if run.status == "queued" {
         notify(store::set_stage(db, run_id, ChapterAudioStatus::Running, "loading").await?);
     }
@@ -451,10 +464,16 @@ pub(super) async fn drive<S: UnitSynth>(
         if cancelling {
             continue;
         }
+        let selecting = std::time::Instant::now();
         let selected = if needs_load {
-            synth.load(config).await
+            synth.load(config.clone()).await
         } else {
             synth.select_loaded(&config).await
+        };
+        let load_ms = if needs_load {
+            selecting.elapsed().as_secs_f64() * 1000.0
+        } else {
+            0.0
         };
         if *cancel.borrow() {
             continue;
@@ -475,6 +494,7 @@ pub(super) async fn drive<S: UnitSynth>(
         }
         let unit_started = std::time::Instant::now();
         let result = synth.synthesize(slice, &unit.voice).await;
+        let synth_ms = unit_started.elapsed().as_secs_f64() * 1000.0;
         let pcm = match result {
             Ok(pcm) => pcm,
             Err(detail) if detail == "cancelled" && *cancel.borrow() => continue,
@@ -538,6 +558,31 @@ pub(super) async fn drive<S: UnitSynth>(
             bytes,
         );
         notify(completed);
+        if !*cancel.borrow() {
+            let first_ms = (first_new_audio && run.completed_units == 0)
+                .then(|| wait_ms + started.elapsed().as_secs_f64() * 1000.0);
+            first_new_audio = false;
+            if let Err(error) = crate::tts_routing::sample(
+                db,
+                crate::tts_routing::Sample {
+                    backend: &config.backend,
+                    model: &config.model,
+                    revision: &config.text_semantics,
+                    device: config.device.as_str(),
+                    cold: needs_load,
+                    preview: false,
+                    wait_ms: first_ms.map_or(0.0, |_| wait_ms),
+                    load_ms,
+                    first_ms,
+                    synth_ms,
+                    audio_ms: duration_ms,
+                },
+            )
+            .await
+            {
+                tracing::debug!(%error, "could not record chapter synthesis timing");
+            }
+        }
     }
     if *cancel.borrow() {
         notify(

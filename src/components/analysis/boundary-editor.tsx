@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -201,7 +202,12 @@ export function BoundaryEditor({
           onOpenChange(next);
       }}
     >
-      <DialogContent showCloseButton={!busy && !operation.current}>
+      <DialogContent
+        scrollable="standard"
+        padding="none"
+        className="sm:data-[scrollable=standard]:max-w-xl"
+        showCloseButton={!busy && !operation.current}
+      >
         <DialogHeader>
           <DialogTitle>
             <Trans>调整片段边界</Trans>
@@ -212,92 +218,95 @@ export function BoundaryEditor({
             </Trans>
           </DialogDescription>
         </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor={`${formId}-boundary-source`}>
-            <Trans>在原文中点击拆分位置，也可使用方向键定位</Trans>
-          </FieldLabel>
-          <Textarea
-            id={`${formId}-boundary-source`}
-            aria-label={t`原文中的拆分位置`}
-            readOnly
-            value={excerpt?.text ?? ""}
-            className="max-h-64 min-h-32 leading-7"
-            onSelect={(e) => {
-              if (!operation.current)
-                form.setValue("offset", e.currentTarget.selectionStart);
-            }}
-          />
-        </Field>
-        {excerpt?.truncated ? (
-          <p className="text-xs text-muted-foreground">
-            <Trans>此处显示片段开头，后续原文保留。</Trans>
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            disabled={
-              busy ||
-              !excerpt ||
-              !!operation.current ||
-              byte <= initial.current.segment.range.start ||
-              byte >= initial.current.segment.range.end
-            }
-            onClick={() => void apply(false)}
-          >
-            <Trans>在光标处拆分</Trans>
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !!operation.current || !next}
-            onClick={() => void apply(true)}
-          >
-            <Trans>与下一片段合并</Trans>
-          </Button>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          <Field>
+            <FieldLabel htmlFor={`${formId}-boundary-source`}>
+              <Trans>在原文中点击拆分位置，也可使用方向键定位</Trans>
+            </FieldLabel>
+            <Textarea
+              id={`${formId}-boundary-source`}
+              aria-label={t`原文中的拆分位置`}
+              readOnly
+              value={excerpt?.text ?? ""}
+              className="max-h-64 min-h-36 leading-7"
+              onSelect={(e) => {
+                if (!operation.current)
+                  form.setValue("offset", e.currentTarget.selectionStart);
+              }}
+            />
+          </Field>
+          {excerpt?.truncated ? (
+            <p className="text-xs text-muted-foreground">
+              <Trans>此处显示片段开头，后续原文保留。</Trans>
+            </p>
+          ) : null}
+          {failed ? (
+            <p role="alert" className="text-sm text-destructive">
+              {!operation.current ? (
+                <Trans>无法读取片段，请关闭后重试。</Trans>
+              ) : confirmed ? (
+                <Trans>修改已保存，结果读取失败。</Trans>
+              ) : (
+                <Trans>操作结果尚未确认，原始范围和请求已保留。</Trans>
+              )}
+            </p>
+          ) : null}
         </div>
-        {failed ? (
-          <p role="alert" className="text-sm text-destructive">
-            {!operation.current ? (
-              <Trans>无法读取片段，请关闭后重试。</Trans>
-            ) : confirmed ? (
-              <Trans>修改已保存，结果读取失败。</Trans>
-            ) : (
-              <Trans>操作结果尚未确认，原始范围和请求已保留。</Trans>
-            )}
-          </p>
-        ) : null}
-        {failed && operation.current && (
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void apply(false)}>
-              {confirmed ? t`重新读取结果` : t`重试原操作`}
-            </Button>
-            {rejected && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void (async () => {
-                    setBusy(true);
-                    try {
-                      await onSaved();
-                      operation.current = null;
-                      onPendingChange(false);
-                      onOpenChange(false);
-                    } catch {
-                      setFailed(true);
-                    } finally {
-                      setBusy(false);
-                    }
-                  })()
-                }
-              >
-                <Trans>重新读取并放弃本次调整</Trans>
+        <DialogFooter>
+          {failed && operation.current ? (
+            <>
+              {rejected && (
+                <Button
+                  variant="ghost"
+                  className="sm:mr-auto"
+                  disabled={busy}
+                  onClick={() =>
+                    void (async () => {
+                      setBusy(true);
+                      try {
+                        await onSaved();
+                        operation.current = null;
+                        onPendingChange(false);
+                        onOpenChange(false);
+                      } catch {
+                        setFailed(true);
+                      } finally {
+                        setBusy(false);
+                      }
+                    })()
+                  }
+                >
+                  <Trans>重新读取并放弃本次调整</Trans>
+                </Button>
+              )}
+              <Button disabled={busy} onClick={() => void apply(false)}>
+                {confirmed ? t`重新读取结果` : t`重试原操作`}
               </Button>
-            )}
-          </div>
-        )}
+            </>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                disabled={busy || !!operation.current || !next}
+                onClick={() => void apply(true)}
+              >
+                <Trans>与下一片段合并</Trans>
+              </Button>
+              <Button
+                disabled={
+                  busy ||
+                  !excerpt ||
+                  !!operation.current ||
+                  byte <= initial.current.segment.range.start ||
+                  byte >= initial.current.segment.range.end
+                }
+                onClick={() => void apply(false)}
+              >
+                <Trans>在光标处拆分</Trans>
+              </Button>
+            </>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

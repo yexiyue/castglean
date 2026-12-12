@@ -178,18 +178,19 @@ pub(super) fn assign<'a>(
     if let Some(voice) = narrator {
         occupied.claim(voice);
     }
-    let candidates: Vec<_> = pool
-        .choices(narrator)
-        .map(|voice| (voice, tags(voice).gender))
-        .collect();
     let mut changes = Vec::new();
     let mut narrator_required = targets.contains(&BindingTarget::Narrator);
     // Known genders choose first. Each group keeps the chapter's first-appearance order.
     for (target, open) in known.into_iter().chain(unknown) {
         let own_claim = open.old.filter(|_| !released_fallbacks.contains(target));
-        let (voice, basis, reason) = if let Some(voice) =
-            retained(&open, &occupied).or_else(|| pick(&open, &candidates, &occupied, own_claim))
-        {
+        let (voice, basis, reason) = if let Some(voice) = retained(&open, &occupied).or_else(|| {
+            let candidates: Vec<_> = pool
+                .for_target(narrator, target)
+                .into_iter()
+                .map(|voice| (voice, tags(voice).gender))
+                .collect();
+            pick(&open, &candidates, &occupied, own_claim)
+        }) {
             let basis = if open.gender.is_some() {
                 Matched
             } else {

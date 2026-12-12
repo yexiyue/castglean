@@ -14,10 +14,9 @@ test("chapter groups span sources, preserve volumes and keep keyboard navigation
   ];
   const selectedChapter = (id) => page.locator(`main[data-chapter-id="${id}"]`);
   const trigger = page.getByRole("button", { name: "目录选项", exact: true });
-  const options = page.getByRole("form", { name: "目录选项" });
-  const enabled = options.getByRole("checkbox", { name: "按章号分组" });
-  const size = options.getByRole("textbox", { name: "每组章数" });
-  const save = options.getByRole("button", { name: "保存", exact: true });
+  const popover = page.getByRole("dialog", { name: "目录选项" });
+  const enabled = popover.getByRole("switch", { name: "按章号分组" });
+  const size = popover.getByRole("textbox", { name: "每组章数" });
 
   await expect(headings).toHaveText(["作者原卷"]);
   await expect(chapterTitles).toHaveText(orderedTitles);
@@ -26,21 +25,22 @@ test("chapter groups span sources, preserve volumes and keep keyboard navigation
 
   await trigger.focus();
   await trigger.press("Enter");
-  await expect(size).toHaveValue("100");
-  await expect(size).toBeDisabled();
+  await expect(size).toHaveCount(0);
   await enabled.focus();
   await enabled.press("Space");
   await expect(enabled).toBeChecked();
+  await expect(size).toHaveValue("100");
+  await expect(headings).toHaveText(["第 1–100 章", "第 101–200 章", "第 201–300 章", "作者原卷", "第 201–300 章"]);
   for (const invalid of ["", "0", "-5", "2.5", "1e2", "10001"]) {
     await size.fill(invalid);
-    await save.click();
+    await size.press("Enter");
     await expect(size).toBeFocused();
     await expect(size).toHaveAttribute("aria-invalid", "true");
-    await expect(options.getByRole("alert")).toContainText("10000");
-    await expect(headings).toHaveCount(1);
+    await expect(popover.getByRole("alert")).toContainText("10000");
+    await expect(headings).toHaveCount(5);
   }
   await size.fill("100");
-  await expect(options.getByRole("alert")).toHaveCount(0);
+  await expect(popover.getByRole("alert")).toHaveCount(0);
   await size.press("Enter");
   await expect(trigger).toBeFocused();
   await expect(headings).toHaveText(["第 1–100 章", "第 101–200 章", "第 201–300 章", "作者原卷", "第 201–300 章"]);
@@ -78,19 +78,19 @@ test("chapter groups span sources, preserve volumes and keep keyboard navigation
   await expect(selectedChapter("chapter-102")).toBeVisible();
 
   await trigger.click();
-  await size.fill("50");
-  await save.click();
+  await popover.getByRole("button", { name: "50", exact: true }).click();
   await expect(headings).toHaveText(["第 51–100 章", "第 101–150 章", "第 201–250 章", "作者原卷", "第 201–250 章"]);
   await expect(selectedChapter("chapter-102")).toBeVisible();
+  await page.keyboard.press("Escape");
   const nav = page.getByRole("navigation", { name: "工程导航" });
   await nav.getByRole("button", { name: "制作结果" }).click();
   await nav.getByRole("button", { name: "章节制作" }).click();
   await trigger.click();
   await expect(size).toHaveValue("50");
   await enabled.uncheck();
-  await save.click();
   await expect(headings).toHaveText(["作者原卷"]);
   await expect(chapterTitles).toHaveText(orderedTitles);
+  await expect(size).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.fixture.unexpected)).toEqual([]);
 });
 
@@ -99,27 +99,23 @@ test("directory options and chapter review return focus to the toolbar", async (
   await page.goto("/project/fixture-project?fixture=desktop&chapterDirectory=1&locale=en&theme=light");
   const trigger = page.getByRole("button", { name: /^(Directory options|目录选项)$/ });
   await trigger.click();
-  const options = page.getByRole("form", { name: /^(Directory options|目录选项)$/ });
-  await expect(options).toBeVisible();
+  const popover = page.getByRole("dialog", { name: /^(Directory options|目录选项)$/ });
+  await expect(popover).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   await page.keyboard.press("Escape");
-  await expect(options).toBeHidden();
+  await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();
 
-  // Opening the review discards the unapplied options and uses the local host command.
+  // Opening the review closes the popover, calls the local host command, and restores focus.
   await trigger.press("Enter");
-  await options.getByRole("checkbox", { name: /^(Group by chapter number|按章号分组)$/ }).check();
-  const popover = page.getByRole("dialog", { name: /^(Directory options|目录选项)$/ });
   await popover.getByRole("button", { name: "Check chapters", exact: true }).press("Enter");
   const review = page.getByRole("dialog", { name: "Check chapters", exact: true });
   await expect(review).toBeVisible();
-  await expect(options).toBeHidden();
+  await expect(popover).toBeHidden();
   await expect.poll(() => page.evaluate(() =>
     window.fixture.calls.some(({ command }) => command === "local_project_chapter_cleanup"),
   )).toBe(true);
   await page.keyboard.press("Escape");
   await expect(review).toBeHidden();
   await expect(trigger).toBeFocused();
-  await trigger.press("Enter");
-  await expect(options.getByRole("checkbox", { name: /^(Group by chapter number|按章号分组)$/ })).not.toBeChecked();
 });

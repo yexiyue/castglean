@@ -148,3 +148,17 @@ test("separate books keep their own project through a retry", async ({ flowBrows
     assert.deepEqual(calls.filter(c => c.command === 'local_project_import').map(c => c.args.request.projectId), ['created-project','created-project-2','created-project-2']);
   } finally { await browser.close(); }
 });
+
+test("a confirmed import retries only the failed snapshot", async ({ page }) => {
+  await page.goto("/import?fixture=desktop&empty=1&onboardingCompleted=1");
+  await page.evaluate(() => {
+    window.fixture.selectedFiles = [{ id: "first", filename: "first.txt", encoding: "utf-8", bytes: 100, samples: ["公开样本"] }];
+    window.fixture.failImportRefresh = true;
+  });
+  await page.getByRole("button", { name: "选择 TXT 文件", exact: true }).click();
+  await page.getByText("文件已导入，无法刷新工程。请重新读取工程。").waitFor();
+  assert.equal(await page.getByRole("button", {name: "移除 first.txt"}).count(), 0);
+  await page.getByRole("button", { name: "重新读取工程" }).click();
+  await page.waitForURL("**/project/created-project**");
+  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "local_project_import").length), 1);
+});

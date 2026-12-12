@@ -38,6 +38,7 @@ import {
   SlidersHorizontalIcon,
   UsersRoundIcon,
   UserVoiceIcon,
+  XIcon,
 } from "@/components/icons";
 import { BatchResult } from "@/components/listening/batch-progress";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
@@ -80,6 +81,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
@@ -1141,7 +1143,7 @@ export function ImportedWorkspace({
             const page = await commands.chapterAnalysisSegments(
               project.id,
               reference.id,
-              current.binding,
+              { start: current.binding.start, end: current.binding.end },
               null,
             );
             segment =
@@ -1707,6 +1709,39 @@ export function ImportedWorkspace({
     }
   }
 
+  const closeBookAudioSettings = useCallback(() => {
+    const trigger = audioDialogTrigger.current;
+    setAudioDialog(null);
+    if (
+      trigger instanceof HTMLElement &&
+      trigger.isConnected &&
+      !trigger.matches(":disabled")
+    ) {
+      requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    }
+  }, [audioDialogTrigger, setAudioDialog]);
+
+  useEffect(() => {
+    if (activeAudioDialog !== "settings") return;
+    requestAnimationFrame(() =>
+      audioDialogHeading.current?.focus({ preventScroll: true }),
+    );
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector(
+          '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="combobox-content"], [data-slot="select-content"]',
+        )
+      ) {
+        event.preventDefault();
+        closeBookAudioSettings();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeAudioDialog, closeBookAudioSettings]);
+
   const preferences = bookSettings.snapshot;
   const showSettingsHint =
     preferences && !preferences.guideSeen && !bookSettings.failed;
@@ -1728,6 +1763,11 @@ export function ImportedWorkspace({
     onMode: (value: typeof audioMode) => setAudioMode(value),
     onDevice: setAudioDevice,
     onNarrator: setNarratorVoice,
+    // 朗读设置的入口在弹层里，离开设置页时弹层已关闭：焦点归还到弹层的触发按钮。
+    onOpenSpeechSettings: (entry: HTMLElement) => {
+      const returnFocusTo = audioDialogTrigger.current || entry;
+      closeAudioDialogFor(() => openSettings("speech", returnFocusTo));
+    },
     onListen: listenToChapter,
     onRegenerate:
       !audio.checking &&
@@ -2282,7 +2322,7 @@ export function ImportedWorkspace({
                           <ArrowLeftIcon />
                         </IconAction>
                       ) : (
-                        <SessionPalette ai={ai} />
+                        <SessionPalette key={ai.projectId} ai={ai} />
                       )
                     ) : (
                       <>
@@ -2505,7 +2545,7 @@ export function ImportedWorkspace({
         )}
         {!reader.readOnly && (
           <Dialog
-            open={activeAudioDialog !== null}
+            open={activeAudioDialog === "check"}
             onOpenChange={(open) => {
               if (!open) setAudioDialog(null);
             }}
@@ -2513,12 +2553,7 @@ export function ImportedWorkspace({
             <DialogContent
               scrollable="large"
               padding="none"
-              className={cn(
-                "gap-0",
-                activeAudioDialog === "settings"
-                  ? "sm:data-[scrollable=large]:max-w-lg"
-                  : "sm:data-[scrollable=large]:max-w-xl",
-              )}
+              className="gap-0 sm:data-[scrollable=large]:max-w-xl"
               initialFocus={audioDialogHeading}
               finalFocus={() => {
                 const trigger = audioDialogTrigger.current;
@@ -2539,20 +2574,16 @@ export function ImportedWorkspace({
                 );
               }}
             >
-              <div className="shrink-0 border-b px-4 py-3.5 pr-12">
+              <DialogHeader>
                 <DialogTitle ref={audioDialogHeading} tabIndex={-1}>
-                  {activeAudioDialog === "settings"
-                    ? t`本书音频设置`
-                    : t`生成前检查`}
+                  {t`生成前检查`}
                 </DialogTitle>
-                {activeAudioDialog === "check" && (
-                  <DialogDescription className="mt-1 truncate text-xs">
-                    {chapter.title}
-                  </DialogDescription>
-                )}
-              </div>
-              {activeAudioDialog && bookSettingsError}
-              {activeAudioDialog && audioSettingsFeedback}
+                <DialogDescription className="truncate text-xs">
+                  {chapter.title}
+                </DialogDescription>
+              </DialogHeader>
+              {activeAudioDialog === "check" && bookSettingsError}
+              {activeAudioDialog === "check" && audioSettingsFeedback}
               {activeAudioDialog === "check" && (
                 <>
                   <BindingRecovery
@@ -2634,15 +2665,45 @@ export function ImportedWorkspace({
                   />
                 </>
               )}
-              {activeAudioDialog === "settings" && (
-                <ChapterAudioSettings
-                  key={chapter.id}
-                  {...audioSettingsProps}
-                  onListen={() => closeAudioDialogFor(listenToChapter)}
-                />
-              )}
             </DialogContent>
           </Dialog>
+        )}
+        {!reader.readOnly && activeAudioDialog === "settings" && (
+          <div className="pointer-events-none relative z-30 col-span-full row-start-1 min-h-0">
+            <section
+              aria-label={t`本书音频设置`}
+              data-slot="book-audio-settings-panel"
+              tabIndex={-1}
+              className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-card shadow-lg outline-none"
+            >
+              <header className="relative flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/50 px-5 py-4 pr-12">
+                <h2
+                  ref={audioDialogHeading}
+                  tabIndex={-1}
+                  className="text-base leading-6 font-semibold tracking-tight outline-none"
+                >
+                  <Trans>本书音频设置</Trans>
+                </h2>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-3.5 right-3.5"
+                  aria-label={t`关闭`}
+                  onClick={closeBookAudioSettings}
+                >
+                  <XIcon />
+                </Button>
+              </header>
+              {bookSettingsError}
+              {audioSettingsFeedback}
+              <ChapterAudioSettings
+                key={chapter.id}
+                {...audioSettingsProps}
+                onListen={() => closeAudioDialogFor(listenToChapter)}
+              />
+            </section>
+          </div>
         )}
         {!reader.readOnly && (
           <div
@@ -2714,6 +2775,7 @@ export function ImportedWorkspace({
                 narratorSelected={!!currentNarrator}
                 analysisReady={!!analysisVersion}
                 settingsFailed={bookSettings.failed}
+                settingsOpen={activeAudioDialog === "settings"}
                 onOptions={openChapterAudioSettings}
                 onReturn={() => {
                   const target = player.state.target;
@@ -2828,38 +2890,46 @@ export function ImportedWorkspace({
           }
         }}
       >
-        <DialogContent className="sm:max-w-4xl">
-          <div className="flex flex-wrap items-center gap-2 pr-8">
-            <DialogTitle>
-              <Trans>分章方案</Trans>
-            </DialogTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                cleanupTrigger.current = rightPanelButton.current;
-                setSplitReference(null);
-                void cleanup.inspect();
-              }}
-            >
-              <Trans>检查清洗项</Trans>
-            </Button>
+        <DialogContent
+          scrollable="large"
+          padding="none"
+          className="sm:data-[scrollable=large]:max-w-4xl"
+        >
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <DialogTitle>
+                <Trans>分章方案</Trans>
+              </DialogTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  cleanupTrigger.current = rightPanelButton.current;
+                  setSplitReference(null);
+                  void cleanup.inspect();
+                }}
+              >
+                <Trans>检查清洗项</Trans>
+              </Button>
+            </div>
+          </DialogHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+            {splitReference ? (
+              <>
+                {feedback("split")}
+                <SplitProposal
+                  reference={splitReference}
+                  project={project}
+                  disabled={ai.active || !!structureOperation}
+                  operations={structure}
+                  onChange={changed}
+                  onLocate={(sourceId, line) =>
+                    locateSource(sourceId, line, "split")
+                  }
+                />
+              </>
+            ) : null}
           </div>
-          {splitReference ? (
-            <>
-              {feedback("split")}
-              <SplitProposal
-                reference={splitReference}
-                project={project}
-                disabled={ai.active || !!structureOperation}
-                operations={structure}
-                onChange={changed}
-                onLocate={(sourceId, line) =>
-                  locateSource(sourceId, line, "split")
-                }
-              />
-            </>
-          ) : null}
         </DialogContent>
       </Dialog>
       <Dialog
@@ -2870,51 +2940,63 @@ export function ImportedWorkspace({
       >
         <DialogContent
           scrollable="large"
+          padding="none"
           finalFocus={() =>
             cleanupTrigger.current?.isConnected ? cleanupTrigger.current : true
           }
         >
-          <DialogTitle>
-            <Trans>检查分章</Trans>
-          </DialogTitle>
-          <DialogDescription>
-            <Trans>审阅广告、重复章与已排除内容。</Trans>
-          </DialogDescription>
-          {inCleanupOperation && (
-            <StructureRecovery
-              operations={structure}
-              onRead={(next) => {
-                changed(next);
-                void cleanup.inspect();
-              }}
-            />
-          )}
-          {cleanup.review === "loading" && (
-            <p role="status">
-              <Trans>正在检查目录…</Trans>
-            </p>
-          )}
-          {cleanup.review === "failed" && (
-            <ActionFeedback message={t`无法读取分章检查结果。`}>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void cleanup.inspect()}
-              >
-                <Trans>重试读取</Trans>
-              </Button>
-            </ActionFeedback>
-          )}
-          {!structureOperation && cleanupOutdated && (
-            <ActionFeedback message={t`目录已更新，请重新检查后再确认。`}>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void cleanup.inspect()}
-              >
-                <Trans>重新检查</Trans>
-              </Button>
-            </ActionFeedback>
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>检查分章</Trans>
+            </DialogTitle>
+            <DialogDescription>
+              <Trans>审阅广告、重复章与已排除内容。</Trans>
+            </DialogDescription>
+          </DialogHeader>
+          {(inCleanupOperation ||
+            cleanup.review === "loading" ||
+            cleanup.review === "failed" ||
+            (!structureOperation && cleanupOutdated)) && (
+            <div className="flex shrink-0 flex-col gap-3 px-5 pt-4">
+              {inCleanupOperation && (
+                <StructureRecovery
+                  operations={structure}
+                  onRead={(next) => {
+                    changed(next);
+                    void cleanup.inspect();
+                  }}
+                />
+              )}
+              {cleanup.review === "loading" && (
+                <p role="status" className="pb-4 text-sm text-muted-foreground">
+                  <Trans>正在检查目录…</Trans>
+                </p>
+              )}
+              {cleanup.review === "failed" && (
+                <div className="pb-4">
+                  <ActionFeedback message={t`无法读取分章检查结果。`}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void cleanup.inspect()}
+                    >
+                      <Trans>重试读取</Trans>
+                    </Button>
+                  </ActionFeedback>
+                </div>
+              )}
+              {!structureOperation && cleanupOutdated && (
+                <ActionFeedback message={t`目录已更新，请重新检查后再确认。`}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void cleanup.inspect()}
+                  >
+                    <Trans>重新检查</Trans>
+                  </Button>
+                </ActionFeedback>
+              )}
+            </div>
           )}
           {cleanupInspection && (
             <ChapterCleanupReview

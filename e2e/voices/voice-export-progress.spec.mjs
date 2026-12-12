@@ -115,7 +115,7 @@ test("the voice detail owns its export and restores the action when the picker c
   await page.setViewportSize({ width: 900, height: 680 });
   await page.goto(`${library}&locale=en&theme=dark`);
   await page.getByRole("button", { name: /View.*海潮/ }).first().click();
-  const dialog = page.getByRole("dialog", { name: "海潮", exact: true });
+  const dialog = page.getByRole("region", { name: "海潮", exact: true });
   await dialog.getByRole("button", { name: "Manage voice", exact: true }).click();
   const management = page.getByRole("dialog", { name: "Manage voice", exact: true });
   const slot = management.locator('[data-slot="voice-export-control"]');
@@ -132,7 +132,7 @@ test("the voice detail owns its export and restores the action when the picker c
   await expect(slot.getByRole("progressbar")).not.toHaveAttribute("value");
   await management.getByRole("button", { name: "Close", exact: true }).click();
   await expect(management).toBeHidden();
-  await dialog.locator(':scope > [data-slot="dialog-close"]').click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Export tasks", exact: true }).click();
   const tasks = page.getByRole("dialog", { name: "Export tasks", exact: true });

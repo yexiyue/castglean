@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId, useRef, useState } from "react";
-import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
+import { ChevronRightIcon } from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,10 +13,21 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import type { CandidateView } from "@/lib/bindings";
 import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
+import { cn } from "@/lib/utils";
+import { InlineVoicePreview } from "./inline-voice-preview";
 
 export type CandidateAction = "save" | "remove";
 
@@ -26,7 +37,6 @@ export function VoiceCandidateCard({
   mutationDisabled = false,
   action = null,
   failure = null,
-  onPlay,
   onSave,
   onRemove,
   children,
@@ -38,7 +48,6 @@ export function VoiceCandidateCard({
   mutationDisabled?: boolean;
   action?: CandidateAction | null;
   failure?: CandidateAction | null;
-  onPlay?: () => void;
   onSave?: () => void;
   onRemove?: (onRemoved: () => void) => Promise<boolean>;
   children?: ReactNode;
@@ -47,7 +56,9 @@ export function VoiceCandidateCard({
 }) {
   const { t } = useLingui();
   const titleId = useId();
+  const auditionPanelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [auditionOpen, setAuditionOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
@@ -74,47 +85,84 @@ export function VoiceCandidateCard({
     }
   }
   return (
-    <article aria-labelledby={titleId} className="min-w-0 rounded-xl border">
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 id={titleId} className="font-medium wrap-break-word">
+    <Card
+      size="sm"
+      role="article"
+      aria-labelledby={titleId}
+      className="min-w-0"
+    >
+      <CardHeader className="min-w-0">
+        <CardTitle className="min-w-0 wrap-break-word">
+          <h3 id={titleId} className="font-medium">
             {candidate.voice.name}
           </h3>
-          <p role="status" className="text-xs text-muted-foreground">
+        </CardTitle>
+        <CardAction>
+          <Badge variant={saved ? "secondary" : "outline"} role="status">
             {saved ? (
               <Trans comment="候选已经正式保存到音色库">已保存到音色库</Trans>
             ) : (
               <Trans comment="候选还未正式保存">尚未保存</Trans>
             )}
-          </p>
-        </div>
-        <p className="text-sm leading-6 wrap-break-word whitespace-pre-wrap text-muted-foreground">
+          </Badge>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {candidate.voice.transcript}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled || !onPlay}
-            onClick={onPlay}
-          >
-            <Trans comment="播放候选的原始音频，不运行模型">播放原始录音</Trans>
-          </Button>
-          {children && (
-            <AuxiliaryDialog
-              keepMounted
+        <InlineVoicePreview
+          audioId={candidate.audio}
+          name={candidate.voice.name}
+          label={t({
+            comment: "播放候选的原始音频，不运行模型",
+            message: "播放原始录音",
+          })}
+          disabled={disabled}
+        />
+        {children && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
               disabled={disabled}
-              title={
-                <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
-              }
+              aria-expanded={auditionOpen}
+              aria-controls={auditionPanelId}
+              onClick={() => setAuditionOpen((open) => !open)}
             >
-              {children}
-            </AuxiliaryDialog>
-          )}
-        </div>
+              <ChevronRightIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                className={cn(
+                  "size-3.5 transition-transform",
+                  auditionOpen && "rotate-90",
+                )}
+              />
+              {auditionOpen ? (
+                <Trans comment="收起候选的模型试听设置">收起试听配置</Trans>
+              ) : (
+                <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
+              )}
+            </Button>
+          </div>
+        )}
+        {children && auditionOpen && (
+          <section
+            id={auditionPanelId}
+            aria-label={t({
+              message: "试听配置",
+              comment: "候选卡片内展开的模型试听配置区域",
+            })}
+            data-slot="candidate-audition-panel"
+            className="rounded-lg border border-border/80 bg-muted/30 p-3.5"
+          >
+            {children}
+          </section>
+        )}
         {auditionResults}
-      </div>
-      <div className="space-y-3 border-t px-4 py-3">
+      </CardContent>
+      <CardFooter className="flex-col items-stretch gap-3">
         {failure && (
           <p role="alert" className="text-sm leading-6 text-destructive">
             {failure === "save" ? (
@@ -224,7 +272,7 @@ export function VoiceCandidateCard({
           </AlertDialog>
         </div>
         {footerActions}
-      </div>
-    </article>
+      </CardFooter>
+    </Card>
   );
 }

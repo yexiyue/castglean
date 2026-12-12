@@ -12,9 +12,19 @@ import {
 } from "@/components/assistant-ui/tools/casting-design";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
-import { ChevronRightIcon } from "@/components/icons";
+import {
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  UsersRoundIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
@@ -98,7 +108,11 @@ export function CastingResultSurface({
   return (
     <Card size="sm" data-casting-review={reference.id} variant="muted">
       <CardHeader>
-        <CardTitle className="font-semibold">
+        <CardTitle className="flex items-center gap-1.5 font-semibold">
+          <UsersRoundIcon
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
           <Trans>选角建议</Trans>
         </CardTitle>
       </CardHeader>
@@ -246,20 +260,21 @@ export function CastingResultSurface({
               );
             })
           : null}
-        {suggestion && context.onReview ? (
-          <div className="flex justify-start pt-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={(event) =>
-                context.onReview?.(reference, event.currentTarget)
-              }
-            >
-              <Trans>在角色中心打开</Trans>
-            </Button>
-          </div>
-        ) : null}
       </CardContent>
+      {suggestion && context.onReview ? (
+        <CardFooter className="justify-end border-border/50 bg-background/55 py-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={(event) =>
+              context.onReview?.(reference, event.currentTarget)
+            }
+          >
+            <ExternalLinkIcon data-icon="inline-start" />
+            <Trans>在角色中心打开</Trans>
+          </Button>
+        </CardFooter>
+      ) : null}
     </Card>
   );
 }

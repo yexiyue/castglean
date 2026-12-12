@@ -11,7 +11,7 @@ import colorNames from "color-name";
 const rawColor = /(?:^|\s)(?:[^\s]*:)?!?(?:bg|text|border|ring|outline|fill|stroke|shadow|decoration|accent|caret|divide|placeholder|from|via|to)-(?:black|white)(?:\/\d+)?!?(?=$|\s)/;
 const arbitraryVisual = /(?:^|\s)(?:[^\s]*:)?!?(?:(?:bg|text|rounded(?:-[trblse]{1,2})?|leading|tracking|font|shadow|border|ring|fill|stroke|outline|decoration|accent|caret|from|via|to)-\[[^\s]+|\[(?:color|background(?:-color)?|border-radius|font-size|line-height|box-shadow):[^\s]+)(?=$|\s)/;
 const visualProperty = /^(?:color|background.*|border(?:Color|Radius|(?:Top|Right|Bottom|Left).*Color|(?:Top|Bottom)(?:Left|Right)Radius)?|outline(?:Color)?|boxShadow|textShadow|fill|stroke|opacity|font(?:Family|Size|Weight)|lineHeight|letterSpacing|textDecorationColor|--color-.*)$/;
-const geometryVariables = new Set(["--sidebar-width", "--sidebar-width-icon", "--skeleton-width", "--animation-duration", "--workspace-pane-width"]);
+const geometryVariables = new Set(["--sidebar-width", "--sidebar-width-icon", "--skeleton-width", "--animation-duration", "--workspace-pane-width", "--list-progress"]);
 // Explicitly tracked existing component forwarding and form-library spreads.
 // Counts prevent a new spread from silently inheriting an existing exception.
 const spreadExceptions = JSON.parse(readFileSync(new URL("./visual-prop-spreads.json", import.meta.url), "utf8"));

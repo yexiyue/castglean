@@ -7,6 +7,14 @@ test("issues dialog locates another chapter and retries failed reads", async ({ 
   await issues.click();
   const rows = page.locator('[data-slot="chapter-issues-scroll"] button');
   await expect(rows).toHaveCount(6);
+  const filter = page.locator('[data-slot="chapter-issues-filter"]');
+  if (await filter.count()) {
+    const buttons = filter.getByRole("button");
+    await buttons.nth(1).click();
+    expect(await rows.count()).toBeLessThan(6);
+    await buttons.first().click();
+    await expect(rows).toHaveCount(6);
+  }
   await rows.filter({ hasText: "第 102 行" }).click();
   await expect(page.locator('main[data-chapter-id="chapter-10"]')).toBeVisible();
 

@@ -104,7 +104,7 @@ test("returning to assistant listening opens the original task in a narrow works
   const status = page.getByRole("region", { name: "Chapter playback controls" });
   await status.getByRole("button", { name: "Book audio settings" }).click();
   await page.getByRole("radio", {name:"Multiple characters"}).check();
-  await page.getByRole("dialog", { name: "Book audio settings" }).getByRole("button", { name: "Listen with character voices" }).click();
+  await page.getByRole("region", { name: "Book audio settings" }).getByRole("button", { name: "Listen with character voices" }).click();
   await expect(status.getByRole("button", { name: "View assistant task" })).toBeVisible();
   const toggle = rightPanelToggle(page);
   await toggle.click();

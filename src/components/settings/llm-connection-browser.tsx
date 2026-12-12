@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import type {
   LlmConnection,
   LlmModel,
@@ -38,6 +39,27 @@ const protocolLabels: Record<LlmProtocol, string> = {
   anthropic: "Anthropic",
   gemini: "Gemini",
 };
+const connectionGrid =
+  "grid list-disc grid-cols-[repeat(auto-fit,minmax(min(100%,23rem),1fr))] gap-3 marker:text-transparent";
+
+export function LlmConnectionSkeletons() {
+  return (
+    <ul className={connectionGrid}>
+      {[1, 2, 3].map((card) => (
+        <li
+          key={card}
+          className="flex min-h-22 min-w-0 items-center gap-3 rounded-xl bg-muted/60 p-4"
+        >
+          <Skeleton className="size-10 shrink-0 bg-background/70" />
+          <div className="grid min-w-0 flex-1 gap-1">
+            <Skeleton className="h-5 w-28 max-w-full bg-background/70" />
+            <Skeleton className="h-3 w-16 bg-background/70" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function LlmConnectionList({
   idPrefix,
@@ -62,7 +84,7 @@ export function LlmConnectionList({
   }
 
   return (
-    <ul className="grid list-disc grid-cols-[repeat(auto-fit,minmax(min(100%,23rem),1fr))] gap-3 marker:text-transparent">
+    <ul className={connectionGrid}>
       {connections.map((connection) => {
         const defaultModel =
           selection?.connectionId === connection.id
@@ -291,12 +313,26 @@ export function LlmConnectionDetail({
               <AppState
                 kind="search"
                 compact
+                className="min-h-32"
                 title={<Trans>当前筛选下没有匹配的模型。</Trans>}
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setQuery("")}
+                  >
+                    <Trans>清除搜索</Trans>
+                  </Button>
+                }
               />
             ) : (
-              <p className="border-t py-3 text-sm text-muted-foreground">
-                <Trans>尚未添加模型。编辑连接可获取或手动添加模型。</Trans>
-              </p>
+              <AppState
+                compact
+                className="min-h-32"
+                title={
+                  <Trans>尚未添加模型。编辑连接可获取或手动添加模型。</Trans>
+                }
+              />
             )}
           </div>
         </>

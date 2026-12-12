@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 
 const presentations = {
+  update_plan: { title: msg`更新计划`, icon: ListTreeIcon },
   directory: { title: msg`查看章节目录`, icon: ListTreeIcon },
   search_headings: { title: msg`查找章节标题`, icon: SearchIcon },
   read_context: { title: msg`读取原文上下文`, icon: BookOpenIcon },

@@ -65,7 +65,9 @@ export function useChapterAudio(
   } = {},
 ) {
   const mode = displayedMode === "listening" ? "multi_role" : displayedMode;
-  const canGenerate = generationEnabled && mode === (input.mode === "listening" ? "multi_role" : input.mode);
+  const canGenerate =
+    generationEnabled &&
+    mode === (input.mode === "listening" ? "multi_role" : input.mode);
   const key = JSON.stringify([projectId, chapterId, mode]);
   const inputKey = JSON.stringify([key, input, analysisVersion]);
   const { readOnly } = useWorkspaceReader();
@@ -264,7 +266,9 @@ export function useChapterAudio(
       : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
   const restartRequired =
-    (!!input.device && !!visibleRun && visibleRun.models.some((model) => model.device !== input.device)) ||
+    (!!input.device &&
+      !!visibleRun &&
+      visibleRun.models.some((model) => model.device !== input.device)) ||
     failure === "changed" ||
     (settledScope === key && !!status?.arrangement.stale) ||
     (input.mode === "narrator" &&
@@ -304,7 +308,11 @@ export function useChapterAudio(
     });
 
   const launch = useCallback(
-    async (request: ChapterAudioStart, requestedInput = planInput) => {
+    async (
+      request: ChapterAudioStart,
+      requestedInput = planInput,
+      autoplay = false,
+    ) => {
       if (
         !desktop ||
         !canGenerate ||
@@ -322,6 +330,7 @@ export function useChapterAudio(
           chapterId,
           requestedInput,
           request,
+          autoplay,
         );
         if (scope.current !== key) return undefined;
         // 发起任何任务都回到章节状态，不留在历史版本视图里。
@@ -380,9 +389,13 @@ export function useChapterAudio(
         return launch({ kind: "resume", run_id: resumableRun.id });
       const request = { kind: "fresh", inherit_from: null } as const;
       if (planInput.mode === "multi_role") {
-        return launch(request, { mode: "listening", device: planInput.device, narrator: null });
+        return launch(request, {
+          mode: "listening",
+          device: planInput.device,
+          narrator: null,
+        });
       }
-      return launch(request);
+      return launch(request, planInput, true);
     },
     [launch, inheritFrom, resumableRun, planInput],
   );

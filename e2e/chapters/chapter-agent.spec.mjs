@@ -2,6 +2,12 @@ import { chapterTask } from "../chapter-task.mjs";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
 
+async function openModelParameters(page, en) {
+  await page.getByRole("button", { name: /^合成测试/ }).click();
+  await page.getByRole("button", { name: en ? "Edit connection" : "编辑连接" }).click();
+  await page.getByRole("button", { name: en ? "Model parameters for 合成模型" : "模型参数 合成模型" }).click();
+}
+
 test("chapter-agent", async ({ flowBrowser: browser }) => {
 try {
  for(const locale of ["zh","en"]) for(const theme of ["light","dark"]) for(const width of [1360,1024]) {
@@ -11,15 +17,15 @@ try {
   const query=`fixture=desktop&analysis=1&agent=1&locale=${locale}&theme=${theme}`;
   await page.goto(`http://localhost:1437/project/fixture-project?${query}`);
   await page.getByRole("button", {name: en ? "Settings" : "设置", exact: true}).click();
-  await page.getByRole("button", {name: en ? "Service connections" : "服务连接", exact: true}).click();
-  await page.getByRole("button",{name:en?"Edit connection":"编辑连接"}).click();
+  await page.getByRole("link", {name: en ? "Service connections" : "服务连接", exact: true}).click();
+  await openModelParameters(page, en);
   const effort=page.locator('select[id$="-reasoning"]');await effort.waitFor();
   assert.deepEqual(await effort.locator("option").evaluateAll(options=>options.map(o=>o.value)),["lowest","low","high","max","provider_default"]);
   await effort.selectOption("high");
   await page.getByRole("button",{name:en?"Save connection":"保存连接",exact:true}).click();
   await page.waitForFunction(()=>window.fixture.calls.some(c=>c.command==="llm_update_connection"));
   assert.equal(await page.evaluate(()=>window.fixture.calls.find(c=>c.command==="llm_update_connection").args.change.models[0].reasoning),"high");
-  await page.getByRole("button", {name: en ? "Back" : "返回", exact: true}).click();
+  await page.getByRole("button", {name: en ? "Exit settings" : "退出设置", exact: true}).click();
   await (await chapterTask(page, en?"Analyze chapter characters":"分析本章角色")).click();
   const results = page.getByRole("log").getByRole("button", {
     name: en ? "View speaker assignments" : "查看归属",
@@ -36,7 +42,7 @@ try {
  }
  const page=await browser.newPage();
  await page.goto('http://localhost:1437/settings?fixture=desktop&analysis=1&unknown-reasoning=1&section=models');
- await page.getByRole("button",{name:"编辑连接"}).click();
+ await openModelParameters(page, false);
  assert.equal(await page.locator('select[id$="-reasoning"]').isDisabled(),true);
  await page.close();
  console.log('PASS: reasoning settings save supported choices, unknown models stay safe; in-message analysis review; 8 locale/theme/size variants.');

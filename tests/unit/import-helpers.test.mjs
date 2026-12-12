@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  compareNaturalFilenames,
   extractSingleLineExcerpt,
   formatSamplePreview,
   hasGarbledSamples,
   inferBookTitle,
   isSupportedEncoding,
-  shouldAutoSortFilenames,
+  sortNumberedFiles,
   stripTxtExtension,
 } from "../../src/lib/import-helpers.ts";
 
@@ -56,25 +55,17 @@ test("sorts numbered multi-volume filenames naturally while preserving unnumbere
     "山海长卷_501-1000章.txt",
     "山海长卷_1-500章.txt",
   ];
-  assert.equal(
-    shouldAutoSortFilenames(names.map((filename) => ({ filename }))),
-    true,
-  );
-  const sorted = [...names].sort(compareNaturalFilenames);
+  const sort = (names) => sortNumberedFiles(names.map((filename) => ({ filename }))).map((file) => file.filename);
+  const sorted = sort(names);
   assert.deepEqual(sorted, [
     "山海长卷_1-500章.txt",
     "山海长卷_501-1000章.txt",
     "山海长卷_1001-1500章.txt",
     "山海长卷_1501-2000章.txt",
   ]);
-  assert.equal(
-    shouldAutoSortFilenames([
-      { filename: "序章.txt" },
-      { filename: "正文.txt" },
-      { filename: "番外.txt" },
-    ]),
-    false,
-  );
+  const plain = ["序章.txt", "正文.txt", "番外.txt"];
+  assert.deepEqual(sort(plain), plain);
+  assert.deepEqual(sort(["Z.txt", "2.txt", "A.txt", "1.txt"]), ["Z.txt", "1.txt", "A.txt", "2.txt"]);
 });
 
 test("infers a clean book title from multi-volume filenames without mangling unrelated titles", () => {

@@ -17,7 +17,7 @@ function Card({
       className={cn(
         "group/card flex flex-col overflow-hidden rounded-xl py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
         variant === "muted"
-          ? "gap-2 bg-muted/50"
+          ? "gap-2 border border-border/60 bg-muted/45"
           : "gap-(--card-spacing) bg-card ring-1 ring-foreground/10",
         className,
       )}

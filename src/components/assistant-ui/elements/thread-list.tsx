@@ -11,7 +11,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 
-type ThreadItem = { id: string; title: string };
+type ThreadItem = { id: string; title: string; activity?: string };
 
 export function ThreadList({
   threads,
@@ -67,6 +67,11 @@ export function ThreadList({
             <span className="min-w-0 flex-1 truncate" title={thread.title}>
               {thread.title}
             </span>
+            {thread.activity && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {thread.activity}
+              </span>
+            )}
             {thread.id === activeId && (
               <CheckIcon aria-hidden className="size-3.5 shrink-0" />
             )}

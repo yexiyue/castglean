@@ -10,6 +10,7 @@ pub(super) struct Media {
     pub asset: Option<String>,
     pub leases: std::collections::HashSet<String>,
     pub retained: bool,
+    pub normalized_source: Option<(PathBuf, std::time::SystemTime)>,
 }
 struct Candidate {
     reference: Arc<VoiceCandidate>,
@@ -100,6 +101,7 @@ impl Store {
                 asset,
                 leases: Default::default(),
                 retained: true,
+                normalized_source: None,
             },
         );
         Ok(id)

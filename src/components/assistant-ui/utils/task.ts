@@ -74,14 +74,19 @@ export function formatElapsed(ms: number) {
 }
 
 /** Subagent timing is projected by the host. Ordinary calls use runtime timing. */
-export function taskTimingOf(part: Pick<ToolCallMessagePart, "result" | "timing">): TaskTiming | undefined {
+export function taskTimingOf(
+  part: Pick<ToolCallMessagePart, "result" | "timing">,
+): TaskTiming | undefined {
   const result = part.result;
-  if (!result || typeof result !== "object" || !("timing" in result)) return part.timing;
+  if (!result || typeof result !== "object" || !("timing" in result))
+    return part.timing;
   const timing = result.timing;
-  if (!timing || typeof timing !== "object" || !("startedAtMs" in timing)) return part.timing;
+  if (!timing || typeof timing !== "object" || !("startedAtMs" in timing))
+    return part.timing;
   const startedAt = Number(timing.startedAtMs);
   if (!Number.isSafeInteger(startedAt) || startedAt <= 0) return part.timing;
-  if (!("completedAtMs" in timing) || timing.completedAtMs == null) return { startedAt };
+  if (!("completedAtMs" in timing) || timing.completedAtMs == null)
+    return { startedAt };
   const completedAt = Number(timing.completedAtMs);
   return Number.isSafeInteger(completedAt) && completedAt >= startedAt
     ? { startedAt, completedAt }

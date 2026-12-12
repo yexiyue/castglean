@@ -191,9 +191,9 @@ function GroupEditor({
   }
 
   return (
-    <DialogContent scrollable="large">
+    <DialogContent scrollable="large" padding="none">
       <form
-        className="grid gap-4"
+        className="flex min-h-0 flex-1 flex-col"
         aria-labelledby={`${fieldId}-title`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -208,209 +208,205 @@ function GroupEditor({
             <Trans>选择同一场景的台词。</Trans>
           </DialogDescription>
         </DialogHeader>
-
-        <fieldset
-          disabled={busy || pending !== null}
-          className="grid min-w-0 gap-2"
-        >
-          <legend className="font-medium">
-            <Trans>台词</Trans>
-          </legend>
-          {readError ? (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-2"
-            >
-              <Trans>无法读取本章台词。</Trans>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => setReadAttempt((value) => value + 1)}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          <fieldset
+            disabled={busy || pending !== null}
+            className="grid min-w-0 gap-2"
+          >
+            <legend className="font-medium">
+              <Trans>台词</Trans>
+            </legend>
+            {readError ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2"
               >
-                <Trans>重新读取</Trans>
-              </Button>
-            </div>
-          ) : data ? (
-            <>
-              <ul className="max-h-56 divide-y overflow-y-auto border-y">
-                {data.rows.map((row) => (
-                  <li key={row.id}>
-                    <label className="flex min-h-11 cursor-pointer items-start gap-2 py-2">
-                      <input
-                        className="mt-0.5 size-4 shrink-0 accent-primary"
-                        type="checkbox"
-                        name="dialogue"
-                        value={row.id}
-                        checked={selected.has(row.id)}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setSelected((previous) => {
-                            const next = new Map(previous);
-                            if (checked) next.set(row.id, row);
-                            else next.delete(row.id);
-                            return next;
-                          });
-                        }}
-                      />
-                      <span className="min-w-0 wrap-anywhere">
-                        <span className="block text-xs text-muted-foreground">
-                          {t`第 ${row.line + 1} 行`}
-                          {row.protected && ` · ${t`人工修改`}`}
+                <Trans>无法读取本章台词。</Trans>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setReadAttempt((value) => value + 1)}
+                >
+                  <Trans>重新读取</Trans>
+                </Button>
+              </div>
+            ) : data ? (
+              <>
+                <ul className="max-h-56 divide-y overflow-y-auto border-y">
+                  {data.rows.map((row) => (
+                    <li key={row.id}>
+                      <label className="flex min-h-11 cursor-pointer items-start gap-2 py-2">
+                        <input
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
+                          type="checkbox"
+                          name="dialogue"
+                          value={row.id}
+                          checked={selected.has(row.id)}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setSelected((previous) => {
+                              const next = new Map(previous);
+                              if (checked) next.set(row.id, row);
+                              else next.delete(row.id);
+                              return next;
+                            });
+                          }}
+                        />
+                        <span className="min-w-0 wrap-anywhere">
+                          <span className="block text-xs text-muted-foreground">
+                            {t`第 ${row.line + 1} 行`}
+                            {row.protected && ` · ${t`人工修改`}`}
+                          </span>
+                          {row.text}
                         </span>
-                        {row.text}
-                      </span>
-                    </label>
-                  </li>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {data.totalPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={data.page === 0}
+                      onClick={() => {
+                        setData(null);
+                        setPage(data.page - 1);
+                      }}
+                    >
+                      <Trans>上一页</Trans>
+                    </Button>
+                    <span className="text-xs tabular-nums">
+                      {data.page + 1} / {data.totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={data.page + 1 === data.totalPages}
+                      onClick={() => {
+                        setData(null);
+                        setPage(data.page + 1);
+                      }}
+                    >
+                      <Trans>下一页</Trans>
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p role="status" className="text-muted-foreground">
+                <Trans>正在读取台词…</Trans>
+              </p>
+            )}
+          </fieldset>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="grid gap-1" htmlFor={`${fieldId}-group`}>
+              <Trans comment="The scene-local group receiving the dialogue attribution">
+                群体
+              </Trans>
+              <NativeSelect
+                id={`${fieldId}-group`}
+                name="group"
+                value={target}
+                disabled={busy || pending !== null}
+                onChange={(event) => setTarget(event.currentTarget.value)}
+              >
+                <option value="new">{t`新建群体`}</option>
+                {(data?.groups ?? []).map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name} · {t`第 ${group.line + 1} 行`}
+                  </option>
                 ))}
-              </ul>
-              {data.totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={data.page === 0}
-                    onClick={() => {
-                      setData(null);
-                      setPage(data.page - 1);
-                    }}
-                  >
-                    <Trans>上一页</Trans>
-                  </Button>
-                  <span className="text-xs tabular-nums">
-                    {data.page + 1} / {data.totalPages}
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={data.page + 1 === data.totalPages}
-                    onClick={() => {
-                      setData(null);
-                      setPage(data.page + 1);
-                    }}
-                  >
-                    <Trans>下一页</Trans>
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : (
-            <p role="status" className="text-muted-foreground">
-              <Trans>正在读取台词…</Trans>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1" htmlFor={`${fieldId}-mode`}>
+              <Trans comment="Whether a crowd speaks in unison or an unnamed member speaks">
+                发言方式
+              </Trans>
+              <NativeSelect
+                id={`${fieldId}-mode`}
+                name="mode"
+                value={mode}
+                disabled={busy || pending !== null}
+                onChange={(event) =>
+                  setMode(event.currentTarget.value as GroupSpeechMode)
+                }
+              >
+                <option value="anonymous">{t`匿名发言`}</option>
+                <option value="chorus">{t`齐声`}</option>
+              </NativeSelect>
+            </label>
+            {target === "new" && (
+              <label
+                className="grid gap-1 sm:col-span-2"
+                htmlFor={`${fieldId}-name`}
+              >
+                <Trans>群体名称</Trans>
+                <Input
+                  id={`${fieldId}-name`}
+                  name="groupName"
+                  required
+                  value={name}
+                  maxLength={120}
+                  disabled={busy || pending !== null}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer">
+              <Plural
+                value={selectedRows.length}
+                one="已选 # 条台词"
+                other="已选 # 条台词"
+              />
+            </summary>
+            <ol className="mt-1 max-h-24 list-decimal overflow-y-auto ps-6">
+              {selectedRows.map((row) => (
+                <li key={row.id} className="wrap-anywhere">
+                  {row.text}
+                </li>
+              ))}
+            </ol>
+          </details>
+          {protectedCount > 0 && (
+            <p className="text-muted-foreground">
+              <Plural
+                value={protectedCount}
+                one="将替换 # 条人工确认的归属。"
+                other="将替换 # 条人工确认的归属。"
+              />
             </p>
           )}
-        </fieldset>
-
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="grid gap-1" htmlFor={`${fieldId}-group`}>
-            <Trans comment="The scene-local group receiving the dialogue attribution">
-              群体
-            </Trans>
-            <NativeSelect
-              id={`${fieldId}-group`}
-              name="group"
-              value={target}
-              disabled={busy || pending !== null}
-              onChange={(event) => setTarget(event.currentTarget.value)}
-            >
-              <option value="new">{t`新建群体`}</option>
-              {(data?.groups ?? []).map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name} · {t`第 ${group.line + 1} 行`}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          <label className="grid gap-1" htmlFor={`${fieldId}-mode`}>
-            <Trans comment="Whether a crowd speaks in unison or an unnamed member speaks">
-              发言方式
-            </Trans>
-            <NativeSelect
-              id={`${fieldId}-mode`}
-              name="mode"
-              value={mode}
-              disabled={busy || pending !== null}
-              onChange={(event) =>
-                setMode(event.currentTarget.value as GroupSpeechMode)
-              }
-            >
-              <option value="anonymous">{t`匿名发言`}</option>
-              <option value="chorus">{t`齐声`}</option>
-            </NativeSelect>
-          </label>
-          {target === "new" && (
-            <label
-              className="grid gap-1 sm:col-span-2"
-              htmlFor={`${fieldId}-name`}
-            >
-              <Trans>群体名称</Trans>
-              <Input
-                id={`${fieldId}-name`}
-                name="groupName"
-                required
-                value={name}
-                maxLength={120}
-                disabled={busy || pending !== null}
-                onChange={(event) => setName(event.currentTarget.value)}
-              />
-            </label>
+          {error && (
+            <p role="alert" className="text-destructive">
+              {savedRevision === null
+                ? t`群体归属保存失败，已保留选择。`
+                : t`修改已保存，结果读取失败。`}
+            </p>
+          )}
+          {stale && !pending && (
+            <p role="alert" className="text-destructive">
+              <Trans>章节归属已更新，请重新打开后再提交。</Trans>
+            </p>
           )}
         </div>
-
-        <details className="text-muted-foreground">
-          <summary className="cursor-pointer">
-            <Plural
-              value={selectedRows.length}
-              one="已选 # 条台词"
-              other="已选 # 条台词"
-            />
-          </summary>
-          <ol className="mt-1 max-h-24 list-decimal overflow-y-auto ps-6">
-            {selectedRows.map((row) => (
-              <li key={row.id} className="wrap-anywhere">
-                {row.text}
-              </li>
-            ))}
-          </ol>
-        </details>
-        {protectedCount > 0 && (
-          <p className="text-muted-foreground">
-            <Plural
-              value={protectedCount}
-              one="将替换 # 条人工确认的归属。"
-              other="将替换 # 条人工确认的归属。"
-            />
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-destructive">
-            {savedRevision === null
-              ? t`群体归属保存失败，已保留选择。`
-              : t`修改已保存，结果读取失败。`}
-          </p>
-        )}
-        {stale && !pending && (
-          <p role="alert" className="text-destructive">
-            <Trans>章节归属已更新，请重新打开后再提交。</Trans>
-          </p>
-        )}
         <DialogFooter>
           <Button
             type="button"
-            size="sm"
             variant="outline"
             disabled={busy}
             onClick={onClose}
           >
             <Trans>取消</Trans>
           </Button>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={busy || (!pending && !canSubmit)}
-          >
+          <Button type="submit" disabled={busy || (!pending && !canSubmit)}>
             {savedRevision !== null ? t`重新读取结果` : t`保存群体归属`}
           </Button>
         </DialogFooter>

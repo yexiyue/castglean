@@ -86,7 +86,7 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 Biome 使用 `src/index.css` 识别 Tailwind 主题。业务界面采用官方语义颜色与间距工具类。共享组件目录允许官方 registry 样式。视觉边界检查继续验证业务代码中的固定颜色、内联样式和转发属性。
 
-模型和音色设计资源列表共用 `resource-card-columns`，各自的表头与行分别共用 `resource-model-columns`、`resource-design-columns`；窄屏双列使用 `resource-compact-columns`。详情弹窗使用 `DialogContent` 的 `padding="none"` 接口。外观边界由 Biome 的两条 Tailwind 规则（`noTailwindRawColors`、`useTailwindStaticClassStrings`）和 `scripts/check-visual-boundaries.mjs` 检查：业务代码不得使用语义主题以外的原始色值与 black/white 工具类、任意视觉值、内联视觉属性和无法静态检查的 JSX 展开；`src/components/ui/**` 与收录的助手元素目录是定义层，按目录豁免，已有的展开按文件登记在 `scripts/visual-prop-spreads.json` 并限制数量。
+资源列表（模型中心的语音合成模型与音色设计引擎、音色中心的预置音色与我的音色）共用 `src/components/resource-list.tsx` 的骨架：`ListPage`、`ListToolbar`、`ListViewToggle`、`ListTable`、`ListCards`/`ListCard` 与 `ListPagination`，页面只定义各自的列与卡片内容，不另写网格、视图切换或分页。详情弹窗使用 `DialogContent` 的 `padding="none"` 接口。外观边界由 Biome 的两条 Tailwind 规则（`noTailwindRawColors`、`useTailwindStaticClassStrings`）和 `scripts/check-visual-boundaries.mjs` 检查：业务代码不得使用语义主题以外的原始色值与 black/white 工具类、任意视觉值、内联视觉属性和无法静态检查的 JSX 展开；`src/components/ui/**` 与收录的助手元素目录是定义层，按目录豁免，已有的展开按文件登记在 `scripts/visual-prop-spreads.json` 并限制数量，新增带 `{...props}` 的官方组件时同步登记。
 
 助手侧栏的 `elements/task-card.aui.tsx` 与 `utils/task.ts` 源自 assistant-ui 任务卡 registry。任务卡沿用共享元素定义层的视觉豁免，图标由 IconMCP 提供。工作台活动槽位复用任务卡的只读转录，结果和操作由业务组件注入。
 
@@ -103,13 +103,25 @@ Switch 的标准高度和选中滑块位移在主题与共享原语中定义；�
 
 工具栏中空间受限的原生选择器使用 `NativeSelect size="sm"`；调用方只负责宽度与排列，不重写字号和内边距。
 
-真实 `<table>` 列表用共享 `ui/table` 原语：`TableHead`/`TableCell` 以 `width`/`tone`/`truncate`/`numeric` 变体提供视觉策略，调用方不传视觉 className；粘性表头由 `TableHeader sticky` 配合使用方的内部滚动容器提供，粘性表头用不透明底（`bg-muted`），避免滚动内容从表头下方透出。分页状态用「渲染期比较 resetKey/行数并重置页码」的派生模式，不写重置副作用。
+真实 `<table>` 列表用共享 `ui/table` 原语：`TableHead`/`TableCell` 以 `width`/`tone`/`truncate`/`numeric`/`alignText` 变体提供视觉策略，调用方不传视觉 className；数量、时长、大小和时间用 `numeric` 加 `alignText="end"` 右对齐（变体不叫 `align`，避免与单元格的废弃 HTML 属性撞名）。粘性表头由 `TableHeader sticky` 配合使用方的内部滚动容器提供，粘性表头用不透明底（`bg-muted`），避免滚动内容从表头下方透出。行底进度用 `TableRow` 的 `progress` 属性，由 `list-progress` 工具类以行背景渐变绘制并读取 `--list-progress` 变量（表格行与卡片共用，已登记为几何变量），不用行内绝对定位的子元素。分页状态用「渲染期比较 resetKey/行数并重置页码」的派生模式，不写重置副作用。
+
+资源列表的分页由 `useListPagination` 管理：页长经 `useWorkspaceState` 记在列表作用域的 `rowsPerPage`，筛选摘要（`resetKey`）或页长变化时在渲染期回到第一页，页码收敛到最后一页；页码序列由 `lib/list-pagination.ts` 的 `pageList` 生成，首页与末页恒在、当前页前后各一页。底栏由 `ListPagination` 渲染：只有一页时只留条数，条数超过最小页长才出现每页行数，用官方 `Select size="sm"` 并向上展开（底栏贴近窗口下沿）。页码贴齐内容列右缘：`ui/pagination` 的 `Pagination` 默认 `mx-auto w-full justify-center`（整块居中的示例形态），放在左右分栏的底栏里要传 `className="mr-0 w-auto"`；只改成内容宽度而不收掉居中，页码会落在计数右侧剩余空间的正中，既不居中也不靠右。底栏容器带 `flex-wrap`，计数与页码放不下同一行时页码整组换行（`mr-0` 让换行后仍贴右），不横向溢出。
+
+`ListToolbar` 的右侧操作组靠右锚定（`ml-auto`），换行后也靠右，组内控件的横向位置只取决于它右边的元素；不要在组内靠左放置位置必须稳定的控件。控件下方会追加状态文字时（如音色导出），外面包一层固定高度的容器并让动作按钮距顶 2 px，否则工具栏的垂直居中会让按钮在状态出现前后上下移动。嵌在随页面滚动的表单里的小列表用 `ListTable` 的 `fill={false}`（按内容撑高、不内部滚动），名称放在外层的带名称区域上，不加分页底栏。改共享列表组件前先查它的全部使用方，例如 `DesignResources` 同时服务模型中心与创建音色页。
 
 表格整行可点必须用行级 `onClick`（`TableRow interactive` 只提供 `cursor-pointer`），不用「首格按钮 `::after` 铺满整行」的拉伸覆盖层：WebKit 忽略 `<tr>` 上的 `position: relative`，覆盖层会逃出整行、铺满窗口，点击任意位置都触发行内操作，而 Chromium fixture 不会暴露该差异。行级处理遇到 `button`/`a`/`input`/`[role='checkbox']` 等行内控件时交回控件自身，避免勾选框误开详情。详见[表格行整行可点的 WebKit 限制](knowledge/lessons/webkit-table-row-positioning.md)。
 
 带粘性表头的内部滚动区必须同时满足两点：滚动容器留出与表头等高的 `scroll-padding`（表头 `h-10` 对应 `scroll-pt-10`），使吸附与滚动定位不会把行停在表头下方；表格卡片设最小高度（如 `min-h-44`），否则同页任务结果等面板会把滚动区压到只剩表头高度，首行被表头盖住、点击落到表头上。
 
+列表区的直接包裹层必须带 `min-h-0`（`flex min-h-0 flex-1 flex-col`）。弹性项的自动最小高度等于内容高度，少了它，长列表会把底栏顶出窗口、页面整体不滚而列表内部也不滚；条目少或窗口高时不暴露，验证长列表要注入超过一页的数据。页面在 `ListTable`、`ListCards` 外面再包一层时，这一层同样要带上。
+
 页面需要固定页头、内容区占满剩余高度并内部滚动时使用 `PageShell fill`；页头以下的滚动由页面内容自己管理。内容只有一个滚动区时可用 `fill="scroll"`。
+
+可拖动排序用 Motion 14 的 `Reorder`（`Reorder.Group axis="y"` + `Reorder.Item`），不另引入 dnd-kit：`Reorder` 自带键盘重排（聚焦行后空格抓取、上下方向键移动、Home／End、空格放下、Escape 还原，子控件上的按键不会触发），外面包 `MotionConfig reducedMotion="user"`。只允许从手柄拖动：`Reorder.Item` 设 `dragListener={false}`，手柄在 `onPointerDown` 里调用 `useDragControls().start(event)`，名称与行菜单不触发拖动。`onReorder(newOrder)` 在拖动的每一步都会触发，保存要防抖（草稿先行、停顿后提交），菜单里的上移／下移／置顶立即提交；保存失败时丢弃草稿，回到宿主返回的顺序。行菜单同时是拖动的替代路径：Base UI 没有排序原语，设计规范也要求为拖放提供等效的其他操作。[顺序列表](../src/components/settings/speech-model-order.tsx)
+
+`openSettings(section, returnFocusTo)` 记下的落点元素必须在离开设置页时仍然存在。入口位于会随导航关闭的弹层、菜单或浮层里时，传那个浮层的触发按钮（如 `audioDialogTrigger.current`、模型选择器的触发器），不传入口自身，否则退出设置后焦点落回页面主体。
+
+关闭中的菜单在退场动画期间仍留在 DOM 里。测试按角色查找菜单项时要限定在它所属的菜单内（`getByRole("menu", { name }).getByRole("menuitem", …)`），否则会同时命中上一个菜单的同名项。
 
 
 ## 本地开发
@@ -144,6 +156,8 @@ cargo test                  # 含 specta_export，刷新 src/lib/bindings.ts
 界面图标从 `@/components/icons` 按名称导入。新增图标时先复用现有组件，需要新形状时用 IconMCP 搜索并获取 16 单位线框 SVG，保留上游名称以便追溯。SVG 随前端打包，继承文字颜色并隐藏于辅助技术，纯图标控件在按钮或链接上提供无障碍名称。shadcn 4.23 的 CLI 会为 IconMCP 保留 `IconPlaceholder`，引入注册表组件时将占位符改为本地图标组件，并保留组件的 `className`、`data-slot` 和 `data-icon`。许可随前端产物发布。[图标模块](../src/components/icons.tsx) · [IconMCP 许可](../public/licenses/iconmcp.txt)
 
 2026-12-02，Motion 14.14 的 `useReducedMotion` 在组件挂载时读取一次偏好。工作台面板箭头用项目的 `useMediaQuery` 订阅偏好变化。浏览器回归在同一工作台切换减少动态效果，检查箭头分别即时切换和恢复动画。[回归用例](../e2e/workspace/panel-toggle-motion.spec.mjs)
+
+2026-12-09 为朗读设置与试听评价补了 `GripVerticalIcon`、`ThumbsUpIcon`、`ThumbsDownIcon`、`ArrowUpToLineIcon`。IconMCP 取回的 SVG 若带 `transform="rotate(…)"` 一类分组变换，要把变换烘进路径坐标后再交给 `renderIcon`。
 
 ## 音色搬运的模块边界
 
@@ -308,6 +322,12 @@ UI/UX 设计、审计与打磨以项目内 `impeccable` 为主；`shadcn` 负责
 Rig 阶段间先写入有序转录，后续工具在各自事务写入调用事实。恢复时 Rig 日志续跑，已提交的转录从 SQLite 原序读取。运行终态与未结束的子任务一起提交，AG-UI 子任务生命周期在根运行边界关闭。规格与回放验证见[活动时间线](../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)。
 
 接收库类型不等于授予业务权限：直接使用 ag-ui 类型，不维护命名修复或通用 schema 拦截；前端完整消息历史不能伪造系统/工具事实，宿主仍校验来源、修订、配置、租约、幂等和人工采用。AG-UI runId 是不透明字符串，不能假定官方 runtime 使用 UUID。runtime append 是不等待受理的 API，产品发送流程通过 DesktopAgent.submit 等待受理结果后才清空对应会话草稿，迟到失败/核对结果不得污染新会话。
+
+## 朗读模型的自动选择顺序（2026-12-09）
+
+自动选择朗读模型的顺序只有一处事实：`app_state::speech`（`app-state.json` 的 `speech.modelPriority`）。`tts_routing::policy::model_priority` 在每次排序时读取，不做缓存；`voice_binding::presets::ReadyPresets::sort_key` 把手动位次放在质量档位、设备代价和耗时之前，未列入的模型位次为 `u32::MAX`，按系统顺序跟在后面，之后才就绪的排在末尾。首次准备推荐（`rank_recommendations`）与设置里的顺序视图（`speech_rows`）共用 `priority_rank`。保存与恢复都经 `speech_model_order_save`，成功后发 `tts-preferences-changed`，前端据此重读；读取用 `speech_model_order`，只传书籍语言。
+
+某个模型是否参与自动选择（资源就绪、设备可用、语言适用、内存足够）由宿主判定，界面只展示宿主给出的 `blockers` 与依据字段，不自行推断。`ReadyModel` 是给策略层看的就绪模型摘要（尝试位次、是否可用、设备、验证情况、起播耗时），策略层不直接访问 `ReadyPresets` 的私有字段。规格与取舍见 [personalize-tts-routing](../openspec/changes/personalize-tts-routing/design.md)。
 
 ## OpenSpec 归档与规格同步（2026-12-07）
 

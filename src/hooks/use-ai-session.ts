@@ -1,3 +1,4 @@
+import { useMessageQueue } from "./use-message-queue";
 import { useAssistantCollaboration } from "@/hooks/use-assistant-collaboration";
 import type { Message } from "@ag-ui/core";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
@@ -15,14 +16,14 @@ import {
   AiRequestError,
   AiSubscriptionError,
   activeRun,
-  DesktopAgent,
+  DesktopTranscriptAgent,
   HOST_RUNTIME_OPTIONS,
   type ModelBinding,
   PendingAiStarts,
 } from "@/lib/ai";
 import {
   type AgentControl,
-  type AgentPage,
+  type AgentPage_Serialize as AgentPage,
   commands,
   type SelectionAttributionTarget,
   type SessionCursor,
@@ -82,6 +83,7 @@ export function useAiSession({
   );
   const [loading, setLoading] = useState(false);
   const [olderLoading, setOlderLoading] = useState(false);
+  const [promptSubmission, setPromptSubmission] = useState(0);
   const [failure, setFailure] = useState<AiRequestError | null>(null);
   const [readFailure, setReadFailure] = useState(false);
   const runtimeSession = useRef<string | null>(null);
@@ -89,6 +91,9 @@ export function useAiSession({
   const [checkingPending, setCheckingPending] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<"unknown" | "missing">(
     "unknown",
+  );
+  const [answerVisit, setAnswerVisit] = useState<{ session: string } | null>(
+    null,
   );
   const [reconnect, setReconnect] = useState<{ sessionId: string }>();
   const [, updatePending] = useState(0);
@@ -159,9 +164,9 @@ export function useAiSession({
     },
     [reportFailure],
   );
-  const agent: DesktopAgent = useMemo(
+  const agent = useMemo(
     () =>
-      new DesktopAgent({
+      new DesktopTranscriptAgent({
         sessionId: selected.id,
         binding: () => latest.current.binding(),
         revision: async () =>
@@ -264,17 +269,41 @@ export function useAiSession({
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const restoreRuntime = useCallback(
-    (page: AgentPage, { keepSettledMessages = false } = {}) => {
+    (page: AgentPage, { sameSession = false } = {}) => {
       following.current = true;
       const thread = runtimeRef.current.thread;
-      // Live replies and approvals need a clean replay to rebuild runtime state.
-      if (!keepSettledMessages || activeRun(page.run) || page.interrupts.length)
+      const displayed = thread.getState().messages;
+      if (!sameSession) {
         thread.reset([]);
+      } else {
+        // resumeRun rejects a locally pending interrupt. Keep the prompt's
+        // identity and content while the host reinstates its answer action.
+        const last = displayed.at(-1);
+        if (
+          last?.role === "assistant" &&
+          last.status?.type === "requires-action" &&
+          last.status.reason === "interrupt"
+        ) {
+          thread.reset([
+            ...displayed.slice(0, -1),
+            { ...last, status: { type: "incomplete", reason: "other" } },
+          ]);
+        }
+      }
       if (page.run || page.messages.length > 0) {
+        // Rejoin the visible reply by its durable ID so replay updates the
+        // existing message and its tool disclosures in place.
+        const last = thread.getState().messages.at(-1);
+        const parentId =
+          sameSession &&
+          last?.role === "assistant" &&
+          page.records.some(
+            (record) => record.id === last.id && record.runId === page.run?.id,
+          )
+            ? last.id
+            : null;
         // The runtime reports replay failures through onError before rejecting.
-        void Promise.resolve(thread.resumeRun({ parentId: null })).catch(
-          () => {},
-        );
+        return Promise.resolve(thread.resumeRun({ parentId })).catch(() => {});
       }
     },
     [],
@@ -324,6 +353,8 @@ export function useAiSession({
     setSelection,
   ]);
 
+  useEffect(() => () => agent.close(), [agent]);
+
   useEffect(() => {
     let mounted = true;
     setSnapshot((current) =>
@@ -353,9 +384,10 @@ export function useAiSession({
         .agentHistory(selected.id, null, 20)
         .then((page) => {
           if (!mounted) return;
+          agent.close();
           agent.restore(page);
           restoreRuntime(page, {
-            keepSettledMessages: resyncingCurrentSession,
+            sameSession: resyncingCurrentSession,
           });
         })
         .catch((error) => {
@@ -367,7 +399,6 @@ export function useAiSession({
     } else setLoading(false);
     return () => {
       mounted = false;
-      agent.close();
     };
   }, [
     agent,
@@ -386,7 +417,7 @@ export function useAiSession({
       if (view.current !== selected.id) return;
       agent.close();
       agent.restore(page);
-      restoreRuntime(page, { keepSettledMessages: readFailure });
+      restoreRuntime(page, { sameSession: readFailure });
     } catch (error) {
       if (view.current === selected.id) reportReadFailure(error);
     } finally {
@@ -396,13 +427,10 @@ export function useAiSession({
   async function loadOlder() {
     setOlderLoading(true);
     try {
-      const loaded = await agent.loadOlder();
-      if (view.current !== selected.id) return false;
-      if (loaded) {
-        const page = agent.snapshot();
-        if (page) restoreRuntime(page);
-      }
-      return loaded;
+      return await agent.loadOlder((page) => {
+        if (view.current === selected.id)
+          return restoreRuntime(page, { sameSession: true });
+      });
     } catch (error) {
       if (view.current === selected.id) reportReadFailure(error);
       return false;
@@ -416,12 +444,40 @@ export function useAiSession({
     (runtimeSession.current === selected.id &&
       !following.current &&
       threadState.isRunning);
+  const messageQueue = useMessageQueue(
+    taskKind === "project_assistant" && isTauri() && selected.known && !readOnly
+      ? selected.id
+      : null,
+  );
+  const queuedRun = messageQueue.queue?.lastStarted;
+  const currentRun = visible?.run?.id;
+  const joined = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      queuedRun &&
+      queuedRun === messageQueue.queue?.latestRunId &&
+      currentRun &&
+      currentRun !== queuedRun &&
+      !loading &&
+      joined.current !== queuedRun
+    ) {
+      joined.current = queuedRun;
+      setReconnect({ sessionId: selected.id });
+    }
+  }, [
+    queuedRun,
+    messageQueue.queue?.latestRunId,
+    currentRun,
+    loading,
+    selected.id,
+  ]);
   async function send(
     text: string,
     action: boolean | "cast" | "listen" = false,
     selection?: SelectionAttributionTarget,
   ) {
     if (readOnly) throw new Error("sample_read_only");
+    setPromptSubmission((count) => count + 1);
     following.current = false;
     setFailure(null);
     agent.setIntent(
@@ -448,7 +504,8 @@ export function useAiSession({
     try {
       await commands.agentControl(selected.id, visible.run.id, target, action);
     } catch (error) {
-      if (view.current === selected.id) reportFailure(error);
+      if (view.current === selected.id && !(target && action.kind === "stop"))
+        reportFailure(error);
       throw error;
     }
   }
@@ -521,6 +578,7 @@ export function useAiSession({
   }
   async function regenerate() {
     if (readOnly) return;
+    setPromptSubmission((count) => count + 1);
     following.current = false;
     setFailure(null);
     agent.setIntent("retry");
@@ -586,6 +644,7 @@ export function useAiSession({
   }
   return {
     runtime,
+    promptSubmission,
     acceptAnswers: async (submit: () => Promise<void>) => {
       if (readOnly) throw new Error("sample_read_only");
       following.current = false;
@@ -611,6 +670,9 @@ export function useAiSession({
     hasMoreSessions: sessionCursor != null,
     send,
     collaboration,
+    messageQueue,
+    queueBinding: () => latest.current.binding(),
+    projectId,
     forkSession,
     compactContext,
     refresh,
@@ -624,9 +686,10 @@ export function useAiSession({
     },
     newSession: () =>
       setSelection({ scope, id: crypto.randomUUID(), known: false }),
-    selectSession: (id: string) => {
-      if (sessions.some((session) => session.id === id))
-        setSelection({ scope, id, known: true });
+    answerVisit,
+    selectSession: (id: string, revealAnswer = false) => {
+      if (revealAnswer) setAnswerVisit({ session: id });
+      setSelection({ scope, id, known: true });
     },
     loadSessions: async () => {
       if (!sessionCursor) return;

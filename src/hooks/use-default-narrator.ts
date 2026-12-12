@@ -1,11 +1,17 @@
 import type { ChapterAudioDeviceChoice } from "@/lib/bindings";
-import { defaultNarrator } from "@/lib/narrator-choice";
-import { useModelResources } from "./use-model-resources";
+import { useTtsRecommendation } from "./use-tts-recommendation";
 
 export function useDefaultNarrator(
   enabled: boolean,
   device: ChapterAudioDeviceChoice | null,
+  projectId: string,
+  chapterId: string,
 ) {
-  const { entries } = useModelResources();
-  return enabled ? defaultNarrator(entries, device) : null;
+  const { recommendation } = useTtsRecommendation(
+    enabled,
+    projectId,
+    chapterId,
+    device,
+  );
+  return recommendation?.readyVoice ?? null;
 }

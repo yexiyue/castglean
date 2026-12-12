@@ -1,4 +1,3 @@
-import { ActionFeedback } from "@/components/action-feedback";
 import { useLingui } from "@lingui/react/macro";
 import {
   Link,
@@ -9,6 +8,7 @@ import {
 // 设置入口固定在最左侧栏底部（app-header-actions 的 RailFooter）；模型中心在首页侧栏顶部导航区。
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/action-feedback";
 import {
   BookOpenIcon,
   ChevronDownIcon,
@@ -332,14 +332,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <CandidateMutationRecovery />
         <StudioRecovery />
         <ReferenceRecovery />
-        <div
-          style={{
-            paddingBottom: showChapterBar
-              ? 0
-              : "var(--voice-player-inset, 0px)",
-          }}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-        >
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div
             className={
               onSettings ? "hidden" : "relative flex min-h-0 flex-1 flex-col"
@@ -364,11 +357,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
-        {showChapterBar && (
-          <div style={{ marginBottom: "var(--voice-player-inset, 0px)" }}>
-            <ChapterPlaybackBar />
-          </div>
-        )}
+        {showChapterBar && <ChapterPlaybackBar />}
       </div>
     </WorkspaceChromeContext.Provider>
   );

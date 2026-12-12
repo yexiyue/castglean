@@ -36,6 +36,11 @@ impl Tasks {
     pub fn snapshots(&self) -> Vec<StudioJob> {
         self.slots.values().map(|s| s.job.clone()).collect()
     }
+    pub fn is_private(&self, id: u32) -> bool {
+        self.slots
+            .get(&id)
+            .is_some_and(|slot| slot.key.starts_with("blind-tts:"))
+    }
     pub fn begin(
         &mut self,
         key: String,

@@ -22,7 +22,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await guide.click();
   await expect(page.getByRole("dialog", { name: "选择朗读方式" })).toBeVisible();
   await settings.click();
-  const dialog = page.getByRole("dialog", { name: "本书音频设置" });
+  const dialog = page.getByRole("region", { name: "本书音频设置" });
   await expect(dialog.getByRole("radio", { name: "连续播放" })).toBeChecked();
   await expect(dialog).not.toContainText("山海之间");
   await dialog.getByRole("radio", { name: "播完本章停止" }).check();
@@ -76,7 +76,7 @@ test("an open book follows host mode changes while keeping its device override",
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&platform=windows&locale=en&theme=dark");
   await page.setViewportSize({ width: 900, height: 720 });
   await page.getByRole("button", { name: "Book audio settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Book audio settings" });
+  const settings = page.getByRole("region", { name: "Book audio settings" });
   const automatic = settings.getByRole("radio", { name: "Automatic (recommended)", exact: true });
   const cpu = settings.getByRole("radio", { name: "CPU", exact: true });
   const narrator = settings.getByRole("radio", { name: "Single narrator" });
