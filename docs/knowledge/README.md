@@ -10,6 +10,7 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [音色选择器刷新后搜索词丢失](lessons/voice-picker-query.md) | 2026-12-12，Base UI 1.9.0 弹层输入框在章节刷新时保留查询的条件与回归方法 |
 | [桌面开发启动与 Vite 依赖扫描](lessons/tauri-dev-dependency-scan.md) | 2026-12-10，限定 Vite 的应用入口，避免扫描 Rust 生成文档。分段核对 Vite 就绪、Cargo 构建和 macOS 原生窗口出现时间 |
 | [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-03 的 RC 14 已公开，发布后的匿名复核因脚本目录重名未执行；脚本已修正，随下一候选标签验证 |
 | [原生窗口统一验收清单](plans/native-acceptance-checklist.md) | 2026-12-07 汇总，尚未执行：按流程步骤列出各变更仍未做的原生窗口、其他平台、读屏、输入法与人工听感验收，对应到变更任务；实现缺口单列在末尾 |

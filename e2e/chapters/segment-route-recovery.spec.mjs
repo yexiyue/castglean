@@ -34,7 +34,10 @@ try {
  await page.evaluate(()=>{window.fixture.delayNextAnalysisEdit=true;});
  await page.getByRole('combobox',{name:'类型',exact:true}).selectOption('thought');
  await page.waitForFunction(()=>typeof window.fixture.releaseAnalysisEdit==='function');
- await page.locator('[aria-label="工程首页"]').click();await page.waitForURL('http://localhost:1437/');
+ await page.locator('[aria-label="工程首页"]').click();
+ // Deliver the late result only after the editor has left the screen.
+ await page.getByRole("main", { name: "书架", exact: true }).waitFor();
+ await page.getByRole('combobox',{name:'类型',exact:true}).waitFor({state:'detached'});
  await page.evaluate(()=>window.fixture.releaseAnalysisEdit());
  await page.waitForFunction(()=>window.fixture.calls.filter(c=>c.command==='chapter_analysis_edit').length===1);
  // 书架不再显示已打开工程切换：从书架回到工程走书籍卡片。

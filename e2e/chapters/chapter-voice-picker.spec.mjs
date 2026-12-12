@@ -1,6 +1,7 @@
 import { chapterTask, inspectSegment, openRightView } from "../chapter-task.mjs";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
+import { expect } from "@playwright/test";
 
 test("chapter-voice-picker", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
@@ -46,13 +47,18 @@ try {
   const popupWidth = await popup.evaluate((element) => element.offsetWidth);
   assert.ok(popupWidth >= 320);
   assert.ok(popupWidth > (await chooseVoice.boundingBox()).width);
-  assert.equal(await options.count(), 150);
   assert.equal(await page.locator('[data-slot="combobox-label"] [data-slot="model-logo"]').count(), 1);
   assert.equal(await panel.getByRole("button", { name: /绑定给/ }).count(), 0);
   const search = page.getByRole("combobox", { name: "搜索音色" });
-  assert.equal(await search.evaluate((element) => element === document.activeElement), true);
+  await expect(search).toBeFocused();
+  await expect(options).toHaveCount(150);
   await search.fill("voice-149");
-  assert.equal(await options.count(), 1);
+  // Keep the query through a background refresh before choosing a voice.
+  const reads = () => page.evaluate(() =>
+    window.fixture.calls.filter((call) => call.command === "chapter_audio_status").length);
+  await expect.poll(reads, { timeout: 10000 }).toBeGreaterThan((await reads()) + 1);
+  await expect(search).toHaveValue("voice-149");
+  await expect(options).toHaveCount(1);
   await search.press("ArrowDown");
   await search.press("Enter");
   await search.waitFor({ state: "hidden" });
@@ -74,7 +80,8 @@ try {
   await firstAudition.getByRole("status").filter({ hasText: "生成音频中" }).waitFor();
   await chooseVoice.click();
   await search.fill("voice-148");
-  await options.first().click();
+  await expect(options).toHaveCount(1);
+  await options.filter({ hasText: "公开音色 148" }).click();
   await search.waitFor({ state: "hidden" });
   await panel.getByRole("button", { name: /试听音色「公开音色 148」/ }).click();
   const secondAudition = panel.getByRole("group", { name: "公开音色 148" });
@@ -97,7 +104,7 @@ try {
   await search.fill("no-such-voice");
   await popup.locator('[data-app-state="search"]').getByText("没有匹配的音色。", { exact: true }).waitFor();
   await search.fill("");
-  assert.equal(await options.count(), 150);
+  await expect(options).toHaveCount(150);
   await search.press("Escape");
   await search.waitFor({ state: "hidden" });
   assert.equal(await chooseVoice.evaluate((element) => element === document.activeElement), true);

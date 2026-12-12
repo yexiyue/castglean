@@ -2,6 +2,15 @@ import { expect, test } from "@playwright/test";
 
 const library = "/voices?fixture=desktop&manyVoices=1&library=mine";
 
+async function expectSameBounds(button, before) {
+  // The press animation can still be settling when the host reports progress.
+  await expect.poll(async () => {
+    const box = await button.boundingBox();
+    if (!box) return Infinity;
+    return Math.max(...["x", "y", "width", "height"].map((key) => Math.abs(box[key] - before[key])));
+  }).toBeLessThan(1);
+}
+
 async function installExportFixture(page) {
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
@@ -63,10 +72,9 @@ test("batch export stays in place, reads real stages and retries the same select
   const progress = slot.getByRole("progressbar");
   await expect(progress).toHaveAttribute("value", "1");
   await expect(progress).toHaveAttribute("max", "2");
-  await expect(slot.getByRole("button", { name: "正在打包 1/2" })).toBeFocused();
-  const during = await slot.getByRole("button", { name: "正在打包 1/2" }).boundingBox();
-  for (const key of ["x", "y", "width", "height"])
-    expect(Math.abs(during[key] - before[key])).toBeLessThan(1);
+  const packing = slot.getByRole("button", { name: "正在打包 1/2" });
+  await expect(packing).toBeFocused();
+  await expectSameBounds(packing, before);
   await expect(page.getByRole("heading", { name: "导出音色包" })).toHaveCount(0);
   await page.evaluate(() => window.voiceExportFixture.update(100, { stage:"Writing", completed:2 }));
   await expect(slot.getByRole("button", { name: "正在保存音色包" })).toBeVisible();
@@ -91,9 +99,7 @@ test("batch export stays in place, reads real stages and retries the same select
   }), filename);
   await expect(slot.getByRole("status")).toHaveText(`已保存：${filename}`);
   const reveal = slot.getByRole("button", { name: "在文件夹中显示" });
-  const saved = await reveal.boundingBox();
-  for (const key of ["x", "y", "width", "height"])
-    expect(Math.abs(saved[key] - before[key])).toBeLessThan(1);
+  await expectSameBounds(reveal, before);
   await reveal.click();
   expect(await page.evaluate(() => window.voiceExportFixture.revealed)).toEqual([300]);
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = true; });

@@ -172,8 +172,10 @@ export function CharacterVoicePicker({
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
+      {/* Keep the popup query independent of selection updates during playback. */}
       <Combobox
         items={groups}
+        defaultInputValue=""
         value={selected ?? null}
         open={open}
         defaultOpen={defaultOpen}

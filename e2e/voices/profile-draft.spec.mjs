@@ -26,6 +26,8 @@ try {
   assert.equal(await narrator.inputValue(), "旁白草稿");
   await page.evaluate(() => window.fixture.setProfile({ kind: "narrator" }, "后台画像"));
   await page.getByRole("link", { name: "工程首页" }).click();
+  await page.getByRole("main", { name: "书架", exact: true }).waitFor();
+  await narrator.waitFor({ state: "detached" });
   await page.goBack();
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   await openVoiceProfile(page);
