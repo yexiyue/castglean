@@ -143,8 +143,12 @@ export const SplitProposalTool: ToolCallMessagePartComponent = (part) => {
   );
 };
 
-export const DelegatedAnalysisTool: ToolCallMessagePartComponent = (part) => {
-  const context = useContext(DomainToolContext);
+// The owning reply renders the published results, including partial batch success.
+export function ChapterAnalysisTool({
+  part,
+}: {
+  part: ToolCallMessagePartProps;
+}) {
   const { t } = useLingui();
   if (part.isError) {
     return (
@@ -153,19 +157,10 @@ export const DelegatedAnalysisTool: ToolCallMessagePartComponent = (part) => {
       </p>
     );
   }
-  if (taskStateOf(part) === "working")
-    return <StandaloneActivity part={part} label={t`正在分析章节…`} />;
-  const reference = parseToolResult(part.result)?.reference;
-  if (!context || reference?.kind !== "chapter_analysis") return null;
-  return (
-    <AgentResult
-      projectId={context.projectId}
-      version={context.version}
-      onReview={context.onReview}
-      reference={reference}
-    />
-  );
-};
+  return taskStateOf(part) === "working" ? (
+    <StandaloneActivity part={part} label={t`正在分析章节…`} />
+  ) : null;
+}
 
 export const SelectionAttributionTool: ToolCallMessagePartComponent = (
   part,

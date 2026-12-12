@@ -79,6 +79,13 @@ pub(crate) enum RunFailure {
     Unknown,
 }
 impl RunStatus {
+    pub(crate) fn storage_key(self) -> Result<String, AiError> {
+        match encode(&self)? {
+            serde_json::Value::String(key) => Ok(key),
+            _ => Err(AiError::InvalidRequest),
+        }
+    }
+
     pub(crate) fn parse(value: &str) -> Result<Self, AiError> {
         serde_json::from_value(serde_json::Value::String(value.into()))
             .map_err(|_| AiError::StorageFailed)
@@ -90,8 +97,6 @@ impl RunStatus {
 pub(crate) struct CreateSession {
     pub id: String,
     pub project_id: String,
-    pub task_kind: String,
-    pub chapter_id: Option<String>,
     pub title: String,
 }
 
@@ -111,9 +116,6 @@ pub(crate) enum WorkspaceAction {
     Auto,
     Analyze,
     Listen,
-    ListenRange {
-        count: u32,
-    },
     Cast,
     Compact,
 }
@@ -151,8 +153,6 @@ pub(crate) struct StartRun {
 pub(crate) struct SessionInfo {
     pub id: String,
     pub project_id: String,
-    pub task_kind: String,
-    pub chapter_id: Option<String>,
     pub title: String,
     pub configuration: Option<Configuration>,
     pub context_compaction_run_id: Option<String>,

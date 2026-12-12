@@ -273,10 +273,7 @@ function TaskLink({
           </>
         )}
       </div>
-      <TaskArtifacts
-        results={task.results}
-        chapterId={ai.snapshot?.contexts[entry.runId ?? ""]?.chapterId}
-      />
+      <TaskArtifacts results={task.results} />
       {stopState === "failed" && (
         <p
           role="alert"
@@ -394,7 +391,6 @@ function Directory({ compact = false }: { compact?: boolean }) {
 type SubagentTranscriptValue = {
   entry: Entry;
   lastAssistantId?: string;
-  chapterId?: string | null;
 };
 
 const SubagentTranscriptContext = createContext<SubagentTranscriptValue | null>(
@@ -478,11 +474,11 @@ function SubagentEmptyState() {
 }
 
 function SubagentTrailingArtifacts() {
-  const { entry, chapterId } = useSubagentTranscript();
+  const { entry } = useSubagentTranscript();
   if (!entry.task.results?.length) return null;
   return (
     <div className="py-3">
-      <TaskArtifacts results={entry.task.results} chapterId={chapterId} />
+      <TaskArtifacts results={entry.task.results} />
     </div>
   );
 }
@@ -521,10 +517,9 @@ function Transcript({ entry }: { entry: Entry }) {
   const lastAssistantId = visibleMessages
     ?.filter((m) => m.role === "assistant")
     .at(-1)?.id;
-  const chapterId = ai.snapshot?.contexts[entry.runId ?? ""]?.chapterId;
   const transcriptValue = useMemo(
-    () => ({ entry, lastAssistantId, chapterId }),
-    [entry, lastAssistantId, chapterId],
+    () => ({ entry, lastAssistantId }),
+    [entry, lastAssistantId],
   );
   const running = entry.task.state === "running";
   return (

@@ -5,6 +5,7 @@ pub(crate) mod ai_session;
 pub(crate) mod analysis_candidate;
 pub(crate) mod analysis_edit;
 pub(crate) mod analysis_input;
+pub(crate) mod analysis_job;
 pub(crate) mod analysis_state;
 pub(crate) mod analysis_version;
 pub(crate) mod analysis_window;

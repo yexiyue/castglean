@@ -26,7 +26,7 @@ for (const locale of ["zh", "en"]) {
     const assistant = page.getByRole("complementary", { name: en ? "AI assistant and inspector" : "AI 助手与检查器" });
     await expect(assistant.getByText(selected, { exact: true })).toBeVisible();
     const calls = () => page.evaluate(() => window.fixture.calls.filter(({ command }) =>
-      ["agent_start", "chapter_analysis_start", "chapter_analysis_edit"].includes(command),
+      ["agent_start", "chapter_analysis_edit"].includes(command),
     ));
     expect(await calls()).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("selection-attribution-draft.png"), animations: "disabled" });

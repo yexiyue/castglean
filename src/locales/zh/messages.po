@@ -3745,7 +3745,6 @@ msgstr "已导出到 {0}。"
 #~ msgstr "已导出旧版本"
 
 #. 模型资源已全部就绪
-#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
 #: src/lib/models.ts
 msgid "已就绪"
 msgstr "已就绪"
@@ -5119,8 +5118,8 @@ msgid "播放旧版本"
 msgstr "播放旧版本"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "播放本章"
-msgstr "播放本章"
+#~ msgid "播放本章"
+#~ msgstr "播放本章"
 
 #: src/components/projects/source-actions.tsx
 msgid "播放此片段"
@@ -5785,8 +5784,8 @@ msgid "无法读取章节分析或待检查项，已有结果保留。"
 msgstr "无法读取章节分析或待检查项，已有结果保留。"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "无法读取章节音频"
-msgstr "无法读取章节音频"
+#~ msgid "无法读取章节音频"
+#~ msgstr "无法读取章节音频"
 
 #: src/components/models/model-resource-feedback.tsx
 msgid "无法连接下载源"
@@ -5978,6 +5977,11 @@ msgstr "暂无验证"
 msgid "暂时关闭"
 msgstr "暂时关闭"
 
+#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/components/projects/imported-workspace.tsx
+msgid "暂时无法读取分析进度"
+msgstr "暂时无法读取分析进度"
+
 #. 没有可推荐先准备的朗读模型时的说明
 #: src/components/models/model-center.tsx
 msgid "暂时没有可推荐先准备的朗读模型："
@@ -6150,7 +6154,6 @@ msgstr "未变化"
 
 #. 音色任务未成功结束
 #: src/components/assistant-ui/elements/thread.aui.tsx
-#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
 #: src/components/projects/import-file-row.tsx
 #: src/components/voices/studio-job-feedback.tsx
 msgid "未完成"
@@ -6440,8 +6443,8 @@ msgid "本章声音设置"
 msgstr "本章声音设置"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "本章多角色版已就绪"
-msgstr "本章多角色版已就绪"
+#~ msgid "本章多角色版已就绪"
+#~ msgstr "本章多角色版已就绪"
 
 #: src/components/projects/chapter-generation-check.tsx
 msgid "本章尚未分析"
@@ -6678,8 +6681,8 @@ msgid "查看章节目录"
 msgstr "查看章节目录"
 
 #: src/components/assistant-ui/thread/task-artifacts.tsx
-msgid "查看章节音频"
-msgstr "查看章节音频"
+#~ msgid "查看章节音频"
+#~ msgstr "查看章节音频"
 
 #. placeholder {0}: counts.read
 #: src/components/assistant-ui/elements/activity-group.tsx
@@ -7151,7 +7154,7 @@ msgstr "正在准备旁白"
 msgid "正在准备章节音频…"
 msgstr "正在准备章节音频…"
 
-#. placeholder {0}: project.chapters.find((c) => c.id === ai.snapshot?.run?.workspaceContext?.chapterId)?.title ?? t`章节`
+#. placeholder {0}: project.chapters.find((c) => c.id === analysisChapterId)?.title ?? t`章节`
 #: src/components/projects/imported-workspace.tsx
 msgid "正在分析 {0}"
 msgstr "正在分析 {0}"
@@ -7422,8 +7425,8 @@ msgstr "正在生成…"
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "正在生成多角色版 · {0}/{1}"
-msgstr "正在生成多角色版 · {0}/{1}"
+#~ msgid "正在生成多角色版 · {0}/{1}"
+#~ msgstr "正在生成多角色版 · {0}/{1}"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在生成归属建议…"
@@ -8140,8 +8143,8 @@ msgid "生成两段试听"
 msgstr "生成两段试听"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "生成中"
-msgstr "生成中"
+#~ msgid "生成中"
+#~ msgstr "生成中"
 
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
@@ -8778,8 +8781,8 @@ msgid "等待生成音频"
 msgstr "等待生成音频"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
-msgid "等待用户回答"
-msgstr "等待用户回答"
+#~ msgid "等待用户回答"
+#~ msgstr "等待用户回答"
 
 #: src/components/models/model-resource-feedback.tsx
 msgid "等待相关任务结束后重试，无需重复发起下载。"
@@ -9941,8 +9944,8 @@ msgid "读取后停止恢复「{target}」"
 msgstr "读取后停止恢复「{target}」"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "读取失败"
-msgstr "读取失败"
+#~ msgid "读取失败"
+#~ msgstr "读取失败"
 
 #: src/components/chapter-structure/recovery.tsx
 msgid "读取当前目录"
@@ -9971,8 +9974,8 @@ msgstr "读取更多会话"
 #~ msgstr "读取模型…"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "读取章节音频…"
-msgstr "读取章节音频…"
+#~ msgid "读取章节音频…"
+#~ msgstr "读取章节音频…"
 
 #: src/components/voices/tts-rating.tsx
 msgid "读错或有杂音"
@@ -11642,6 +11645,7 @@ msgstr "章"
 #~ msgid "章内片段 {0}"
 #~ msgstr "章内片段 {0}"
 
+#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/projects/heading-rules-editor.tsx
 #: src/components/projects/imported-workspace.tsx
 #: src/components/projects/project-search.tsx
@@ -11794,16 +11798,16 @@ msgid "章节阅读视图"
 msgstr "章节阅读视图"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "章节音频"
-msgstr "章节音频"
+#~ msgid "章节音频"
+#~ msgstr "章节音频"
 
 #: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
 #~ msgid "章节音频任务"
 #~ msgstr "章节音频任务"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-msgid "章节音频未完成"
-msgstr "章节音频未完成"
+#~ msgid "章节音频未完成"
+#~ msgstr "章节音频未完成"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "章节音频读取失败"

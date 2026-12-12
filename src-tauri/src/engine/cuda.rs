@@ -1,4 +1,6 @@
 //! CUDA readiness and per-model device selection owned by the Windows host.
+#[cfg(any(windows, test))]
+pub(super) mod staging;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -7,7 +9,7 @@ pub(crate) use super::cuda_client::CudaClient as Client;
 pub(crate) use windows::{State, active, load, preferred, ready};
 
 #[cfg(windows)]
-use windows::{enable, spawn_status};
+use windows::{Preference, set_preference, spawn_status};
 
 #[derive(Clone, Copy, serde::Serialize, specta::Type)]
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -59,7 +61,12 @@ pub(crate) async fn cuda_runtime_enable(
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
-        enable(&app, enabled).await.map_err(|error| {
+        let action = if enabled {
+            Preference::Enable
+        } else {
+            Preference::Disable
+        };
+        set_preference(&app, action).await.map_err(|error| {
             tracing::warn!(event = "cuda_runtime_prepare_failed", %error);
             "cuda_runtime_prepare_failed".into()
         })

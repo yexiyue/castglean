@@ -4,6 +4,7 @@ import {
   AssistantRuntimeProvider,
   AuiConfig,
   defineToolkit,
+  type ToolCallMessagePartProps,
   Tools,
   useAuiState,
 } from "@assistant-ui/react";
@@ -33,13 +34,14 @@ import { AgentQuestionGroup } from "@/components/assistant-ui/tools/agent-questi
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
   AgentToolUI,
-  DelegatedAnalysisTool,
+  ChapterAnalysisTool,
   ListenToChapterTool,
   SelectionAttributionTool,
   SplitProposalTool,
   useAgentToolPresentation,
 } from "@/components/assistant-ui/tools/agent-tool-ui";
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
+import { ChapterListProgress } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
   DomainToolResult,
   domainToolNames,
@@ -50,7 +52,6 @@ import {
   DomainToolProvider,
   type WorkspaceDomainContext,
 } from "@/components/assistant-ui/tools/domain-tool-context";
-import { ChapterAudioResult } from "@/components/assistant-ui/tools/result-surfaces/chapter-audio-result";
 import {
   StartRecovered,
   StartRecovery,
@@ -91,9 +92,14 @@ const toolConfig = AuiConfig({
         render: ListenToChapterTool,
         display: "standalone",
       },
+      analyze_chapters: {
+        type: "backend",
+        render: AnalysisCall,
+        display: "standalone",
+      },
       analyze_chapter: {
         type: "backend",
-        render: DelegatedAnalysisTool,
+        render: AnalysisCall,
         display: "standalone",
       },
     }),
@@ -120,6 +126,25 @@ function useWorkspace(): WorkspaceValue {
   const value = useContext(AgentWorkspaceContext);
   if (!value) throw new Error("AgentWorkspaceContext is missing");
   return value;
+}
+
+function AnalysisCall(part: ToolCallMessagePartProps) {
+  const { ai, chapterTitle } = useWorkspace();
+  const messageId = useAuiState((state) => state.message.id);
+  const page = ai.snapshot;
+  const runId = page?.records.find((record) => record.id === messageId)?.runId;
+  return (
+    <>
+      <ChapterAnalysisTool part={part} />
+      {part.toolName === "analyze_chapters" && (
+        <ChapterListProgress
+          part={part}
+          runId={ai.active && page?.run?.id === runId ? runId : undefined}
+          chapterTitle={chapterTitle}
+        />
+      )}
+    </>
+  );
 }
 
 type Props = {
@@ -264,7 +289,6 @@ function AssistantMessageWithResults() {
     run.id !== page?.run?.id &&
     record?.status === "interrupted" &&
     (run.status === "failed" || run.status === "interrupted");
-  const context = run?.workspaceContext;
   const toolResults = new Set(
     Object.values(record?.tools ?? {}).map((item) => item.id),
   );
@@ -354,31 +378,19 @@ function AssistantMessageWithResults() {
                     <p className="text-xs text-muted-foreground">
                       {task.title}
                     </p>
-                    <TaskArtifacts
-                      results={childResults}
-                      chapterId={context?.chapterId}
-                    />
+                    <TaskArtifacts results={childResults} />
                   </div>
                 ) : null;
               })}
-            {results.map((item) =>
-              item.kind === "chapter_audio" && context?.chapterId ? (
-                <ChapterAudioResult
-                  key={item.id}
-                  projectId={projectId}
-                  chapterId={context.chapterId}
-                  runId={item.id}
-                />
-              ) : (
-                <AgentResult
-                  key={item.id}
-                  projectId={projectId}
-                  reference={item}
-                  version={domain?.version}
-                  onReview={domain?.onReview}
-                />
-              ),
-            )}
+            {results.map((item) => (
+              <AgentResult
+                key={item.id}
+                projectId={projectId}
+                reference={item}
+                version={domain?.version}
+                onReview={domain?.onReview}
+              />
+            ))}
           </>
         }
       />

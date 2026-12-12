@@ -327,23 +327,6 @@ pub(crate) struct ChapterAudioStatusView {
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
 pub(crate) struct ChapterAudioUpdate(pub ChapterAudioRunView);
 
-#[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChapterListeningRequested {
-    pub goal_id: String,
-    pub project_id: String,
-    pub chapter_id: String,
-}
-
-#[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChapterListeningReady {
-    pub goal_id: String,
-    pub project_id: String,
-    pub chapter_id: String,
-    pub run_id: String,
-}
-
 /// Domain errors, named for stable IPC classification.
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]

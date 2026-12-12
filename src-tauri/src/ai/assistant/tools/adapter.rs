@@ -7,7 +7,7 @@ use rig_core::{
 };
 use schemars::JsonSchema;
 use serde_json::Value;
-use std::{convert::Infallible, marker::PhantomData};
+use std::{convert::Infallible, marker::PhantomData, sync::Arc};
 
 pub(super) trait Arguments: serde::de::DeserializeOwned + JsonSchema + Send + Sync {
     const NAME: &'static str;
@@ -94,6 +94,15 @@ impl Arguments for AnalyzeChapter {
     }
 }
 
+impl Arguments for AnalyzeChapters {
+    const NAME: &'static str = "analyze_chapters";
+    const DESCRIPTION: &'static str = "Main assistant only. Analyze an explicitly requested list of 1 to 8 distinct chapter IDs from directory. The host runs them in parallel and reports each result or failure. Do not delegate fixed chapter lists.";
+    const READ_ONLY: bool = false;
+    fn command(self) -> Command {
+        Command::AnalyzeChapters(self)
+    }
+}
+
 impl Arguments for ListenToChapter {
     const NAME: &'static str = "listen_to_chapter";
     const DESCRIPTION: &'static str = "Play the selected chapter with character voices. For an explicitly requested consecutive range starting here, pass chapter_count including this chapter. The host resolves the range, applies book settings, and reports actual progress. Ask for the exact range if the request is ambiguous.";
@@ -127,31 +136,23 @@ pub(in crate::ai::assistant) enum Scope {
     Selection,
 }
 impl Scope {
-    pub(in crate::ai::assistant) fn from_context(
-        task: &str,
-        context: Option<&ai::WorkspaceContext>,
-    ) -> Result<Self, ai::AiError> {
-        match task {
-            "project_assistant" if context.is_some() => {
-                Ok(if context.is_some_and(|c| c.selection.is_some()) {
-                    Self::Selection
-                } else {
-                    Self::Project
-                })
-            }
-            _ => Err(ai::AiError::InvalidRequest),
+    pub(in crate::ai::assistant) fn for_workspace(context: &ai::WorkspaceContext) -> Self {
+        if context.selection.is_some() {
+            Self::Selection
+        } else {
+            Self::Project
         }
     }
 }
 
 pub(super) struct WorkspaceTool<A> {
-    tools: WorkspaceTools,
+    tools: Arc<WorkspaceTools>,
     args: PhantomData<A>,
 }
 impl<A> WorkspaceTool<A> {
-    fn new(tools: WorkspaceTools) -> Self {
+    fn new(tools: &Arc<WorkspaceTools>) -> Self {
         Self {
-            tools,
+            tools: Arc::clone(tools),
             args: PhantomData,
         }
     }
@@ -217,22 +218,24 @@ impl WorkspaceTools {
     ) -> rig_agent::tool::server::ToolServerHandle {
         use rig_agent::tool::server::ToolServer;
         let server = ToolServer::new();
+        let tools = Arc::new(self.clone());
         match scope {
-            Scope::Selection => server.tool(WorkspaceTool::<SuggestSelectionAttribution>::new(
-                self.clone(),
-            )),
+            Scope::Selection => {
+                server.tool(WorkspaceTool::<SuggestSelectionAttribution>::new(&tools))
+            }
             Scope::Project => server
-                .tool(WorkspaceTool::<ai::plan::UpdatePlan>::new(self.clone()))
-                .tool(WorkspaceTool::<RequestInput>::new(self.clone()))
-                .tool(WorkspaceTool::<Directory>::new(self.clone()))
-                .tool(WorkspaceTool::<SearchHeadings>::new(self.clone()))
-                .tool(WorkspaceTool::<ReadContext>::new(self.clone()))
-                .tool(WorkspaceTool::<ListenToChapter>::new(self.clone()))
-                .tool(WorkspaceTool::<ReadAnalysis>::new(self.clone()))
-                .tool(WorkspaceTool::<AnalyzeChapter>::new(self.clone()))
-                .tool(WorkspaceTool::<CastVoices>::new(self.clone()))
-                .tool(WorkspaceTool::<FinishSplitting>::new(self.clone()))
-                .tool(WorkspaceTool::<CompareRules>::new(self.clone())),
+                .tool(WorkspaceTool::<ai::plan::UpdatePlan>::new(&tools))
+                .tool(WorkspaceTool::<RequestInput>::new(&tools))
+                .tool(WorkspaceTool::<Directory>::new(&tools))
+                .tool(WorkspaceTool::<SearchHeadings>::new(&tools))
+                .tool(WorkspaceTool::<ReadContext>::new(&tools))
+                .tool(WorkspaceTool::<ListenToChapter>::new(&tools))
+                .tool(WorkspaceTool::<ReadAnalysis>::new(&tools))
+                .tool(WorkspaceTool::<AnalyzeChapter>::new(&tools))
+                .tool(WorkspaceTool::<AnalyzeChapters>::new(&tools))
+                .tool(WorkspaceTool::<CastVoices>::new(&tools))
+                .tool(WorkspaceTool::<FinishSplitting>::new(&tools))
+                .tool(WorkspaceTool::<CompareRules>::new(&tools)),
         }
         .run()
     }

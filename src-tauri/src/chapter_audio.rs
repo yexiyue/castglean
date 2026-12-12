@@ -12,15 +12,14 @@ mod export;
 mod group_voices;
 mod listening;
 pub(crate) use group_voices::references as group_voice_references;
-pub(crate) use listening::{
-    ListeningEnd, ListeningJob, PrepareError, complete_cast, needs_analysis,
-};
+pub(crate) use listening::{complete_cast, needs_analysis};
 pub(crate) mod media;
 pub(crate) mod plan;
 mod playback;
 mod reuse;
 pub(crate) mod store;
 mod types;
+mod wav;
 mod waveform;
 
 pub(crate) use execution::memory::available_bytes as available_synthesis_memory;
@@ -92,8 +91,7 @@ pub(crate) fn exporting_book(app: &tauri::AppHandle, project_id: &str) -> bool {
 /// 启动恢复后注册域状态：上次在途任务标为中断，不自动重新生成。
 pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     let root = crate::storage::data(app).join("chapter-audio");
-    std::fs::create_dir_all(&root)?;
-    let state = ChapterAudioState::new(root);
+    let state = ChapterAudioState::open(root)?;
     let db = app.state::<sea_orm::DatabaseConnection>().inner().clone();
     tauri::async_runtime::block_on(store::recover(&db, &state))
         .map_err(|_| tauri::Error::Io(std::io::Error::other("chapter audio recovery failed")))?;

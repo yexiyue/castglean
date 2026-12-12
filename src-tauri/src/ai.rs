@@ -3,9 +3,11 @@ pub(crate) const PROTOCOL_VERSION: i32 = 2;
 
 pub(crate) mod assistant;
 pub(crate) mod budget;
+pub(crate) mod commands;
 pub(crate) mod dispatch;
 pub(crate) mod ecs;
 #[cfg(test)]
+#[path = "ai/tests/efficiency/experiment.rs"]
 pub(crate) mod efficiency;
 pub(crate) mod failure;
 pub(crate) mod history;
@@ -22,18 +24,17 @@ mod service;
 pub(crate) mod stream;
 pub(crate) mod tasks;
 #[cfg(test)]
+#[path = "ai/tests/support.rs"]
 mod test_support;
 pub(crate) mod tool_input;
 pub(crate) mod tools;
 mod types;
 pub(crate) use history::active_tasks;
+#[cfg(test)]
 pub(crate) use history::page as history_page;
+pub(crate) use service::create as create_session;
 #[cfg(test)]
 pub(crate) use service::start as start_run;
-pub(crate) use service::{
-    create as create_session, replay as replay_request, run_configuration,
-    start_analysis as start_analysis_run, start_desktop as start_desktop_run,
-};
 pub(crate) use types::{
     AiError, Budget, Configuration, CreateSession, HistoryPage, Message, RunFailure, RunInfo,
     RunStatus, SessionCursor, SessionInfo, SessionPage, StartRun, Trigger, WorkspaceAction,

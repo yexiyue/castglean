@@ -31,13 +31,15 @@
 
 设计采用 KISS、DRY、YAGNI 与 SOLID 的职责/依赖边界：共享真实重复能力，接口只围绕实际替换点建立，不为预期业务创建层层空壳。详细职责与实施状态以 [设计](../openspec/specs/background-ai-execution/spec.md) 和 [任务](../openspec/specs/background-ai-execution/spec.md) 为准；主界面已接本地工程及共享 AI 协议，真实桌面验收仍须独立验证。
 
-通用 AI 用例目前由 `ai/service.rs` 直接拥有跨表事务，`ai/history.rs` 做有界分页读取，`agent_commands.rs` 仅处理 IPC 与当前模型绑定。接受发送时，用户消息和 queued run 同时提交，重复 request_id 比较请求摘要；重试新建 run，不覆盖旧记录。SQLite 写用例先取得写锁再读判定状态，避免读快照升级写事务时的竞争；不把短事务扩展到模型请求或文件解码。消息工具 JSON 在绑定中使用 `unknown`，业务结果引用有独立类型，不为通用 JSON 放宽全局 BigInt 检查。相关行为以[会话测试](../src-tauri/src/ai/service.rs)为证据；Worker 已接入共享执行；前端通过 `DesktopAgent`、官方 AG-UI runtime 和 `use-ai-session` 接入。
+通用 AI 用例目前由 `ai/service.rs` 直接拥有跨表事务，`ai/history.rs` 做有界分页读取，[`ai/commands.rs`](../src-tauri/src/ai/commands.rs) 处理 IPC 和当前模型绑定。接受发送时，用户消息和 queued run 同时提交，重复 request_id 比较请求摘要；重试新建 run，不覆盖旧记录。SQLite 写用例先取得写锁再读判定状态，避免读快照升级写事务时的竞争；不把短事务扩展到模型请求或文件解码。消息工具 JSON 在绑定中使用 `unknown`，业务结果引用有独立类型，不为通用 JSON 放宽全局 BigInt 检查。相关行为以[会话测试](../src-tauri/src/ai/service.rs)为证据；Worker 已接入共享执行；前端通过 `DesktopAgent`、官方 AG-UI runtime 和 `use-ai-session` 接入。
 
 `ai/runs.rs` 拥有执行租约和事务写入边界：`claim` 条件领取，`Lease` 的身份字段私有，后续消息、计数和检查点先在同一事务校验 owner/generation。领域用例可在此事务内同时提交候选，基础模块不反向依赖分章类型。`ai/budget.rs` 只执行确定性计数规则，模型对话由 Rig 会话日志持久化。`jobs.rs` 负责宿主所有者锁及启动恢复，`jobs/runtime.rs` 负责准入、可恢复派发和执行入口，`jobs/consumer.rs` 创建并监督 Worker。WorkerBuilder 在 spawn 前构造，运行在宿主 runtime；队列 payload 仅含 run_id，不把模型对象、正文或候选塞进队列。模型调用与工具扫描不占数据库写事务，handler 不自动重试已开始的执行。工具受理由宿主租约保护。专业工具以原调用身份冻结输入，退出写事务后进入领域服务。
 
 跨表用例由最外层事务发布一次会话 cursor，不能由消息、预算、检查点 helper 各自递增，避免一次业务提交产生不存在的回放序号。执行写入通过 `ai/runs::commit` 统一发布 cursor；`ai/tools.rs` 只保存一次工具事实，通用完成回调不得覆盖领域已提交的结果引用。`project/partition.rs` 是人工编辑与模型建议共用的纯目录计算，`novel_import/splitting` 拥有候选校验、查询和人工决定，`ai/assistant/tools/splitting.rs` 持有分章工具的发布事务；`project/store::prepare` 在事务外完成来源验证和撤销元数据编码，`write` 可加入候选/回执事务。撤销序列化直接构造来源引用，不先复制全文再删除字段。具体故障回归见[候选事务测试](../src-tauri/src/novel_import/splitting/store.rs)。
 
-`ai/stream.rs` 只维护有界交付缓冲和订阅：提交包按 cursor 排序，`ai/protocol.rs` 定义 AG-UI 页面契约。`protocol/request.rs` 解析用户输入，`page.rs` 从权威记录装配页面，`transcript.rs` 生成有序消息，`events.rs` 维护恢复与增量事件的生命周期。执行租约在提交后通知 Hub，通知失败不能回滚已提交业务；缺口要求 resync，慢消费者由确认窗口隔离。Channel 的发送泵不持有执行事务或调度许可。`src/lib/ai/agent.ts` 与 `use-ai-session` 是可丢弃投影，恢复、取消阅读和重连不得重新启动模型；首次发送才创建空会话，StrictMode 清理只解除订阅。旧 AI SDK transport、流解码与专用 DTO 已移除。
+[`ai/stream.rs`](../src-tauri/src/ai/stream.rs) 按会话协调历史快照和订阅登记。登记表只保存弱引用，读取数据库时不占用登记表锁。没有订阅者的提交跳过页面构造，后续订阅从 SQLite 恢复。提交包按 cursor 排序，`ai/protocol.rs` 定义 AG-UI 页面契约。`protocol/request.rs` 解析用户输入，`page.rs` 从权威记录装配页面，`transcript.rs` 生成有序消息，`events.rs` 维护恢复与增量事件的生命周期。执行租约在提交后通知 Hub，通知失败不能回滚已提交业务；缺口要求 resync，慢消费者由确认窗口隔离。Channel 的发送泵不持有执行事务或调度许可。
+
+前端由 [`use-assistant-sessions`](../src/hooks/use-assistant-sessions.ts) 管理工程会话列表和草稿身份，首次发送才创建会话。[`requests.ts`](../src/lib/ai/requests.ts) 负责本轮输入、受理和查单，[`history.ts`](../src/lib/ai/history.ts) 合并历史和实时窗口，[`agent.ts`](../src/lib/ai/agent.ts) 连接 AG-UI 与 Tauri Channel。历史读取、翻页、StrictMode 清理和重连都不启动模型。
 
 人工保护绑定源区间和字段。部分替换必须计算保护区间差集，保留两侧未替换部分；不能用“有相交就删除整条记录”代替范围更新。来源范围变化时，旧标注只作历史，不与新范围直接差异合并，重新发布需要显式审阅完整新范围。
 
@@ -53,7 +55,7 @@ Windows 集成测试需要自己的 Common Controls v6 manifest：应用目标�
 
 macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表超过 Apple compact unwind 的 16 MiB 偏移范围。`build.rs` 仅在 macOS debug 配置关闭这一条链接提醒，链接器仍按 DWARF 展开。发布构建保留该诊断。
 
-仓库根目录和 `src-tauri` 都可运行 `ohmyrust audit --strict`。两份 `.ohmyrust/project.json` 的豁免只按规则和精确的相对文件路径登记，变更时同步更新路径前缀。v0.2.1 按文件统计行数、克隆和阻塞调用，且可能漏识别测试模块。生产 crate 通过 Clippy 拒绝 `unwrap`、`expect`、`panic` 和跨等待持锁，冗余克隆检查覆盖所有目标。
+仓库根目录和 `src-tauri` 都可运行 `ohmyrust audit --strict`。两份 `.ohmyrust/project.json` 的豁免只按规则和精确的相对文件路径登记，变更时同步更新路径前缀。v0.2.1 按文件统计行数和克隆，也会把同文件内的同步操作关联到异步函数。复查时在临时目录复制宿主的 `src/`、`tests/`、`Cargo.toml`、`build.rs`，不带豁免配置运行 `ohmyrust audit --json`。按规则和文件核对命中次数与登记条目。克隆密度提示要区分共享句柄和深拷贝，阻塞提示要从调用方确认实际的运行线程。生产 crate 通过 Clippy 拒绝 `unwrap`、`expect`、`panic` 和跨等待持锁，冗余克隆检查覆盖所有目标。
 
 排查本地章节任务时，先按 `run_id` 查 `chapter_audio_admission_conflict`，再查 `chapter_audio_recovered_unowned_runs` 和 `chapter_audio_recovery_retrying`。诊断 ZIP 失败查 `diagnostics_export_failed` 的 `stage` 和 `io_kind`。模型资源状态回执查 `model_update_unavailable`；LLM 请求使用 `http_request_id` 对齐 `llm_first_byte`、`llm_http_finished` 和 `llm_request_failed`，成功路径的时序由 `--verbose` 输出。
 
@@ -65,11 +67,11 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 模块按领域职责组织；小型 DTO 集合可集中定义，类型自己的构造、转换与校验和类型放在一起。不要因为文件名为 `types.rs` 就强制分离行为，也不要将无关流程和工具函数塞入其中。模块门面使用显式重导出，公开内容按实际调用需要选择；IPC 类型按命令可达关系导出，不依赖 DTO 的文件位置。共享记录时间由 `timestamp.rs` 提供 Unix 秒字符串，不归属于某个模型服务。
 
-单元测试与被测实现放在同一个 Rust 文件中，用 `#[cfg(test)] mod tests { … }` 组织。通过公开 API 验证的集成测试放在 crate 根目录的 `tests/`。测试正文使用允许公开分发的短样例，不把私人小说放入 fixtures。[Rust Book 的测试组织约定](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
+小型单元测试用 `#[cfg(test)] mod tests { … }` 就近组织。大型套件通过被测模块的 `#[cfg(test)]` 和 `#[path = "foo_test.rs"] mod tests;` 引入，也可放在 `foo/tests/` 下按主题分文件。共享夹具只在测试构建中加载。保留脚本、子进程按全名调用的入口，移动评测依赖时同步核对实现指纹。通过公开 API 验证的集成测试放在 crate 根目录的 `tests/`。测试正文使用允许公开分发的短样例，不把私人小说放入 fixtures。[Rust Book 的测试组织约定](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
 
 ### 章节合成与朗读
 
-`chapter_audio/plan.rs` 从原文与绑定构造单元并集中解读历史配置，`reuse.rs` 判定续跑与局部重做范围，`admission.rs` 编排准入，`store.rs` 负责提交时的复核和持久化。只读路由共享模型目录快照，资源订阅在副本上叠加变化。`tts_routing/observations.rs` 管理本机评价与耗时证据，`order.rs` 负责设置读写。盲听的请求冻结、记录读写和到期清理分别在 `voice_binding/comparison/` 的 `freeze.rs`、`records.rs` 和 `retention.rs` 中完成。
+`chapter_audio/plan.rs` 从原文与绑定构造单元并集中解读历史配置，`plan/preflight.rs` 读取合成依赖，`plan/segmentation.rs` 划分朗读范围。`reuse.rs` 判定续跑与局部重做范围，`admission.rs` 编排准入，`store.rs` 负责提交时的复核和持久化。查询、文件暂存和任务状态转换分别由 `store/query.rs`、`store/staging.rs` 和 `store/lifecycle.rs` 处理。只读路由共享模型目录快照，资源订阅在副本上叠加变化。`tts_routing/observations.rs` 管理本机评价与耗时证据，`order.rs` 负责设置读写。盲听的请求冻结、记录读写和到期清理分别在 `voice_binding/comparison/` 的 `freeze.rs`、`records.rs` 和 `retention.rs` 中完成。
 
 ## 前端约定
 
@@ -239,7 +241,9 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 ## 章节分析的职责边界
 
-只维护正式Rig Agent驱动的章节归属分析，不保留退役实现或为了历史实验新增兼容分流。`chapter_analysis/agent_core`只拥有草稿、源范围、身份和纯校验；`agent_runtime`拥有章节归属分析领域hook及脱敏事件，模型执行复用`ai/ecs`；`execution`负责冻结输入校验与派发，`execution_agent`负责阶段检查点和领域转换；`publication`拥有一次结果发布事务；`observation`只做进度、只读预审和诊断投影；`query`只做工程标注查询。模型调用不持有SQLite写事务，工具不拥有采用权限。
+快捷操作、工具和收听批次共用 [章节任务](../src-tauri/src/chapter_analysis/jobs.rs)。`jobs` 管理受理、排他、代次、取消与回执，`execution` 校验冻结输入并派发，`execution_agent` 管理阶段检查点和领域转换。模型调用期间不持有 SQLite 写事务。`publication` 在同一事务校验执行权、发布结果并保存回执。工具不拥有采用权限。
+
+`chapter_analysis/agent_core` 只拥有草稿、源范围、身份和纯校验。`agent_runtime` 负责归属分析的领域 Hook 及脱敏事件，模型执行复用 `ai/ecs`。`observation` 只做进度、只读预审和诊断投影。`query` 只做工程标注查询。
 
 抽象、封装、模块化和信息隐藏落在这些实际职责上；同时以KISS/YAGNI/DRY/SOLID检查是否有重复逻辑、无用抽象或跨层依赖，不为了形式增加trait、facade或框架。评测复用正式代码且只在测试目标编译；删除专用脚本时同步删除对应测试与过期导航，但保留可复用公开用例及当前机制。兼容性取消不等于删除用户数据或重写Git提交。
 
@@ -261,7 +265,9 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 
 ## 工程助手与专业任务
 
-工程助手平铺分章、归属、选角和收听工具。子 agent 可继承工具或请求其子集。每个工具效果使用自己的稳定调用身份，受理后在任务局部传递，避免并发时按工具名字或参数推断归属。分派的章节分析持有独立运行租约，短事务冻结输入，发布后向原工具补交权威结果。父子和嵌套分析共用根运行的模型请求槽。所需隔离由宿主租约与既有领域校验负责。[子任务协作规格](../openspec/changes/archive/2026-12-07-expand-rig-subagent-workflows/design.md)
+工程助手解释自由输入，直接使用分章、归属、选角和收听工具。固定的章节列表由宿主限并发处理。需要独立判断时可委派受限子任务。每个工具效果使用自己的稳定调用身份，受理后在任务局部传递，避免并发时按工具名或参数推断归属。
+
+助手发起的分析同时校验父运行租约和分析任务代次，父子和嵌套分析共用根运行的模型请求槽。收听批次按需补分析，独立排队和计量，不创建会话。两种来源的进度和取消均按真实归属处理。详见[工程助手与章节任务](knowledge/decisions/assistant-chapter-jobs.md)。
 
 
 ## Agent 执行骨架
@@ -271,7 +277,7 @@ SeaORM JSON列适用 `FromJsonQueryResult`，固定查询投影使用 `FromQuery
 3. 归属窗口和选角审批按领域需要持久化。工具副作用与结果引用由领域事务原子提交。
 4. 执行成功后由宿主检查待答复中断。有中断则 run 为 `waiting_for_input`，对应 invocation 为 `suspended`。否则 run 为 `succeeded`，领域候选可继续待审阅。
 5. 订阅重连只读持久事实，队列重投保持执行身份，由领取 CAS 去重。人工决定按中断身份消费并继续原任务，显式重试建立关联原执行的新 run，复用冻结输入与已确认事实，禁止盲目重放结果不明的远程请求。
-6. 领域事实通过同一应用运行归属，`ai/hook` 通过 `ToolDispatch` 和 `Output` 记录工具和用量。归属只保存参数与结果摘要。选角在任务入口记录一次冻结输入，审批记录工具回执后挂起，最终建议在领域事务中发布。新增差异需在变更设计的对齐审计中说明。
+6. 工程助手的工具和用量由 `ai/hook` 跟踪。归属分析的模型请求按分析任务计量，分析和预审按阶段记录。选角在任务入口记录一次冻结输入，审批记录工具回执后挂起，最终建议在领域事务中发布。新增差异需在变更设计的对齐审计中说明。
 
 归属窗口用 `WINDOW_VERSION` 管理恢复兼容。改变分析或预审语义、工具契约、提示词或持久产物形状时，检查并递增该版本。执行器仍校验来源、窗口计划、冻结角色、别名及配置。窗口内去重由内存草稿负责，恢复只采纳完整分析和预审结果。
 
@@ -326,9 +332,11 @@ UI/UX 设计、审计与打磨以项目内 `impeccable` 为主；`shadcn` 负责
 
 宿主 `ai/protocol/transcript` 投影有序消息快照，`ai/protocol` 投影运行生命周期，`ai/stream` 负责有界交付，`ai/interrupts` 持久化回答。`agent_*` 为唯一 agent IPC。父任务、子任务和只读预审各自持有独立的 Output 与 ToolDispatch 身份，领域结果经各自事务发布。取消先记录 cancelling，等待本地任务退出后收尾。重连和 StrictMode 卸载只解除订阅。工程助手重启时按持久检查点续跑，可重新请求尚未完成的模型轮。工具执行沿用持久回执，数据库错误按实际原因处理。
 
+[`ai/tasks.rs`](../src-tauri/src/ai/tasks.rs) 将本次运行的工程上下文加载一次，分派和助手执行共用该输入，持久化写入仍在事务内复核租约。Rig 会话从租约取得会话和运行身份，区分工程对话、手动压缩和章节讨论。手动压缩只处理会话日志，保留模型请求计量，不创建助手回复或注册业务工具。
+
 Rig 阶段间先写入有序转录，后续工具在各自事务写入调用事实。恢复时 Rig 日志续跑，已提交的转录从 SQLite 原序读取。运行终态与未结束的子任务一起提交，AG-UI 子任务生命周期在根运行边界关闭。规格与回放验证见[活动时间线](../openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)。
 
-接收库类型不等于授予业务权限：直接使用 ag-ui 类型，不维护命名修复或通用 schema 拦截；前端完整消息历史不能伪造系统/工具事实，宿主仍校验来源、修订、配置、租约、幂等和人工采用。AG-UI runId 是不透明字符串，不能假定官方 runtime 使用 UUID。runtime append 是不等待受理的 API，产品发送流程通过 DesktopAgent.submit 等待受理结果后才清空对应会话草稿，迟到失败/核对结果不得污染新会话。
+工作台通过 `agent_start` 提交本轮用户文本、回答、重试或压缩。系统指令、工具事实和已加载的会话历史由宿主掌握。宿主仍校验来源、修订、配置、租约、幂等和人工采用。章节批处理和助手工具继续调用宿主内部分析入口。AG-UI runId 是不透明字符串，不能假定官方 runtime 使用 UUID。runtime append 是不等待受理的 API，产品发送流程通过 DesktopAgent.submit 等待受理结果后才清空对应会话草稿，迟到失败/核对结果不得污染新会话。
 
 ## 朗读模型的自动选择顺序（2026-12-09）
 

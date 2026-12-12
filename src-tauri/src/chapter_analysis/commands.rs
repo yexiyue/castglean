@@ -13,13 +13,13 @@ fn resources(app: &tauri::AppHandle) -> Result<(DatabaseConnection, PathBuf), An
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn chapter_analysis_run_diagnostics(
+pub(crate) async fn chapter_analysis_job_diagnostics(
     db: tauri::State<'_, DatabaseConnection>,
-    run_id: String,
+    job_id: String,
 ) -> Result<AnalysisDiagnosticDocument, AnalysisError> {
     Ok(AnalysisDiagnosticDocument {
         version: 1,
-        data: super::observation::run(db.inner(), &run_id).await?,
+        data: super::observation::run(db.inner(), &job_id).await?,
     })
 }
 
@@ -27,9 +27,9 @@ pub(crate) async fn chapter_analysis_run_diagnostics(
 #[specta::specta]
 pub(crate) async fn chapter_analysis_ai_review(
     db: tauri::State<'_, DatabaseConnection>,
-    run_id: String,
+    job_id: String,
 ) -> Result<Option<AnalysisDiagnosticDocument>, AnalysisError> {
-    Ok(super::observation::review(db.inner(), &run_id)
+    Ok(super::observation::review(db.inner(), &job_id)
         .await?
         .map(|data| AnalysisDiagnosticDocument { version: 1, data }))
 }
@@ -106,41 +106,6 @@ pub(crate) async fn chapter_analysis_edit(
     })
     .await
     .map_err(|_| AnalysisError::WriteFailed)?
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn chapter_analysis_start(
-    app: tauri::AppHandle,
-    request: crate::ai::protocol::AgentRequest,
-) -> Result<crate::ai::RunInfo, crate::ai::AiError> {
-    let gate = app.state::<crate::desktop_updates::InstallGate>();
-    let _admission =
-        crate::desktop_updates::admit(gate.inner()).map_err(|()| crate::ai::AiError::Busy)?;
-    use std::sync::Arc;
-    let request = request.into_start()?;
-    let db = app.state::<DatabaseConnection>();
-    if let Some(run) = crate::ai::replay_request(db.inner(), &request).await? {
-        let input = super::input::read(db.inner(), &run.id).await?;
-        if input.action != super::input::Action::Analyze {
-            return Err(crate::ai::AiError::Conflict);
-        }
-        return Ok(run);
-    }
-    let llm = app.state::<Arc<crate::llm::LlmState>>();
-    let connection = llm
-        .acquire(&request.configuration.selection)
-        .map_err(|_| crate::ai::AiError::ConfigurationUnavailable)?;
-    if connection.connection.revision != request.configuration.revision {
-        return Err(crate::ai::AiError::ConfigurationChanged);
-    }
-    let result = crate::ai::start_analysis_run(db.inner(), request).await?;
-    let _ = app
-        .state::<Arc<crate::ai::stream::Hub>>()
-        .publish(&result.session_id)
-        .await;
-    app.state::<Arc<crate::jobs::Runtime>>().wake();
-    Ok(result)
 }
 
 #[tauri::command]
@@ -242,13 +207,42 @@ pub(crate) async fn chapter_analysis_excerpt(
     .map_err(|_| AnalysisError::ReadFailed)?
 }
 
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(crate) enum AnalysisProgressTarget {
+    Job { id: String },
+    Assistant { run_id: String, chapter_id: String },
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn chapter_analysis_progress(
     db: tauri::State<'_, DatabaseConnection>,
-    run_id: String,
+    target: AnalysisProgressTarget,
 ) -> Result<super::observation::Progress, AnalysisError> {
-    super::observation::progress(db.inner(), &run_id).await
+    let id = match target {
+        AnalysisProgressTarget::Job { id } => id,
+        AnalysisProgressTarget::Assistant { run_id, chapter_id } => {
+            super::jobs::for_chapter(db.inner(), &run_id, &chapter_id)
+                .await
+                .map_err(|_| AnalysisError::ReadFailed)?
+                .filter(|job| {
+                    use crate::ai::RunStatus;
+                    matches!(
+                        job.status,
+                        RunStatus::Queued | RunStatus::Running | RunStatus::Cancelling
+                    )
+                })
+                .ok_or(AnalysisError::NotFound)?
+                .id
+        }
+    };
+    super::observation::progress(db.inner(), &id).await
 }
 
 #[tauri::command]

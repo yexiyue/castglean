@@ -108,7 +108,6 @@ pub(crate) struct Progress {
     pub completed: u32,
     pub total: u32,
     pub resume: bool,
-    pub analyze: bool,
 }
 pub(crate) async fn progress(
     db: &DatabaseConnection,
@@ -124,13 +123,13 @@ pub(crate) async fn progress(
         .filter(crate::database::entity::analysis_window::Column::Ordinal.gte(0))
         .all(&tx)
         .await?;
-    let current_run = crate::database::entity::ai_run::Entity::find_by_id(run_id)
+    let current_run = crate::database::entity::analysis_job::Entity::find_by_id(run_id)
         .one(&tx)
         .await?;
     tx.commit().await?;
     let review = current_run
         .as_ref()
-        .filter(|run| run.status == "running" && !run.cancel_requested)
+        .filter(|run| run.status == "running")
         .and_then(|run| {
             let checkpoint: ReviewProgress =
                 serde_json::from_value(run.checkpoint.clone()?).ok()?;
@@ -249,6 +248,5 @@ pub(crate) async fn progress(
             .try_into()
             .map_err(|_| AnalysisError::InvalidData)?,
         resume: input.resume_input_id.is_some(),
-        analyze: input.action == super::input::Action::Analyze,
     })
 }

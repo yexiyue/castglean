@@ -1,4 +1,5 @@
 //! Desktop-owned worker process. Staging is deleted only after child teardown.
+use super::cuda::staging;
 use super::cuda_protocol::{Command, MAX_FRAME, MAX_PCM_BYTES, Outcome, Reply, Request, VERSION};
 use anyhow::{Context, ensure};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -28,7 +29,7 @@ impl CudaClient {
         let windows = std::env::var_os("SystemRoot").context("Windows system root unavailable")?;
         let system = Path::new(&windows).join("System32");
         let dll_search = std::env::join_paths([&runtime, &system])?;
-        let scratch = tempfile::tempdir_in(scratch.canonicalize()?)?;
+        let scratch = staging::create(scratch)?;
         let mut command = std::process::Command::new(binary);
         command
             .arg(scratch.path())
@@ -95,7 +96,9 @@ impl CudaClient {
         match result {
             Ok(Ok(outcome)) => Ok(outcome),
             failure => {
-                let _ = self.terminate().await;
+                if let Err(error) = self.terminate().await {
+                    tracing::warn!(event = "cuda_worker_termination_failed", %error);
+                }
                 failure.context("CUDA worker timed out")?
             }
         }
@@ -107,18 +110,7 @@ impl CudaClient {
         let scratch = self.scratch.as_ref().context("CUDA worker is closed")?;
         let scratch = scratch.path().to_owned();
         let id = self.last_id;
-        tokio::task::spawn_blocking(move || {
-            let path = scratch.join(format!("{id}.wav"));
-            let scratch_path = scratch.canonicalize()?;
-            ensure!(
-                path.canonicalize()?.parent() == Some(scratch_path.as_path()),
-                "CUDA audio is outside the private staging directory"
-            );
-            let pcm = read_pcm(&path)?;
-            std::fs::remove_file(path)?;
-            Ok(pcm)
-        })
-        .await?
+        tokio::task::spawn_blocking(move || staging::take_pcm(&scratch, id, MAX_PCM_BYTES)).await?
     }
 
     pub(crate) async fn terminate(&mut self) -> anyhow::Result<()> {
@@ -138,7 +130,9 @@ impl Drop for CudaClient {
         let Some(mut child) = self.child.take() else {
             return;
         };
-        let _ = child.start_kill();
+        if let Err(error) = child.start_kill() {
+            tracing::debug!(event = "cuda_worker_kill_failed", kind = ?error.kind());
+        }
         let scratch = self.scratch.take();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
@@ -152,32 +146,4 @@ impl Drop for CudaClient {
             let _ = scratch.keep();
         }
     }
-}
-
-fn read_pcm(path: &Path) -> anyhow::Result<Pcm> {
-    let mut reader = hound::WavReader::open(path)?;
-    let spec = reader.spec();
-    ensure!(
-        spec.sample_format == hound::SampleFormat::Float
-            && spec.bits_per_sample == 32
-            && spec.channels == 1
-            && spec.sample_rate == 24_000,
-        "invalid CUDA PCM format"
-    );
-    ensure!(
-        reader.len() > 0
-            && reader.len() as usize <= MAX_PCM_BYTES / size_of::<f32>()
-            && reader.duration() <= 180 * spec.sample_rate,
-        "CUDA PCM exceeds audio budget"
-    );
-    let samples = reader.samples::<f32>().collect::<Result<Vec<_>, _>>()?;
-    ensure!(
-        samples.iter().all(|sample| sample.is_finite()),
-        "invalid CUDA samples"
-    );
-    Ok(Pcm {
-        samples,
-        channels: spec.channels,
-        sample_rate: spec.sample_rate,
-    })
 }

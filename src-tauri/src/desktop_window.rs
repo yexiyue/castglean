@@ -274,7 +274,9 @@ pub(crate) async fn reveal_file(app: &tauri::AppHandle, path: PathBuf) -> std::i
             }
             Ok(())
         })();
-        let _ = reply.send(outcome);
+        if reply.send(outcome).is_err() {
+            tracing::debug!(event = "finder_receiver_closed");
+        }
     })
     .map_err(std::io::Error::other)?;
     result.await.map_err(std::io::Error::other)?

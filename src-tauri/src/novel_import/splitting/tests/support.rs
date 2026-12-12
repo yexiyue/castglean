@@ -14,8 +14,6 @@ pub(crate) async fn running(db: &DatabaseConnection, state: &LocalProject) -> Le
         CreateSession {
             id: uuid::Uuid::new_v4().to_string(),
             project_id: state.document.project.id.clone(),
-            task_kind: "project_assistant".into(),
-            chapter_id: None,
             title: "分章检查".into(),
         },
     )
@@ -92,5 +90,6 @@ pub(crate) async fn run_assistant(
     max_output_tokens: Option<u32>,
     context_window: Option<u32>,
 ) -> Result<(), RunFailure> {
-    ai::assistant::execute(tools, model, max_output_tokens, context_window).await
+    let turn = ai::tasks::ProjectTurn::load(&tools.db, &tools.lease).await?;
+    ai::assistant::execute(tools, turn, model, max_output_tokens, context_window).await
 }

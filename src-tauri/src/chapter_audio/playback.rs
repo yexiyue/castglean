@@ -1,4 +1,5 @@
 //! Host-owned audio/silence plan shared by playback and WAV export.
+pub(super) use super::wav::silence;
 use super::{ChapterAudioError, ChapterAudioState, arrangement, store};
 use sea_orm::DatabaseConnection;
 use serde::Serialize;
@@ -21,46 +22,6 @@ pub(crate) struct Playback {
     pub chapter_clock: bool,
     pub entries: Vec<Entry>,
     pub gap_index: Option<u32>,
-}
-
-pub(crate) fn silence(
-    state: &ChapterAudioState,
-    run_id: &str,
-    ms: u32,
-    spec: hound::WavSpec,
-) -> Result<(String, f64), ChapterAudioError> {
-    let frames = (f64::from(ms) * f64::from(spec.sample_rate) / 1000.0).round() as u64;
-    let key = format!(
-        "silence:{run_id}:{}:{}:{frames}",
-        spec.sample_rate, spec.channels
-    );
-    let id = crate::project::hash(key.as_bytes())[..32].to_owned();
-    let path = state.run_dir(run_id).join(format!("silence-{id}.wav"));
-    if !path.exists() {
-        std::fs::create_dir_all(state.run_dir(run_id))
-            .map_err(|_| ChapterAudioError::WriteFailed)?;
-        let file = tempfile::NamedTempFile::new_in(state.run_dir(run_id))
-            .map_err(|_| ChapterAudioError::WriteFailed)?;
-        let mut wav = hound::WavWriter::new(file.as_file(), spec)
-            .map_err(|_| ChapterAudioError::WriteFailed)?;
-        for _ in 0..frames * u64::from(spec.channels) {
-            wav.write_sample(0i16)
-                .map_err(|_| ChapterAudioError::WriteFailed)?;
-        }
-        wav.finalize().map_err(|_| ChapterAudioError::WriteFailed)?;
-        file.as_file()
-            .sync_all()
-            .map_err(|_| ChapterAudioError::WriteFailed)?;
-        if let Err(e) = file.persist_noclobber(&path)
-            && e.error.kind() != std::io::ErrorKind::AlreadyExists
-        {
-            return Err(ChapterAudioError::WriteFailed);
-        }
-    }
-    if !state.publish_media(&id, path) {
-        return Err(ChapterAudioError::ReadFailed);
-    }
-    Ok((id, frames as f64 / f64::from(spec.sample_rate) * 1000.0))
 }
 
 /// Called on the blocking pool: disk headers, silence preparation, and DB reads.

@@ -63,7 +63,7 @@ pub(crate) async fn confirm(
     let source = project::Source {
         id: uuid::Uuid::new_v4().to_string(),
         filename: selected.filename,
-        encoding: request.encoding.clone(),
+        encoding: request.encoding,
         raw_sha256: project::hash(&selected.raw),
         sha256: project::hash(text.as_bytes()),
         text,
@@ -100,14 +100,13 @@ pub(crate) async fn confirm(
         &[],
         &CancellationToken::new(),
     )?;
-    let mut issues: Vec<ImportIssue> = serde_json::from_value(state.edit.issues.clone())
-        .map_err(|_| ProjectError::InvalidProject)?;
+    let mut issues: Vec<ImportIssue> =
+        serde_json::from_value(state.edit.issues).map_err(|_| ProjectError::InvalidProject)?;
     issues.extend(detected.issues);
     state.edit.issues = serde_json::to_value(issues).map_err(|_| ProjectError::InvalidProject)?;
     if !request.split {
-        let mut single: Vec<String> =
-            serde_json::from_value(state.edit.single_chapter_sources.clone())
-                .map_err(|_| ProjectError::InvalidProject)?;
+        let mut single: Vec<String> = serde_json::from_value(state.edit.single_chapter_sources)
+            .map_err(|_| ProjectError::InvalidProject)?;
         single.push(source.id.clone());
         state.edit.single_chapter_sources =
             serde_json::to_value(single).map_err(|_| ProjectError::InvalidProject)?;
@@ -115,13 +114,19 @@ pub(crate) async fn confirm(
     let source_id = source.id.clone();
     state.document.project.chapters.extend(detected.chapters);
     state.document.project.volumes.extend(detected.volumes);
-    state.document.project.sources.push(source.clone());
+    state.document.project.sources.push(source);
     state.document.project.revision = request
         .revision
         .checked_add(1)
         .ok_or(ProjectError::TooLarge)?;
     state.document.validate()?;
-    project::publish_source(root, &source, &selected.raw)?;
+    let source = state
+        .document
+        .project
+        .sources
+        .last()
+        .ok_or(ProjectError::InvalidProject)?;
+    project::publish_source(root, source, &selected.raw)?;
     let prepared = store::prepare(root, &state)?;
     let tx = db.begin().await.map_err(|_| ProjectError::WriteFailed)?;
     store::lock(&tx, &request.project_id).await?;

@@ -312,7 +312,7 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
         {batch && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t px-3.5 py-2">
             <BatchSummary batch={batch} />
-            {Object.keys(batch.analysisRuns).length > 0 && (
+            {Object.keys(batch.analysisJobs).length > 0 && (
               <Button
                 size="xs"
                 variant="ghost"

@@ -93,70 +93,89 @@ impl<P: Policy> Accounting for Hook<P> {
 
 #[derive(Clone)]
 pub(super) struct HostEffects {
+    shared: Arc<EffectState>,
+}
+
+struct EffectState {
+    streaming: Streaming,
     #[cfg(test)]
     experiment: Option<Arc<crate::ai::efficiency::Experiment>>,
     #[cfg(test)]
-    probes: Arc<Mutex<HashMap<EffectId, crate::ai::efficiency::Probe>>>,
+    probes: Mutex<HashMap<EffectId, crate::ai::efficiency::Probe>>,
     runtime: Handle,
-    accounting: Arc<dyn Accounting>,
-    serial_tools: Arc<tokio::sync::Mutex<()>>,
-    identities: Arc<Mutex<HashMap<EffectId, EcsCall>>>,
-    child_models: Arc<Mutex<HashSet<EffectId>>>,
-    error: Arc<Mutex<Option<RunFailure>>>,
-    terminal: Arc<AtomicBool>,
-    requests: Arc<AtomicUsize>,
+    accounting: Box<dyn Accounting>,
+    serial_tools: tokio::sync::Mutex<()>,
+    identities: Mutex<HashMap<EffectId, EcsCall>>,
+    child_models: Mutex<HashSet<EffectId>>,
+    error: Mutex<Option<RunFailure>>,
+    terminal: AtomicBool,
+    requests: AtomicUsize,
     max_requests: usize,
     model_slots: Arc<Semaphore>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Streaming {
+    Enabled,
+    Disabled,
+}
+
 impl HostEffects {
-    pub(super) fn new<P: Policy + 'static>(hook: Hook<P>, max_requests: usize) -> Self {
+    pub(super) fn new<P: Policy + 'static>(
+        hook: Hook<P>,
+        max_requests: usize,
+        streaming: Streaming,
+    ) -> Self {
         Self {
-            #[cfg(test)]
-            experiment: crate::ai::efficiency::CURRENT.try_with(Arc::clone).ok(),
-            #[cfg(test)]
-            probes: Arc::default(),
-            runtime: Handle::current(),
-            accounting: Arc::new(hook),
-            serial_tools: Arc::default(),
-            identities: Arc::default(),
-            child_models: Arc::default(),
-            error: Arc::default(),
-            terminal: Arc::default(),
-            requests: Arc::default(),
-            max_requests,
-            model_slots: MODEL_SLOTS
-                .try_with(Arc::clone)
-                .unwrap_or_else(|_| Arc::new(Semaphore::new(MAX_MODEL_REQUESTS))),
+            shared: Arc::new(EffectState {
+                streaming,
+                #[cfg(test)]
+                experiment: crate::ai::efficiency::CURRENT.try_with(Arc::clone).ok(),
+                #[cfg(test)]
+                probes: Default::default(),
+                runtime: Handle::current(),
+                accounting: Box::new(hook),
+                serial_tools: Default::default(),
+                identities: Default::default(),
+                child_models: Default::default(),
+                error: Default::default(),
+                terminal: Default::default(),
+                requests: Default::default(),
+                max_requests,
+                model_slots: MODEL_SLOTS
+                    .try_with(Arc::clone)
+                    .unwrap_or_else(|_| Arc::new(Semaphore::new(MAX_MODEL_REQUESTS))),
+            }),
         }
     }
 
     pub(super) fn identify(&self, identities: HashMap<EffectId, EcsCall>) {
-        if let Ok(mut saved) = self.identities.lock() {
+        if let Ok(mut saved) = self.shared.identities.lock() {
             saved.extend(identities);
         }
     }
 
     pub(super) fn identify_child_model(&self, id: EffectId) {
-        if let Ok(mut models) = self.child_models.lock() {
+        if let Ok(mut models) = self.shared.child_models.lock() {
             models.insert(id);
         }
     }
 
     pub(super) fn fail(&self, reason: RunFailure) {
-        if let Ok(mut error) = self.error.lock() {
+        if let Ok(mut error) = self.shared.error.lock() {
             error.get_or_insert(reason);
         }
     }
 
     pub(super) fn failure(&self) -> Option<RunFailure> {
-        self.error
+        self.shared
+            .error
             .lock()
             .map_or(Some(RunFailure::StorageFailed), |error| *error)
     }
 
     pub(super) fn finished(&self) -> bool {
-        self.terminal.load(Ordering::Acquire)
+        self.shared.terminal.load(Ordering::Acquire)
     }
 
     fn report(&self, failure: RunFailure) -> ErrorReport {
@@ -168,17 +187,16 @@ impl HostEffects {
     async fn on_runtime<F: Future>(&self, future: F) -> F::Output {
         let mut future = std::pin::pin!(future);
         poll_fn(|cx| {
-            let _runtime = self.runtime.enter();
+            let _runtime = self.shared.runtime.enter();
             future.as_mut().poll(cx)
         })
         .await
     }
 
-    pub(super) fn model(&self, handler: ErasedHandler, streaming: bool) -> ErasedHandler {
+    pub(super) fn model(&self, handler: ErasedHandler) -> ErasedHandler {
         ErasedHandler::new(HostModel {
             handler,
             effects: self.clone(),
-            streaming,
         })
         .layered(self.clone())
     }
@@ -206,16 +224,16 @@ impl Intercept for HostEffects {
         if self.finished() {
             return BeforeServe::deny("The domain task is complete");
         }
-        if self.requests.fetch_add(1, Ordering::Relaxed) >= self.max_requests {
+        if self.shared.requests.fetch_add(1, Ordering::Relaxed) >= self.shared.max_requests {
             return BeforeServe::Deny(self.report(RunFailure::BudgetExhausted));
         }
         #[cfg(test)]
-        if let Some(experiment) = &self.experiment {
+        if let Some(experiment) = &self.shared.experiment {
             let probe = experiment.hook("assistant");
             if let Err(error) = self.on_runtime(probe.started(_request)).await {
                 return BeforeServe::Deny(self.report(error));
             }
-            self.probes.lock().unwrap().insert(_id, probe);
+            self.shared.probes.lock().unwrap().insert(_id, probe);
         }
         BeforeServe::Proceed
     }
@@ -223,7 +241,7 @@ impl Intercept for HostEffects {
     async fn after(&self, _id: EffectId, _kind: &EffectKind, result: &ToolReply) -> AfterServe {
         #[cfg(test)]
         {
-            let probe = self.probes.lock().unwrap().remove(&_id);
+            let probe = self.shared.probes.lock().unwrap().remove(&_id);
             if let Some(probe) = probe {
                 let completion = match result {
                     Ok(Answered::Completion(response)) => Some(response.as_ref()),
@@ -235,13 +253,14 @@ impl Intercept for HostEffects {
             }
         }
         let child = self
+            .shared
             .child_models
             .lock()
             .is_ok_and(|mut models| models.remove(&_id));
         match result {
             Ok(Answered::Completion(response)) => {
                 if let Err(failure) = self
-                    .on_runtime(self.accounting.model_finished(response))
+                    .on_runtime(self.shared.accounting.model_finished(response))
                     .await
                 {
                     if child && failure == RunFailure::InvalidResponse {
@@ -270,7 +289,6 @@ impl Intercept for HostEffects {
 struct HostModel {
     handler: ErasedHandler,
     effects: HostEffects,
-    streaming: bool,
 }
 
 impl Serve for HostModel {
@@ -289,15 +307,22 @@ impl Serve for HostModel {
     }
 
     async fn serve(&self, kind: EffectKind, dispatch: Dispatch) -> Reply {
-        let Ok(permit) = self.effects.model_slots.clone().acquire_owned().await else {
+        let Ok(permit) = self
+            .effects
+            .shared
+            .model_slots
+            .clone()
+            .acquire_owned()
+            .await
+        else {
             return Reply::Outcome(Err(self.effects.report(RunFailure::Cancelled)));
         };
         let mut kind = kind;
         let account = if let EffectKind::Completion { request, stream } = &mut kind {
-            *stream &= self.streaming;
+            *stream &= matches!(self.effects.shared.streaming, Streaming::Enabled);
             match self
                 .effects
-                .on_runtime(self.effects.accounting.model_started(request))
+                .on_runtime(self.effects.shared.accounting.model_started(request))
                 .await
             {
                 Ok(account) => account,
@@ -313,7 +338,7 @@ impl Serve for HostModel {
             .await;
         match reply {
             Reply::Stream(mut stream) => {
-                let runtime = self.effects.runtime.clone();
+                let runtime = self.effects.shared.runtime.clone();
                 Reply::Stream(Box::pin(futures_util::stream::poll_fn(move |cx| {
                     let _permit = &permit;
                     let _runtime = runtime.enter();
@@ -359,6 +384,7 @@ impl HostTool {
         let args = serde_json::from_str::<Value>(args).unwrap_or(Value::Null);
         let call = self
             .effects
+            .shared
             .identities
             .lock()
             .ok()
@@ -367,7 +393,7 @@ impl HostTool {
         let _serial = if call.delegated && name == "analyze_chapter" {
             None
         } else {
-            Some(self.effects.serial_tools.lock().await)
+            Some(self.effects.shared.serial_tools.lock().await)
         };
         let id = call.position.clone();
         let outcome = async {
@@ -379,13 +405,14 @@ impl HostTool {
             }
             if let Some((saved, terminal)) = self
                 .effects
+                .shared
                 .accounting
                 .tool_started(&id, &name, &args)
                 .await
                 .map_err(|failure| self.effects.report(failure))?
             {
                 if terminal {
-                    self.effects.terminal.store(true, Ordering::Release);
+                    self.effects.shared.terminal.store(true, Ordering::Release);
                 }
                 return Ok(saved);
             }
@@ -397,6 +424,7 @@ impl HostTool {
                 .await;
             let terminal = self
                 .effects
+                .shared
                 .accounting
                 .tool_finished(&id, &name, &args, &reply)
                 .await
@@ -406,13 +434,13 @@ impl HostTool {
                 std::process::exit(77);
             }
             if terminal {
-                self.effects.terminal.store(true, Ordering::Release);
+                self.effects.shared.terminal.store(true, Ordering::Release);
             }
             reply
         };
         MODEL_SLOTS
             .scope(
-                self.effects.model_slots.clone(),
+                self.effects.shared.model_slots.clone(),
                 ECS_CALL.scope(call, outcome),
             )
             .await

@@ -16,6 +16,7 @@ pub(crate) mod store;
 mod text;
 pub(crate) use text::{TextPage, page as source_text_page, read as read_source_text};
 #[cfg(test)]
+#[path = "project/tests/support.rs"]
 pub(crate) mod test_support;
 pub(crate) use assets::{
     prefixes as source_asset_prefixes, publish_source, text as source_asset_text,

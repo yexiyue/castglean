@@ -99,15 +99,14 @@ impl Output {
             .await?;
         Ok(row.map_or_else(Vec::new, |row| {
             row.parts
-                .parts()
-                .iter()
+                .into_parts()
+                .into_iter()
                 .filter(|part| {
                     matches!(
                         part,
                         MessagePart::Subagent { .. } | MessagePart::Supervision { .. }
                     )
                 })
-                .cloned()
                 .collect()
         }))
     }
@@ -188,10 +187,9 @@ impl Output {
                 .await?
                 .ok_or(AiError::StorageFailed)?;
             let version = row.version as u32;
-            let parts = row.parts.clone();
             let mut update = row.into_active_model();
             update.usage = Set(None);
-            update.update(&tx).await?;
+            let parts = update.update(&tx).await?.parts;
             (id.to_owned(), Some(version), parts)
         } else {
             (
@@ -345,17 +343,16 @@ impl Output {
         let row = Self::assistant_message(lease.session_id(), lease.run_id())
             .one(&tx)
             .await?;
-        let mut parts = row
-            .as_ref()
-            .map_or_else(Vec::new, |row| row.parts.parts().to_vec());
-        if let Some(existing) = &row
-            && parts.iter().any(|part| matches!(part, MessagePart::Result { reference: saved } if saved == &reference))
+        let (saved, mut parts) = Self::unpack(row);
+        if parts.iter().any(
+            |part| matches!(part, MessagePart::Result { reference: saved } if saved == &reference),
+        ) && let Some((id, _)) = saved
         {
             tx.commit().await?;
-            return Ok(existing.id.clone());
+            return Ok(id);
         }
         parts.push(MessagePart::Result { reference });
-        Self::commit_parts(tx, lease, row, parts, false).await
+        Self::commit_parts(tx, lease, saved, parts, false).await
     }
 
     async fn update_parts(
@@ -376,23 +373,30 @@ impl Output {
         } else {
             None
         };
-        let mut parts = row
-            .as_ref()
-            .map_or_else(Vec::new, |row| row.parts.parts().to_vec());
+        let (saved, mut parts) = Self::unpack(row);
         edit(&mut parts)?;
-        *current = Some(Self::commit_parts(tx, &self.lease, row, parts, allow_cancelling).await?);
+        *current = Some(Self::commit_parts(tx, &self.lease, saved, parts, allow_cancelling).await?);
         Ok(())
+    }
+
+    fn unpack(row: Option<ai_message::Model>) -> (Option<(String, u32)>, Vec<MessagePart>) {
+        match row {
+            Some(row) => (Some((row.id, row.version as u32)), row.parts.into_parts()),
+            None => (None, Vec::new()),
+        }
     }
 
     async fn commit_parts(
         tx: DatabaseTransaction,
         lease: &Lease,
-        row: Option<ai_message::Model>,
+        saved: Option<(String, u32)>,
         parts: Vec<MessagePart>,
         allow_cancelling: bool,
     ) -> Result<String, AiError> {
-        let version = row.as_ref().map(|row| row.version as u32);
-        let id = row.map_or_else(|| uuid::Uuid::new_v4().to_string(), |row| row.id);
+        let (id, version) = match saved {
+            Some((id, version)) => (id, Some(version)),
+            None => (uuid::Uuid::new_v4().to_string(), None),
+        };
         runs::write_message(
             &tx,
             lease,
@@ -417,7 +421,6 @@ impl Output {
             .await?
             .ok_or(AiError::StorageFailed)?;
         let version = row.version as u32;
-        let parts = row.parts.clone();
         let mut update = row.into_active_model();
         let value = super::types::TokenUsage {
             input_tokens: usage.input_tokens.and_then(|n| n.try_into().ok()),
@@ -431,7 +434,7 @@ impl Output {
                 None
             },
         );
-        update.update(&tx).await?;
+        let parts = update.update(&tx).await?.parts;
         runs::message(
             &tx,
             &self.lease,

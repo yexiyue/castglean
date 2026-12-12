@@ -1,7 +1,6 @@
 //! IPC accepts semantic identities, never caller-provided filesystem paths.
 use super::*;
 use serde::Serialize;
-use std::io::Read;
 use tauri::{Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_specta::Event;
@@ -165,14 +164,7 @@ pub(crate) async fn select_voice_reference(
                 return Ok(None);
             };
             let path = path.into_path().map_err(|e| e.to_string())?;
-            let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-            let mut wav = Vec::new();
-            file.take(25 * 1024 * 1024 + 1)
-                .read_to_end(&mut wav)
-                .map_err(|e| e.to_string())?;
-            if wav.len() > 25 * 1024 * 1024 {
-                return Err("reference exceeds 25 MiB".into());
-            }
+            let wav = reference::read_wav(&path, "reference exceeds 25 MiB")?;
             let candidate = talechime::VoiceCandidate::new(
                 &format!("voice-{}", uuid::Uuid::new_v4().simple()),
                 &name,

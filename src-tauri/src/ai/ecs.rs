@@ -20,7 +20,7 @@ use sea_orm::DatabaseConnection;
 use tokio_util::sync::CancellationToken;
 
 /// Capture the tool's model budget before moving nested work to a Tokio task.
-pub(super) fn inherit_model_slots<F: Future>(work: F) -> impl Future<Output = F::Output> {
+pub(crate) fn inherit_model_slots<F: Future>(work: F) -> impl Future<Output = F::Output> {
     let slots = effects::MODEL_SLOTS.try_with(std::sync::Arc::clone).ok();
     async move {
         match slots {
@@ -30,22 +30,35 @@ pub(super) fn inherit_model_slots<F: Future>(work: F) -> impl Future<Output = F:
     }
 }
 
+pub(crate) use effects::Streaming;
+
+/// Only saved conversations have a journal. The lease supplies both the
+/// session and request identities, including during recovery.
+pub(crate) struct Session {
+    pub db: DatabaseConnection,
+    pub lease: Lease,
+    pub mode: SessionMode,
+}
+
+pub(crate) enum SessionMode {
+    Compact,
+    Assistant {
+        desktop: Option<(tauri::AppHandle, crate::llm::ModelSelection)>,
+    },
+}
+
 pub(crate) struct Request {
-    pub app: Option<(tauri::AppHandle, crate::llm::ModelSelection)>,
     pub model: DynModel<Completion>,
     pub tools: ToolSet,
     pub instructions: String,
     pub prompt: String,
     pub history: Vec<Message>,
-    pub session: Option<(DatabaseConnection, Lease)>,
-    pub run_id: Option<String>,
+    pub session: Option<Session>,
     pub output: Option<Output>,
     pub token: CancellationToken,
     pub max_output: Option<u32>,
     pub max_requests: usize,
-    pub subagents: bool,
-    pub compact: bool,
-    pub streaming: bool,
+    pub streaming: Streaming,
     pub context_window: Option<u32>,
 }
 
@@ -53,29 +66,8 @@ pub(crate) async fn execute<P: Policy + 'static>(
     request: Request,
     hook: Hook<P>,
 ) -> Result<(), RunFailure> {
-    let persist = request.session.map(|(database, lease)| {
-        store::SessionStore::new(database, tokio::runtime::Handle::current(), lease)
-    });
-    let effects = effects::HostEffects::new(hook, request.max_requests);
-    runner::execute(runner::Run {
-        app: request.app,
-        model: request.model,
-        tools: request.tools,
-        instructions: request.instructions,
-        prompt: Some(request.prompt),
-        history: request.history,
-        persist,
-        output: request.output,
-        token: request.token,
-        effects,
-        max_output: request.max_output,
-        subagents: request.subagents,
-        compact: request.compact,
-        streaming: request.streaming,
-        context_window: request.context_window,
-        run_id: request.run_id,
-    })
-    .await
+    let effects = effects::HostEffects::new(hook, request.max_requests, request.streaming);
+    runner::execute(request, effects).await
 }
 
 #[cfg(test)]

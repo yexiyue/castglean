@@ -1,4 +1,5 @@
 //! Persistable message parts; tool execution facts have one authoritative representation.
+use super::output::Streamed;
 use serde::{Deserialize, Serialize};
 
 const MAX_SUBAGENT_ENTRIES: usize = 512;
@@ -173,13 +174,17 @@ mod tests {
             timing: None,
             entries: Vec::new(),
         };
-        task.push_fragment(false, &"章".repeat(90_000));
+        task.push_fragment(&Streamed::Text(&"章".repeat(90_000)));
         assert_eq!(task.transcript_bytes(), 256 * 1024 - 1);
         task.entries.clear();
         for index in 0..MAX_SUBAGENT_ENTRIES {
-            task.push_fragment(index % 2 == 0, "片段");
+            task.push_fragment(&if index % 2 == 0 {
+                Streamed::Reasoning("片段")
+            } else {
+                Streamed::Text("片段")
+            });
         }
-        task.push_fragment(false, "尾段");
+        task.push_fragment(&Streamed::Text("尾段"));
         assert!(task.record_tool("read".into(), "read_context".into()));
         assert_eq!(task.entries.len(), MAX_SUBAGENT_ENTRIES);
         assert_eq!(task.tool_call_ids().collect::<Vec<_>>(), ["read"]);
@@ -344,7 +349,13 @@ impl SubagentView {
 
     /// Appends a streamed fragment, merging it into the previous entry when
     /// that entry is the same kind, so one paragraph stays one entry.
-    pub(crate) fn push_fragment(&mut self, reasoning: bool, fragment: &str) {
+    pub(crate) fn push_fragment(&mut self, part: &Streamed<'_>) {
+        if let Streamed::BeginModel(anchor) = part {
+            self.begin_model(anchor);
+            return;
+        }
+        let reasoning = part.is_reasoning();
+        let fragment = part.text();
         let room = (256_usize * 1024).saturating_sub(self.transcript_bytes());
         let fragment = &fragment[..fragment.floor_char_boundary(room.min(fragment.len()))];
         if fragment.is_empty() {

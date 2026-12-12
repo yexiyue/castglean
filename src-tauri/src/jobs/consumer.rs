@@ -20,9 +20,9 @@ fn spawn_consumer(
         .parallelize(|future| tokio::spawn(future))
         .data(runtime)
         .build(|job: RunJob, runtime: Data<Arc<Runtime>>| async move {
-            let run_id = job.run_id.clone();
+            let task = job.clone();
             if let Err(error) = runtime.handle(job).await {
-                tracing::warn!(event = "ai_queue_handler_failed", run_id, error_code = %error);
+                tracing::warn!(event = "ai_queue_handler_failed", ?task, error_code = %error);
             }
         });
     workers.spawn(worker.run());

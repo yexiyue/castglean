@@ -1,6 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { chapterTask, continueAiSplitCheck, openRightView } from "../chapter-task.mjs";
 
+test("a late initial session list keeps a conversation created while loading", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&holdSessionList=1");
+  await openRightView(page, "assistant");
+  await page.waitForFunction(() => typeof window.fixture.releaseSessionList === "function");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("核对第一章");
+  await input.press("Enter");
+  const switcher = page.getByRole("button", { name: /^切换会话：/ });
+  await expect(switcher).toContainText("核对第一章");
+  await page.evaluate(() => window.fixture.releaseSessionList());
+  await switcher.click();
+  await expect(page.getByRole("option", { name: "核对第一章", exact: true })).toHaveCount(1);
+});
+
 test("thread viewport follows streaming, keeps the reader's position and offers jump-to-latest", async ({ page }) => {
   await page.goto("/tests/session-messages-fixture.html");
   await expect(page.locator('main[data-ready="true"]')).toBeAttached({ timeout: 20000 });
@@ -132,7 +146,7 @@ test("adjacent replies keep their own rows without displaying a boundary row", a
   await expect(replies).toHaveCount(2);
   await expect(replies.locator('[data-slot="turn-process-trigger"]')).toHaveCount(0);
   await expect(replies.first()).toContainText("前一次回复。");
-  await expect(replies.locator("[data-analysis-run]")).toHaveCount(0);
+  await expect(replies.locator("[data-analysis-job]")).toHaveCount(0);
   await expect(replies.last()).toContainText("合成任务说明，已有内容保留。");
 });
 

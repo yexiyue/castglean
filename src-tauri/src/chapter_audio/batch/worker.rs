@@ -2,13 +2,14 @@
 use super::store::{ChapterStage, Record};
 use crate::{
     ai, chapter_analysis,
+    chapter_analysis::jobs as analysis,
     chapter_audio::{
         self as audio, ChapterAudioInput, ChapterAudioMode, ChapterAudioStart, commands, store,
     },
-    database::entity::ai_run,
     voice_binding,
 };
-use sea_orm::{DatabaseConnection, EntityTrait, TransactionTrait};
+use ai::RunStatus;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use std::sync::Arc;
 use tauri::Manager;
 use tokio_util::sync::CancellationToken;
@@ -39,9 +40,9 @@ pub(super) async fn produce(
         for item in &batch.items {
             if item.chapter.stage == ChapterStage::Analyzing
                 && let Some(id) = &item.analysis_id
+                && analysis::cancel_batch(db, &batch.id, id).await?
             {
-                let _ = ai::runs::cancel(db, id).await;
-                app.state::<Arc<crate::jobs::Runtime>>().cancel(id);
+                app.state::<Arc<crate::jobs::Runtime>>().cancel_analysis(id);
             }
         }
     }
@@ -90,11 +91,12 @@ async fn start_analysis(
     index: usize,
 ) -> anyhow::Result<String> {
     if let Some(id) = batch.items[index].analysis_id.clone() {
-        let previous = ai_run::Entity::find_by_id(&id).one(db).await?;
-        if batch.items[index].chapter.stage == ChapterStage::Analyzing
-            || previous.is_some_and(|run| {
-                matches!(run.status.as_str(), "running" | "queued" | "cancelling")
-            })
+        let status = analysis::batch_status(db, &batch.id, &id).await?;
+        if matches!(
+            status,
+            RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling
+        ) || (batch.items[index].chapter.stage == ChapterStage::Analyzing
+            && status != RunStatus::Interrupted)
         {
             checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
             return Ok(id);
@@ -113,38 +115,24 @@ async fn start_analysis(
         "configuration_changed"
     );
     drop(lease);
-    let id = uuid::Uuid::new_v4().to_string();
-    let chapter = &batch.items[index].chapter;
-    let session = ai::create_session(
-        db,
-        ai::CreateSession {
-            id: id.clone(),
-            project_id: batch.project.clone(),
-            chapter_id: Some(chapter.chapter_id.clone()),
-            task_kind: "chapter_analysis".into(),
-            title: chapter.title.chars().take(120).collect(),
-        },
-    )
-    .await?;
-    admit_analysis(db, batch, index, &session.id, &id, config).await?;
+    let id = admit_analysis(db, batch, index, config).await?;
     app.state::<Arc<crate::jobs::Runtime>>().wake();
     Ok(id)
 }
 
 async fn await_analysis(
     db: &DatabaseConnection,
+    batch: &str,
     id: &str,
     token: &CancellationToken,
 ) -> anyhow::Result<()> {
     loop {
         anyhow::ensure!(!token.is_cancelled(), "stopped");
-        let row = ai_run::Entity::find_by_id(id)
-            .one(db)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("analysis_failed"))?;
-        match row.status.as_str() {
-            "succeeded" => return Ok(()),
-            "running" | "queued" | "cancelling" => wait_for_update(token).await,
+        match analysis::batch_status(db, batch, id).await? {
+            RunStatus::Succeeded => return Ok(()),
+            RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling => {
+                wait_for_update(token).await
+            }
             _ => anyhow::bail!("analysis_failed"),
         }
     }
@@ -153,41 +141,32 @@ async fn admit_analysis(
     db: &DatabaseConnection,
     batch: &mut Record,
     index: usize,
-    session_id: &str,
-    request_id: &str,
     configuration: ai::Configuration,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<String> {
     let source = &batch.items[index].source;
     let tx = db.begin().await?;
-    let revision = crate::project::store::lock(&tx, &source.project_id).await?;
-    let run = ai::start_analysis_run(
+    crate::project::store::lock(&tx, &source.project_id).await?;
+    let run = analysis::admit(
         &tx,
-        ai::StartRun {
-            resume: vec![],
-            workspace_context: None,
-            session_id: session_id.into(),
-            request_id: request_id.into(),
-            configuration,
-            confirm_rebind: false,
-            expected_project_revision: revision,
-            trigger: ai::Trigger::Message {
-                message: "分析本章角色归属".into(),
-            },
-        },
+        &source.project_id,
+        &source.chapter_id,
+        analysis::Origin::Batch(&batch.id),
+        configuration,
+        batch.items[index].analysis_id.as_deref(),
     )
     .await?;
     // The queue can only see the new run once its actual analysis input matches the batch.
     anyhow::ensure!(
-        chapter_analysis::frozen_source(&tx, &run.id).await? == *source,
+        analysis::frozen_source(&tx, &run.id).await? == *source,
         "source_changed"
     );
     let item = &mut batch.items[index];
-    let previous_run = item.analysis_id.replace(run.id);
+    let previous_run = item.analysis_id.replace(run.id.clone());
     let previous_stage = std::mem::replace(&mut item.chapter.stage, ChapterStage::Analyzing);
     let saved = async {
         batch.save(&tx).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(run.id)
     }
     .await;
     if saved.is_err() {
@@ -257,7 +236,7 @@ async fn chapter(
         let mut preflight = check().await?;
         if audio::needs_analysis(&preflight) {
             let id = start_analysis(app, db, batch, index).await?;
-            await_analysis(db, &id, token).await?;
+            await_analysis(db, &batch.id, &id, token).await?;
             preflight = check().await?
         }
         if !preflight.ready {
@@ -387,7 +366,9 @@ async fn prepare_next_analysis(
 #[cfg(test)]
 mod analysis_admission_tests {
     use super::*;
+    use crate::database::entity::analysis_job;
     use sea_orm::ConnectionTrait;
+    use sea_orm::EntityTrait;
 
     #[tokio::test]
     async fn analysis_admission_checks_frozen_source_after_directory_edit() {
@@ -408,18 +389,7 @@ mod analysis_admission_tests {
         )
         .await
         .unwrap();
-        let session = ai::create_session(
-            &db,
-            ai::CreateSession {
-                id: uuid::Uuid::new_v4().to_string(),
-                project_id: "project".into(),
-                chapter_id: Some("chapter".into()),
-                task_kind: "chapter_analysis".into(),
-                title: "分析".into(),
-            },
-        )
-        .await
-        .unwrap();
+        use crate::database::entity::ai_run;
         let config: ai::Configuration = serde_json::from_value(
             ai_run::Entity::find_by_id(lease.run_id())
                 .one(&db)
@@ -437,12 +407,12 @@ mod analysis_admission_tests {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        let error = admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config.clone())
+        let error = admit_analysis(&db, &mut batch, 0, config.clone())
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "source_changed");
         assert!(
-            ai_run::Entity::find_by_id("attempt")
+            analysis_job::Entity::find()
                 .one(&db)
                 .await
                 .unwrap()
@@ -458,13 +428,13 @@ mod analysis_admission_tests {
         .await
         .unwrap();
         assert!(
-            admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config.clone())
+            admit_analysis(&db, &mut batch, 0, config.clone())
                 .await
                 .is_err()
         );
         assert!(batch.items[0].analysis_id.is_none());
         assert!(
-            ai_run::Entity::find_by_id("attempt")
+            analysis_job::Entity::find()
                 .one(&db)
                 .await
                 .unwrap()
@@ -473,28 +443,27 @@ mod analysis_admission_tests {
         db.execute_unprepared("DROP TRIGGER reject_batch")
             .await
             .unwrap();
-        admit_analysis(&db, &mut batch, 0, &session.id, "attempt", config)
-            .await
-            .unwrap();
+        let id = admit_analysis(&db, &mut batch, 0, config).await.unwrap();
         let persisted = super::super::store::read(&db, "project", Some(&batch.id))
             .await
             .unwrap()
             .unwrap();
         let view = persisted.view(&db).await.unwrap();
-        assert_eq!(view.analysis_runs["chapter"].id, "attempt");
-        assert_eq!(view.analysis_runs["chapter"].status, ai::RunStatus::Queued);
+        assert_eq!(view.analysis_jobs["chapter"].id, id);
+        assert_eq!(view.analysis_jobs["chapter"].status, ai::RunStatus::Queued);
         assert_eq!(view.chapters[0].stage, ChapterStage::Analyzing);
-        ai::runs::cancel(&db, "attempt").await.unwrap();
+        assert!(!analysis::cancel_batch(&db, "unrelated", &id).await.unwrap());
+        assert!(analysis::batch_status(&db, "unrelated", &id).await.is_err());
+        assert_eq!(
+            analysis::batch_status(&db, &batch.id, &id).await.unwrap(),
+            RunStatus::Queued
+        );
+        assert!(analysis::cancel_batch(&db, &batch.id, &id).await.unwrap());
         let view = persisted.view(&db).await.unwrap();
         assert_eq!(
-            view.analysis_runs["chapter"].status,
+            view.analysis_jobs["chapter"].status,
             ai::RunStatus::Cancelled
         );
-        assert_eq!(
-            chapter_analysis::frozen_source(&db, "attempt")
-                .await
-                .unwrap(),
-            current
-        );
+        assert_eq!(analysis::frozen_source(&db, &id).await.unwrap(), current);
     }
 }

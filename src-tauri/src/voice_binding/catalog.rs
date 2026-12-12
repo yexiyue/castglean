@@ -2,7 +2,7 @@
 //! Validity is computed, never stored: catalog changes surface without writes.
 use super::types::{BindingError, CatalogSnapshot, CatalogVoice, PresetCatalogEntry, VoiceRef};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tauri::Manager;
 
 /// Lazily reads the current voice catalog for casting acceptance.
@@ -23,7 +23,7 @@ pub(crate) enum VoiceValidity {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct CatalogView {
     library_ids: BTreeSet<String>,
-    preset_keys: BTreeSet<(String, String, String)>,
+    presets: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
 }
 
 impl CatalogView {
@@ -31,10 +31,20 @@ impl CatalogView {
         library_ids: impl IntoIterator<Item = String>,
         presets: impl IntoIterator<Item = (String, String, String)>,
     ) -> Self {
-        Self {
+        let mut catalog = Self {
             library_ids: library_ids.into_iter().collect(),
-            preset_keys: presets.into_iter().collect(),
+            presets: BTreeMap::new(),
+        };
+        for (backend, model, voice) in presets {
+            catalog
+                .presets
+                .entry(backend)
+                .or_default()
+                .entry(model)
+                .or_default()
+                .insert(voice);
         }
+        catalog
     }
 
     /// A frozen casting snapshot resolves the same way the live catalog does.
@@ -66,8 +76,10 @@ impl CatalogView {
                 voice,
             } => {
                 if self
-                    .preset_keys
-                    .contains(&(backend.clone(), model.clone(), voice.clone()))
+                    .presets
+                    .get(backend)
+                    .and_then(|models| models.get(model))
+                    .is_some_and(|voices| voices.contains(voice))
                 {
                     VoiceValidity::Valid
                 } else {

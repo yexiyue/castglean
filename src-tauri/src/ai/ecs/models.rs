@@ -18,20 +18,18 @@ pub(super) fn build(
     root: &mut Connection,
     app: Option<&(tauri::AppHandle, ModelSelection)>,
     effects: HostEffects,
-    streaming: bool,
 ) -> Result<(Models, String), RunFailure> {
     let settings = app.and_then(|(app, selection)| {
         app.try_state::<Arc<LlmState>>()
             .map(|state| (state.inner().clone(), selection))
     });
-    build_catalog(root, settings, effects, streaming)
+    build_catalog(root, settings, effects)
 }
 
 fn build_catalog(
     root: &mut Connection,
     settings: Option<(Arc<LlmState>, &ModelSelection)>,
     effects: HostEffects,
-    streaming: bool,
 ) -> Result<(Models, String), RunFailure> {
     let configured = if let Some((state, selection)) = settings {
         let snapshot = state
@@ -107,10 +105,12 @@ fn build_catalog(
                 ));
             }
             let model = llm::run_model(lease, None).map_err(|_| unavailable())?;
-            Ok(effects.model(
-                ErasedHandler::new(ModelAdapter::<Completion>::new(spec.reference(), model)),
-                streaming,
-            ))
+            Ok(
+                effects.model(ErasedHandler::new(ModelAdapter::<Completion>::new(
+                    spec.reference(),
+                    model,
+                ))),
+            )
         },
     );
     let instructions = if labels.is_empty() {
@@ -183,23 +183,19 @@ mod tests {
                 Default::default(),
             ),
             4,
+            crate::ai::ecs::effects::Streaming::Enabled,
         );
         let spec = ModelSpec::new(ProviderId::catalog("openai").unwrap(), "root");
         let model = llm::run_model(state.acquire_for_run(&root_selection).unwrap(), None).unwrap();
-        let mut root = Connection {
-            handler: Handler(effects.model(
-                ErasedHandler::new(ModelAdapter::<Completion>::new(spec.reference(), model)),
-                true,
-            )),
-            spec: Arc::new(spec),
-        };
-        let (models, _) = build_catalog(
-            &mut root,
-            Some((state.clone(), &root_selection)),
-            effects,
-            true,
-        )
-        .unwrap();
+        let mut root =
+            Connection {
+                handler: Handler(effects.model(ErasedHandler::new(
+                    ModelAdapter::<Completion>::new(spec.reference(), model),
+                ))),
+                spec: Arc::new(spec),
+            };
+        let (models, _) =
+            build_catalog(&mut root, Some((state.clone(), &root_selection)), effects).unwrap();
         let (_, handler) = models
             .0
             .connect(&format!(

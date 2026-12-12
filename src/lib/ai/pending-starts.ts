@@ -1,5 +1,5 @@
 import type { RunAgentInput } from "@ag-ui/core";
-import type { AgentRequest } from "../bindings";
+import type { AgentRequest_Deserialize as AgentRequest } from "../bindings";
 export type AgentStart = Omit<AgentRequest, "input"> & { input: RunAgentInput };
 
 /** Desktop-session lifetime: one unresolved start per assistant session. */

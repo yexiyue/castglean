@@ -71,20 +71,20 @@ pub(crate) struct ListeningBatch {
     pub status: BatchStatus,
     pub mode: ChapterAudioMode,
     pub chapters: Vec<BatchChapter>,
-    pub analysis_runs: BTreeMap<String, BatchAnalysisRun>,
+    pub analysis_jobs: BTreeMap<String, BatchAnalysisJob>,
     pub total: u32,
     pub ready: u32,
     pub failed: u32,
 }
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BatchAnalysisRun {
+pub(crate) struct BatchAnalysisJob {
     pub id: String,
     pub status: RunStatus,
 }
 
 pub(super) const fn record_version() -> u32 {
-    1
+    2
 }
 
 impl Record {
@@ -98,8 +98,8 @@ impl Record {
         if !ids.is_empty() {
             let query = Statement::from_sql_and_values(
                 DbBackend::Sqlite,
-                "SELECT r.id, r.status FROM ai_runs r INNER JOIN analysis_inputs i ON i.id=r.id WHERE r.id IN (SELECT value FROM json_each(?))",
-                [serde_json::to_string(&ids)?.into()],
+                "SELECT r.id, r.status FROM analysis_jobs r WHERE r.id IN (SELECT value FROM json_each(?)) AND batch_id=?",
+                [serde_json::to_string(&ids)?.into(), self.id.as_str().into()],
             );
             for row in db.query_all_raw(query).await? {
                 let id: String = row.try_get("", "id")?;
@@ -124,7 +124,7 @@ impl Record {
                 .filter(|i| i.chapter.stage == ChapterStage::Failed)
                 .count() as u32,
             chapters: self.items.iter().map(|i| i.chapter.clone()).collect(),
-            analysis_runs: self
+            analysis_jobs: self
                 .items
                 .iter()
                 .filter_map(|item| {
@@ -132,7 +132,7 @@ impl Record {
                     let status = runs.get(id).copied()?;
                     Some((
                         item.chapter.chapter_id.clone(),
-                        BatchAnalysisRun {
+                        BatchAnalysisJob {
                             id: id.clone(),
                             status,
                         },
@@ -241,7 +241,7 @@ mod tests {
         record.save(&db).await.unwrap();
         record.items[1].analysis_id = Some("analysis-run".into());
         db.execute_unprepared(
-            "UPDATE listening_batches SET record=json_set(record,'$.formatVersion',2)",
+            "UPDATE listening_batches SET record=json_set(record,'$.formatVersion',3)",
         )
         .await
         .unwrap();
@@ -255,7 +255,7 @@ mod tests {
             .view(&db)
             .await
             .unwrap();
-        assert!(restored.analysis_runs.is_empty());
+        assert!(restored.analysis_jobs.is_empty());
         assert_eq!(
             (
                 restored.total,

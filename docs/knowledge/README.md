@@ -12,6 +12,8 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [工程助手与章节任务](decisions/assistant-chapter-jobs.md) | 2026-12-12，主助手、固定章节列表和收听后台补分析的职责，SQLite v25 所有权、取消与恢复 |
+| [Rust 宿主审计与测试拆分](../../openspec/changes/refactor-rust-audio-host/validation.md#第二轮宿主审计) | 2026-12-12，ohmyrust 0.2.1 无豁免复查方法、测试路径识别、跨任务所有权与 macOS 验证范围 |
 | [音色选择器刷新后搜索词丢失](lessons/voice-picker-query.md) | 2026-12-12，Base UI 1.9.0 弹层输入框在章节刷新时保留查询的条件与回归方法 |
 | [桌面开发启动与 Vite 依赖扫描](lessons/tauri-dev-dependency-scan.md) | 2026-12-10，限定 Vite 的应用入口，避免扫描 Rust 生成文档。分段核对 Vite 就绪、Cargo 构建和 macOS 原生窗口出现时间 |
 | [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-12 的 RC 16 已公开，双平台更新签名、草稿复验和匿名重下载校验通过，已验证 RC 14 复核目录冲突的修复 |
@@ -31,7 +33,7 @@
 | [AG-UI 助手工作区交互重写方案](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/proposal.md) | 2026-11-17 已实现并完成本轮自动化与 macOS 原生闭环（其他平台/真实 IME 等边界见验证记录）：现有任务/状态/整组回答已切共享组件，详见[实施及来源](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/implementation.md)；审阅往返直接重写；[设计与边界](../../openspec/changes/archive/2026-11-19-redesign-agent-workspace/design.md)区分基础 UI 与 assistant-guided-production 的目标步骤、领域决定及音频卡，不保留旧交互兼容层 |
 | [桌面 AG-UI 重写调研与类型实测](../research/ag-ui-adoption.md) | 2026-11-17 完成桌面协议切换，2026-11-30 升级到 `ag-ui` 1.0.0，修正 `subagents` 字段并将宿主的消息投影改为类型化构造。[OpenSpec](../../openspec/changes/rewrite-agent-ag-ui/proposal.md)与[应用验证记录](../../openspec/changes/rewrite-agent-ag-ui/validation.md)区分自动化、真实模型和桌面验收 |
 | [单章工作流的 assistant-ui 组件调研](../research/assistant-ui-workflow-components.md) | 2026-11-21：单章状态栏直接复用工作台动作，记录建议、AG-UI 状态订阅、类型化工具卡和 Tool UI 注册表的适用场景；补充选角音频候选在会话内的播放与采用 |
-| [AG-UI runtime 的受理与恢复边界](lessons/ag-ui-runtime-restore.md) | 2026-11-17：异步受理与草稿、受理后停止失败、完整已加载历史、工具-only 根问题与回答恢复、分页子任务归因、空会话导航、快照/活动回复归属、runId 和 RxJS 版本约束；2026-11-26 补充快捷任务流式消息重复及修复证据；2026-11-28 补充重试时清除旧执行提示的浏览器回归；2026-12-08 核对失败提示；2026-12-11 更新运行中重连保留正文和展开步骤、ZCode 操作分组、组内跟随滚动、历史翻页锚定、成功回复的过程折叠与子任务只读导航、宿主接续队列及真实桌面 GLM 验收 |
+| [AG-UI runtime 的受理与恢复边界](lessons/ag-ui-runtime-restore.md) | 2026-11-17：异步受理与草稿、受理后停止失败、完整已加载历史、工具-only 根问题与回答恢复、分页子任务归因、空会话导航、快照/活动回复归属、runId 和 RxJS 版本约束；2026-11-26 补充快捷任务流式消息重复及修复证据；2026-11-28 补充重试时清除旧执行提示的浏览器回归；2026-12-08 核对失败提示；2026-12-11 更新运行中重连保留正文和展开步骤、ZCode 操作分组、组内跟随滚动、历史翻页锚定、成功回复的过程折叠与子任务只读导航、宿主接续队列及真实桌面 GLM 验收。2026-12-12 补充工程助手单轮输入、回执核对和审批卡回放时的焦点恢复 |
 | [桌面反馈贴近操作](decisions/localized-feedback.md) | 2026-11-21：章节下一步合入播放栏，示例、模型与音色反馈就地呈现；包含官方模式调研与触点巡查。2026-11-24 固定播放栏单行，版本与停顿详情移入状态浮层。2026-12-01 播放中断保留恢复目标，操作失败沿用原控件。2026-12-08 连接删除改为弹窗确认，对象离开视图的成功用顶部短暂提示回执；同日扩到删除小说、库内音色、音色候选与旧密钥清理，并定下移除后的焦点落点 |
 | [页面状态锚定与整页状态外壳](decisions/page-state-anchoring.md) | 2026-12-10：模型中心、音色中心、书架及内嵌集合使用与实际内容一致的首次读取骨架，空态和首次读取失败在所属结果区居中；整页路由保留导航外壳 |
 | [图标导航栏与唯一设置入口](decisions/icon-navigation-rails.md) | 2026-12-11：仅两级左侧导航用线框与实心区分当前页。视图、评价、助手／检查器与追问目标使用固定线框图标 |

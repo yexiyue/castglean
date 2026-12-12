@@ -10,18 +10,13 @@ use super::{
     windows,
 };
 use crate::{
-    ai::{
-        RunFailure,
-        dispatch::ToolDispatch,
-        output::Output,
-        runs::{self, Lease},
-    },
+    ai::{RunFailure, dispatch::ToolDispatch, output::Output},
     database::entity::analysis_window,
 };
 use rig_core::{DynModel, operation::Completion};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter,
-    QueryOrder, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, Set,
+    TransactionTrait,
 };
 use serde_json::json;
 use std::{collections::BTreeMap, path::Path};
@@ -103,7 +98,7 @@ fn convert(
         let id = uuid::Uuid::parse_str(&digest[..32])
             .map_err(|_| RunFailure::InvalidResponse)?
             .to_string();
-        map.insert(c.id.clone(), id.clone());
+        map.insert(&c.id, id.clone());
         let character = Character {
             id: id.clone(),
             project_id: binding.project_id.clone(),
@@ -211,7 +206,7 @@ fn convert(
 pub(super) async fn execute(
     db: &DatabaseConnection,
     root: &Path,
-    lease: &Lease,
+    lease: &super::jobs::Job,
     model: DynModel<Completion>,
     context_window: Option<u32>,
     max_output: Option<u32>,
@@ -240,7 +235,7 @@ pub(super) async fn execute(
         ))
         .map_err(|_| RunFailure::InvalidResponse)?,
     );
-    let origin = input.resume_input_id.as_deref().unwrap_or(lease.run_id());
+    let origin = input.resume_input_id.as_deref().unwrap_or(lease.id());
     let existing = analysis_window::Entity::find()
         .filter(analysis_window::Column::InputId.eq(origin))
         .order_by_asc(analysis_window::Column::Ordinal)
@@ -257,9 +252,7 @@ pub(super) async fn execute(
     }
     if existing.is_empty() {
         let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
-        runs::lock(&tx, lease, false)
-            .await
-            .map_err(|_| RunFailure::Cancelled)?;
+        lease.lock(&tx).await.map_err(|_| RunFailure::Cancelled)?;
         store::check_dependencies(
             &tx,
             &input.dependencies,
@@ -283,13 +276,18 @@ pub(super) async fn execute(
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
         }
-        runs::commit(tx, lease)
+        tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
+    }
+    // Each window is re-read before use. Release the full preflight snapshot first.
+    drop(existing);
+    let facts = if let Some(parent) = lease.stream_owner() {
+        let output = Output::resume(db.clone(), parent.clone())
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
-    }
-    let output = Output::resume(db.clone(), lease.clone())
-        .await
-        .map_err(|_| RunFailure::StorageFailed)?;
+        Some((output, ToolDispatch::new(db.clone(), parent.clone())))
+    } else {
+        None
+    };
     let mut local = BTreeMap::new();
     let mut genders = BTreeMap::new();
     let mut segments = vec![];
@@ -313,7 +311,7 @@ pub(super) async fn execute(
             .await
             .map_err(|_| RunFailure::StorageFailed)?
             .ok_or(RunFailure::StorageFailed)?;
-        let mut record = row.content.clone();
+        let mut record = row.content;
         if !record.validate()
             || record.plan != windows::identity(plan).map_err(failure)?
             || record.context_hash != context_hash
@@ -335,8 +333,6 @@ pub(super) async fn execute(
             {
                 return Err(RunFailure::StaleProject);
             }
-            Draft::restore_analysis(source, analysis.clone())
-                .map_err(|_| RunFailure::InvalidResponse)?;
             Draft::validate_saved_review(source, analysis.clone(), &outcome.review.result)
                 .map_err(|_| RunFailure::InvalidResponse)?;
             segments.extend(convert(
@@ -354,8 +350,7 @@ pub(super) async fn execute(
             db: db.clone(),
             lease: lease.clone(),
             dependencies: input.dependencies.clone(),
-            output: output.clone(),
-            dispatch: ToolDispatch::new(db.clone(), lease.clone()),
+            facts: facts.clone(),
         };
         let draft =
             Draft::analysis(source, known, aliases).map_err(|_| RunFailure::InvalidResponse)?;
@@ -377,23 +372,21 @@ pub(super) async fn execute(
         let draft =
             Draft::review(source, analysis.clone()).map_err(|_| RunFailure::InvalidResponse)?;
         let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
-        runs::checkpoint(
-            &tx,
-            lease,
-            json!(ReviewProgress {
-                run_id: lease.run_id().into(),
-                generation: lease.generation(),
-                review_window_id: id.clone(),
-            }),
-        )
-        .await
-        .map_err(|error| match error {
-            crate::ai::AiError::Conflict => RunFailure::Cancelled,
-            _ => RunFailure::StorageFailed,
-        })?;
-        runs::commit(tx, lease)
+        lease
+            .checkpoint(
+                &tx,
+                json!(ReviewProgress {
+                    run_id: lease.id().to_owned(),
+                    generation: lease.generation(),
+                    review_window_id: id.clone(),
+                }),
+            )
             .await
-            .map_err(|_| RunFailure::StorageFailed)?;
+            .map_err(|error| match error {
+                crate::ai::AiError::Conflict => RunFailure::Cancelled,
+                _ => RunFailure::StorageFailed,
+            })?;
+        tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
         let (result, _) = agent_runtime::run(
             model.clone(),
             draft.clone(),
@@ -430,9 +423,7 @@ pub(super) async fn execute(
             },
         });
         let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
-        runs::lock(&tx, lease, false)
-            .await
-            .map_err(|_| RunFailure::Cancelled)?;
+        lease.lock(&tx).await.map_err(|_| RunFailure::Cancelled)?;
         store::check_dependencies(
             &tx,
             &input.dependencies,
@@ -440,22 +431,18 @@ pub(super) async fn execute(
         )
         .await
         .map_err(failure)?;
-        let mut row = row.into_active_model();
-        row.content = Set(record);
-        row.status = Set("completed".into());
-        row.update(&tx)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?;
-        runs::commit(tx, lease)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?;
-    }
-    let path = root.to_owned();
-    let source = binding.clone();
-    let latest = tauri::async_runtime::spawn_blocking(move || query::read_text(&path, &source))
+        analysis_window::ActiveModel {
+            id: Set(row.id),
+            content: Set(record),
+            status: Set("completed".into()),
+            ..Default::default()
+        }
+        .update(&tx)
         .await
-        .map_err(|_| RunFailure::StorageFailed)?
-        .map_err(failure)?;
+        .map_err(|_| RunFailure::StorageFailed)?;
+        tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
+    }
+    let latest = query::load_text(root, binding).await.map_err(failure)?;
     if latest != text {
         return Err(RunFailure::StaleProject);
     }

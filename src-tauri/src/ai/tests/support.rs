@@ -20,8 +20,6 @@ pub(super) async fn fixture() -> (tempfile::TempDir, DatabaseConnection, Session
         CreateSession {
             id: uuid::Uuid::new_v4().to_string(),
             project_id: "p".into(),
-            task_kind: "chapter_splitting".into(),
-            chapter_id: None,
             title: "分章".into(),
         },
     )
@@ -33,7 +31,12 @@ pub(super) async fn fixture() -> (tempfile::TempDir, DatabaseConnection, Session
 pub(super) fn request(session: &SessionInfo) -> StartRun {
     StartRun {
         resume: Vec::new(),
-        workspace_context: None,
+        workspace_context: Some(WorkspaceContext {
+            action: WorkspaceAction::Auto,
+            chapter_id: None,
+            analysis_base_revision: None,
+            selection: None,
+        }),
         session_id: session.id.clone(),
         request_id: uuid::Uuid::new_v4().to_string(),
         configuration: Configuration {

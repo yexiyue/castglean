@@ -52,7 +52,6 @@ pub(crate) async fn page(
         .map(|message| {
             let forkable = message.role == "assistant"
                 && message.status == "complete"
-                && history.session.task_kind == "project_assistant"
                 && (message.parts.fork_boundary().is_some()
                     || history.runs.iter().any(|run| {
                         Some(&run.id) == message.run_id.as_ref() && run.can_fork_reply()
@@ -149,18 +148,14 @@ pub(crate) async fn page(
     })
 }
 
-// Earlier workflow receipts identify an already published domain result in their
-// output. Match both type and ID inside the owning reply before exposing a link.
+// Only link an output to a domain result actually published in this reply.
 fn published_workflow_result<'a>(
     name: &str,
     output: &Value,
     results: &'a [ResultReference],
 ) -> Option<&'a ResultReference> {
     let (kind, id) = match name {
-        "listen_to_chapter" if output.get("batch_id").is_some() => {
-            ("listening_batch", output["batch_id"].as_str()?)
-        }
-        "listen_to_chapter" => ("chapter_audio", output["audio_id"].as_str()?),
+        "listen_to_chapter" => ("listening_batch", output["batch_id"].as_str()?),
         "analyze_chapter" => ("chapter_analysis", output["id"].as_str()?),
         "cast_voices" => ("casting_suggestion", output["id"].as_str()?),
         _ => return None,
@@ -225,7 +220,7 @@ mod tests {
         .unwrap();
         assert!(ai::history_page(&db, &session.id, None, 20).await.is_err());
         assert!(
-            ai::history::sessions(&db, "p", "chapter_splitting", None, None)
+            ai::history::sessions(&db, "p", None)
                 .await
                 .unwrap()
                 .sessions
@@ -408,8 +403,6 @@ mod tests {
             ai::CreateSession {
                 id: uuid::Uuid::new_v4().to_string(),
                 project_id: "p".into(),
-                task_kind: "chapter_splitting".into(),
-                chapter_id: None,
                 title: "另一会话".into(),
             },
         )

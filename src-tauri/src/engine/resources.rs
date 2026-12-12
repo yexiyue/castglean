@@ -14,182 +14,15 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::{
     EngineState, PrepareOutcome, ResourceState,
+    config::{EngineSettingsView, SettingsRevision},
     events::ModelResourceUpdate,
     inventory,
     preparation::{Target, status},
 };
 
-/// IPC → 引擎线程的请求。
-enum EngineRequest {
-    Studio(Box<crate::voices::studio::StudioJob>),
-    /// 章节顺序合成；与试听共用推理闸门。
-    ChapterAudio {
-        run_id: String,
-    },
-    Plan {
-        backend: String,
-        model: Option<String>,
-        reply: oneshot::Sender<Result<super::preparation::ModelPreparationPlan, String>>,
-    },
-    Prepare {
-        backend: String,
-        model: Option<String>,
-        fingerprint: String,
-        reply: oneshot::Sender<Result<PrepareOutcome, String>>,
-    },
-    UpdateSettings {
-        settings: super::config::EngineSettingsChange,
-        operation_id: String,
-        reply: oneshot::Sender<Result<super::config::EngineSettingsView, String>>,
-    },
-    GetSettings {
-        reply: oneshot::Sender<Result<super::config::EngineSettingsView, String>>,
-    },
-    ClearApplicationCache {
-        reply: oneshot::Sender<Result<u32, String>>,
-    },
-    Verify {
-        backend: String,
-        model: Option<String>,
-        reply: oneshot::Sender<Result<(), String>>,
-    },
-    Stop {
-        action: StopAction,
-        backend: String,
-        model: String,
-        reply: oneshot::Sender<Result<bool, String>>,
-    },
-}
-
-#[derive(Clone)]
-pub(crate) struct EngineThread {
-    tx: mpsc::Sender<EngineRequest>,
-}
-
-impl EngineThread {
-    /// 启动引擎线程，以宿主运行时驱动本线程的 LocalSet。
-    /// 所有 `Rc` 引擎对象只在该线程内存在。
-    pub(crate) fn start(app: tauri::AppHandle) -> std::io::Result<Self> {
-        let (tx, rx) = mpsc::channel(16);
-        std::thread::Builder::new()
-            .name("castglean-engine".into())
-            .spawn(move || engine_loop(app, rx))?;
-        Ok(Self { tx })
-    }
-
-    async fn request<T>(
-        &self,
-        build: impl FnOnce(oneshot::Sender<T>) -> EngineRequest,
-    ) -> Result<T, String> {
-        let (reply, done) = oneshot::channel();
-        self.tx
-            .send(build(reply))
-            .await
-            .map_err(|_| "engine thread unavailable".to_string())?;
-        done.await
-            .map_err(|_| "engine thread dropped request".to_string())
-    }
-
-    pub(crate) async fn studio(&self, job: crate::voices::studio::StudioJob) -> Result<(), String> {
-        self.tx
-            .send(EngineRequest::Studio(Box::new(job)))
-            .await
-            .map_err(|_| "engine thread unavailable".into())
-    }
-    pub(crate) async fn chapter_audio(&self, run_id: String) -> Result<(), String> {
-        self.tx
-            .send(EngineRequest::ChapterAudio { run_id })
-            .await
-            .map_err(|_| "engine thread unavailable".into())
-    }
-    pub(crate) async fn prepare(
-        &self,
-        backend: String,
-        model: Option<String>,
-        fingerprint: String,
-    ) -> Result<PrepareOutcome, String> {
-        self.request(|reply| EngineRequest::Prepare {
-            backend,
-            model,
-            fingerprint,
-            reply,
-        })
-        .await?
-    }
-
-    pub(crate) async fn plan(
-        &self,
-        backend: String,
-        model: Option<String>,
-    ) -> Result<super::preparation::ModelPreparationPlan, String> {
-        self.request(|reply| EngineRequest::Plan {
-            backend,
-            model,
-            reply,
-        })
-        .await?
-    }
-
-    pub(crate) async fn update_settings(
-        &self,
-        settings: super::config::EngineSettingsChange,
-        operation_id: String,
-    ) -> Result<super::config::EngineSettingsView, String> {
-        self.request(|reply| EngineRequest::UpdateSettings {
-            settings,
-            operation_id,
-            reply,
-        })
-        .await?
-    }
-
-    pub(crate) async fn get_settings(&self) -> Result<super::config::EngineSettingsView, String> {
-        self.request(|reply| EngineRequest::GetSettings { reply })
-            .await?
-    }
-
-    pub(crate) async fn clear_application_cache(&self) -> Result<u32, String> {
-        self.request(|reply| EngineRequest::ClearApplicationCache { reply })
-            .await?
-    }
-
-    pub(crate) async fn verify(
-        &self,
-        backend: String,
-        model: Option<String>,
-    ) -> Result<(), String> {
-        self.request(|reply| EngineRequest::Verify {
-            backend,
-            model,
-            reply,
-        })
-        .await?
-    }
-
-    pub(crate) async fn pause(&self, backend: String, model: String) -> Result<bool, String> {
-        self.request(|reply| EngineRequest::Stop {
-            action: StopAction::Pause,
-            backend,
-            model,
-            reply,
-        })
-        .await?
-    }
-    pub(crate) async fn cancel(&self, backend: String, model: String) -> Result<bool, String> {
-        self.request(|reply| EngineRequest::Stop {
-            action: StopAction::Cancel,
-            backend,
-            model,
-            reply,
-        })
-        .await?
-    }
-}
-
-enum StopAction {
-    Pause,
-    Cancel,
-}
+mod channel;
+pub(crate) use channel::EngineThread;
+use channel::{EngineRequest, StopAction, respond};
 
 /// 引擎线程内进行中任务的登记表。
 enum TaskKind {
@@ -237,12 +70,20 @@ async fn cancel_pending(pending: &PendingStarts, backend: &str, model: &str) -> 
     }
 }
 
+fn settings_view(
+    state: &EngineState,
+    revision: &SettingsRevision,
+) -> Result<EngineSettingsView, String> {
+    let settings = state.settings().map_err(|error| error.to_string())?;
+    Ok(EngineSettingsView::new(settings, revision.current()))
+}
+
 fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
     let local = tokio::task::LocalSet::new();
     tauri::async_runtime::block_on(local.run_until(async move {
         let tasks: LocalTasks = Rc::new(RefCell::new(HashMap::new()));
         let mut settings_receipts = super::config::SettingsReceipts::default();
-        let mut settings_revision = super::config::SettingsRevision::default();
+        let mut settings_revision = SettingsRevision::default();
         let pending: PendingStarts = Default::default();
         let studio_gate = Rc::new(tokio::sync::Semaphore::new(1));
         while let Some(request) = rx.recv().await {
@@ -258,7 +99,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                         let result = super::preparation::plan(&state, &backend, model.as_deref())
                             .await
                             .map_err(|_| "无法计算资源准备计划".to_string());
-                        let _ = reply.send(result);
+                        respond(reply, result);
                     });
                 }
                 EngineRequest::Studio(job) => {
@@ -312,27 +153,12 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                                 state.set_settings(next).map_err(|error| error.to_string())
                             }
                         })
-                        .and_then(|()| {
-                            let current = state.settings().map_err(|error| error.to_string())?;
-                            Ok(super::config::EngineSettingsView::new(
-                                &current,
-                                settings_revision.current(),
-                            ))
-                        });
-                    let _ = reply.send(result);
+                        .and_then(|()| settings_view(&state, &settings_revision));
+                    respond(reply, result);
                 }
                 EngineRequest::GetSettings { reply } => {
                     let state = app.state::<EngineState>();
-                    let result = state
-                        .settings()
-                        .map(|settings| {
-                            super::config::EngineSettingsView::new(
-                                &settings,
-                                settings_revision.current(),
-                            )
-                        })
-                        .map_err(|error| error.to_string());
-                    let _ = reply.send(result);
+                    respond(reply, settings_view(&state, &settings_revision));
                 }
                 EngineRequest::ClearApplicationCache { reply } => {
                     let state = app.state::<EngineState>();
@@ -363,7 +189,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                             })()
                             .map_err(|_| "无法清理应用缓存".to_string())
                         };
-                    let _ = reply.send(result);
+                    respond(reply, result);
                 }
                 EngineRequest::Verify {
                     backend,
@@ -387,7 +213,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                     reply,
                 } => {
                     if cancel_pending(&pending, &backend, &model).await {
-                        let _ = reply.send(Ok(true));
+                        respond(reply, Ok(true));
                         continue;
                     }
                     schedule_stop(&app, &tasks, (backend, model), action, reply).await;
@@ -415,13 +241,13 @@ fn schedule_prepare(
     let (registry, resolved) = match selection {
         Ok(selection) => selection,
         Err(error) => {
-            let _ = reply.send(Err(format!("unknown model: {error}")));
+            respond(reply, Err(format!("unknown model: {error}")));
             return;
         }
     };
     let key = (backend.clone(), resolved.id().to_owned());
     if pending.borrow().contains_key(&key) {
-        let _ = reply.send(Ok(PrepareOutcome::AlreadyPreparing));
+        respond(reply, Ok(PrepareOutcome::AlreadyPreparing));
         return;
     }
     let app = app.clone();
@@ -434,7 +260,7 @@ fn schedule_prepare(
             key: pending_key,
         };
         let outcome = begin_prepare(&app, &tasks, backend, registry, resolved, fingerprint).await;
-        let _ = reply.send(outcome);
+        respond(reply, outcome);
     });
     pending.borrow_mut().insert(key, handle);
 }
@@ -449,19 +275,19 @@ fn schedule_verification(
     reply: oneshot::Sender<Result<(), String>>,
 ) {
     if app.state::<crate::voices::studio::StudioState>().active() {
-        let _ = reply.send(Err("音色任务正在运行".into()));
+        respond(reply, Err("音色任务正在运行".into()));
         return;
     }
     if app
         .state::<crate::chapter_audio::ChapterAudioState>()
         .active()
     {
-        let _ = reply.send(Err("章节音频正在生成".into()));
+        respond(reply, Err("章节音频正在生成".into()));
         return;
     }
     let state = app.state::<EngineState>();
     if state.active_preparations().unwrap_or(1) > 0 || !pending.borrow().is_empty() {
-        let _ = reply.send(Err("请先完成或取消资源准备，再验证模型".into()));
+        respond(reply, Err("请先完成或取消资源准备，再验证模型".into()));
         return;
     }
     let resolved = state
@@ -469,12 +295,12 @@ fn schedule_verification(
         .and_then(|registry| Target::resolve(&registry, &backend, model.as_deref()));
     match resolved {
         Err(error) => {
-            let _ = reply.send(Err(error.to_string()));
+            respond(reply, Err(error.to_string()));
         }
         Ok(resolved) => {
             let key = (backend, resolved.id().to_owned());
             if tasks.borrow().contains_key(&key) {
-                let _ = reply.send(Err("模型任务正在运行".into()));
+                respond(reply, Err("模型任务正在运行".into()));
                 return;
             }
             let active_tasks = tasks.clone();
@@ -484,7 +310,7 @@ fn schedule_verification(
             let handle = tokio::task::spawn_local(async move {
                 let Ok(_permit) = verify_gate.acquire().await else {
                     active_tasks.borrow_mut().remove(&task_key);
-                    let _ = reply.send(Err("模型验证已停止".into()));
+                    respond(reply, Err("模型验证已停止".into()));
                     return;
                 };
                 let result = resolved.verify().await;
@@ -497,7 +323,7 @@ fn schedule_verification(
                     }
                 }
                 active_tasks.borrow_mut().remove(&task_key);
-                let _ = reply.send(result);
+                respond(reply, result);
             });
             tasks.borrow_mut().insert(
                 key,
@@ -686,14 +512,14 @@ async fn schedule_stop(
         .get(&key)
         .is_some_and(|task| matches!(task.kind, TaskKind::Finishing))
     {
-        let _ = reply.send(Ok(false));
+        respond(reply, Ok(false));
         return;
     }
     let current = app.state::<EngineState>().task_state(backend, model);
     let paused = match action {
         StopAction::Pause => {
             let Some(paused) = current.as_ref().and_then(super::resource_tasks::paused) else {
-                let _ = reply.send(Ok(false));
+                respond(reply, Ok(false));
                 return;
             };
             Some(paused)
@@ -705,7 +531,7 @@ async fn schedule_stop(
                     Some(ResourceState::Paused { .. } | ResourceState::Interrupted { .. })
                 )
             {
-                let _ = reply.send(Ok(false));
+                respond(reply, Ok(false));
                 return;
             }
             None
@@ -715,7 +541,7 @@ async fn schedule_stop(
     if let Some(task) = active
         && task.stop().await
     {
-        let _ = reply.send(Err(checkpoint_failure(app, backend, model)));
+        respond(reply, Err(checkpoint_failure(app, backend, model)));
         return;
     }
     let app = app.clone();
@@ -724,7 +550,7 @@ async fn schedule_stop(
     let handle = tokio::task::spawn_local(async move {
         let result = finish_stop(&app, &task_key.0, &task_key.1, paused).await;
         active_tasks.borrow_mut().remove(&task_key);
-        let _ = reply.send(result);
+        respond(reply, result);
     });
     tasks.borrow_mut().insert(
         key,

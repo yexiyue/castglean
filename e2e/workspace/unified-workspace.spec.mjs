@@ -27,7 +27,7 @@ try {
  assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");assert.equal(await starts(),0);
  await page.getByRole("treeitem",{name:/第2章 山雨/}).click();
  assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");assert.equal(await starts(),0);
- assert.ok(await page.evaluate(()=>window.fixture.calls.some(c=>c.command==="agent_sessions" && c.args.taskKind==="project_assistant")));
+ assert.ok(await page.evaluate(()=>window.fixture.calls.some(c=>c.command==="agent_sessions" && !("taskKind" in c.args) && !("chapterId" in c.args))));
  assert.equal(await starts(),0);
  await (await chapterTask(page, "检查分章")).click();
  await continueAiSplitCheck(page);

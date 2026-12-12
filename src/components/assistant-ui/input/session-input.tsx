@@ -47,6 +47,10 @@ export function focusSessionAnswer(answerTarget?: string) {
   const trigger = answer.querySelector<HTMLButtonElement>(
     "[data-casting-approval-trigger]",
   );
+  // During replay the temporary approval moves into the restored reply.
+  // Only the runtime-bound form can take focus without losing it on remount.
+  if (trigger && answer.querySelector('fieldset[aria-busy="true"]'))
+    return false;
   if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
   requestAnimationFrame(() => {
     if (!answer.isConnected) return;

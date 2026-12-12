@@ -333,21 +333,17 @@ pub(crate) async fn execute(
     draft::register_tools(&mut tools, draft.clone()).map_err(|_| RunFailure::ToolFailed)?;
     let outcome = ai::ecs::execute(
         ai::ecs::Request {
-            app: None,
             model,
             tools,
             instructions: preamble,
             prompt: payload.to_string(),
             history,
             session: None,
-            run_id: None,
             output: Some(output.clone()),
             token: token.child_token(),
             max_output,
             max_requests: 40,
-            subagents: false,
-            compact: false,
-            streaming: true,
+            streaming: crate::ai::ecs::Streaming::Enabled,
             context_window: None,
         },
         hook,

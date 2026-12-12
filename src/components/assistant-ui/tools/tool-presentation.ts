@@ -24,6 +24,7 @@ const presentations = {
   read_analysis: { title: msg`查看已保存的归属`, icon: UsersIcon },
   request_input: { title: msg`向用户提问`, icon: MessageCircleQuestionIcon },
   analyze_chapter: { title: msg`章节分析`, icon: AiDocumentScanIcon },
+  analyze_chapters: { title: msg`章节分析`, icon: AiDocumentScanIcon },
   cast_voices: { title: msg`工程选角建议`, icon: UserVoiceIcon },
   compare_rules: { title: msg`比较分章规则`, icon: FileDiffIcon },
   finish_splitting: { title: msg`提交候选方案`, icon: SquareCheckIcon },

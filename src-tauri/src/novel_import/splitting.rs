@@ -2,6 +2,7 @@
 pub(crate) mod commands;
 pub(crate) mod store;
 #[cfg(test)]
+#[path = "splitting/tests/support.rs"]
 pub(crate) mod test_support;
 use crate::project::{Chapter, Correction, ProjectError, Volume, store::LocalProject};
 use crate::project::{

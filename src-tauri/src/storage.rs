@@ -13,10 +13,9 @@ pub(crate) struct StorageLocations {
 #[tauri::command]
 #[specta::specta]
 pub(crate) fn storage_locations(app: tauri::AppHandle) -> Result<StorageLocations, String> {
-    let roots = app.state::<StorageRoots>();
     Ok(StorageLocations {
-        active_data: roots.data.clone(),
-        active_cache: roots.cache.clone(),
+        active_data: data(&app),
+        active_cache: cache(&app),
         default_data: app
             .path()
             .app_data_dir()

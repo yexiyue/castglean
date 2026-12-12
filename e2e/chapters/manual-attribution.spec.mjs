@@ -66,7 +66,7 @@ test("save existing and newly created roles from original text without AI", asyn
     await undo.waitFor({ state: "hidden" });
     assert.equal((await writes()).at(-1).args.edit.type, "undo");
     assert.equal(await page.locator("[data-segment-id]").filter({ hasText: "阿岚说" }).count(), 0);
-    assert.equal(await page.evaluate(() => window.fixture.calls.some(({ command }) => command === "agent_start" || command === "chapter_analysis_start")), false);
+    assert.equal(await page.evaluate(() => window.fixture.calls.some(({ command }) => command === "agent_start")), false);
   } finally {
     await page.close();
   }

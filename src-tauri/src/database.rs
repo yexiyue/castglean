@@ -109,6 +109,99 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v24_adds_analysis_jobs_without_rewriting_existing_projects_or_history() {
+        let (_root, db) = fixture().await;
+        session(&db, "old").await;
+        run(&db, "original", "old", "request", "succeeded")
+            .await
+            .unwrap();
+        execute(&db, "DROP TABLE analysis_jobs").await.unwrap();
+        execute(&db, "PRAGMA user_version = 24").await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        let counts = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT (SELECT COUNT(*) FROM projects) AS projects,
+            (SELECT COUNT(*) FROM ai_runs WHERE id='original') AS runs,
+            (SELECT COUNT(*) FROM analysis_jobs) AS jobs",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(counts.try_get::<i64>("", "projects").unwrap(), 2);
+        assert_eq!(counts.try_get::<i64>("", "runs").unwrap(), 1);
+        assert_eq!(counts.try_get::<i64>("", "jobs").unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn upgrade_retires_orphan_work_and_keeps_listening_history_readable() {
+        let (_root, db) = fixture().await;
+        session(&db, "retired").await;
+        session(&db, "assistant").await;
+        execute(&db, "UPDATE ai_sessions SET protocol_version=2,task_kind='project_assistant' WHERE id='assistant'").await.unwrap();
+        run(&db, "orphan", "retired", "one", "running")
+            .await
+            .unwrap();
+        run(&db, "listen", "assistant", "two", "succeeded")
+            .await
+            .unwrap();
+        run(&db, "current", "assistant", "three", "queued")
+            .await
+            .unwrap();
+        execute(&db, r#"UPDATE ai_runs SET
+            workspace_context='{"action":{"listen_range":{"count":3}},"chapterId":"c"}',
+            tool_intents='{"format_version":1,"analyze":null,"cast":"a","listen":["b",{"action":{"listen_range":{"count":3}}}]}'
+            WHERE id='listen'"#).await.unwrap();
+        execute(&db, r#"INSERT INTO listening_batches VALUES ('batch','p',
+            '{"formatVersion":1,"items":[{"analysis_id":"orphan","chapter":{"runId":"audio"}},{"chapter":{"title":"next"}}]}')"#).await.unwrap();
+        execute(&db, "PRAGMA user_version = 24").await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        let row = entity::ai_run::Entity::find_by_id("listen")
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        let context: crate::ai::WorkspaceContext =
+            serde_json::from_value(row.workspace_context.unwrap()).unwrap();
+        assert_eq!(context.action, crate::ai::WorkspaceAction::Auto);
+        assert_eq!(context.chapter_id.as_deref(), Some("c"));
+        assert_eq!(
+            row.tool_intents.unwrap(),
+            serde_json::json!({"format_version":2,"cast":"a","listen":["b",3]})
+        );
+        for (id, status) in [
+            ("orphan", "interrupted"),
+            ("listen", "succeeded"),
+            ("current", "queued"),
+        ] {
+            assert_eq!(
+                entity::ai_run::Entity::find_by_id(id)
+                    .one(&db)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .status,
+                status
+            );
+        }
+        let batch = db
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT record FROM listening_batches WHERE id='batch'",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let value: serde_json::Value =
+            serde_json::from_str(&batch.try_get::<String>("", "record").unwrap()).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"formatVersion":2,"items":[{"chapter":{"runId":"audio"}},{"chapter":{"title":"next"}}]})
+        );
+    }
+
+    #[tokio::test]
     async fn initialization_is_idempotent_and_persistent() {
         let (root, db) = fixture().await;
         schema::initialize(&db).await.unwrap();
@@ -259,7 +352,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 24);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 25);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(

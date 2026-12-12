@@ -2,8 +2,8 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 24;
-const CURRENT_VERSION: &str = "PRAGMA user_version = 24";
+const VERSION: i64 = 25;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 25";
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
@@ -42,7 +42,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         VERSION => return Ok(transaction.commit().await?),
         0 => create_schema(db, &transaction).await?,
         19 | 20 => migrate_assistant(&transaction, version).await?,
-        21 | 23 => {}
+        21 | 23 | 24 => {}
         22 => {
             apply(
                 &transaction,
@@ -55,13 +55,60 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     if version < 22 {
         apply(&transaction, crate::tts_routing::SCHEMA).await?;
     }
+    if version != 0 {
+        migrate_chapter_jobs(&transaction).await?;
+    }
     apply(&transaction, &[
         "CREATE TABLE IF NOT EXISTS ai_plans (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, items TEXT NOT NULL CHECK(json_valid(items)))",
         "CREATE TABLE IF NOT EXISTS ai_message_queues (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, revision INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document)))",
+        "CREATE TABLE IF NOT EXISTS analysis_jobs (
+            id TEXT PRIMARY KEY NOT NULL REFERENCES analysis_inputs(id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL, chapter_id TEXT NOT NULL,
+            parent_run_id TEXT, call_id TEXT, batch_id TEXT,
+            status TEXT NOT NULL, generation INTEGER NOT NULL, dispatch_after INTEGER NOT NULL,
+            checkpoint JSON, budget JSON NOT NULL, result JSON, created_at TEXT NOT NULL, finished_at TEXT,
+            CHECK ((parent_run_id IS NOT NULL) <> (batch_id IS NOT NULL)),
+            CHECK (call_id IS NULL OR parent_run_id IS NOT NULL),
+            UNIQUE(parent_run_id, chapter_id)
+        )",
+        "CREATE UNIQUE INDEX IF NOT EXISTS analysis_chapter_owner ON analysis_jobs(project_id,chapter_id)
+            WHERE status IN ('queued','running','cancelling')",
+        "CREATE INDEX IF NOT EXISTS analysis_dispatch ON analysis_jobs(status,dispatch_after)",
         CURRENT_VERSION,
     ]).await?;
     transaction.commit().await?;
     Ok(())
+}
+
+// Retire obsolete execution identities once, without teaching the runtime to
+// dispatch old actions. Keep messages, published versions and batch audio.
+async fn migrate_chapter_jobs(tx: &impl ConnectionTrait) -> anyhow::Result<()> {
+    apply(
+        tx,
+        &[
+            "UPDATE ai_runs SET status='interrupted', error='interrupted',
+             owner_instance=NULL, finished_at=strftime('%s','now')
+         WHERE status IN ('queued','running','cancelling') AND (
+             session_id IN (SELECT id FROM ai_sessions
+                 WHERE task_kind <> 'project_assistant' OR protocol_version <> 2)
+             OR json_extract(workspace_context,'$.action')='analyze'
+             OR json_type(workspace_context,'$.action.listen_range')='object'
+             OR json_type(tool_intents,'$.analyze')='text')",
+            "UPDATE ai_runs SET workspace_context=json_set(workspace_context,'$.action','auto')
+         WHERE json_type(workspace_context,'$.action.listen_range')='object'",
+            "UPDATE ai_runs SET tool_intents=json_object(
+             'format_version',2,'cast',json_extract(tool_intents,'$.cast'),
+             'listen',CASE WHEN json_type(tool_intents,'$.listen')='array' THEN
+                 json_array(json_extract(tool_intents,'$.listen[0]'),
+                     json_extract(tool_intents,'$.listen[1].action.listen_range.count')) END)
+         WHERE json_extract(tool_intents,'$.format_version')=1",
+            "UPDATE listening_batches SET record=json_set(record,'$.formatVersion',2,'$.items',
+             (SELECT json_group_array(json_remove(value,'$.analysis_id') ORDER BY key)
+              FROM json_each(record,'$.items')))
+         WHERE json_extract(record,'$.formatVersion')=1 AND json_type(record,'$.items')='array'",
+        ],
+    )
+    .await
 }
 
 async fn migrate_assistant(transaction: &impl ConnectionTrait, version: i64) -> anyhow::Result<()> {

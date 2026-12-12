@@ -4,8 +4,6 @@ use crate::{
     ai::{
         RunFailure,
         messages::{ResultNotice, ResultReference},
-        output::Output,
-        runs::{self, Lease},
     },
     database::entity::{analysis_candidate, analysis_edit, character},
 };
@@ -16,7 +14,7 @@ use super::execution::failure;
 
 pub(super) async fn publish(
     db: &DatabaseConnection,
-    lease: &Lease,
+    lease: &super::jobs::Job,
     input: &input::Input,
     segments: Vec<Segment>,
     new_characters: Vec<Character>,
@@ -24,9 +22,7 @@ pub(super) async fn publish(
     text: &str,
 ) -> Result<(), RunFailure> {
     let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
-    runs::lock(&tx, lease, false)
-        .await
-        .map_err(|_| RunFailure::Cancelled)?;
+    lease.lock(&tx).await.map_err(|_| RunFailure::Cancelled)?;
     store::check_dependencies(
         &tx,
         &input.dependencies,
@@ -55,7 +51,7 @@ pub(super) async fn publish(
         format_version: 1,
         id: uuid::Uuid::new_v4().to_string(),
         parent_id: current.as_ref().map(|s| s.current_version_id.clone()),
-        run_id: Some(lease.run_id().into()),
+        run_id: Some(lease.id().to_owned()),
         dependencies: input.dependencies.clone(),
         segments,
         protections: vec![],
@@ -185,19 +181,19 @@ pub(super) async fn publish(
         apply_genders(&tx, &version, None).await.map_err(failure)?;
         version.id.clone()
     };
-    Output::commit_result(
-        tx,
-        lease,
-        ResultReference {
-            kind: "chapter_analysis".into(),
-            id: result_id,
-            summary: "章节分析已保存，可直接修改归属和设置声音。".into(),
-            notice: replaced_human.then_some(ResultNotice::ManualAttributionUpdated),
-        },
-    )
-    .await
-    .map(|_| ())
-    .map_err(|_| RunFailure::StorageFailed)
+    lease
+        .publish(
+            tx,
+            ResultReference {
+                kind: "chapter_analysis".into(),
+                id: result_id,
+                summary: "章节分析已保存，可直接修改归属和设置声音。".into(),
+                notice: replaced_human.then_some(ResultNotice::ManualAttributionUpdated),
+            },
+        )
+        .await
+        .map(|_| ())
+        .map_err(|_| RunFailure::StorageFailed)
 }
 
 /// Activate eligible facts from the raw model version. Partial adoption does

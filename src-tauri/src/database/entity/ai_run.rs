@@ -19,7 +19,6 @@ pub struct Model {
     pub budget: Json,
     #[sea_orm(default_value = false)]
     pub runtime_started: bool,
-    pub checkpoint: Option<Json>,
     pub workspace_context: Option<Json>,
     pub tool_intents: Option<Json>,
     pub dispatch_after: i64,

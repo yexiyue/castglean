@@ -28,41 +28,28 @@ impl Draft {
 
     /// Independent read-only review. Suggestions cannot change the supplied analysis.
     pub fn review(source: &str, analysis: ValidatedAnalysis) -> Result<SharedDraft> {
-        let mut draft = Self::from_validated(source, analysis)?;
+        let mut draft = Self::restore_analysis(source, analysis)?;
         draft.state.evaluation_task = "review".into();
         draft.allow_discovery = false;
         draft.state.review_input = Some(Analysis {
-            segments: draft.segments.clone(),
+            segments: std::mem::take(&mut draft.segments),
         });
-        draft.segments.clear();
         draft.done = false;
         Ok(Arc::new(Mutex::new(draft)))
     }
 
-    /// Restore a completed analysis boundary, never an interrupted tool loop.
+    /// Validate the saved analysis and its review against the same restored state.
     pub fn validate_saved_review(
         source: &str,
         analysis: ValidatedAnalysis,
         review: &CoreReview,
     ) -> Result<()> {
-        let draft = Self::review(source, analysis)?;
-        let draft = draft.lock().map_err(|_| Code::DraftLock)?;
-        let candidate = &draft
-            .state
-            .review_input
-            .as_ref()
-            .ok_or(Code::ReviewInput)?
-            .segments;
-        draft.state.validate_review(review, candidate)
+        let draft = Self::restore_analysis(source, analysis)?;
+        draft.state.validate_review(review, &draft.segments)
     }
 
-    pub fn restore_analysis(source: &str, analysis: ValidatedAnalysis) -> Result<SharedDraft> {
-        Ok(Arc::new(Mutex::new(Self::from_validated(
-            source, analysis,
-        )?)))
-    }
-
-    fn from_validated(source: &str, analysis: ValidatedAnalysis) -> Result<Self> {
+    /// Restore a completed analysis boundary, never an interrupted tool loop.
+    pub(super) fn restore_analysis(source: &str, analysis: ValidatedAnalysis) -> Result<Self> {
         ensure!(
             analysis.protocol_version == PROTOCOL_VERSION,
             Code::CheckpointProtocol

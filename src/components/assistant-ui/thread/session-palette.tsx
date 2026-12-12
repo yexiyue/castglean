@@ -1,8 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { focusSessionAnswer } from "@/components/assistant-ui/input/session-input";
-import { commands, type ActiveSession } from "@/lib/bindings";
 import { useEffect, useRef, useState } from "react";
 import { ThreadList } from "@/components/assistant-ui/elements/thread-list";
+import { focusSessionAnswer } from "@/components/assistant-ui/input/session-input";
 import { ChevronDownIcon, MessageSquarePlusIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { useAiSession } from "@/hooks/use-ai-session";
+import { type ActiveSession, commands } from "@/lib/bindings";
 
 export function SessionPalette({
   ai,
@@ -78,7 +78,7 @@ export function SessionPalette({
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["inert"],
+      attributeFilter: ["inert", "aria-busy"],
     });
     const frame = requestAnimationFrame(focus);
     return () => {

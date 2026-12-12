@@ -133,13 +133,13 @@ impl SettingsReceipts {
 }
 
 impl EngineSettingsView {
-    pub(crate) fn new(settings: &EngineSettings, revision: &str) -> Self {
+    pub(crate) fn new(settings: EngineSettings, revision: &str) -> Self {
         Self {
             revision: revision.to_owned(),
-            cache_dir: settings.cache_dir.clone(),
-            data_dir: settings.data_dir.clone(),
-            app_cache_dir: settings.app_cache_dir.clone(),
-            download_endpoint: settings.download_endpoint.clone(),
+            cache_dir: settings.cache_dir,
+            data_dir: settings.data_dir,
+            app_cache_dir: settings.app_cache_dir,
+            download_endpoint: settings.download_endpoint,
             has_download_token: settings.download_token.is_some(),
         }
     }
@@ -221,6 +221,14 @@ impl EngineSettings {
             endpoint: self.download_endpoint.clone(),
             token: self.download_token.clone(),
         })
+    }
+}
+
+impl super::EngineState {
+    pub(super) fn ensure_model_cache(&self) -> anyhow::Result<PathBuf> {
+        let path = self.download_config()?.cache_dir;
+        std::fs::create_dir_all(&path)?;
+        Ok(path)
     }
 }
 
@@ -386,7 +394,7 @@ mod tests {
             download_token: Some("private-test-token".into()),
             ..Default::default()
         };
-        let view = EngineSettingsView::new(&current, "initial");
+        let view = EngineSettingsView::new(current.clone(), "initial");
         assert!(view.has_download_token);
         assert!(
             !serde_json::to_string(&view)

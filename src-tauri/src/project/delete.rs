@@ -34,6 +34,8 @@ async fn remove(db: &DatabaseConnection, id: &str) -> Result<(), ProjectError> {
         .query_one_raw(bound(
             "SELECT 1 FROM chapter_audio_runs
              WHERE project_id=?1 AND status IN ('queued','running','cancelling')
+             UNION ALL SELECT 1 FROM analysis_jobs
+             WHERE project_id=?1 AND status IN ('queued','running','cancelling')
              UNION ALL SELECT 1 FROM listening_batches WHERE project_id=?1 AND json_extract(record,'$.status')='running'
              UNION ALL SELECT 1 FROM ai_runs
              WHERE session_id IN (SELECT id FROM ai_sessions WHERE project_id=?1)

@@ -1,155 +1,29 @@
 import { AbstractAgent } from "@ag-ui/client";
-import type {
-  BaseEvent,
-  Message,
-  RunAgentInput,
-  SubagentErrorEvent,
-  SubagentFinishedEvent,
-  SubagentStartedEvent,
-} from "@ag-ui/core";
+import type { BaseEvent, Message, RunAgentInput } from "@ag-ui/core";
 import { Channel } from "@tauri-apps/api/core";
 import { Observable } from "rxjs";
-import type {
-  AgentFrame,
-  AgentFrame_Serialize,
-  AgentPage_Serialize as AgentPage,
-  AiError,
-  Configuration,
-  RunInfo,
-  SelectionAttributionTarget,
-  WorkspaceContext,
+import {
+  type AgentFrame,
+  type AgentFrame_Serialize,
+  type AgentPage_Serialize as AgentPage,
+  commands,
+  type RunInfo,
 } from "../bindings";
-import { commands } from "../bindings";
-import type { AgentStart, PendingAiStarts } from "./pending-starts";
+import {
+  AgentHistory,
+  type SubagentDeclaration,
+  snapshotMessages,
+} from "./history";
+import {
+  AgentRequests,
+  AiRequestError,
+  type Intent,
+  lastUserMessage,
+  type RequestOptions,
+} from "./requests";
 
-export type ModelBinding = {
-  configuration: Configuration;
-  confirmRebind: boolean;
-  expectedProjectRevision: number;
-  workspaceContext?: WorkspaceContext | null;
-};
 export function activeRun(run: RunInfo | null | undefined): boolean {
   return !!run && ["queued", "running", "cancelling"].includes(run.status);
-}
-
-/** The newer projection wins; identities outside its bounded window stay loaded. */
-function mergeById<T extends { id: string }>(earlier: T[], newer: T[]): T[] {
-  const updated = new Set(newer.map((value) => value.id));
-  return [...earlier.filter((value) => !updated.has(value.id)), ...newer];
-}
-
-function insertBeforeId<T extends { id: string }>(
-  history: T[],
-  loaded: T[],
-  anchor: string | undefined,
-): T[] {
-  if (loaded.length === 0) return history;
-  const positions = new Map<string, number>();
-  for (const [index, value] of loaded.entries()) {
-    if (!positions.has(value.id)) positions.set(value.id, index);
-  }
-  let insertion = anchor === undefined ? 0 : (positions.get(anchor) ?? 0);
-  const additions = new Map<number, T[]>();
-  for (const value of [...history].reverse()) {
-    const overlap = positions.get(value.id);
-    if (overlap !== undefined) {
-      insertion = overlap;
-      continue;
-    }
-    const group = additions.get(insertion) ?? [];
-    group.push(value);
-    additions.set(insertion, group);
-  }
-  return loaded.flatMap((value, index) => [
-    ...(additions.get(index)?.reverse() ?? []),
-    value,
-  ]);
-}
-
-function snapshotMessages(page: AgentPage): Message[] {
-  const boundaries = new Set(
-    page.records
-      .filter(
-        (record, index) =>
-          record.role === "assistant" &&
-          page.records[index - 1]?.role === "assistant",
-      )
-      .map((record) => record.id),
-  );
-  return (page.messages as Message[]).flatMap((message) => {
-    if (!boundaries.delete(message.id)) return [message];
-    // The runtime otherwise joins all adjacent assistant records, including a
-    // retry and its predecessor. This empty system record is a display fence.
-    return [
-      { id: `${message.id}:boundary`, role: "system", content: "" },
-      message,
-    ];
-  });
-}
-
-type SubagentDeclaration =
-  | SubagentStartedEvent
-  | SubagentFinishedEvent
-  | SubagentErrorEvent;
-
-function mergeHistory(earlier: AgentPage | null, newer: AgentPage): AgentPage {
-  if (!earlier || earlier.session.id !== newer.session.id) return newer;
-  const loadedIds = new Set(
-    (earlier.messages as Message[]).map((message) => message.id),
-  );
-  const disjointWindow =
-    newer.messages.length > 0 &&
-    !(newer.messages as Message[]).some((message) => loadedIds.has(message.id));
-  let before: AgentPage["before"] = null;
-  if (newer.before != null) {
-    if (disjointWindow) before = newer.before;
-    else if (earlier.before != null)
-      before = Math.min(earlier.before, newer.before);
-  }
-  const declarations = newer.declarations as SubagentDeclaration[];
-  const updatedChildren = new Set(
-    declarations.map((event) => event.subagentRunId),
-  );
-  return {
-    ...newer,
-    messages: mergeById(
-      earlier.messages as Message[],
-      newer.messages as Message[],
-    ),
-    records: mergeById(earlier.records, newer.records),
-    runs: mergeById(earlier.runs, newer.runs),
-    castingProgress: { ...earlier.castingProgress, ...newer.castingProgress },
-    contexts: { ...earlier.contexts, ...newer.contexts },
-    declarations: [
-      ...(earlier.declarations as SubagentDeclaration[]).filter(
-        (event) => !updatedChildren.has(event.subagentRunId),
-      ),
-      ...declarations,
-    ],
-    before,
-  };
-}
-
-export class AiRequestError extends Error {
-  sessionId?: string;
-  readonly detail: AiError | null;
-  constructor(message: string, detail: unknown) {
-    super(message);
-    const known: string[] = [
-      "invalid_request",
-      "not_found",
-      "conflict",
-      "busy",
-      "configuration_changed",
-      "configuration_unavailable",
-      "budget_exhausted",
-      "storage_failed",
-    ];
-    this.detail =
-      typeof detail === "string" && known.includes(detail)
-        ? (detail as AiError)
-        : null;
-  }
 }
 
 export class AiSubscriptionError extends AiRequestError {}
@@ -160,66 +34,54 @@ export const HOST_RUNTIME_OPTIONS = {
   joinStrategy: "concat-content",
 } as const;
 
-type Options = {
-  sessionId: string;
-  binding: () => ModelBinding | null;
-  revision: () => Promise<number>;
-  ensureSession: (text: string) => Promise<void>;
+type Options = RequestOptions & {
   onPage: (page: AgentPage) => void;
-  failureText: () => string;
   onResync: () => void;
   onStopError?: (error: unknown) => void;
-  pending: PendingAiStarts;
-  start: (request: AgentStart) => Promise<RunInfo>;
 };
 
 /** IPC agent: observable teardown only detaches. Explicit stop is a separate command. */
 export class DesktopAgent extends AbstractAgent {
-  private page: AgentPage | null = null;
+  readonly requests: AgentRequests;
+  private readonly history = new AgentHistory();
   private publishHistory: ((page: AgentPage) => void) | undefined;
   private detach: (() => void) | undefined;
   private starting: Promise<RunInfo> | undefined;
   private submission:
-    | { resolve: (run: RunInfo) => void; reject: (error: unknown) => void }
+    | {
+        intent: Intent;
+        resolve: (run: RunInfo) => void;
+        reject: (error: unknown) => void;
+      }
     | undefined;
   private stopRequested = false;
   private cancelling: { id: string; promise: Promise<RunInfo> } | undefined;
-  private intent: "message" | "retry" | "analyze" | "cast" | "listen" =
-    "message";
-  private selection: SelectionAttributionTarget | undefined;
-  private historyAnchor:
-    | { message: string | undefined; record: string | undefined }
-    | undefined;
   constructor(private readonly options: Options) {
     super({ threadId: options.sessionId });
-  }
-  setIntent(
-    intent: "message" | "retry" | "analyze" | "cast" | "listen",
-    selection?: SelectionAttributionTarget,
-  ) {
-    this.intent = intent;
-    this.selection = selection;
-    this.stopRequested = false;
+    this.requests = new AgentRequests(options);
   }
   snapshot() {
-    return this.page;
+    return this.history.page;
+  }
+  lastPrompt() {
+    return (
+      lastUserMessage((this.history.page?.messages ?? []) as Message[])
+        ?.content ?? ""
+    );
   }
   restore(page: AgentPage) {
-    this.page = this.mergePage(page);
-    this.setMessages(this.page.messages as Message[]);
-    this.options.onPage(this.page);
-  }
-  private mergePage(page: AgentPage): AgentPage {
-    const merged = mergeHistory(this.page, page);
-    const reopened =
-      merged.before != null &&
-      (this.page?.before == null || merged.before > this.page.before);
-    if (!this.page || reopened)
-      this.historyAnchor = {
-        message: (page.messages[0] as Message | undefined)?.id,
-        record: page.records[0]?.id,
-      };
+    if (
+      page.session.id !== this.threadId ||
+      page.session.sequence < (this.history.page?.session.sequence ?? 0)
+    )
+      return null;
+    const merged = this.history.update(page);
+    this.showHistory(merged);
     return merged;
+  }
+  private showHistory(page: AgentPage) {
+    this.setMessages(page.messages as Message[]);
+    this.options.onPage(page);
   }
   close() {
     const detach = this.detach;
@@ -228,13 +90,17 @@ export class DesktopAgent extends AbstractAgent {
   }
 
   /** Runtime append is fire-and-forget; the composer waits for host acceptance. */
-  submit(append: () => void | Promise<void>): Promise<RunInfo> {
-    if (this.submission)
+  submit(
+    append: () => void | Promise<void>,
+    intent: Intent = { action: "message" },
+  ): Promise<RunInfo> {
+    if (this.submission || this.starting)
       return Promise.reject(
         new AiRequestError(this.options.failureText(), "busy"),
       );
     return new Promise((resolve, reject) => {
-      this.submission = { resolve, reject };
+      this.stopRequested = false;
+      this.submission = { intent, resolve, reject };
       try {
         const submission = this.submission;
         const result = append();
@@ -256,77 +122,14 @@ export class DesktopAgent extends AbstractAgent {
     return new Observable((subscriber) => {
       let detach: (() => void) | undefined;
       let closed = false;
-      const accept = async () => {
-        if (this.options.pending.get(this.threadId))
-          throw new AiRequestError(this.options.failureText(), null);
-        const binding = this.options.binding();
-        if (!binding)
-          throw new AiRequestError(this.options.failureText(), null);
-        const last = [...input.messages]
-          .reverse()
-          .find((message) => message.role === "user");
-        const text =
-          last?.role === "user" && typeof last.content === "string"
-            ? last.content
-            : "";
-        const context = binding.workspaceContext
-          ? { ...binding.workspaceContext }
-          : null;
-        const intent = this.intent;
-        const selection = this.selection;
-        this.intent = "message";
-        this.selection = undefined;
-        const forwardedProps: Record<string, string> = {};
-        if (intent === "retry" && this.page?.run)
-          forwardedProps.retryRunId = this.page.run.id;
-        else if (
-          !selection &&
-          intent === "message" &&
-          this.page?.run &&
-          ["waiting_for_input", "interrupted"].includes(this.page.run.status)
-        )
-          forwardedProps.continueRunId = this.page.run.id;
-        const request: AgentStart = {
-          input: { ...input, protocolVersion: "1.0", forwardedProps },
-          ...binding,
-          workspaceContext: context
-            ? {
-                ...context,
-                ...(selection
-                  ? { chapterId: selection.source.chapterId, selection }
-                  : {}),
-                ...(intent === "cast" ? { chapterId: null } : {}),
-                action:
-                  intent === "analyze" ||
-                  intent === "listen" ||
-                  intent === "cast"
-                    ? intent
-                    : context.action,
-              }
-            : null,
-          expectedProjectRevision: await this.options.revision(),
-        };
-        await this.options.ensureSession(text);
-        if (closed) throw new AiRequestError(this.options.failureText(), null);
-        if (!this.options.pending.begin(request))
-          throw new AiRequestError(this.options.failureText(), null);
-        let run: RunInfo;
-        try {
-          run = await this.options.start(request);
-        } catch (error) {
-          const accepted = await commands
-            .agentRequestStatus(request)
-            .catch(() => null);
-          if (!accepted)
-            throw new AiRequestError(this.options.failureText(), error);
-          run = accepted;
-        }
-        this.options.pending.resolve(request);
-        return run;
-      };
       const submission = this.submission;
       this.submission = undefined;
-      const start = accept();
+      const start = this.requests.start(
+        input,
+        this.history.page?.run ?? null,
+        submission?.intent ?? { action: "message" },
+        () => closed,
+      );
       this.starting = start;
       void start
         .then((run) => {
@@ -380,14 +183,13 @@ export class DesktopAgent extends AbstractAgent {
     };
     this.detach = detach;
     const publishHistory = (page: AgentPage) => {
-      let alreadyAnnounced = false;
-      for (const declaration of page.declarations as SubagentDeclaration[]) {
-        if (declaration.type === "SUBAGENT_STARTED") {
-          const id = declaration.subagentRunId;
-          alreadyAnnounced = announcedChildren.has(id);
-          announcedChildren.add(id);
-        }
-        if (!alreadyAnnounced) subscriber.next(declaration);
+      // A child's start and terminal declarations belong to the same replay.
+      const unseen = (page.declarations as SubagentDeclaration[]).filter(
+        (event) => !announcedChildren.has(event.subagentRunId),
+      );
+      for (const declaration of unseen) {
+        announcedChildren.add(declaration.subagentRunId);
+        subscriber.next(declaration);
       }
       subscriber.next({
         type: "MESSAGES_SNAPSHOT",
@@ -402,6 +204,9 @@ export class DesktopAgent extends AbstractAgent {
       if (closed) return;
       if (
         frame.type === "reset" ||
+        frame.page.session.id !== this.threadId ||
+        frame.page.session.sequence <
+          (this.history.page?.session.sequence ?? 0) ||
         (cursor !== undefined && frame.cursor !== cursor + 1)
       ) {
         detach();
@@ -412,9 +217,7 @@ export class DesktopAgent extends AbstractAgent {
         return;
       }
       cursor = frame.cursor;
-      const latest = frame.page;
-      const page = this.mergePage(latest);
-      this.page = page;
+      const page = this.history.update(frame.page);
       this.options.onPage(page);
       for (const value of frame.events) {
         const event = value as BaseEvent;
@@ -435,7 +238,7 @@ export class DesktopAgent extends AbstractAgent {
       .agentSubscribe(
         this.threadId,
         subscription,
-        this.page?.session.sequence ?? 0,
+        this.history.page?.session.sequence ?? 0,
         channel,
       )
       .then(() => {
@@ -459,32 +262,14 @@ export class DesktopAgent extends AbstractAgent {
   }
 
   async loadOlder(replay?: (page: AgentPage) => Promise<void> | void) {
-    if (this.page?.before == null) return false;
-    const before = this.page.before;
-    const anchor = this.historyAnchor;
-    const older = await commands.agentHistory(this.threadId, before, 20);
-    // A live frame may have arrived while the older page was being read.
-    // Its mutable facts win even though the historical page has the earlier cursor.
-    const current = this.page;
-    const sameCursor = current.before === before;
-    this.restore({
-      ...mergeHistory(older, current),
-      messages: insertBeforeId(
-        older.messages as Message[],
-        current.messages as Message[],
-        anchor?.message,
-      ),
-      records: insertBeforeId(older.records, current.records, anchor?.record),
-      before: sameCursor ? older.before : current.before,
-    });
-    if (sameCursor)
-      this.historyAnchor = {
-        message: (older.messages[0] as Message | undefined)?.id,
-        record: older.records[0]?.id,
-      };
+    const page = await this.history.loadOlder((before) =>
+      commands.agentHistory(this.threadId, before, 20),
+    );
+    if (!page) return false;
+    this.showHistory(page);
     // Publish to the active observer without resetting its live reply. An idle
     // thread replays through the same host protocol as opening its history.
-    if (this.page) await (this.publishHistory ?? replay)?.(this.page);
+    await (this.publishHistory ?? replay)?.(page);
     return true;
   }
 
@@ -501,7 +286,7 @@ export class DesktopAgent extends AbstractAgent {
 
   async stop() {
     this.stopRequested = true;
-    const run = this.starting ? await this.starting : this.page?.run;
+    const run = this.starting ? await this.starting : this.history.page?.run;
     if (run && activeRun(run)) await this.cancel(run.id);
   }
 }

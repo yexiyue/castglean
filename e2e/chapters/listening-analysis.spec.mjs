@@ -47,13 +47,13 @@ for (const [locale, theme, width] of [["zh", "light", 1350], ["en", "dark", 560]
         window.fixture.batchCurrentChapter = 2;
         window.fixture.batchAnalysisStage = "analysis";
       });
-      await expect(card.locator("[data-analysis-run]")).toHaveAttribute("data-analysis-run", "batch-analysis-2");
+      await expect(card.locator("[data-analysis-job]")).toHaveAttribute("data-analysis-job", "batch-analysis-2");
       await expect(card).toContainText("0 / 4");
       await page.evaluate(() => window.fixture.releaseBatchAnalysis());
       await expect(card).not.toContainText("3 / 8");
       await page.evaluate(() => { window.fixture.batchStatus = "stopped"; });
       await expect(card).toContainText("已停止");
-      await expect(card.locator("[data-analysis-run]")).toHaveCount(0);
+      await expect(card.locator("[data-analysis-job]")).toHaveCount(0);
     }
 
     await page.getByRole("button", { name: locale === "zh" ? "返回会话" : "Back to conversation" }).press("Enter");
@@ -102,7 +102,7 @@ test("the card follows the admitted run status until it waits for audio", async 
   await expect(card).not.toContainText("正在保存分析结果");
   await page.evaluate(() => { window.fixture.batchChapterStage = "waiting_for_audio"; });
   await expect(card).toContainText("等待生成音频");
-  await expect(card.locator("[data-analysis-run]")).toHaveCount(0);
+  await expect(card.locator("[data-analysis-job]")).toHaveCount(0);
 });
 
 test("opening the playing book's analysis preserves the previous book's reading position", async ({ page }) => {

@@ -62,9 +62,9 @@ pub(crate) async fn voice_binding_bindings(
     app: tauri::AppHandle,
     project_id: String,
 ) -> Result<Vec<BindingStateView>, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let view = CatalogView::from_snapshot(&catalog::read(app.clone()).await?);
-    let bindings = store::bindings(&db, &project_id).await?;
+    let bindings = store::bindings(db, &project_id).await?;
     Ok(bindings
         .into_iter()
         .map(|binding| {
@@ -97,7 +97,7 @@ pub(crate) async fn voice_binding_edit(
     expected_binding_revision: u32,
     edit: ManualBindingEdit,
 ) -> Result<CommandResult, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let voices = app.state::<crate::voices::VoiceState>();
     let _guard = voices.binding_changes.lock().await;
     let catalog = CatalogView::from_snapshot(&catalog::read(app.clone()).await?);
@@ -111,7 +111,7 @@ pub(crate) async fn voice_binding_edit(
         },
     };
     store::apply(
-        &db,
+        db,
         &project_id,
         &target,
         &command_id,
@@ -130,13 +130,13 @@ pub(crate) async fn voice_binding_usage(
     project_id: String,
     target: BindingTarget,
 ) -> Result<TargetUsageView, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let usages = match &target {
-        BindingTarget::Narrator => crate::chapter_analysis::narrator_usage(&db, &project_id)
+        BindingTarget::Narrator => crate::chapter_analysis::narrator_usage(db, &project_id)
             .await
             .map_err(map_usage_error)?,
         BindingTarget::Character { character_id } => {
-            crate::chapter_analysis::character_usage(&db, &project_id, character_id)
+            crate::chapter_analysis::character_usage(db, &project_id, character_id)
                 .await
                 .map_err(map_usage_error)?
         }
@@ -170,8 +170,8 @@ pub(crate) async fn voice_binding_references(
     app: tauri::AppHandle,
     voice: VoiceRef,
 ) -> Result<Vec<query::VoiceReferenceView>, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
-    query::references_with_titles(&db, &voice).await
+    let db = app.state::<DatabaseConnection>().inner();
+    query::references_with_titles(db, &voice).await
 }
 
 #[tauri::command]
@@ -180,8 +180,8 @@ pub(crate) async fn voice_binding_profiles(
     app: tauri::AppHandle,
     project_id: String,
 ) -> Result<Vec<super::profile::ProfileView>, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
-    super::profile::profiles(&db, &project_id).await
+    let db = app.state::<DatabaseConnection>().inner();
+    super::profile::profiles(db, &project_id).await
 }
 
 #[tauri::command]
@@ -195,9 +195,9 @@ pub(crate) async fn voice_binding_profile_set(
     expected_profile_revision: u32,
     text: String,
 ) -> Result<CommandResult, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     super::profile::set(
-        &db,
+        db,
         &project_id,
         &target,
         &command_id,
@@ -270,11 +270,11 @@ pub(crate) async fn voice_binding_suggestion(
     project_id: String,
     run_id: Option<String>,
 ) -> Result<Option<SuggestionView>, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let catalog = catalog::read(app.clone()).await?;
-    let characters = super::suggest::current_character_digest(&db, &project_id).await?;
+    let characters = super::suggest::current_character_digest(db, &project_id).await?;
     let Some(snapshot) = super::suggest::suggestion(
-        &db,
+        db,
         &project_id,
         run_id.as_deref(),
         &characters,
@@ -362,7 +362,7 @@ pub(crate) async fn voice_binding_adopt_binding(
     source: Option<BindingAdoptionSource>,
 ) -> Result<CommandResult, BindingError> {
     use crate::project::receipts;
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let voices = app.state::<crate::voices::VoiceState>();
     let _guard = voices.binding_changes.lock().await;
     let edit = store::BindingEdit::Bind {
@@ -385,7 +385,7 @@ pub(crate) async fn voice_binding_adopt_binding(
         }
         None => binding_hash,
     };
-    if let Some(result) = receipts::replay(&db, &command_id, "voice_binding", &fingerprint)
+    if let Some(result) = receipts::replay(db, &command_id, "voice_binding", &fingerprint)
         .await
         .map_err(|_| BindingError::Conflict)?
     {
@@ -436,19 +436,20 @@ pub(crate) async fn voice_binding_adopt_binding(
             )
             .await?,
         ),
-        Some(BindingAdoptionSource::Preview { preview_id }) => snapshot
-            .suggestion
-            .previews
-            .iter()
-            .find(|preview| {
-                preview.id == preview_id
-                    && preview.target == target
-                    && preview.voice.as_ref() == Some(&voice)
-                    && preview.status == super::suggest::auditions::PreviewStatus::Available
-            })
-            .ok_or(BindingError::InvalidData)?
-            .feedback
-            .clone(),
+        Some(BindingAdoptionSource::Preview { preview_id }) => {
+            snapshot
+                .suggestion
+                .previews
+                .into_iter()
+                .find(|preview| {
+                    preview.id == preview_id
+                        && preview.target == target
+                        && preview.voice.as_ref() == Some(&voice)
+                        && preview.status == super::suggest::auditions::PreviewStatus::Available
+                })
+                .ok_or(BindingError::InvalidData)?
+                .feedback
+        }
         None => None,
     };
     let result = store::apply_locked(
@@ -485,11 +486,11 @@ pub(crate) async fn voice_binding_adopt_profile(
     expected_project_revision: u32,
     expected_profile_revision: u32,
 ) -> Result<CommandResult, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner().clone();
+    let db = app.state::<DatabaseConnection>().inner();
     let catalog = catalog::read(app.clone()).await?;
-    let characters = super::suggest::current_character_digest(&db, &project_id).await?;
+    let characters = super::suggest::current_character_digest(db, &project_id).await?;
     let snapshot = super::suggest::suggestion(
-        &db,
+        db,
         &project_id,
         Some(&run_id),
         &characters,
@@ -499,17 +500,16 @@ pub(crate) async fn voice_binding_adopt_profile(
     .ok_or(BindingError::NotFound)?;
     let entry =
         super::suggest::suggested_entry(&snapshot, &target).ok_or(BindingError::NotFound)?;
-    let text = entry.profile.clone().ok_or(BindingError::InvalidData)?;
-    let run = snapshot.run_id.clone();
+    let text = entry.profile.as_deref().ok_or(BindingError::InvalidData)?;
     super::profile::set(
-        &db,
+        db,
         &project_id,
         &target,
         &command_id,
         expected_project_revision,
         expected_profile_revision,
-        &text,
-        ProfileProvenance::Suggestion { run_id: run },
+        text,
+        ProfileProvenance::Suggestion { run_id },
     )
     .await
 }

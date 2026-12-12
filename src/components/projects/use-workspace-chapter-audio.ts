@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
@@ -8,7 +8,6 @@ import {
   type ChapterAudioInput,
   type ChapterAudioMode,
   commands,
-  events,
   type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
@@ -95,31 +94,6 @@ export function useWorkspaceChapterAudio({
     narratorCatalogPreview: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}`,
   });
-  const followListeningRequest = useEffectEvent(() => {
-    setViewMode(null);
-    if (audio.viewing) audio.viewVersion(null);
-  });
-  useEffect(() => {
-    if (readOnly || !isTauri()) return;
-    let active = true;
-    const subscription = events.chapterListeningRequested.listen(
-      ({ payload }) => {
-        if (
-          active &&
-          payload.projectId === project.id &&
-          payload.chapterId === chapterId
-        )
-          followListeningRequest();
-      },
-    );
-    return () => {
-      active = false;
-      void subscription.then(
-        (stop) => stop(),
-        () => {},
-      );
-    };
-  }, [readOnly, project.id, chapterId]);
   const currentNarrator =
     selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
   const {

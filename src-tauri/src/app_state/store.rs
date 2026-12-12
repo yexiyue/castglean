@@ -1,0 +1,95 @@
+//! Synchronous state-file access, used during setup and on the blocking pool.
+use super::*;
+
+impl StoredState {
+    fn snapshot(&self) -> AppStateSnapshot {
+        AppStateSnapshot {
+            onboarding_completed: self.onboarding_completed,
+            bookmark: self.bookmark.clone(),
+            bookmarks: self.bookmarks.clone(),
+        }
+    }
+}
+
+impl RuntimeState {
+    pub(super) fn load(&mut self, path: &Path) -> Result<&mut StoredState, AppStateError> {
+        match self.stored {
+            Some(ref mut state) => Ok(state),
+            None => Ok(self.stored.insert(read(path)?)),
+        }
+    }
+}
+
+impl AppState {
+    pub(crate) fn open(path: PathBuf) -> Self {
+        let stored = read(&path).ok();
+        Self {
+            path,
+            inner: Mutex::new(RuntimeState {
+                stored,
+                deleted_books: Default::default(),
+            }),
+        }
+    }
+
+    pub(crate) fn forget_book(&self, id: &str) -> Result<(), AppStateError> {
+        let mut state = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        state.deleted_books.insert(id.to_owned());
+        let state = state.load(&self.path)?;
+        let mut stored = state.clone();
+        let removed = stored.book_audio.remove(id).is_some();
+        let clear_bookmark = stored
+            .bookmark
+            .as_ref()
+            .is_some_and(|mark| mark.project_id == id);
+        if clear_bookmark {
+            stored.bookmark = None;
+        }
+        let removed_position = stored.bookmarks.remove(id).is_some();
+        if removed || clear_bookmark || removed_position {
+            crate::atomic_json::save(&self.path, &stored, None)
+                .map_err(|_| AppStateError::WriteFailed)?;
+            *state = stored;
+        }
+        Ok(())
+    }
+
+    pub(super) fn snapshot(&self) -> Result<AppStateSnapshot, AppStateError> {
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
+        Ok(inner.snapshot())
+    }
+
+    pub(super) fn complete_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
+        let mut next = inner.clone();
+        next.onboarding_completed = true;
+        crate::atomic_json::save(&self.path, &next, None)
+            .map_err(|_| AppStateError::WriteFailed)?;
+        *inner = next;
+        Ok(inner.snapshot())
+    }
+}
+
+/// 只有缺失状态文件时才创建默认值，读取或版本错误留待重试。
+fn read(path: &Path) -> Result<StoredState, AppStateError> {
+    let raw = match std::fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(StoredState::default());
+        }
+        Err(_) => return Err(AppStateError::Unavailable),
+    };
+    match serde_json::from_str::<StoredState>(&raw) {
+        Ok(state) if state.version == STATE_VERSION => Ok(state),
+        _ => {
+            tracing::warn!(
+                target: "app_state",
+                event = "app_state_unreadable",
+                "invalid or unsupported app state"
+            );
+            Err(AppStateError::Unavailable)
+        }
+    }
+}

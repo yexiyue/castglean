@@ -1,11 +1,14 @@
 //! Bounded AG-UI delivery. Rejoining restores committed facts and never starts work.
 use super::{
-    AiError, history,
+    AiError,
     protocol::{self, AgentPage},
 };
 use sea_orm::DatabaseConnection;
 use serde::Serialize;
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Weak},
+};
 use tokio::sync::{Mutex, mpsc, watch};
 
 const SESSIONS: usize = 32;
@@ -40,6 +43,9 @@ struct Subscriber {
     sent: u32,
 }
 pub(crate) struct Subscription {
+    // The last delivery loop releases the cached page. The registry only
+    // keeps weak references, so detached sessions do not retain transcripts.
+    _session: Arc<Mutex<Buffer>>,
     queue: mpsc::Receiver<Arc<AgentFrame>>,
     control: watch::Receiver<Option<Arc<AgentFrame>>>,
     stopped: bool,
@@ -67,17 +73,52 @@ impl Subscription {
         }
     }
 }
+#[derive(Default)]
 struct Buffer {
-    page: AgentPage,
+    page: Option<AgentPage>,
     subscribers: HashMap<String, Subscriber>,
 }
-#[derive(Default)]
-struct State {
-    sessions: HashMap<String, Buffer>,
+
+impl Buffer {
+    fn update(&mut self, page: AgentPage) -> Result<&AgentPage, AiError> {
+        if let Some(previous) = &self.page {
+            let cursor = page.session.sequence;
+            if cursor <= previous.session.sequence {
+                return self.page.as_ref().ok_or(AiError::StorageFailed);
+            }
+            if !self.subscribers.is_empty() {
+                let frame = Arc::new(AgentFrame::Events {
+                    cursor,
+                    restore: false,
+                    events: protocol::update(previous, &page)?,
+                    page: Box::new(page.clone()),
+                });
+                self.subscribers
+                    .retain(|_, subscriber| subscriber.deliver(cursor, &frame));
+            }
+        }
+        Ok(self.page.insert(page))
+    }
 }
+
+impl Subscriber {
+    fn deliver(&mut self, cursor: u32, frame: &Arc<AgentFrame>) -> bool {
+        if cursor != self.sent.saturating_add(1)
+            || self.sent.saturating_sub(self.acknowledged) >= WINDOW
+            || self.queue.try_send(Arc::clone(frame)).is_err()
+        {
+            self.control
+                .send_replace(Some(Arc::new(AgentFrame::Reset { cursor })));
+            return false;
+        }
+        self.sent = cursor;
+        true
+    }
+}
+
 pub(crate) struct Hub {
     db: DatabaseConnection,
-    state: Mutex<State>,
+    sessions: Mutex<HashMap<String, Weak<Mutex<Buffer>>>>,
 }
 impl std::fmt::Debug for Hub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -88,62 +129,49 @@ impl Hub {
     pub(crate) fn new(db: DatabaseConnection) -> Arc<Self> {
         Arc::new(Self {
             db,
-            state: Mutex::new(State::default()),
+            sessions: Mutex::new(HashMap::new()),
         })
     }
-    async fn refresh<'a>(&self, state: &'a mut State, id: &str) -> Result<&'a mut Buffer, AiError> {
-        // The delivery lock closes snapshot/subscribe races. Writers notify only after commit.
-        let history = history::page(&self.db, id, None, 20).await?;
-        let page = protocol::page(&self.db, history).await?;
-        if let Some(buffer) = state.sessions.get_mut(id) {
-            if page.session.sequence > buffer.page.session.sequence {
-                let cursor = page.session.sequence;
-                let frame = Arc::new(AgentFrame::Events {
-                    cursor,
-                    restore: false,
-                    events: protocol::update(&buffer.page, &page)?,
-                    page: Box::new(page.clone()),
-                });
-                buffer.subscribers.retain(|_, subscriber| {
-                    if cursor != subscriber.sent.saturating_add(1)
-                        || subscriber.sent.saturating_sub(subscriber.acknowledged) >= WINDOW
-                        || subscriber.queue.try_send(frame.clone()).is_err()
-                    {
-                        subscriber
-                            .control
-                            .send_replace(Some(Arc::new(AgentFrame::Reset { cursor })));
-                        false
-                    } else {
-                        subscriber.sent = cursor;
-                        true
-                    }
-                });
-                buffer.page = page;
-            }
-        } else {
-            if state.sessions.len() >= SESSIONS {
-                let evict = state
-                    .sessions
-                    .iter()
-                    .find(|(_, buffer)| buffer.subscribers.is_empty())
-                    .map(|(id, _)| id.clone())
-                    .ok_or(AiError::Busy)?;
-                state.sessions.remove(&evict);
-            }
-            state.sessions.insert(
-                id.into(),
-                Buffer {
-                    page,
-                    subscribers: HashMap::new(),
-                },
-            );
+    async fn session(&self, id: &str) -> Option<Arc<Mutex<Buffer>>> {
+        self.sessions.lock().await.get(id).and_then(Weak::upgrade)
+    }
+
+    async fn register(&self, id: &str) -> Result<Arc<Mutex<Buffer>>, AiError> {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(buffer) = sessions.get(id).and_then(Weak::upgrade) {
+            return Ok(buffer);
         }
-        state.sessions.get_mut(id).ok_or(AiError::StorageFailed)
+        sessions.retain(|_, session| session.strong_count() > 0);
+        if sessions.len() >= SESSIONS {
+            return Err(AiError::Busy);
+        }
+        let buffer = Arc::new(Mutex::new(Buffer::default()));
+        sessions.insert(id.to_owned(), Arc::downgrade(&buffer));
+        Ok(buffer)
     }
+
+    async fn snapshot(&self, id: &str) -> Result<AgentPage, AiError> {
+        protocol::snapshot(&self.db, id, None, 20).await
+    }
+
+    // Publication follows a successful commit. A failed projection must not
+    // turn an accepted command into another attempt. The watcher will retry.
+    pub(crate) async fn notify(&self, id: &str) {
+        if let Err(error) = self.publish(id).await {
+            tracing::warn!(event = "agent_projection_failed", %error);
+        }
+    }
+
     pub(crate) async fn publish(&self, id: &str) -> Result<(), AiError> {
-        let mut state = self.state.lock().await;
-        self.refresh(&mut state, id).await.map(|_| ())
+        if let Some(session) = self.session(id).await {
+            let mut buffer = session.lock().await;
+            if !buffer.subscribers.is_empty() {
+                buffer.update(self.snapshot(id).await?)?;
+            }
+        }
+        Ok(())
     }
+
     pub(crate) async fn subscribe(
         &self,
         id: &str,
@@ -151,14 +179,16 @@ impl Hub {
         after: u32,
     ) -> Result<Subscription, AiError> {
         uuid::Uuid::parse_str(subscription).map_err(|_| AiError::InvalidRequest)?;
-        let mut state = self.state.lock().await;
-        let buffer = self.refresh(&mut state, id).await?;
-        let cursor = buffer.page.session.sequence;
-        if after > cursor {
-            return Err(AiError::InvalidRequest);
-        }
+        // Serialize snapshot + registration only with publishes for this session.
+        let session = self.register(id).await?;
+        let mut buffer = session.lock().await;
         if buffer.subscribers.len() >= 8 || buffer.subscribers.contains_key(subscription) {
             return Err(AiError::Busy);
+        }
+        let page = buffer.update(self.snapshot(id).await?)?;
+        let cursor = page.session.sequence;
+        if after > cursor {
+            return Err(AiError::InvalidRequest);
         }
         let (queue, receiver) = mpsc::channel(WINDOW as usize);
         let (control, controls) = watch::channel(None);
@@ -166,8 +196,8 @@ impl Hub {
             .try_send(Arc::new(AgentFrame::Events {
                 cursor,
                 restore: true,
-                events: protocol::restore(&buffer.page)?,
-                page: Box::new(buffer.page.clone()),
+                events: protocol::restore(page)?,
+                page: Box::new(page.clone()),
             }))
             .map_err(|_| AiError::StorageFailed)?;
         buffer.subscribers.insert(
@@ -179,7 +209,9 @@ impl Hub {
                 sent: cursor,
             },
         );
+        drop(buffer);
         Ok(Subscription {
+            _session: session,
             queue: receiver,
             control: controls,
             stopped: false,
@@ -191,11 +223,8 @@ impl Hub {
         subscription: &str,
         cursor: u32,
     ) -> Result<(), AiError> {
-        let mut state = self.state.lock().await;
-        if let Some(subscriber) = state
-            .sessions
-            .get_mut(id)
-            .and_then(|buffer| buffer.subscribers.get_mut(subscription))
+        if let Some(session) = self.session(id).await
+            && let Some(subscriber) = session.lock().await.subscribers.get_mut(subscription)
         {
             if cursor > subscriber.sent {
                 return Err(AiError::InvalidRequest);
@@ -205,24 +234,23 @@ impl Hub {
         Ok(())
     }
     pub(crate) async fn unsubscribe(&self, id: &str, subscription: &str) {
-        if let Some(buffer) = self.state.lock().await.sessions.get_mut(id) {
-            buffer.subscribers.remove(subscription);
+        if let Some(session) = self.session(id).await {
+            session.lock().await.subscribers.remove(subscription);
         }
     }
     pub(crate) async fn watch(self: Arc<Self>) {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             let ids: Vec<_> = self
-                .state
+                .sessions
                 .lock()
                 .await
-                .sessions
                 .iter()
-                .filter(|(_, buffer)| !buffer.subscribers.is_empty())
+                .filter(|(_, session)| session.strong_count() > 0)
                 .map(|(id, _)| id.clone())
                 .collect();
             for id in ids {
-                let _ = self.publish(&id).await;
+                self.notify(&id).await;
             }
         }
     }
@@ -251,6 +279,55 @@ mod tests {
             .await
             .unwrap()
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn idle_publishes_do_not_load_or_retain_pages() {
+        let (_root, db, session) = fixture().await;
+        let hub = Hub::new(db);
+        // No history exists for this ID, so a projection would return NotFound.
+        hub.publish("unobserved").await.unwrap();
+        assert!(hub.sessions.lock().await.is_empty());
+        let id = uuid::Uuid::new_v4().to_string();
+        let reader = hub.subscribe(&session.id, &id, 0).await.unwrap();
+        assert!(hub.session(&session.id).await.is_some());
+        hub.unsubscribe(&session.id, &id).await;
+        drop(reader);
+        assert!(hub.session(&session.id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn another_sessions_projection_cannot_block_acknowledgement_or_teardown() {
+        let (_root, db, session) = fixture().await;
+        let hub = Hub::new(db);
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut reader = hub.subscribe(&session.id, &id, 0).await.unwrap();
+        let frame = received(&mut reader).await;
+        let busy = hub.register("other").await.unwrap();
+        let _projecting = busy.lock().await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            hub.acknowledge(&session.id, &id, frame.cursor())
+                .await
+                .unwrap();
+            hub.unsubscribe(&session.id, &id).await;
+            assert!(reader.next().await.is_none());
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn live_sessions_are_bounded_and_releasing_a_reader_frees_capacity() {
+        let (_root, db, _) = fixture().await;
+        let hub = Hub::new(db);
+        let mut active = Vec::new();
+        for i in 0..SESSIONS {
+            active.push(hub.register(&i.to_string()).await.unwrap());
+        }
+        assert!(matches!(hub.register("overflow").await, Err(AiError::Busy)));
+        assert!(Arc::ptr_eq(&active[0], &hub.register("0").await.unwrap()));
+        active.pop();
+        assert!(hub.register("next").await.is_ok());
     }
 
     #[tokio::test]

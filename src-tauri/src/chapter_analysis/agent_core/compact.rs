@@ -228,9 +228,9 @@ impl Draft {
                     end: self.pieces[run.end].end,
                 };
                 let group = run.group_mode.map(|mode| {
-                    let source = match groups.get(&run.speaker) {
-                        Some(source) => {
-                            referenced_groups.insert(run.speaker.clone());
+                    let source = match groups.get_key_value(&run.speaker) {
+                        Some((reference, source)) => {
+                            referenced_groups.insert(reference);
                             source.clone()
                         }
                         None => dto::CoreGroupSource::Existing {
@@ -295,12 +295,11 @@ impl Draft {
         if !finalize {
             return self.patch(patch, args);
         }
-        let original = args.clone();
         let id = args["operationId"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!(Code::OperationId))?
             .to_owned();
-        let (fingerprint, replay) = self.operation("patch_annotations_finalize", &id, &original)?;
+        let (fingerprint, replay) = self.operation("patch_annotations_finalize", &id, &args)?;
         if let Some(reply) = replay {
             return Ok(reply);
         }

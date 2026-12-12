@@ -34,4 +34,4 @@ Rig 对未知工具名或非法参数的拒绝可能发生在普通 dispatch 钩
 
 ## 正式代码评测复用后台 HTTP 客户端
 
-适用Rig 0.46/macOS。`configured_model` 的accounting为None时选择120秒探测客户端，Some时选择600秒后台客户端。无工程写入的评测也必须显式选择后台传输，不能把探测超时归因于服务商或模型质量。当前入口为 `llm/test_support.rs::experiment_model`，复用正式模型设置；不允许评测脚本自行改地址、凭据或思考参数。传输错误只保留安全分类，不由该分类推断原始HTTP状态或远端费用。
+适用Rig 0.46/macOS。`configured_model` 的accounting为None时选择120秒探测客户端，Some时选择600秒后台客户端。无工程写入的评测也必须显式选择后台传输，不能把探测超时归因于服务商或模型质量。当前入口为 `llm/tests/support.rs::experiment_model`，复用正式模型设置；不允许评测脚本自行改地址、凭据或思考参数。传输错误只保留安全分类，不由该分类推断原始HTTP状态或远端费用。

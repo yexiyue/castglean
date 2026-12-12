@@ -102,6 +102,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useWorkspaceChrome } from "@/components/workspace-chrome";
+import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import { useChapterAnalysis } from "@/hooks/use-chapter-analysis";
 import { useChapterAnalysisIssues } from "@/hooks/use-chapter-analysis-issues";
 import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
@@ -112,7 +113,6 @@ import {
   commands,
   type LocalProjectSnapshot_Serialize,
   type PlaybackMode,
-  type Progress,
   type ResultReference,
   type Segment,
   type SelectionAttributionTarget,
@@ -614,28 +614,20 @@ export function ImportedWorkspace({
       return next;
     });
   }
-  const [progress, setProgress] = useState<Progress | null>(null);
   const runId = ai.snapshot?.run?.id;
-  const runSequence = ai.snapshot?.session.sequence;
-  useEffect(() => {
-    let live = true;
-    if (!runId || panel !== "inspector") {
-      setProgress(null);
-      return;
-    }
-    void runSequence;
-    void commands
-      .chapterAnalysisProgress(runId)
-      .then((value) => {
-        if (live) setProgress(value);
-      })
-      .catch(() => {
-        if (live) setProgress(null);
-      });
-    return () => {
-      live = false;
-    };
-  }, [panel, runId, runSequence]);
+  const analysisChapterId = ai.snapshot?.run?.workspaceContext?.chapterId;
+  const analysisTarget = useMemo(
+    () =>
+      ai.active && panel === "inspector" && runId && analysisChapterId
+        ? { type: "assistant" as const, runId, chapterId: analysisChapterId }
+        : null,
+    [ai.active, panel, runId, analysisChapterId],
+  );
+  const { progress, readFailed: analysisReadFailed } = useAnalysisProgress(
+    analysisTarget,
+    ai.active,
+    ai.snapshot?.session.sequence,
+  );
   const issues = useChapterAnalysisIssues(
     project.id,
     null,
@@ -1345,7 +1337,7 @@ export function ImportedWorkspace({
     analysisStarting.current = true;
     openAssistant();
     void ai
-      .send(t`分析本章`, true)
+      .send(t`分析本章`, "analyze")
       .catch(() => {
         // The assistant renders the scoped request error.
       })
@@ -2388,9 +2380,14 @@ export function ImportedWorkspace({
                   render={<div />}
                   className="flex min-h-0 flex-col overflow-hidden text-base"
                 >
-                  {progress?.analyze && ai.active && (
+                  {analysisReadFailed && ai.active && (
+                    <p role="status" className="border-b px-3 py-2 text-xs text-muted-foreground">
+                      {t`暂时无法读取分析进度`}
+                    </p>
+                  )}
+                  {progress && !analysisReadFailed && ai.active && (
                     <div role="status" className="border-b px-3 py-2 text-xs">
-                      <p>{t`正在分析 ${project.chapters.find((c) => c.id === ai.snapshot?.run?.workspaceContext?.chapterId)?.title ?? t`章节`}`}</p>
+                      <p>{t`正在分析 ${project.chapters.find((c) => c.id === analysisChapterId)?.title ?? t`章节`}`}</p>
                       <p className="text-muted-foreground">
                         {progress.agent?.stage === "review"
                           ? t`正在预审`

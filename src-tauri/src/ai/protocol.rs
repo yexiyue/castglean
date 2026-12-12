@@ -17,6 +17,16 @@ use page::{Record, SubagentStatus};
 pub(crate) use request::AgentRequest;
 pub(crate) use transcript::messages;
 
+/// History reads and live subscriptions use exactly the same host projection.
+pub(super) async fn snapshot(
+    db: &sea_orm::DatabaseConnection,
+    session: &str,
+    before: Option<u32>,
+    limit: u32,
+) -> Result<AgentPage, super::AiError> {
+    page(db, super::history::page(db, session, before, limit).await?).await
+}
+
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentPage {
@@ -618,9 +628,17 @@ mod tests {
                 std::fs::create_dir_all(FRAMES).unwrap();
                 std::fs::write(&path, &recording).unwrap();
             } else {
+                // UUID keys are sorted before anonymization. Their relative order
+                // can change on each run, while events and frame order must match.
+                let frames = |text: &str| {
+                    text.lines()
+                        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                        .collect::<Vec<_>>()
+                };
+                let expected = std::fs::read_to_string(&path).unwrap();
                 assert_eq!(
-                    std::fs::read_to_string(&path).unwrap_or_default(),
-                    recording,
+                    frames(&expected),
+                    frames(&recording),
                     "{name}: the host derives other frames than the recording; \
                  rerecord with UPDATE_AGENT_FRAMES=1 and replay it in the frontend"
                 );

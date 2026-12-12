@@ -2,42 +2,24 @@
 use apalis_sqlite::SqliteStorage;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
-use std::fs::File;
-use std::path::Path;
 use tauri::Manager;
 mod consumer;
+mod owner;
+pub(crate) use owner::{RuntimeOwner, acquire_owner};
 mod runtime;
 pub(crate) use runtime::Runtime;
 
-/// One owner per data directory, acquired before opening the database and
-/// held by the running worker for the life of the host.
-pub(crate) struct RuntimeOwner {
-    _lock: File,
-    id: String,
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub(crate) enum RunJob {
+    Assistant { run_id: String },
+    Analysis { job_id: String },
 }
-
-pub(crate) fn acquire_owner(root: &Path) -> anyhow::Result<RuntimeOwner> {
-    std::fs::create_dir_all(root)?;
-    let lock = File::options()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(root.join("ai-runtime.lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!("AI runtime already has an owner"),
-        Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+impl RunJob {
+    fn assistant(id: &str) -> Self {
+        Self::Assistant {
+            run_id: id.to_owned(),
+        }
     }
-    Ok(RuntimeOwner {
-        _lock: lock,
-        id: uuid::Uuid::new_v4().to_string(),
-    })
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct RunJob {
-    pub run_id: String,
 }
 
 async fn setup(db: &DatabaseConnection) -> anyhow::Result<()> {
@@ -53,6 +35,9 @@ pub(crate) fn init(app: &tauri::AppHandle, owner: RuntimeOwner) -> anyhow::Resul
     let root = crate::storage::data(app);
     let db = app.state::<DatabaseConnection>();
     tauri::async_runtime::block_on(setup(db.inner()))?;
+    tauri::async_runtime::block_on(crate::chapter_analysis::jobs::interrupt_batch_jobs(
+        db.inner(),
+    ))?;
     tauri::async_runtime::block_on(crate::ai::runs::interrupt_previous(db.inner(), &owner.id))?;
     if tauri::async_runtime::block_on(crate::voice_binding::suggest::auditions::recover_assets(
         app,
@@ -77,7 +62,6 @@ pub(crate) fn init(app: &tauri::AppHandle, owner: RuntimeOwner) -> anyhow::Resul
     );
     runtime.attach_app(app.clone())?;
     app.manage(runtime.clone());
-    app.manage(runtime.stream());
     tauri::async_runtime::spawn(runtime.stream().watch());
     tauri::async_runtime::spawn(consumer::supervise(runtime.clone(), queue.clone()));
     tauri::async_runtime::spawn(async move { runtime.dispatch_forever(queue).await });

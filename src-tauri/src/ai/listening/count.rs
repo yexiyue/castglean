@@ -1,16 +1,5 @@
 //! Resolve a production range from the user message before admitting a batch.
 
-/// Only route a complete imperative. Other language goes through the scoped tool.
-pub(crate) fn requested_count(text: &str) -> Option<u32> {
-    let text = text.trim().trim_end_matches(['。', '！', '!', '.']).trim();
-    let number = text
-        .strip_prefix("从本章连续听")
-        .or_else(|| text.strip_prefix("连续听"))?
-        .strip_suffix('章')?
-        .trim();
-    chapter_number(number)
-}
-
 fn chapter_number(number: &str) -> Option<u32> {
     let digit = |s: &str| {
         ["一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -165,7 +154,10 @@ mod count_tests {
     use super::*;
     #[test]
     fn ground_batch_size_in_the_user_message() {
-        assert_eq!(requested_count("从本章连续听十二章。"), Some(12));
+        assert_eq!(
+            tool_chapter_count("从本章连续听十二章。", Some(12)),
+            Ok(Some(12))
+        );
         assert_eq!(
             tool_chapter_count("把接下来五章读给我听", Some(4)),
             Ok(Some(5))

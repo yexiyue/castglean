@@ -1,0 +1,793 @@
+//! 纯核心测试：切分覆盖、归属解析、阻塞聚合与单元映射。
+use super::preflight::casting_targets;
+use super::segmentation::MAX_UNIT_CHARS;
+use super::*;
+use crate::voice_binding::VoiceRef;
+use serde_json::json;
+
+fn assemble(
+    text: &str,
+    version_id: &str,
+    segments: &[Segment],
+    characters: &[Character],
+    bindings: &[BindingView],
+    facts: impl Fn(&str, &str) -> Option<ModelFacts>,
+) -> Outcome {
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "source".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    assemble_multirole(
+        text,
+        &source,
+        version_id,
+        segments,
+        Casting {
+            characters,
+            bindings,
+            group_settings: &[],
+        },
+        facts,
+    )
+}
+
+fn segment(id: &str, start: usize, end: usize, attribution: Attribution) -> Segment {
+    serde_json::from_value(json!({
+        "id": id,
+        "range": {"start": start, "end": end},
+        "kind": "narration",
+        "attribution": attribution,
+        "review": "confirmed",
+        "evidence": [],
+        "reason": "test"
+    }))
+    .unwrap()
+}
+
+fn character(id: &str, name: &str) -> Character {
+    serde_json::from_value(json!({
+        "id": id,
+        "projectId": "p",
+        "displayName": name,
+        "status": "confirmed",
+        "revision": 1,
+        "origin": {
+            "projectId": "p", "chapterId": "c", "sourceId": "s",
+            "sha256": "x", "start": 0, "end": 10
+        },
+        "evidence": []
+    }))
+    .unwrap()
+}
+
+fn binding(target: BindingTarget, voice: Option<VoiceRef>) -> BindingView {
+    BindingView {
+        binding_id: format!("b-{}", target.storage_key()),
+        target,
+        revision: 1,
+        voice,
+        origin: None,
+        updated_at: "1".into(),
+    }
+}
+
+fn role(id: &str) -> BindingTarget {
+    BindingTarget::Character {
+        character_id: id.into(),
+    }
+}
+
+fn preset(backend: &str, model: &str, voice: &str) -> VoiceRef {
+    VoiceRef::Preset {
+        backend: backend.into(),
+        model: model.into(),
+        voice: voice.into(),
+    }
+}
+
+fn kokoro(voices: &'static [&'static str]) -> impl Fn(&str, &str) -> Option<ModelFacts> {
+    move |backend, model| {
+        (backend == "kokoro" && model == "1.1-zh-g2pw").then(|| ModelFacts {
+            text_semantics: "test-model:test-text".into(),
+            ready: true,
+            preset: true,
+            device: Ok(SynthesisDevice::Cpu),
+            voices: voices.iter().map(|v| v.to_string()).collect(),
+            state: "Ready".into(),
+        })
+    }
+}
+
+fn blocked(outcome: Outcome) -> Vec<ChapterAudioBlocker> {
+    match outcome {
+        Outcome::Blocked(blockers) => blockers,
+        Outcome::Ready(_) => panic!("expected blockers"),
+    }
+}
+
+fn ready(outcome: Outcome) -> Plan {
+    match outcome {
+        Outcome::Ready(plan) => plan,
+        Outcome::Blocked(blockers) => panic!("unexpected blockers: {blockers:?}"),
+    }
+}
+
+fn whole(text: &str) -> ByteRange {
+    ByteRange {
+        start: 0,
+        end: text.len() as u32,
+    }
+}
+
+fn assert_partition(text: &str, range: &ByteRange, units: &[ByteRange]) {
+    assert_eq!(units.first().unwrap().start, range.start);
+    assert_eq!(units.last().unwrap().end, range.end);
+    for pair in units.windows(2) {
+        assert_eq!(pair[0].end, pair[1].start, "no gaps or overlaps");
+    }
+    for unit in units {
+        let slice = &text[unit.start as usize..unit.end as usize];
+        assert!(slice.chars().count() <= MAX_UNIT_CHARS, "{slice:?}");
+    }
+}
+
+#[test]
+fn split_counts_characters_already_scanned_after_early_sentence_boundary() {
+    for boundary in [1, 2, 30, 119] {
+        let text = format!("{}。{}", "字".repeat(boundary - 1), "字".repeat(260));
+        let range = whole(&text);
+        assert_partition(&text, &range, &split_range(&text, range.clone()));
+    }
+}
+
+#[test]
+fn split_prefers_sentence_bounds_and_covers_exactly() {
+    let text = "他走了很远。".repeat(60);
+    let range = whole(&text);
+    let units = split_range(&text, range.clone());
+    assert!(units.len() > 1);
+    assert_partition(&text, &range, &units);
+    for unit in &units {
+        assert!(text[unit.start as usize..unit.end as usize].ends_with('。'));
+    }
+}
+
+#[test]
+fn split_keeps_closing_quotes_with_their_sentence() {
+    let text = format!("{}“好。”他说。", "字".repeat(MAX_UNIT_CHARS - 4));
+    let units = split_range(&text, whole(&text));
+    assert_partition(&text, &whole(&text), &units);
+    let first = &text[units[0].start as usize..units[0].end as usize];
+    assert!(first.ends_with("“好。”"), "closing quote stays: {first:?}");
+}
+
+#[test]
+fn split_hard_cuts_without_punctuation_and_merges_trailing_space() {
+    let text = format!("{} \n\n", "字".repeat(300));
+    let range = whole(&text);
+    let units = split_range(&text, range.clone());
+    assert_eq!(units.len(), 3);
+    assert_partition(&text, &range, &units);
+    assert_eq!(units.last().unwrap().end, range.end);
+    for unit in &units {
+        assert!(
+            !text[unit.start as usize..unit.end as usize]
+                .trim()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn split_keeps_words_and_numbers_intact_at_the_limit() {
+    for expression in [
+        "hello-world",
+        "don't",
+        "S600",
+        "12.5%",
+        "２０２６/１２/０１",
+    ] {
+        for prefix in 110..120 {
+            let text = format!("{}{expression}结尾", "字".repeat(prefix));
+            let units = split_range(&text, whole(&text));
+            assert_partition(&text, &whole(&text), &units);
+            assert!(
+                units.iter().any(|unit| {
+                    text[unit.start as usize..unit.end as usize].contains(expression)
+                }),
+                "expression split: {expression}"
+            );
+        }
+    }
+    let text = format!("{}结束", "a".repeat(MAX_UNIT_CHARS + 1));
+    let units = split_range(&text, whole(&text));
+    assert_eq!(
+        &text[units[0].start as usize..units[0].end as usize],
+        "a".repeat(MAX_UNIT_CHARS + 1)
+    );
+}
+
+#[test]
+fn split_whitespace_segment_stays_a_single_covering_unit() {
+    let text = "前文。\n\n \n后文。";
+    let range = ByteRange {
+        start: "前文。".len() as u32,
+        end: "前文。\n\n \n".len() as u32,
+    };
+    assert_eq!(split_range(text, range.clone()), vec![range]);
+}
+
+#[test]
+fn split_never_panics_on_ranges_off_character_boundaries() {
+    // 分析校验在上游拒绝此类范围；切分自身只需保持覆盖、不切坏 UTF-8。
+    let text = "汉字汉字";
+    let misaligned = ByteRange { start: 1, end: 7 };
+    assert_eq!(split_range(text, misaligned.clone()), vec![misaligned]);
+    let beyond = ByteRange { start: 0, end: 99 };
+    assert_eq!(split_range(text, beyond.clone()), vec![beyond]);
+}
+
+#[test]
+fn assemble_builds_units_with_voices_in_source_order() {
+    let narration = "夜色沉了下来。\n";
+    let text = format!("{narration}“明天再走吧。”");
+    let segments = vec![
+        segment("s1", 0, narration.len(), Attribution::Narrator),
+        segment(
+            "s2",
+            narration.len(),
+            text.len(),
+            Attribution::Resolved {
+                character_id: "c1".into(),
+            },
+        ),
+    ];
+    let bindings = vec![
+        binding(
+            BindingTarget::Narrator,
+            Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+        ),
+        binding(role("c1"), Some(preset("kokoro", "1.1-zh-g2pw", "zm_008"))),
+    ];
+    let plan = ready(assemble(
+        &text,
+        "v1",
+        &segments,
+        &[character("c1", "林川")],
+        &bindings,
+        kokoro(&["zf_001", "zm_008"]),
+    ));
+    let config = &plan.units[0].config;
+    assert_eq!(
+        (config.backend.as_str(), config.model.as_str()),
+        ("kokoro", "1.1-zh-g2pw")
+    );
+    assert_eq!(plan.version_id.as_deref(), Some("v1"));
+    assert_eq!(config.text_semantics, "test-model:test-text");
+    let voices: Vec<_> = plan.units.iter().map(|u| u.voice.as_str()).collect();
+    assert_eq!(voices, ["zf_001", "zm_008"]);
+    assert!(plan.units.iter().all(|u| !u.empty));
+    let summary = plan.summary();
+    assert_eq!(
+        (
+            summary.unit_count,
+            summary.narration_units,
+            summary.character_count
+        ),
+        (2, 1, 1)
+    );
+}
+
+#[test]
+fn assemble_reports_unknown_and_ambiguous_with_first_location() {
+    let lines = ["一句话。\n", "又一句。\n", "第三句。"];
+    let text = lines.concat();
+    let (a, b) = (lines[0].len(), lines[0].len() + lines[1].len());
+    let segments = vec![
+        segment("s1", 0, a, Attribution::Unknown),
+        segment("s2", a, b, Attribution::Unknown),
+        segment(
+            "s3",
+            b,
+            text.len(),
+            Attribution::Ambiguous {
+                character_ids: vec!["c1".into(), "c2".into()],
+            },
+        ),
+    ];
+    let blockers = blocked(assemble(
+        &text,
+        "v1",
+        &segments,
+        &[character("c1", "甲"), character("c2", "乙")],
+        &[],
+        kokoro(&["zf_001"]),
+    ));
+    assert_eq!(blockers.len(), 2, "{blockers:?}");
+    let unknown = &blockers[0];
+    assert_eq!(unknown.kind, ChapterAudioBlockerKind::UnknownAttribution);
+    assert_eq!((unknown.count, unknown.line), (2, 0));
+    assert_eq!(unknown.segment_id.as_deref(), Some("s1"));
+    let ambiguous = &blockers[1];
+    assert_eq!(
+        ambiguous.kind,
+        ChapterAudioBlockerKind::AmbiguousAttribution
+    );
+    assert_eq!((ambiguous.count, ambiguous.line), (1, 2));
+}
+
+fn three_speakers() -> (String, Vec<Segment>, Vec<Character>) {
+    let lines = ["甲说话。\n", "旁白。\n", "乙说话。"];
+    let text = lines.concat();
+    let (a, b) = (lines[0].len(), lines[0].len() + lines[1].len());
+    let segments = vec![
+        segment(
+            "s1",
+            0,
+            a,
+            Attribution::Resolved {
+                character_id: "c1".into(),
+            },
+        ),
+        segment("s2", a, b, Attribution::Narrator),
+        segment(
+            "s3",
+            b,
+            text.len(),
+            Attribution::Resolved {
+                character_id: "c2".into(),
+            },
+        ),
+    ];
+    (
+        text,
+        segments,
+        vec![character("c1", "甲"), character("c2", "乙")],
+    )
+}
+
+#[test]
+fn assemble_blocks_missing_and_unbound_targets_without_fallback() {
+    let (text, segments, characters) = three_speakers();
+    let bindings = vec![
+        binding(
+            BindingTarget::Narrator,
+            Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+        ),
+        binding(role("c2"), None),
+    ];
+    let blockers = blocked(assemble(
+        &text,
+        "v1",
+        &segments,
+        &characters,
+        &bindings,
+        kokoro(&["zf_001"]),
+    ));
+    assert_eq!(blockers.len(), 2, "{blockers:?}");
+    assert!(
+        blockers
+            .iter()
+            .all(|b| b.kind == ChapterAudioBlockerKind::MissingBinding)
+    );
+    let names: Vec<_> = blockers
+        .iter()
+        .map(|b| b.character_name.as_deref().unwrap())
+        .collect();
+    assert_eq!(names, ["甲", "乙"]);
+    assert_eq!(blockers[1].line, 2, "locates the unbound character's line");
+}
+
+#[test]
+fn assemble_blocks_library_voices_and_checks_each_preset_model() {
+    let (text, segments, characters) = three_speakers();
+    let narrator = binding(
+        BindingTarget::Narrator,
+        Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+    );
+    let library = vec![
+        narrator.clone(),
+        binding(
+            role("c1"),
+            Some(VoiceRef::Library {
+                id: "voice-a".into(),
+            }),
+        ),
+        binding(role("c2"), Some(preset("kokoro", "1.1-zh-g2pw", "zm_008"))),
+    ];
+    let blockers = blocked(assemble(
+        &text,
+        "v1",
+        &segments,
+        &characters,
+        &library,
+        kokoro(&["zf_001", "zm_008"]),
+    ));
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::VoiceNotPreset);
+    assert_eq!(blockers[0].detail.as_deref(), Some("voice-a"));
+    assert_eq!(blockers[0].character_name.as_deref(), Some("甲"));
+
+    let mixed = vec![
+        narrator,
+        binding(role("c1"), Some(preset("kokoro", "1.1-zh-g2pw", "zm_008"))),
+        binding(role("c2"), Some(preset("moss", "nano-candle", "Weiguo"))),
+    ];
+    let blockers = blocked(assemble(
+        &text,
+        "v1",
+        &segments,
+        &characters,
+        &mixed,
+        kokoro(&["zf_001", "zm_008"]),
+    ));
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::ResourceNotReady);
+    assert_eq!(blockers[0].detail.as_deref(), Some("moss/nano-candle"));
+    assert_eq!(blockers[0].character_id.as_deref(), Some("c2"));
+
+    for (backend, model) in [("moss", "nano-candle"), ("kokoro", "1.1-zh")] {
+        let mut mixed = mixed.clone();
+        mixed[2].voice = Some(preset(backend, model, "Weiguo"));
+        let assemble_devices = |device| {
+            assemble(&text, "v1", &segments, &characters, &mixed, |b, m| {
+                if (b, m) == (backend, model) {
+                    kokoro(&["Weiguo"])("kokoro", "1.1-zh-g2pw")
+                        .map(|facts| ModelFacts { device, ..facts })
+                } else {
+                    kokoro(&["zf_001", "zm_008"])(b, m)
+                }
+            })
+        };
+        let plan = ready(assemble_devices(Ok(SynthesisDevice::Metal)));
+        assert_eq!(plan.models().len(), 2);
+        assert!(
+            plan.units
+                .iter()
+                .any(|unit| { unit.voice == "Weiguo" && unit.config.model == model })
+        );
+        let blockers = blocked(assemble_devices(Err(
+            ChapterAudioBlockerKind::MetalUnavailable,
+        )));
+        assert_eq!(blockers.len(), 1);
+        assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::MetalUnavailable);
+        assert_eq!(blockers[0].character_id.as_deref(), Some("c2"));
+    }
+}
+
+#[test]
+fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
+    let text = "旁白一句。";
+    let segments = vec![segment("s1", 0, text.len(), Attribution::Narrator)];
+    let bindings = vec![binding(
+        BindingTarget::Narrator,
+        Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+    )];
+
+    let not_ready = |_: &str, _: &str| {
+        Some(ModelFacts {
+            text_semantics: "test-model:test-text".into(),
+            ready: false,
+            preset: true,
+            device: Ok(SynthesisDevice::Cpu),
+            voices: vec!["zf_001".into()],
+            state: "Missing".into(),
+        })
+    };
+    let blockers = blocked(assemble(text, "v1", &segments, &[], &bindings, not_ready));
+    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::ResourceNotReady);
+    assert!(blockers[0].detail.as_deref().unwrap().contains("Missing"));
+
+    let unknown = blocked(assemble(text, "v1", &segments, &[], &bindings, |_, _| None));
+    assert_eq!(unknown[0].kind, ChapterAudioBlockerKind::ResourceNotReady);
+    assert_eq!(unknown[0].detail.as_deref(), Some("kokoro/1.1-zh-g2pw"));
+
+    let missing = blocked(assemble(
+        text,
+        "v1",
+        &segments,
+        &[],
+        &bindings,
+        kokoro(&["zm_008"]),
+    ));
+    assert_eq!(missing[0].kind, ChapterAudioBlockerKind::VoiceMissing);
+    assert_eq!(
+        missing[0].detail.as_deref(),
+        Some("kokoro/1.1-zh-g2pw/zf_001")
+    );
+}
+
+#[test]
+fn assemble_splits_long_segments_into_contiguous_units() {
+    let text = "他走了很远。".repeat(40);
+    let segments = vec![segment("s1", 0, text.len(), Attribution::Narrator)];
+    let bindings = vec![binding(
+        BindingTarget::Narrator,
+        Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+    )];
+    let plan = ready(assemble(
+        &text,
+        "v1",
+        &segments,
+        &[],
+        &bindings,
+        kokoro(&["zf_001"]),
+    ));
+    assert!(plan.units.len() > 1);
+    let ranges: Vec<_> = plan.units.iter().map(|u| u.range.clone()).collect();
+    assert_partition(&text, &whole(&text), &ranges);
+    assert!(plan.units.iter().all(|u| u.segment_id == "s1"));
+}
+
+#[test]
+fn split_keeps_numeric_percent_together_at_the_unit_limit() {
+    for percent in ["50%", "50％", "５０％", "12.5％", "-0.5％"] {
+        for prefix in 112..=MAX_UNIT_CHARS {
+            let text = format!("{}{}的力道。", "甲".repeat(prefix), percent);
+            let units = split_range(&text, whole(&text));
+            let slices: Vec<_> = units
+                .iter()
+                .map(|r| &text[r.start as usize..r.end as usize])
+                .collect();
+            assert_eq!(slices.concat(), text);
+            assert!(
+                slices.iter().any(|slice| slice.contains(percent)),
+                "{percent} was split: {slices:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
+    let text = format!(
+        "前章\n『对白』don't read this as a different voice.\n{}\n结尾。\n下章",
+        "雨落。".repeat(160)
+    );
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "s".into(),
+        sha256: "source-hash".into(),
+        start: "前章\n".len() as u32,
+        end: (text.len() - "下章".len()) as u32,
+    };
+    let plan = ready(assemble_narrator(
+        &text,
+        &source,
+        Some(preset("kokoro", "1.1-zh-g2pw", "a")),
+        kokoro(&["a"]),
+    ));
+    assert_eq!(plan.mode(), ChapterAudioMode::Narrator);
+    assert!(plan.version_id.is_none());
+    assert_eq!(plan.source_sha256, source.sha256);
+    assert_partition(
+        &text,
+        &ByteRange {
+            start: source.start,
+            end: source.end,
+        },
+        &plan
+            .units
+            .iter()
+            .map(|unit| unit.range.clone())
+            .collect::<Vec<_>>(),
+    );
+    assert!(
+        plan.units
+            .iter()
+            .all(|unit| unit.target == BindingTarget::Narrator.into() && unit.voice == "a")
+    );
+    assert_eq!(
+        blocked(assemble_narrator(&text, &source, None, kokoro(&["a"])))[0].kind,
+        ChapterAudioBlockerKind::MissingBinding,
+    );
+    assert_eq!(
+        blocked(assemble_narrator(
+            &text,
+            &source,
+            Some(preset("kokoro", "1.1-zh-g2pw", "missing")),
+            kokoro(&["a"]),
+        ))[0]
+            .kind,
+        ChapterAudioBlockerKind::VoiceMissing,
+    );
+}
+
+#[test]
+fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() {
+    let text = "好！先走。等等。谁？哪位？";
+    let group = crate::chapter_analysis::Attribution::Group {
+        group: serde_json::from_value(json!({
+            "id": "group-one", "name": "少年", "anchor": {"start": 0, "end": "好！".len()}
+        }))
+        .unwrap(),
+        mode: GroupSpeechMode::Chorus,
+    };
+    let Attribution::Group {
+        group: group_info, ..
+    } = &group
+    else {
+        unreachable!()
+    };
+    let anonymous = Attribution::Group {
+        group: group_info.clone(),
+        mode: GroupSpeechMode::Anonymous,
+    };
+    let mut start = 0;
+    let segments = [
+        ("好！", group.clone()),
+        ("先走。", anonymous.clone()),
+        ("等等。", anonymous),
+        ("谁？", Attribution::Unknown),
+        (
+            "哪位？",
+            Attribution::Ambiguous {
+                character_ids: vec!["a".into(), "b".into()],
+            },
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (line, attribution))| {
+        let end = start + line.len();
+        let result = segment(&format!("s{index}"), start, end, attribution);
+        start = end;
+        result
+    })
+    .collect::<Vec<_>>();
+    let source = |text: &str| crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "s".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let settings = [
+        GroupVoiceSetting {
+            group_id: group_info.id.clone(),
+            range: None,
+            voice: preset("kokoro", "1.1-zh-g2pw", "a"),
+        },
+        GroupVoiceSetting {
+            group_id: group_info.id.clone(),
+            range: Some(segments[2].range.clone()),
+            voice: preset("kokoro", "1.1-zh-g2pw", "b"),
+        },
+    ];
+    let assemble_with = |text: &str,
+                         segments: &[Segment],
+                         settings: &[GroupVoiceSetting],
+                         bindings: &[BindingView]| {
+        assemble_multirole(
+            text,
+            &source(text),
+            "v",
+            segments,
+            Casting {
+                characters: &[],
+                bindings,
+                group_settings: settings,
+            },
+            kokoro(&["a", "b"]),
+        )
+    };
+    let assemble = |text: &str, segments: &[Segment], settings: &[GroupVoiceSetting]| {
+        assemble_with(text, segments, settings, &[])
+    };
+    let issues = blocked(assemble(text, &segments, &settings));
+    assert_eq!(
+        issues
+            .iter()
+            .map(|issue| (issue.kind, issue.count))
+            .collect::<Vec<_>>(),
+        vec![
+            (ChapterAudioBlockerKind::UnknownAttribution, 1),
+            (ChapterAudioBlockerKind::AmbiguousAttribution, 1),
+        ]
+    );
+    assert_eq!(
+        casting_targets(&segments[..3], &[], text),
+        [BindingTarget::Narrator]
+    );
+    assert!(casting_targets(&segments[..3], &settings, text).is_empty());
+    let prefix = &text[..segments[2].range.end as usize];
+    let plan = ready(assemble(prefix, &segments[..3], &settings));
+    assert_eq!(
+        plan.units
+            .iter()
+            .map(|unit| (unit.target.columns().0, unit.voice.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("group_chorus", "a"),
+            ("group_anonymous", "a"),
+            ("group_anonymous", "b")
+        ]
+    );
+    let cleared = ready(assemble(prefix, &segments[..3], &settings[..1]));
+    assert!(cleared.units.iter().all(|unit| unit.voice == "a"));
+    let unavailable = blocked(assemble(prefix, &segments[..3], &settings[1..]));
+    assert!(unavailable.iter().all(|issue| {
+        issue.kind == ChapterAudioBlockerKind::MissingBinding
+            && issue.group_id.as_deref() == Some("group-one")
+    }));
+    assert_eq!(unavailable.iter().map(|issue| issue.count).sum::<u32>(), 2);
+    let overrides = segments[..3]
+        .iter()
+        .map(|segment| GroupVoiceSetting {
+            group_id: group_info.id.clone(),
+            range: Some(segment.range.clone()),
+            voice: preset("kokoro", "1.1-zh-g2pw", "b"),
+        })
+        .collect::<Vec<_>>();
+    let override_only = ready(assemble(prefix, &segments[..3], &overrides));
+    assert!(override_only.units.iter().all(|unit| unit.voice == "b"));
+
+    let narrator = [binding(
+        BindingTarget::Narrator,
+        Some(preset("kokoro", "1.1-zh-g2pw", "a")),
+    )];
+    let inherited = ready(assemble_with(
+        prefix,
+        &segments[..3],
+        &settings[1..],
+        &narrator,
+    ));
+    assert_eq!(
+        inherited
+            .units
+            .iter()
+            .map(|unit| (unit.target.columns().0, unit.voice.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("group_chorus", "a"),
+            ("group_anonymous", "a"),
+            ("group_anonymous", "b")
+        ]
+    );
+    let explicitly_unavailable = [GroupVoiceSetting {
+        group_id: group_info.id.clone(),
+        range: None,
+        voice: preset("kokoro", "1.1-zh-g2pw", "missing"),
+    }];
+    assert!(
+        blocked(assemble_with(
+            prefix,
+            &segments[..3],
+            &explicitly_unavailable,
+            &narrator
+        ))
+        .iter()
+        .all(|issue| issue.kind == ChapterAudioBlockerKind::VoiceMissing)
+    );
+    let pending = blocked(assemble_with(text, &segments, &[], &narrator));
+    assert_eq!(
+        pending.iter().map(|issue| issue.kind).collect::<Vec<_>>(),
+        vec![
+            ChapterAudioBlockerKind::UnknownAttribution,
+            ChapterAudioBlockerKind::AmbiguousAttribution
+        ]
+    );
+}
+
+#[test]
+fn chapter_device_respects_capability_and_explicit_overrides() {
+    use crate::engine::InferenceDevice::{Cpu, Metal};
+    use ChapterAudioDeviceChoice as Choice;
+    use SynthesisDevice as D;
+    assert_eq!(D::select(None, &[Cpu, Metal], false), Ok(D::Metal));
+    assert_eq!(D::select(None, &[Cpu], true), Ok(D::Cuda));
+    assert_eq!(D::select(None, &[Cpu], false), Ok(D::Cpu));
+    assert_eq!(
+        D::select(Some(Choice::Cpu), &[Cpu, Metal], true),
+        Ok(D::Cpu)
+    );
+    assert!(D::select(Some(Choice::Metal), &[Cpu], false).is_err());
+    assert!(D::select(Some(Choice::Cpu), &[Metal], false).is_err());
+    assert!(D::select(None, &[], false).is_err());
+}

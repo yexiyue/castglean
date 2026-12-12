@@ -21,13 +21,10 @@ pub(crate) struct BoundedHttp {
     client: reqwest::Client,
     account: Option<RequestAccounting>,
     run_lease: Option<std::sync::Arc<super::config::ConnectionLease>>,
-    listing: Option<std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>>,
+    listing: Option<super::listing::Listing>,
 }
 impl BoundedHttp {
-    pub fn capture_listing(
-        mut self,
-        target: std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
-    ) -> Self {
+    pub(super) fn capture_listing(mut self, target: super::listing::Listing) -> Self {
         self.listing = Some(target);
         self
     }
@@ -144,58 +141,18 @@ impl HttpClientExt for BoundedHttp {
         req: Request<Bytes>,
     ) -> impl Future<Output = http_client::Result<Response<LazyBody>>> + Send + 'static {
         let this = self.clone();
-        let listing = self.listing.clone();
+
         async move {
             let response = this.send_streaming(req).await?;
             let (parts, mut stream) = response.into_parts();
+            let listing = this.listing;
             let body: LazyBody = Box::pin(async move {
                 let mut bytes = Vec::new();
                 while let Some(chunk) = stream.next().await {
                     bytes.extend_from_slice(&chunk?);
                 }
-                if let Some(listing) = listing
-                    && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
-                    && let Ok(mut target) = listing.lock()
-                    && let Some(entries) = value.get("data").and_then(|v| v.as_array())
-                {
-                    let used: usize = target
-                        .iter()
-                        .filter_map(|page| page.get("data")?.as_array())
-                        .map(Vec::len)
-                        .sum();
-                    let data: Vec<_> = entries
-                        .iter()
-                        .filter_map(|entry| {
-                            let id = entry.get("id")?.as_str()?;
-                            let levels = entry.get("reasoning_levels")?.as_array()?;
-                            if id.len() > 1024 {
-                                return None;
-                            }
-                            let levels: Vec<_> = levels
-                                .iter()
-                                .filter_map(|level| level.as_str())
-                                .filter(|level| {
-                                    matches!(
-                                        *level,
-                                        "none"
-                                            | "minimal"
-                                            | "low"
-                                            | "medium"
-                                            | "high"
-                                            | "xhigh"
-                                            | "max"
-                                            | "ultra"
-                                    )
-                                })
-                                .take(16)
-                                .collect();
-                            Some(serde_json::json!({"id": id, "reasoning_levels": levels}))
-                        })
-                        .take(4096usize.saturating_sub(used))
-                        .collect();
-                    if !data.is_empty() {
-                        target.push(serde_json::json!({"data": data}));
-                    }
+                if let Some(listing) = listing {
+                    listing.capture(&bytes);
                 }
                 #[cfg(test)]
                 super::test_support::public_diagnostic("http-response", &bytes);

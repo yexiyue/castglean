@@ -237,8 +237,13 @@ test("a question stops the run on the reply that asked, and the answer continues
   let starts = 0;
   const current = await session(tape, {
     slices: [tape.slice(0, waiting), tape.slice(waiting)],
-    start: async () => {
+    start: async (request) => {
       starts++;
+      expect(request.input.messages).toEqual([]);
+      expect(request.input.resume).toEqual([
+        { interruptId: pending.interrupts[0].id, status: "resolved", payload: "数字标题" },
+      ]);
+      expect(request.input.forwardedProps).toEqual({ continueRunId: tape[waiting - 1].page.run.id });
       return tape[waiting].page.run;
     },
   });
@@ -257,7 +262,6 @@ test("a question stops the run on the reply that asked, and the answer continues
   expect(starts).toBe(0);
 
   // The composer answers through the runtime, which starts the run that answers.
-  current.agent.setIntent("message");
   await current.core.submitInterruptResponses([
     { interruptId: pending.interrupts[0].id, status: "resolved", payload: "数字标题" },
   ]);

@@ -269,16 +269,15 @@ if (params.get("fixture") === "desktop") {
       const chapter = readerFixture.project.chapters.find(c => c.id === args.chapterId)!;
       return { binding: { projectId: "fixture-project", chapterId: chapter.id, sourceId: chapter.sourceId, sha256: (chapter.sourceId === "source-2" ? "b" : "a").repeat(64), start: chapter.start, end: chapter.end }, revision: 0, humanRevision: 0, versionId: null, stale: false, segmentCount: 0, unreviewedCount: 0, candidateIds: [], canUndo: false };
     }
-    if (params.has("batchAnalysis") && command === "chapter_analysis_progress" && args.runId.startsWith("batch-analysis-")) {
-      const chapter = Number(args.runId.split("-").at(-1));
+    if (params.has("batchAnalysis") && command === "chapter_analysis_progress" && args.target.type === "job" && args.target.id.startsWith("batch-analysis-")) {
+      const chapter = Number(args.target.id.split("-").at(-1));
       const response = {
         completed: chapter === 1 ? (window.fixture.batchWindows ?? 1) : 0,
         total: chapter === 1 ? 8 : 4,
         resume: false,
-        analyze: true,
         agent: { chapterId: `chapter-${chapter}`, stage: window.fixture.batchAnalysisStage ?? "analysis", requests: 1, inputTokens: null, outputTokens: null, elapsedMs: null, timingComplete: false, reviewFindings: [] },
       };
-      if (window.fixture.holdBatchAnalysis === args.runId) {
+      if (window.fixture.holdBatchAnalysis === args.target.id) {
         window.fixture.holdBatchAnalysis = null;
         return new Promise((resolve) => { window.fixture.releaseBatchAnalysis = () => resolve(response); });
       }
@@ -479,7 +478,7 @@ if (params.get("fixture") === "desktop") {
       return {
         id, projectId: args.projectId, mode: analysis ? "multi_role" : "narrator",
         status: window.fixture.batchStatus ?? "running", total: 3, ready: current, failed: 0,
-        analysisRuns: analysis ? Object.fromEntries(Array.from({ length: current }, (_, i) => [
+        analysisJobs: analysis ? Object.fromEntries(Array.from({ length: current }, (_, i) => [
           `chapter-${i + 1}`,
           { id: `batch-analysis-${i + 1}`, status: window.fixture.batchAnalysisStatus ?? "running" },
         ])) : {},

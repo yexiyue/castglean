@@ -17,10 +17,8 @@ import {
 import { useBatchPlayback } from "@/hooks/use-batch-playback";
 import { useListeningBookmark } from "@/hooks/use-listening-bookmark";
 import { chapterPlaybackIntent } from "@/lib/chapter-playback";
-import { isTauri } from "@tauri-apps/api/core";
 import {
   commands,
-  events,
   type ChapterAudioStatusView_Serialize,
 } from "@/lib/bindings";
 
@@ -95,48 +93,6 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
       live = false;
     };
   }, [finished, stop]);
-  const pending = useRef<{ goalId: string; intent: number } | null>(null);
-  useEffect(() => {
-    if (!isTauri()) return;
-    let active = true;
-    const requested = events.chapterListeningRequested.listen(({ payload }) => {
-      if (active)
-        pending.current = {
-          goalId: payload.goalId,
-          intent: chapterPlaybackIntent(),
-        };
-    });
-    const ready = events.chapterListeningReady.listen(async ({ payload }) => {
-      const current = pending.current;
-      if (!active || current?.goalId !== payload.goalId) return;
-      const status = await commands
-        .chapterAudioStatus(
-          payload.projectId,
-          payload.chapterId,
-          "multi_role",
-          payload.runId,
-          false,
-        )
-        .catch(() => null);
-      const allowed = () =>
-        active &&
-        pending.current === current &&
-        current.intent === chapterPlaybackIntent();
-      if (!allowed()) return;
-      const first = status?.units.find((unit) => unit.status !== "empty");
-      if (status && first?.mediaId)
-        await start(first.index, status, { follow: true, allowed });
-      if (pending.current === current) pending.current = null;
-    });
-    return () => {
-      active = false;
-      for (const registration of [requested, ready])
-        void registration.then(
-          (stop) => stop(),
-          () => {},
-        );
-    };
-  }, [start]);
   const batchPlayback = useBatchPlayback(media);
   const batchEnded =
     !!media.state.finishedBatchChapter && !batchPlayback.cursor;

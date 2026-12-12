@@ -1,0 +1,90 @@
+//! The supervising task survives a dropped tool future and drains any in-flight request.
+use super::{Entity, Job};
+use crate::ai::{self, RunFailure, messages::ResultReference, tasks::Model};
+use sea_orm::{DatabaseConnection, EntityTrait};
+use std::path::Path;
+use tokio_util::sync::CancellationToken;
+
+pub(crate) async fn run(
+    db: &DatabaseConnection,
+    root: &Path,
+    job: Job,
+    model: Model,
+    token: &CancellationToken,
+) -> Result<ResultReference, RunFailure> {
+    let token = token.child_token();
+    let cancel = token.clone();
+    let _guard = token.clone().drop_guard();
+    let root = root.to_owned();
+    let db = db.clone();
+    let worker_db = db.clone();
+    let worker_job = job.clone();
+    let work = ai::ecs::inherit_model_slots(async move {
+        if token.is_cancelled() {
+            return Err(RunFailure::Cancelled);
+        }
+        super::super::execute(
+            &worker_db,
+            &root,
+            &worker_job,
+            model.client,
+            model.generation.model.context_window,
+            model.generation.model.max_output_tokens,
+            Some(model.generation),
+            &token,
+        )
+        .await
+    });
+    tokio::spawn(async move {
+        let mut handle = tokio::spawn(work);
+        let outcome = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                // Fence late writes before draining a request whose caller was dropped.
+                let fenced = job.request_cancel(&db).await;
+                let result = handle.await;
+                fenced.map_err(|_| RunFailure::StorageFailed)?;
+                result
+            }
+            result = &mut handle => result,
+        };
+        if let Err(error) = outcome.unwrap_or(Err(RunFailure::Unknown)) {
+            job.fail(&db, error)
+                .await
+                .map_err(|_| RunFailure::StorageFailed)?;
+            return Err(error);
+        }
+        let value = Entity::find_by_id(&job.id)
+            .one(&db)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .and_then(|row| row.result)
+            .ok_or(RunFailure::StorageFailed)?;
+        serde_json::from_value(value).map_err(|_| RunFailure::StorageFailed)
+    })
+    .await
+    .map_err(|_| RunFailure::Unknown)?
+}
+
+pub(crate) async fn run_for_assistant(
+    db: &DatabaseConnection,
+    root: &Path,
+    parent: &ai::runs::Lease,
+    row: super::Ticket,
+    model: Model,
+    token: &CancellationToken,
+) -> Result<ResultReference, RunFailure> {
+    if let Some(reference) = row.result {
+        let tx = sea_orm::TransactionTrait::begin(db)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?;
+        ai::output::Output::commit_result(tx, parent, reference.clone())
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?;
+        return Ok(reference);
+    }
+    let job = Job::claim(db, &row.id, Some(parent))
+        .await
+        .map_err(|_| RunFailure::ToolFailed)?;
+    run(db, root, job, model, token).await
+}

@@ -1,10 +1,10 @@
 import type { Unstable_SlashCommand } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { FollowupQueue } from "@/components/assistant-ui/thread/message-queue";
 import { ModelSelector } from "@/components/assistant-ui/elements/model-selector";
 import { ContextUsage } from "@/components/assistant-ui/input/context-usage";
 import { ReasoningPicker } from "@/components/assistant-ui/input/reasoning-picker";
 import { SessionInput } from "@/components/assistant-ui/input/session-input";
+import { FollowupQueue } from "@/components/assistant-ui/thread/message-queue";
 import { Button } from "@/components/ui/button";
 import type { SelectionAttributionTarget } from "@/lib/bindings";
 import type { useWorkspaceAssistant } from "./use-workspace-assistant";
@@ -139,7 +139,7 @@ export function WorkspaceAssistantComposer({
             if (controlling) {
               await ai.collaboration.send(message);
             } else {
-              await ai.send(message, false, context?.selection);
+              await ai.send(message, "message", context?.selection);
             }
           } catch {
             // useAiSession exposes the failure; keep this draft and reference.

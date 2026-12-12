@@ -21,9 +21,21 @@ use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]
 struct Controller {
-    admission: Mutex<Option<(String, String, CancellationToken)>>,
+    admission: Mutex<Option<ActiveBatch>>,
     active: AtomicBool,
 }
+
+struct ActiveBatch {
+    request: ListeningBatchRequested,
+    token: CancellationToken,
+}
+
+impl ActiveBatch {
+    fn matches(&self, project: &str, batch: &str) -> bool {
+        self.request.project_id == project && self.request.batch_id == batch
+    }
+}
+
 #[derive(Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ListeningBatchRequested {
@@ -39,13 +51,19 @@ pub(crate) fn active(app: &tauri::AppHandle) -> bool {
     app.state::<Controller>().active.load(Ordering::Acquire)
 }
 
-fn start_worker(
+fn start_worker<'a>(
     app: &tauri::AppHandle,
     record: Record,
-    slot: &mut Option<(String, String, CancellationToken)>,
-) {
+    slot: &'a mut Option<ActiveBatch>,
+) -> &'a ListeningBatchRequested {
     let token = CancellationToken::new();
-    *slot = Some((record.project.clone(), record.id.clone(), token.clone()));
+    let active = slot.insert(ActiveBatch {
+        request: ListeningBatchRequested {
+            project_id: record.project.clone(),
+            batch_id: record.id.clone(),
+        },
+        token: token.clone(),
+    });
     app.state::<Controller>()
         .active
         .store(true, Ordering::Release);
@@ -78,6 +96,7 @@ fn start_worker(
             delay = (delay * 2).min(std::time::Duration::from_secs(10));
         }
     });
+    &active.request
 }
 
 #[derive(Clone, serde::Deserialize, specta::Type)]
@@ -159,12 +178,9 @@ pub(crate) async fn start_batch(
         .view(db.inner())
         .await
         .map_err(|_| Error::ReadFailed)?;
-    start_worker(&app, record, &mut slot);
-    let _ = ListeningBatchRequested {
-        project_id: view.project_id.clone(),
-        batch_id: view.id.clone(),
+    if start_worker(&app, record, &mut slot).emit(&app).is_err() {
+        tracing::debug!(event = "listening_batch_notification_failed");
     }
-    .emit(&app);
     Ok(view)
 }
 
@@ -224,7 +240,7 @@ async fn admit_batch(
     let record = Record {
         format_version: store::record_version(),
         id: request.request_id,
-        project: project.clone(),
+        project: request.project_id,
         status: BatchStatus::Running,
         items,
         mode: prefs.mode.unwrap_or(ChapterAudioMode::Narrator),
@@ -302,8 +318,8 @@ pub(crate) async fn listening_batch_resume(
         .await
         .map_err(|_| Error::ReadFailed)?
         .ok_or(Error::NotFound)?;
-    if let Some((book, id, _)) = slot.as_ref() {
-        return if *book == project_id && *id == batch_id {
+    if let Some(active) = slot.as_ref() {
+        return if active.matches(&project_id, &batch_id) {
             record.view(db.inner()).await.map_err(|_| Error::ReadFailed)
         } else {
             Err(Error::Busy)
@@ -366,11 +382,10 @@ pub(crate) async fn listening_batch_stop(
 ) -> Result<(), Error> {
     let ctl = app.state::<Controller>();
     let slot = ctl.admission.lock().await;
-    if let Some((book, id, token)) = slot.as_ref()
-        && *book == project_id
-        && *id == batch_id
+    if let Some(active) = slot.as_ref()
+        && active.matches(&project_id, &batch_id)
     {
-        token.cancel();
+        active.token.cancel();
     }
     Ok(())
 }
@@ -391,8 +406,6 @@ mod admission_tests {
             ai::CreateSession {
                 id: uuid::Uuid::new_v4().to_string(),
                 project_id: "project".into(),
-                chapter_id: None,
-                task_kind: "project_assistant".into(),
                 title: "范围".into(),
             },
         )
@@ -403,7 +416,7 @@ mod admission_tests {
             ai::StartRun {
                 resume: vec![],
                 workspace_context: Some(ai::WorkspaceContext {
-                    action: ai::WorkspaceAction::ListenRange { count: 1 },
+                    action: ai::WorkspaceAction::Listen,
                     chapter_id: Some("chapter".into()),
                     analysis_base_revision: None,
                     selection: None,

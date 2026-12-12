@@ -5,7 +5,6 @@ use crate::ai::{
     dispatch::ToolDispatch,
     hook::{Hook, Policy, ToolOutcome},
     output::Output,
-    runs::Lease,
 };
 use rig_agent::tool::ToolSet;
 use rig_core::{
@@ -25,10 +24,9 @@ pub(super) const PROTOCOL: &str = "chapter-attribution/1";
 #[derive(Clone)]
 pub(super) struct Persistence {
     pub db: DatabaseConnection,
-    pub lease: Lease,
+    pub lease: super::jobs::Job,
     pub dependencies: super::types::Dependencies,
-    pub output: Output,
-    pub dispatch: ToolDispatch,
+    pub facts: Option<(Output, ToolDispatch)>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,7 +78,7 @@ struct State {
 struct AnalysisPolicy {
     draft: SharedDraft,
     state: Arc<Mutex<State>>,
-    persist: Option<Persistence>,
+    persistence: Option<Persistence>,
 }
 pub(super) fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -118,14 +116,14 @@ impl Policy for AnalysisPolicy {
     ) -> Result<Option<crate::llm::RequestAccounting>, RunFailure> {
         let tool_bytes =
             serde_json::to_vec(&request.tools).map_err(|_| RunFailure::InvalidResponse)?;
-        if let Some(p) = &self.persist {
-            super::store::check_dependencies(
-                &p.db,
-                &p.dependencies,
-                p.dependencies.analysis_revision != 0,
-            )
-            .await
-            .map_err(super::execution::failure)?;
+        let mut meter = None;
+        if let Some(p) = &self.persistence {
+            let db = &p.db;
+            let dependencies = &p.dependencies;
+            super::store::check_dependencies(db, dependencies, dependencies.analysis_revision != 0)
+                .await
+                .map_err(super::execution::failure)?;
+            meter = p.lease.reserve(db, bytes.len()).await?;
         }
         let mut state = self.state.lock().await;
         state.trace.requests.push(RequestFact {
@@ -138,7 +136,7 @@ impl Policy for AnalysisPolicy {
             status: RequestStatus::InFlight,
         });
         state.request_started = Some(Instant::now());
-        Ok(None)
+        Ok(meter)
     }
 
     async fn tool_dispatched(&self) {
@@ -187,13 +185,9 @@ pub(super) async fn run(
     draft: SharedDraft,
     max_output: Option<u32>,
     token: &CancellationToken,
-    persist: Option<Persistence>,
+    mut persist: Option<Persistence>,
     stage: &str,
 ) -> (Result<(), RunFailure>, Trace) {
-    let persist = persist.map(|mut persistence| {
-        persistence.dispatch = persistence.dispatch.for_agent();
-        persistence
-    });
     let start = Instant::now();
     let state = Arc::new(Mutex::new(State {
         trace: Trace {
@@ -204,7 +198,7 @@ pub(super) async fn run(
             requests: vec![],
             elapsed_ms: 0,
             status: TraceStatus::Running,
-            run_id: persist.as_ref().map(|p| p.lease.run_id().to_owned()),
+            run_id: persist.as_ref().map(|p| p.lease.id().to_owned()),
             started_at_ms: now_ms(),
             observed_at_ms: now_ms(),
         },
@@ -212,15 +206,23 @@ pub(super) async fn run(
         tool_started: None,
     }));
     let facts = persist
+        .as_mut()
+        .and_then(|p| p.facts.take())
+        .map(|(output, dispatch)| (output, dispatch.for_agent()));
+    let output = facts
         .as_ref()
-        .map(|p| (p.output.clone(), p.dispatch.clone()));
-    let output = facts.as_ref().map(|(output, _)| output.clone());
-    let streaming = output.is_some() && stage != "review";
+        .filter(|_| stage != "review")
+        .map(|(output, _)| output.clone());
+    let streaming = if output.is_some() {
+        crate::ai::ecs::Streaming::Enabled
+    } else {
+        crate::ai::ecs::Streaming::Disabled
+    };
     let hook = Hook::new(
         AnalysisPolicy {
             draft: draft.clone(),
-            state: state.clone(),
-            persist,
+            state: Arc::clone(&state),
+            persistence: persist,
         },
         facts,
         token.clone(),
@@ -237,20 +239,16 @@ pub(super) async fn run(
             .map_err(|_| RunFailure::ToolFailed)?;
         let outcome = crate::ai::ecs::execute(
             crate::ai::ecs::Request {
-                app: None,
                 model,
                 tools,
                 instructions: agent_core::prompt().into(),
                 prompt: input,
                 history: Vec::new(),
                 session: None,
-                run_id: None,
-                output: output.filter(|_| stage != "review"),
+                output,
                 token: token.child_token(),
                 max_output,
                 max_requests: 40,
-                subagents: false,
-                compact: false,
                 streaming,
                 context_window: None,
             },

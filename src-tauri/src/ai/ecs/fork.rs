@@ -29,9 +29,6 @@ pub(crate) async fn fork(
         .await?
         .ok_or(AiError::NotFound)?;
     let source = ai::history::session_info(row)?;
-    if source.task_kind != "project_assistant" {
-        return Err(AiError::InvalidRequest);
-    }
     if ai_run::Entity::find()
         .filter(ai_run::Column::SessionId.eq(source_id))
         .filter(ai_run::Column::Status.is_in(["queued", "running", "cancelling"]))
@@ -130,8 +127,6 @@ pub(crate) async fn fork(
         CreateSession {
             id: id.clone(),
             project_id: source.project_id,
-            chapter_id: None,
-            task_kind: source.task_kind,
             title: source.title,
         },
     )

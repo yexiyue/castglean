@@ -77,42 +77,42 @@ fn build_model(
         LlmProtocol::Openai => {
             let native = OpenAIConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(transport.clone())
+                .connect(transport)
                 .chat(id);
             rig_core::Model::new(
                 defaults::Defaults {
                     wire: native.wire,
                     options,
                 },
-                transport,
+                native.transport,
             )
             .erase()
         }
         LlmProtocol::Anthropic => {
             let native = AnthropicConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(transport.clone())
+                .connect(transport)
                 .completion(id);
             rig_core::Model::new(
                 defaults::Defaults {
                     wire: native.wire,
                     options,
                 },
-                transport,
+                native.transport,
             )
             .erase()
         }
         LlmProtocol::Gemini => {
             let native = GeminiConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(transport.clone())
+                .connect(transport)
                 .completion(id);
             rig_core::Model::new(
                 defaults::Defaults {
                     wire: native.wire,
                     options,
                 },
-                transport,
+                native.transport,
             )
             .erase()
         }
@@ -178,24 +178,24 @@ pub(crate) async fn list(
     endpoint: &str,
     key: &str,
 ) -> Result<Vec<ListedModel>, LlmError> {
-    let pages = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let listing = super::listing::Listing::default();
     let result = tokio::time::timeout(Duration::from_secs(30), async {
         match protocol {
             LlmProtocol::Openai => OpenAIConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(http(endpoint)?.capture_listing(pages.clone()))
+                .connect(http(endpoint)?.capture_listing(listing.clone()))
                 .list_models()
                 .await
                 .map_err(listing_failure),
             LlmProtocol::Anthropic => AnthropicConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(http(endpoint)?.capture_listing(pages.clone()))
+                .connect(http(endpoint)?)
                 .list_models()
                 .await
                 .map_err(listing_failure),
             LlmProtocol::Gemini => GeminiConfig::new(key)
                 .with_base_url(endpoint)
-                .connect(http(endpoint)?.capture_listing(pages.clone()))
+                .connect(http(endpoint)?)
                 .list_models()
                 .await
                 .map_err(listing_failure),
@@ -203,10 +203,10 @@ pub(crate) async fn list(
     })
     .await
     .map_err(|_| LlmError::Timeout)??;
-    if result.len() > 4096 {
+    if result.len() > super::listing::MAX_MODELS {
         return Err(LlmError::TooLarge);
     }
-    let advertised = pages.lock().map_err(|_| LlmError::ReadFailed)?;
+    let advertised = listing.finish()?;
     Ok(result
         .data
         .into_iter()
@@ -214,46 +214,12 @@ pub(crate) async fn list(
         .map(|m| ListedModel {
             output_limit: m.max_output_tokens.filter(|v| *v > 0),
             model: LlmModel {
-                advertised_reasoning: if protocol == LlmProtocol::Openai {
-                    advertised
-                        .iter()
-                        .flat_map(|page| {
-                            page.get("data")
-                                .and_then(|data| data.as_array())
-                                .into_iter()
-                                .flatten()
-                        })
-                        .find(|entry| {
-                            entry.get("id").and_then(|id| id.as_str()) == Some(m.id.as_str())
-                        })
-                        .and_then(|entry| entry.get("reasoning_levels"))
-                        .and_then(|levels| levels.as_array())
-                        .map(|levels| AdvertisedReasoning {
-                            endpoint: endpoint.to_owned(),
-                            protocol,
-                            model_id: m.id.clone(),
-                            levels: levels
-                                .iter()
-                                .filter_map(|value| match value.as_str()? {
-                                    "none" => Some(ReasoningSetting::Off),
-                                    "minimal" => Some(ReasoningSetting::Minimal),
-                                    "low" => Some(ReasoningSetting::Low),
-                                    "medium" => Some(ReasoningSetting::Medium),
-                                    "high" => Some(ReasoningSetting::High),
-                                    "xhigh" => Some(ReasoningSetting::Xhigh),
-                                    "max" => Some(ReasoningSetting::Max),
-                                    _ => None,
-                                })
-                                .fold(Vec::new(), |mut result, level| {
-                                    if !result.contains(&level) {
-                                        result.push(level);
-                                    }
-                                    result
-                                }),
-                        })
-                } else {
-                    None
-                },
+                advertised_reasoning: advertised.get(&m.id).map(|levels| AdvertisedReasoning {
+                    endpoint: endpoint.to_owned(),
+                    protocol,
+                    model_id: m.id.clone(),
+                    levels: levels.clone(),
+                }),
                 context_window: m.context_length.filter(|v| *v > 0),
                 reasoning: ReasoningSetting::Lowest,
                 max_output_tokens: None,

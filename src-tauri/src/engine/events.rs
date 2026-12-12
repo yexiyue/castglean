@@ -156,12 +156,21 @@ impl ModelStream {
         update.task_id = expected.unwrap_or(stream.sequence);
         update.sequence = stream.sequence;
         state.record_task_state(&update.backend, &update.model, update.state.clone());
-        stream.latest.insert(key, update.clone());
         let task_id = update.task_id;
-        let message = ModelResourceMessage::Update { update };
-        stream
-            .subscribers
-            .retain(|_, subscriber| subscriber.channel.send(message.clone()).is_ok());
+        let Stream {
+            latest,
+            subscribers,
+            ..
+        } = &mut *stream;
+        let entry = latest.entry(key).insert_entry(update);
+        subscribers.retain(|_, subscriber| {
+            subscriber
+                .channel
+                .send(ModelResourceMessage::Update {
+                    update: entry.get().clone(),
+                })
+                .is_ok()
+        });
         Ok(task_id)
     }
 }

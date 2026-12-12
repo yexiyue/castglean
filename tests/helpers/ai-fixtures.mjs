@@ -7,7 +7,7 @@ export const reply = (text = "🙂", id = "answer") => [
   { id, role: "assistant", content: "", metadata: { castglean: { runId: "run", status: "complete" } } },
 ];
 export const page = (sequence = 0, status = "running", messages = [message()]) => ({
-  session: { id: "session", projectId: "project", taskKind: "chapter_splitting", chapterId: null, title: "分章", configuration, budget, sequence },
+  session: { id: "session", projectId: "project", title: "分章", configuration, budget, sequence },
   run: { id: "run", sessionId: "session", retryOf: null, status, configuration, baseRevision: 1, budget, error: null, workspaceContext: null },
   messages,
   records: messages.map((value) => ({ id: value.id, role: value.role, runId: "run", status: status === "running" ? "streaming" : "complete", usage: null, forkable: false, results: [], tools: {}, subagents: [] })),

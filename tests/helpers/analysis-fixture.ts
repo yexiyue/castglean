@@ -115,7 +115,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
   (window as any).fixture.delayFailAiStart = false;
   return { handled: true, value: new Promise((_, reject) => { (window as any).fixture.rejectDelayedAiStart = () => reject("configuration_unavailable"); }) };
  }
- if ((command === "chapter_analysis_start" || command === "agent_start") && (window as any).fixture.failAiStart) throw "configuration_unavailable";
+ if (command === "agent_start" && (window as any).fixture.failAiStart) throw "configuration_unavailable";
  if (command === "agent_request_status" && (window as any).fixture.delayAiStatus) {
   (window as any).fixture.delayAiStatus = false;
   return { handled: true, value: new Promise((resolve, reject) => { (window as any).fixture.releaseAiStatus = () => resolve(null); (window as any).fixture.rejectAiStatus = () => reject("storage_failed"); }) };
@@ -128,7 +128,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
   (window as any).fixture.delayNextAnalysisEdit = false;
   return {handled:true,value:new Promise(resolve=>{(window as any).fixture.releaseAnalysisEdit=()=>resolve(analysisMock(command,a).value);})};
  }
- if((command === "chapter_analysis_start" || (command === "agent_start" && a.request.workspaceContext?.action === "analyze")) && (window as any).fixture.delayNextAnalysisStart) {
+ if(command === "agent_start" && a.request.workspaceContext?.action === "analyze" && (window as any).fixture.delayNextAnalysisStart) {
   (window as any).fixture.delayNextAnalysisStart=false;
   return {handled:true,value:new Promise(resolve=>{(window as any).fixture.releaseAnalysisStart=()=>resolve(analysisMock(command,a).value);})};
  }
@@ -178,13 +178,20 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "chapter_analysis_snapshot": { const state = states.get(a.chapterId); const segments = state ? versions.get(state.versionId) : []; value = { binding: binding(a.chapterId), revision: state?.revision ?? 0, humanRevision: state?.humanRevision ?? 0, versionId: state?.versionId ?? null, stale: !!(window as any).fixture.staleAnalysis, segmentCount: segments.length, unassignedCount: segments.filter((s: any) => s.kind === "unassigned").length, unreviewedCount: segments.filter((s: any) => s.review === "unreviewed").length, candidateIds: [...candidates.values()].filter(c => c.chapterId === a.chapterId && c.status === "pending").map(c => c.id), canUndo: !!state?.previous }; break; }
  case "chapter_analysis_directory": value = [...states.entries()].map(([chapterId, s]) => ({ chapterId, versionId: s.versionId, revision: s.revision, segmentCount: versions.get(s.versionId).length, unreviewedCount: versions.get(s.versionId).filter((s: any) => s.review === "unreviewed").length, stale: false })); break;
  case "chapter_analysis_progress": {
-   const run = [...sessions.values()].flatMap(session => session.runs).find(run => run.id === a.runId && ["analyze","listen"].includes(run.workspaceContext?.action));
+   const fixture = (window as any).fixture;
+   if (fixture.analysisReadFailures > 0) {
+     fixture.analysisReadFailures--;
+     throw "read_failed";
+   }
+   const run = [...sessions.values()].flatMap(session => session.runs).find(run => run.id === a.target.runId && (
+     fixtureParams.has("analysisList") || (run.workspaceContext?.chapterId === a.target.chapterId && (run.workspaceContext.action === "analyze" || fixtureParams.has("analysisTaskRouted")))
+   ));
    if (!run) throw "not_found";
    const completed = fixtureParams.has("analysisTaskSaving") ? 3 : 1;
    value = {
-     completed, total: 3, resume: false, analyze: true,
+     completed, total: 3, resume: false,
      agent: {
-       chapterId: "chapter-0", stage: completed === 3 ? "completed" : "review",
+       chapterId: a.target.chapterId, stage: fixture.analysisStage ?? (completed === 3 ? "completed" : "review"),
        requests: 3, inputTokens: 14000, outputTokens: 2000,
        elapsedMs: 54000, timingComplete: false, reviewFindings: [],
      },
@@ -222,7 +229,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }
  case "agent_session_activity":
-   value = [...sessions.values()].filter(h => h.session.projectId === a.projectId && h.session.taskKind === "project_assistant")
+   value = [...sessions.values()].filter(h => h.session.projectId === a.projectId)
      .map(h => ({id:h.session.id,title:h.session.title,activity:h.interrupts.length
        ? (h.interrupts.some((i:any)=>i.reason === "casting_audition_approval") ? "approval" : "question")
        : (["queued","running","cancelling"].includes(h.run?.status) ? "running" : null)})).filter(r=>r.activity);
@@ -244,7 +251,13 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    value=structuredClone({...queue,latestRunId:sessions.get(a.sessionId)?.run?.id??null});
    break;
  }
- case "agent_sessions": value = { sessions: [...sessions.values()].filter(s => s.session.taskKind === a.taskKind && (a.taskKind === "project_assistant" || s.session.chapterId === a.chapterId)).map(s => s.session), before: null }; break;
+ case "agent_sessions": {
+   const page = { sessions: [...sessions.values()].filter(s => s.session.projectId === a.projectId).map(s => s.session), before: null };
+   value = fixtureParams.has("holdSessionList")
+     ? new Promise(resolve => { (window as any).fixture.releaseSessionList = () => resolve(page); })
+     : page;
+   break;
+ }
  case "agent_session_create": { if (!sessions.has(a.request.id)) sessions.set(a.request.id, { session: { ...a.request, configuration: null, budget: { requests: 0, inputBytes: 0, toolCalls: 0, toolBytes: 0 }, sequence: 0 }, messages: [], records: [], runs: [], castingProgress: {}, interrupts: [], contexts: {}, declarations: [], run: null, before: null }); value = sessions.get(a.request.id).session; break; }
  case "agent_history": {
    if (window.fixture.failAgentHistory) throw "storage_failed";
@@ -317,7 +330,6 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    break;
  }
  case "agent_request_status": value = (window as any).fixture.resumeLookupReady ? [...sessions.values()].find(h=>h.run?.id===a.request.input.runId)?.run??null : null; break;
- case "chapter_analysis_start":
  case "agent_start": { const r = a.request, history = sessions.get(r.input.threadId);
  if (r.input.forwardedProps?.compact === true) {
    history.session.sequence++;
@@ -379,7 +391,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    const status = ["nested","result","analysis-result","unknown-stage","global-split","global-cast","casting-card","adjacent-replies"].includes(scenario) ? "succeeded" : scenario;
    history.session.configuration = r.configuration; history.session.sequence++;
    history.run = {id:r.input.runId,sessionId:r.input.threadId,configuration:r.configuration,status,error:status === "failed" ? "timeout" : null,retryOf:history.run?.id??null,budget:history.session.budget,baseRevision:1,workspaceContext:{action:r.workspaceContext?.action === "listen" ? "listen" : "analyze",chapterId:"chapter-0"}};
-   if(scenario==="global-split") history.run.workspaceContext={action:"auto",chapterId:"chapter-0"};
+   if(scenario==="global-split" || fixtureParams.has("analysisTaskRouted")) history.run.workspaceContext={action:"auto",chapterId:"chapter-0"};
    if(scenario==="global-cast") history.run.workspaceContext={action:"cast",chapterId:null};
    history.runs = [...history.runs, history.run]; history.contexts[r.input.runId] = history.run.workspaceContext;
    history.messages = [{id:"scenario-user",role:"user",content:"分析当前章"},{id:"scenario-result",role:"assistant",content:"合成任务说明，已有内容保留。"}];
@@ -422,10 +434,24 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    const reply = history.messages.find((m:any) => m.id === "scenario-result");
    reply.toolCalls = [];
+   if (fixtureParams.has("analysisList")) {
+     const name = "analyze_chapters";
+     const args = { chapter_ids: ["chapter-0", "chapter-1"] };
+     reply.toolCalls.push({id:name,type:"function",function:{name,arguments:JSON.stringify(args)}});
+     if (status === "succeeded") {
+       const output = {chapters:[
+         {chapter_id:"chapter-0",result:history.records[1].results[0]},
+         {chapter_id:"chapter-1",error:"fixture-private-error"},
+       ]};
+       history.messages.push({id:name+"-output",role:"tool",toolCallId:name,content:JSON.stringify({output})});
+     }
+   }
    for (const [flag, name] of [["analysisTaskRouted","analyze_chapter"], ["analysisTaskReview","finish_analysis"]]) {
      if (!fixtureParams.has(flag)) continue;
      reply.toolCalls.push({id:name,type:"function",function:{name,arguments:"{}"}});
-     history.messages.push({id:name+"-output",role:"tool",toolCallId:name,content:JSON.stringify({output:{ok:true}})});
+     const reference = name === "analyze_chapter" ? history.records[1].results.find((result:any) => result.kind === "chapter_analysis") : undefined;
+     if (reference) history.records[1].tools[name] = reference;
+     history.messages.push({id:name+"-output",role:"tool",toolCallId:name,content:JSON.stringify({output:reference ?? {ok:true}, reference})});
    }
    value = history.run; break;
  }
@@ -454,7 +480,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  }
  const latestUser = r.input.messages?.findLast((message: any) => message.role === "user");
  const splitting = /请检查全书分章结构|Check the book’s chapter structure/.test(JSON.stringify(latestUser?.content ?? ""));
- const id = r.workspaceContext?.chapterId ?? history.session.chapterId; const analyzing = command === "chapter_analysis_start" || r.workspaceContext?.action === "analyze"; history.session.configuration = r.configuration; history.session.sequence++; serial++; const runId = r.input.runId; const versionId = `version-${serial}`; if (analyzing) { const segments = makeSegments(id); versions.set(versionId, segments); const old = states.get(id); if (!old) states.set(id, { versionId, revision: 1, humanRevision: 0 }); else { const candidateId = `candidate-${serial}`; candidates.set(candidateId, { id: candidateId, chapterId: id, versionId, baseVersionId: old.versionId, baseRevision: old.revision, status: "pending", stale: false, differences: [{ id: "change", range: binding(id), current: versions.get(old.versionId), suggested: segments, conflict: old.humanRevision > 0 }] }); } }
+ const id = r.workspaceContext?.chapterId; const analyzing = r.workspaceContext?.action === "analyze"; history.session.configuration = r.configuration; history.session.sequence++; serial++; const runId = r.input.runId; const versionId = `version-${serial}`; if (analyzing) { const segments = makeSegments(id); versions.set(versionId, segments); const old = states.get(id); if (!old) states.set(id, { versionId, revision: 1, humanRevision: 0 }); else { const candidateId = `candidate-${serial}`; candidates.set(candidateId, { id: candidateId, chapterId: id, versionId, baseVersionId: old.versionId, baseRevision: old.revision, status: "pending", stale: false, differences: [{ id: "change", range: binding(id), current: versions.get(old.versionId), suggested: segments, conflict: old.humanRevision > 0 }] }); } }
  if(splitting) splitProposal={id:"split-candidate",projectId:analysisProject.id,runId,baseRevision:analysisProject.revision,status:"pending",stale:false,content:{chapters:analysisProject.chapters.map((c,i)=>i===0?{...c,title:"第一章 校正标题"}:c),volumes:analysisProject.volumes,rules:analysisProject.rules,corrections:[],issues:[],addedLines:[],removedLines:[]}};
  history.contexts ??= {}; if(r.workspaceContext) history.contexts[runId]=r.workspaceContext;
  history.run = { workspaceContext: r.workspaceContext ?? null, id: runId, sessionId: r.input.threadId, configuration: r.configuration, status: "succeeded", error: null, retryOf: null, budget: history.session.budget, baseRevision: analysisProject.revision };

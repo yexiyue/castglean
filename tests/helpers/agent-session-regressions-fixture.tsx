@@ -111,6 +111,7 @@ Object.assign(window, {
 mockIPC((command, args) => {
   calls.push(command);
   switch (command) {
+    case "agent_queue": return { revision: 0, items: [], paused: false, lastStarted: null, latestRunId: current.run.id };
     case "agent_sessions": return { sessions: [current.session], before: null };
     case "agent_history":
       if (scenario === "paging" && args?.before === 20) {
@@ -155,13 +156,13 @@ mockIPC((command, args) => {
       return current.run;
     default: throw new Error(`Unexpected IPC: ${command}`);
   }
-});
+}, { shouldMockEvents: true });
 const locale = fixtureParams.get("locale") === "en" ? "en" : "zh";
 document.documentElement.classList.toggle("dark", fixtureParams.get("theme") === "dark");
 i18n.load(locale, locale === "en" ? en : zh);
 i18n.activate(locale);
 function Harness() {
-  const ai = useAiSession({ projectId: "project", taskKind: "chapter_splitting", title: "新会话", binding: () => ({ configuration, confirmRebind: false, expectedProjectRevision: 1 }), failureText: "请求失败" });
+  const ai = useAiSession({ projectId: "project", title: "新会话", binding: () => ({ configuration, confirmRebind: false, expectedProjectRevision: 1 }), failureText: "请求失败" });
   return <main className="flex h-screen flex-col">
     <SessionPalette ai={ai} />
     <output aria-label="当前会话">{ai.sessionId}</output>

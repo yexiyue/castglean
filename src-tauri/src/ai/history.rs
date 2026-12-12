@@ -19,22 +19,13 @@ pub(crate) async fn active_tasks(db: &DatabaseConnection) -> Result<u32, AiError
 pub(crate) async fn sessions(
     db: &DatabaseConnection,
     project: &str,
-    task: &str,
-    chapter: Option<&str>,
     before: Option<SessionCursor>,
 ) -> Result<SessionPage, AiError> {
     use sea_orm::Condition;
     let mut query = ai_session::Entity::find()
         .filter(ai_session::Column::ProjectId.eq(project))
         .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
-        .filter(ai_session::Column::TaskKind.eq(task));
-    query = if let Some(chapter) = chapter {
-        query.filter(ai_session::Column::ChapterId.eq(chapter))
-    } else if task == "project_assistant" {
-        query
-    } else {
-        query.filter(ai_session::Column::ChapterId.is_null())
-    };
+        .filter(ai_session::Column::TaskKind.eq("project_assistant"));
     if let Some(cursor) = before {
         if cursor.created_at.len() > 40 || uuid::Uuid::parse_str(&cursor.id).is_err() {
             return Err(AiError::InvalidRequest);
@@ -75,14 +66,12 @@ pub(crate) async fn sessions(
 }
 
 pub(super) fn session_info(row: ai_session::Model) -> Result<SessionInfo, AiError> {
-    if row.protocol_version != super::PROTOCOL_VERSION {
+    if row.protocol_version != super::PROTOCOL_VERSION || row.task_kind != "project_assistant" {
         return Err(AiError::InvalidRequest);
     }
     Ok(SessionInfo {
         id: row.id,
         project_id: row.project_id,
-        chapter_id: row.chapter_id,
-        task_kind: row.task_kind,
         title: row.title,
         configuration: if row.configuration.is_null() {
             None
@@ -183,39 +172,40 @@ pub(crate) async fn page(
         .order_by_desc(sea_orm::sea_query::Expr::cust("ai_runs.rowid"))
         .one(&tx)
         .await?;
-    let ids: std::collections::BTreeSet<_> =
-        messages.iter().filter_map(|m| m.run_id.clone()).collect();
-    let mut contexts = std::collections::BTreeMap::new();
-    let mut by_id: std::collections::BTreeMap<String, RunInfo> = std::collections::BTreeMap::new();
+    let run = run.map(run_info).transpose()?;
+    let current_id = run.as_ref().map(|info| info.id.as_str());
+    let ids: std::collections::BTreeSet<_> = messages
+        .iter()
+        .filter_map(|message| message.run_id.as_deref())
+        .filter(|id| Some(*id) != current_id)
+        .collect();
+    let mut by_id = std::collections::BTreeMap::new();
     if !ids.is_empty() {
         for row in ai_run::Entity::find()
             .filter(ai_run::Column::SessionId.eq(&session.id))
-            .filter(ai_run::Column::Id.is_in(ids.clone()))
+            .filter(ai_run::Column::Id.is_in(ids))
             .all(&tx)
             .await?
         {
-            if let Some(value) = row.workspace_context.clone() {
-                contexts.insert(row.id.clone(), decode(value)?);
-            }
             by_id.insert(row.id.clone(), run_info(row)?);
         }
     }
     // Removing by ID yields each run once at its first message. The
     // current run comes last even when it has no message in this page.
-    let current_id = run.as_ref().map(|row| row.id.as_str());
-    let mut runs: Vec<_> = messages
+    let runs: Vec<_> = messages
         .iter()
         .filter_map(|message| message.run_id.as_deref())
-        .filter(|id| Some(*id) != current_id)
         .filter_map(|id| by_id.remove(id))
+        .chain(run.iter().cloned())
         .collect();
-    let run = run.map(run_info).transpose()?;
-    if let Some(info) = &run {
-        if let Some(context) = &info.workspace_context {
-            contexts.insert(info.id.clone(), context.clone());
-        }
-        runs.push(info.clone());
-    }
+    let contexts = runs
+        .iter()
+        .filter_map(|info| {
+            info.workspace_context
+                .as_ref()
+                .map(|context| (info.id.clone(), context.clone()))
+        })
+        .collect();
     let interrupts = super::interrupts::pending(&tx, &session.id)
         .await?
         .into_iter()
@@ -293,7 +283,9 @@ pub(crate) async fn require_current(
         .one(db)
         .await?
         .ok_or(AiError::NotFound)?;
-    if session.protocol_version != super::PROTOCOL_VERSION {
+    if session.protocol_version != super::PROTOCOL_VERSION
+        || session.task_kind != "project_assistant"
+    {
         return Err(AiError::InvalidRequest);
     }
     Ok(())
@@ -304,6 +296,7 @@ pub(crate) fn current_sessions() -> sea_orm::sea_query::SelectStatement {
         .select_only()
         .column(ai_session::Column::Id)
         .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
+        .filter(ai_session::Column::TaskKind.eq("project_assistant"))
         .into_query()
 }
 

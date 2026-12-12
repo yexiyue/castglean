@@ -66,6 +66,12 @@ pub(super) struct AnalyzeChapter {
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct AnalyzeChapters {
+    #[schemars(length(min = 1, max = 8))]
+    pub chapter_ids: Vec<String>,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct CastVoices {
     /// 用户本次选角的具体要求原文；空表示按默认意图为全部目标选角。
     #[serde(default)]
@@ -116,6 +122,7 @@ pub(super) enum Command {
     CompareRules(CompareRules),
     ReadAnalysis(ReadAnalysis),
     AnalyzeChapter(AnalyzeChapter),
+    AnalyzeChapters(AnalyzeChapters),
     CastVoices(CastVoices),
     SuggestSelectionAttribution(SuggestSelectionAttribution),
 }

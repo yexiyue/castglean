@@ -208,7 +208,7 @@ test("stop intent made before the runtime dispatch cancels the eventual accepted
     if(name==="agent_cancel")return current.run;
     if(name==="agent_subscribe")args.channel.onmessage(frame(current));
   });
-  const client=agent();client.setIntent("message");
+  const client=agent();
   const accepted=client.submit(()=>{});
   await client.stop();
   await new Promise((resolve,reject)=>client.run(input).subscribe({complete:resolve,error:reject}));
@@ -339,4 +339,130 @@ test("a newer disconnected window during paging keeps its gap cursor and chronol
   while(client.snapshot().before!==null)await client.loadOlder();
   assert.deepEqual(client.snapshot().messages.map(message=>message.id),Array.from({length:120},(_,index)=>`message-${index+1}`));
   assert.deepEqual(client.snapshot().records.map(record=>record.id),client.snapshot().messages.map(message=>message.id));
+});
+
+test("a new turn sends only the last user text and current scope even after a long transcript", async () => {
+  const current = page(11, "succeeded");
+  const requests = [];
+  mockIPC((name, args) => {
+    if (name === "agent_start") {
+      requests.push(args.request);
+      return current.run;
+    }
+    if (name === "agent_subscribe") args.channel.onmessage(frame(current));
+  });
+  const client = agent({
+    binding: () => ({ configuration, confirmRebind: false, expectedProjectRevision: 1,
+      workspaceContext: { action: "auto", chapterId: "selected" } }),
+    revision: async () => 2,
+  });
+  const transcript = {
+    ...input,
+    messages: [
+      { id: "first", role: "user", content: "旧消息".repeat(10000) },
+      { id: "private", role: "system", content: "secret" },
+      { id: "tool", role: "tool", toolCallId: "old", content: "secret" },
+      { ...input.messages[0], metadata: { secret: true } },
+    ],
+    tools: [{ name: "fake" }], state: { private: true }, context: [{ value: "secret" }],
+    forwardedProps: { retryRunId: "forged" }, parentRunId: "old",
+  };
+  await client.submit(() => { client.run(transcript).subscribe(); }, { action: "analyze" });
+  assert.deepEqual(requests[0], {
+    configuration, confirmRebind: false, expectedProjectRevision: 2,
+    workspaceContext: { action: "analyze", chapterId: "selected" },
+    input: { ...input, protocolVersion: "1.0", tools: [], state: {}, context: [], forwardedProps: {} },
+  });
+});
+
+test("retry sends the failed run identity without replaying the locally displayed prompt", async () => {
+  let request;
+  const client = agent({ start: async (value) => { request = value; return page().run; } });
+  client.restore(page(3, "failed", input.messages));
+  mockIPC((name, args) => {
+    if (name === "agent_subscribe") args.channel.onmessage(frame(page(4, "succeeded")));
+  });
+  await client.submit(() => {
+    client.run({ ...input, runId: "next" }).subscribe();
+  }, {action: "retry"});
+  assert.equal(request.input.runId, "next");
+  assert.deepEqual(request.input.messages, []);
+  assert.deepEqual(request.input.forwardedProps, {retryRunId: "run"});
+});
+
+test("compaction and explicit recovery share the frozen request even when both replies are lost", async () => {
+  const pending = new PendingAiStarts();
+  let revision = 1;
+  const calls = [];
+  let starts = 0;
+  mockIPC((name, args) => {
+    calls.push([name, structuredClone(args.request)]);
+    if (name === "agent_start") {
+      starts++;
+      throw new Error("reply lost");
+    }
+    if (name === "agent_request_status") return starts > 1 ? page().run : null;
+    assert.fail(name);
+  });
+  const client = agent({pending, revision: async () => revision});
+  await assert.rejects(client.requests.compact());
+  const frozen = pending.get("session");
+  assert.equal(frozen.expectedProjectRevision, 1);
+  assert.deepEqual(frozen.input.messages, []);
+  assert.deepEqual(frozen.input.forwardedProps, {compact: true});
+  assert.deepEqual(frozen.workspaceContext, {action:"compact", chapterId:null});
+  revision++;
+  assert.equal(await client.requests.recover("check"), "missing");
+  assert.equal(starts, 1);
+  assert.equal(await client.requests.recover("retry"), "accepted");
+  assert.equal(pending.hasPending(), false);
+  assert.deepEqual(calls.map(([name]) => name), [
+    "agent_start", "agent_request_status", "agent_request_status",
+    "agent_request_status", "agent_start", "agent_request_status",
+  ]);
+  for (const [, request] of calls) assert.deepEqual(request, frozen);
+});
+
+test("a late status reply cannot retry or clear another pending submission", async () => {
+  const pending = new PendingAiStarts();
+  const client = agent({ pending });
+  pending.begin({input});
+  let release;
+  mockIPC((name) => {
+    assert.equal(name, "agent_request_status");
+    return new Promise(resolve => { release = resolve; });
+  });
+  const recovery = client.requests.recover("retry");
+  await until(() => release);
+  pending.resolve({input});
+  pending.begin({input:{...input,runId:"next"}});
+  release(null);
+  await recovery;
+  assert.equal(pending.get("session").input.runId, "next");
+  assert.equal(pending.wasRecovered("session"), undefined);
+  pending.resolve(pending.get("session"));
+});
+
+test("an older read or another thread cannot roll back a newer projection", () => {
+  const received = [];
+  const client = agent({onPage: value => received.push(value)});
+  const latest = page(9, "succeeded");
+  client.restore(latest);
+  assert.equal(client.restore(page(7, "running")), null);
+  const other = page(10, "running");
+  other.session.id = "other";
+  assert.equal(client.restore(other), null);
+  assert.deepEqual(received, [latest]);
+  assert.equal(client.snapshot().run.status, "succeeded");
+});
+
+test("a history page from another session cannot fill a gap or replace its cursor", async () => {
+  const client = agent();
+  const latest = { ...page(9, "succeeded"), before: 3 };
+  client.restore(latest);
+  const other = page(4, "succeeded", [{ id: "foreign", role: "user", content: "other" }]);
+  other.session.id = "other";
+  mockIPC(() => other);
+  assert.equal(await client.loadOlder(), false);
+  assert.equal(client.snapshot(), latest);
 });

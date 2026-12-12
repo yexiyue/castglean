@@ -1,6 +1,20 @@
 //! Session receipts for the native reference selector.
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::io::Read;
+
+pub(super) fn read_wav(path: &std::path::Path, limit_error: &str) -> Result<Vec<u8>, String> {
+    const LIMIT: u64 = 25 * 1024 * 1024;
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(limit_error.to_owned());
+    }
+    Ok(bytes)
+}
 
 type Receipt = Result<Option<String>, String>;
 

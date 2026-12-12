@@ -13,6 +13,46 @@ pub(crate) struct Model {
     pub generation: crate::chapter_analysis::Generation,
 }
 
+/// Inputs frozen at acceptance. Dispatch and the assistant use the same
+/// projection. Tools still recheck the current lease inside their writes.
+pub(crate) struct ProjectTurn {
+    pub(super) project_id: String,
+    pub(super) context: super::WorkspaceContext,
+    pub(super) trigger_message_id: String,
+    pub(super) configuration: serde_json::Value,
+}
+
+impl ProjectTurn {
+    pub(crate) async fn load(db: &DatabaseConnection, lease: &Lease) -> Result<Self, RunFailure> {
+        let session = ai_session::Entity::find_by_id(lease.session_id())
+            .one(db)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .ok_or(RunFailure::StorageFailed)?;
+        if session.protocol_version != super::PROTOCOL_VERSION {
+            return Err(RunFailure::ToolFailed);
+        }
+        if session.task_kind != "project_assistant" {
+            return Err(RunFailure::ToolFailed);
+        }
+        let run = ai_run::Entity::find_by_id(lease.run_id())
+            .one(db)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .filter(|run| run.session_id == session.id)
+            .ok_or(RunFailure::StorageFailed)?;
+        let context =
+            serde_json::from_value(run.workspace_context.ok_or(RunFailure::InvalidResponse)?)
+                .map_err(|_| RunFailure::StorageFailed)?;
+        Ok(Self {
+            project_id: session.project_id,
+            context,
+            trigger_message_id: run.trigger_message_id,
+            configuration: run.configuration,
+        })
+    }
+}
+
 pub(crate) struct Execution<'a> {
     #[cfg(test)]
     pub experiment: Option<Arc<super::efficiency::Experiment>>,
@@ -26,18 +66,23 @@ pub(crate) struct Execution<'a> {
     pub app: Option<&'a tauri::AppHandle>,
 }
 impl Execution<'_> {
-    pub(super) async fn attribution(&self, model: Model) -> Result<(), RunFailure> {
-        crate::chapter_analysis::execute(
-            self.db,
-            self.root,
-            self.lease,
-            model.client,
-            model.generation.model.context_window,
-            model.generation.model.max_output_tokens,
-            Some(model.generation),
-            self.token,
-        )
-        .await
+    async fn attribution(
+        &self,
+        model: Model,
+        context: &super::WorkspaceContext,
+    ) -> Result<(), RunFailure> {
+        use crate::chapter_analysis::jobs;
+        let chapter = context
+            .chapter_id
+            .as_deref()
+            .ok_or(RunFailure::InvalidResponse)?;
+        let row = jobs::for_chapter(self.db, self.lease.run_id(), chapter)
+            .await
+            .map_err(|_| RunFailure::StorageFailed)?
+            .ok_or(RunFailure::StorageFailed)?;
+        jobs::run_for_assistant(self.db, self.root, self.lease, row, model, self.token)
+            .await
+            .map(|_| ())
     }
 
     pub(super) async fn casting(&self, model: Model) -> Result<(), RunFailure> {
@@ -53,7 +98,7 @@ impl Execution<'_> {
         .await
     }
 
-    async fn run_model(&self, model: Model) -> Result<(), RunFailure> {
+    async fn run_model(&self, model: Model, turn: ProjectTurn) -> Result<(), RunFailure> {
         let tools = WorkspaceTools {
             model: Some(model.clone()),
             app: self.app.cloned(),
@@ -69,6 +114,7 @@ impl Execution<'_> {
         };
         let stage = super::assistant::execute(
             tools,
+            turn,
             model.client,
             model.generation.model.max_output_tokens,
             model.generation.model.context_window,
@@ -84,9 +130,9 @@ impl Execution<'_> {
         }
     }
 
-    async fn continue_casting(&self, model: Model, run: &ai_run::Model) -> Result<(), RunFailure> {
+    async fn continue_casting(&self, model: Model, turn: ProjectTurn) -> Result<(), RunFailure> {
         use crate::voice_binding::suggest::auditions::approval_for_run;
-        if approval_for_run(self.db, &run.id, &run.session_id)
+        if approval_for_run(self.db, self.lease.run_id(), self.lease.session_id())
             .await
             .map_err(|_| RunFailure::StorageFailed)?
             .is_none()
@@ -105,11 +151,11 @@ impl Execution<'_> {
             .map_err(|_| RunFailure::StorageFailed)?
             .is_none()
         {
-            if super::interrupts::pending(self.db, &run.session_id)
+            if super::interrupts::pending(self.db, self.lease.session_id())
                 .await
                 .map_err(|_| RunFailure::StorageFailed)?
                 .iter()
-                .any(|row| row.run_id == run.id)
+                .any(|row| row.run_id == self.lease.run_id())
             {
                 return Ok(());
             }
@@ -123,42 +169,23 @@ impl Execution<'_> {
                 return Ok(());
             }
         }
-        self.run_model(model).await
+        self.run_model(model, turn).await
     }
 
     pub(crate) async fn execute(self, model: Model) -> Result<(), RunFailure> {
-        let session = ai_session::Entity::find_by_id(self.lease.session_id())
-            .one(self.db)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?
-            .ok_or(RunFailure::StorageFailed)?;
-        if session.protocol_version != super::PROTOCOL_VERSION {
-            return Err(RunFailure::ToolFailed);
-        }
-        match session.task_kind.as_str() {
-            "chapter_analysis" => return self.attribution(model).await,
-            "project_assistant" => {}
-            _ => return Err(RunFailure::ToolFailed),
-        }
-        let run = ai_run::Entity::find_by_id(self.lease.run_id())
-            .one(self.db)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?
-            .ok_or(RunFailure::StorageFailed)?;
-        let context: super::WorkspaceContext = serde_json::from_value(
-            run.workspace_context
-                .clone()
-                .ok_or(RunFailure::InvalidResponse)?,
-        )
-        .map_err(|_| RunFailure::StorageFailed)?;
-        match context.action {
-            super::WorkspaceAction::Listen | super::WorkspaceAction::ListenRange { .. } => self
-                .listen(&session.project_id, &context, model)
-                .await
-                .map(|_| ()),
-            super::WorkspaceAction::Analyze => self.attribution(model).await,
-            super::WorkspaceAction::Cast => self.continue_casting(model, &run).await,
-            _ => self.run_model(model).await,
+        let turn = ProjectTurn::load(self.db, self.lease).await?;
+        match turn.context.action {
+            super::WorkspaceAction::Listen => {
+                let chapter = turn
+                    .context
+                    .chapter_id
+                    .as_deref()
+                    .ok_or(RunFailure::InvalidResponse)?;
+                self.listen(&turn.project_id, chapter, 1).await.map(|_| ())
+            }
+            super::WorkspaceAction::Analyze => self.attribution(model, &turn.context).await,
+            super::WorkspaceAction::Cast => self.continue_casting(model, turn).await,
+            _ => self.run_model(model, turn).await,
         }
     }
 }

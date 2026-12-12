@@ -81,9 +81,9 @@ export function BatchResult({
           ].includes(c.stage),
         )
       : undefined;
-  const analysisRun =
+  const analysisJob =
     current?.stage === "analyzing"
-      ? batch.analysisRuns[current.chapterId]
+      ? batch.analysisJobs[current.chapterId]
       : undefined;
   return (
     <Card
@@ -98,15 +98,14 @@ export function BatchResult({
           <>
             <div className="text-xs wrap-break-word">
               {current.title}
-              {!analysisRun && ` · ${stageLabel(current, batch.status)}`}
+              {!analysisJob && ` · ${stageLabel(current, batch.status)}`}
             </div>
-            {analysisRun && (
+            {analysisJob && (
               <ChapterAnalysisTask
-                key={analysisRun.id}
-                runId={analysisRun.id}
-                runStatus={analysisRun.status}
+                key={analysisJob.id}
+                jobId={analysisJob.id}
+                status={analysisJob.status}
                 chapterTitle={current.title}
-                poll
               />
             )}
           </>

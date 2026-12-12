@@ -121,37 +121,57 @@ impl WorkspaceTools {
             .one(&tx)
             .await?
             .ok_or(ai::AiError::NotFound)?;
-        let context: Option<ai::WorkspaceContext> = run
+        if session.task_kind != "project_assistant" {
+            return Err(ai::AiError::InvalidRequest.into());
+        }
+        let context = run
             .workspace_context
-            .clone()
-            .map(serde_json::from_value)
-            .transpose()
+            .as_ref()
+            .ok_or(ai::AiError::InvalidRequest)?;
+        let context = <ai::WorkspaceContext as serde::Deserialize>::deserialize(context)
             .map_err(|_| ai::AiError::StorageFailed)?;
-        let scope = Scope::from_context(&session.task_kind, context.as_ref())?;
+        let scope = Scope::for_workspace(&context);
         let selection = matches!(command, Command::SuggestSelectionAttribution(_));
         if (scope == Scope::Selection) != selection {
             return Err(ToolFailure::NotOffered);
         }
-        if let Some(workflow) = workflow {
-            let acceptance = professional::Acceptance {
-                tx: &tx,
-                lease: &self.lease,
-                project_id: &session.project_id,
-                run: &run,
-                context: context.as_ref().ok_or(ai::AiError::InvalidRequest)?,
-            };
-            if let professional::Workflow::Analyze(chapter) = workflow
-                && call.delegated
-            {
-                let chapter = chapter.ok_or(ToolFailure::InvalidArguments)?;
-                acceptance.check_analysis_target(chapter, &call).await?;
-                return self
-                    .analyze_delegated(tx, &session.project_id, chapter, &run, &call)
-                    .await;
+        let acceptance = professional::Acceptance {
+            tx: &tx,
+            lease: &self.lease,
+            project_id: &session.project_id,
+            run: &run,
+            context: &context,
+        };
+        match &command {
+            Command::AnalyzeChapter(args) => {
+                let chapter = match (args.chapter_id.as_deref(), call.delegated) {
+                    (Some(id), _) => id,
+                    (None, false) => context
+                        .chapter_id
+                        .as_deref()
+                        .ok_or(ToolFailure::InvalidArguments)?,
+                    (None, true) => return Err(ToolFailure::InvalidArguments),
+                };
+                let job = acceptance.analysis(&call, chapter).await?;
+                ai::runs::commit(tx, &self.lease).await?;
+                return self.analyze_one(&call, job).await;
             }
+            Command::AnalyzeChapters(args) => {
+                if call.delegated {
+                    return Err(ToolFailure::InvalidArguments);
+                }
+                let jobs = acceptance.chapters(&call, &args.chapter_ids).await?;
+                ai::runs::commit(tx, &self.lease).await?;
+                return self.analyze_many(jobs).await;
+            }
+            _ => {}
+        }
+        if let Some(workflow) = workflow {
             let target = acceptance.freeze(&call, workflow, casting_catalog).await?;
             ai::runs::commit(tx, &self.lease).await?;
-            return self.run_workflow(&session.project_id, target).await;
+            return self
+                .run_workflow(&session.project_id, &context, target)
+                .await;
         }
         #[cfg(test)]
         if let Command::CompareRules(args) = &command
@@ -179,7 +199,7 @@ impl WorkspaceTools {
             }
             Command::SuggestSelectionAttribution(reply) => {
                 let selection = context
-                    .and_then(|context| context.selection)
+                    .selection
                     .filter(|target| target.source.project_id == session.project_id)
                     .ok_or(ai::AiError::InvalidRequest)?;
                 let suggestion =
@@ -191,11 +211,7 @@ impl WorkspaceTools {
             Command::ReadAnalysis(ReadAnalysis { chapter_id, page }) => {
                 let target = chapter_id
                     .as_deref()
-                    .or_else(|| {
-                        context
-                            .as_ref()
-                            .and_then(|context| context.chapter_id.as_deref())
-                    })
+                    .or(context.chapter_id.as_deref())
                     .ok_or(ai::AiError::InvalidRequest)?;
                 return crate::chapter_analysis::inspect(&tx, &session.project_id, target, page)
                     .await
@@ -239,7 +255,7 @@ impl WorkspaceTools {
         let db = self.db.clone();
         let root = self.root.clone();
         let token = self.token.clone();
-        let accepted_input = call.input.clone();
+        let accepted_input = call.input;
         let prepared = tauri::async_runtime::spawn_blocking(move || {
             let _permit = permit;
             if token.is_cancelled() {
@@ -294,375 +310,5 @@ enum ToolValue {
     Proposal(Box<PreparedProposal>),
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        ai::{
-            dispatch::{ECS_CALL, EcsCall},
-            output::Output,
-            test_support::request,
-        },
-        database::entity::{analysis_input, analysis_version},
-        llm::test_support::{Fixture, configured},
-        novel_import::splitting::{
-            store,
-            test_support::{fixture_saved, tool_context},
-        },
-        project::test_support::fixture,
-    };
-    use sea_orm::{PaginatorTrait, sea_query::Expr};
-    use std::{path::Path, time::Duration};
-    use tokio::sync::Notify;
-
-    #[tokio::test]
-    async fn project_assistant_publishes_unadopted_candidates_with_original_optional_arguments() {
-        for (name, args) in [
-            (
-                "finish_splitting",
-                json!({"plan":{"kind":"rules","rules":crate::project::detection::builtin()}}),
-            ),
-            (
-                "finish_splitting",
-                json!({"plan":{"kind":"boundaries","corrections":[{"sourceId":"source","line":0,"include":true}]}}),
-            ),
-        ] {
-            let (root, db, state, lease) = fixture_saved().await;
-            let tools = tool_context(root.path(), &db, &lease);
-            tools
-                .dispatch
-                .begin("assistant", "call", name, args.clone())
-                .await
-                .unwrap();
-            let output = tools.run_tool(name, args.clone()).await.unwrap();
-            let output = output.as_json().unwrap();
-            assert_ne!(output["ok"], false, "{output}");
-            let id = output["proposal_id"].as_str().unwrap();
-            let candidate = store::query(&db, id).await.unwrap();
-            assert_eq!(candidate.status, store::ProposalStatus::Pending);
-            let after = project::store::read(&db, root.path(), "project")
-                .await
-                .unwrap();
-            assert_eq!(
-                after.document.project.revision,
-                state.document.project.revision
-            );
-            let page = ai::history_page(&db, lease.session_id(), None, 20)
-                .await
-                .unwrap();
-            assert_eq!(page.session.budget.tool_calls, 1);
-            let fact = page
-                .messages
-                .iter()
-                .flat_map(|m| m.parts.parts())
-                .find_map(|p| {
-                    if let ai::messages::MessagePart::Tool { input, .. } = p {
-                        Some(input)
-                    } else {
-                        None
-                    }
-                })
-                .unwrap();
-            assert_eq!(fact, &args);
-        }
-    }
-    #[tokio::test]
-    async fn casting_catalog_preload_runs_off_thread_without_holding_sqlite_writer() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        let (root, db, _, lease) = fixture_saved().await;
-        let mut tools = tool_context(root.path(), &db, &lease);
-        let worker_db = db.clone();
-        let async_thread = std::thread::current().id();
-        let off_thread = Arc::new(AtomicBool::new(false));
-        let observed = off_thread.clone();
-        tools.catalog = Some(Arc::new(move || {
-            observed.store(
-                std::thread::current().id() != async_thread,
-                Ordering::SeqCst,
-            );
-            // A separate write would time out if acceptance already held the writer.
-            let write = tauri::async_runtime::block_on(tokio::time::timeout(
-                std::time::Duration::from_secs(1),
-                crate::database::entity::project::Entity::update_many()
-                    .col_expr(
-                        crate::database::entity::project::Column::UpdatedAt,
-                        Expr::col(crate::database::entity::project::Column::UpdatedAt),
-                    )
-                    .exec(&worker_db),
-            ));
-            match write {
-                Ok(Ok(_)) => Ok(crate::voice_binding::CatalogSnapshot {
-                    library: vec![],
-                    presets: vec![],
-                }),
-                _ => Err(crate::voice_binding::BindingError::ReadFailed),
-            }
-        }));
-        let output = ai::output::Output::new(db.clone(), lease.clone());
-        output.start(1).await.unwrap();
-        tools
-            .dispatch
-            .begin(
-                &output.id().await.unwrap(),
-                "cast",
-                "cast_voices",
-                json!({}),
-            )
-            .await
-            .unwrap();
-        let accepted = tools.run_tool("cast_voices", json!({})).await.unwrap();
-        assert_eq!(
-            accepted.as_json().unwrap()["error"],
-            "configuration_unavailable"
-        );
-        assert!(
-            crate::database::entity::casting_input::Entity::find_by_id(lease.run_id())
-                .one(&db)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        assert!(off_thread.load(Ordering::SeqCst));
-        let page = ai::history_page(&db, lease.session_id(), None, 20)
-            .await
-            .unwrap();
-        assert_eq!(page.session.budget.tool_calls, 1);
-    }
-
-    async fn session(
-        db: &DatabaseConnection,
-        kind: &str,
-        chapter: Option<&str>,
-    ) -> ai::SessionInfo {
-        ai::create_session(
-            db,
-            ai::CreateSession {
-                id: uuid::Uuid::new_v4().to_string(),
-                project_id: "project".into(),
-                chapter_id: chapter.map(String::from),
-                task_kind: kind.into(),
-                title: kind.into(),
-            },
-        )
-        .await
-        .unwrap()
-    }
-
-    async fn assistant(db: &DatabaseConnection, root: &Path, endpoint: &str) -> WorkspaceTools {
-        let session = session(db, "project_assistant", None).await;
-        let (_settings, llm, selection, revision) = configured(endpoint);
-        let connection = llm.acquire_for_run(&selection).unwrap();
-        let mut req = request(&session);
-        req.configuration.selection = selection;
-        req.configuration.revision = revision;
-        req.workspace_context = Some(ai::WorkspaceContext {
-            action: ai::WorkspaceAction::Auto,
-            chapter_id: Some("chapter".into()),
-            analysis_base_revision: None,
-            selection: None,
-        });
-        let run = ai::start_run(db, req, None).await.unwrap();
-        assert_eq!(
-            run.workspace_context.unwrap().analysis_base_revision,
-            Some(0)
-        );
-        let lease = ai::runs::claim(db, &run.id, &uuid::Uuid::new_v4().to_string())
-            .await
-            .unwrap()
-            .unwrap();
-        let mut tools = tool_context(root, db, &lease);
-        let mut model = connection.model.clone();
-        model.context_window = Some(16_384);
-        tools.model = Some(ai::tasks::Model {
-            client: crate::llm::configured_model(&connection, None, None).unwrap(),
-            generation: crate::chapter_analysis::Generation {
-                model,
-                completion_options: connection.completion_options_with(None).unwrap(),
-            },
-        });
-        Output::new(db.clone(), lease).start(1).await.unwrap();
-        tools
-    }
-
-    async fn analyze(tools: &WorkspaceTools, position: &str, delegated: bool) -> Value {
-        let mut tools = tools.clone();
-        tools.dispatch = tools.dispatch.for_conversation();
-        let output = Output::resume(tools.db.clone(), tools.lease.clone())
-            .await
-            .unwrap();
-        let args = json!({"chapter_id": "chapter"});
-        ECS_CALL
-            .scope(
-                EcsCall {
-                    position: position.into(),
-                    delegated,
-                },
-                async {
-                    // A direct call left running in the journal must recover its domain result.
-                    assert!(
-                        tools
-                            .dispatch
-                            .begin_or_replay(
-                                &output.id().await.unwrap(),
-                                position,
-                                "analyze_chapter",
-                                args.clone()
-                            )
-                            .await
-                            .unwrap()
-                            .is_none()
-                    );
-                    tools
-                        .run_tool("analyze_chapter", args)
-                        .await
-                        .unwrap()
-                        .as_json()
-                        .unwrap()
-                        .clone()
-                },
-            )
-            .await
-    }
-
-    #[tokio::test]
-    async fn direct_admission_excludes_delegated_analysis_across_roots() {
-        overlapping_chapter(false).await;
-    }
-
-    #[tokio::test]
-    async fn delegated_admission_excludes_direct_analysis_across_roots() {
-        overlapping_chapter(true).await;
-    }
-
-    #[tokio::test]
-    async fn native_analysis_reserves_the_chapter_from_queue_through_cancellation() {
-        let (root, db, book) = fixture().await;
-        project::store::save(&db, root.path(), &book, None)
-            .await
-            .unwrap();
-        let a = request(&session(&db, "chapter_analysis", Some("chapter")).await);
-        let b = request(&session(&db, "chapter_analysis", Some("chapter")).await);
-        let discussion = request(&session(&db, "chapter_analysis", Some("chapter")).await);
-        let (first, second) = tokio::join!(
-            ai::start_analysis_run(&db, a.clone()),
-            ai::start_analysis_run(&db, b.clone()),
-        );
-        let (winner, pending) = match (first, second) {
-            (Ok(run), Err(ai::AiError::Conflict)) => (run, b),
-            (Err(ai::AiError::Conflict), Ok(run)) => (run, a),
-            results => panic!("expected exactly one admission: {results:?}"),
-        };
-        ai::start_run(&db, discussion, None).await.unwrap();
-        let lease = ai::runs::claim(&db, &winner.id, &uuid::Uuid::new_v4().to_string())
-            .await
-            .unwrap()
-            .unwrap();
-        let cancelled = ai::runs::cancel(&db, &winner.id).await.unwrap();
-        assert_eq!(cancelled.status, ai::RunStatus::Cancelling);
-        assert_eq!(
-            ai::start_analysis_run(&db, pending.clone())
-                .await
-                .unwrap_err(),
-            ai::AiError::Conflict
-        );
-        ai::runs::finish(
-            &db,
-            &lease,
-            ai::RunStatus::Cancelled,
-            Some(ai::RunFailure::Cancelled),
-        )
-        .await
-        .unwrap();
-        ai::start_analysis_run(&db, pending).await.unwrap();
-    }
-
-    async fn overlapping_chapter(delegated_first: bool) {
-        let (root, db, book) = fixture().await;
-        project::store::save(&db, root.path(), &book, None)
-            .await
-            .unwrap();
-        let started = Arc::new(Notify::new());
-        let observed = started.clone();
-        let (release, gate) = std::sync::mpsc::channel();
-        let provider = Fixture::new(move |index, _, body| {
-            if index == 0 {
-                observed.notify_one();
-                gate.recv_timeout(Duration::from_secs(20)).unwrap();
-            }
-            (200, crate::chapter_analysis::fixture_response(body, index))
-        });
-        let other_provider =
-            Fixture::new(|_, _, _| (401, json!({"error":{"message":"unexpected request"}})));
-        let first = assistant(&db, root.path(), &provider.endpoint).await;
-        let second = assistant(&db, root.path(), &other_provider.endpoint).await;
-        let native = request(&session(&db, "chapter_analysis", Some("chapter")).await);
-
-        let competing = async {
-            tokio::time::timeout(Duration::from_secs(15), started.notified())
-                .await
-                .unwrap();
-            assert_eq!(
-                analyze(&first, "same-root", !delegated_first).await["error"],
-                "conflict"
-            );
-            for delegated in [!delegated_first, delegated_first] {
-                let position = if delegated { "child" } else { "direct" };
-                assert_eq!(
-                    analyze(&second, position, delegated).await["error"],
-                    "conflict"
-                );
-            }
-            assert_eq!(
-                ai::start_analysis_run(&db, native.clone())
-                    .await
-                    .unwrap_err(),
-                ai::AiError::Conflict
-            );
-            let frozen = analysis_input::Entity::find()
-                .one(&db)
-                .await
-                .unwrap()
-                .unwrap();
-            let parent = ai_run::Entity::find_by_id(first.lease.run_id())
-                .one(&db)
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(frozen.content["configuration"], parent.configuration);
-            release.send(()).unwrap();
-        };
-        let (published, ()) = tokio::join!(analyze(&first, "accepted", delegated_first), competing);
-        assert_eq!(published["kind"], "chapter_analysis", "{published}");
-        let replay = if delegated_first {
-            "another-child"
-        } else {
-            "accepted"
-        };
-        assert_eq!(analyze(&first, replay, delegated_first).await, published);
-        ai::runs::finish(&db, &first.lease, ai::RunStatus::Succeeded, None)
-            .await
-            .unwrap();
-
-        // No competing admission remains, but this root still holds revision zero.
-        for delegated in [false, true] {
-            let position = if delegated {
-                "stale-child"
-            } else {
-                "stale-direct"
-            };
-            assert_eq!(
-                analyze(&second, position, delegated).await["error"],
-                "conflict"
-            );
-        }
-        assert_eq!(
-            analysis_version::Entity::find().count(&db).await.unwrap(),
-            1
-        );
-        assert_eq!(analysis_input::Entity::find().count(&db).await.unwrap(), 1);
-        let next = ai::start_analysis_run(&db, native.clone()).await.unwrap();
-        assert_eq!(
-            ai::start_analysis_run(&db, native).await.unwrap().id,
-            next.id
-        );
-    }
-}
+#[path = "tools_test.rs"]
+mod tests;

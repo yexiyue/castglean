@@ -237,8 +237,7 @@ pub(crate) fn unsubscribe_model_resources(window: tauri::WebviewWindow, subscrip
 pub(crate) async fn open_model_cache(app: tauri::AppHandle) -> Result<(), EngineCommandError> {
     use tauri_plugin_opener::OpenerExt;
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<()> {
-        let path = app.state::<EngineState>().download_config()?.cache_dir;
-        std::fs::create_dir_all(&path)?;
+        let path = app.state::<EngineState>().ensure_model_cache()?;
         app.opener()
             .open_path(path.to_string_lossy(), None::<&str>)?;
         Ok(())

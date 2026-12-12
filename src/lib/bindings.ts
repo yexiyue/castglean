@@ -20,12 +20,11 @@ export const commands = {
 	chapterAnalysisCharacterEdit: (projectId: string, characterId: string, commandId: string, expectedRevision: number, edit: CharacterEdit) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_character_edit", { projectId, characterId, commandId, expectedRevision, edit }),
 	chapterAnalysisCandidate: (projectId: string, candidateId: string) => __TAURI_INVOKE<Candidate_Serialize>("chapter_analysis_candidate", { projectId, candidateId }),
 	chapterAnalysisCandidateProcess: (projectId: string, candidateId: string, commandId: string, expectedRevision: number, selected: string[] | null, allowConflicts: string[]) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_candidate_process", { projectId, candidateId, commandId, expectedRevision, selected, allowConflicts }),
-	chapterAnalysisStart: (request: AgentRequest_Deserialize) => __TAURI_INVOKE<RunInfo_Serialize>("chapter_analysis_start", { request }),
 	chapterAnalysisEdit: (projectId: string, chapterId: string, commandId: string, expectedRevision: number, edit: Edit) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_edit", { projectId, chapterId, commandId, expectedRevision, edit }),
 	chapterAnalysisIssues: (projectId: string, chapterId: string | null, after: IssueCursor | null, search: string) => __TAURI_INVOKE<IssuePage_Serialize>("chapter_analysis_issues", { projectId, chapterId, after, search }),
-	chapterAnalysisProgress: (runId: string) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { runId }),
-	chapterAnalysisRunDiagnostics: (runId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_run_diagnostics", { runId }),
-	chapterAnalysisAiReview: (runId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { runId }),
+	chapterAnalysisProgress: (target: AnalysisProgressTarget) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { target }),
+	chapterAnalysisJobDiagnostics: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_job_diagnostics", { jobId }),
+	chapterAnalysisAiReview: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { jobId }),
 	chapterAnalysisExcerpt: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<Excerpt>("chapter_analysis_excerpt", { projectId, chapterId, range }),
 	chapterAnalysisDirectory: (projectId: string) => __TAURI_INVOKE<DirectorySummary[]>("chapter_analysis_directory", { projectId }),
 	chapterAnalysisSnapshot: (projectId: string, chapterId: string) => __TAURI_INVOKE<AnalysisSnapshot_Serialize>("chapter_analysis_snapshot", { projectId, chapterId }),
@@ -98,8 +97,8 @@ export const commands = {
 	ttsComparisonRate: (projectId: string, comparisonId: string, side: SampleSide, rating: Rating | null) => __TAURI_INVOKE<ComparisonView_Serialize>("tts_comparison_rate", { projectId, comparisonId, side, rating }),
 	castingAdoptDesign: (projectId: string, runId: string, previewId: string, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number) => __TAURI_INVOKE<CastingAdoption_Serialize>("casting_adopt_design", { projectId, runId, previewId, commandId, expectedProjectRevision, expectedBindingRevision }),
 	voiceBindingAdoptProfile: (projectId: string, runId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_profile", { projectId, runId, target, commandId, expectedProjectRevision, expectedProfileRevision }),
-	agentSessionCreate: (request: CreateSession_Deserialize) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_session_create", { request }),
-	agentSessions: (projectId: string, taskKind: string, chapterId: string | null, before: SessionCursor | null) => __TAURI_INVOKE<SessionPage_Serialize>("agent_sessions", { projectId, taskKind, chapterId, before }),
+	agentSessionCreate: (request: CreateSession) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_session_create", { request }),
+	agentSessions: (projectId: string, before: SessionCursor | null) => __TAURI_INVOKE<SessionPage_Serialize>("agent_sessions", { projectId, before }),
 	agentQueue: (sessionId: string) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue", { sessionId }),
 	agentQueueEdit: (sessionId: string, revision: number, edit: QueueEdit_Deserialize) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue_edit", { sessionId, revision, edit }),
 	agentSessionActivity: (projectId: string) => __TAURI_INVOKE<ActiveSession[]>("agent_session_activity", { projectId }),
@@ -202,8 +201,6 @@ export const commands = {
 export const events = {
 	bookAudioChanged: makeEvent<BookAudioChanged_Serialize, BookAudioChanged_Deserialize>("book-audio-changed"),
 	chapterAudioUpdate: makeEvent<ChapterAudioUpdate_Serialize, ChapterAudioUpdate_Deserialize>("chapter-audio-update"),
-	chapterListeningReady: makeEvent<ChapterListeningReady, ChapterListeningReady>("chapter-listening-ready"),
-	chapterListeningRequested: makeEvent<ChapterListeningRequested, ChapterListeningRequested>("chapter-listening-requested"),
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
@@ -337,6 +334,8 @@ export type AnalysisDiagnosticDocument = {
 
 export type AnalysisError = "not_found" | "invalid_data" | "source_changed" | "conflict" | "read_failed" | "write_failed" | "capacity_exceeded";
 
+export type AnalysisProgressTarget = { type: "job"; id: string } | { type: "assistant"; runId: string; chapterId: string };
+
 export type AnalysisSnapshot = AnalysisSnapshot_Serialize | AnalysisSnapshot_Deserialize;
 
 export type AnalysisSnapshot_Deserialize = {
@@ -414,7 +413,7 @@ export type Attribution = { state: "narrator" } | { state: "resolved"; character
 
 export type AutomaticBasis = "narrator" | "matched" | "provisional" | "narrator_fallback";
 
-export type BatchAnalysisRun = {
+export type BatchAnalysisJob = {
 	id: string,
 	status: RunStatus,
 };
@@ -915,19 +914,6 @@ export type ChapterExportView_Serialize = {
 	filename: string,
 };
 
-export type ChapterListeningReady = {
-	goalId: string,
-	projectId: string,
-	chapterId: string,
-	runId: string,
-};
-
-export type ChapterListeningRequested = {
-	goalId: string,
-	projectId: string,
-	chapterId: string,
-};
-
 export type ChapterPauseEdit = { kind: "set"; after_index: number; duration_ms: number } | { kind: "move"; after_index: number; to_index: number } | { kind: "undo" };
 
 export type ChapterStage = "queued" | "checking" | "analyzing" | "casting" | "waiting_for_audio" | "generating" | "reused" | "completed" | "failed";
@@ -1123,21 +1109,9 @@ export type Correction_Serialize = {
 	volumeId: string | null,
 };
 
-export type CreateSession = CreateSession_Serialize | CreateSession_Deserialize;
-
-export type CreateSession_Deserialize = {
+export type CreateSession = {
 	id: string,
 	projectId: string,
-	taskKind: string,
-	chapterId?: string | null,
-	title: string,
-};
-
-export type CreateSession_Serialize = {
-	id: string,
-	projectId: string,
-	taskKind: string,
-	chapterId: string | null,
 	title: string,
 };
 
@@ -1584,7 +1558,7 @@ export type ListeningBatch_Deserialize = {
 	status: BatchStatus,
 	mode: ChapterAudioMode,
 	chapters: BatchChapter_Deserialize[],
-	analysisRuns: { [key in string]: BatchAnalysisRun },
+	analysisJobs: { [key in string]: BatchAnalysisJob },
 	total: number,
 	ready: number,
 	failed: number,
@@ -1596,7 +1570,7 @@ export type ListeningBatch_Serialize = {
 	status: BatchStatus,
 	mode: ChapterAudioMode,
 	chapters: BatchChapter_Serialize[],
-	analysisRuns: { [key in string]: BatchAnalysisRun },
+	analysisJobs: { [key in string]: BatchAnalysisJob },
 	total: number,
 	ready: number,
 	failed: number,
@@ -1986,7 +1960,6 @@ export type Progress_Deserialize = {
 	completed: number,
 	total: number,
 	resume: boolean,
-	analyze: boolean,
 };
 
 export type Progress_Serialize = {
@@ -1994,7 +1967,6 @@ export type Progress_Serialize = {
 	completed: number,
 	total: number,
 	resume: boolean,
-	analyze: boolean,
 };
 
 export type ProjectEdit = ProjectEdit_Serialize | ProjectEdit_Deserialize;
@@ -2374,8 +2346,6 @@ export type SessionInfo = SessionInfo_Serialize | SessionInfo_Deserialize;
 export type SessionInfo_Deserialize = {
 	id: string,
 	projectId: string,
-	taskKind: string,
-	chapterId?: string | null,
 	title: string,
 	configuration?: Configuration_Deserialize | null,
 	contextCompactionRunId?: string | null,
@@ -2386,8 +2356,6 @@ export type SessionInfo_Deserialize = {
 export type SessionInfo_Serialize = {
 	id: string,
 	projectId: string,
-	taskKind: string,
-	chapterId: string | null,
 	title: string,
 	configuration: Configuration_Serialize | null,
 	contextCompactionRunId: string | null,
@@ -2957,9 +2925,7 @@ export type WindowCloseContext = {
 
 export type WindowCloseRequested = null;
 
-export type WorkspaceAction = "auto" | "analyze" | "listen" | { listen_range: {
-	count: number,
-} } | "cast" | "compact";
+export type WorkspaceAction = "auto" | "analyze" | "listen" | "cast" | "compact";
 
 export type WorkspaceContext = WorkspaceContext_Serialize | WorkspaceContext_Deserialize;
 

@@ -104,32 +104,29 @@ pub(crate) async fn set_current(
         .checked_add(1)
         .and_then(|n| i32::try_from(n).ok())
         .ok_or(AnalysisError::CapacityExceeded)?;
-    if let Some(previous) = previous {
-        let hr = previous
-            .human_revision
-            .checked_add(i32::from(human))
-            .ok_or(AnalysisError::CapacityExceeded)?;
-        let mut update = previous.into_active_model();
-        update.current_version_id = Set(version.id.clone());
-        update.revision = Set(next);
-        update.human_revision = Set(hr);
-        update.last_edit_id = Set(edit_id);
-        update
-            .update(db)
-            .await
-            .map_err(|_| AnalysisError::WriteFailed)?;
-    } else {
-        analysis_state::ActiveModel {
+    let human_revision = previous
+        .as_ref()
+        .map_or(0, |state| state.human_revision)
+        .checked_add(i32::from(human))
+        .ok_or(AnalysisError::CapacityExceeded)?;
+    let updating = previous.is_some();
+    let mut state = previous.map_or_else(
+        || analysis_state::ActiveModel {
             id: Set(b.chapter_id.clone()),
             project_id: Set(b.project_id.clone()),
-            current_version_id: Set(version.id.clone()),
-            revision: Set(next),
-            human_revision: Set(i32::from(human)),
-            last_edit_id: Set(edit_id),
-        }
-        .insert(db)
-        .await
-        .map_err(|_| AnalysisError::WriteFailed)?;
+            ..Default::default()
+        },
+        IntoActiveModel::into_active_model,
+    );
+    state.current_version_id = Set(version.id.clone());
+    state.revision = Set(next);
+    state.human_revision = Set(human_revision);
+    state.last_edit_id = Set(edit_id);
+    if updating {
+        state.update(db).await
+    } else {
+        state.insert(db).await
     }
+    .map_err(|_| AnalysisError::WriteFailed)?;
     Ok(next as u32)
 }

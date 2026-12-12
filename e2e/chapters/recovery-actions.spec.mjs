@@ -8,7 +8,7 @@ page.setDefaultTimeout(15000);
 try {
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&issues-fail=1");
   await page.getByRole("button", { name: "无法读取章节分析或待检查项，已有结果保留。" }).click();
-  const startCount = () => page.evaluate(() => window.fixture.calls.filter((call) => ["chapter_analysis_start", "agent_start"].includes(call.command)).length);
+  const startCount = () => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "agent_start").length);
   assert.equal(await startCount(), 0);
   await page.evaluate(() => { window.fixture.recoveredIssues = true; });
   await page.getByRole("button", { name: "重试读取", exact: true }).click();

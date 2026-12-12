@@ -16,11 +16,16 @@ pub(crate) struct State {
 }
 
 impl State {
-    fn status(&self) -> std::sync::MutexGuard<'_, Option<CudaStatus>> {
-        // The guard holds one Copy snapshot, which is only replaced as a whole.
-        self.status
+    fn update_status<T>(&self, update: impl FnOnce(&mut Option<CudaStatus>) -> T) -> T {
+        let mut slot = self
+            .status
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        update(&mut slot)
+    }
+
+    fn status(&self) -> Option<CudaStatus> {
+        self.update_status(|status| *status)
     }
 }
 
@@ -42,25 +47,36 @@ fn worker(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
 }
 
 fn set(app: &tauri::AppHandle, status: CudaStatus) {
-    *app.state::<State>().status() = Some(status);
+    app.state::<State>()
+        .update_status(|slot| *slot = Some(status));
 }
 
 pub(crate) fn spawn_status(app: &tauri::AppHandle) -> CudaStatus {
     let state = app.state::<State>();
-    let mut status = state.status();
-    if let Some(status) = *status {
+    if let Some(status) = state.status() {
         return status;
     }
-    if worker(app).is_err() {
-        *status = Some(CudaStatus::Unsupported);
-        return CudaStatus::Unsupported;
+    // Probe the filesystem outside the lock. Only one caller starts inspection.
+    let installed = worker(app).is_ok();
+    let cached = state.update_status(|slot| {
+        if slot.is_some() {
+            return *slot;
+        }
+        if !installed {
+            *slot = Some(CudaStatus::Unsupported);
+            return *slot;
+        }
+        *slot = Some(CudaStatus::Checking);
+        None
+    });
+    if let Some(status) = cached {
+        return status;
     }
-    *status = Some(CudaStatus::Checking);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<State>();
         let _operation = state.operation.lock().await;
-        if matches!(*state.status(), Some(CudaStatus::Checking)) {
+        if matches!(state.status(), Some(CudaStatus::Checking)) {
             let status = inspect(&app).await.unwrap_or(CudaStatus::Failed);
             set(&app, status);
         }
@@ -130,7 +146,6 @@ async fn start(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<CudaC
     let app = app.clone();
     tokio::task::spawn_blocking(move || {
         let binary = worker(&app)?;
-        std::fs::create_dir_all(&scratch)?;
         CudaClient::start(&binary, &runtime, &scratch)
     })
     .await?
@@ -147,7 +162,15 @@ async fn probe(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Result<()> {
+pub(super) enum Preference {
+    Enable,
+    Disable,
+}
+
+pub(super) async fn set_preference(
+    app: &tauri::AppHandle,
+    action: Preference,
+) -> anyhow::Result<()> {
     let install_gate = app.state::<crate::desktop_updates::InstallGate>();
     let _gate = crate::desktop_updates::admit(install_gate.inner())
         .map_err(|()| anyhow::anyhow!("app update in progress"))?;
@@ -160,7 +183,7 @@ pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Res
     tokio::task::spawn_blocking(move || worker(&app_for_worker)).await??;
     let root = root(app)?;
     let preference = root.join("enabled");
-    if !enabled {
+    if matches!(action, Preference::Disable) {
         match tokio::fs::remove_file(preference).await {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -194,7 +217,7 @@ pub(crate) async fn enable(app: &tauri::AppHandle, enabled: bool) -> anyhow::Res
         Ok(())
     }
     .await;
-    if result.is_err() && matches!(*state.status(), Some(CudaStatus::Downloading { .. })) {
+    if result.is_err() && matches!(state.status(), Some(CudaStatus::Downloading { .. })) {
         set(app, CudaStatus::Failed);
     }
     result
@@ -224,10 +247,11 @@ pub(crate) async fn load(app: &tauri::AppHandle, model: &str) -> anyhow::Result<
     let runtime = root(app)?.join(&assets.version);
     if let Err(error) = assets.verify_installed(runtime.clone()).await {
         let state = app.state::<State>();
-        let mut status = state.status();
-        if matches!(*status, Some(CudaStatus::Ready { .. })) {
-            *status = None;
-        }
+        state.update_status(|slot| {
+            if matches!(slot, Some(CudaStatus::Ready { .. })) {
+                *slot = None;
+            }
+        });
         return Err(error.context("CUDA runtime unavailable"));
     }
     let mut client = start(app, runtime).await?;

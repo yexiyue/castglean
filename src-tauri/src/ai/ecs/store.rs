@@ -28,6 +28,10 @@ pub(super) struct SessionStore {
 }
 
 impl SessionStore {
+    pub(super) fn run_id(&self) -> &str {
+        self.lease.run_id()
+    }
+
     pub(super) fn session_id(&self) -> &str {
         self.lease.session_id()
     }
@@ -222,8 +226,6 @@ mod tests {
             CreateSession {
                 id: uuid::Uuid::new_v4().to_string(),
                 project_id: first.project_id.clone(),
-                task_kind: "chapter_splitting".into(),
-                chapter_id: None,
                 title: "分章".into(),
             },
         )

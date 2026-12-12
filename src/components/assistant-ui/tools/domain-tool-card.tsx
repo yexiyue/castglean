@@ -15,10 +15,7 @@ import { DomainToolContext } from "@/components/assistant-ui/tools/domain-tool-c
 import { toolPresentation } from "@/components/assistant-ui/tools/tool-presentation";
 import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
 
-export const domainToolNames: readonly string[] = [
-  "analyze_chapter",
-  "cast_voices",
-];
+export const domainToolNames: readonly string[] = ["cast_voices"];
 
 export const DomainToolCard: ToolCallMessagePartComponent = ({
   toolName,

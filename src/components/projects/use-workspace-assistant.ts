@@ -64,9 +64,11 @@ export function useWorkspaceAssistant({
     : [];
   const effectiveEffort =
     effortKey && effortChoices.includes(effortKey) ? effortKey : null;
+  const modelBindingKey = selectedModel
+    ? modelConsentKey(selectedModel, effectiveEffort)
+    : null;
   const ai = useAiSession({
     projectId: project.id,
-    taskKind: "project_assistant",
     title: t`工程会话`,
     binding: () =>
       selectedModel
@@ -76,13 +78,7 @@ export function useWorkspaceAssistant({
               revision: selectedModel.revision,
               ...(effectiveEffort ? { reasoning: effectiveEffort } : {}),
             },
-            confirmRebind:
-              confirmedModel ===
-              JSON.stringify([
-                selectedModel.selection,
-                selectedModel.revision,
-                effectiveEffort,
-              ]),
+            confirmRebind: confirmedModel === modelBindingKey,
             expectedProjectRevision: project.revision,
             workspaceContext: { action: "auto", chapterId },
           }
@@ -106,9 +102,6 @@ export function useWorkspaceAssistant({
     if (!userModelChoice.current && restoredConnection && restoredModel)
       setModelKey(JSON.stringify([restoredConnection, restoredModel]));
   }, [ai.sessionId, restoredConnection, restoredModel]);
-  const modelBindingKey = selectedModel
-    ? modelConsentKey(selectedModel, effectiveEffort)
-    : null;
   const storedConfiguration = ai.snapshot?.session.configuration;
   const needsModelConfirmation = !!(
     storedConfiguration &&

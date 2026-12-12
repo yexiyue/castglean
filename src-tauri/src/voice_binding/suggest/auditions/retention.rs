@@ -1,5 +1,6 @@
 //! Reclaim preview files before the worker and WebView start.
 use super::*;
+mod files;
 
 /// Runs before the worker and WebView can acquire a preview reference.
 pub(crate) async fn recover_assets(
@@ -46,29 +47,10 @@ pub(crate) async fn recover_assets(
         );
     }
     let path = crate::storage::data(app).join("casting-previews");
-    tauri::async_runtime::spawn_blocking(move || reap(&path, &live))
+    tauri::async_runtime::spawn_blocking(move || files::reap(&path, &live))
         .await
         .map_err(|_| AiError::StorageFailed)?
         .map_err(|_| AiError::StorageFailed)
-}
-
-fn reap(path: &std::path::Path, live: &BTreeSet<String>) -> std::io::Result<()> {
-    let entries = match std::fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name();
-        let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".wav")) else {
-            continue;
-        };
-        if entry.file_type()?.is_file() && uuid::Uuid::parse_str(id).is_ok() && !live.contains(id) {
-            std::fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
 }
 
 pub(in crate::voice_binding::suggest) async fn mark_published(
@@ -129,22 +111,4 @@ pub(in crate::voice_binding::suggest) async fn mark_published(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-#[test]
-fn reaper_preserves_live_and_unrelated_files() {
-    let root = tempfile::tempdir().unwrap();
-    let live = uuid::Uuid::new_v4().to_string();
-    let superseded = uuid::Uuid::new_v4().to_string();
-    let current = root.path().join(format!("{live}.wav"));
-    let previous = root.path().join(format!("{superseded}.wav"));
-    let unrelated = root.path().join("unrelated.wav");
-    for path in [&current, &previous, &unrelated] {
-        std::fs::write(path, b"fixture").unwrap();
-    }
-    reap(root.path(), &BTreeSet::from([live])).unwrap();
-    assert!(current.is_file());
-    assert!(unrelated.is_file());
-    assert!(!previous.exists());
 }

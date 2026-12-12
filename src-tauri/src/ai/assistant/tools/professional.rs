@@ -2,25 +2,23 @@
 use super::{ToolFailure, WorkspaceTools, arguments::Command};
 use crate::{
     ai::{
-        self, AiError, RunFailure, WorkspaceAction, WorkspaceContext,
+        self, AiError, RunFailure, WorkspaceContext,
         dispatch::Call,
         messages::{MessagePart, ResultReference},
         output::Output,
         runs::Lease,
         tasks::Execution,
     },
-    database::entity::{ai_message, ai_run, analysis_input, project},
+    database::entity::{ai_message, ai_run, project},
     voice_binding::CatalogSnapshot,
 };
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter,
-    sea_query::Expr,
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter, sea_query::Expr,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub(super) enum Workflow<'a> {
-    Analyze(Option<&'a str>),
     Cast(Option<&'a str>),
     Listen(Option<u32>),
 }
@@ -28,7 +26,6 @@ pub(super) enum Workflow<'a> {
 impl<'a> Workflow<'a> {
     pub(super) fn from_command(command: &'a Command) -> Option<Self> {
         match command {
-            Command::AnalyzeChapter(args) => Some(Self::Analyze(args.chapter_id.as_deref())),
             Command::CastVoices(args) => Some(Self::Cast(args.requirements.as_deref())),
             Command::ListenToChapter(args) => Some(Self::Listen(args.chapter_count)),
             _ => None,
@@ -37,9 +34,8 @@ impl<'a> Workflow<'a> {
 }
 
 pub(super) enum Frozen {
-    Analyze,
     Cast,
-    Listen(WorkspaceContext),
+    Listen(u32),
     Published(ResultReference),
 }
 
@@ -47,24 +43,21 @@ pub(super) enum Frozen {
 #[serde(deny_unknown_fields)]
 pub(super) struct Intents {
     format_version: u32,
-    analyze: Option<String>,
     cast: Option<String>,
-    listen: Option<(String, WorkspaceContext)>,
+    listen: Option<(String, u32)>,
 }
 
 impl Intents {
     fn read(run: &ai_run::Model) -> Result<Self, AiError> {
         let Some(value) = &run.tool_intents else {
             return Ok(Self {
-                format_version: 1,
-                analyze: None,
+                format_version: 2,
                 cast: None,
                 listen: None,
             });
         };
-        let intents: Self =
-            serde_json::from_value(value.clone()).map_err(|_| AiError::StorageFailed)?;
-        if intents.format_version != 1 {
+        let intents: Self = Self::deserialize(value).map_err(|_| AiError::StorageFailed)?;
+        if intents.format_version != 2 {
             return Err(AiError::StorageFailed);
         }
         Ok(intents)
@@ -101,12 +94,11 @@ impl Acceptance<'_> {
     ) -> Result<Frozen, ToolFailure> {
         let mut intents = Intents::read(self.run)?;
         let installed = match workflow {
-            Workflow::Analyze(_) => intents.analyze.as_ref().map(|id| (id, Frozen::Analyze)),
             Workflow::Cast(_) => intents.cast.as_ref().map(|id| (id, Frozen::Cast)),
             Workflow::Listen(_) => intents
                 .listen
                 .as_ref()
-                .map(|(id, target)| (id, Frozen::Listen(target.clone()))),
+                .map(|(id, target)| (id, Frozen::Listen(*target))),
         };
         if let Some((id, frozen)) = installed {
             if id != &call.id {
@@ -120,25 +112,12 @@ impl Acceptance<'_> {
         self.verify_revision().await?;
         let previous = self.retry_input(call, &workflow).await?;
         let resume = previous.as_ref().map(|(id, _)| id.as_str());
-        let existing = previous.as_ref().and_then(|(_, result)| result.as_ref());
+
         let frozen = match workflow {
-            Workflow::Analyze(chapter) => {
-                let target = chapter
-                    .or(self.context.chapter_id.as_deref())
-                    .ok_or(AiError::InvalidRequest)?;
-                intents.analyze = Some(call.id.clone());
-                if let Some(result) = existing {
-                    Frozen::Published(result.clone())
-                } else {
-                    self.check_analysis_target(target, call).await?;
-                    self.freeze_chapter(target, resume).await?;
-                    Frozen::Analyze
-                }
-            }
             Workflow::Cast(requirements) => {
                 intents.cast = Some(call.id.clone());
-                if let Some(result) = existing {
-                    Frozen::Published(result.clone())
+                if let Some((_, Some(result))) = previous {
+                    Frozen::Published(result)
                 } else {
                     self.cast(requirements, catalog, resume).await?;
                     Frozen::Cast
@@ -146,7 +125,7 @@ impl Acceptance<'_> {
             }
             Workflow::Listen(count) => {
                 let target = self.listen(count).await?;
-                intents.listen = Some((call.id.clone(), target.clone()));
+                intents.listen = Some((call.id.clone(), target));
                 Frozen::Listen(target)
             }
         };
@@ -161,11 +140,7 @@ impl Acceptance<'_> {
         Ok(frozen)
     }
 
-    async fn retry_input(
-        &self,
-        call: &Call,
-        workflow: &Workflow<'_>,
-    ) -> Result<Option<(String, Option<ResultReference>)>, AiError> {
+    pub(super) async fn retried_run(&self) -> Result<Option<ai_run::Model>, AiError> {
         let Some(previous) = &self.run.retry_of else {
             return Ok(None);
         };
@@ -181,9 +156,20 @@ impl Acceptance<'_> {
         {
             return Ok(None);
         }
+        Ok(Some(prior))
+    }
+
+    async fn retry_input(
+        &self,
+        call: &Call,
+        workflow: &Workflow<'_>,
+    ) -> Result<Option<(String, Option<ResultReference>)>, AiError> {
+        let Some(prior) = self.retried_run().await? else {
+            return Ok(None);
+        };
+        let previous = &prior.id;
         let intents = Intents::read(&prior)?;
         let (id, kind) = match workflow {
-            Workflow::Analyze(_) => (intents.analyze, "chapter_analysis"),
             Workflow::Cast(_) => (intents.cast, "casting_suggestion"),
             Workflow::Listen(_) => return Ok(None),
         };
@@ -208,7 +194,7 @@ impl Acceptance<'_> {
         Ok(Some((prior.id, reference)))
     }
 
-    async fn verify_revision(&self) -> Result<(), AiError> {
+    pub(super) async fn verify_revision(&self) -> Result<(), AiError> {
         let project = project::Entity::find_by_id(self.project_id)
             .one(self.tx)
             .await?
@@ -219,25 +205,11 @@ impl Acceptance<'_> {
         Ok(())
     }
 
-    async fn freeze_chapter(&self, target: &str, resume: Option<&str>) -> Result<(), AiError> {
-        crate::chapter_analysis::freeze_input(
-            self.tx,
-            self.project_id,
-            target,
-            self.lease.run_id(),
-            serde_json::from_value(self.run.configuration.clone())
-                .map_err(|_| AiError::StorageFailed)?,
-            true,
-            resume,
-        )
-        .await
-    }
-
-    async fn listen(&self, count: Option<u32>) -> Result<WorkspaceContext, ToolFailure> {
-        let mut context = self.context.clone();
-        if context.chapter_id.is_none() {
-            return Err(AiError::InvalidRequest.into());
-        }
+    async fn listen(&self, count: Option<u32>) -> Result<u32, ToolFailure> {
+        self.context
+            .chapter_id
+            .as_ref()
+            .ok_or(AiError::InvalidRequest)?;
         let message = ai::history::trigger_text(
             self.tx,
             self.lease.session_id(),
@@ -246,49 +218,7 @@ impl Acceptance<'_> {
         .await?;
         let count = ai::listening::tool_chapter_count(&message, count)
             .map_err(|_| ToolFailure::InvalidArguments)?;
-        context.action = WorkspaceAction::ListenRange {
-            count: count.unwrap_or(1),
-        };
-        Ok(context)
-    }
-
-    pub(super) async fn check_analysis_target(
-        &self,
-        target: &str,
-        call: &Call,
-    ) -> Result<(), AiError> {
-        let child = super::analysis::chapter_session(self.lease.run_id(), target)?;
-        if analysis_input::Entity::find_by_id(child)
-            .count(self.tx)
-            .await?
-            != 0
-        {
-            // The child replays its original run or publication. A direct call
-            // would instead create another analysis under the root's identity.
-            return if call.delegated {
-                Ok(())
-            } else {
-                Err(AiError::Conflict)
-            };
-        }
-        if !call.delegated
-            && analysis_input::Entity::find_by_id(self.lease.run_id())
-                .count(self.tx)
-                .await?
-                != 0
-        {
-            return Err(AiError::Conflict);
-        }
-        if self.context.chapter_id.as_deref() == Some(target)
-            && let Some(base) = self.context.analysis_base_revision
-            && crate::chapter_analysis::analysis_state(self.tx, self.project_id, target)
-                .await?
-                .map_or(0, |state| state.revision as u32)
-                != base
-        {
-            return Err(AiError::Conflict);
-        }
-        Ok(())
+        Ok(count.unwrap_or(1))
     }
 
     async fn cast(
@@ -330,14 +260,20 @@ impl WorkspaceTools {
     pub(super) async fn run_workflow(
         &self,
         project: &str,
+        context: &WorkspaceContext,
         target: Frozen,
     ) -> Result<Value, ToolFailure> {
-        self.workflow_result(project, target)
+        self.workflow_result(project, context, target)
             .await
             .map_err(ToolFailure::from)
     }
 
-    async fn workflow_result(&self, project: &str, target: Frozen) -> Result<Value, RunFailure> {
+    async fn workflow_result(
+        &self,
+        project: &str,
+        context: &WorkspaceContext,
+        target: Frozen,
+    ) -> Result<Value, RunFailure> {
         let model = self
             .model
             .clone()
@@ -349,17 +285,22 @@ impl WorkspaceTools {
             root: &self.root,
             lease: &self.lease,
             token: &self.token,
-            workers: self.workers.clone(),
+            workers: std::sync::Arc::clone(&self.workers),
             catalog: self.catalog.clone(),
             app: self.app.as_ref(),
         };
         let output = Output::resume(self.db.clone(), self.lease.clone())
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
-        let (kind, casting) = match target {
-            Frozen::Analyze => ("chapter_analysis", false),
-            Frozen::Cast => ("casting_suggestion", true),
-            Frozen::Listen(context) => return execution.listen(project, &context, model).await,
+        match target {
+            Frozen::Cast => {}
+            Frozen::Listen(count) => {
+                let chapter = context
+                    .chapter_id
+                    .as_deref()
+                    .ok_or(RunFailure::InvalidResponse)?;
+                return execution.listen(project, chapter, count).await;
+            }
             Frozen::Published(reference) => {
                 output
                     .result(reference.clone())
@@ -368,45 +309,35 @@ impl WorkspaceTools {
                 return Ok(json!(reference));
             }
         };
-        if let Some(reference) = output
-            .domain_result(kind)
-            .await
-            .map_err(|_| RunFailure::StorageFailed)?
-        {
-            return Ok(json!(reference));
+        if let Some(outcome) = self.casting_outcome(&output).await? {
+            return Ok(outcome);
         }
-        if casting && self.waiting_for_casting_approval().await? {
-            return Ok(json!({"status":"waiting"}));
-        }
-        if casting {
-            execution.casting(model).await?;
-        } else {
-            execution.attribution(model).await?;
-        }
+        execution.casting(model).await?;
         #[cfg(test)]
         if std::env::var_os("CASTGLEAN_CRASH_AFTER_DOMAIN_PUBLICATION").is_some() {
             std::process::exit(78);
         }
+        self.casting_outcome(&output)
+            .await?
+            .ok_or(RunFailure::InvalidResponse)
+    }
+
+    async fn casting_outcome(&self, output: &Output) -> Result<Option<Value>, RunFailure> {
         if let Some(reference) = output
-            .domain_result(kind)
+            .domain_result("casting_suggestion")
             .await
             .map_err(|_| RunFailure::StorageFailed)?
         {
-            return Ok(json!(reference));
+            return Ok(Some(json!(reference)));
         }
-        if casting && self.waiting_for_casting_approval().await? {
-            return Ok(json!({"status":"waiting"}));
-        }
-        Err(RunFailure::InvalidResponse)
-    }
-    async fn waiting_for_casting_approval(&self) -> Result<bool, RunFailure> {
         let pending = ai::interrupts::pending(&self.db, self.lease.session_id())
             .await
             .map_err(|_| RunFailure::StorageFailed)?;
-        Ok(pending.iter().any(|row| {
+        let waiting = pending.iter().any(|row| {
             row.run_id == self.lease.run_id()
                 && row.request["reason"]
                     == crate::voice_binding::suggest::auditions::APPROVAL_REASON
-        }))
+        });
+        Ok(waiting.then(|| json!({"status":"waiting"})))
     }
 }

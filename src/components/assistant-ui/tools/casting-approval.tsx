@@ -150,7 +150,11 @@ export function CastingApproval({
   return (
     <Card size="sm" className="bg-muted/50 ring-0">
       <CardContent>
-        <fieldset className="min-w-0 space-y-2" disabled={busy}>
+        <fieldset
+          className="min-w-0 space-y-2"
+          disabled={busy}
+          aria-busy={!ready}
+        >
           <legend className="mb-2 text-sm font-semibold">
             {retry ? (
               <Trans>重试未完成的试听</Trans>
