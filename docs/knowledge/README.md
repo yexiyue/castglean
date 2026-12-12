@@ -2,6 +2,8 @@
 
 保存开发过程中可以复用的规划、决策和踩坑经验。当前功能状态以[根 README](../../README.md)为准，现行功能契约以 [OpenSpec 主规格](../../openspec/specs/) 为准；[活动变更](../../openspec/changes/)记录待完成工作，工程规范以 [AGENTS.md](../../AGENTS.md) 与[工程约定](../engineering.md)为准。
 
+[本地情绪分类与批量推理](../../openspec/changes/add-local-emotion-inference/validation.md)记录 2026-12-12 Windows CPU 下的固定权重、句对裁剪、PyTorch 对照和长度补齐开销。[共享缓存决策](decisions/hub-cache-separation.md)补充了模型中心如何管理非语音资源。
+
 [个人听书流程与职责](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
 
 [连续收听的计数与恢复](../../openspec/changes/archive/2026-11-30-continuous-chapter-listening/design.md)记录宿主逐章回执、播放栏中统一的章节列表，以及本项目采用固定顺序执行的依据。 [连播受理后的消息收尾](lessons/ag-ui-runtime-restore.md#2026-11-30-连播受理后的消息收尾)记录批次与回复的事务边界及重启时的恢复条件。 [连播归属详情](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/design.md)记录播放列表和助手共用批次卡时的运行关联、焦点和进度来源。[连播实机验收](../../openspec/changes/archive/2026-12-01-show-listening-analysis-in-assistant/validation.md)记录真实模型的阶段、耗时和工具诊断。

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
+import { invalidateModelCache } from "@/hooks/use-model-resources";
 import type { EngineSettingsChange, EngineSettingsView } from "@/lib/bindings";
 import { commands, type StorageLocations } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
@@ -181,6 +182,13 @@ export function EngineStorageSettings({
     };
   }, [dirty, locked, workspace]);
 
+  // 保存回执丢失时，重新读取也可能是首次确认目录已切换。
+  function acceptSettings(next: EngineSettingsView): void {
+    if (settings && next.cache_dir !== settings.cache_dir)
+      invalidateModelCache();
+    setSettings(next);
+  }
+
   /** 保存设置并以互斥状态呈现本次提交结果。 */
   const apply = async (operation: {
     id: string;
@@ -199,7 +207,7 @@ export function EngineStorageSettings({
         token: "",
         removeToken: false,
       });
-      setSettings(saved);
+      acceptSettings(saved);
       setDraft({});
       setPendingSave(null);
       setRecoveryRead("idle");
@@ -399,7 +407,7 @@ export function EngineStorageSettings({
                       setRecoveryRead("reading");
                       void commands.getEngineSettings().then(
                         (next) => {
-                          setSettings(next);
+                          acceptSettings(next);
                           setRecoveryRead("ready");
                         },
                         () => setRecoveryRead("failed"),

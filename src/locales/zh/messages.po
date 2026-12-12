@@ -1788,6 +1788,10 @@ msgstr "出现记录"
 msgid "分卷设置"
 msgstr "分卷设置"
 
+#: src/components/models/model-center.tsx
+msgid "分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。"
+msgstr "分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析使用的模型"
 #~ msgstr "分析使用的模型"
@@ -4587,6 +4591,10 @@ msgstr "恢复默认应用缓存目录"
 msgid "恢复默认模型缓存目录"
 msgstr "恢复默认模型缓存目录"
 
+#: src/components/models/model-center.tsx
+msgid "情绪分类"
+msgstr "情绪分类"
+
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "我已了解"
 msgstr "我已了解"
@@ -5408,6 +5416,14 @@ msgstr "文件已导入，无法刷新工程。请重新读取工程。"
 msgid "文字设计"
 msgstr "文字设计"
 
+#: src/components/models/model-center.tsx
+msgid "文本分析"
+msgstr "文本分析"
+
+#: src/components/models/model-center.tsx
+msgid "文本分析模型"
+msgstr "文本分析模型"
+
 #. LLM 连接设置分区名称
 #: src/components/settings/llm-settings.tsx
 msgid "文本模型连接"
@@ -5932,6 +5948,10 @@ msgstr "暂无工程绑定此音色。"
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "暂无已就绪模型的预置音色，可前往模型中心准备。"
 #~ msgstr "暂无已就绪模型的预置音色，可前往模型中心准备。"
+
+#: src/components/models/model-center.tsx
+msgid "暂无文本分析模型"
+msgstr "暂无文本分析模型"
 
 #: src/components/projects/chapter-directory.tsx
 msgid "暂无本地检查项"

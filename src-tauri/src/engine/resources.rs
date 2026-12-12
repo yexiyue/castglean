@@ -12,7 +12,12 @@ use talechime::Event;
 use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 
-use super::{EngineState, PrepareOutcome, ResourceState, events::ModelResourceUpdate, inventory};
+use super::{
+    EngineState, PrepareOutcome, ResourceState,
+    events::ModelResourceUpdate,
+    inventory,
+    preparation::{Target, status},
+};
 
 /// IPC → 引擎线程的请求。
 enum EngineRequest {
@@ -48,12 +53,8 @@ enum EngineRequest {
         model: Option<String>,
         reply: oneshot::Sender<Result<(), String>>,
     },
-    Pause {
-        backend: String,
-        model: String,
-        reply: oneshot::Sender<Result<bool, String>>,
-    },
-    Cancel {
+    Stop {
+        action: StopAction,
         backend: String,
         model: String,
         reply: oneshot::Sender<Result<bool, String>>,
@@ -166,7 +167,8 @@ impl EngineThread {
     }
 
     pub(crate) async fn pause(&self, backend: String, model: String) -> Result<bool, String> {
-        self.request(|reply| EngineRequest::Pause {
+        self.request(|reply| EngineRequest::Stop {
+            action: StopAction::Pause,
             backend,
             model,
             reply,
@@ -174,7 +176,8 @@ impl EngineThread {
         .await?
     }
     pub(crate) async fn cancel(&self, backend: String, model: String) -> Result<bool, String> {
-        self.request(|reply| EngineRequest::Cancel {
+        self.request(|reply| EngineRequest::Stop {
+            action: StopAction::Cancel,
             backend,
             model,
             reply,
@@ -183,9 +186,15 @@ impl EngineThread {
     }
 }
 
+enum StopAction {
+    Pause,
+    Cancel,
+}
+
 /// 引擎线程内进行中任务的登记表。
 enum TaskKind {
     Verify,
+    Finishing,
     Download(talechime::Downloads),
 }
 struct LocalTask {
@@ -197,18 +206,9 @@ impl LocalTask {
         matches!(self.kind, TaskKind::Verify)
     }
     async fn stop(self) -> bool {
-        let downloads = match self.kind {
-            TaskKind::Download(downloads) => {
-                self.handle.abort();
-                Some(downloads)
-            }
-            TaskKind::Verify => {
-                self.handle.abort();
-                None
-            }
-        };
+        self.handle.abort();
         let _ = self.handle.await;
-        downloads.is_some_and(|client| client.checkpoint_failed())
+        matches!(self.kind, TaskKind::Download(client) if client.checkpoint_failed())
     }
 }
 type LocalTasks = Rc<RefCell<HashMap<(String, String), LocalTask>>>;
@@ -380,7 +380,8 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                         reply,
                     );
                 }
-                EngineRequest::Pause {
+                EngineRequest::Stop {
+                    action,
                     backend,
                     model,
                     reply,
@@ -389,18 +390,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                         let _ = reply.send(Ok(true));
                         continue;
                     }
-                    let _ = reply.send(pause_task(&app, &tasks, &backend, &model).await);
-                }
-                EngineRequest::Cancel {
-                    backend,
-                    model,
-                    reply,
-                } => {
-                    if cancel_pending(&pending, &backend, &model).await {
-                        let _ = reply.send(Ok(true));
-                        continue;
-                    }
-                    let _ = reply.send(cancel_task(&app, &tasks, &backend, &model).await);
+                    schedule_stop(&app, &tasks, (backend, model), action, reply).await;
                 }
             }
         }
@@ -418,20 +408,18 @@ fn schedule_prepare(
 ) {
     // reply 失败说明前端已离开；Started 的任务照常跑完并
     // 发送 Channel 更新（幂等，重进页面即见权威状态）。
-    let key = match app
-        .state::<EngineState>()
-        .registry()
-        .and_then(|registry| registry.resolve(&backend, model.as_deref()))
-    {
-        Ok(resolved) => (
-            backend.clone(),
-            resolved.capabilities().model.clone().unwrap_or_default(),
-        ),
+    let selection = app.state::<EngineState>().registry().and_then(|registry| {
+        let resolved = Target::resolve(&registry, &backend, model.as_deref())?;
+        Ok((registry, resolved))
+    });
+    let (registry, resolved) = match selection {
+        Ok(selection) => selection,
         Err(error) => {
             let _ = reply.send(Err(format!("unknown model: {error}")));
             return;
         }
     };
+    let key = (backend.clone(), resolved.id().to_owned());
     if pending.borrow().contains_key(&key) {
         let _ = reply.send(Ok(PrepareOutcome::AlreadyPreparing));
         return;
@@ -445,7 +433,7 @@ fn schedule_prepare(
             pending: pending_tasks,
             key: pending_key,
         };
-        let outcome = begin_prepare(&app, &tasks, backend, model, fingerprint).await;
+        let outcome = begin_prepare(&app, &tasks, backend, registry, resolved, fingerprint).await;
         let _ = reply.send(outcome);
     });
     pending.borrow_mut().insert(key, handle);
@@ -478,16 +466,13 @@ fn schedule_verification(
     }
     let resolved = state
         .registry()
-        .and_then(|registry| registry.resolve(&backend, model.as_deref()));
+        .and_then(|registry| Target::resolve(&registry, &backend, model.as_deref()));
     match resolved {
         Err(error) => {
             let _ = reply.send(Err(error.to_string()));
         }
         Ok(resolved) => {
-            let key = (
-                backend,
-                resolved.capabilities().model.clone().unwrap_or_default(),
-            );
+            let key = (backend, resolved.id().to_owned());
             if tasks.borrow().contains_key(&key) {
                 let _ = reply.send(Err("模型任务正在运行".into()));
                 return;
@@ -495,32 +480,24 @@ fn schedule_verification(
             let active_tasks = tasks.clone();
             let task_key = key.clone();
             let verify_gate = studio_gate.clone();
+            let app = app.clone();
             let handle = tokio::task::spawn_local(async move {
                 let Ok(_permit) = verify_gate.acquire().await else {
                     active_tasks.borrow_mut().remove(&task_key);
                     let _ = reply.send(Err("模型验证已停止".into()));
                     return;
                 };
-                let (tx, mut rx) = mpsc::channel(16);
-                let drain = async { while rx.recv().await.is_some() {} };
-                let Some(device) =
-                    super::InferenceDevice::preferred_order(resolved.available_devices())
-                        .first()
-                        .copied()
-                else {
-                    active_tasks.borrow_mut().remove(&task_key);
-                    let _ = reply.send(Err("模型没有可用的验证设备".into()));
-                    return;
-                };
-                let options = talechime::PrepareOptions {
-                    device: device.into(),
-                    calibrate: false,
-                    recovery: false,
-                    voice: None,
-                };
-                let (result, ()) = tokio::join!(resolved.load_existing(options, tx), drain);
+                let result = resolved.verify().await;
+                if result.is_err() {
+                    let state = app.state::<EngineState>();
+                    if super::emotion::matches(&task_key.0, &task_key.1) {
+                        *state.analysis_memo.lock().await = None;
+                    } else {
+                        *state.catalog_memo.lock().await = None;
+                    }
+                }
                 active_tasks.borrow_mut().remove(&task_key);
-                let _ = reply.send(result.map(|_| ()).map_err(|error| error.to_string()));
+                let _ = reply.send(result);
             });
             tasks.borrow_mut().insert(
                 key,
@@ -537,7 +514,8 @@ async fn begin_prepare(
     app: &tauri::AppHandle,
     tasks: &LocalTasks,
     backend: String,
-    model: Option<String>,
+    registry: talechime::Registry,
+    mut resolved: Target,
     fingerprint: String,
 ) -> Result<PrepareOutcome, String> {
     if app.state::<crate::voices::studio::StudioState>().active() {
@@ -553,25 +531,16 @@ async fn begin_prepare(
         return Err("模型正在加载验证，请稍后准备资源".into());
     }
     let state = app.state::<EngineState>();
-    let registry = state
-        .registry()
-        .map_err(|error| format!("engine registry: {error}"))?;
-    let resolved = registry
-        .resolve(&backend, model.as_deref())
-        .map_err(|error| format!("unknown model: {error}"))?;
-    let model_id = resolved.capabilities().model.clone().unwrap_or_default();
-
-    if tasks
-        .borrow()
-        .contains_key(&(backend.clone(), model_id.clone()))
-    {
+    let key = (backend, resolved.id().to_owned());
+    if tasks.borrow().contains_key(&key) {
         return Ok(PrepareOutcome::AlreadyPreparing);
     }
 
-    let inventory = registry
-        .resource_inventory(&backend, Some(&model_id))
+    let config = state.download_config().map_err(|_| "无法读取资源设置")?;
+    let inventory = resolved
+        .plan_download(&registry, &config)
         .await
-        .map_err(|error| format!("inventory: {error}"))?;
+        .map_err(|_| "无法计算资源准备计划")?;
     // Inventory yields while hashing; recheck all start guards before registration.
     if app.state::<crate::voices::studio::StudioState>().active()
         || app
@@ -581,29 +550,16 @@ async fn begin_prepare(
     {
         return Err("模型资源正在使用，请稍后准备".into());
     }
-    if tasks
-        .borrow()
-        .contains_key(&(backend.clone(), model_id.clone()))
-    {
+    if tasks.borrow().contains_key(&key) {
         return Ok(PrepareOutcome::AlreadyPreparing);
     }
-    let config = state.download_config().map_err(|_| "无法读取资源设置")?;
-    if fingerprint
-        != super::preparation::download_fingerprint(
-            &config,
-            &backend,
-            &model_id,
-            inventory.missing_bytes,
-            &inventory.fingerprint,
-            registry.root(),
-            registry.cache(),
-        )
-    {
+    if fingerprint != inventory.fingerprint {
         return Ok(PrepareOutcome::PlanChanged);
     }
+    let (backend, model_id) = &key;
     // 总量基线：本次准备还需下载的字节（就绪文件对进度分子分母都不贡献）。
     let missing_total = inventory.missing_bytes;
-    let saved_state = state.task_state(&backend, &model_id);
+    let saved_state = state.task_state(backend, model_id);
     let prior_total = match saved_state {
         Some(ResourceState::Paused { total_bytes, .. }) => total_bytes as u64,
         _ => missing_total,
@@ -615,16 +571,15 @@ async fn begin_prepare(
     }
     // Paused progress is historical, and its temporary files may have been
     // removed or invalidated. Only the current inventory is authoritative.
-    if let Some(outcome) = space_check(&state, missing_total as f64) {
+    if let Some(outcome) = space_check(&state, resolved.peak_additional_bytes(missing_total)) {
         return Ok(outcome);
     }
 
-    let key = (backend.clone(), model_id.clone());
     let (tx, rx) = mpsc::channel::<Event>(64);
     let app = app.clone();
     let task_id = ModelResourceUpdate::state(
-        &backend,
-        &model_id,
+        backend,
+        model_id,
         ResourceState::Downloading {
             downloaded_bytes: ready_before as f64,
             total_bytes: progress_total as f64,
@@ -637,8 +592,8 @@ async fn begin_prepare(
     .publish(&app)?;
     if let Err(error) = state.persist_resource_tasks() {
         let _ = ModelResourceUpdate::state(
-            &backend,
-            &model_id,
+            backend,
+            model_id,
             ResourceState::Failed {
                 error: super::PrepareFailure::Disk,
                 missing_bytes: missing_total as f64,
@@ -647,8 +602,7 @@ async fn begin_prepare(
         .publish(&app);
         return Err(format!("无法保存下载任务：{error}"));
     }
-    let task_backend = backend;
-    let task_model = model_id;
+    let (task_backend, task_model) = key.clone();
     let active_tasks = tasks.clone();
     let downloads = registry.downloads().clone();
     let handle = tokio::task::spawn_local(async move {
@@ -667,18 +621,13 @@ async fn begin_prepare(
         let (result, ()) = tokio::join!(resolved.prepare_resources(tx), forward);
 
         let result = match result {
-            Ok(()) => {
-                registry
-                    .resource_status(&task_backend, Some(&task_model))
-                    .await
-            }
+            Ok(()) => status(&registry, &task_backend, &task_model).await,
             Err(error) => Err(error),
         };
         let next = match result {
             Ok(status) => inventory::from_engine(status),
             Err(error) => {
-                let remaining = registry
-                    .resource_status(&task_backend, Some(&task_model))
+                let remaining = status(&registry, &task_backend, &task_model)
                     .await
                     .map(talechime::ResourceStatus::missing_bytes)
                     .unwrap_or(missing_total);
@@ -722,93 +671,91 @@ fn space_check(
     })
 }
 
-async fn cancel_task(
+/// Join the transfer before inspecting the published files. Keep the key
+/// reserved until the scan completes, without stalling the engine inbox.
+async fn schedule_stop(
     app: &tauri::AppHandle,
     tasks: &LocalTasks,
-    backend: &str,
-    model: &str,
-) -> Result<bool, String> {
-    let handle = tasks
-        .borrow_mut()
-        .remove(&(backend.to_owned(), model.to_owned()));
-    if let Some(task) = handle {
-        if task.stop().await {
-            return Err(checkpoint_failure(app, backend, model));
-        }
-    } else if !matches!(
-        app.state::<EngineState>().task_state(backend, model),
-        Some(ResourceState::Paused { .. } | ResourceState::Interrupted { .. })
-    ) {
-        return Ok(false);
+    key: (String, String),
+    action: StopAction,
+    reply: oneshot::Sender<Result<bool, String>>,
+) {
+    let (backend, model) = &key;
+    if tasks
+        .borrow()
+        .get(&key)
+        .is_some_and(|task| matches!(task.kind, TaskKind::Finishing))
+    {
+        let _ = reply.send(Ok(false));
+        return;
     }
-    // 已完成文件保留；状态立即回归盘点并广播。
-    let state = app.state::<EngineState>();
-    let next = match state.registry() {
-        Ok(registry) => registry
-            .resource_status(backend, Some(model))
-            .await
-            .map(inventory::from_engine)
-            .unwrap_or(ResourceState::Missing { missing_bytes: 0.0 }),
-        Err(_) => ResourceState::Missing { missing_bytes: 0.0 },
-    };
-    ModelResourceUpdate::state(backend, model, next).publish(app)?;
-    state
-        .persist_resource_tasks()
-        .map_err(|e| format!("下载已取消，但任务保存失败：{e}"))?;
-    Ok(true)
-}
-
-async fn pause_task(
-    app: &tauri::AppHandle,
-    tasks: &LocalTasks,
-    backend: &str,
-    model: &str,
-) -> Result<bool, String> {
-    let state = app.state::<EngineState>();
-    let Some(paused) = state
-        .task_state(backend, model)
-        .as_ref()
-        .and_then(super::resource_tasks::paused)
-    else {
-        return Ok(false);
-    };
-    let handle = tasks
-        .borrow_mut()
-        .remove(&(backend.to_owned(), model.to_owned()));
-    let next = pause_after_exit(handle, paused, || async {
-        match state.registry() {
-            Ok(registry) => registry
-                .resource_status(backend, Some(model))
-                .await
-                .is_ok_and(|status| status == talechime::ResourceStatus::Ready),
-            Err(_) => false,
+    let current = app.state::<EngineState>().task_state(backend, model);
+    let paused = match action {
+        StopAction::Pause => {
+            let Some(paused) = current.as_ref().and_then(super::resource_tasks::paused) else {
+                let _ = reply.send(Ok(false));
+                return;
+            };
+            Some(paused)
         }
-    })
-    .await
-    .map_err(|()| checkpoint_failure(app, backend, model))?;
-    ModelResourceUpdate::state(backend, model, next).publish(app)?;
-    state
-        .persist_resource_tasks()
-        .map_err(|e| format!("下载已停止，但任务保存失败：{e}"))?;
-    Ok(true)
-}
-
-/// Read publication readiness only after cancellation has joined all owned work.
-async fn pause_after_exit<Fut: std::future::Future<Output = bool>>(
-    task: Option<LocalTask>,
-    paused: ResourceState,
-    is_ready: impl FnOnce() -> Fut,
-) -> Result<ResourceState, ()> {
-    if let Some(task) = task
+        StopAction::Cancel => {
+            if !tasks.borrow().contains_key(&key)
+                && !matches!(
+                    current,
+                    Some(ResourceState::Paused { .. } | ResourceState::Interrupted { .. })
+                )
+            {
+                let _ = reply.send(Ok(false));
+                return;
+            }
+            None
+        }
+    };
+    let active = tasks.borrow_mut().remove(&key);
+    if let Some(task) = active
         && task.stop().await
     {
-        return Err(());
+        let _ = reply.send(Err(checkpoint_failure(app, backend, model)));
+        return;
     }
-    Ok(if is_ready().await {
-        ResourceState::Ready
-    } else {
-        paused
-    })
+    let app = app.clone();
+    let active_tasks = tasks.clone();
+    let task_key = key.clone();
+    let handle = tokio::task::spawn_local(async move {
+        let result = finish_stop(&app, &task_key.0, &task_key.1, paused).await;
+        active_tasks.borrow_mut().remove(&task_key);
+        let _ = reply.send(result);
+    });
+    tasks.borrow_mut().insert(
+        key,
+        LocalTask {
+            handle,
+            kind: TaskKind::Finishing,
+        },
+    );
+}
+
+async fn finish_stop(
+    app: &tauri::AppHandle,
+    backend: &str,
+    model: &str,
+    paused: Option<ResourceState>,
+) -> Result<bool, String> {
+    let state = app.state::<EngineState>();
+    let scan = match state.registry() {
+        Ok(registry) => status(&registry, backend, model).await,
+        Err(error) => Err(error),
+    };
+    let next = match (scan, paused) {
+        (Ok(talechime::ResourceStatus::Ready), _) => ResourceState::Ready,
+        (_, Some(paused)) => paused,
+        (result, None) => inventory::from_scan(result),
+    };
+    ModelResourceUpdate::state(backend, model, next).publish(app)?;
+    state
+        .persist_resource_tasks()
+        .map_err(|error| format!("下载已停止，但任务保存失败：{error}"))?;
+    Ok(true)
 }
 
 fn checkpoint_failure(app: &tauri::AppHandle, backend: &str, model: &str) -> String {

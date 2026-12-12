@@ -6,6 +6,17 @@ use talechime::ResourceStatus;
 
 use super::{PrepareFailure, ResourceState};
 
+/// Preserve a failed scan instead of claiming a missing or ready model.
+pub(super) fn from_scan(scan: anyhow::Result<ResourceStatus>) -> ResourceState {
+    match scan {
+        Ok(status) => from_engine(status),
+        Err(error) => ResourceState::Failed {
+            error: classify_failure(&error),
+            missing_bytes: 0.0,
+        },
+    }
+}
+
 /// 盘点事实到应用层状态；`ModelEntry.resource` 的唯一权威来源。
 pub(crate) fn from_engine(status: ResourceStatus) -> ResourceState {
     match status {

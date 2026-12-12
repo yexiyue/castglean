@@ -5,6 +5,7 @@ import type { ModelEntry } from "@/lib/bindings";
 import {
   formatBytes,
   missingBytes,
+  modelCategory,
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
@@ -24,6 +25,7 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
       : (entry.resource.Downloading ?? entry.resource.Paused);
   const remaining =
     pendingResource?.missing_bytes === null ||
+    (state === "Failed" && pendingResource?.missing_bytes === 0) ||
     transfer?.total_bytes === null ||
     (transfer !== null && transfer?.downloaded_bytes === null)
       ? null
@@ -77,36 +79,40 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
           </Property>
         )}
       </PropertyGroup>
-      <div className="border-t border-border pt-4">
-        <PropertyGroup
-          title={<Trans comment="模型的声音功能分组">声音能力</Trans>}
-          icon={AudioWaveformIcon}
-        >
-          <Property label={<Trans comment="是否提供预置声音">预置音色</Trans>}>
-            {entry.capabilities.preset ? (
-              <span className="font-medium text-foreground tabular-nums">
-                <Plural
-                  value={entry.voices}
-                  other="# 个"
-                  comment="模型目录中的预置音色数量"
-                />
-              </span>
-            ) : (
-              supported(false)
-            )}
-          </Property>
-          <Property
-            label={<Trans comment="是否支持参考录音克隆声音">参考克隆</Trans>}
+      {modelCategory(entry) === "speech" && (
+        <div className="border-t border-border pt-4">
+          <PropertyGroup
+            title={<Trans comment="模型的声音功能分组">声音能力</Trans>}
+            icon={AudioWaveformIcon}
           >
-            {supported(entry.capabilities.reference_cloning)}
-          </Property>
-          <Property
-            label={<Trans comment="是否支持声音风格指令">风格指令</Trans>}
-          >
-            {supported(entry.capabilities.style)}
-          </Property>
-        </PropertyGroup>
-      </div>
+            <Property
+              label={<Trans comment="是否提供预置声音">预置音色</Trans>}
+            >
+              {entry.capabilities.preset ? (
+                <span className="font-medium text-foreground tabular-nums">
+                  <Plural
+                    value={entry.voices}
+                    other="# 个"
+                    comment="模型目录中的预置音色数量"
+                  />
+                </span>
+              ) : (
+                supported(false)
+              )}
+            </Property>
+            <Property
+              label={<Trans comment="是否支持参考录音克隆声音">参考克隆</Trans>}
+            >
+              {supported(entry.capabilities.reference_cloning)}
+            </Property>
+            <Property
+              label={<Trans comment="是否支持声音风格指令">风格指令</Trans>}
+            >
+              {supported(entry.capabilities.style)}
+            </Property>
+          </PropertyGroup>
+        </div>
+      )}
     </div>
   );
 }

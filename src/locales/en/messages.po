@@ -1788,6 +1788,10 @@ msgstr "Occurrences"
 msgid "分卷设置"
 msgstr "Volume settings"
 
+#: src/components/models/model-center.tsx
+msgid "分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。"
+msgstr "Classifies emotion and tone in Chinese paragraphs. You can download and verify the model. Chapter narration does not use it yet."
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析使用的模型"
 #~ msgstr "Model for analysis"
@@ -4587,6 +4591,10 @@ msgstr "Restore default application cache directory"
 msgid "恢复默认模型缓存目录"
 msgstr "Restore default model cache directory"
 
+#: src/components/models/model-center.tsx
+msgid "情绪分类"
+msgstr "Emotion classification"
+
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "我已了解"
 msgstr "I understand"
@@ -5408,6 +5416,14 @@ msgstr "File imported. Reload the project to refresh its contents."
 msgid "文字设计"
 msgstr "Voice design"
 
+#: src/components/models/model-center.tsx
+msgid "文本分析"
+msgstr "Text analysis"
+
+#: src/components/models/model-center.tsx
+msgid "文本分析模型"
+msgstr "Text analysis models"
+
 #. LLM 连接设置分区名称
 #: src/components/settings/llm-settings.tsx
 msgid "文本模型连接"
@@ -5932,6 +5948,10 @@ msgstr "No project binds this voice yet."
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "暂无已就绪模型的预置音色，可前往模型中心准备。"
 #~ msgstr "No description"
+
+#: src/components/models/model-center.tsx
+msgid "暂无文本分析模型"
+msgstr "No text analysis models available"
 
 #: src/components/projects/chapter-directory.tsx
 msgid "暂无本地检查项"

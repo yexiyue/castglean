@@ -81,17 +81,20 @@ import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
 import type { ModelEntry } from "@/lib/models";
 import {
   failureKind,
+  findModel,
   formatBytes,
   insufficientSpace,
+  modelCategory,
   modelId,
   variantOf,
 } from "@/lib/models";
 
 type ModelEntryProps = { entry: ModelEntry };
 
-/** 模型的声音能力：一行以间隔点分隔的次要文字，字号与颜色随所在容器。 */
+/** 模型能力：一行以间隔点分隔的次要文字，字号与颜色随所在容器。 */
 function CapabilityBadges({ entry }: ModelEntryProps): ReactElement | null {
   const { t } = useLingui();
+  if (modelCategory(entry) === "analysis") return <span>{t`情绪分类`}</span>;
   const labels = [
     entry.capabilities.preset &&
       t({ comment: "模型可用的声音能力", message: "预置音色" }),
@@ -109,10 +112,10 @@ export function ModelCenter(): ReactElement {
   const { openSettings } = useDesktopSession();
   const { model: selectedId } = useSearch({ from: "/models" });
   const navigate = useNavigate({ from: "/models" });
-  const resources = useModelResources();
+  const resources = useModelResources("all");
   const studio = useVoiceStudio();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("speech");
+  const [tab, setTab] = useState("speech");
   const [view, setView] = useWorkspaceState<ListView>(
     "models",
     "listView",
@@ -173,28 +176,38 @@ export function ModelCenter(): ReactElement {
       <Trans>重试读取</Trans>
     </Button>
   );
-  const selected = entries.find((entry) => modelId(entry) === selectedId);
+  const selected = findModel(entries, selectedId);
+  // 从链接打开详情时，底下的列表也应显示该模型所属的分类。
+  const category = selected ? modelCategory(selected) : tab;
+  const isAnalysis = category === "analysis";
+  const isDesign = category === "design";
   const selectedFailure = selected ? failureKind(selected.resource) : null;
   const prepareSpaceShort =
     storage != null &&
     storage.available_bytes != null &&
     storage.available_bytes < (storage.peak_additional_bytes ?? 0);
-  const visible = entries.filter((entry) =>
-    `${entry.name} ${entry.backend} ${entry.model}`
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+  const capability = isAnalysis ? t`情绪分类` : "";
+  const search = query.trim().toLocaleLowerCase();
+  const visible = entries.filter(
+    (entry) =>
+      modelCategory(entry) === category &&
+      `${entry.name} ${entry.backend} ${entry.model} ${capability}`
+        .toLocaleLowerCase()
+        .includes(search),
   );
-  const listLabel = t({
-    comment: "语音合成模型列表与分页导航的名称",
-    message: "语音合成模型",
-  });
+  const listLabel = isAnalysis
+    ? t`文本分析模型`
+    : t({
+        comment: "语音合成模型列表与分页导航的名称",
+        message: "语音合成模型",
+      });
   const pagination = useListPagination({
     scope: "models",
     total: visible.length,
-    resetKey: query.trim(),
+    resetKey: `${category}/${search}`,
   });
   const { recommendation: advice } = useTtsRecommendation(
-    true,
+    category === "speech",
     null,
     null,
     null,
@@ -227,6 +240,34 @@ export function ModelCenter(): ReactElement {
     advice && !advice.primary && advice.blockers.length > 0
       ? advice.blockers
       : null;
+
+  function renderEmptyState(): ReactElement {
+    if (search) {
+      return (
+        <AppState
+          kind="search"
+          title={<Trans>没有匹配的模型</Trans>}
+          actions={
+            <Button variant="outline" onClick={() => setQuery("")}>
+              <Trans comment="重置搜索关键词">清除搜索</Trans>
+            </Button>
+          }
+        />
+      );
+    }
+    if (isAnalysis) {
+      return <AppState kind="empty" title={<Trans>暂无文本分析模型</Trans>} />;
+    }
+    return (
+      <AppState
+        kind="empty"
+        title={<Trans>本构建没有编译进任何模型</Trans>}
+        description={
+          <Trans>模型目录由应用构建决定；重新构建时选择需要的声音引擎。</Trans>
+        }
+      />
+    );
+  }
 
   function reportIssue(entry: ModelEntry, message: string): void {
     setActionIssue({ modelId: modelId(entry), message });
@@ -323,6 +364,8 @@ export function ModelCenter(): ReactElement {
         }),
       );
       console.error("verify failed", cause);
+      // 已就绪的模型文件可能已移除，重新盘点后才能补齐资源。
+      await resources.refresh();
     } finally {
       setVerifying(null);
     }
@@ -339,7 +382,9 @@ export function ModelCenter(): ReactElement {
           <Tabs
             value={category}
             onValueChange={(value) => {
-              setCategory(String(value));
+              const next = String(value);
+              setTab(next);
+              if (isAnalysis || next === "analysis") setQuery("");
               // 切换分类时关闭可能打开的模型详情，避免弹窗跨分类残留。
               if (selectedId !== undefined)
                 void navigate({
@@ -354,22 +399,27 @@ export function ModelCenter(): ReactElement {
               <TabsTrigger value="design">
                 <Trans comment="用于从描述生成声音的模型分类">音色设计</Trans>
               </TabsTrigger>
+              <TabsTrigger value="analysis">
+                <Trans>文本分析</Trans>
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         ) : undefined
       }
       actions={
         <>
-          <Button
-            variant="outline"
-            data-settings-opener="speech"
-            onClick={(event) => openSettings("speech", event.currentTarget)}
-          >
-            <AudioWaveformIcon data-icon="inline-start" />
-            <Trans comment="打开朗读设置：默认旁白与自动选择顺序">
-              朗读设置
-            </Trans>
-          </Button>
+          {!isAnalysis && (
+            <Button
+              variant="outline"
+              data-settings-opener="speech"
+              onClick={(event) => openSettings("speech", event.currentTarget)}
+            >
+              <AudioWaveformIcon data-icon="inline-start" />
+              <Trans comment="打开朗读设置：默认旁白与自动选择顺序">
+                朗读设置
+              </Trans>
+            </Button>
+          )}
           <Button
             variant="outline"
             data-settings-opener="model-storage"
@@ -395,21 +445,19 @@ export function ModelCenter(): ReactElement {
                 placeholder={t({ message: "名称或模型用途…" })}
                 value={query}
                 disabled={
-                  category === "speech"
-                    ? resources.error !== null && !resources.hasSnapshot
-                    : studio.loadError && !studio.hasCatalog
+                  isDesign
+                    ? studio.loadError && !studio.hasCatalog
+                    : resources.error !== null && !resources.hasSnapshot
                 }
                 onValueChange={setQuery}
               />
             }
             trailing={
               <>
-                {category === "speech" &&
-                  resources.loading &&
-                  resources.hasSnapshot && (
-                    <ListRefreshing label={loadingLabel} />
-                  )}
-                {category === "design" && studio.refreshing && (
+                {!isDesign && resources.loading && resources.hasSnapshot && (
+                  <ListRefreshing label={loadingLabel} />
+                )}
+                {isDesign && studio.refreshing && (
                   <ListRefreshing label={t`正在读取音色设计引擎…`} />
                 )}
                 <ListViewToggle value={view} onChange={setView} />
@@ -417,7 +465,7 @@ export function ModelCenter(): ReactElement {
             }
           />
         )}
-        {blocked && (
+        {category === "speech" && blocked && (
           <p
             role="status"
             data-slot="model-recommendation-blocked"
@@ -439,7 +487,7 @@ export function ModelCenter(): ReactElement {
               </Trans>
             }
           />
-        ) : category === "design" ? (
+        ) : isDesign ? (
           <DesignResources
             studio={studio}
             query={query}
@@ -458,27 +506,7 @@ export function ModelCenter(): ReactElement {
                 {resources.error && !resources.hasSnapshot ? (
                   <AppState kind="error" title={errorTitle} actions={retry} />
                 ) : !initialLoading && !visible.length ? (
-                  query.trim() ? (
-                    <AppState
-                      kind="search"
-                      title={<Trans>没有匹配的模型</Trans>}
-                      actions={
-                        <Button variant="outline" onClick={() => setQuery("")}>
-                          <Trans comment="重置搜索关键词">清除搜索</Trans>
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <AppState
-                      kind="empty"
-                      title={<Trans>本构建没有编译进任何模型</Trans>}
-                      description={
-                        <Trans>
-                          模型目录由应用构建决定；重新构建时选择需要的声音引擎。
-                        </Trans>
-                      }
-                    />
-                  )
+                  renderEmptyState()
                 ) : view === "cards" ? (
                   <ListCards scrollKey={pagination.page}>
                     {initialLoading && <ListCardSkeletons status />}
@@ -541,13 +569,17 @@ export function ModelCenter(): ReactElement {
                         >
                           <Trans comment="模型列表的能力列">能力</Trans>
                         </TableHead>
-                        <TableHead
-                          width="time"
-                          alignText="end"
-                          className="hidden @min-[520px]:table-cell"
-                        >
-                          <Trans comment="模型列表的预置音色数量列">音色</Trans>
-                        </TableHead>
+                        {!isAnalysis && (
+                          <TableHead
+                            width="time"
+                            alignText="end"
+                            className="hidden @min-[520px]:table-cell"
+                          >
+                            <Trans comment="模型列表的预置音色数量列">
+                              音色
+                            </Trans>
+                          </TableHead>
+                        )}
                         <TableHead truncate="md">
                           <Trans comment="模型资源状态列">资源状态</Trans>
                         </TableHead>
@@ -573,12 +605,14 @@ export function ModelCenter(): ReactElement {
                           >
                             <Skeleton className="h-3 w-24" />
                           </TableCell>
-                          <TableCell
-                            width="time"
-                            className="hidden @min-[520px]:table-cell"
-                          >
-                            <Skeleton className="ml-auto h-3 w-6" />
-                          </TableCell>
+                          {!isAnalysis && (
+                            <TableCell
+                              width="time"
+                              className="hidden @min-[520px]:table-cell"
+                            >
+                              <Skeleton className="ml-auto h-3 w-6" />
+                            </TableCell>
+                          )}
                           <TableCell truncate="md">
                             <Skeleton className="h-4 w-14" />
                           </TableCell>
@@ -626,14 +660,16 @@ export function ModelCenter(): ReactElement {
                             >
                               <CapabilityBadges entry={entry} />
                             </TableCell>
-                            <TableCell
-                              tone="muted"
-                              numeric
-                              alignText="end"
-                              className="hidden @min-[520px]:table-cell"
-                            >
-                              {entry.capabilities.preset ? entry.voices : "—"}
-                            </TableCell>
+                            {!isAnalysis && (
+                              <TableCell
+                                tone="muted"
+                                numeric
+                                alignText="end"
+                                className="hidden @min-[520px]:table-cell"
+                              >
+                                {entry.capabilities.preset ? entry.voices : "—"}
+                              </TableCell>
+                            )}
                             <TableCell truncate="md">
                               <div className="flex flex-col items-start gap-1">
                                 <ResourceStateBadge resource={entry.resource} />
@@ -679,6 +715,7 @@ export function ModelCenter(): ReactElement {
                 onOpenChange={(open) => {
                   if (!open) {
                     setActionIssue(null);
+                    setTab(category);
                     void navigate({ search: {} });
                   }
                 }}
@@ -714,7 +751,8 @@ export function ModelCenter(): ReactElement {
                                 </span>
                               </>
                             )}
-                            {(selected.capabilities.preset ||
+                            {(isAnalysis ||
+                              selected.capabilities.preset ||
                               selected.capabilities.reference_cloning ||
                               selected.capabilities.style) && (
                               <>
@@ -773,11 +811,18 @@ export function ModelCenter(): ReactElement {
                         )}
                         {/* 参考层：属性直接排布，分组图标与主次分级提供层次。 */}
                         <ModelProperties entry={selected} />
-                        {variantOf(selected.resource) !== "Ready" && (
+                        {(isAnalysis ||
+                          variantOf(selected.resource) !== "Ready") && (
                           <p className="text-xs leading-5 text-muted-foreground">
-                            <Trans>
-                              准备模型不会更改工程的模型选择，也不会替换角色音色。
-                            </Trans>
+                            {isAnalysis ? (
+                              <Trans>
+                                分析中文段落的情绪和基调。当前仅支持下载和验证，尚未用于章节朗读。
+                              </Trans>
+                            ) : (
+                              <Trans>
+                                准备模型不会更改工程的模型选择，也不会替换角色音色。
+                              </Trans>
+                            )}
                           </p>
                         )}
                       </div>

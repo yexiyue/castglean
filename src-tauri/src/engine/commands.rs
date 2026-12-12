@@ -213,7 +213,7 @@ pub(crate) async fn subscribe_model_resources(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
         let since = state.model_stream.sequence().map_err(anyhow::Error::msg)?;
-        let entries = tauri::async_runtime::block_on(catalog::list_models(&state))?;
+        let entries = tauri::async_runtime::block_on(catalog::resource_entries(&state))?;
         state
             .model_stream
             .subscribe(owner, on_event, entries, since)

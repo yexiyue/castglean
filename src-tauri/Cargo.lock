@@ -1396,6 +1396,7 @@ dependencies = [
  "apalis-sqlite",
  "bevy_app",
  "bevy_ecs",
+ "castglean-emotion",
  "encoding_rs",
  "fs2",
  "futures-util",
@@ -1422,6 +1423,7 @@ dependencies = [
  "specta-typescript",
  "sysinfo",
  "talechime",
+ "talechime-backends",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1440,6 +1442,19 @@ dependencies = [
  "url",
  "uuid",
  "zip 9.5.1",
+]
+
+[[package]]
+name = "castglean-emotion"
+version = "0.1.0"
+dependencies = [
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokenizers",
 ]
 
 [[package]]

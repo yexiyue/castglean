@@ -14,6 +14,7 @@ mod cuda_protocol;
 #[cfg(any(windows, test))]
 mod cuda_runtime;
 pub(crate) mod designs;
+mod emotion;
 pub(crate) mod events;
 pub(crate) mod inventory;
 mod preparation;
@@ -98,15 +99,19 @@ pub(crate) struct ModelCapabilities {
     pub style: bool,
 }
 
-/// Stable resource identity shared by narration and design download journals.
+/// Stable resource identity shared by speech, text analysis and design preparations.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ResourceKey {
     Synthesis { backend: String, model: String },
     Design { engine: String },
+    Emotion,
 }
 impl ResourceKey {
     fn model(backend: &str, model: &str) -> Self {
+        if emotion::matches(backend, model) {
+            return Self::Emotion;
+        }
         Self::Synthesis {
             backend: backend.into(),
             model: model.into(),
@@ -115,8 +120,12 @@ impl ResourceKey {
     fn valid(&self) -> bool {
         match self {
             Self::Synthesis { backend, model } => {
-                !backend.is_empty() && backend.len() <= 256 && model.len() <= 256
+                backend != emotion::BACKEND
+                    && !backend.is_empty()
+                    && backend.len() <= 256
+                    && model.len() <= 256
             }
+            Self::Emotion => true,
             Self::Design { engine } => !engine.is_empty() && engine.len() <= 256,
         }
     }
@@ -216,7 +225,8 @@ pub(crate) struct EngineState {
     settings: std::sync::Mutex<config::EngineSettings>,
     task_states: std::sync::Mutex<HashMap<ResourceKey, ResourceState>>,
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
-    catalog_memo: tokio::sync::Mutex<Option<catalog::CatalogMemo>>,
+    catalog_memo: catalog::Memo<std::sync::Arc<[ModelEntry]>>,
+    analysis_memo: catalog::Memo<ModelEntry>,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。
     default_cache_dir: PathBuf,
@@ -272,6 +282,7 @@ impl EngineState {
             task_states,
             resource_tasks: std::sync::Mutex::new(journal),
             catalog_memo: Default::default(),
+            analysis_memo: Default::default(),
             model_stream: Default::default(),
             config_path,
             default_cache_dir,

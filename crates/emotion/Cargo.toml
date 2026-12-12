@@ -1,0 +1,24 @@
+[package]
+name = "castglean-emotion"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Local context-aware emotion classification for CastGlean"
+
+[dependencies]
+candle-core = "=0.11.0"
+candle-nn = "=0.11.0"
+candle-transformers = "=0.11.0"
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"] }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# Standalone root. Keep the same fork as src-tauri when consuming this via a path.
+[patch.crates-io]
+candle-core = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708" }
+candle-nn = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708" }
+candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708" }

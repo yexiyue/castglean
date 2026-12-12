@@ -4,7 +4,7 @@ import { analysisMock, analysisProject } from "./analysis-fixture";
 import { chapterDirectoryRouteFixture, chapteredRouteFixture, continuousRouteFixture, whitespaceRouteFixture } from "./reader-route-fixture";
 import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { i18n } from "@lingui/core";
-import { commands, events } from "../../src/lib/bindings";
+import { commands, events, type ModelEntry, type ModelResourceUpdate, type ResourceState } from "../../src/lib/bindings";
 import { messages as en } from "../../src/locales/en/messages.po";
 const params = new URLSearchParams(location.search);
 window.fixture = { calls: [], unexpected: [], failSelect: false, selectionResult: "cancel" };
@@ -80,6 +80,28 @@ if (params.get("fixture") === "desktop") {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
   window.fixture.failModelRead = params.has("modelListFailure");
+  const emotionTransfer = { current_file: "model.safetensors", total_bytes: 1000, downloaded_bytes: 500 };
+  const emotionMissing = { Missing: { missing_bytes: emotionTransfer.total_bytes } };
+  const defaultEmotionResource = params.get("emotionModel") === "ready" ? "Ready" : emotionMissing;
+  const emotion: ModelEntry = {
+    backend: "emotion", model: "roberta-multilabel-28-3-classes", name: "Liudev RoBERTa",
+    available_devices: ["Cpu"], compiled_devices: ["Cpu"], voices: 0, voice_catalog: [], default_voice: "",
+    capabilities: { preset: false, reference_cloning: false, style: false }, unavailable_reason: null,
+    resource: defaultEmotionResource,
+  };
+  const includeEmotion = params.has("emotionModel");
+  let subscriptionId = 0;
+  let modelSequence = 0;
+  let latestEmotionUpdate: ModelResourceUpdate | undefined;
+  function publishEmotion(state: ResourceState, taskId?: number): void {
+    const sequence = ++modelSequence;
+    emotion.resource = state;
+    latestEmotionUpdate = {
+      backend: emotion.backend, model: emotion.model,
+      task_id: taskId ?? sequence, sequence, state,
+    };
+    window.fixture.modelChannel.onmessage({ type: "update", update: latestEmotionUpdate });
+  }
   if (params.has("emptyModelCatalog")) entries[0].voice_catalog = [];
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
   if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
@@ -479,7 +501,26 @@ if (params.get("fixture") === "desktop") {
     if (command === "plugin:event|unlisten") return null;
     if (command === "plugin:window|is_focused") return true;
     if (["plugin:window|is_maximized", "plugin:window|is_fullscreen"].includes(command)) return false;
-    if (command === "subscribe_model_resources") { if (params.has("guideLoading")) return new Promise(() => {}); if (window.fixture.failModelRead) throw "read_failed"; window.fixture.modelChannel = args.onEvent; args.onEvent.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); return 1; }
+    if (command === "subscribe_model_resources") {
+      if (params.has("guideLoading")) return new Promise(() => {});
+      if (window.fixture.failModelRead) throw "read_failed";
+      const id = ++subscriptionId;
+      window.fixture.modelChannel = args.onEvent;
+      const resources = includeEmotion ? [...entries, emotion] : entries;
+      const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
+      const snapshot = structuredClone({ type: "snapshot", entries: resources, updates });
+      if (window.fixture.delayNextModelRead) {
+        window.fixture.delayNextModelRead = false;
+        return new Promise((resolve) => {
+          window.fixture.releaseModelRead = () => {
+            args.onEvent.onmessage(snapshot);
+            resolve(id);
+          };
+        });
+      }
+      args.onEvent.onmessage(snapshot);
+      return id;
+    }
     if (command === "unsubscribe_model_resources") return null;
     if (command === "list_models") return entries;
     if (command === "tts_recommend") {
@@ -719,6 +760,10 @@ if (params.get("fixture") === "desktop") {
       }
       if (args.settings.expected_revision !== String(engineRevision)) { engineReceipts.set(args.operationId, { fingerprint, error: "Conflict" }); throw "Conflict"; }
       const { download_token, expected_revision, ...settings } = args.settings;
+      if (includeEmotion && settings.cache_dir !== engineSettings.cache_dir) {
+        emotion.resource = settings.cache_dir ? emotionMissing : defaultEmotionResource;
+        latestEmotionUpdate = undefined;
+      }
       engineSettings = { ...settings, download_token: download_token.kind === "keep" ? engineSettings.download_token : download_token.kind === "remove" ? null : download_token.value };
       engineRevision++;
       engineReceipts.set(args.operationId, { fingerprint });
@@ -730,12 +775,37 @@ if (params.get("fixture") === "desktop") {
     if (command === "clear_application_cache" && params.has("storageFixture")) return 2;
     if (command === "plugin:dialog|open" && params.has("storageFixture")) return window.fixture.cancelDirectory ? null : "/synthetic/new-data";
     if (command === "get_storage_status") return { cache_dir: "/synthetic/cache", available_bytes: 10000000000 };
+    const emotionRequest = includeEmotion && args?.backend === emotion.backend && args.model === emotion.model;
+    const paused = typeof emotion.resource === "string" ? undefined : emotion.resource.Paused;
+    if (command === "model_preparation_plan") {
+      const downloaded = paused?.downloaded_bytes ?? 0;
+      const remaining = emotionRequest ? emotionTransfer.total_bytes - downloaded : 0;
+      return { fingerprint: "fixture", download_bytes: remaining, cache_dir: "/synthetic/cache", available_bytes: 10000000000, peak_additional_bytes: remaining };
+    }
+    if (emotionRequest) {
+      if (command === "prepare_model" && args.fingerprint === "fixture") {
+        if (paused) publishEmotion("Ready");
+        else publishEmotion({ Downloading: { ...emotionTransfer, bytes_per_second: null, remaining_seconds: null, stalled: false } });
+        return "Started";
+      }
+      if (command === "pause_prepare" || command === "cancel_prepare") {
+        const state = command === "pause_prepare" ? { Paused: emotionTransfer } : emotionMissing;
+        publishEmotion(state, latestEmotionUpdate?.task_id);
+        return true;
+      }
+      if (command === "verify_model") {
+        if (params.has("emotionFilesRemoved")) {
+          emotion.resource = emotionMissing;
+          throw "missing_files";
+        }
+        return null;
+      }
+    }
     if (command === "prepare_model" && params.has("listenDownload")) {
       entries[0].resource = "Ready";
       return "Started";
     }
     if (command === "prepare_model" && params.has("modelSpaceFailure")) return { InsufficientSpace: { available: 500, required: 1000 } };
-    if (command === "model_preparation_plan") return { fingerprint: "fixture", download_bytes: 0, cache_dir: "/synthetic/cache", available_bytes: 10000000000, peak_additional_bytes: 0 };
     window.fixture.unexpected.push(command);
     throw new Error(`Unmocked desktop fixture command: ${command}`);
   }, { shouldMockEvents: true });

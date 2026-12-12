@@ -1,6 +1,133 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
-use super::EngineState;
+use super::{EngineState, emotion};
 use serde::Serialize;
+use talechime::{Event, Registry, ResourceInventory, ResourceStatus};
+use tokio::sync::mpsc;
+
+/// Only the model-specific operations differ. Admission,
+/// confirmation, task ownership and progress all stay in the engine thread.
+pub(super) enum Target {
+    Speech(Box<talechime::ResolvedModel>),
+    Emotion {
+        downloads: talechime::Downloads,
+        // Freeze the exact missing files at confirmation. If a cached file
+        // disappears later, the final scan reports it for the next plan.
+        missing: Vec<castglean_emotion::ModelFile>,
+    },
+}
+
+impl Target {
+    pub(super) fn resolve(
+        registry: &Registry,
+        backend: &str,
+        model: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        if emotion::matches(backend, model.unwrap_or_default()) {
+            Ok(Self::Emotion {
+                downloads: registry.downloads().clone(),
+                missing: vec![],
+            })
+        } else {
+            Ok(Self::Speech(Box::new(registry.resolve(backend, model)?)))
+        }
+    }
+
+    pub(super) fn id(&self) -> &str {
+        match self {
+            Self::Speech(model) => model.capabilities().model.as_deref().unwrap_or_default(),
+            Self::Emotion { .. } => emotion::MODEL,
+        }
+    }
+
+    pub(super) fn peak_additional_bytes(&self, missing: u64) -> f64 {
+        // The pinned Hub client publishes a copy of each blob on Windows.
+        if cfg!(windows) && matches!(self, Self::Emotion { .. }) {
+            return (missing * 2) as f64;
+        }
+        missing as f64
+    }
+
+    /// Both preview and confirmation bind the same source, paths and files.
+    /// Keep the approved subset for transfer, never rescan to expand it.
+    pub(super) async fn plan_download(
+        &mut self,
+        registry: &Registry,
+        config: &talechime::DownloadConfig,
+    ) -> anyhow::Result<ResourceInventory> {
+        let (backend, model_id, inventory) = match self {
+            Self::Speech(model) => {
+                let caps = model.capabilities();
+                let id = caps.model.as_deref().unwrap_or_default();
+                let inventory = registry.resource_inventory(&caps.backend, Some(id)).await?;
+                (caps.backend.as_str(), id, inventory)
+            }
+            Self::Emotion { downloads, missing } => {
+                let scan = emotion::inspect(downloads.cache_dir()).await?;
+                *missing = scan.missing;
+                (emotion::BACKEND, emotion::MODEL, scan.inventory)
+            }
+        };
+        let fingerprint = download_fingerprint(
+            config,
+            backend,
+            model_id,
+            inventory.missing_bytes,
+            &inventory.fingerprint,
+            registry.root(),
+            registry.cache(),
+        );
+        Ok(ResourceInventory {
+            fingerprint,
+            ..inventory
+        })
+    }
+
+    pub(super) async fn prepare_resources(&self, tx: mpsc::Sender<Event>) -> anyhow::Result<()> {
+        match self {
+            Self::Speech(model) => model.prepare_resources(tx).await,
+            Self::Emotion { downloads, missing } => emotion::prepare(downloads, missing, tx).await,
+        }
+    }
+
+    pub(super) async fn verify(&self) -> Result<(), String> {
+        let model = match self {
+            Self::Speech(model) => model,
+            Self::Emotion { downloads, .. } => {
+                return emotion::verify(downloads.cache_dir())
+                    .await
+                    .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into());
+            }
+        };
+        let Some(device) = super::InferenceDevice::preferred_order(model.available_devices())
+            .first()
+            .copied()
+        else {
+            return Err("模型没有可用的验证设备".into());
+        };
+        let options = talechime::PrepareOptions {
+            device: device.into(),
+            ..Default::default()
+        };
+        let (tx, mut rx) = mpsc::channel(16);
+        let drain = async { while rx.recv().await.is_some() {} };
+        let (result, ()) = tokio::join!(model.load_existing(options, tx), drain);
+        result.map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+pub(super) async fn status(
+    registry: &Registry,
+    backend: &str,
+    model: &str,
+) -> anyhow::Result<ResourceStatus> {
+    if emotion::matches(backend, model) {
+        Ok(emotion::inspect(registry.downloads().cache_dir())
+            .await?
+            .status)
+    } else {
+        registry.resource_status(backend, Some(model)).await
+    }
+}
 
 #[derive(Clone, Serialize, specta::Type)]
 pub(crate) struct ModelPreparationPlan {
@@ -18,28 +145,20 @@ pub(crate) async fn plan(
     let settings = state.settings()?;
     let config = settings.download_config(&state.default_cache_dir)?;
     let registry = state.registry_for(&settings)?;
-    let resolved = registry.resolve(backend, model)?;
-    let inventory = registry.resource_inventory(backend, model).await?;
-    let missing = inventory.missing_bytes as f64;
+    let mut resolved = Target::resolve(&registry, backend, model)?;
+    let inventory = resolved.plan_download(&registry, &config).await?;
+    let missing = inventory.missing_bytes;
     Ok(ModelPreparationPlan {
-        fingerprint: download_fingerprint(
-            &config,
-            backend,
-            resolved.capabilities().model.as_deref().unwrap_or_default(),
-            missing as u64,
-            &inventory.fingerprint,
-            registry.root(),
-            registry.cache(),
-        ),
-        download_bytes: missing,
-        peak_additional_bytes: missing,
+        fingerprint: inventory.fingerprint,
+        download_bytes: missing as f64,
+        peak_additional_bytes: resolved.peak_additional_bytes(missing),
         cache_dir: config.cache_dir.display().to_string(),
         available_bytes: super::inventory::available_for(&config.cache_dir).ok(),
     })
 }
 
 /// Opaque confirmation identity; raw source credentials never leave this module.
-pub(super) fn download_fingerprint(
+fn download_fingerprint(
     config: &talechime::DownloadConfig,
     backend: &str,
     model: &str,

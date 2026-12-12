@@ -67,6 +67,7 @@ CastGlean 定位为面向个人的桌面有声书生成与收听应用：把用�
 | [产品企划](product-plan.md) | 用户、目标、范围、已有基础、产品边界与成功标准 |
 | [交互设计](interaction-design.md) | 制作流程、页面结构、角色与演绎检查、试听、候选和生成详情 |
 | [执行与路线图](execution-and-roadmap.md) | 分层职责、修订与失效、任务状态、恢复、阶段验收和待决策项 |
+| [本地情绪分类验证](../../openspec/changes/add-local-emotion-inference/validation.md) | 独立推理、数值与性能测量。[模型中心接入](../../openspec/changes/manage-emotion-model/validation.md)覆盖准备和验证，尚未接入朗读 |
 | [章节角色与归属验收](chapter-analysis-validation.md) | 已实现范围、原生/模型实测、协议修正、用量与平台边界 |
 | [章节音频验收](chapter-audio-validation.md) | 第一阶段实现范围、真实引擎宿主层证据、未验证项与补做步骤 |
 | [技术选型](technology-choice.md) | 已确定采用 Tauri 2，运行时、音频组件与流畅性约束 |

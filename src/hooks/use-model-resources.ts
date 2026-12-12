@@ -1,8 +1,8 @@
 import { Channel, isTauri } from "@tauri-apps/api/core";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ModelResourceMessage, ModelResourceUpdate } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
-import type { ModelEntry } from "@/lib/models";
+import { type ModelEntry, modelCategory } from "@/lib/models";
 
 export type ModelResources = {
   entries: ModelEntry[];
@@ -35,17 +35,34 @@ function subscribe(listener: () => void) {
   };
 }
 function refresh(): Promise<void> {
-  if (pending) return pending;
+  return pending ?? readResources(false);
+}
+
+/** A saved cache change supersedes even a scan that is still in flight. */
+export function invalidateModelCache(): void {
+  if (initialized) void readResources(true);
+}
+
+function readResources(cacheChanged: boolean): Promise<void> {
   if (!isTauri()) {
     publish({ loading: false });
     return Promise.resolve();
   }
   const current = ++generation;
-  publish({ loading: true, error: null });
+  const previousSubscription = subscription;
+  subscription = null;
+  publish({
+    loading: true,
+    error: null,
+    ...(cacheChanged && { entries: [], hasSnapshot: false }),
+  });
   pending = (async () => {
-    if (subscription !== null)
-      await commands.unsubscribeModelResources(subscription).catch(() => {});
-    subscription = null;
+    if (previousSubscription !== null) {
+      await commands
+        .unsubscribeModelResources(previousSubscription)
+        .catch(() => {});
+      if (current !== generation) return;
+    }
     const latest = new Map<string, ModelResourceUpdate>();
     const channel = new Channel<ModelResourceMessage>();
     channel.onmessage = (message) => {
@@ -82,7 +99,9 @@ function refresh(): Promise<void> {
       if (update.state === "Ready")
         void Promise.resolve()
           .then(() => pending)
-          .then(() => refresh());
+          .then(() => {
+            if (current === generation) return refresh();
+          });
     };
     try {
       const id = await commands.subscribeModelResources(channel);
@@ -92,12 +111,15 @@ function refresh(): Promise<void> {
       if (current === generation)
         publish({ loading: false, error: "resource_read_failed" });
     } finally {
-      pending = null;
+      if (current === generation) pending = null;
     }
   })();
   return pending;
 }
-export function useModelResources(): ModelResources {
+/** Only the model center opts into the full inventory. */
+export function useModelResources(
+  scope: "speech" | "all" = "speech",
+): ModelResources {
   const snapshot = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
     if (!initialized) {
@@ -105,7 +127,13 @@ export function useModelResources(): ModelResources {
       void refresh();
     }
   }, []);
-  return snapshot;
+  return useMemo(() => {
+    if (scope === "all") return snapshot;
+    const entries = snapshot.entries.filter(
+      (entry) => modelCategory(entry) === scope,
+    );
+    return { ...snapshot, entries };
+  }, [scope, snapshot]);
 }
 
 if (import.meta.hot) {

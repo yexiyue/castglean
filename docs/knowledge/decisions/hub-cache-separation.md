@@ -1,6 +1,8 @@
 # Hub 缓存与应用数据分离
 
-2026-11-12，实施中。TaleChime 的固定模型清单按仓库、revision、文件名和 SHA-256 解析共享 Hub 缓存，加载器直接消费资源路径；CastGlean 不再组装模型目录。旧 Hub 缓存下的 `castglean/` 不自动读取、迁移或删除。各模型与识别、音色设计入口已接入固定资源，见[活动变更](../openspec/changes/archive/2026-11-19-use-hf-cache-directly/tasks.md)及相邻 TaleChime 同名变更。
+2026-11-12，实施中。TaleChime 的固定模型清单按仓库、revision、文件名和 SHA-256 解析共享 Hub 缓存，加载器直接消费资源路径；CastGlean 不再组装模型目录。旧 Hub 缓存下的 `castglean/` 不自动读取、迁移或删除。各模型与识别、音色设计入口已接入固定资源，见[活动变更](../../../openspec/changes/archive/2026-11-19-use-hf-cache-directly/tasks.md)及相邻 TaleChime 同名变更。
+
+2026-12-12，CastGlean 的[情绪模型适配](../../../src-tauri/src/engine/emotion.rs)复用现有下载客户端、配置及任务。当前固定版 TaleChime 的通用离线解析函数只在其 crate 内可见，因此宿主只读解析固定快照下的三个文件，逐个检查真实路径位于共享缓存内，分类器直接接收文件路径。不要假设三个文件在同一个 blob 目录，也无需为推理另建模型目录。检查与加载共用[固定清单](../../../crates/emotion/src/files.rs)。[验证记录](../../../openspec/changes/manage-emotion-model/validation.md)区分本地 Hub、浏览器与真实桌面验收。
 
 持久应用数据根包含数据库、工程来源、音色库与章节音频；应用缓存根包含设备校准和试听临时资源。设置可分别选择这两个目录及 Hub 缓存，根目录重叠会被拒绝。持久数据与应用缓存更改在重启后作为一个作用域生效，旧数据不移动；Hub 缓存和下载源可在模型任务空闲时切换。用户可清理设备校准与失去租约的旧试听临时文件，该操作不删除共享模型或持久音色。共享缓存的跨程序引用无法由本应用完整获知，本次不提供共享模型文件删除。
 

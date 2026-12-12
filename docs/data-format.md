@@ -149,9 +149,10 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 ## 资源准备任务记录 v1
 
 应用配置目录 `resource-preparations.json` 保存 version 1 和 tasks 数组。每条包含
-`cache_dir`、类型化 `target` 与应用资源状态；target 为
-`{ "kind": "synthesis", "backend": "moss", "model": "nano-candle" }` 或
-`{ "kind": "design", "engine": "qwen-voicedesign" }`。
+`cache_dir`、`data_dir`、`app_cache_dir`、类型化 `target` 与应用资源状态。旧记录缺少后两个目录时使用默认引擎路径。任务按三个生效目录及目标区分。支持的目标包括
+`{ "kind": "synthesis", "backend": "moss", "model": "nano-candle" }`、
+`{ "kind": "design", "engine": "qwen-voicedesign" }` 和
+`{ "kind": "emotion" }`（当前唯一的本地情绪分类器）。重启后未完成的下载恢复为暂停，继续前重新盘点。此记录不包含模型文件、凭据或正文。
 
 ## 章节音频
 

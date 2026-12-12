@@ -10,6 +10,11 @@ import type {
 
 export type { ModelEntry, PrepareOutcome, ResourceState };
 
+/** 文本分析使用同一资源订阅，但不参与语音模型选择。 */
+export function modelCategory(entry: ModelEntry): "analysis" | "speech" {
+  return entry.backend === "emotion" ? "analysis" : "speech";
+}
+
 /** 模型条目的稳定标识：`backend/model`。 */
 export function modelId(entry: ModelEntry): string {
   return `${entry.backend}/${entry.model}`;

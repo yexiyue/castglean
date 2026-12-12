@@ -8,19 +8,33 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) struct CatalogMemo {
+const SNAPSHOT_TTL: Duration = Duration::from_millis(400);
+pub(super) type Memo<T> = tokio::sync::Mutex<Option<CatalogMemo<T>>>;
+pub(super) struct CatalogMemo<T> {
     completed: Instant,
     sequence: u32,
     cache_dir: PathBuf,
-    entries: Arc<[ModelEntry]>,
+    entries: T,
 }
 
 /// 模型中心快照：真实构建支持 + 盘点状态 + 进行中任务叠加。
 pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    // Resource subscriptions overlay pending updates on a private copy.
-    Ok(catalog_snapshot(state, Duration::from_millis(400))
-        .await?
-        .to_vec())
+    Ok(catalog_snapshot(state, SNAPSHOT_TTL).await?.to_vec())
+}
+
+/// Only the shared resource stream includes text analysis. Voice routing,
+/// diagnostics and casting keep their existing speech-only catalog.
+pub(super) async fn resource_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
+    let analysis = memoized(
+        state,
+        &state.analysis_memo,
+        SNAPSHOT_TTL,
+        super::emotion::entry(state),
+    );
+    let (mut entries, mut entry) = tokio::try_join!(list_models(state), analysis)?;
+    overlay_task(state, &mut entry);
+    entries.push(entry);
+    Ok(entries)
 }
 
 /// Recommendation reuses a recently verified full catalog. Synthesis
@@ -33,8 +47,22 @@ async fn catalog_snapshot(
     state: &EngineState,
     max_age: Duration,
 ) -> anyhow::Result<Arc<[ModelEntry]>> {
+    memoized(state, &state.catalog_memo, max_age, async {
+        Ok(list_matching_models(state, |_, _| true).await?.into())
+    })
+    .await
+}
+
+// Concurrent subscribers share one integrity scan, including when the scan
+// itself lasts longer than the TTL. Confirmation and loading always recheck.
+async fn memoized<T: Clone>(
+    state: &EngineState,
+    slot: &Memo<T>,
+    max_age: Duration,
+    scan: impl Future<Output = anyhow::Result<T>>,
+) -> anyhow::Result<T> {
     let requested = Instant::now();
-    let mut memo = state.catalog_memo.lock().await;
+    let mut memo = slot.lock().await;
     let sequence = state.model_stream.sequence().map_err(anyhow::Error::msg)?;
     let cache_dir = state.download_config()?.cache_dir;
     if let Some(memo) = memo.as_ref()
@@ -44,7 +72,7 @@ async fn catalog_snapshot(
     {
         return Ok(memo.entries.clone());
     }
-    let entries: Arc<[ModelEntry]> = list_matching_models(state, |_, _| true).await?.into();
+    let entries = scan.await?;
     if state.model_stream.sequence().ok() == Some(sequence)
         && state.download_config()?.cache_dir == cache_dir
     {
@@ -72,16 +100,11 @@ pub(crate) async fn list_matching_models(
         ) {
             continue;
         }
-        let resource = match registry
-            .resource_status(&capabilities.backend, capabilities.model.as_deref())
-            .await
-        {
-            Ok(status) => inventory::from_engine(status),
-            Err(error) => super::ResourceState::Failed {
-                error: inventory::classify_failure(&error),
-                missing_bytes: 0.0,
-            },
-        };
+        let resource = inventory::from_scan(
+            registry
+                .resource_status(&capabilities.backend, capabilities.model.as_deref())
+                .await,
+        );
         let available =
             registry.available_devices_for(&capabilities.backend, capabilities.model.as_deref());
         let mut entry = to_entry(capabilities, resource);
@@ -93,15 +116,7 @@ pub(crate) async fn list_matching_models(
         } else {
             None
         };
-        if let Some(task) = state.task_state(&entry.backend, &entry.model)
-            && (task.active()
-                || matches!(
-                    entry.resource,
-                    super::ResourceState::Missing { .. } | super::ResourceState::Partial { .. }
-                ))
-        {
-            entry.resource = task;
-        }
+        overlay_task(state, &mut entry);
         entries.push(entry);
     }
     tracing::info!(
@@ -114,6 +129,18 @@ pub(crate) async fn list_matching_models(
         duration_ms = started.elapsed().as_millis() as u64,
     );
     Ok(entries)
+}
+
+fn overlay_task(state: &EngineState, entry: &mut ModelEntry) {
+    if let Some(task) = state.task_state(&entry.backend, &entry.model)
+        && (task.active()
+            || matches!(
+                entry.resource,
+                super::ResourceState::Missing { .. } | super::ResourceState::Partial { .. }
+            ))
+    {
+        entry.resource = task;
+    }
 }
 
 fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> ModelEntry {

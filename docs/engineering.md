@@ -10,6 +10,7 @@
 | --- | --- |
 | `src/` | React 19 + TypeScript 界面，只维护临时界面状态 |
 | `src-tauri/` | Rust 宿主 crate `castglean`（tauri 2）；工程持久化与后台任务随产品功能落地 |
+| `crates/emotion/` | Rust 情绪分类库与性能示例，独立运行时使用自己的 Cargo.lock 并与宿主对齐 Candle fork。检测命令见[包说明](../crates/emotion/README.md) |
 | `src-tauri/src/main.rs`、`lib.rs` | 应用入口与 Tauri 装配，随实现按模块拆分 |
 | `src-tauri/capabilities/` | Tauri 权限声明 |
 | `src-tauri/tauri.conf.json` | 窗口、构建与打包配置，标识符 `com.yexiyue.castglean` |
@@ -90,7 +91,7 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 Biome 使用 `src/index.css` 识别 Tailwind 主题。业务界面采用官方语义颜色与间距工具类。共享组件目录允许官方 registry 样式。视觉边界检查继续验证业务代码中的固定颜色、内联样式和转发属性。
 
-资源列表（模型中心的语音合成模型与音色设计引擎、音色中心的预置音色与我的音色）共用 `src/components/resource-list.tsx` 的骨架：`ListPage`、`ListToolbar`、`ListViewToggle`、`ListTable`、`ListCards`/`ListCard` 与 `ListPagination`，页面只定义各自的列与卡片内容，不另写网格、视图切换或分页。详情弹窗使用 `DialogContent` 的 `padding="none"` 接口。外观边界由 Biome 的两条 Tailwind 规则（`noTailwindRawColors`、`useTailwindStaticClassStrings`）和 `scripts/check-visual-boundaries.mjs` 检查：业务代码不得使用语义主题以外的原始色值与 black/white 工具类、任意视觉值、内联视觉属性和无法静态检查的 JSX 展开；`src/components/ui/**` 与收录的助手元素目录是定义层，按目录豁免，已有的展开按文件登记在 `scripts/visual-prop-spreads.json` 并限制数量，新增带 `{...props}` 的官方组件时同步登记。
+资源列表（模型中心的语音合成、音色设计和文本分析、音色中心的预置音色与我的音色）共用 `src/components/resource-list.tsx` 的骨架：`ListPage`、`ListToolbar`、`ListViewToggle`、`ListTable`、`ListCards`/`ListCard` 与 `ListPagination`，页面只定义各自的列与卡片内容，不另写网格、视图切换或分页。详情弹窗使用 `DialogContent` 的 `padding="none"` 接口。外观边界由 Biome 的两条 Tailwind 规则（`noTailwindRawColors`、`useTailwindStaticClassStrings`）和 `scripts/check-visual-boundaries.mjs` 检查：业务代码不得使用语义主题以外的原始色值与 black/white 工具类、任意视觉值、内联视觉属性和无法静态检查的 JSX 展开；`src/components/ui/**` 与收录的助手元素目录是定义层，按目录豁免，已有的展开按文件登记在 `scripts/visual-prop-spreads.json` 并限制数量，新增带 `{...props}` 的官方组件时同步登记。
 
 助手侧栏的 `elements/task-card.aui.tsx` 与 `utils/task.ts` 源自 assistant-ui 任务卡 registry。任务卡沿用共享元素定义层的视觉豁免，图标由 IconMCP 提供。工作台活动槽位复用任务卡的只读转录，结果和操作由业务组件注入。
 
@@ -193,6 +194,8 @@ TaleChime 下载回调通过 watch 槽保留最新文件进度，转发 future �
 
 `openModelCache()` 由宿主读取当前生效的缓存配置、必要时创建目录，并调用 OpenerExt 的 open_path 在系统文件管理器中打开目录。前端没有路径参数，不新增任意路径打开权限。设置页和下载确认中的打开按钮复用同一组件。此操作只打开缓存目录，不更改位置或搬迁权重。
 
+[情绪分类包](../crates/emotion/README.md)只定义固定清单、校验与推理。宿主的模型资源订阅包含文本分析，语音路由和音色筛选保持独立。下载准备由同一个引擎任务调度，调用方按文件传入共享 Hub 缓存的真实路径。
+
 模型下载采用 TaleChime 默认 Auto：支持时优先 Xet，服务不支持或网络失败时回退 HTTP；两者共用有效范围断点、HF 缓存和最终校验。Xet 乱序块按真实偏移写入，不能把稀疏文件长度或压缩网络字节当作完成进度。源初始化/在途片段有界等待，全局排队和最终校验不按文件无增长判失败。宿主速率估算仍基于确认的文件字节，通过 Channel 输出；验证见[下载任务设计](desktop-studio/download-task-design.md)。hf-hub 由 TaleChime 固定 Git revision 消费，来源和 SDK 发布限制见其 `docs/knowledge/hf-hub-fork.md`。
 
 暂停/继续、任务持久化与分片传输的职责和验收见[下载任务设计](desktop-studio/download-task-design.md)。宿主任务记录不得保存传输凭据或签名地址；暂停确认须等待传输 future 退出并检查断点保存结果。
@@ -209,9 +212,9 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 `voices/studio/waveform.rs` 负责受控 WAV 的后台峰值摘要，`voice_audio_waveform` 返回应用 DTO 并在对应媒体上缓存结果，不接收路径。`src/lib/wave-cn.tsx` 是针对 WaveSurfer 8 的小型生命周期适配，`src/components/waves-cn/wave-player.tsx` 参考 waves-cn 的 UI 并适配 Base UI/Lingui；它们是项目拥有的源码，不由 registry 自动覆盖。`src/lib/voice-playback.ts` 集中拥有媒体元素、播放租约和切换请求序号，`VoicePlayerProvider` 只消费会话快照并渲染。停止、切换与卸载共用清理；迟到波形、播放错误及旧清理结果不能恢复旧试听或污染新会话，未确认释放的租约保留以供后续停止重试。`pnpm test:playback` 使用 Node 24 内建测试执行可控异步竞态，不下载模型。
 
-模型资源准备继续由 engine owner 线程编排：`preparation.rs` 定义应用计划 DTO、阶段投影和普通下载确认指纹；`resource_tasks.rs` 管持久化的资源准备日志，`resources.rs` 管 owner 请求、已计算计划及活动任务，`resources/native.rs` 执行确认的 SDK 配方。计划计算/摘要 I/O 在 SDK 跟踪 worker 上，Registry/Rc 始终留在引擎线程；启动时复用已确认计划，SDK 在任何下载前重新核对指纹，避免在 owner 请求循环中等待全量摘要读取。下载源、凭据、缓存或命中情况变化均拒绝旧确认。
+模型资源准备由引擎线程编排。`preparation.rs` 定义应用计划 DTO、准备目标和下载确认指纹，`resource_tasks.rs` 管持久化的资源准备日志，`resources.rs` 管请求与活动任务。计划预览与启动前复核使用同一套指纹计算，下载源、凭据、缓存或命中情况变化均拒绝旧确认。暂停和取消先等待传输退出并检查断点，再以独立本地任务复核文件。复核期间保留任务键，避免在引擎请求循环中等待全量摘要读取。
 
-`model_preparation_plan` 返回下载量、转换组件、峰值额外空间、缓存位置及不透明指纹，`prepare_model` 接收该指纹。下载、转换、校验、发布与取消中分别投影为应用状态；原始 SDK 类型、URL、令牌和可执行程序不进入绑定。原生准备使用协作取消并等待任务退出，普通下载保留现有断点取消。活动计数覆盖准备阶段，阻止冲突的音色任务、模型加载验证和设置修改。阶段快照与迟到事件过滤使用同一任务身份/序号，日志见 `resource-preparations.json` v1。
+`model_preparation_plan` 返回下载量、峰值额外空间、可用空间、缓存位置及不透明指纹，`prepare_model` 接收该指纹。下载、转换、校验、发布与取消中分别投影为应用状态；原始 SDK 类型、URL、令牌和可执行程序不进入绑定。原生准备使用协作取消并等待任务退出，普通下载保留现有断点取消。活动计数覆盖准备阶段，阻止冲突的音色任务、模型加载验证和设置修改。阶段快照与迟到事件过滤使用同一任务身份/序号，日志见 `resource-preparations.json` v1。
 
 ## 整书分章与诊断模块
 
