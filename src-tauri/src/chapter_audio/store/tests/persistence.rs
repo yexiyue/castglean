@@ -1,7 +1,7 @@
 //! 存储测试：单活动任务约束、单元计数、取消意图与启动恢复。
 use super::*;
 use crate::chapter_audio::{
-    plan::{PlannedUnit, SynthesisDevice, UnitConfig},
+    plan::{PlannedUnit, UnitConfig},
     reuse::{plan_matches, resumable, retake_scope},
 };
 use crate::voice_binding::BindingTarget;
@@ -44,8 +44,7 @@ fn plan(units: usize) -> Plan {
                 line: i as u32,
                 target: BindingTarget::Narrator.into(),
                 voice: "zf_001".into(),
-                config: UnitConfig::fixture(),
-                empty: i == 0,
+                config: (i != 0).then(UnitConfig::fixture),
             })
             .collect(),
     }
@@ -123,8 +122,7 @@ async fn real_structure_edit_preserves_manual_correction_and_existing_wav() {
             line: 0,
             target: BindingTarget::Narrator.into(),
             voice: "zf_001".into(),
-            config: UnitConfig::fixture(),
-            empty: false,
+            config: Some(UnitConfig::fixture()),
         }],
     };
     insert(

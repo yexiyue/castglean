@@ -1,5 +1,7 @@
 ## Context
 
+> 2026-12-12 更新。下述任务级配置回退和保留旧列的决定已由 [SQLite v26 的单元配置](../refactor-chapter-audio-config/design.md)取代。
+
 同一章可使用多个模型。旧任务只冻结了任务级配置，当前任务用 `models` 区分格式。有声单元的设备可能在续跑时从历史记录恢复。盲听历史还存在没有请求摘要的双样本数组。
 
 ## Goals / Non-Goals

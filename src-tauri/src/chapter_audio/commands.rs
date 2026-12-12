@@ -131,17 +131,20 @@ pub(crate) async fn chapter_audio_start(
             if previous.project_id != project_id || previous.chapter_id != chapter_id {
                 return Err(ChapterAudioError::NotFound);
             }
-            let voice = store::units(&db, run_id)
-                .await?
+            let rows = store::units(&db, run_id).await?;
+            let start = store::chapter_start(&rows);
+            let unit = rows
                 .into_iter()
-                .find_map(|unit| {
-                    let config = super::plan::UnitConfig::stored(&previous, &unit)?;
-                    Some(crate::voice_binding::VoiceRef::Preset {
-                        backend: config.backend,
-                        model: config.model,
-                        voice: unit.voice,
-                    })
-                });
+                .find(|unit| unit.status != "empty")
+                .ok_or(ChapterAudioError::Conflict)?;
+            let engine = store::unit_config(&previous, &unit, start)
+                .ok_or(ChapterAudioError::Conflict)?
+                .engine;
+            let voice = Some(crate::voice_binding::VoiceRef::Preset {
+                backend: engine.backend,
+                model: engine.model,
+                voice: unit.voice,
+            });
             ChapterAudioInput::Narrator {
                 voice,
                 device: *device,

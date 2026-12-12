@@ -13,6 +13,7 @@ import {
 import {
   blockersOf,
   chapterAudioActive,
+  frozenNarratorVoice,
   hasCompleteAudio,
   pendingVersion,
 } from "@/lib/chapter-audio";
@@ -248,17 +249,9 @@ export function useChapterAudio(
     setFailure(null);
   }, [inputKey]);
 
-  const frozenSource =
-    settledScope === key && mode === "narrator" ? status : null;
-  const unit = frozenSource?.units.find((item) => item.status !== "empty");
-  const frozenNarrator: VoiceRef | null =
-    frozenSource && unit
-      ? {
-          kind: "preset",
-          backend: frozenSource.run.backend,
-          model: frozenSource.run.model,
-          voice: unit.voice,
-        }
+  const frozenNarrator =
+    settledScope === key && mode === "narrator" && status
+      ? frozenNarratorVoice(status.units)
       : null;
   const planInput: ChapterAudioInput =
     input.mode === "narrator" && !input.voice && frozenNarrator

@@ -5,11 +5,13 @@
 //! 精确分区每个 segment 范围。
 use super::{
     group_voices::{self, GroupVoiceSetting},
+    style::NarrationStyle,
     types::*,
 };
 use crate::chapter_analysis::{
     Attribution, ByteRange, Character, GroupSpeechMode, LineIndex, Segment,
 };
+use crate::engine::InferenceDevice;
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -19,7 +21,7 @@ pub(super) use preflight::casting_scope;
 pub(crate) use preflight::{Request, build};
 pub(crate) use segmentation::split_range;
 
-fn mode_for_version(version_id: Option<&str>) -> ChapterAudioMode {
+pub(super) fn mode_for_version(version_id: Option<&str>) -> ChapterAudioMode {
     if version_id.is_some() {
         ChapterAudioMode::MultiRole
     } else {
@@ -27,92 +29,17 @@ fn mode_for_version(version_id: Option<&str>) -> ChapterAudioMode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct UnitConfig {
+/// Only these fields determine whether a loaded speech engine can be reused.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EngineConfig {
     pub backend: String,
     pub model: String,
-    pub device: SynthesisDevice,
+    pub device: InferenceDevice,
     pub text_semantics: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<super::style::NarrationStyle>,
 }
 
-impl UnitConfig {
-    #[cfg(test)]
-    pub(super) fn fixture() -> Self {
-        Self {
-            backend: "kokoro".into(),
-            model: "1.1-zh-g2pw".into(),
-            device: SynthesisDevice::Cpu,
-            text_semantics: "test-model:test-text".into(),
-            style: None,
-        }
-    }
-
-    /// Only pre-v14 runs lack a model summary. A missing config on newer
-    /// spoken units is invalid, even if the run columns look usable.
-    pub(super) fn stored(
-        run: &crate::database::entity::chapter_audio_run::Model,
-        unit: &crate::database::entity::chapter_audio_unit::Model,
-    ) -> Option<Self> {
-        match &unit.config {
-            // Serde also accepts positional arrays for structs. Only JSON objects
-            // belong to this column, even when the array fields happen to match.
-            Some(value) if value.trim_start().starts_with('{') => {
-                let config: Self = serde_json::from_str(value).ok()?;
-                if let Some(style) = &config.style
-                    && (run.mode != mode_for_version(run.analysis_version_id.as_deref()).as_str()
-                        || !style.valid_for(&config)
-                        || (unit.status == "done" && style.pending_prediction()))
-                {
-                    return None;
-                }
-                Some(config)
-            }
-            Some(_) => None,
-            None if run.models.is_none() => Some(Self {
-                backend: run.backend.clone(),
-                model: run.model.clone(),
-                device: SynthesisDevice::parse(&run.device)?,
-                text_semantics: run.text_semantics.clone(),
-                style: None,
-            }),
-            None => None,
-        }
-    }
-
-    /// A saved direction is only meaningful within the original chapter.
-    pub(super) fn stored_for_chapter(
-        run: &crate::database::entity::chapter_audio_run::Model,
-        unit: &crate::database::entity::chapter_audio_unit::Model,
-        start: i32,
-    ) -> Option<Self> {
-        let start = u32::try_from(start).ok()?;
-        Self::stored(run, unit).filter(|config| {
-            config
-                .style
-                .as_ref()
-                .is_none_or(|style| style.chapter_start == start)
-        })
-    }
-
-    // Directions are per synthesis call, not part of the loaded engine.
-    pub(super) fn same_engine(&self, other: &Self) -> bool {
-        self.backend == other.backend
-            && self.model == other.model
-            && self.device == other.device
-            && self.text_semantics == other.text_semantics
-    }
-
-    pub(super) fn matches_plan(&self, planned: &Self) -> bool {
-        self.same_engine(planned)
-            && match (&self.style, &planned.style) {
-                (Some(saved), Some(requested)) => saved.matches_plan(requested),
-                (None, None) => true,
-                _ => false,
-            }
-    }
-
+impl EngineConfig {
     pub(super) fn model_view(&self) -> ChapterAudioModel {
         ChapterAudioModel {
             backend: self.backend.clone(),
@@ -120,18 +47,31 @@ impl UnitConfig {
             device: self.device.as_str().into(),
         }
     }
+}
 
-    pub(crate) fn current(
-        registry: &talechime::Registry,
-        backend: &str,
-        model: &str,
-    ) -> Option<String> {
-        let resolved = registry.resolve(backend, Some(model)).ok()?;
-        Some(format!(
-            "backend-owned-text-v2:{}:{}",
-            resolved.revision(),
-            resolved.text_semantics_revision()
-        ))
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UnitConfig {
+    pub engine: EngineConfig,
+    pub style: NarrationStyle,
+}
+
+impl UnitConfig {
+    pub(super) fn matches_plan(&self, planned: &Self) -> bool {
+        self.engine == planned.engine && self.style.matches_plan(&planned.style)
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture() -> Self {
+        Self {
+            engine: EngineConfig {
+                backend: "kokoro".into(),
+                model: "1.1-zh-g2pw".into(),
+                device: InferenceDevice::Cpu,
+                text_semantics: "test-model:test-text".into(),
+            },
+            style: NarrationStyle::Off {},
+        }
     }
 }
 
@@ -199,8 +139,8 @@ pub(crate) struct PlannedUnit {
     pub line: u32,
     pub target: PlanTarget,
     pub voice: String,
-    pub config: UnitConfig,
-    pub empty: bool,
+    /// Whitespace retains its source coordinates without an execution request.
+    pub(super) config: Option<UnitConfig>,
 }
 
 #[derive(Clone)]
@@ -218,11 +158,11 @@ pub(crate) enum Outcome {
 
 /// 引擎目录事实的纯投影；真实目录由装配层提供。
 #[derive(Clone)]
-pub(crate) struct ModelFacts {
+struct ModelFacts {
     pub ready: bool,
     pub preset: bool,
-    pub style: Option<super::style::NarrationStyle>,
-    pub device: Result<SynthesisDevice, ChapterAudioBlockerKind>,
+    pub style: NarrationStyle,
+    pub device: Result<InferenceDevice, ChapterAudioBlockerKind>,
     pub voices: Vec<String>,
     /// 资源状态短标签（Missing/Downloading/...），用于阻塞详情。
     pub state: String,
@@ -532,10 +472,12 @@ fn resolve_voices<'a>(
                             ResolvedVoice {
                                 voice,
                                 config: UnitConfig {
-                                    backend: backend.clone(),
-                                    model: model.clone(),
-                                    device: *device,
-                                    text_semantics: text_semantics.clone(),
+                                    engine: EngineConfig {
+                                        backend: backend.clone(),
+                                        model: model.clone(),
+                                        device: *device,
+                                        text_semantics: text_semantics.clone(),
+                                    },
                                     style: style.clone(),
                                 },
                             },
@@ -582,18 +524,13 @@ fn build_units(
                 || text
                     .get(range.start as usize..range.end as usize)
                     .is_none_or(|s| s.trim().is_empty());
-            let mut config = resolved.config.clone();
-            if empty {
-                config.style = None;
-            }
             units.push(PlannedUnit {
                 segment_id: segment.id.to_owned(),
                 line: lines.at(range.start),
                 range,
                 target: target.clone(),
                 voice: resolved.voice.to_owned(),
-                config,
-                empty,
+                config: (!empty).then(|| resolved.config.clone()),
             });
         }
     }
@@ -635,63 +572,6 @@ fn assemble_narrator(
     )
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SynthesisDevice {
-    Cpu,
-    Cuda,
-    Metal,
-}
-
-impl SynthesisDevice {
-    pub(crate) fn for_model(
-        app: &tauri::AppHandle,
-        choice: Option<ChapterAudioDeviceChoice>,
-        entry: &crate::engine::ModelEntry,
-    ) -> Result<Self, ChapterAudioBlockerKind> {
-        let cuda =
-            choice.is_none() && crate::engine::cuda::preferred(app, &entry.backend, &entry.model);
-        Self::select(choice, &entry.available_devices, cuda)
-    }
-
-    fn select(
-        choice: Option<ChapterAudioDeviceChoice>,
-        devices: &[crate::engine::InferenceDevice],
-        cuda: bool,
-    ) -> Result<Self, ChapterAudioBlockerKind> {
-        use crate::engine::InferenceDevice as D;
-        match choice {
-            Some(ChapterAudioDeviceChoice::Metal) => devices
-                .contains(&D::Metal)
-                .then_some(Self::Metal)
-                .ok_or(ChapterAudioBlockerKind::MetalUnavailable),
-            None if cuda => Ok(Self::Cuda),
-            None if devices.contains(&D::Metal) => Ok(Self::Metal),
-            _ => devices
-                .contains(&D::Cpu)
-                .then_some(Self::Cpu)
-                .ok_or(ChapterAudioBlockerKind::ResourceNotReady),
-        }
-    }
-
-    pub(crate) fn parse(device: &str) -> Option<Self> {
-        match device {
-            "cpu" => Some(Self::Cpu),
-            "cuda" => Some(Self::Cuda),
-            "metal" => Some(Self::Metal),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Cpu => "cpu",
-            Self::Cuda => "cuda",
-            Self::Metal => "metal",
-        }
-    }
-}
-
 impl Plan {
     pub(super) fn matches_source(&self, source: &crate::chapter_analysis::SourceBinding) -> bool {
         self.source_id == source.source_id
@@ -704,26 +584,21 @@ impl Plan {
         mode_for_version(self.version_id.as_deref())
     }
 
-    pub(super) fn models(&self) -> Vec<ChapterAudioModel> {
+    pub(super) fn engines(&self) -> impl Iterator<Item = &EngineConfig> {
         let mut seen = HashSet::new();
         self.units
             .iter()
-            .filter(|unit| !unit.empty)
-            .map(|unit| &unit.config)
-            .filter(|config| seen.insert((&config.backend, &config.model, config.device)))
-            .map(UnitConfig::model_view)
-            .collect()
+            .filter_map(|unit| unit.config.as_ref().map(|config| &config.engine))
+            .filter(move |&engine| seen.insert(engine))
+    }
+
+    pub(super) fn models(&self) -> Vec<ChapterAudioModel> {
+        self.engines().map(EngineConfig::model_view).collect()
     }
 
     pub(crate) fn summary(&self) -> ChapterAudioPlanSummary {
-        let models = self.models();
-        let single = models.first().filter(|_| models.len() == 1);
         ChapterAudioPlanSummary {
-            backend: single
-                .map(|model| model.backend.clone())
-                .unwrap_or_default(),
-            model: single.map(|model| model.model.clone()).unwrap_or_default(),
-            models,
+            models: self.models(),
             unit_count: self.units.len() as u32,
             narration_units: self
                 .units

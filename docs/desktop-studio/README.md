@@ -44,7 +44,7 @@
 
 角色列表以实际绑定为准，选角建议在目标详情和会话结果卡内审阅。「推荐绑定音色」和「AI 设计音色」分别为工程中未绑定的角色和旁白请求目录候选或新音色设计草稿，用户显式采用后才更新绑定。章节工作台与角色中心的助手使用同一套斜杠命令；在角色中心发起章节分析时，目标是当前工作台选中的章节。[角色中心变更](../../openspec/changes/restructure-character-center/tasks.md)
 
-多角色听书先查当前章可复用的已采用录音。需生成时，宿主按角色的生效配音性别分配设备就绪的预置音色，角色中心可查看依据并覆盖分析值。场景群体缺音色时沿用工程旁白。开启本书的自动朗读风格并备好 Liudev 后，归属分析可按需查询局部情绪。单音色与多角色共用[模型预检和单元合成流程](../../openspec/changes/apply-local-narration-style/design.md)。预检按模型判断风格能力，有声单元按需分类，重录沿用原指令。仅有旁白模式也使用就绪模型登记的默认音色。 [自动选角规格](../../openspec/changes/auto-cast-voices-by-gender/specs/character-voice-binding/spec.md)
+多角色听书先查当前章可复用的已采用录音。需生成时，宿主按角色的生效配音性别分配设备就绪的预置音色，角色中心可查看依据并覆盖分析值。场景群体缺音色时沿用工程旁白。开启本书的自动朗读风格并备好 Liudev 后，归属分析可按需查询局部情绪。单音色与多角色共用[模型预检和单元合成流程](../../openspec/changes/apply-local-narration-style/design.md)。预检按模型判断风格能力，有声单元按需分类，重录沿用原指令。新录音的[单元配置](../data-format.md#章节音频)将引擎加载参数与单段语气分开保存。仅有旁白模式也使用就绪模型登记的默认音色。 [自动选角规格](../../openspec/changes/auto-cast-voices-by-gender/specs/character-voice-binding/spec.md)
 
 2026-11-10 审查增量：声音绑定与角色中心、选角会话入口及按运行思考档位已完成本轮审查修复；证据冻结、任务互斥和配置传递见[审查决定](../knowledge/decisions/voice-binding-review.md)。macOS 原生公开样例已用配置的 GLM 完成选角与推理/重试验收，并用 VoxCPM Metal 完成设计入库绑定与重启恢复；建议撤回和显式忽略仍缺实现，不能宣告规格全部通过，见[真实验收](voice-binding-acceptance-2026-11-10.md)。
 

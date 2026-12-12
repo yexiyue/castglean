@@ -4,6 +4,7 @@ import {
   blockersOf,
   chapterAudioActive,
   derivedProgress,
+  frozenNarratorVoice,
   hasCompleteAudio,
   pendingVersion,
   segmentPending,
@@ -94,6 +95,24 @@ test("active statuses are exactly the ones the host can still act on", () => {
     assert.equal(chapterAudioActive(status), true);
   for (const status of ["cancelled", "failed", "interrupted", "succeeded"])
     assert.equal(chapterAudioActive(status), false);
+});
+
+test("the frozen narrator comes only from the first nonempty unit", () => {
+  const blank = { status: "empty", model: null, voice: "" };
+  const unit = {
+    status: "pending",
+    model: { backend: "kokoro", model: "1.1-zh-g2pw", device: "cpu" },
+    voice: "zf_001",
+  };
+  assert.deepEqual(frozenNarratorVoice([blank, unit]), {
+    kind: "preset",
+    backend: "kokoro",
+    model: "1.1-zh-g2pw",
+    voice: "zf_001",
+  });
+  assert.equal(frozenNarratorVoice([blank]), null);
+  assert.equal(frozenNarratorVoice([{ ...unit, model: null }, unit]), null);
+  assert.equal(frozenNarratorVoice([{ ...unit, voice: "" }, unit]), null);
 });
 
 test("pending scope flags only unresolved attribution awaiting human handling", () => {

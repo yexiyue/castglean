@@ -52,13 +52,22 @@ pub(crate) enum ModelUnavailableReason {
 }
 
 /// Application device identity; engine-specific device types stay internal.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, specta::Type)]
 pub(crate) enum InferenceDevice {
     Cpu,
     Metal,
     Cuda,
 }
 impl InferenceDevice {
+    /// Stable key for timing samples and chapter model summaries.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Metal => "metal",
+            Self::Cuda => "cuda",
+        }
+    }
+
     /// Catalogs and design engines expose usable devices in default-selection order.
     pub(crate) fn preferred_order(devices: Vec<talechime::Device>) -> Vec<Self> {
         let mut available: Vec<_> = devices.into_iter().filter_map(Self::from_engine).collect();

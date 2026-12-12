@@ -528,7 +528,7 @@ async fn playback_stops_at_gaps_and_summaries_are_bounded() {
     let (root, db) = db().await;
     let state = ChapterAudioState::new(root.path().join("audio"));
     let mut playback_plan = plan(4);
-    playback_plan.units[0].empty = false;
+    playback_plan.units[0].config = Some(UnitConfig::fixture());
     insert(&db, "r1", "p", "c", &playback_plan, SourceCheck::Fixture)
         .await
         .unwrap();

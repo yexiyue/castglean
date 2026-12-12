@@ -2,8 +2,8 @@
 use super::types::{BindingError, VoiceRef};
 use crate::{
     app_state::speech::SpeechModelKey,
-    chapter_audio::{ChapterAudioDeviceChoice, plan::SynthesisDevice},
-    engine::{self, ModelEntry, ResourceState},
+    chapter_audio::ChapterAudioDeviceChoice,
+    engine::{self, InferenceDevice, ModelEntry, ResourceState},
     tts_routing::{self as routing, Language, Observations, Purpose},
 };
 use tauri::Manager;
@@ -25,7 +25,7 @@ struct PresetModel {
     speed: Option<f64>,
     /// 手动顺序里的位次；未列入为 `u32::MAX`，排在已列入的模型之后。
     priority: u32,
-    device: SynthesisDevice,
+    device: InferenceDevice,
 }
 
 /// 手动顺序优先；其内按质量档位，再按起播或生成耗时。
@@ -38,7 +38,7 @@ pub(crate) struct ReadyModel<'a> {
     /// 参与自动选择时的尝试位次；不适用时为空。
     pub tried: Option<usize>,
     pub verified: bool,
-    pub device: SynthesisDevice,
+    pub device: InferenceDevice,
     pub speed: Option<f64>,
 }
 
@@ -210,7 +210,7 @@ impl ReadyPresets {
                     eligible: true,
                     speed: None,
                     priority: u32::MAX,
-                    device: SynthesisDevice::Cpu,
+                    device: InferenceDevice::Cpu,
                 });
             }
         }
@@ -277,11 +277,7 @@ pub(crate) async fn load_presets(
             let revision = registry
                 .as_ref()
                 .and_then(|registry| {
-                    crate::chapter_audio::plan::UnitConfig::current(
-                        registry,
-                        &entry.backend,
-                        &entry.model,
-                    )
+                    engine::catalog::text_revision(registry, &entry.backend, &entry.model)
                 })
                 .unwrap_or_default();
             let selected =

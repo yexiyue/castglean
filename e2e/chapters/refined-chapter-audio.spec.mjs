@@ -651,7 +651,7 @@ test("mixed-model preflight identifies the incompatible role and shows the CPU p
       range: { start: 0, end: 1 }, detail: "moss/nano-candle",
     }];
     window.fixture.generationPlan = {
-      backend: "", model: "", unitCount: 4, narrationUnits: 2, characterCount: 1,
+      unitCount: 4, narrationUnits: 2, characterCount: 1,
       models: [
         { backend: "kokoro", model: "1.1-zh-g2pw", device: "cpu" },
         { backend: "moss", model: "nano-candle", device: "cpu" },

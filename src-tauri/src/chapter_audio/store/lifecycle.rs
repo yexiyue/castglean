@@ -33,7 +33,7 @@ pub(crate) async fn set_stage(
 pub(in crate::chapter_audio) async fn freeze_style(
     db: &impl ConnectionTrait,
     unit: &unit::Model,
-    config: &crate::chapter_audio::plan::UnitConfig,
+    config: &UnitConfig,
 ) -> Result<(), ChapterAudioError> {
     let json = serde_json::to_string(config).map_err(|_| ChapterAudioError::InvalidData)?;
     let updated = unit::Entity::update_many()
@@ -248,8 +248,9 @@ pub(in crate::chapter_audio) async fn retake_artifact(
     {
         return Err(ChapterAudioError::InvalidData);
     }
-    let unit = units(db, &row.id)
-        .await?
+    let rows = units(db, &row.id).await?;
+    let start = chapter_start(&rows);
+    let unit = rows
         .into_iter()
         .find(|unit| {
             u32::try_from(unit.index) == Ok(index)
@@ -257,8 +258,9 @@ pub(in crate::chapter_audio) async fn retake_artifact(
                 && state.readable_unit(unit)
         })
         .ok_or(ChapterAudioError::NotFound)?;
-    let config = crate::chapter_audio::plan::UnitConfig::stored(row, &unit)
-        .ok_or(ChapterAudioError::InvalidData)?;
+    let engine = unit_config(row, &unit, start)
+        .ok_or(ChapterAudioError::InvalidData)?
+        .engine;
     let language = if let Some(root) = root {
         let root = root.to_owned();
         let digest = row.source_sha256.clone();
@@ -282,9 +284,9 @@ pub(in crate::chapter_audio) async fn retake_artifact(
         project: row.project_id.clone(),
         target,
         language,
-        backend: config.backend,
-        model: config.model,
-        revision: config.text_semantics,
+        backend: engine.backend,
+        model: engine.model,
+        revision: engine.text_semantics,
         voice: unit.voice,
     })
 }

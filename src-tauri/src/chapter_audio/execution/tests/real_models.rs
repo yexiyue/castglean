@@ -81,8 +81,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
                         BindingTarget::Narrator
                     }).into(),
                     voice: (*voice).to_owned(),
-                    config: UnitConfig::fixture(),
-                    empty,
+                    config: (!empty).then(UnitConfig::fixture),
                 });
             }
         }
@@ -201,6 +200,25 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
 }
 
 #[cfg(not(windows))]
+async fn cpu_engine(
+    registry: &talechime::Registry,
+    backend: &str,
+    model: &str,
+) -> anyhow::Result<EngineConfig> {
+    anyhow::ensure!(
+        registry.resource_status(backend, Some(model)).await? == talechime::ResourceStatus::Ready,
+        "model resources are unavailable: {backend}/{model}"
+    );
+    Ok(EngineConfig {
+        backend: backend.into(),
+        model: model.into(),
+        device: InferenceDevice::Cpu,
+        text_semantics: crate::engine::catalog::text_revision(registry, backend, model)
+            .ok_or_else(|| anyhow::anyhow!("unresolved model: {backend}/{model}"))?,
+    })
+}
+
+#[cfg(not(windows))]
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "explicit Kokoro and MOSS synthesis using prepared weights"]
 async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result<()> {
@@ -219,46 +237,31 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
             },
             Default::default(),
         )?;
-        let config = |backend: &str, model: &str| UnitConfig {
-            backend: backend.into(),
-            model: model.into(),
-            device: SynthesisDevice::Cpu,
-            text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
-            style: None,
-        };
-        let kokoro = config("kokoro", "1.1-zh-g2pw");
-        let moss = config("moss", "nano-candle");
-        for config in [&kokoro, &moss] {
-            anyhow::ensure!(
-                registry.resource_status(&config.backend, Some(&config.model)).await?
-                    == talechime::ResourceStatus::Ready,
-                "model resources are unavailable: {}/{}", config.backend, config.model
-            );
-        }
+        let kokoro = cpu_engine(&registry, "kokoro", "1.1-zh-g2pw").await?;
+        let moss = cpu_engine(&registry, "moss", "nano-candle").await?;
         let mut plan = fixture_plan();
-        for unit in &mut plan.units { unit.config = kokoro.clone(); }
+        for config in plan.units.iter_mut().filter_map(|unit| unit.config.as_mut()) {
+            config.engine = kokoro.clone();
+        }
         store::finish(
             &fx.db, "r1",
             terminal(ChapterAudioStatus::Cancelled, None, None, None),
         ).await?;
-        store::insert(&fx.db, "legacy", "p", "c", &plan, store::SourceCheck::Fixture).await?;
-        // Reproduce the pre-v14 storage layout without a legacy writer.
-        fx.db.execute_unprepared("UPDATE chapter_audio_runs SET models = NULL WHERE id = 'legacy'").await?;
-        fx.db.execute_unprepared("UPDATE chapter_audio_units SET config = NULL WHERE run_id = 'legacy'").await?;
+        store::insert(&fx.db, "base", "p", "c", &plan, store::SourceCheck::Fixture).await?;
         let (_signal, mut cancel) = idle();
         let mut synth = ChapterSynth::new(registry, cancel.clone());
         let start = std::time::Instant::now();
-        drive(fx.job("legacy"), TEXT, || None, &mut synth, &mut cancel, &|_| {}).await?;
+        drive(fx.job("base"), TEXT, || None, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
-        let base = store::find(&fx.db, "legacy").await?;
+        let base = store::find(&fx.db, "base").await?;
         anyhow::ensure!(base.adoption == "adopted", "original synthesis failed: {:?}", base.error_detail);
-        let base_units = store::units(&fx.db, "legacy").await?;
+        let base_units = store::units(&fx.db, "base").await?;
 
         fx.db.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "UPDATE voice_bindings SET content = replace(replace(replace(content, 'kokoro', 'moss'), '1.1-zh-g2pw', 'nano-candle'), 'zm_009', 'Weiguo') WHERE id = 'b2'",
         )).await?;
-        plan.units[2].config = moss;
+        plan.units[2].config.as_mut().unwrap().engine = moss;
         plan.units[2].voice = "Weiguo".into();
         let scope = reuse::redo_scope(&base, &base_units, &plan, |unit| fx.state.readable_unit(unit));
         assert_eq!(scope.redo_indexes(), [2]);
@@ -277,7 +280,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
         anyhow::ensure!(mixed.adoption == "adopted", "mixed synthesis failed: {:?}", mixed.error_detail);
         for index in [0, 3] {
             assert_eq!(
-                std::fs::read(fx.state.unit_path("legacy", index))?,
+                std::fs::read(fx.state.unit_path("base", index))?,
                 std::fs::read(fx.state.unit_path("mixed", index))?,
             );
         }
@@ -337,22 +340,8 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
             },
             Default::default(),
         )?;
-        let config = |backend: &str, model: &str| UnitConfig {
-            backend: backend.into(),
-            model: model.into(),
-            device: SynthesisDevice::Cpu,
-            text_semantics: UnitConfig::current(&registry, backend, model).unwrap(),
-            style: None,
-        };
-        let kokoro = config("kokoro", "1.1-zh-g2pw");
-        let other = config(backend, model);
-        for config in [&kokoro, &other] {
-            anyhow::ensure!(
-                registry.resource_status(&config.backend, Some(&config.model)).await?
-                    == talechime::ResourceStatus::Ready,
-                "model resources are unavailable: {}/{}", config.backend, config.model
-            );
-        }
+        let kokoro = cpu_engine(&registry, "kokoro", "1.1-zh-g2pw").await?;
+        let other = cpu_engine(&registry, backend, model).await?;
 
         let sentences = ["晨光照进小屋。", "我们沿着河边走。", "树叶在风中摇动。", "远处传来一阵钟声。"];
         let text = sentences.concat();
@@ -379,8 +368,10 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                     BindingTarget::Narrator
                 }).into(),
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
-                config: if alternate { other.clone() } else { kokoro.clone() },
-                empty: false,
+                config: Some(UnitConfig {
+                    engine: if alternate { other.clone() } else { kokoro.clone() },
+                    style: NarrationStyle::Off {},
+                }),
             }
         }).collect();
         store::insert(&fx.db, "cpu-cache-bench", "p", "c", &plan, store::SourceCheck::Fixture).await?;
@@ -444,8 +435,8 @@ async fn exercise_cpu_cache_lifecycle(
     fx: &Fixture,
     registry: talechime::Registry,
     text: &str,
-    first_config: UnitConfig,
-    second_config: UnitConfig,
+    first_config: EngineConfig,
+    second_config: EngineConfig,
 ) -> anyhow::Result<()> {
     const RUN: &str = "cpu-cache-bench";
     let make_synth = |cancel| {

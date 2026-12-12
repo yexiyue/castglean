@@ -1,9 +1,6 @@
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
-    chapter_audio::{
-        ChapterAudioDeviceChoice,
-        plan::{SynthesisDevice, UnitConfig},
-    },
+    chapter_audio::{ChapterAudioBlockerKind, ChapterAudioDeviceChoice},
     engine::{self, InferenceDevice, ModelEntry, ResourceState},
     voice_binding::{BindingTarget, VoiceRef},
 };
@@ -158,7 +155,7 @@ struct CompatibilityEvidence {
 fn evidence_for(
     entry: &ModelEntry,
     language: Language,
-    device: SynthesisDevice,
+    device: InferenceDevice,
     revision: &str,
 ) -> Option<CompatibilityEvidence> {
     let revision = revision.split(':').nth(1)?;
@@ -182,7 +179,7 @@ fn evidence_for(
             "1.1-zh-g2pw",
             "01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0",
             Language::English,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
         ) => Some(CompatibilityEvidence { compact: true }),
         // The native mixed chapter and the CPU-cache acceptance ran actual
         // inference on this revision.
@@ -191,7 +188,7 @@ fn evidence_for(
             "nano-candle",
             "44502f80dbf9743528fa921cc544d662c685ebec",
             Language::Chinese,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
         ) => Some(CompatibilityEvidence { compact: false }),
         _ => None,
     }
@@ -199,13 +196,13 @@ fn evidence_for(
 
 pub(crate) fn revision(app: &tauri::AppHandle, backend: &str, model: &str) -> Option<String> {
     let engine = app.try_state::<engine::EngineState>()?;
-    UnitConfig::current(&engine.registry().ok()?, backend, model)
+    engine::catalog::text_revision(&engine.registry().ok()?, backend, model)
 }
 
 pub(crate) fn verified(
     entry: &ModelEntry,
     language: Language,
-    device: SynthesisDevice,
+    device: InferenceDevice,
     revision: &str,
 ) -> bool {
     evidence_for(entry, language, device, revision).is_some()
@@ -224,9 +221,9 @@ pub(super) fn language_supported(entry: &ModelEntry, language: Language) -> bool
         != ("kokoro", "1.1-zh-g2pw", Language::Other)
 }
 
-pub(super) fn fits_memory(entry: &ModelEntry, device: SynthesisDevice, ram: Option<u64>) -> bool {
+pub(super) fn fits_memory(entry: &ModelEntry, device: InferenceDevice, ram: Option<u64>) -> bool {
     // Budget for the measured 2.39 GiB CPU peak and the shared-memory Metal path.
-    if entry.backend == "moss" && entry.model == "nano-candle" && device != SynthesisDevice::Cuda {
+    if entry.backend == "moss" && entry.model == "nano-candle" && device != InferenceDevice::Cuda {
         return ram.is_some_and(|available| available >= 3 * 1024 * 1024 * 1024);
     }
     true
@@ -235,7 +232,7 @@ pub(super) fn fits_memory(entry: &ModelEntry, device: SynthesisDevice, ram: Opti
 pub(crate) fn eligible(
     entry: &ModelEntry,
     language: Language,
-    device: SynthesisDevice,
+    device: InferenceDevice,
     ram: Option<u64>,
 ) -> bool {
     language_supported(entry, language) && fits_memory(entry, device, ram)
@@ -244,17 +241,46 @@ pub(crate) fn eligible(
 fn device_with_evidence(
     entry: &ModelEntry,
     language: Language,
-    preferred: SynthesisDevice,
+    preferred: InferenceDevice,
     revision: &str,
-) -> SynthesisDevice {
-    if preferred == SynthesisDevice::Metal
+) -> InferenceDevice {
+    if preferred == InferenceDevice::Metal
         && entry.available_devices.contains(&InferenceDevice::Cpu)
         && !verified(entry, language, preferred, revision)
-        && verified(entry, language, SynthesisDevice::Cpu, revision)
+        && verified(entry, language, InferenceDevice::Cpu, revision)
     {
-        SynthesisDevice::Cpu
+        InferenceDevice::Cpu
     } else {
         preferred
+    }
+}
+
+pub(crate) fn preferred_device(
+    app: &tauri::AppHandle,
+    choice: Option<ChapterAudioDeviceChoice>,
+    entry: &ModelEntry,
+) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
+    let cuda = choice.is_none() && engine::cuda::preferred(app, &entry.backend, &entry.model);
+    select_device(choice, &entry.available_devices, cuda)
+}
+
+fn select_device(
+    choice: Option<ChapterAudioDeviceChoice>,
+    available: &[InferenceDevice],
+    cuda: bool,
+) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
+    use InferenceDevice::{Cpu, Cuda, Metal};
+    match choice {
+        Some(ChapterAudioDeviceChoice::Metal) => available
+            .contains(&Metal)
+            .then_some(Metal)
+            .ok_or(ChapterAudioBlockerKind::MetalUnavailable),
+        None if cuda => Ok(Cuda),
+        None if available.contains(&Metal) => Ok(Metal),
+        _ => available
+            .contains(&Cpu)
+            .then_some(Cpu)
+            .ok_or(ChapterAudioBlockerKind::ResourceNotReady),
     }
 }
 
@@ -264,8 +290,8 @@ pub(crate) fn synthesis_device(
     entry: &ModelEntry,
     language: Language,
     revision: &str,
-) -> Result<SynthesisDevice, crate::chapter_audio::ChapterAudioBlockerKind> {
-    let preferred = SynthesisDevice::for_model(app, choice, entry)?;
+) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
+    let preferred = preferred_device(app, choice, entry)?;
     Ok(if choice.is_none() {
         device_with_evidence(entry, language, preferred, revision)
     } else {
@@ -273,17 +299,9 @@ pub(crate) fn synthesis_device(
     })
 }
 
-pub(crate) fn entry_device(device: SynthesisDevice) -> InferenceDevice {
-    match device {
-        SynthesisDevice::Cpu => InferenceDevice::Cpu,
-        SynthesisDevice::Metal => InferenceDevice::Metal,
-        SynthesisDevice::Cuda => InferenceDevice::Cuda,
-    }
-}
-
 fn prepare_entry(
     entry: &ModelEntry,
-    device: SynthesisDevice,
+    device: InferenceDevice,
     bytes: Option<f64>,
 ) -> Option<RecommendedModel> {
     let missing = match entry.resource {
@@ -308,7 +326,7 @@ fn prepare_entry(
         backend: entry.backend.clone(),
         model: entry.model.clone(),
         name: entry.name.clone(),
-        device: entry_device(device),
+        device,
         ready: entry.resource == ResourceState::Ready,
         missing_bytes: missing,
     })
@@ -351,7 +369,8 @@ async fn recommend(
         .iter()
         .filter(|entry| entry.capabilities.preset && !entry.voice_catalog.is_empty())
         .filter_map(|entry| {
-            let revision = UnitConfig::current(registry.as_ref()?, &entry.backend, &entry.model)?;
+            let revision =
+                engine::catalog::text_revision(registry.as_ref()?, &entry.backend, &entry.model)?;
             let device = synthesis_device(app, device, entry, language, &revision).ok()?;
             let evidence = evidence_for(entry, language, device, &revision)?;
             if !fits_memory(entry, device, ram) {
@@ -454,31 +473,55 @@ mod tests {
     use crate::tts_routing::test_support::model;
 
     #[test]
+    fn chapter_device_respects_capability_and_explicit_overrides() {
+        use ChapterAudioBlockerKind::{MetalUnavailable, ResourceNotReady};
+        use ChapterAudioDeviceChoice as Choice;
+        use InferenceDevice::{Cpu, Cuda, Metal};
+
+        assert_eq!(select_device(None, &[Cpu, Metal], false), Ok(Metal));
+        assert_eq!(select_device(None, &[Cpu], true), Ok(Cuda));
+        assert_eq!(select_device(None, &[Cpu], false), Ok(Cpu));
+        assert_eq!(
+            select_device(Some(Choice::Cpu), &[Cpu, Metal], true),
+            Ok(Cpu)
+        );
+        assert_eq!(
+            select_device(Some(Choice::Metal), &[Cpu], false),
+            Err(MetalUnavailable)
+        );
+        assert_eq!(
+            select_device(Some(Choice::Cpu), &[Metal], false),
+            Err(ResourceNotReady)
+        );
+        assert_eq!(select_device(None, &[], false), Err(ResourceNotReady));
+    }
+
+    #[test]
     fn initial_recommendation_is_pinned_to_verified_languages_devices_and_revisions() {
         let kokoro = model("kokoro", "1.1-zh-g2pw", ResourceState::Ready);
         let revision = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:v5";
         for device in [
-            SynthesisDevice::Cpu,
-            SynthesisDevice::Metal,
-            SynthesisDevice::Cuda,
+            InferenceDevice::Cpu,
+            InferenceDevice::Metal,
+            InferenceDevice::Cuda,
         ] {
             let evidence = evidence_for(&kokoro, Language::Chinese, device, revision).unwrap();
             assert!(evidence.compact);
         }
-        assert!(evidence_for(&kokoro, Language::Other, SynthesisDevice::Cpu, revision).is_none());
+        assert!(evidence_for(&kokoro, Language::Other, InferenceDevice::Cpu, revision).is_none());
         assert!(
             evidence_for(
                 &kokoro,
                 Language::Chinese,
-                SynthesisDevice::Cpu,
+                InferenceDevice::Cpu,
                 "unverified"
             )
             .is_none()
         );
         let moss = model("moss", "nano-candle", ResourceState::Ready);
         let revision = "backend-owned-text-v2:44502f80dbf9743528fa921cc544d662c685ebec:v1";
-        assert!(evidence_for(&moss, Language::Chinese, SynthesisDevice::Cpu, revision).is_some());
-        assert!(evidence_for(&moss, Language::Chinese, SynthesisDevice::Metal, revision).is_none());
+        assert!(evidence_for(&moss, Language::Chinese, InferenceDevice::Cpu, revision).is_some());
+        assert!(evidence_for(&moss, Language::Chinese, InferenceDevice::Metal, revision).is_none());
     }
 
     #[test]
@@ -496,31 +539,31 @@ mod tests {
         assert!(!eligible(
             &kokoro,
             Language::Other,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
             None
         ));
         assert!(!eligible(
             &moss,
             Language::Chinese,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
             None
         ));
         assert!(!eligible(
             &moss,
             Language::Chinese,
-            SynthesisDevice::Metal,
+            InferenceDevice::Metal,
             Some(2 << 30)
         ));
         assert!(eligible(
             &moss,
             Language::Chinese,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
             Some(3 << 30)
         ));
         assert!(eligible(
             &model("another", "ready", ResourceState::Ready),
             Language::Other,
-            SynthesisDevice::Cpu,
+            InferenceDevice::Cpu,
             None
         ));
     }
@@ -537,12 +580,12 @@ mod tests {
         kokoro.available_devices.push(InferenceDevice::Metal);
         let revision = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:v5";
         assert_eq!(
-            device_with_evidence(&kokoro, Language::English, SynthesisDevice::Metal, revision),
-            SynthesisDevice::Cpu
+            device_with_evidence(&kokoro, Language::English, InferenceDevice::Metal, revision),
+            InferenceDevice::Cpu
         );
         assert_eq!(
-            device_with_evidence(&kokoro, Language::Chinese, SynthesisDevice::Metal, revision),
-            SynthesisDevice::Metal
+            device_with_evidence(&kokoro, Language::Chinese, InferenceDevice::Metal, revision),
+            InferenceDevice::Metal
         );
     }
 
@@ -555,11 +598,11 @@ mod tests {
                 missing_bytes: 128.0,
             },
         );
-        assert!(prepare_entry(&missing, SynthesisDevice::Cpu, Some(127.0)).is_none());
-        assert!(prepare_entry(&missing, SynthesisDevice::Cpu, Some(128.0)).is_some());
+        assert!(prepare_entry(&missing, InferenceDevice::Cpu, Some(127.0)).is_none());
+        assert!(prepare_entry(&missing, InferenceDevice::Cpu, Some(128.0)).is_some());
         let ready = model("kokoro", "test", ResourceState::Ready);
         assert!(
-            prepare_entry(&ready, SynthesisDevice::Cpu, Some(0.0))
+            prepare_entry(&ready, InferenceDevice::Cpu, Some(0.0))
                 .unwrap()
                 .ready
         );

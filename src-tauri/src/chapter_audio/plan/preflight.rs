@@ -1,7 +1,7 @@
 //! Resolve bindings, source and local model resources before assembling a plan.
 use super::*;
 use crate::chapter_analysis::{AnalysisError, validate_analysis};
-use crate::chapter_audio::style::{self, NarrationStyle};
+use crate::chapter_audio::style;
 use sea_orm::ConnectionTrait;
 use std::path::Path;
 
@@ -44,7 +44,7 @@ pub(super) async fn model_facts<F>(
     select: F,
 ) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<F>, ChapterAudioError>
 where
-    F: Fn(&crate::engine::ModelEntry, &str) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
+    F: Fn(&crate::engine::ModelEntry, &str) -> Result<InferenceDevice, ChapterAudioBlockerKind>,
 {
     let requested: BTreeSet<_> = voices
         .into_iter()
@@ -69,7 +69,8 @@ where
     let entries: Vec<_> = entries
         .into_iter()
         .filter_map(|entry| {
-            let text_semantics = UnitConfig::current(&registry, &entry.backend, &entry.model)?;
+            let text_semantics =
+                crate::engine::catalog::text_revision(&registry, &entry.backend, &entry.model)?;
             let facts = ModelFacts {
                 device: select(&entry, &text_semantics),
                 text_semantics,
@@ -77,7 +78,7 @@ where
                 preset: entry.capabilities.preset,
                 style: style_start
                     .filter(|_| style::supports(&entry) && *available)
-                    .map(NarrationStyle::pending),
+                    .map_or(NarrationStyle::Off {}, NarrationStyle::pending),
                 voices: entry
                     .voice_catalog
                     .into_iter()
@@ -181,7 +182,7 @@ pub(crate) async fn build(
         &crate::engine::ModelEntry,
         crate::tts_routing::Language,
         &str,
-    ) -> Result<SynthesisDevice, ChapterAudioBlockerKind>,
+    ) -> Result<InferenceDevice, ChapterAudioBlockerKind>,
 ) -> Result<Outcome, ChapterAudioError> {
     let Request {
         project_id,

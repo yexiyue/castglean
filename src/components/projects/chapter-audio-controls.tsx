@@ -641,7 +641,7 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
             >
               <div className="min-w-0">
                 <VersionDescription run={run} />
-                {!!run.models?.length && (
+                {run.models.length > 0 && (
                   <p className="text-xs wrap-anywhere text-muted-foreground">
                     {chapterAudioModelList(run.models)}
                   </p>

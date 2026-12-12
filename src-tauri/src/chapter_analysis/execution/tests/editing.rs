@@ -183,7 +183,7 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
                 },
                 auto_style: false,
             },
-            |_, _, _| Ok(audio::plan::SynthesisDevice::Cpu),
+            |_, _, _| Ok(crate::engine::InferenceDevice::Cpu),
         )
     };
     let blocker = |outcome| match outcome {

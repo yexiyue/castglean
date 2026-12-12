@@ -103,7 +103,7 @@ export function ChapterGenerationCheck({
           <p>
             <Trans>生成条件已满足。</Trans>
           </p>
-          {!!audio.plan?.models?.length && (
+          {!!audio.plan?.models.length && (
             <p className="wrap-anywhere">
               {chapterAudioModelList(audio.plan.models)}
             </p>

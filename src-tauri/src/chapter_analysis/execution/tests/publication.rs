@@ -329,7 +329,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
             input: crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },
             auto_style: false,
         },
-        |_, _, _| Ok(crate::chapter_audio::plan::SynthesisDevice::Cpu),
+        |_, _, _| Ok(crate::engine::InferenceDevice::Cpu),
     )
     .await
     .unwrap()

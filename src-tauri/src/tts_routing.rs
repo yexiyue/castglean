@@ -6,8 +6,8 @@ pub(crate) mod store;
 
 pub(crate) use observations::Observations;
 pub(crate) use policy::{
-    Language, Purpose, chapter_language, model_priority, priority_rank, revision, synthesis_device,
-    target_key, verified,
+    Language, Purpose, chapter_language, model_priority, preferred_device, priority_rank, revision,
+    synthesis_device, target_key, verified,
 };
 pub(crate) use store::{Artifact, Rating, SCHEMA, Sample, adoption, rate, rating, sample};
 

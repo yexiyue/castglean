@@ -8,6 +8,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Shared identity for the model resources and their text processing rules.
+pub(crate) fn text_revision(
+    registry: &talechime::Registry,
+    backend: &str,
+    model: &str,
+) -> Option<String> {
+    let resolved = registry.resolve(backend, Some(model)).ok()?;
+    Some(format!(
+        "backend-owned-text-v2:{}:{}",
+        resolved.revision(),
+        resolved.text_semantics_revision()
+    ))
+}
+
 const SNAPSHOT_TTL: Duration = Duration::from_millis(400);
 pub(super) type Memo<T> = tokio::sync::Mutex<Option<CatalogMemo<T>>>;
 pub(super) struct CatalogMemo<T> {

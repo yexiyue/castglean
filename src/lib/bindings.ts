@@ -712,8 +712,6 @@ export type ChapterAudioModel = {
 };
 
 export type ChapterAudioPlanSummary = {
-	backend: string,
-	model: string,
 	models: ChapterAudioModel[],
 	unitCount: number,
 	narrationUnits: number,
@@ -737,9 +735,6 @@ export type ChapterAudioRunView_Deserialize = {
 	status: ChapterAudioStatus,
 	/**  queued | loading | generating | concatenating | finished */
 	stage: string,
-	backend: string,
-	model: string,
-	device: string,
 	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
 	analysisVersionId?: string | null,
@@ -770,9 +765,6 @@ export type ChapterAudioRunView_Serialize = {
 	status: ChapterAudioStatus,
 	/**  queued | loading | generating | concatenating | finished */
 	stage: string,
-	backend: string,
-	model: string,
-	device: string,
 	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
 	analysisVersionId: string | null,

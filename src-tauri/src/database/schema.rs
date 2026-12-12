@@ -2,8 +2,8 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 25;
-const CURRENT_VERSION: &str = "PRAGMA user_version = 25";
+const VERSION: i64 = 26;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 26";
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
@@ -42,7 +42,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         VERSION => return Ok(transaction.commit().await?),
         0 => create_schema(db, &transaction).await?,
         19 | 20 => migrate_assistant(&transaction, version).await?,
-        21 | 23 | 24 => {}
+        21 | 23 | 24 | 25 => {}
         22 => {
             apply(
                 &transaction,
@@ -55,10 +55,41 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     if version < 22 {
         apply(&transaction, crate::tts_routing::SCHEMA).await?;
     }
-    if version != 0 {
-        migrate_chapter_jobs(&transaction).await?;
+    if version < 25 {
+        if version != 0 {
+            migrate_chapter_jobs(&transaction).await?;
+        }
+        create_job_tables(&transaction).await?;
     }
-    apply(&transaction, &[
+    if version != 0 {
+        migrate_audio_runs(&transaction).await?;
+    }
+    apply(&transaction, &[CURRENT_VERSION]).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+// Keep the parent table and its foreign keys intact. A run may span many
+// engines, so its first unit cannot supply any other unit's configuration.
+async fn migrate_audio_runs(tx: &impl ConnectionTrait) -> anyhow::Result<()> {
+    apply(
+        tx,
+        &[
+            "ALTER TABLE chapter_audio_runs RENAME COLUMN models TO old_models",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN models TEXT NOT NULL DEFAULT '[]'",
+            "UPDATE chapter_audio_runs SET models = old_models WHERE old_models IS NOT NULL",
+            "ALTER TABLE chapter_audio_runs DROP COLUMN old_models",
+            "ALTER TABLE chapter_audio_runs DROP COLUMN backend",
+            "ALTER TABLE chapter_audio_runs DROP COLUMN model",
+            "ALTER TABLE chapter_audio_runs DROP COLUMN device",
+            "ALTER TABLE chapter_audio_runs DROP COLUMN text_semantics",
+        ],
+    )
+    .await
+}
+
+async fn create_job_tables(tx: &impl ConnectionTrait) -> anyhow::Result<()> {
+    apply(tx, &[
         "CREATE TABLE IF NOT EXISTS ai_plans (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, items TEXT NOT NULL CHECK(json_valid(items)))",
         "CREATE TABLE IF NOT EXISTS ai_message_queues (session_id TEXT PRIMARY KEY REFERENCES ai_sessions(id) ON DELETE CASCADE, revision INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document)))",
         "CREATE TABLE IF NOT EXISTS analysis_jobs (
@@ -74,10 +105,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         "CREATE UNIQUE INDEX IF NOT EXISTS analysis_chapter_owner ON analysis_jobs(project_id,chapter_id)
             WHERE status IN ('queued','running','cancelling')",
         "CREATE INDEX IF NOT EXISTS analysis_dispatch ON analysis_jobs(status,dispatch_after)",
-        CURRENT_VERSION,
-    ]).await?;
-    transaction.commit().await?;
-    Ok(())
+    ]).await
 }
 
 // Retire obsolete execution identities once, without teaching the runtime to

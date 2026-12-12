@@ -1,13 +1,16 @@
 //! 章节顺序合成。推理对象不离开引擎专用线程；循环对合成接口泛型，
 //! 失败、取消与拼接顺序可在不加载模型的情况下验证。
+#[cfg(test)]
+use super::plan::UnitConfig;
 use super::wav::write_wav;
 use super::{
-    plan::{SynthesisDevice, UnitConfig},
+    plan::EngineConfig,
     store::{self, ChapterAudioState, Finish},
+    style::NarrationStyle,
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
-use crate::engine::EmotionSession;
+use crate::engine::{EmotionSession, InferenceDevice};
 use sea_orm::DatabaseConnection;
 use std::{rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
@@ -42,15 +45,15 @@ struct Utterance<'a> {
 }
 
 trait UnitSynth {
-    fn needs_load(&self, _config: &UnitConfig) -> bool {
+    fn needs_load(&self, _config: &EngineConfig) -> bool {
         false
     }
 
-    async fn load(&mut self, _config: UnitConfig) -> Result<(), String> {
+    async fn load(&mut self, _config: EngineConfig) -> Result<(), String> {
         Ok(())
     }
 
-    async fn select_loaded(&mut self, _config: &UnitConfig) -> Result<(), String> {
+    async fn select_loaded(&mut self, _config: &EngineConfig) -> Result<(), String> {
         Ok(())
     }
 
@@ -90,9 +93,9 @@ async fn synthesize_preset(
 }
 
 enum LoadedModel {
-    Local(Engine),
+    Local(Box<Engine>),
     #[cfg(windows)]
-    Cuda(crate::engine::cuda::Client),
+    Cuda(Box<crate::engine::cuda::Client>),
 }
 
 // A second CPU model is optional. Preserve headroom for loading and synthesis.
@@ -104,8 +107,8 @@ struct ChapterSynth {
     app: tauri::AppHandle,
     registry: talechime::Registry,
     cancel: watch::Receiver<bool>,
-    loaded: Option<(UnitConfig, LoadedModel)>,
-    standby: Option<(UnitConfig, LoadedModel)>,
+    loaded: Option<(EngineConfig, LoadedModel)>,
+    standby: Option<(EngineConfig, LoadedModel)>,
     cpu_cache_enabled: bool,
     #[cfg(test)]
     memory_override: Option<Box<dyn Fn() -> u64>>,
@@ -150,7 +153,7 @@ impl ChapterSynth {
         active.and(standby)
     }
 
-    async fn close_model(model: Option<(UnitConfig, LoadedModel)>) -> Result<(), String> {
+    async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> Result<(), String> {
         match model {
             Some((_, LoadedModel::Local(mut engine))) => {
                 engine.close().await.map_err(|e| e.to_string())
@@ -182,70 +185,66 @@ impl ChapterSynth {
         Ok(())
     }
 
-    async fn open(&mut self, config: &UnitConfig) -> Result<LoadedModel, String> {
+    async fn open(&mut self, config: &EngineConfig) -> Result<LoadedModel, String> {
         if *self.cancel.borrow() {
             return Err("cancelled".into());
         }
-        if UnitConfig::current(&self.registry, &config.backend, &config.model).as_deref()
+        if crate::engine::catalog::text_revision(&self.registry, &config.backend, &config.model)
+            .as_deref()
             != Some(&config.text_semantics)
         {
             return Err("frozen model resources or text processing have changed".into());
         }
-        #[cfg(windows)]
-        if config.device == SynthesisDevice::Cuda {
+        if config.device == InferenceDevice::Cuda {
+            #[cfg(not(windows))]
+            return Err("CUDA runtime unavailable".into());
+            #[cfg(windows)]
             return tokio::select! {
                 loaded = crate::engine::cuda::load(&self.app, &config.model) =>
-                    loaded.map(LoadedModel::Cuda).map_err(|e| e.to_string()),
+                    loaded.map(Box::new).map(LoadedModel::Cuda).map_err(|e| e.to_string()),
                 _ = cancelled(&mut self.cancel) => Err("cancelled".into()),
             };
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
         options.model = Some(config.model.clone());
-        options.device = match config.device {
-            SynthesisDevice::Cpu => talechime::Device::Cpu,
-            SynthesisDevice::Metal => talechime::Device::Metal,
-            SynthesisDevice::Cuda => return Err("CUDA runtime unavailable".into()),
-        };
+        options.device = config.device.into();
         #[cfg(test)]
         {
             self.load_count += 1;
         }
         Engine::load(&self.registry, options, |_| {})
             .await
+            .map(Box::new)
             .map(LoadedModel::Local)
             .map_err(|e| e.to_string())
     }
 }
 
 impl UnitSynth for ChapterSynth {
-    fn needs_load(&self, config: &UnitConfig) -> bool {
+    fn needs_load(&self, config: &EngineConfig) -> bool {
         !self
             .loaded
             .iter()
             .chain(self.standby.iter())
-            .any(|(key, _)| key.same_engine(config))
+            .any(|(key, _)| key == config)
     }
 
-    async fn select_loaded(&mut self, config: &UnitConfig) -> Result<(), String> {
-        if self
-            .standby
-            .as_ref()
-            .is_some_and(|(key, _)| key.same_engine(config))
-        {
+    async fn select_loaded(&mut self, config: &EngineConfig) -> Result<(), String> {
+        if self.standby.as_ref().is_some_and(|(key, _)| key == config) {
             std::mem::swap(&mut self.loaded, &mut self.standby);
             tracing::debug!(event = "chapter_cpu_model_cache_hit", backend = %config.backend, model = %config.model);
         }
         self.release_standby_under_pressure().await
     }
 
-    async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
+    async fn load(&mut self, config: EngineConfig) -> Result<(), String> {
         self.release_standby_under_pressure().await?;
         Self::close_model(self.standby.take()).await?;
-        let cpu_pair = config.device == SynthesisDevice::Cpu
+        let cpu_pair = config.device == InferenceDevice::Cpu
             && self
                 .loaded
                 .as_ref()
-                .is_some_and(|(key, _)| key.device == SynthesisDevice::Cpu);
+                .is_some_and(|(key, _)| key.device == InferenceDevice::Cpu);
         let retain = cpu_pair && self.has_headroom(CPU_CACHE_ADMISSION);
         if !retain {
             if cpu_pair {
@@ -344,7 +343,7 @@ async fn drive<S: UnitSynth>(
         notify(store::set_stage(db, run_id, ChapterAudioStatus::Running, "loading").await?);
     }
     let units = store::units(db, run_id).await?;
-    let chapter_start = units.first().map_or(0, |unit| unit.range_start);
+    let chapter_start = store::chapter_start(&units);
     let emotion = std::cell::LazyCell::new(session);
     for unit in units {
         if *cancel.borrow() {
@@ -380,7 +379,7 @@ async fn drive<S: UnitSynth>(
             notify(store::finish(db, run_id, fail(code::SOURCE, None).await).await?);
             return Ok(());
         };
-        let Some(mut config) = UnitConfig::stored_for_chapter(&run, &unit, chapter_start) else {
+        let Some(mut config) = store::unit_config(&run, &unit, chapter_start) else {
             notify(
                 store::finish(
                     db,
@@ -395,7 +394,7 @@ async fn drive<S: UnitSynth>(
             );
             return Ok(());
         };
-        let needs_load = synth.needs_load(&config);
+        let needs_load = synth.needs_load(&config.engine);
         let stage = if needs_load { "loading" } else { "generating" };
         let executing = store::begin_unit(db, run_id, index, stage).await?;
         let cancelling = executing.status == "cancelling";
@@ -405,9 +404,9 @@ async fn drive<S: UnitSynth>(
         }
         let selecting = std::time::Instant::now();
         let selected = if needs_load {
-            synth.load(config.clone()).await
+            synth.load(config.engine.clone()).await
         } else {
-            synth.select_loaded(&config).await
+            synth.select_loaded(&config.engine).await
         };
         let load_ms = if needs_load {
             selecting.elapsed().as_secs_f64() * 1000.0
@@ -431,20 +430,18 @@ async fn drive<S: UnitSynth>(
                 continue;
             }
         }
-        if let Some(style) = config.style.take_if(|style| style.pending_prediction()) {
+        if let NarrationStyle::Pending { context } = &config.style {
             let prefix = text
                 .get(chapter_start as usize..unit.range_start as usize)
                 .ok_or(ChapterAudioError::InvalidData)?;
-            config.style = style.resolve(emotion.as_ref(), prefix, slice).await;
+            config.style = context.resolve(emotion.as_ref(), prefix, slice).await;
             store::freeze_style(db, &unit, &config).await?;
             if *cancel.borrow() {
                 continue;
             }
         }
-        let instruction = config
-            .style
-            .as_ref()
-            .and_then(|style| style.instruction(&config.backend));
+        let engine = &config.engine;
+        let instruction = config.style.instruction(&engine.backend);
         // Device routing samples measure speech synthesis only.
         let unit_started = std::time::Instant::now();
         let result = synth
@@ -525,10 +522,10 @@ async fn drive<S: UnitSynth>(
             if let Err(error) = crate::tts_routing::sample(
                 db,
                 crate::tts_routing::Sample {
-                    backend: &config.backend,
-                    model: &config.model,
-                    revision: &config.text_semantics,
-                    device: config.device.as_str(),
+                    backend: &engine.backend,
+                    model: &engine.model,
+                    revision: &engine.text_semantics,
+                    device: engine.device.as_str(),
                     cold: needs_load,
                     preview: false,
                     wait_ms: first_ms.map_or(0.0, |_| wait_ms),

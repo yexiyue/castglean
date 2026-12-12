@@ -3,7 +3,7 @@
 //! 数据库是任务与单元事实的权威；内存里只保留在途任务的取消信号与媒体
 //! 身份到文件的映射（启动时从数据库重建）。
 use super::{
-    plan::Plan,
+    plan::{self, Plan, UnitConfig},
     reuse::{RedoScope, redo_scope, same_inputs},
     types::*,
 };
@@ -39,6 +39,38 @@ pub(super) use lifecycle::{freeze_style, retake_artifact};
 mod staging;
 pub(super) use staging::media_id;
 use staging::{Staged, discard_inherited, stage_inherited};
+
+pub(super) fn chapter_start(units: &[unit::Model]) -> i32 {
+    units.first().map_or(0, |unit| unit.range_start)
+}
+
+/// Only a spoken unit's own snapshot is executable. The run summary is for display.
+pub(super) fn unit_config(run: &run::Model, unit: &unit::Model, start: i32) -> Option<UnitConfig> {
+    if unit.status == "empty"
+        || unit.voice.is_empty()
+        || run.mode != plan::mode_for_version(run.analysis_version_id.as_deref()).as_str()
+    {
+        return None;
+    }
+    // Serde also accepts positional arrays for structs. Require named fields at every level.
+    let snapshot: serde_json::Value = serde_json::from_str(unit.config.as_deref()?).ok()?;
+    snapshot.get("engine")?.as_object()?;
+    let style = snapshot.get("style")?.as_object()?;
+    if let Some(context) = style.get("context") {
+        context.as_object()?;
+    }
+    let config: UnitConfig = serde_json::from_value(snapshot).ok()?;
+    let engine = &config.engine;
+    config
+        .style
+        .valid_for(
+            &engine.backend,
+            &engine.model,
+            u32::try_from(start).ok()?,
+            unit.status == "done",
+        )
+        .then_some(config)
+}
 
 const ACTIVE: [&str; 3] = ["queued", "running", "cancelling"];
 
@@ -422,14 +454,9 @@ async fn write_run(
     } = draft;
     let count = |value: usize| i32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
     let inherited = count(staged.len())?;
-    // The original NOT NULL run columns mirror the first spoken unit.
-    let config = &plan
-        .units
-        .iter()
-        .find(|unit| !unit.empty)
-        .or_else(|| plan.units.first())
-        .ok_or(ChapterAudioError::InvalidData)?
-        .config;
+    if plan.units.is_empty() {
+        return Err(ChapterAudioError::InvalidData);
+    }
     let models =
         serde_json::to_string(&plan.models()).map_err(|_| ChapterAudioError::InvalidData)?;
     let transaction = db.begin().await.map_err(write_failed)?;
@@ -441,11 +468,7 @@ async fn write_run(
         mode: Set(plan.mode().as_str().into()),
         source_id: Set(plan.source_id.clone()),
         source_sha256: Set(plan.source_sha256.clone()),
-        backend: Set(config.backend.clone()),
-        model: Set(config.model.clone()),
-        device: Set(config.device.as_str().into()),
-        models: Set(Some(models)),
-        text_semantics: Set(config.text_semantics.clone()),
+        models: Set(models),
         status: Set("queued".into()),
         stage: Set("queued".into()),
         unit_count: Set(count(plan.units.len())?),
@@ -509,13 +532,15 @@ async fn write_run(
     for (index, planned) in plan.units.iter().enumerate() {
         let (target_kind, character_id) = planned.target.columns();
         let inherited = pending.next_if(|unit| unit.index == index);
-        let config = match inherited.and_then(|unit| unit.config.as_ref()) {
-            Some(frozen) => Some(frozen.clone()),
-            None if planned.empty => None,
-            None => Some(
-                serde_json::to_string(&planned.config)
-                    .map_err(|_| ChapterAudioError::InvalidData)?,
-            ),
+        let (status, config) = match (&planned.config, inherited) {
+            (Some(_), Some(unit)) => ("done", Some(unit.config.clone())),
+            (Some(config), None) => {
+                let json =
+                    serde_json::to_string(config).map_err(|_| ChapterAudioError::InvalidData)?;
+                ("pending", Some(json))
+            }
+            (None, None) => ("empty", None),
+            (None, Some(_)) => return Err(ChapterAudioError::InvalidData),
         };
         unit::ActiveModel {
             id: Set(uuid::Uuid::new_v4().to_string()),
@@ -529,14 +554,7 @@ async fn write_run(
             character_id: Set(character_id.to_owned()),
             voice: Set(planned.voice.clone()),
             config: Set(config),
-            status: Set(if inherited.is_some() {
-                "done"
-            } else if planned.empty {
-                "empty"
-            } else {
-                "pending"
-            }
-            .into()),
+            status: Set(status.into()),
             media_id: Set(inherited.map(|unit| unit.media.clone())),
             duration_ms: Set(inherited.map(|unit| unit.duration)),
             error: Set(None),
@@ -582,18 +600,6 @@ pub(crate) async fn run_view(
         .map(|c| c.title)
         .unwrap_or_default();
     let count = |value: i32| u32::try_from(value).map_err(|_| ChapterAudioError::InvalidData);
-    let models: Vec<ChapterAudioModel> = match &row.models {
-        Some(value) => serde_json::from_str(value).map_err(|_| ChapterAudioError::InvalidData)?,
-        None => vec![ChapterAudioModel {
-            backend: row.backend.clone(),
-            model: row.model.clone(),
-            device: row.device.clone(),
-        }],
-    };
-    let single = models.first().filter(|_| models.len() == 1);
-    let device = models
-        .first()
-        .filter(|first| models.iter().all(|model| model.device == first.device));
     Ok(ChapterAudioRunView {
         id: row.id.clone(),
         project_id: row.project_id.clone(),
@@ -601,12 +607,7 @@ pub(crate) async fn run_view(
         chapter_title,
         status: ChapterAudioStatus::parse(&row.status).ok_or(ChapterAudioError::InvalidData)?,
         stage: row.stage.clone(),
-        backend: single
-            .map(|model| model.backend.clone())
-            .unwrap_or_default(),
-        model: single.map(|model| model.model.clone()).unwrap_or_default(),
-        device: device.map(|model| model.device.clone()).unwrap_or_default(),
-        models,
+        models: serde_json::from_str(&row.models).map_err(|_| ChapterAudioError::InvalidData)?,
         mode: ChapterAudioMode::parse(&row.mode)?,
         analysis_version_id: row.analysis_version_id.clone(),
         unit_count: count(row.unit_count)?,
@@ -660,8 +661,9 @@ pub(crate) async fn status_view(
     } else {
         HashMap::new()
     };
-    let units = units(db, &row.id)
-        .await?
+    let rows = units(db, &row.id).await?;
+    let start = chapter_start(&rows);
+    let units = rows
         .into_iter()
         .map(|u| {
             let number =
@@ -673,9 +675,7 @@ pub(crate) async fn status_view(
             } else {
                 character_id.as_ref().and_then(|id| names.get(id).cloned())
             };
-            let model = (u.status != "empty")
-                .then(|| super::plan::UnitConfig::stored(row, &u).map(|config| config.model_view()))
-                .flatten();
+            let model = unit_config(row, &u, start).map(|config| config.engine.model_view());
             Ok(ChapterAudioUnitView {
                 index: number(u.index)?,
                 range: ByteRange {

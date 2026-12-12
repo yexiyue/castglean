@@ -187,8 +187,6 @@ pub(crate) struct ChapterAudioModel {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChapterAudioPlanSummary {
-    pub backend: String,
-    pub model: String,
     pub models: Vec<ChapterAudioModel>,
     pub unit_count: u32,
     pub narration_units: u32,
@@ -266,9 +264,6 @@ pub(crate) struct ChapterAudioRunView {
     pub status: ChapterAudioStatus,
     /// queued | loading | generating | concatenating | finished
     pub stage: String,
-    pub backend: String,
-    pub model: String,
-    pub device: String,
     pub models: Vec<ChapterAudioModel>,
     pub mode: ChapterAudioMode,
     pub analysis_version_id: Option<String>,

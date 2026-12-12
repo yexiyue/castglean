@@ -194,8 +194,8 @@ mod tests {
         let writer = db.begin().await.unwrap();
         let run_id = uuid::Uuid::new_v4().to_string();
         writer.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, "INSERT INTO chapter_audio_runs
-            (id,project_id,chapter_id,mode,source_id,source_sha256,backend,model,device,text_semantics,status,stage,unit_count,completed_units,revision,created_at)
-            VALUES (?,'project','chapter','narrator','source','sha','kokoro','test','cpu','test','running','generating',1,0,1,'1')", [run_id.clone().into()])).await.unwrap();
+            (id,project_id,chapter_id,mode,source_id,source_sha256,status,stage,unit_count,completed_units,revision,created_at)
+            VALUES (?,'project','chapter','narrator','source','sha','running','generating',1,0,1,'1')", [run_id.clone().into()])).await.unwrap();
         let mut deletion = Box::pin(remove(&db, "project"));
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(50), &mut deletion)

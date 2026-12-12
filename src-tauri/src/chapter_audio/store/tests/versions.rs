@@ -25,20 +25,11 @@ async fn derived_runs_inherit_identical_units_and_only_redo_changed_ones() {
     ))
     .await
     .unwrap();
-    let mut model_changed_with_same_voice = plan(4);
-    model_changed_with_same_voice.units[2].config = UnitConfig {
-        backend: "moss".into(),
-        model: "nano-candle".into(),
-        device: SynthesisDevice::Cpu,
-        text_semantics: base.text_semantics.clone(),
-        style: None,
-    };
-    let same_name = redo_scope(
-        &base,
-        &base_units,
-        &model_changed_with_same_voice,
-        has_audio_in(&state),
-    );
+    let mut other_engine = plan(4);
+    let engine = &mut other_engine.units[2].config.as_mut().unwrap().engine;
+    engine.backend = "moss".into();
+    engine.model = "nano-candle".into();
+    let same_name = redo_scope(&base, &base_units, &other_engine, has_audio_in(&state));
     assert_eq!(same_name.redo_indexes(), vec![2]);
     assert_eq!(same_name.summary().inheritable_units, 2);
     let scope = redo_scope(&base, &base_units, &changed, has_audio_in(&state));
@@ -145,43 +136,38 @@ async fn result_frozen_before_a_binding_change_does_not_replace_the_adopted_vers
 async fn units_without_readable_audio_or_with_other_inputs_are_redone() {
     let (root, db) = db().await;
     let state = audio_state(&root);
-    insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+    let plan = plan(4);
+    insert(&db, "base", "p", "c", &plan, SourceCheck::Fixture)
         .await
         .unwrap();
-    generated(&db, &state, "base").await;
-    let base = find(&db, "base").await.unwrap();
+    let base = generated(&db, &state, "base").await;
     let base_units = units(&db, "base").await.unwrap();
-    assert!(same_inputs(&base, &plan(4)));
-    let mut legacy = base.clone();
-    legacy.models = None;
-    let mut old_units = base_units.clone();
-    for unit in &mut old_units {
+    assert!(plan_matches(&base, &plan, &base_units));
+    assert!(base_units[0].config.is_none());
+    let mut damaged = base_units.clone();
+    damaged[2].config = None;
+    assert!(!plan_matches(&base, &plan, &damaged));
+    assert_eq!(
+        redo_scope(&base, &damaged, &plan, has_audio_in(&state)).redo_indexes(),
+        [2]
+    );
+    for unit in &mut damaged {
         unit.config = None;
     }
-    assert!(plan_matches(&legacy, &plan(4), &old_units));
-    for mutated in [
-        run::Model {
-            model: "other-model".into(),
-            ..legacy.clone()
-        },
-        run::Model {
-            text_semantics: "new-model:test-text".into(),
-            ..legacy.clone()
-        },
-        run::Model {
-            mode: "narrator".into(),
-            ..legacy.clone()
-        },
-    ] {
-        assert!(!plan_matches(&mutated, &plan(4), &old_units));
-        assert_eq!(
-            redo_scope(&mutated, &old_units, &plan(4), has_audio_in(&state)).redo_indexes(),
-            vec![1, 2, 3]
-        );
-    }
+    assert_eq!(
+        redo_scope(&base, &damaged, &plan, has_audio_in(&state)).redo_indexes(),
+        [1, 2, 3]
+    );
+    let mut other_mode = base.clone();
+    other_mode.mode = "narrator".into();
+    assert!(!plan_matches(&other_mode, &plan, &base_units));
+    assert_eq!(
+        redo_scope(&other_mode, &base_units, &plan, has_audio_in(&state)).redo_indexes(),
+        [1, 2, 3]
+    );
     // 产物文件已不存在的单元不沿用，回到重做。
     std::fs::remove_file(state.unit_path("base", 1)).unwrap();
-    let scope = redo_scope(&base, &base_units, &plan(4), has_audio_in(&state));
+    let scope = redo_scope(&base, &base_units, &plan, has_audio_in(&state));
     assert_eq!(scope.summary().inheritable_units, 2);
     assert_eq!(scope.summary().redo_indexes, vec![1]);
     let derived = derive(
@@ -191,7 +177,7 @@ async fn units_without_readable_audio_or_with_other_inputs_are_redone() {
             run_id: "redo",
             project_id: "p",
             chapter_id: "c",
-            plan: &plan(4),
+            plan: &plan,
             parent: &base,
             kind: ChapterAudioKind::Redo,
             source_check: SourceCheck::Fixture,
@@ -545,13 +531,12 @@ async fn derived_runs_inherit_pauses_that_still_anchor_to_a_boundary() {
         line: 0,
         target: BindingTarget::Narrator.into(),
         voice: "zf_001".into(),
-        config: UnitConfig::fixture(),
-        empty: false,
+        config: Some(UnitConfig::fixture()),
     };
     let merged = Plan {
         units: vec![
             PlannedUnit {
-                empty: true,
+                config: None,
                 ..spoken("s0", 0, 3)
             },
             spoken("s1", 3, 9),
@@ -642,8 +627,12 @@ async fn redo_preview_is_read_only_and_only_reports_compatible_sources() {
         None
     );
     let mut other_model = changed.clone();
-    for unit in &mut other_model.units {
-        unit.config.model = "other-model".into();
+    for config in other_model
+        .units
+        .iter_mut()
+        .filter_map(|unit| unit.config.as_mut())
+    {
+        config.engine.model = "other-model".into();
     }
     assert_eq!(
         redo_preview(&db, &state, &other_model, "p", "c", "base")

@@ -13,7 +13,7 @@ pub(super) struct Staged {
     pub index: usize,
     pub media: String,
     pub duration: f64,
-    pub config: Option<String>,
+    pub config: String,
 }
 
 /// 沿用单元先落为派生任务目录内的独立副本（同卷硬链接，失败回退复制）；
@@ -52,7 +52,10 @@ pub(super) fn stage_inherited(
                 index: *index,
                 media: media_id(),
                 duration: source.duration_ms.unwrap_or_default(),
-                config: source.config.clone(),
+                config: source
+                    .config
+                    .clone()
+                    .ok_or(ChapterAudioError::InvalidData)?,
             })
         })
         .collect();

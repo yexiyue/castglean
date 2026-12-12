@@ -3,20 +3,18 @@ use super::*;
 #[tokio::test]
 async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
     struct Switching {
-        loaded: Option<UnitConfig>,
+        loaded: Option<EngineConfig>,
         loads: Vec<String>,
         fail_moss: bool,
         fake: Fake,
     }
 
     impl UnitSynth for Switching {
-        fn needs_load(&self, config: &UnitConfig) -> bool {
-            self.loaded
-                .as_ref()
-                .is_none_or(|current| !current.same_engine(config))
+        fn needs_load(&self, config: &EngineConfig) -> bool {
+            self.loaded.as_ref() != Some(config)
         }
 
-        async fn load(&mut self, config: UnitConfig) -> Result<(), String> {
+        async fn load(&mut self, config: EngineConfig) -> Result<(), String> {
             self.loads.push(config.model.clone());
             if self.fail_moss && config.backend == "moss" {
                 return Err("test model load failed".into());
@@ -32,7 +30,7 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
 
     let fx = fixture().await;
     let mut mixed = fixture_plan();
-    let moss = &mut mixed.units[2].config;
+    let moss = &mut mixed.units[2].config.as_mut().unwrap().engine;
     moss.backend = "moss".into();
     moss.model = "nano-candle".into();
 
@@ -84,7 +82,12 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
     let units = store::units(&fx.db, "mixed").await.unwrap();
     assert_eq!(units[0].status, "done");
     let mut changed = mixed.clone();
-    changed.units[2].config.text_semantics = "changed-resource".into();
+    changed.units[2]
+        .config
+        .as_mut()
+        .unwrap()
+        .engine
+        .text_semantics = "changed-resource".into();
     assert!(!reuse::resumable(&failed, &changed, &units));
     assert!(reuse::resumable(&failed, &mixed, &units));
 
@@ -356,7 +359,7 @@ async fn chapter_without_speakable_text_fails_instead_of_publishing_silence() {
     fx.db
         .execute_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "UPDATE chapter_audio_units SET status = 'empty'",
+            "UPDATE chapter_audio_units SET status = 'empty', config = NULL",
         ))
         .await
         .unwrap();

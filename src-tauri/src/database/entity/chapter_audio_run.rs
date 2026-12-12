@@ -13,12 +13,9 @@ pub struct Model {
     pub mode: String,
     pub source_id: String,
     pub source_sha256: String,
-    pub backend: String,
-    pub model: String,
-    pub device: String,
-    pub models: Option<String>,
-    /// 文本处理与引擎语义版本，续跑时必须一致。
-    pub text_semantics: String,
+    /// Distinct models for display. Execution settings belong to each spoken unit.
+    #[sea_orm(default_value = "[]")]
+    pub models: String,
     /// queued | running | cancelling | cancelled | failed | interrupted | succeeded
     pub status: String,
     /// queued | loading | generating | concatenating | finished

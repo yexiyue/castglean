@@ -63,6 +63,9 @@ pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
+pub(crate) use tests::restore_v25_audio_schema;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use sea_orm::{ConnectionTrait, DbBackend, EntityTrait, Statement};
@@ -70,6 +73,21 @@ mod tests {
     async fn execute(db: &DatabaseConnection, sql: &str) -> Result<(), sea_orm::DbErr> {
         db.execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
             .await?;
+        Ok(())
+    }
+
+    /// Downgrade the empty audio table before testing any migration from v19–25.
+    pub(crate) async fn restore_v25_audio_schema(db: &DatabaseConnection) -> anyhow::Result<()> {
+        for sql in [
+            "ALTER TABLE chapter_audio_runs DROP COLUMN models",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN backend TEXT NOT NULL",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN model TEXT NOT NULL",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN device TEXT NOT NULL",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN text_semantics TEXT NOT NULL",
+            "ALTER TABLE chapter_audio_runs ADD COLUMN models TEXT",
+        ] {
+            execute(db, sql).await?;
+        }
         Ok(())
     }
 
@@ -109,6 +127,76 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v25_preserves_audio_and_does_not_repeat_the_job_migration() -> anyhow::Result<()> {
+        let (_root, db) = fixture().await;
+        restore_v25_audio_schema(&db).await?;
+        session(&db, "unchanged").await;
+        run(&db, "agent", "unchanged", "request", "running").await?;
+        execute(&db, r#"INSERT INTO chapter_audio_runs
+            (id, project_id, chapter_id, mode, source_id, source_sha256, backend, model, device,
+             text_semantics, models, status, stage, unit_count, completed_units, revision, created_at,
+             final_media_id)
+            VALUES ('r', 'p', 'c', 'narrator', 's', 'sha', 'kokoro', 'zh', 'cpu', 'test',
+                    '[{"backend":"kokoro","model":"zh","device":"cpu"}]',
+                    'succeeded', 'finished', 1, 1, 1, '1', 'chapter-wav'),
+                   ('other', 'p', 'c', 'narrator', 's', 'sha', 'kokoro', 'zh', 'cpu', 'test',
+                    NULL, 'failed', 'finished', 1, 0, 1, '1', NULL)"#).await?;
+        execute(
+            &db,
+            r#"INSERT INTO chapter_audio_units
+            (id, run_id, "index", segment_id, range_start, range_end, line, target_kind,
+             character_id, voice, config, status, media_id)
+            VALUES ('u', 'r', 0, 'seg', 0, 3, 0, 'narrator', '', 'zf_001',
+                    '{"original":true}', 'done', 'unit-wav')"#,
+        )
+        .await?;
+        execute(&db, "PRAGMA user_version = 25").await?;
+        schema::initialize(&db).await?;
+        schema::initialize(&db).await?;
+
+        let audio = entity::chapter_audio_run::Entity::find_by_id("r")
+            .one(&db)
+            .await?
+            .unwrap();
+        assert_eq!(
+            audio.models,
+            r#"[{"backend":"kokoro","model":"zh","device":"cpu"}]"#
+        );
+        assert_eq!(audio.final_media_id.as_deref(), Some("chapter-wav"));
+        let other = entity::chapter_audio_run::Entity::find_by_id("other")
+            .one(&db)
+            .await?
+            .unwrap();
+        assert_eq!(other.models, "[]");
+        let unit = entity::chapter_audio_unit::Entity::find_by_id("u")
+            .one(&db)
+            .await?
+            .unwrap();
+        assert_eq!(unit.run_id, audio.id);
+        assert_eq!(unit.config.as_deref(), Some(r#"{"original":true}"#));
+        assert_eq!(unit.media_id.as_deref(), Some("unit-wav"));
+        let job = entity::ai_run::Entity::find_by_id("agent")
+            .one(&db)
+            .await?
+            .unwrap();
+        assert_eq!(job.status, "running");
+        let obsolete = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT name FROM pragma_table_info('chapter_audio_runs')
+             WHERE name IN ('backend','model','device','text_semantics','old_models')",
+            ))
+            .await?;
+        assert!(obsolete.is_empty());
+        assert!(
+            execute(&db, "UPDATE chapter_audio_runs SET models = NULL")
+                .await
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn v24_adds_analysis_jobs_without_rewriting_existing_projects_or_history() {
         let (_root, db) = fixture().await;
         session(&db, "old").await;
@@ -116,6 +204,7 @@ mod tests {
             .await
             .unwrap();
         execute(&db, "DROP TABLE analysis_jobs").await.unwrap();
+        restore_v25_audio_schema(&db).await.unwrap();
         execute(&db, "PRAGMA user_version = 24").await.unwrap();
         schema::initialize(&db).await.unwrap();
         schema::initialize(&db).await.unwrap();
@@ -155,6 +244,7 @@ mod tests {
             WHERE id='listen'"#).await.unwrap();
         execute(&db, r#"INSERT INTO listening_batches VALUES ('batch','p',
             '{"formatVersion":1,"items":[{"analysis_id":"orphan","chapter":{"runId":"audio"}},{"chapter":{"title":"next"}}]}')"#).await.unwrap();
+        restore_v25_audio_schema(&db).await.unwrap();
         execute(&db, "PRAGMA user_version = 24").await.unwrap();
         schema::initialize(&db).await.unwrap();
         let row = entity::ai_run::Entity::find_by_id("listen")
@@ -306,19 +396,21 @@ mod tests {
     #[tokio::test]
     async fn current_schema_enforces_chapter_audio_constraints() {
         let (_root, db) = fixture().await;
+        let insert_run = |id: &str, status: &str| {
+            format!(
+                "INSERT INTO chapter_audio_runs (
+                    id, project_id, chapter_id, analysis_version_id, mode, source_id, source_sha256,
+                    status, stage, unit_count, completed_units, revision, created_at
+                 ) VALUES ('{id}', 'p', 'c', 'v', 'multi_role', 'source', 'sha',
+                    '{status}', 'queued', 1, 0, 0, '1')"
+            )
+        };
+        execute(&db, &insert_run("r1", "succeeded")).await.unwrap();
         assert!(
-        execute(
-            &db,
-            "INSERT INTO chapter_audio_runs (id, project_id, chapter_id, analysis_version_id, mode, source_id, \
-             source_sha256, backend, model, device, text_semantics, status, stage, unit_count, completed_units, \
-             failed_index, error, error_detail, final_media_id, final_duration_ms, created_at, \
-             finished_at, revision, current_index) VALUES ('r1', 'p', 'c', 'v', 'multi_role', 'source', 'sha', 'kokoro', '1.1-zh', 'cpu', 'test', \
-             'succeeded', 'finished', 1, 1, NULL, NULL, NULL, NULL, NULL, '1', NULL, 0, NULL)"
-        )
-        .await
-        .is_ok(),
-        "run row shape matches the entity"
-    );
+            execute(&db, "UPDATE chapter_audio_runs SET models = NULL")
+                .await
+                .is_err()
+        );
         for (id, ok) in [("u1", true), ("u2", false)] {
             let result = execute(
                 &db,
@@ -332,16 +424,9 @@ mod tests {
             .await;
             assert_eq!(result.is_ok(), ok, "unit order is unique within a run");
         }
-        let active = |id: &str, status: &str| {
-            format!(
-                "INSERT INTO chapter_audio_runs (id, project_id, chapter_id, analysis_version_id, mode, source_id, source_sha256, backend, model, device, text_semantics, status, stage, unit_count, completed_units, revision, current_index, failed_index, error, error_detail, final_media_id, final_duration_ms, created_at, finished_at) VALUES ('{id}', 'p', 'c', 'v', 'multi_role', 'source', 'sha', 'kokoro', \
-             '1.1-zh', 'cpu', 'test', '{status}', 'queued', 1, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, \
-             '1', NULL)"
-            )
-        };
-        assert!(execute(&db, &active("r2", "queued")).await.is_ok());
+        assert!(execute(&db, &insert_run("r2", "queued")).await.is_ok());
         assert!(
-            execute(&db, &active("r3", "running")).await.is_err(),
+            execute(&db, &insert_run("r3", "running")).await.is_err(),
             "at most one active run exists at a time"
         );
         let version = db
@@ -352,16 +437,17 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 25);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 26);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
-            "SELECT kind, adoption, inherited_units, dropped_pauses, parent_run_id FROM chapter_audio_runs WHERE id = 'r2'",
+            "SELECT kind, adoption, inherited_units, dropped_pauses, parent_run_id, models FROM chapter_audio_runs WHERE id = 'r2'",
         ))
         .await
         .unwrap()
         .unwrap();
+        assert_eq!(defaults.try_get::<String>("", "models").unwrap(), "[]");
         assert_eq!(
             defaults.try_get::<String>("", "kind").unwrap(),
             "generation"
@@ -376,7 +462,7 @@ mod tests {
                 .is_none()
         );
         // 每章每种制作方式至多一个当前采用版本：原版本让位后才能登记新的。
-        execute(&db, &active("r4", "cancelled")).await.unwrap();
+        execute(&db, &insert_run("r4", "cancelled")).await.unwrap();
         execute(
             &db,
             "UPDATE chapter_audio_runs SET adoption = 'adopted' WHERE id = 'r1'",
@@ -422,6 +508,7 @@ mod tests {
             "INSERT INTO tts_comparison_ballots VALUES ('ballot', 'legacy', 'b')",
         )
         .await?;
+        restore_v25_audio_schema(&db).await?;
         execute(&db, "PRAGMA user_version = 22").await?;
         db.close().await?;
         let db = open(&root.path().join("test.sqlite3")).await?;
@@ -632,6 +719,7 @@ mod tests {
         ] {
             execute(&db, &format!("DROP TABLE {table}")).await.unwrap();
         }
+        restore_v25_audio_schema(&db).await.unwrap();
         execute(&db, "PRAGMA user_version = 20").await.unwrap();
         db.close().await.unwrap();
 
@@ -699,6 +787,7 @@ mod tests {
         run(&db, "old-run", "legacy", "old-request", "queued")
             .await
             .unwrap();
+        restore_v25_audio_schema(&db).await.unwrap();
         execute(&db, "PRAGMA user_version = 19").await.unwrap();
         db.close().await.unwrap();
 

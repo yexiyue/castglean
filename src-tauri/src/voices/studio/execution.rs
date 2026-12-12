@@ -151,8 +151,7 @@ async fn execute(
             style,
         } => {
             let started = std::time::Instant::now();
-            let revision =
-                crate::chapter_audio::plan::UnitConfig::current(&registry, backend, model);
+            let revision = crate::engine::catalog::text_revision(&registry, backend, model);
             let mut options = ModelOptions::new(backend, registry.root());
             options.model = Some(model.clone());
             options.device = (*device).into();
@@ -183,11 +182,6 @@ async fn execute(
                 && let Some(revision) = revision
                 && let Some(db) = app.try_state::<sea_orm::DatabaseConnection>()
             {
-                let device = match device {
-                    crate::engine::InferenceDevice::Cpu => "cpu",
-                    crate::engine::InferenceDevice::Metal => "metal",
-                    crate::engine::InferenceDevice::Cuda => "cuda",
-                };
                 let wait_ms = wait.as_secs_f64() * 1000.0;
                 if let Err(error) = crate::tts_routing::sample(
                     db.inner(),
@@ -195,7 +189,7 @@ async fn execute(
                         backend,
                         model,
                         revision: &revision,
-                        device,
+                        device: device.as_str(),
                         cold: true,
                         preview: true,
                         wait_ms,

@@ -136,7 +136,10 @@ pub(crate) fn inherit(
             .iter()
             .position(|unit| unit.range.end == end)
             .filter(|&index| {
-                !plan.units[index].empty && plan.units[index + 1..].iter().any(|unit| !unit.empty)
+                plan.units[index].config.is_some()
+                    && plan.units[index + 1..]
+                        .iter()
+                        .any(|unit| unit.config.is_some())
             })
     };
     let mut next = Vec::new();
@@ -366,7 +369,7 @@ pub(crate) async fn valid(
         .iter()
         .filter(|unit| unit.status != "empty")
         .all(|unit| {
-            let Some(config) = super::plan::UnitConfig::stored(row, unit) else {
+            let Some(config) = store::unit_config(row, unit, binding.start as i32) else {
                 return false;
             };
             let voice = if unit.target_kind.starts_with("group_") {
@@ -391,6 +394,6 @@ pub(crate) async fn valid(
                     .and_then(|binding| binding.voice.as_ref())
             };
             matches!(voice, Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice })
-            if backend == &config.backend && model == &config.model && voice == &unit.voice)
+            if backend == &config.engine.backend && model == &config.engine.model && voice == &unit.voice)
         }))
 }

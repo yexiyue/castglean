@@ -5,6 +5,33 @@ use super::*;
 use crate::voice_binding::VoiceRef;
 use serde_json::json;
 
+#[test]
+fn unit_snapshots_keep_style_out_of_the_engine_identity() -> anyhow::Result<()> {
+    let mut config = UnitConfig::fixture();
+    config.engine.backend = "qwen".into();
+    config.engine.model = "1.7b-customvoice".into();
+    let engine = serde_json::to_value(&config.engine)?;
+    assert!(serde_json::from_value::<UnitConfig>(engine.clone()).is_err());
+    for (style, state) in [
+        (NarrationStyle::Off {}, "off"),
+        (NarrationStyle::pending(0), "pending"),
+        (NarrationStyle::joyful(), "resolved"),
+    ] {
+        config.style = style;
+        let mut snapshot = serde_json::to_value(&config)?;
+        assert_eq!(snapshot["engine"], engine);
+        assert_eq!(snapshot["style"]["state"], state);
+        assert_eq!(snapshot["style"].get("cue").is_some(), state == "resolved");
+        assert_eq!(
+            serde_json::from_value::<UnitConfig>(snapshot.clone())?,
+            config
+        );
+        snapshot["style"]["cue"] = json!(null);
+        assert!(serde_json::from_value::<UnitConfig>(snapshot).is_err());
+    }
+    Ok(())
+}
+
 fn assemble(
     text: &str,
     version_id: &str,
@@ -95,8 +122,8 @@ fn kokoro(voices: &'static [&'static str]) -> impl Fn(&str, &str) -> Option<Mode
             text_semantics: "test-model:test-text".into(),
             ready: true,
             preset: true,
-            style: None,
-            device: Ok(SynthesisDevice::Cpu),
+            style: NarrationStyle::Off {},
+            device: Ok(InferenceDevice::Cpu),
             voices: voices.iter().map(|v| v.to_string()).collect(),
             state: "Ready".into(),
         })
@@ -262,7 +289,7 @@ fn assemble_builds_units_with_voices_in_source_order() {
         &bindings,
         kokoro(&["zf_001", "zm_008"]),
     ));
-    let config = &plan.units[0].config;
+    let config = &plan.units[0].config.as_ref().unwrap().engine;
     assert_eq!(
         (config.backend.as_str(), config.model.as_str()),
         ("kokoro", "1.1-zh-g2pw")
@@ -271,7 +298,7 @@ fn assemble_builds_units_with_voices_in_source_order() {
     assert_eq!(config.text_semantics, "test-model:test-text");
     let voices: Vec<_> = plan.units.iter().map(|u| u.voice.as_str()).collect();
     assert_eq!(voices, ["zf_001", "zm_008"]);
-    assert!(plan.units.iter().all(|u| !u.empty));
+    assert!(plan.units.iter().all(|u| u.config.is_some()));
     let summary = plan.summary();
     assert_eq!(
         (
@@ -444,13 +471,11 @@ fn assemble_blocks_library_voices_and_checks_each_preset_model() {
                 }
             })
         };
-        let plan = ready(assemble_devices(Ok(SynthesisDevice::Metal)));
+        let plan = ready(assemble_devices(Ok(InferenceDevice::Metal)));
         assert_eq!(plan.models().len(), 2);
-        assert!(
-            plan.units
-                .iter()
-                .any(|unit| { unit.voice == "Weiguo" && unit.config.model == model })
-        );
+        assert!(plan.units.iter().any(|unit| {
+            unit.voice == "Weiguo" && unit.config.as_ref().unwrap().engine.model == model
+        }));
         let blockers = blocked(assemble_devices(Err(
             ChapterAudioBlockerKind::MetalUnavailable,
         )));
@@ -462,7 +487,6 @@ fn assemble_blocks_library_voices_and_checks_each_preset_model() {
 
 #[test]
 fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
-    use crate::chapter_audio::style::NarrationStyle;
     let text = "前章。好开心！  ";
     let start = "前章。".len();
     let end = text.trim_end().len();
@@ -480,8 +504,8 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
             text_semantics: "test".into(),
             ready: true,
             preset: true,
-            style: Some(NarrationStyle::pending(start as u32)),
-            device: Ok(SynthesisDevice::Cpu),
+            style: NarrationStyle::pending(start as u32),
+            device: Ok(InferenceDevice::Cpu),
             voices: vec!["uncle_fu".into()],
             state: "Ready".into(),
         })
@@ -512,18 +536,17 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
         facts,
     ));
     assert_eq!(
-        single.units[0].config.style,
-        Some(NarrationStyle::pending(start as u32))
+        single.units[0].config.as_ref().unwrap().style,
+        NarrationStyle::pending(start as u32)
     );
     assert_eq!(single.units[0].config, multi.units[0].config);
     assert_eq!(single.units[0].range, multi.units[0].range);
-    assert!(multi.units[1].empty && multi.units[1].config.style.is_none());
+    assert!(multi.units[1].config.is_none());
 }
 
 #[tokio::test]
 #[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
 async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
-    use crate::chapter_audio::style::NarrationStyle;
     let root = tempfile::tempdir().unwrap();
     let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
     let engine = crate::engine::EngineState::new(
@@ -537,14 +560,17 @@ async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
     let kokoro = preset("kokoro", "1.1-zh-g2pw", "zf_001");
     for start in [None, Some(9)] {
         let facts = preflight::model_facts(&engine, vec![&qwen, &vox, &kokoro], start, |_, _| {
-            Ok(SynthesisDevice::Cpu)
+            Ok(InferenceDevice::Cpu)
         })
         .await
         .unwrap();
-        let expected = start.map(NarrationStyle::pending);
+        let expected = start.map_or(NarrationStyle::Off {}, NarrationStyle::pending);
         assert_eq!(facts("qwen", "1.7b-customvoice").unwrap().style, expected);
         assert_eq!(facts("voxcpm", "2b-q8_0").unwrap().style, expected);
-        assert!(facts("kokoro", "1.1-zh-g2pw").unwrap().style.is_none());
+        assert_eq!(
+            facts("kokoro", "1.1-zh-g2pw").unwrap().style,
+            NarrationStyle::Off {}
+        );
     }
 }
 
@@ -562,8 +588,8 @@ fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
             text_semantics: "test-model:test-text".into(),
             ready: false,
             preset: true,
-            style: None,
-            device: Ok(SynthesisDevice::Cpu),
+            style: NarrationStyle::Off {},
+            device: Ok(InferenceDevice::Cpu),
             voices: vec!["zf_001".into()],
             state: "Missing".into(),
         })
@@ -863,21 +889,4 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             ChapterAudioBlockerKind::AmbiguousAttribution
         ]
     );
-}
-
-#[test]
-fn chapter_device_respects_capability_and_explicit_overrides() {
-    use crate::engine::InferenceDevice::{Cpu, Metal};
-    use ChapterAudioDeviceChoice as Choice;
-    use SynthesisDevice as D;
-    assert_eq!(D::select(None, &[Cpu, Metal], false), Ok(D::Metal));
-    assert_eq!(D::select(None, &[Cpu], true), Ok(D::Cuda));
-    assert_eq!(D::select(None, &[Cpu], false), Ok(D::Cpu));
-    assert_eq!(
-        D::select(Some(Choice::Cpu), &[Cpu, Metal], true),
-        Ok(D::Cpu)
-    );
-    assert!(D::select(Some(Choice::Metal), &[Cpu], false).is_err());
-    assert!(D::select(Some(Choice::Cpu), &[Metal], false).is_err());
-    assert!(D::select(None, &[], false).is_err());
 }

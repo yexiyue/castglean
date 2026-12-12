@@ -1,6 +1,7 @@
 //! 续跑、局部重做和重录的输入比对。来源单元只借用一次，沿用范围按新计划顺序排列。
 use super::{
     plan::{Plan, UnitConfig},
+    store,
     types::*,
 };
 use crate::database::entity::{chapter_audio_run as run, chapter_audio_unit as unit};
@@ -60,26 +61,24 @@ pub(super) fn redo_scope<'a>(
     has_audio: impl Fn(&unit::Model) -> bool,
 ) -> RedoScope<'a> {
     let compatible = same_inputs(source, plan);
-    let start = source_units.first().map_or(0, |unit| unit.range_start);
+    let start = store::chapter_start(source_units);
     let by_range: HashMap<_, _> = source_units
         .iter()
         .map(|unit| ((unit.range_start, unit.range_end), unit))
         .collect();
     let mut scope = RedoScope::new(source_units);
-    for (index, planned) in plan
-        .units
-        .iter()
-        .enumerate()
-        .filter(|(_, unit)| !unit.empty)
-    {
+    for (index, planned) in plan.units.iter().enumerate() {
+        let Some(requested) = &planned.config else {
+            continue;
+        };
         let previous = by_range.get(&(planned.range.start as i32, planned.range.end as i32));
         match previous.copied() {
             Some(unit)
                 if compatible
                     && unit.status == "done"
                     && unit.voice == planned.voice
-                    && UnitConfig::stored_for_chapter(source, unit, start)
-                        .is_some_and(|config| config.matches_plan(&planned.config))
+                    && store::unit_config(source, unit, start)
+                        .is_some_and(|config| config.matches_plan(requested))
                     && has_audio(unit) =>
             {
                 scope.inherited.push((index, unit));
@@ -120,7 +119,9 @@ pub(super) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model])
 /// Continuing a listening job keeps its frozen directions even when the book
 /// preference or classifier availability changed. New recordings compare style.
 pub(super) fn listening_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
-    matches_units(row, plan, units, UnitConfig::same_engine)
+    matches_units(row, plan, units, |saved, planned| {
+        saved.engine == planned.engine
+    })
 }
 
 fn matches_units(
@@ -129,7 +130,7 @@ fn matches_units(
     units: &[unit::Model],
     compatible: fn(&UnitConfig, &UnitConfig) -> bool,
 ) -> bool {
-    let start = units.first().map_or(0, |unit| unit.range_start);
+    let start = store::chapter_start(units);
     same_inputs(row, plan)
         && row.analysis_version_id == plan.version_id
         && units.len() == plan.units.len()
@@ -139,10 +140,11 @@ fn matches_units(
                 && unit.voice == planned.voice
                 && unit.target_kind == planned.target.columns().0
                 && unit.character_id == planned.target.columns().1
-                && (unit.status == "empty") == planned.empty
-                && (planned.empty
-                    || UnitConfig::stored_for_chapter(row, unit, start)
-                        .is_some_and(|config| compatible(&config, &planned.config)))
+                && match &planned.config {
+                    Some(expected) => store::unit_config(row, unit, start)
+                        .is_some_and(|config| compatible(&config, expected)),
+                    None => unit.status == "empty" && unit.config.is_none(),
+                }
         })
 }
 

@@ -1,6 +1,9 @@
 //! 按实际音色查找质量证据。质量和冷、热耗时分别计量。
 use super::{Language, Purpose, Rating, store::statement};
-use crate::{chapter_audio::plan::SynthesisDevice, engine::ModelEntry, voice_binding::VoiceRef};
+use crate::{
+    engine::{InferenceDevice, ModelEntry},
+    voice_binding::VoiceRef,
+};
 use sea_orm::{ConnectionTrait, FromQueryResult};
 use std::collections::HashMap;
 
@@ -135,7 +138,7 @@ impl Observations {
         &self,
         entry: &ModelEntry,
         revision: &str,
-        device: SynthesisDevice,
+        device: InferenceDevice,
         purpose: Purpose,
     ) -> Option<f64> {
         let rows = self.timing.iter().filter(|item| {
@@ -252,19 +255,19 @@ mod tests {
             timing: vec![timing(true, Some(1200.0), 3.0), timing(false, None, 0.7)],
         };
         assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Cpu, Purpose::Listening),
+            observations.speed(&entry, "r", InferenceDevice::Cpu, Purpose::Listening),
             Some(1200.0)
         );
         assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Cpu, Purpose::Production),
+            observations.speed(&entry, "r", InferenceDevice::Cpu, Purpose::Production),
             Some(0.7)
         );
         assert_eq!(
-            observations.speed(&entry, "changed", SynthesisDevice::Cpu, Purpose::Production),
+            observations.speed(&entry, "changed", InferenceDevice::Cpu, Purpose::Production),
             None
         );
         assert_eq!(
-            observations.speed(&entry, "r", SynthesisDevice::Metal, Purpose::Listening),
+            observations.speed(&entry, "r", InferenceDevice::Metal, Purpose::Listening),
             None
         );
     }

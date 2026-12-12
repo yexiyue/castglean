@@ -267,8 +267,7 @@ fn fixture_plan() -> Plan {
                 })
                 .into(),
                 voice: (*voice).into(),
-                config: UnitConfig::fixture(),
-                empty: text.trim().is_empty(),
+                config: (!text.trim().is_empty()).then(UnitConfig::fixture),
             }
         })
         .collect();
@@ -475,30 +474,32 @@ async fn resume_refuses_when_frozen_inputs_changed() {
     };
     let (_cancel, mut receiver) = idle();
     fx.drive(&mut fake, &mut receiver).await;
-    let run = fx.run().await;
-    assert_eq!(run.status, "failed");
-
-    let current = super::store::find(&fx.db, "r1").await.unwrap();
-    let units = super::store::units(&fx.db, "r1").await.unwrap();
-    // 与执行时的计划一致：从行重建的计划指纹应当匹配。
+    let current = fx.run().await;
+    assert_eq!(current.status, "failed");
+    let units = store::units(&fx.db, "r1").await.unwrap();
     let mut rebuilt = fixture_plan();
     assert!(reuse::resumable(&current, &rebuilt, &units));
-    for device in [SynthesisDevice::Cuda, SynthesisDevice::Metal] {
-        rebuilt.units[0].config.device = device;
-        assert!(!reuse::resumable(&current, &rebuilt, &units));
+    for device in [InferenceDevice::Cuda, InferenceDevice::Metal] {
+        let mut changed = rebuilt.clone();
+        changed.units[0].config.as_mut().unwrap().engine.device = device;
+        assert!(!reuse::resumable(&current, &changed, &units));
     }
-    rebuilt.units[0].config.device = SynthesisDevice::parse(&current.device).unwrap();
-    assert!(reuse::resumable(&current, &rebuilt, &units));
-    // Missing or corrupt modern configs cannot fall back to run columns.
-    assert!(current.models.is_some());
-    let positional = serde_json::to_string(&(
-        &current.backend,
-        &current.model,
-        &current.device,
-        &current.text_semantics,
-    ))
-    .unwrap();
-    for missing in [None, Some("invalid".into()), Some(positional)] {
+    let config = rebuilt.units[0].config.as_ref().unwrap();
+    let positional = serde_json::to_string(&(&config.engine, &config.style)).unwrap();
+    let mut nested = serde_json::to_value(config).unwrap();
+    let engine = &config.engine;
+    nested["engine"] = serde_json::json!([
+        engine.backend,
+        engine.model,
+        engine.device,
+        engine.text_semantics,
+    ]);
+    for missing in [
+        None,
+        Some("invalid".into()),
+        Some(positional),
+        Some(nested.to_string()),
+    ] {
         let mut damaged = units.clone();
         damaged[0].config = missing;
         assert!(!reuse::resumable(&current, &rebuilt, &damaged));
@@ -508,27 +509,21 @@ async fn resume_refuses_when_frozen_inputs_changed() {
                 .contains(&0)
         );
     }
-    let mut legacy = current.clone();
-    legacy.models = None;
-    let mut old_units = units.clone();
-    for unit in &mut old_units {
-        unit.config = None;
+    for semantics in ["new-model:test-text", "test-model:new-text"] {
+        let mut changed = rebuilt.clone();
+        changed.units[0]
+            .config
+            .as_mut()
+            .unwrap()
+            .engine
+            .text_semantics = semantics.into();
+        assert!(!reuse::resumable(&current, &changed, &units));
     }
-    assert!(reuse::resumable(&legacy, &rebuilt, &old_units));
-    for semantics in ["backend-owned-text-v1", "future-version"] {
-        legacy.text_semantics = semantics.into();
-        assert!(!reuse::resumable(&legacy, &rebuilt, &old_units));
-    }
-    rebuilt.units[0].config.text_semantics = "new-model:test-text".into();
-    assert!(!reuse::resumable(&current, &rebuilt, &units));
-    rebuilt.units[0].config.text_semantics = "test-model:new-text".into();
-    assert!(!reuse::resumable(&current, &rebuilt, &units));
-    rebuilt.units[0].config.text_semantics = current.text_semantics.clone();
     // 任何指纹成分变化都拒绝续跑：版本、模型、单元音色、单元范围。
     rebuilt.version_id = Some("v2".into());
     assert!(!reuse::resumable(&current, &rebuilt, &units));
     let mut rebuilt = fixture_plan();
-    rebuilt.units[0].config.model = "other-model".into();
+    rebuilt.units[0].config.as_mut().unwrap().engine.model = "other-model".into();
     assert!(!reuse::resumable(&current, &rebuilt, &units));
     let mut rebuilt = fixture_plan();
     rebuilt.units[3].voice = "zm_010".into();

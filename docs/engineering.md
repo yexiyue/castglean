@@ -71,7 +71,7 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 ### 章节合成与朗读
 
-`chapter_audio/plan.rs` 从原文与绑定构造单元并集中解读历史配置，`plan/preflight.rs` 读取合成依赖，`plan/segmentation.rs` 划分朗读范围。`reuse.rs` 判定续跑与局部重做范围，`admission.rs` 编排准入，`store.rs` 负责提交时的复核和持久化。查询、文件暂存和任务状态转换分别由 `store/query.rs`、`store/staging.rs` 和 `store/lifecycle.rs` 处理。只读路由共享模型目录快照，资源订阅在副本上叠加变化。`tts_routing/observations.rs` 管理本机评价与耗时证据，`order.rs` 负责设置读写。盲听的请求冻结、记录读写和到期清理分别在 `voice_binding/comparison/` 的 `freeze.rs`、`records.rs` 和 `retention.rs` 中完成。
+`chapter_audio/plan.rs` 从原文与绑定构造单元，`plan/preflight.rs` 读取合成依赖，`plan/segmentation.rs` 划分朗读范围。`tts_routing/policy.rs` 负责设备选择，`engine/catalog.rs` 提供模型和文本处理修订。只有 `EngineConfig` 参与引擎复用，单段风格由 `style.rs` 管理。`reuse.rs` 判定续跑与局部重做范围，`admission.rs` 编排准入，`store.rs` 统一解读单元配置并负责提交时的复核和持久化。查询、文件暂存和任务状态转换分别由 `store/query.rs`、`store/staging.rs` 和 `store/lifecycle.rs` 处理。只读路由共享模型目录快照，资源订阅在副本上叠加变化。`tts_routing/observations.rs` 管理本机评价与耗时证据，`order.rs` 负责设置读写。盲听的请求冻结、记录读写和到期清理分别在 `voice_binding/comparison/` 的 `freeze.rs`、`records.rs` 和 `retention.rs` 中完成。
 
 ## 前端约定
 

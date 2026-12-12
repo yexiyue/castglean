@@ -1,9 +1,8 @@
 //! 本机朗读模型的手动顺序、适用性和设置页视图。
-use super::policy::{available_ram, entry_device, fits_memory, language_supported};
+use super::policy::{available_ram, fits_memory, language_supported};
 use super::{Language, Purpose, priority_rank, synthesis_device, verified};
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
-    chapter_audio::plan::{SynthesisDevice, UnitConfig},
     engine::{self, InferenceDevice, ModelEntry, ResourceState},
     voice_binding::VoiceRef,
 };
@@ -76,7 +75,7 @@ impl From<crate::app_state::AppStateError> for SpeechOrderError {
 fn speech_rows(
     models: &[ModelEntry],
     ready: &[crate::voice_binding::ReadyModel<'_>],
-    unavailable_model: impl Fn(&ModelEntry) -> Option<(SynthesisDevice, bool)>,
+    unavailable_model: impl Fn(&ModelEntry) -> Option<(InferenceDevice, bool)>,
     language: Language,
     priority: &[SpeechModelKey],
     ram: Option<u64>,
@@ -95,7 +94,7 @@ fn speech_rows(
             let device = facts.map(|(device, _)| device);
             let tried = preset.and_then(|model| model.tried);
             let supported = language_supported(entry, language);
-            let fits = fits_memory(entry, device.unwrap_or(SynthesisDevice::Cpu), ram);
+            let fits = fits_memory(entry, device.unwrap_or(InferenceDevice::Cpu), ram);
             let mut blockers = Vec::new();
             if preset.is_none() {
                 blockers.push(if entry.resource == ResourceState::Ready {
@@ -124,7 +123,7 @@ fn speech_rows(
                     automatic: tried.is_some(),
                     blockers,
                     verified: facts.is_some_and(|(_, verified)| verified),
-                    device: device.map(entry_device),
+                    device,
                     startup_ms: preset.and_then(|model| model.speed),
                 },
             )
@@ -169,7 +168,8 @@ async fn speech_order(
         .try_state::<engine::EngineState>()
         .and_then(|state| state.registry().ok());
     let unavailable_model = |entry: &ModelEntry| {
-        let revision = UnitConfig::current(registry.as_ref()?, &entry.backend, &entry.model)?;
+        let revision =
+            engine::catalog::text_revision(registry.as_ref()?, &entry.backend, &entry.model)?;
         let device = synthesis_device(app, None, entry, language, &revision).ok()?;
         Some((device, verified(entry, language, device, &revision)))
     };
@@ -243,7 +243,7 @@ mod tests {
                 model: "1.1-zh-g2pw",
                 tried: None,
                 verified: true,
-                device: SynthesisDevice::Cpu,
+                device: InferenceDevice::Cpu,
                 speed: None,
             },
             ReadyModel {
@@ -251,7 +251,7 @@ mod tests {
                 model: "nano-candle",
                 tried: Some(0),
                 verified: true,
-                device: SynthesisDevice::Cpu,
+                device: InferenceDevice::Cpu,
                 speed: Some(900.0),
             },
         ];
@@ -260,7 +260,7 @@ mod tests {
             &ready,
             |entry| {
                 assert!(matches!(entry.backend.as_str(), "qwen" | "other"));
-                Some((SynthesisDevice::Cpu, entry.backend == "qwen"))
+                Some((InferenceDevice::Cpu, entry.backend == "qwen"))
             },
             Language::Chinese,
             &[key("other", "missing")],

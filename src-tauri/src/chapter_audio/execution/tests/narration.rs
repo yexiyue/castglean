@@ -1,5 +1,4 @@
 use super::*;
-use crate::chapter_audio::style;
 use crate::engine::EmotionPool;
 
 fn one_unit(backend: &str, model: &str, voice: &str, text: &str) -> Plan {
@@ -8,8 +7,9 @@ fn one_unit(backend: &str, model: &str, voice: &str, text: &str) -> Plan {
     plan.units.truncate(1);
     let unit = &mut plan.units[0];
     unit.range.end = text.len() as u32;
-    unit.config.backend = backend.into();
-    unit.config.model = model.into();
+    let engine = &mut unit.config.as_mut().unwrap().engine;
+    engine.backend = backend.into();
+    engine.model = model.into();
     unit.voice = voice.into();
     plan
 }
@@ -75,30 +75,33 @@ async fn mixed_cast(emotion: Option<Arc<EmotionSession>>) -> anyhow::Result<()> 
         (3, "voxcpm", "2b-q8_0", "narrator"),
     ] {
         let unit = &mut plan.units[index];
-        unit.config.backend = backend.into();
-        unit.config.model = model.into();
         unit.voice = voice.into();
-        unit.config.style = (!unit.empty).then(|| style::NarrationStyle::pending(0));
+        if let Some(config) = &mut unit.config {
+            config.engine.backend = backend.into();
+            config.engine.model = model.into();
+            config.style = NarrationStyle::pending(0);
+        }
     }
     let fx = start(&plan).await?;
     let pending = store::units(&fx.db, "style").await?;
     for (unit, row) in plan.units[2..].iter().zip(&pending[2..]) {
-        assert_eq!(unit.config.style, Some(style::NarrationStyle::pending(0)));
+        let config = unit.config.as_ref().unwrap();
+        assert_eq!(config.style, NarrationStyle::pending(0));
         fx.db
             .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "UPDATE voice_bindings SET content = json_set(content, '$.voice.backend', ?, '$.voice.model', ?, '$.voice.voice', ?) WHERE character_id = ?",
                 [
-                    unit.config.backend.as_str().into(),
-                    unit.config.model.as_str().into(),
+                    config.engine.backend.as_str().into(),
+                    config.engine.model.as_str().into(),
                     unit.voice.as_str().into(),
                     row.character_id.as_str().into(),
                 ],
             ))
             .await?;
         if emotion.is_none() {
-            let mut resolved = unit.config.clone();
-            resolved.style = Some(style::NarrationStyle::joyful());
+            let mut resolved = config.clone();
+            resolved.style = NarrationStyle::joyful();
             store::freeze_style(&fx.db, row, &resolved).await?;
         }
     }
@@ -144,8 +147,8 @@ async fn mixed_cast(emotion: Option<Arc<EmotionSession>>) -> anyhow::Result<()> 
             .len(),
         3
     );
-    for unit in &mut plan.units {
-        unit.config.style = None;
+    for config in plan.units.iter_mut().filter_map(|u| u.config.as_mut()) {
+        config.style = NarrationStyle::Off {};
     }
     assert!(reuse::listening_matches(&run, &plan, &rows));
     assert_eq!(
@@ -160,8 +163,8 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
 -> anyhow::Result<()> {
     let text = "一句原文。";
     let mut plan = one_unit("qwen", "1.7b-customvoice", "uncle_fu", text);
-    let config = &mut plan.units[0].config;
-    config.style = Some(style::NarrationStyle::joyful());
+    let config = plan.units[0].config.as_mut().unwrap();
+    config.style = NarrationStyle::joyful();
     let fx = start(&plan).await?;
     let mut synth = Fake::default();
     let (_signal, mut cancel) = idle();
@@ -181,11 +184,11 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
     );
     let run = store::find(&fx.db, "style").await?;
     let rows = store::units(&fx.db, "style").await?;
-    let saved = UnitConfig::stored(&run, &rows[0]).unwrap();
+    let saved = store::unit_config(&run, &rows[0], 0).unwrap();
     assert_eq!(run.adoption, "adopted");
     let mut wrong_mode = run.clone();
     wrong_mode.mode = "multi_role".into();
-    assert!(UnitConfig::stored(&wrong_mode, &rows[0]).is_none());
+    assert!(store::unit_config(&wrong_mode, &rows[0], 0).is_none());
 
     let retake = reuse::retake_scope(&rows, &[0])?;
     store::derive(
@@ -218,11 +221,16 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
     // A completed unit cannot have a pending prediction or another chapter's context.
     let mut invalid = rows.clone();
     let mut broken = saved.clone();
-    broken.style = Some(style::NarrationStyle::pending(0));
+    broken.style = NarrationStyle::pending(0);
     invalid[0].config = Some(serde_json::to_string(&broken)?);
-    assert!(UnitConfig::stored(&run, &invalid[0]).is_none());
-    let mut wrong_context = saved.clone();
-    wrong_context.style.as_mut().unwrap().chapter_start = 3;
+    assert!(store::unit_config(&run, &invalid[0], 0).is_none());
+    let mut positional = serde_json::to_value(&saved)?;
+    positional["style"]["context"] =
+        serde_json::json!([positional["style"]["context"]["policy"], 0]);
+    invalid[0].config = Some(positional.to_string());
+    assert!(store::unit_config(&run, &invalid[0], 0).is_none());
+    let mut wrong_context = serde_json::to_value(&saved)?;
+    wrong_context["style"]["context"]["chapter_start"] = 3.into();
     invalid[0].config = Some(serde_json::to_string(&wrong_context)?);
     assert!(!reuse::listening_matches(&run, &plan, &invalid));
     assert_eq!(
@@ -230,15 +238,15 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
         [0]
     );
 
-    plan.units[0].config.style = None;
-    assert!(saved.same_engine(&plan.units[0].config));
+    plan.units[0].config.as_mut().unwrap().style = NarrationStyle::Off {};
+    assert_eq!(saved.engine, plan.units[0].config.as_ref().unwrap().engine);
     assert!(!reuse::plan_matches(&run, &plan, &rows));
     assert_eq!(
         reuse::redo_scope(&run, &rows, &plan, |_| true).redo_indexes(),
         [0]
     );
 
-    plan.units[0].config.style = Some(style::NarrationStyle::pending(0));
+    plan.units[0].config.as_mut().unwrap().style = NarrationStyle::pending(0);
     let scope = reuse::redo_scope(&run, &rows, &plan, |_| true);
     assert_eq!(scope.inherited().len(), 1);
     let derived = store::derive(
@@ -257,7 +265,7 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
     )
     .await?;
     let copy = store::units(&fx.db, "copy").await?;
-    assert_eq!(UnitConfig::stored(&derived, &copy[0]), Some(saved));
+    assert_eq!(store::unit_config(&derived, &copy[0], 0), Some(saved));
     Ok(())
 }
 
@@ -265,7 +273,7 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
 async fn missing_snapshot_is_frozen_as_plain_audio_before_retry() -> anyhow::Result<()> {
     let text = "一句原文。";
     let mut plan = one_unit("voxcpm", "2b-q8_0", "narrator", text);
-    plan.units[0].config.style = Some(style::NarrationStyle::pending(0));
+    plan.units[0].config.as_mut().unwrap().style = NarrationStyle::pending(0);
     let fx = start(&plan).await?;
     let mut synth = Fake {
         fail_at: Some(0),
@@ -284,18 +292,16 @@ async fn missing_snapshot_is_frozen_as_plain_audio_before_retry() -> anyhow::Res
     let failed = store::find(&fx.db, "style").await?;
     let rows = store::units(&fx.db, "style").await?;
     assert_eq!(failed.status, "failed");
-    assert!(
-        UnitConfig::stored(&failed, &rows[0])
-            .unwrap()
-            .style
-            .is_none()
+    assert_eq!(
+        store::unit_config(&failed, &rows[0], 0).unwrap().style,
+        NarrationStyle::Off {}
     );
     assert!(!reuse::resumable(&failed, &plan, &rows));
     assert!(reuse::listening_matches(&failed, &plan, &rows));
     let mut changed = plan.clone();
     changed.units[0].voice = "another".into();
     assert!(!reuse::listening_matches(&failed, &changed, &rows));
-    plan.units[0].config.style = None;
+    plan.units[0].config.as_mut().unwrap().style = NarrationStyle::Off {};
     assert!(reuse::resumable(&failed, &plan, &rows));
     store::resume(&fx.db, "style", store::SourceCheck::Fixture).await?;
     drive(
@@ -323,12 +329,12 @@ async fn real_narration(backend: &str, model: &str, voice: &str) -> anyhow::Resu
         );
         let text = "我好开心啊！";
         let mut plan = one_unit(backend, model, voice, text);
-        plan.units[0].config.text_semantics =
-            UnitConfig::current(&registry, backend, model).unwrap();
+        plan.units[0].config.as_mut().unwrap().engine.text_semantics =
+            crate::engine::catalog::text_revision(&registry, backend, model).unwrap();
         assert!(crate::engine::emotion_available(
             registry.downloads().cache_dir()
         ));
-        plan.units[0].config.style = Some(style::NarrationStyle::pending(0));
+        plan.units[0].config.as_mut().unwrap().style = NarrationStyle::pending(0);
         let fx = start(&plan).await?;
         let mut options = talechime::ModelOptions::new(backend, registry.root());
         options.model = Some(model.into());
@@ -349,8 +355,8 @@ async fn real_narration(backend: &str, model: &str, voice: &str) -> anyhow::Resu
         let run = store::find(&fx.db, "style").await?;
         assert_eq!(run.status, "succeeded", "{:?}", run.error_detail);
         let rows = store::units(&fx.db, "style").await?;
-        let saved = UnitConfig::stored(&run, &rows[0]).unwrap();
-        let instruction = saved.style.unwrap().instruction(backend).unwrap();
+        let saved = store::unit_config(&run, &rows[0], 0).unwrap();
+        let instruction = saved.style.instruction(backend).unwrap();
         assert!(instruction.contains("愉悦"));
         assert!(reuse::plan_matches(&run, &plan, &rows));
         let mut audio = hound::WavReader::open(fx.state.unit_path("style", 0))?;

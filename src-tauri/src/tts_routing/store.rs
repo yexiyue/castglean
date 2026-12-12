@@ -244,6 +244,7 @@ mod tests {
             [],
         ))
         .await?;
+        crate::database::restore_v25_audio_schema(&db).await?;
         for sql in [
             "DROP TABLE tts_comparison_ballots",
             "DROP TABLE tts_comparisons",

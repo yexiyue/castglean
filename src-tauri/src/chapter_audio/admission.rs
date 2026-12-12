@@ -1,12 +1,13 @@
 //! Choose and persist the run to dispatch after the host admits chapter synthesis.
 use super::{
     db, emit_update,
-    plan::{Plan, SynthesisDevice, UnitConfig},
+    plan::Plan,
     reuse, sources,
     store::{self, ChapterAudioState, SourceCheck},
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
+use crate::engine::InferenceDevice;
 use sea_orm::DatabaseConnection;
 use tauri::Manager;
 
@@ -40,34 +41,30 @@ fn restore_frozen_settings(
     let registry = engine
         .registry()
         .map_err(|_| ChapterAudioError::ReadFailed)?;
-    let mut devices = std::collections::HashMap::new();
-    for (planned, unit) in plan
-        .units
-        .iter_mut()
-        .zip(units)
-        .filter(|(planned, _)| !planned.empty)
-    {
-        let frozen = UnitConfig::stored(source, unit).ok_or(ChapterAudioError::Conflict)?;
-        let config = &mut planned.config;
-        if frozen.backend != config.backend || frozen.model != config.model {
+    let start = store::chapter_start(units);
+    for (planned, unit) in plan.units.iter_mut().zip(units) {
+        let Some(config) = &mut planned.config else {
+            continue;
+        };
+        let frozen = store::unit_config(source, unit, start).ok_or(ChapterAudioError::Conflict)?;
+        config.engine.device = frozen.engine.device;
+        if config.engine != frozen.engine {
             return Err(ChapterAudioError::Conflict);
         }
-        let available = devices
-            .entry((frozen.backend, frozen.model, frozen.device.as_str()))
-            .or_insert_with_key(|(backend, model, _)| match frozen.device {
-                SynthesisDevice::Cpu => registry
-                    .available_devices_for(backend, Some(model))
-                    .contains(&talechime::Device::Cpu),
-                SynthesisDevice::Cuda => crate::engine::cuda::ready(app, backend, model),
-                SynthesisDevice::Metal => registry
-                    .available_devices_for(backend, Some(model))
-                    .contains(&talechime::Device::Metal),
-            });
-        if !*available {
-            return Err(ChapterAudioError::Conflict);
-        }
-        config.device = frozen.device;
         config.style = frozen.style;
+    }
+    for engine in plan.engines() {
+        let available = match engine.device {
+            InferenceDevice::Cuda => {
+                crate::engine::cuda::ready(app, &engine.backend, &engine.model)
+            }
+            device => registry
+                .available_devices_for(&engine.backend, Some(&engine.model))
+                .contains(&device.into()),
+        };
+        if !available {
+            return Err(ChapterAudioError::Conflict);
+        }
     }
     Ok(())
 }
@@ -217,7 +214,7 @@ pub(super) async fn build_plan(
             PlanPolicy::Current => {
                 crate::tts_routing::synthesis_device(app, choice, model, language, revision)
             }
-            PlanPolicy::Frozen => SynthesisDevice::for_model(app, None, model),
+            PlanPolicy::Frozen => crate::tts_routing::preferred_device(app, None, model),
         },
     )
     .await

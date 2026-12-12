@@ -4,11 +4,21 @@ import type {
   ChapterAudioRunView_Serialize as ChapterAudioRunView,
   ChapterAudioStatusView_Serialize as ChapterAudioStatusView,
   Segment,
+  VoiceRef,
 } from "@/lib/bindings";
 
 /** 宿主仍可能对其执行或取消的任务状态。 */
 export function chapterAudioActive(status: ChapterAudioRunView["status"]) {
   return status === "queued" || status === "running" || status === "cancelling";
+}
+
+export function frozenNarratorVoice(
+  units: ChapterAudioStatusView["units"],
+): VoiceRef | null {
+  const unit = units.find((item) => item.status !== "empty");
+  if (!unit?.model || !unit.voice) return null;
+  const { backend, model } = unit.model;
+  return { kind: "preset", backend, model, voice: unit.voice };
 }
 
 export function hasCompleteAudio(status: ChapterAudioStatusView): boolean {

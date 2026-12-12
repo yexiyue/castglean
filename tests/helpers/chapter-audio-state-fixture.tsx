@@ -6,7 +6,7 @@ import { useChapterAudio } from "../../src/hooks/use-chapter-audio";
 export async function checkAudioStateRaces() {
   const original = { status: commands.chapterAudioStatus, active: commands.chapterAudioActive, start: commands.chapterAudioStart, versions: commands.chapterAudioVersions, listen: events.chapterAudioUpdate.listen };
   const originalTauri = window.isTauri; window.isTauri = true;
-  let current = { run: { id: "r", projectId: "p", chapterId: "c", mode: "multi_role", status: "running", revision: 1, completedUnits: 0 }, units: [], arrangement: { runId: "r", revision: 0, pauses: [], canUndo: false, stale: false } } as unknown as StatusView;
+  let current = { run: { id: "r", projectId: "p", chapterId: "c", mode: "multi_role", models: [], status: "running", revision: 1, completedUnits: 0 }, units: [], arrangement: { runId: "r", revision: 0, pauses: [], canUndo: false, stale: false } } as unknown as StatusView;
   let delayed: (() => void) | null = null;
   let delayNext = false;
   let listener: any;
