@@ -6,9 +6,19 @@ pub(crate) fn supported(backend: &str, model: &str) -> bool {
     )
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Cue {
+pub(crate) enum NarrationCue {
     Plain,
     Joy,
     Warmth,
@@ -18,7 +28,7 @@ pub(crate) enum Cue {
     Surprise,
 }
 
-impl Cue {
+impl NarrationCue {
     pub(crate) fn from_prediction(prediction: &castglean_emotion::Prediction) -> Self {
         Self::from_emotions(prediction.emotions().map(|(label, _)| label))
     }
@@ -78,22 +88,37 @@ mod tests {
 
     #[test]
     fn all_selected_emotions_must_agree() {
-        assert_eq!(Cue::from_emotions(["joy", "amusement"]), Cue::Joy);
-        assert_eq!(Cue::from_emotions(["fear"]), Cue::Tension);
-        assert_eq!(Cue::from_emotions([]), Cue::Plain);
         assert_eq!(
-            Cue::from_emotions(["anger", "annoyance", "disapproval"]),
-            Cue::Anger
+            NarrationCue::from_emotions(["joy", "amusement"]),
+            NarrationCue::Joy
         );
-        assert_eq!(Cue::from_emotions(["disapproval"]), Cue::Plain);
-        assert_eq!(Cue::from_emotions(["surprise", "fear"]), Cue::Tension);
+        assert_eq!(NarrationCue::from_emotions(["fear"]), NarrationCue::Tension);
+        assert_eq!(NarrationCue::from_emotions([]), NarrationCue::Plain);
         assert_eq!(
-            Cue::from_emotions(["joy", "relief", "love", "caring"]),
-            Cue::Warmth
+            NarrationCue::from_emotions(["anger", "annoyance", "disapproval"]),
+            NarrationCue::Anger
+        );
+        assert_eq!(
+            NarrationCue::from_emotions(["disapproval"]),
+            NarrationCue::Plain
+        );
+        assert_eq!(
+            NarrationCue::from_emotions(["surprise", "fear"]),
+            NarrationCue::Tension
+        );
+        assert_eq!(
+            NarrationCue::from_emotions(["joy", "relief", "love", "caring"]),
+            NarrationCue::Warmth
         );
         for other in ["neutral", "grief", "desire", "unknown"] {
-            assert_eq!(Cue::from_emotions(["joy", other]), Cue::Plain);
-            assert_eq!(Cue::from_emotions([other, "joy"]), Cue::Plain);
+            assert_eq!(
+                NarrationCue::from_emotions(["joy", other]),
+                NarrationCue::Plain
+            );
+            assert_eq!(
+                NarrationCue::from_emotions([other, "joy"]),
+                NarrationCue::Plain
+            );
         }
     }
 
@@ -106,14 +131,14 @@ mod tests {
         assert!(!supported("qwen", "1.7b-base"));
         assert!(!supported("voxcpm", "unknown"));
         assert!(!supported("omnivoice", "2b-bf16"));
-        assert_eq!(Cue::Joy.instruction("omnivoice"), None);
-        assert_eq!(Cue::Plain.instruction("qwen"), None);
+        assert_eq!(NarrationCue::Joy.instruction("omnivoice"), None);
+        assert_eq!(NarrationCue::Plain.instruction("qwen"), None);
     }
 
     #[test]
     fn descriptions_respect_sdk_limits_and_vox_delimiters() {
         for label in ["joy", "love", "anger", "grief", "fear", "surprise"] {
-            let cue = Cue::from_emotions([label]);
+            let cue = NarrationCue::from_emotions([label]);
             for backend in ["qwen", "voxcpm"] {
                 let instruction = cue.instruction(backend).unwrap();
                 assert!(!instruction.trim().is_empty());

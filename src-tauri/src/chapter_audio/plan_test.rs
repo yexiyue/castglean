@@ -16,12 +16,16 @@ fn unit_snapshots_keep_style_out_of_the_engine_identity() -> anyhow::Result<()> 
         (NarrationStyle::Off {}, "off"),
         (NarrationStyle::pending(0), "pending"),
         (NarrationStyle::joyful(), "resolved"),
+        (NarrationStyle::explicit(NarrationCue::Anger), "explicit"),
     ] {
         config.style = style;
         let mut snapshot = serde_json::to_value(&config)?;
         assert_eq!(snapshot["engine"], engine);
         assert_eq!(snapshot["style"]["state"], state);
-        assert_eq!(snapshot["style"].get("cue").is_some(), state == "resolved");
+        assert_eq!(
+            snapshot["style"].get("cue").is_some(),
+            matches!(state, "resolved" | "explicit")
+        );
         assert_eq!(
             serde_json::from_value::<UnitConfig>(snapshot.clone())?,
             config
@@ -59,6 +63,7 @@ fn assemble(
             group_settings: &[],
         },
         facts,
+        &BTreeMap::new(),
     )
 }
 
@@ -122,6 +127,7 @@ fn kokoro(voices: &'static [&'static str]) -> impl Fn(&str, &str) -> Option<Mode
             text_semantics: "test-model:test-text".into(),
             ready: true,
             preset: true,
+            supports_style: false,
             style: NarrationStyle::Off {},
             device: Ok(InferenceDevice::Cpu),
             voices: voices.iter().map(|v| v.to_string()).collect(),
@@ -504,13 +510,20 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
             text_semantics: "test".into(),
             ready: true,
             preset: true,
+            supports_style: true,
             style: NarrationStyle::pending(start as u32),
             device: Ok(InferenceDevice::Cpu),
             voices: vec!["uncle_fu".into()],
             state: "Ready".into(),
         })
     };
-    let single = ready(assemble_narrator(text, &source, Some(voice.clone()), facts));
+    let single = ready(assemble_narrator(
+        text,
+        &source,
+        Some(voice.clone()),
+        facts,
+        &BTreeMap::new(),
+    ));
     source.end = text.len() as u32;
     let segments = [
         segment(
@@ -534,6 +547,7 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
             group_settings: &[],
         },
         facts,
+        &BTreeMap::new(),
     ));
     assert_eq!(
         single.units[0].config.as_ref().unwrap().style,
@@ -544,6 +558,149 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
     assert!(multi.units[1].config.is_none());
 }
 
+#[test]
+fn explicit_override_applies_without_auto_style_on_supported_models_only() {
+    let text = "第一句。第二句。";
+    let cut = "第一句。".len();
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "source".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let segments = [
+        segment("s1", 0, cut, Attribution::Narrator),
+        segment(
+            "s2",
+            cut,
+            text.len(),
+            Attribution::Resolved {
+                character_id: "x".into(),
+            },
+        ),
+    ];
+    let overrides = BTreeMap::from([
+        (
+            ByteRange {
+                start: 0,
+                end: cut as u32,
+            },
+            NarrationCue::Anger,
+        ),
+        (
+            ByteRange {
+                start: cut as u32,
+                end: text.len() as u32,
+            },
+            NarrationCue::Warmth,
+        ),
+    ]);
+    let facts = |backend: &str, model: &str| match (backend, model) {
+        ("qwen", "1.7b-customvoice") => Some(ModelFacts {
+            text_semantics: "test".into(),
+            ready: true,
+            preset: true,
+            supports_style: true,
+            // Simulate auto_style disabled or local emotion model missing:
+            style: NarrationStyle::Off {},
+            device: Ok(InferenceDevice::Cpu),
+            voices: vec!["uncle_fu".into()],
+            state: "Ready".into(),
+        }),
+        ("kokoro", "1.1-zh-g2pw") => Some(ModelFacts {
+            text_semantics: "test".into(),
+            ready: true,
+            preset: true,
+            supports_style: false,
+            style: NarrationStyle::Off {},
+            device: Ok(InferenceDevice::Cpu),
+            voices: vec!["zf_001".into()],
+            state: "Ready".into(),
+        }),
+        _ => None,
+    };
+    let plan = ready(assemble_multirole(
+        text,
+        &source,
+        "v1",
+        &segments,
+        Casting {
+            characters: &[character("x", "小林")],
+            bindings: &[
+                binding(
+                    BindingTarget::Narrator,
+                    Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
+                ),
+                binding(role("x"), Some(preset("kokoro", "1.1-zh-g2pw", "zf_001"))),
+            ],
+            group_settings: &[],
+        },
+        facts,
+        &overrides,
+    ));
+    assert_eq!(
+        plan.units[0].config.as_ref().unwrap().style,
+        NarrationStyle::explicit(NarrationCue::Anger)
+    );
+    assert_eq!(
+        plan.units[1].config.as_ref().unwrap().style,
+        NarrationStyle::Off {}
+    );
+}
+
+#[test]
+fn narrator_mode_matches_contained_segment_and_enclosing_overrides_deterministically() {
+    let text = "林舟抬头说：“别走。”\n第二段保持默认语气。";
+    let split = text.find('\n').unwrap() + 1;
+    let quote_start = text.find('“').unwrap() as u32;
+    let quote_end = (text.find('”').unwrap() + '”'.len_utf8()) as u32;
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "source".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let overrides = BTreeMap::from([(
+        ByteRange {
+            start: quote_start,
+            end: quote_end,
+        },
+        NarrationCue::Anger,
+    )]);
+    let facts = |backend: &str, model: &str| {
+        (backend == "qwen" && model == "1.7b-customvoice").then(|| ModelFacts {
+            text_semantics: "test".into(),
+            ready: true,
+            preset: true,
+            supports_style: true,
+            style: NarrationStyle::pending(0),
+            device: Ok(InferenceDevice::Cpu),
+            voices: vec!["uncle_fu".into()],
+            state: "Ready".into(),
+        })
+    };
+    let plan = ready(assemble_narrator(
+        text,
+        &source,
+        Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
+        facts,
+        &overrides,
+    ));
+    assert!(plan.units.len() >= 2);
+    assert_eq!(plan.units[0].range.end, split as u32);
+    assert_eq!(
+        plan.units[0].config.as_ref().unwrap().style,
+        NarrationStyle::explicit(NarrationCue::Anger)
+    );
+    assert_eq!(
+        plan.units[1].config.as_ref().unwrap().style,
+        NarrationStyle::pending(0)
+    );
+}
 #[tokio::test]
 #[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
 async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
@@ -588,6 +745,7 @@ fn assemble_blocks_unready_resources_and_missing_catalog_voices() {
             text_semantics: "test-model:test-text".into(),
             ready: false,
             preset: true,
+            supports_style: false,
             style: NarrationStyle::Off {},
             device: Ok(InferenceDevice::Cpu),
             voices: vec!["zf_001".into()],
@@ -677,6 +835,7 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
         &source,
         Some(preset("kokoro", "1.1-zh-g2pw", "a")),
         kokoro(&["a"]),
+        &BTreeMap::new(),
     ));
     assert_eq!(plan.mode(), ChapterAudioMode::Narrator);
     assert!(plan.version_id.is_none());
@@ -699,7 +858,14 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             .all(|unit| unit.target == BindingTarget::Narrator.into() && unit.voice == "a")
     );
     assert_eq!(
-        blocked(assemble_narrator(&text, &source, None, kokoro(&["a"])))[0].kind,
+        blocked(assemble_narrator(
+            &text,
+            &source,
+            None,
+            kokoro(&["a"]),
+            &BTreeMap::new(),
+        ))[0]
+            .kind,
         ChapterAudioBlockerKind::MissingBinding,
     );
     assert_eq!(
@@ -708,6 +874,7 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             &source,
             Some(preset("kokoro", "1.1-zh-g2pw", "missing")),
             kokoro(&["a"]),
+            &BTreeMap::new(),
         ))[0]
             .kind,
         ChapterAudioBlockerKind::VoiceMissing,
@@ -791,6 +958,7 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
                 group_settings: settings,
             },
             kokoro(&["a", "b"]),
+            &BTreeMap::new(),
         )
     };
     let assemble = |text: &str, segments: &[Segment], settings: &[GroupVoiceSetting]| {

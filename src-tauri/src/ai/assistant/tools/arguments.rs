@@ -111,6 +111,65 @@ pub(super) struct ListenToChapter {
     pub chapter_count: Option<u32>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum StyleChoice {
+    Auto,
+    Plain,
+    Joy,
+    Warmth,
+    Anger,
+    Sadness,
+    Tension,
+    Surprise,
+}
+
+impl StyleChoice {
+    pub(super) fn into_cue(self) -> Option<crate::chapter_audio::NarrationCue> {
+        use crate::chapter_audio::NarrationCue as Cue;
+        match self {
+            Self::Auto => None,
+            Self::Plain => Some(Cue::Plain),
+            Self::Joy => Some(Cue::Joy),
+            Self::Warmth => Some(Cue::Warmth),
+            Self::Anger => Some(Cue::Anger),
+            Self::Sadness => Some(Cue::Sadness),
+            Self::Tension => Some(Cue::Tension),
+            Self::Surprise => Some(Cue::Surprise),
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NarrationStyleEdit {
+    /// Segment ID from read_analysis (preferred when the chapter is analyzed).
+    #[serde(default)]
+    pub segment_id: Option<String>,
+    /// 0-based source line number (same coordinate as read_context).
+    #[serde(default)]
+    pub line: Option<u32>,
+    /// Explicit UTF-8 byte start offset within the chapter (pair with end).
+    #[serde(default)]
+    pub start: Option<u32>,
+    /// Explicit UTF-8 byte end offset within the chapter (pair with start).
+    #[serde(default)]
+    pub end: Option<u32>,
+    /// Target style: "auto" restores automatic mode; other values set an explicit cue.
+    pub style: StyleChoice,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetNarrationStyle {
+    /// Omit to target the frozen current chapter.
+    #[serde(default, deserialize_with = "crate::ai::tool_input::present")]
+    pub chapter_id: Option<String>,
+    /// Controlled narration style edits to apply directly without user confirmation.
+    #[schemars(length(min = 1, max = 20))]
+    pub edits: Vec<NarrationStyleEdit>,
+}
+
 pub(super) enum Command {
     UpdatePlan(crate::ai::plan::UpdatePlan),
     ListenToChapter(ListenToChapter),
@@ -124,6 +183,7 @@ pub(super) enum Command {
     AnalyzeChapter(AnalyzeChapter),
     AnalyzeChapters(AnalyzeChapters),
     CastVoices(CastVoices),
+    SetNarrationStyle(SetNarrationStyle),
     SuggestSelectionAttribution(SuggestSelectionAttribution),
 }
 #[cfg(test)]

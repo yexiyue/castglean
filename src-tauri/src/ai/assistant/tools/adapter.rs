@@ -121,6 +121,15 @@ impl Arguments for CastVoices {
     }
 }
 
+impl Arguments for SetNarrationStyle {
+    const NAME: &'static str = "set_narration_style";
+    const DESCRIPTION: &'static str = "Directly set controlled narration style overrides (auto, plain, joy, warmth, anger, sadness, tension, surprise) for segments or 0-based lines in a chapter. No review confirmation is needed. When the chapter already has a complete adopted recording, automatically triggers partial redo and adopts the updated audio. Report honestly if any target voice does not support style instructions.";
+    const READ_ONLY: bool = false;
+    fn command(self) -> Command {
+        Command::SetNarrationStyle(self)
+    }
+}
+
 impl Arguments for SuggestSelectionAttribution {
     const NAME: &'static str = "suggest_selection_attribution";
     const DESCRIPTION: &'static str = "Return a read-only suggestion for the exact selection supplied by the host. kind is narration, speech, thought, or null when mixed or uncertain. name is the evidenced speaker name for speech or thought, and null otherwise. reason briefly explains the local evidence or uncertainty. Never choose coordinates or save changes.";
@@ -234,6 +243,7 @@ impl WorkspaceTools {
                 .tool(WorkspaceTool::<AnalyzeChapter>::new(&tools))
                 .tool(WorkspaceTool::<AnalyzeChapters>::new(&tools))
                 .tool(WorkspaceTool::<CastVoices>::new(&tools))
+                .tool(WorkspaceTool::<SetNarrationStyle>::new(&tools))
                 .tool(WorkspaceTool::<FinishSplitting>::new(&tools))
                 .tool(WorkspaceTool::<CompareRules>::new(&tools)),
         }

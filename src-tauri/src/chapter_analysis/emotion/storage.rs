@@ -1,29 +1,32 @@
-//! One versioned document per chapter, committed only after all targets succeed.
-use super::{EmotionError, EmotionTarget, Entry, SourceBinding, check_cancelled};
+//! Versioned v2 controlled narration style overrides per chapter, stored in `chapter_emotions`.
+use super::{NarrationStyleOverride, SourceBinding};
+use crate::chapter_analysis::AnalysisError;
 use crate::database::entity::chapter_emotion as stored;
-use castglean_emotion::REVISION;
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, EntityTrait, Set, TransactionTrait, sea_query::OnConflict,
 };
 use serde::{Deserialize, Serialize};
-use tokio_util::sync::CancellationToken;
 
-// Increment for changes to segmentation, context, label thresholds or the record format.
-const VERSION: u32 = 1;
+// v1 stored manual 28-label classification entries; v2 stores controlled NarrationCue overrides.
+const VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Document<Entries = Vec<Entry>> {
+struct Document {
     version: u32,
-    model_revision: String,
     source: SourceBinding,
-    entries: Entries,
+    entries: Vec<NarrationStyleOverride>,
+}
+
+#[derive(Deserialize)]
+struct VersionHeader {
+    version: u32,
 }
 
 pub(super) async fn load(
     db: &impl ConnectionTrait,
     source: &SourceBinding,
-) -> Result<Vec<Entry>, EmotionError> {
+) -> Result<Vec<NarrationStyleOverride>, AnalysisError> {
     let Some(row) =
         stored::Entity::find_by_id((source.project_id.clone(), source.chapter_id.clone()))
             .one(db)
@@ -31,36 +34,47 @@ pub(super) async fn load(
     else {
         return Ok(vec![]);
     };
-    let doc: Document = serde_json::from_str(&row.record).map_err(|_| EmotionError::Failed)?;
-    if doc.version != VERSION || doc.model_revision != REVISION || doc.source != *source {
+    // Gracefully ignore legacy v1 manual-emotion documents or mismatched versions.
+    let Ok(header) = serde_json::from_str::<VersionHeader>(&row.record) else {
+        return Ok(vec![]);
+    };
+    if header.version != VERSION {
         return Ok(vec![]);
     }
-    Ok(doc.entries)
+    let Ok(doc) = serde_json::from_str::<Document>(&row.record) else {
+        return Ok(vec![]);
+    };
+    if doc.source != *source {
+        return Ok(vec![]);
+    }
+    Ok(doc
+        .entries
+        .into_iter()
+        .filter(|entry| {
+            entry.range.start >= source.start
+                && entry.range.end <= source.end
+                && entry.range.start < entry.range.end
+        })
+        .collect())
 }
 
-pub(super) async fn save(
-    db: &DatabaseConnection,
-    target: &EmotionTarget,
-    version: Option<String>,
-    entries: Vec<&Entry>,
-    token: &CancellationToken,
-) -> Result<(), EmotionError> {
-    check_cancelled(token)?;
-    let source = &target.source;
+async fn save_in_tx(
+    tx: &impl ConnectionTrait,
+    source: &SourceBinding,
+    entries: &[NarrationStyleOverride],
+) -> Result<(), AnalysisError> {
+    if entries.is_empty() {
+        stored::Entity::delete_by_id((source.project_id.clone(), source.chapter_id.clone()))
+            .exec(tx)
+            .await?;
+        return Ok(());
+    }
     let record = serde_json::to_string(&Document {
         version: VERSION,
-        model_revision: REVISION.into(),
         source: source.clone(),
-        entries,
+        entries: entries.to_vec(),
     })
-    .map_err(|_| EmotionError::Failed)?;
-    let tx = db.begin().await?;
-    crate::project::store::lock(&tx, &source.project_id)
-        .await
-        .map_err(|_| EmotionError::Changed)?;
-    if target.current(&tx).await? != version {
-        return Err(EmotionError::Changed);
-    }
+    .map_err(|_| AnalysisError::InvalidData)?;
     stored::Entity::insert(stored::ActiveModel {
         project_id: Set(source.project_id.clone()),
         chapter_id: Set(source.chapter_id.clone()),
@@ -71,9 +85,35 @@ pub(super) async fn save(
             .update_columns([stored::Column::Record])
             .to_owned(),
     )
-    .exec(&tx)
+    .exec(tx)
     .await?;
-    check_cancelled(token)?;
-    tx.commit().await?;
     Ok(())
+}
+
+pub(super) async fn replace_all(
+    db: &DatabaseConnection,
+    project_id: &str,
+    chapter_id: &str,
+    expected_source: &SourceBinding,
+    update: impl FnOnce(Vec<NarrationStyleOverride>) -> Vec<NarrationStyleOverride>,
+    resolve_source: impl AsyncFnOnce(
+        &sea_orm::DatabaseTransaction,
+    ) -> Result<SourceBinding, AnalysisError>,
+) -> Result<(SourceBinding, Vec<NarrationStyleOverride>), AnalysisError> {
+    let tx = db.begin().await?;
+    crate::project::store::lock(&tx, project_id)
+        .await
+        .map_err(|_| AnalysisError::Conflict)?;
+    let source = resolve_source(&tx).await?;
+    if source.project_id != project_id || source.chapter_id != chapter_id {
+        return Err(AnalysisError::NotFound);
+    }
+    if source != *expected_source {
+        return Err(AnalysisError::Conflict);
+    }
+    let existing = load(&tx, &source).await?;
+    let next = update(existing);
+    save_in_tx(&tx, &source, &next).await?;
+    tx.commit().await?;
+    Ok((source, next))
 }

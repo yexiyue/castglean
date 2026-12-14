@@ -31,7 +31,7 @@ try {
   await inspector.getByRole("heading", { name: "角色归属", exact: true }).waitFor();
   await panel.getByText("旁白", { exact: true }).waitFor();
   assert.equal(await hint.count(), 0);
-  assert.equal(await inspector.locator('[data-slot="separator"]:visible').count(), 1);
+  assert.equal(await inspector.locator('[data-slot="separator"]:visible').count(), 2);
   assert.equal(await panel.getByRole("combobox", { name: "选择音色", exact: true }).count(), 0);
   await inspectSegment(page, rows.nth(1));
   await page.getByLabel("说话人", { exact: true }).selectOption("character-a");

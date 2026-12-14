@@ -1,5 +1,5 @@
 // Acceptance-only synthetic IPC. No real files, model services or credentials are used.
-import { audioMock } from "./audio-workbench-fixture";
+import { audioMock, readNarrationStyles, writeNarrationStyle } from "./audio-workbench-fixture";
 import { analysisMock, analysisProject } from "./analysis-fixture";
 import { chapterDirectoryRouteFixture, chapteredRouteFixture, continuousRouteFixture, whitespaceRouteFixture } from "./reader-route-fixture";
 import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
@@ -218,7 +218,7 @@ if (params.get("fixture") === "desktop") {
     window.fixture.calls.push({ command, args });
     if (command === "book_audio_settings") {
       const key = "fixture-book-audio-" + args.projectId;
-      const preferences = JSON.parse(sessionStorage.getItem(key) || '{"mode":null,"voice":null,"device":null}');
+      const preferences = JSON.parse(sessionStorage.getItem(key) || '{"autoStyle":true,"mode":null,"voice":null,"device":null}');
       if (args.change) {
         if (args.change.kind === "auto_style") preferences.autoStyle = args.change.value;
         else if ("value" in args.change) preferences[args.change.kind] = args.change.value;
@@ -494,6 +494,25 @@ if (params.get("fixture") === "desktop") {
     if (command === "chapter_audio_versions") return [];
     if (command === "chapter_audio_recent_tasks") return [];
     if (command === "chapter_audio_check") return { ready: true, blockers: [], plan: null };
+    if (command === "chapter_narration_styles") {
+      if (window.fixture.failStyleRead) throw "read_failed";
+      return readNarrationStyles(args.projectId, args.chapterId);
+    }
+    if (command === "set_chapter_narration_style") {
+      if (window.fixture.failStyleSave) throw "write_failed";
+      const overrides = writeNarrationStyle(args.projectId, args.chapterId, args.range, args.cue ?? null);
+      const report = {
+        overrides,
+        redo: "no_adopted_audio",
+        runId: null,
+        redoUnits: 0,
+        unsupportedVoices: window.fixture.unsupportedStyleVoices ?? [],
+      };
+      if (window.fixture.styleSaveDelayMs) {
+        return new Promise((resolve) => setTimeout(() => resolve(report), window.fixture.styleSaveDelayMs));
+      }
+      return report;
+    }
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
     if (command === "cuda_runtime_status") return { kind: "unsupported" };
@@ -813,6 +832,10 @@ if (params.get("fixture") === "desktop") {
   window.fixture.fireDragEvent = (type: "enter" | "over" | "drop" | "leave", paths: string[]) =>
     import("@tauri-apps/api/event").then(({ emit }) =>
       emit(`tauri://drag-${type}`, type === "drop" || type === "enter" ? { paths, position: { x: 1, y: 1 } } : { position: { x: 1, y: 1 } }),
+    );
+  window.fixture.emitStyleChanged = (projectId = "fixture-project", chapterId = "chapter-0") =>
+    import("@tauri-apps/api/event").then(({ emit }) =>
+      emit("chapter-narration-style-changed", { projectId, chapterId }),
     );
 }
 i18n.load("en", en);

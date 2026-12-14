@@ -27,6 +27,43 @@ const pauseReceipts = new Map<string, any>();
 const retakeRatings = new Map<string, string>();
 let sequence = 0;
 
+function narrationStyleKey(projectId: string, chapterId: string) {
+  return `synthetic-narration-styles:${projectId}:${chapterId}`;
+}
+
+export function readNarrationStyles(
+  projectId: string,
+  chapterId: string,
+): { range: { start: number; end: number }; cue: string }[] {
+  return JSON.parse(
+    sessionStorage.getItem(narrationStyleKey(projectId, chapterId)) ?? "[]",
+  );
+}
+
+export function writeNarrationStyle(
+  projectId: string,
+  chapterId: string,
+  range: { start: number; end: number },
+  cue: string | null,
+) {
+  const current = readNarrationStyles(projectId, chapterId).filter(
+    (entry) =>
+      entry.range.start !== range.start || entry.range.end !== range.end,
+  );
+  if (cue) current.push({ range, cue });
+  current.sort(
+    (a, b) => a.range.start - b.range.start || a.range.end - b.range.end,
+  );
+  sessionStorage.setItem(
+    narrationStyleKey(projectId, chapterId),
+    JSON.stringify(current),
+  );
+  void import("@tauri-apps/api/event").then(({ emit }) =>
+    emit("chapter-narration-style-changed", { projectId, chapterId }),
+  );
+  return current;
+}
+
 /**
  * 宿主事实的夹具版：补齐任务种类、采用状态、沿用与重做位置。
  * 采用状态按宿主规则解析——用例显式指定的状态优先；没有指定时，成功即当前采用版本，
@@ -77,10 +114,173 @@ function register(entry: Entry) {
   versions.set(entry.run.id, entry);
   state = entry;
   (window as any).fixture.audio = entry;
+  (window as any).fixture.emitAudioUpdate = () => {
+    const current = (window as any).fixture.audio;
+    if (!current) return Promise.resolve();
+    const runView = snapshot(current).run;
+    return import("@tauri-apps/api/event").then(({ emit }) =>
+      emit("chapter-audio-update", runView),
+    );
+  };
 }
 
 export function audioMock(command: string, args: any, models: FixtureModel[]): { handled: boolean; value?: any } {
   const fixture = (window as any).fixture;
+  if (command === "chapter_narration_styles") {
+    if (fixture.failStyleRead) throw "read_failed";
+    return {
+      handled: true,
+      value: readNarrationStyles(args.projectId, args.chapterId),
+    };
+  }
+  if (command === "set_chapter_narration_style") {
+    if (fixture.failStyleSave) throw "write_failed";
+    const overrides = writeNarrationStyle(
+      args.projectId,
+      args.chapterId,
+      args.range,
+      args.cue ?? null,
+    );
+    const unsupportedVoices: string[] = fixture.unsupportedStyleVoices ?? [];
+    const adopted = [...versions.values()].findLast(
+      (entry) =>
+        entry.run.chapterId === args.chapterId &&
+        sameMode(entry, args.mode) &&
+        snapshot(entry).run.adoption === "adopted" &&
+        entry.run.status === "succeeded",
+    );
+    if (!adopted) {
+      return {
+        handled: true,
+        value: {
+          overrides,
+          redo: "no_adopted_audio",
+          runId: null,
+          redoUnits: 0,
+          unsupportedVoices,
+        },
+      };
+    }
+    if (fixture.blockStyleRedo) {
+      return {
+        handled: true,
+        value: {
+          overrides,
+          redo: "blocked",
+          runId: null,
+          redoUnits: 0,
+          unsupportedVoices,
+        },
+      };
+    }
+    if (state && ["running", "cancelling"].includes(state.run.status)) {
+      return {
+        handled: true,
+        value: {
+          overrides,
+          redo: "busy",
+          runId: null,
+          redoUnits: 0,
+          unsupportedVoices,
+        },
+      };
+    }
+    if (unsupportedVoices.length > 0) {
+      return {
+        handled: true,
+        value: {
+          overrides,
+          redo: "no_effect",
+          runId: null,
+          redoUnits: 0,
+          unsupportedVoices,
+        },
+      };
+    }
+    const redoIndexes = adopted.units
+      .filter(
+        (unit: any) =>
+          unit.range.start < args.range.end && unit.range.end > args.range.start,
+      )
+      .map((unit: any) => unit.index);
+    if (redoIndexes.length === 0) {
+      return {
+        handled: true,
+        value: {
+          overrides,
+          redo: "no_effect",
+          runId: null,
+          redoUnits: 0,
+          unsupportedVoices,
+        },
+      };
+    }
+    sequence += 1;
+    const derivedId = `redo-${sequence}`;
+    const nextStyle = args.cue
+      ? { cue: args.cue, source: "explicit" }
+      : fixture.autoStyleCue
+        ? { cue: fixture.autoStyleCue, source: "auto" }
+        : null;
+    const derived: Entry = {
+      run: {
+        ...structuredClone(adopted.run),
+        id: derivedId,
+        kind: "redo",
+        parentRunId: adopted.run.id,
+        inheritedUnits: adopted.units.filter(
+          (unit: any) =>
+            unit.status === "done" && !redoIndexes.includes(unit.index),
+        ).length,
+        redoIndexes,
+        status: "running",
+        stage: "generating",
+        completedUnits: 0,
+        currentIndex: redoIndexes[0] ?? null,
+        failedIndex: null,
+        error: null,
+        finalMediaId: null,
+        finalDurationMs: null,
+        finishedAt: null,
+        adoption: null,
+        revision: 1,
+      },
+      units: structuredClone(adopted.units).map((unit: any) =>
+        redoIndexes.includes(unit.index)
+          ? {
+              ...unit,
+              status: "pending",
+              mediaId: null,
+              durationMs: null,
+              style: nextStyle,
+            }
+          : unit,
+      ),
+      arrangement: {
+        ...structuredClone(adopted.arrangement),
+        runId: derivedId,
+        stale: false,
+      },
+    };
+    derived.run.completedUnits = derived.units.filter(
+      (unit: any) => unit.status === "done",
+    ).length;
+    register(derived);
+    const runView = snapshot(derived).run;
+    void import("@tauri-apps/api/event").then(({ emit }) =>
+      emit("chapter-audio-update", runView),
+    );
+    return {
+      handled: true,
+      value: {
+        overrides,
+        redo: "started",
+        runId: derivedId,
+        redoUnits: redoIndexes.length,
+        unsupportedVoices,
+      },
+    };
+  }
   if (command === "tts_retake_rating" || command === "tts_rate_retake") {
     const key = JSON.stringify([args.projectId, args.runId, args.index]);
     if (command === "tts_retake_rating") {
@@ -132,9 +332,18 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
       model: args.input.voice?.model ?? narrator?.model ?? "1.1-zh",
       device: args.input.device ?? "cpu",
     };
+    const overrides = readNarrationStyles("fixture-project", args.chapterId);
     const fresh: Entry = {
       run: { id: mode === "narrator" ? "narrator-run" : "audio-run", mode, projectId: "fixture-project", chapterId: args.chapterId, chapterTitle: "山雨", status: "running", stage: "generating", models: [model], analysisVersionId: mode === "narrator" ? null : snapshot0.versionId, unitCount: 4, completedUnits: 2, currentIndex: 2, revision: 3, failedIndex: null, error: null, finalMediaId: null, finalDurationMs: null, createdAt: String(Math.floor(Date.now() / 1000)), finishedAt: null },
-      units: sourceLines.slice(0, 4).map((line, index) => ({ index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice: args.input.voice?.voice ?? defaultVoice?.id ?? "zf_001", model, status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null })),
+      units: sourceLines.slice(0, 4).map((line, index) => {
+        const matchedOverride = overrides.find(
+          (entry) => entry.range.start < line.end && entry.range.end > line.start,
+        );
+        const style = matchedOverride
+          ? { cue: matchedOverride.cue, source: "explicit" }
+          : (fixture.unitStyles?.[index] ?? null);
+        return { index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice: args.input.voice?.voice ?? defaultVoice?.id ?? "zf_001", model, status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null, style };
+      }),
       arrangement: { runId: mode === "narrator" ? "narrator-run" : "audio-run", revision: 0, pauses: [], canUndo: false, stale: false },
     };
     let entry = fresh;

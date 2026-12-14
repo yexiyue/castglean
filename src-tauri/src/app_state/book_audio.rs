@@ -21,16 +21,32 @@ pub(crate) enum PlaybackMode {
     Chapter,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
+fn default_auto_style() -> bool {
+    true
+}
+
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BookAudioPreferences {
-    #[serde(default)]
+    #[serde(default = "default_auto_style")]
     pub(crate) auto_style: bool,
     #[serde(default)]
     pub(crate) playback: PlaybackMode,
     pub(crate) mode: Option<ChapterAudioMode>,
     pub(crate) device: Option<ChapterAudioDeviceChoice>,
     pub(crate) voice: Option<VoiceRef>,
+}
+
+impl Default for BookAudioPreferences {
+    fn default() -> Self {
+        Self {
+            auto_style: default_auto_style(),
+            playback: PlaybackMode::default(),
+            mode: None,
+            device: None,
+            voice: None,
+        }
+    }
 }
 
 #[derive(Serialize, specta::Type)]
@@ -122,22 +138,25 @@ pub(crate) async fn book_audio_settings(
 mod tests {
     use super::*;
     #[test]
-    fn automatic_style_is_opt_in_and_local_to_one_book() {
+    fn automatic_style_defaults_on_and_is_local_to_one_book() {
         let legacy: BookAudioPreferences = serde_json::from_str("{}").unwrap();
-        assert!(!legacy.auto_style);
+        assert!(legacy.auto_style);
+        let disabled: BookAudioPreferences =
+            serde_json::from_str(r#"{"autoStyle":false}"#).unwrap();
+        assert!(!disabled.auto_style);
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("state.json");
         let app = AppState::open(path.clone());
-        let edit = serde_json::from_str(r#"{"kind":"auto_style","value":true}"#).unwrap();
+        let edit = serde_json::from_str(r#"{"kind":"auto_style","value":false}"#).unwrap();
         app.book_audio("a", Some(edit)).unwrap();
         let reopened = AppState::open(path);
         let book = reopened.book_audio("a", None).unwrap();
         assert_eq!(
             serde_json::to_value(book).unwrap()["preferences"]["autoStyle"],
-            true
+            false
         );
         assert!(
-            !reopened
+            reopened
                 .book_audio("b", None)
                 .unwrap()
                 .preferences

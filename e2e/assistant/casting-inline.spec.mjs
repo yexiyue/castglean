@@ -157,7 +157,6 @@ for (const locale of ["zh", "en"]) {
     await input.fill("/");
     await expect(tasks.getByRole("option")).toHaveText([
       /\/analyze$/,
-      /\/emotion$/,
       /\/split$/,
       `${bind}/cast`,
       `${design}/design-voices`,

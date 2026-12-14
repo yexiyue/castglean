@@ -317,7 +317,7 @@ for (const [locale, theme, platform] of [
 
     await input.fill("Keep this draft\n/");
     const tasks = page.getByRole("listbox", { name: en ? "Assistant commands" : "助手命令" });
-    await expect(tasks.getByRole("option")).toHaveCount(5);
+    await expect(tasks.getByRole("option")).toHaveCount(4);
     await page.screenshot({ path: testInfo.outputPath("assistant-1024-commands.png"), animations: "disabled" });
     await input.press("Escape");
     await expect(tasks).toBeHidden();
@@ -602,6 +602,12 @@ for (const locale of ["zh", "en"]) {
     const step = groups.last().locator('[data-tool-call-id="tone"]');
     await expect(step).toContainText(en ? "Analyze passage emotion" : "分析片段情绪");
     await expect(step).not.toContainText("analyze_emotion");
+    await page.evaluate(() => window.fixture.startActivityTool("style", "set_narration_style", { chapter_id: "chapter-0", edits: [{ line: 1, style: "anger" }] }));
+    const styleStep = page.getByRole("log").locator('[data-tool-call-id="style"]');
+    await expect(styleStep).toContainText(en ? "Adjust narration tone" : "调整朗读语气");
+    await page.evaluate(() => window.fixture.finishActivityTool("style"));
+    await expect(styleStep).toContainText(en ? "Adjust narration tone" : "调整朗读语气");
+    await expect(styleStep).not.toContainText("set_narration_style");
   });
 }
 

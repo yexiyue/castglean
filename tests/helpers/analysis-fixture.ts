@@ -225,59 +225,6 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
   groupVoices.set(a.chapterId, value);
   break;
  }
- case "cancel_emotion_analysis":
-   if ((window as any).fixture.failEmotionStop) throw "failed";
-   value = null;
-   break;
- case "chapter_emotions":
- case "analyze_emotions": {
-   const fixture = (window as any).fixture;
-   const source = a.source ?? a.target.source;
-   const key = "synthetic-emotions:" + JSON.stringify(source);
-   const saved = JSON.parse(sessionStorage.getItem(key) ?? '{"rows":[],"complete":false}');
-   if (a.source) {
-     if (fixture.failEmotionRead) throw "failed";
-     value = saved;
-     break;
-   }
-   const { range, kind } = a.target.scope;
-   const state = states.get(source.chapterId);
-   const segments = state && !fixture.staleAnalysis ? versions.get(state.versionId) : sourceLines.filter(l => l.start >= source.start && l.end <= source.end);
-   const ranges = segments.map((s: any) => s.range ?? {start: s.start, end: s.end});
-   const same = (r: any, s: any) => r.start === s.start && r.end === s.end;
-   const covered = (r: any) => saved.rows.some((entry: any) => same(entry.range, r));
-   if (kind === "selection") {
-     const hit = saved.rows.find((entry:any) => same(entry.range,range));
-     if (hit) hit.selection = true;
-   }
-   const pending = (range ? [range] : ranges).filter((r: any) => a.refresh || !covered(r));
-   if (pending.length && (fixtureParams.get("emotionModel") !== "ready" || fixture.emotionMissing)) throw "model_unavailable";
-   for (const r of pending) {
-     const i = ranges.findIndex((item: any) => same(item, r));
-     const line = sourceLines.find(l => l.start <= r.start && l.end > r.start)?.line;
-     const labels = i === 0 ? {emotions:[], tones:[]} : i === 2 ?
-       {emotions:["neutral"], tones:["tone_neutral"]} : {emotions:["joy","excitement"], tones:["tone_positive"]};
-     saved.rows = saved.rows.filter((item:any) => !same(item.range,r));
-     saved.rows.push({range:r, line, selection:kind === "selection", labels});
-   }
-   saved.rows.sort((a:any, b:any) => a.range.start-b.range.start || a.range.end-b.range.end);
-   saved.complete = ranges.every(covered);
-   a.progress.onmessage({ completed: 0, total: pending.length });
-   if (fixture.delayEmotion) {
-     fixture.delayEmotion = false;
-     value = new Promise((resolve,reject) => {
-       fixture.releaseEmotion = (committed = false) => {
-         if (!committed) return reject("cancelled");
-         sessionStorage.setItem(key, JSON.stringify(saved));
-         resolve(saved);
-       };
-     });
-   } else {
-     sessionStorage.setItem(key, JSON.stringify(saved));
-     value = saved;
-   }
-   break;
- }
  case "chapter_analysis_segments": value = {segments:(versions.get(a.versionId) ?? []).filter((s: any) => s.range.start < a.range.end && s.range.end > a.range.start),nextStart:null}; break;
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }

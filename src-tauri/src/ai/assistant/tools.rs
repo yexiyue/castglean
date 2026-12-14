@@ -217,6 +217,39 @@ impl WorkspaceTools {
                     .await
                     .map_err(|error| ToolFailure::from(ai::AiError::from(error)));
             }
+            Command::SetNarrationStyle(args) => {
+                let target = args
+                    .chapter_id
+                    .as_deref()
+                    .or(context.chapter_id.as_deref())
+                    .ok_or(ToolFailure::InvalidArguments)?
+                    .to_owned();
+                if args.edits.is_empty() || args.edits.len() > 20 {
+                    return Err(ToolFailure::InvalidArguments);
+                }
+                let mut specs = Vec::with_capacity(args.edits.len());
+                for edit in args.edits {
+                    let spec = match (edit.segment_id, edit.start, edit.end, edit.line) {
+                        (Some(id), None, None, None) if !id.trim().is_empty() => {
+                            crate::chapter_audio::StyleTargetSpec::SegmentId(id)
+                        }
+                        (None, Some(start), Some(end), None) if start < end => {
+                            crate::chapter_audio::StyleTargetSpec::Range(
+                                crate::chapter_analysis::ByteRange { start, end },
+                            )
+                        }
+                        (None, None, None, Some(line)) => {
+                            crate::chapter_audio::StyleTargetSpec::Line(line)
+                        }
+                        _ => return Err(ToolFailure::InvalidArguments),
+                    };
+                    specs.push((spec, edit.style.into_cue()));
+                }
+                tx.commit().await?;
+                return self
+                    .apply_narration_style(&session.project_id, &target, specs)
+                    .await;
+            }
             command => {
                 tx.commit().await?;
                 return self
@@ -304,6 +337,91 @@ impl WorkspaceTools {
             }
         }
     }
+
+    async fn apply_narration_style(
+        &self,
+        project_id: &str,
+        chapter_id: &str,
+        specs: Vec<(
+            crate::chapter_audio::StyleTargetSpec,
+            Option<crate::chapter_audio::NarrationCue>,
+        )>,
+    ) -> Result<Value, ToolFailure> {
+        if self.token.is_cancelled() {
+            return Err(ProjectError::Cancelled.into());
+        }
+        let preferences_mode = self.app.as_ref().and_then(|app| {
+            use tauri::Manager;
+            app.state::<std::sync::Arc<crate::app_state::AppState>>()
+                .book_audio(project_id, None)
+                .ok()
+                .and_then(|settings| settings.preferences.mode)
+        });
+        let prefer_multirole = crate::chapter_audio::resolve_audio_mode(preferences_mode, None)
+            == crate::chapter_audio::ChapterAudioMode::MultiRole;
+        let resolved = run_blocking_async("style_resolve_failed", {
+            let db = self.db.clone();
+            let root = self.root.clone();
+            let project = project_id.to_owned();
+            let chapter = chapter_id.to_owned();
+            move || async move {
+                crate::chapter_audio::resolve_narration_style_targets(
+                    &db,
+                    &root,
+                    &project,
+                    &chapter,
+                    prefer_multirole,
+                    &specs,
+                )
+                .await
+            }
+        })
+        .await?;
+
+        if self.token.is_cancelled() {
+            return Err(ProjectError::Cancelled.into());
+        }
+        let report = if let Some(app) = &self.app {
+            crate::chapter_audio::apply_narration_style(
+                app, project_id, chapter_id, &resolved, None,
+            )
+            .await
+            .map_err(|error| ToolFailure::Execution(format!("{error:?}")))?
+        } else {
+            let (_, overrides) = run_blocking_async("style_write_failed", {
+                let db = self.db.clone();
+                let root = self.root.clone();
+                let project = project_id.to_owned();
+                let chapter = chapter_id.to_owned();
+                move || async move {
+                    crate::chapter_analysis::set_narration_style_overrides(
+                        &db, &root, &project, &chapter, &resolved,
+                    )
+                    .await
+                }
+            })
+            .await?;
+            crate::chapter_audio::StyleChangeReport::no_redo(
+                overrides,
+                crate::chapter_audio::StyleRedoOutcome::NoAdoptedAudio,
+                Vec::new(),
+            )
+        };
+        serde_json::to_value(report).map_err(|_| ai::AiError::StorageFailed.into())
+    }
+}
+
+async fn run_blocking_async<T, E, F, Fut>(join_err: &'static str, op: F) -> Result<T, ToolFailure>
+where
+    T: Send + 'static,
+    E: std::fmt::Debug + Send + 'static,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
+    tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(op()))
+        .await
+        .map_err(|_| ToolFailure::Execution(join_err.into()))?
+        .map_err(|error| ToolFailure::Execution(format!("{error:?}")))
 }
 enum ToolValue {
     Read(Value),

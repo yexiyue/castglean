@@ -224,7 +224,6 @@ export function ChapterAudioSettings({
           </div>
         )}
         <NarrationStyleSetting
-          mode={mode}
           checked={autoStyle}
           onChange={onAutoStyle}
           disabled={busy}
@@ -255,12 +254,10 @@ export function ChapterAudioSettings({
 }
 
 function NarrationStyleSetting({
-  mode,
   checked,
   onChange,
   disabled,
 }: {
-  mode: ChapterAudioMode;
   checked: boolean;
   onChange: (enabled: boolean) => void;
   disabled: boolean;
@@ -283,31 +280,15 @@ function NarrationStyleSetting({
           aria-describedby={`${id}-description`}
         />
       </div>
-      <div
+      <p
         id={`${id}-description`}
         className="text-xs leading-5 text-muted-foreground"
       >
-        <p>
-          {mode === "narrator" ? (
-            <Trans>新生成的旁白按情绪调整语气，无需大语言模型。</Trans>
-          ) : (
-            <Trans>
-              分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。
-            </Trans>
-          )}
-        </p>
-        <p>
-          <Trans>仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。</Trans>
-        </p>
-        <p>
-          <Trans>两种制作方式共用此设置，已有录音不变。</Trans>
-        </p>
-        {checked && (
-          <p>
-            <Trans>使用其他音色、缺少模型或情绪不明确时，保持原声。</Trans>
-          </p>
-        )}
-      </div>
+        <Trans>
+          朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B
+          预置音色生效，其他情况自动保持原声。
+        </Trans>
+      </p>
       {checked && model && model.resource !== "Ready" && (
         <Link
           to="/models"

@@ -293,6 +293,20 @@ pub(crate) struct ChapterAudioTaskView {
     pub preview_unit_index: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ChapterAudioStyleSource {
+    Auto,
+    Explicit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChapterAudioUnitStyle {
+    pub cue: super::style::NarrationCue,
+    pub source: ChapterAudioStyleSource,
+}
+
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChapterAudioUnitView {
@@ -306,6 +320,7 @@ pub(crate) struct ChapterAudioUnitView {
     pub character_name: Option<String>,
     pub voice: String,
     pub model: Option<ChapterAudioModel>,
+    pub style: Option<ChapterAudioUnitStyle>,
     pub status: ChapterAudioUnitStatus,
     pub media_id: Option<String>,
     pub duration_ms: Option<f64>,

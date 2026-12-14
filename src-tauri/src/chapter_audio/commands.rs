@@ -616,3 +616,30 @@ pub(crate) async fn chapter_group_voice_edit(
     }
     super::group_voices::apply(db.inner(), &project_id, &chapter_id, edit).await
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_narration_styles(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+) -> Result<Vec<crate::chapter_analysis::NarrationStyleOverride>, ChapterAudioError> {
+    let db = db(&app)?;
+    Ok(
+        crate::chapter_analysis::chapter_narration_style_overrides(&db, &project_id, &chapter_id)
+            .await?,
+    )
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_chapter_narration_style(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    range: crate::chapter_analysis::ByteRange,
+    cue: Option<super::style::NarrationCue>,
+    mode: Option<ChapterAudioMode>,
+) -> Result<super::style_edit::StyleChangeReport, ChapterAudioError> {
+    super::style_edit::apply(&app, &project_id, &chapter_id, &[(range, cue)], mode).await
+}

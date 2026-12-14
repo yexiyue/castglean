@@ -531,3 +531,82 @@ async fn dropping_a_tool_waiter_drains_the_request_and_fences_publication() {
         0
     );
 }
+
+#[tokio::test]
+async fn set_narration_style_persists_clears_and_exposes_in_read_analysis() {
+    let (root, db, _state, lease) = fixture_saved().await;
+    let tools = tool_context(root.path(), &db, &lease);
+    let set_args = json!({"chapter_id": "chapter", "edits": [{"line": 0, "style": "anger"}]});
+    tools
+        .dispatch
+        .begin(
+            "assistant",
+            "call-1",
+            "set_narration_style",
+            set_args.clone(),
+        )
+        .await
+        .unwrap();
+    let set_output = tools
+        .run_tool("set_narration_style", set_args.clone())
+        .await
+        .unwrap();
+    let set_reply = set_output.as_json().unwrap();
+    assert_eq!(set_reply["redo"], "no_adopted_audio", "{set_reply}");
+    assert_eq!(set_reply["overrides"].as_array().unwrap().len(), 1);
+    assert_eq!(set_reply["overrides"][0]["cue"], "anger");
+    tools
+        .dispatch
+        .complete(
+            "call-1",
+            "set_narration_style",
+            &set_args,
+            set_reply.clone(),
+            false,
+        )
+        .await
+        .unwrap();
+
+    let read_args = json!({"chapter_id": "chapter", "page": 0});
+    tools
+        .dispatch
+        .begin("assistant", "call-2", "read_analysis", read_args.clone())
+        .await
+        .unwrap();
+    let read_output = tools
+        .run_tool("read_analysis", read_args.clone())
+        .await
+        .unwrap();
+    let inspected = read_output.as_json().unwrap();
+    assert_eq!(inspected["style_overrides"].as_array().unwrap().len(), 1);
+    assert_eq!(inspected["style_overrides"][0]["cue"], "anger");
+    tools
+        .dispatch
+        .complete(
+            "call-2",
+            "read_analysis",
+            &read_args,
+            inspected.clone(),
+            false,
+        )
+        .await
+        .unwrap();
+
+    let clear_args = json!({"chapter_id": "chapter", "edits": [{"line": 0, "style": "auto"}]});
+    tools
+        .dispatch
+        .begin(
+            "assistant",
+            "call-3",
+            "set_narration_style",
+            clear_args.clone(),
+        )
+        .await
+        .unwrap();
+    let clear_output = tools
+        .run_tool("set_narration_style", clear_args)
+        .await
+        .unwrap();
+    let cleared = clear_output.as_json().unwrap();
+    assert!(cleared["overrides"].as_array().unwrap().is_empty());
+}

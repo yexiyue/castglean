@@ -205,7 +205,7 @@ export function SessionInput({
           if (!event.repeat && canSend) event.currentTarget.requestSubmit();
         }}
       >
-        {inputFocused && !active && commands.length > 0 && (
+        {inputFocused && !disabled && !active && commands.length > 0 && (
           <ComposerPrimitive.TriggerPopover
             char="/"
             matcher={matchSlashCommand}

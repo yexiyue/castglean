@@ -45,7 +45,7 @@ export function useWorkspaceChapterAudio({
     setViewMode((target) => (target?.chapterId === chapterId ? target : null));
   }, [chapterId]);
   const settingsReady = !!preferences && !settings.failed && !settings.saving;
-  const autoStyle = preferences?.autoStyle ?? false;
+  const autoStyle = preferences?.autoStyle ?? true;
   const selectedAudioMode = preferences?.mode;
   const audioMode = selectedAudioMode ?? "narrator";
   const displayedMode =

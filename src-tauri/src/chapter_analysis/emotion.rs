@@ -1,193 +1,97 @@
-//! Manual classifications have a lifecycle independent of attribution and synthesis.
-mod classifier;
-mod plan;
+//! Controlled per-chapter narration style overrides (v2 storage in `chapter_emotions`).
 mod storage;
 #[cfg(test)]
 mod tests;
 
-use super::{query, store, types::*, validation};
-use crate::engine::EngineState;
-use classifier::{EmotionLabels, classify};
-use sea_orm::DatabaseConnection;
+use super::{query, types::*};
+use crate::chapter_audio::NarrationCue;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde::{Deserialize, Serialize};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
-use tokio_util::sync::CancellationToken;
+use std::{collections::BTreeMap, path::Path};
 
-const LIMIT: usize = 4096;
-
-#[derive(Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct EmotionTarget {
-    source: SourceBinding,
-    revision: u32,
-    scope: EmotionScope,
+pub(crate) struct NarrationStyleOverride {
+    pub range: ByteRange,
+    pub cue: NarrationCue,
 }
 
-#[derive(Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub(crate) enum EmotionScope {
-    Chapter,
-    Passage { range: ByteRange },
-    Selection { range: ByteRange },
+pub(crate) async fn load_overrides(
+    db: &impl ConnectionTrait,
+    source: &SourceBinding,
+) -> Result<Vec<NarrationStyleOverride>, AnalysisError> {
+    storage::load(db, source).await
 }
 
-#[derive(Debug, Serialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum EmotionError {
-    Empty,
-    ModelUnavailable,
-    Changed,
-    TooLarge,
-    SelectionLimit,
-    Cancelled,
-    Failed,
+pub(crate) async fn read_chapter_overrides(
+    db: &impl ConnectionTrait,
+    project_id: &str,
+    chapter_id: &str,
+) -> Result<Vec<NarrationStyleOverride>, AnalysisError> {
+    let source = query::binding(db, project_id, chapter_id).await?;
+    storage::load(db, &source).await
 }
 
-impl From<sea_orm::DbErr> for EmotionError {
-    fn from(_: sea_orm::DbErr) -> Self {
-        Self::Failed
+fn validate_range(
+    source: &SourceBinding,
+    text: &str,
+    range: &ByteRange,
+) -> Result<(), AnalysisError> {
+    if range.start < source.start || range.end > source.end || range.start >= range.end {
+        return Err(AnalysisError::InvalidData);
     }
-}
-
-impl From<AnalysisError> for EmotionError {
-    fn from(error: AnalysisError) -> Self {
-        match error {
-            AnalysisError::Conflict | AnalysisError::SourceChanged | AnalysisError::NotFound => {
-                Self::Changed
-            }
-            _ => Self::Failed,
-        }
+    let slice = text
+        .get(range.start as usize..range.end as usize)
+        .ok_or(AnalysisError::InvalidData)?;
+    if slice.trim().is_empty() {
+        return Err(AnalysisError::InvalidData);
     }
+    Ok(())
 }
 
-#[derive(Serialize, specta::Type)]
-pub(crate) struct EmotionProgress {
-    completed: u32,
-    total: u32,
-}
-
-#[derive(Debug, Serialize, specta::Type)]
-pub(crate) struct PassageEmotion {
-    line: u32,
-    range: ByteRange,
-    selection: bool,
-    labels: EmotionLabels,
-}
-
-#[derive(Debug, Default, Serialize, specta::Type)]
-pub(crate) struct ChapterEmotions {
-    rows: Vec<PassageEmotion>,
-    complete: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Entry {
-    range: ByteRange,
-    selection: bool,
-    labels: EmotionLabels,
-}
-
-fn check_cancelled(token: &CancellationToken) -> Result<(), EmotionError> {
-    if token.is_cancelled() {
-        Err(EmotionError::Cancelled)
-    } else {
-        Ok(())
-    }
-}
-
-struct Prepared {
-    version: Option<String>,
-    text: String,
-    results: plan::Results,
-}
-
-impl EmotionTarget {
-    async fn prepare(
-        &self,
-        db: &DatabaseConnection,
-        root: &Path,
-        entries: Vec<Entry>,
-    ) -> Result<Prepared, EmotionError> {
-        let version = self.current(db).await?;
-        let text = query::read_text(root, &self.source)?;
-        let results = self.restore(db, &text, version.as_deref(), entries).await?;
-        if self.current(db).await? != version {
-            return Err(EmotionError::Changed);
-        }
-        Ok(Prepared {
-            version,
-            text,
-            results,
-        })
-    }
-}
-
-pub(super) async fn read(
+/// Persist controlled narration style overrides for exact UTF-8 ranges inside a chapter.
+/// `None` clears the override for that range (returning it to automatic).
+pub(crate) async fn set_overrides(
     db: &DatabaseConnection,
     root: &Path,
-    source: SourceBinding,
-    revision: u32,
-) -> Result<ChapterEmotions, EmotionError> {
-    let target = EmotionTarget {
-        source,
-        revision,
-        scope: EmotionScope::Chapter,
-    };
-    let entries = storage::load(db, &target.source).await?;
-    if entries.is_empty() {
-        target.current(db).await?;
-        return Ok(ChapterEmotions::default());
+    project_id: &str,
+    chapter_id: &str,
+    edits: &[(ByteRange, Option<NarrationCue>)],
+) -> Result<(SourceBinding, Vec<NarrationStyleOverride>), AnalysisError> {
+    let source = query::binding(db, project_id, chapter_id).await?;
+    if edits.is_empty() {
+        let existing = storage::load(db, &source).await?;
+        return Ok((source, existing));
     }
-    let prepared = target.prepare(db, root, entries).await?;
-    Ok(prepared.results.project(&prepared.text))
-}
-
-/// Source verification and model discovery run on the blocking pool. No database
-/// connection is held while the classifier is running.
-pub(super) async fn analyze(
-    db: &DatabaseConnection,
-    root: &Path,
-    engine: &EngineState,
-    target: EmotionTarget,
-    refresh: bool,
-    token: &CancellationToken,
-    mut progress: impl FnMut(EmotionProgress) -> bool,
-) -> Result<ChapterEmotions, EmotionError> {
-    check_cancelled(token)?;
-    let entries = storage::load(db, &target.source).await?;
-    let Prepared {
-        version,
-        text,
-        mut results,
-    } = target.prepare(db, root, entries).await?;
-    let work = results.pending(&target, &text, refresh)?;
-    check_cancelled(token)?;
-    if !work.is_empty() {
-        let session = engine
-            .analysis_session()
-            .ok_or(EmotionError::ModelUnavailable)?;
-        let mut last = Instant::now();
-        for (i, range) in work.iter().enumerate() {
-            check_cancelled(token)?;
-            if i == 0 || last.elapsed() >= Duration::from_millis(150) {
-                if !progress(EmotionProgress {
-                    completed: i as u32,
-                    total: work.len() as u32,
-                }) {
-                    return Err(EmotionError::Cancelled);
+    let text = query::read_text(root, &source)?;
+    for (range, _) in edits {
+        validate_range(&source, &text, range)?;
+    }
+    storage::replace_all(
+        db,
+        project_id,
+        chapter_id,
+        &source,
+        |existing| {
+            let mut map: BTreeMap<ByteRange, NarrationCue> = existing
+                .into_iter()
+                .map(|entry| (entry.range, entry.cue))
+                .collect();
+            for (range, cue) in edits {
+                match cue {
+                    Some(cue) => {
+                        map.insert(range.clone(), *cue);
+                    }
+                    None => {
+                        map.remove(range);
+                    }
                 }
-                last = Instant::now();
             }
-            let labels = classify(&session, &text, target.source.start, range, token).await?;
-            results.put(range.clone(), labels, &target.scope);
-        }
-    }
-    if results.changed {
-        storage::save(db, &target, version, results.entries(), token).await?;
-    }
-    Ok(results.project(&text))
+            map.into_iter()
+                .map(|(range, cue)| NarrationStyleOverride { range, cue })
+                .collect()
+        },
+        async |tx| query::binding(tx, project_id, chapter_id).await,
+    )
+    .await
 }

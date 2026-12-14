@@ -5,7 +5,7 @@
 //! 精确分区每个 segment 范围。
 use super::{
     group_voices::{self, GroupVoiceSetting},
-    style::NarrationStyle,
+    style::{NarrationCue, NarrationStyle},
     types::*,
 };
 use crate::chapter_analysis::{
@@ -13,7 +13,7 @@ use crate::chapter_analysis::{
 };
 use crate::engine::InferenceDevice;
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 mod preflight;
 mod segmentation;
@@ -161,6 +161,7 @@ pub(crate) enum Outcome {
 struct ModelFacts {
     pub ready: bool,
     pub preset: bool,
+    pub supports_style: bool,
     pub style: NarrationStyle,
     pub device: Result<InferenceDevice, ChapterAudioBlockerKind>,
     pub voices: Vec<String>,
@@ -219,6 +220,7 @@ fn assemble_multirole(
     segments: &[Segment],
     casting: Casting<'_>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
+    overrides: &BTreeMap<ByteRange, NarrationCue>,
 ) -> Outcome {
     let Casting {
         characters,
@@ -239,9 +241,12 @@ fn assemble_multirole(
         })
         .collect();
     assemble_spans(
-        text,
-        source,
-        Some(version_id),
+        AssemblyInput {
+            text,
+            source,
+            version_id: Some(version_id),
+            overrides,
+        },
         &spans,
         characters,
         |target| match target {
@@ -259,6 +264,13 @@ fn assemble_multirole(
         },
         facts_of,
     )
+}
+
+struct AssemblyInput<'a> {
+    text: &'a str,
+    source: &'a crate::chapter_analysis::SourceBinding,
+    version_id: Option<&'a str>,
+    overrides: &'a BTreeMap<ByteRange, NarrationCue>,
 }
 
 struct Span<'a> {
@@ -290,16 +302,14 @@ impl Span<'_> {
 }
 
 fn assemble_spans<'a>(
-    text: &str,
-    source: &crate::chapter_analysis::SourceBinding,
-    version_id: Option<&str>,
+    input: AssemblyInput<'_>,
     segments: &[Span<'_>],
     characters: &[Character],
     voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
 ) -> Outcome {
-    let lines = LineIndex::new(text);
-    let (used, mut blockers) = collect_occurrences(text, segments, &lines);
+    let lines = LineIndex::new(input.text);
+    let (used, mut blockers) = collect_occurrences(input.text, segments, &lines);
     let names = names_of(characters);
     let voices = resolve_voices(&used, &names, &voice_for, facts_of, &mut blockers);
     if !blockers.is_empty() {
@@ -318,11 +328,18 @@ fn assemble_spans<'a>(
             detail: None,
         }]);
     };
-    let units = build_units(text, segments, first_target, &voices, &lines);
+    let units = build_units(
+        input.text,
+        segments,
+        first_target,
+        &voices,
+        &lines,
+        input.overrides,
+    );
     Outcome::Ready(Plan {
-        version_id: version_id.map(str::to_owned),
-        source_id: source.source_id.clone(),
-        source_sha256: source.sha256.clone(),
+        version_id: input.version_id.map(str::to_owned),
+        source_id: input.source.source_id.clone(),
+        source_sha256: input.source.sha256.clone(),
         units,
     })
 }
@@ -405,6 +422,7 @@ fn collect_occurrences(
 
 struct ResolvedVoice<'a> {
     voice: &'a str,
+    supports_style: bool,
     config: UnitConfig,
 }
 
@@ -464,6 +482,7 @@ fn resolve_voices<'a>(
                     Ok(ModelFacts {
                         device: Ok(device),
                         text_semantics,
+                        supports_style,
                         style,
                         ..
                     }) => {
@@ -471,6 +490,7 @@ fn resolve_voices<'a>(
                             target.clone(),
                             ResolvedVoice {
                                 voice,
+                                supports_style: *supports_style,
                                 config: UnitConfig {
                                     engine: EngineConfig {
                                         backend: backend.clone(),
@@ -507,12 +527,48 @@ fn check_model(
     Ok(facts)
 }
 
+fn resolve_override(
+    overrides: &BTreeMap<ByteRange, NarrationCue>,
+    unit_range: &ByteRange,
+    span_range: &ByteRange,
+) -> Option<NarrationCue> {
+    if let Some(&cue) = overrides
+        .get(unit_range)
+        .or_else(|| overrides.get(span_range))
+    {
+        return Some(cue);
+    }
+    let mut enclosing: Option<(u32, NarrationCue)> = None;
+    let mut overlapping: Option<(u32, NarrationCue)> = None;
+    for (range, &cue) in overrides {
+        if range.start >= unit_range.end {
+            break;
+        }
+        if range.end <= unit_range.start {
+            continue;
+        }
+        if range.start <= unit_range.start && range.end >= unit_range.end {
+            let span_len = range.end - range.start;
+            if enclosing.is_none_or(|(best_len, _)| span_len < best_len) {
+                enclosing = Some((span_len, cue));
+            }
+            continue;
+        }
+        let overlap = range.end.min(unit_range.end) - range.start.max(unit_range.start);
+        if overlapping.is_none_or(|(best_overlap, _)| overlap > best_overlap) {
+            overlapping = Some((overlap, cue));
+        }
+    }
+    enclosing.or(overlapping).map(|(_, cue)| cue)
+}
+
 fn build_units(
     text: &str,
     segments: &[Span<'_>],
     first_target: &PlanTarget,
     voices: &HashMap<PlanTarget, ResolvedVoice<'_>>,
     lines: &LineIndex,
+    overrides: &BTreeMap<ByteRange, NarrationCue>,
 ) -> Vec<PlannedUnit> {
     let mut units = Vec::new();
     for segment in segments {
@@ -524,17 +580,44 @@ fn build_units(
                 || text
                     .get(range.start as usize..range.end as usize)
                     .is_none_or(|s| s.trim().is_empty());
+            let config = (!empty).then(|| {
+                let mut config = resolved.config.clone();
+                if resolved.supports_style
+                    && let Some(cue) = resolve_override(overrides, &range, segment.range)
+                {
+                    config.style = NarrationStyle::explicit(cue);
+                }
+                config
+            });
             units.push(PlannedUnit {
                 segment_id: segment.id.to_owned(),
                 line: lines.at(range.start),
                 range,
                 target: target.clone(),
                 voice: resolved.voice.to_owned(),
-                config: (!empty).then(|| resolved.config.clone()),
+                config,
             });
         }
     }
     units
+}
+
+pub(crate) fn narrator_unit_ranges(
+    text: &str,
+    source: &crate::chapter_analysis::SourceBinding,
+) -> Vec<ByteRange> {
+    let range = ByteRange {
+        start: source.start,
+        end: source.end,
+    };
+    segmentation::narrator_ranges(text, range)
+        .into_iter()
+        .flat_map(|span| split_range(text, span))
+        .filter(|unit| {
+            text.get(unit.start as usize..unit.end as usize)
+                .is_some_and(|slice| !slice.trim().is_empty())
+        })
+        .collect()
 }
 
 fn assemble_narrator(
@@ -542,6 +625,7 @@ fn assemble_narrator(
     source: &crate::chapter_analysis::SourceBinding,
     voice: Option<VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
+    overrides: &BTreeMap<ByteRange, NarrationCue>,
 ) -> Outcome {
     let id = format!(
         "narrator:{}:{}:{}",
@@ -562,9 +646,12 @@ fn assemble_narrator(
         })
         .collect::<Vec<_>>();
     assemble_spans(
-        text,
-        source,
-        None,
+        AssemblyInput {
+            text,
+            source,
+            version_id: None,
+            overrides,
+        },
         &spans,
         &[],
         |_| voice.as_ref(),

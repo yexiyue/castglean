@@ -79,3 +79,11 @@
 - 将隔离应用切换到空模型目录，退出进程，重新启动同一构建。确认目录为空，浮条、片段属性和 `/emotion` 均可查阅，主动重算提示准备模型且仍显示已保存的标签。用真实 IPC 将第 3 条的完整范围作为手动选区请求，未产生推理进度。再读时 `selection` 从假变为真，标签、完成度和记录数不变。重载后从「查看本章情绪」点击第 3 行的选区可定位原文。已恢复隔离应用的默认模型目录。
 - 宿主库测试 627 项通过，22 项默认跳过。另用已准备的权重运行真实分类及无权重重开测试，通过。新用例覆盖归属过期、框选命中整段后拆分、失效片段拒绝、错误类别和重复标签、4,097 段中只缺 1 段。分类库 4 项单测和 1 项文档测试通过，另设 `CASTGLEAN_EMOTION_DIR` 指向已校验的本地快照，运行 `cargo test --locked --test local -- --ignored`，上下文、批量预测顺序、填充和复用检查通过。宿主与分类库的格式、全目标 Clippy、严格 rustdoc 以及宿主的 Specta 导出均通过。
 - 前端 lint、构建和 151 项 Vitest 通过。中英文各 2,688 条消息，英文无缺失。Chromium 使用模拟 IPC 运行 73 项回归，全部通过。其中 13 项直接验证手动情绪功能，包括停止失败重试、提交先完成、归属过期回退，以及框选后手动归属不再显示旧片段。未覆盖 Windows 或 Linux 原生窗口。
+
+## 极简融合与自动局部重录（2026-12-14，macOS Apple Silicon）
+
+- 宿主回归覆盖新书 `auto_style` 默认开启与显式 `false` 保留、`NarrationStyle::Explicit` 与 `ChapterAudioUnitView.style` 冻结展示、`chapter_emotions` v2 受控覆盖持久化（事务外读盘校验 + 事务内重检来源、旧 v1 文档忽略与空行删除）、单音色/多角色合成计划的确定性区间覆盖合并（含单音色模式对片段/包围覆盖的匹配）、`style_edit` 单元测试（`\r`/`\r\n` 行定位、`segment_id` 解析、清除为自动时不误报不支持音色、`redo_scope` 仅重做受影响单元与过期采用录音被 `arrangement::valid` 拒绝），以及工程助手 `set_narration_style` 工具持久化/清除与 `read_analysis` 分页有界暴露。
+- 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、严格 `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`、`cargo test --test specta_export`（同步更新 `src/lib/bindings.ts`）以及 `cargo test --lib`（628 项通过、0 失败、21 项默认跳过）。
+- 前端运行 `pnpm i18n:extract`（中英文各 2,703 条，英文 0 缺失）、`pnpm build`、`pnpm lint`（Biome + 视觉边界 + 前端导入边界）和 `pnpm test`（31 个测试文件、151 项全部通过）。
+- Playwright Chromium 模拟宿主回归：实现阶段覆盖 `e2e/chapters/`、`e2e/assistant/`、`e2e/settings/emotion-model.spec.mjs` 与 `e2e/workspace/agent-composer.spec.mjs` 共 214 项通过；审查与简化修复后复跑 `chapter-emotions`、`book-audio-settings`、`chapter-voice-picker`、`chapter-analysis-task`、`casting-inline` 与 `agent-composer` 共 65 项全部通过，新增验证保存中触发 `chapter-narration-style-changed` 不锁死选择器也不丢失行内提示、`Field`/`FieldLabel` 的 `aria-invalid`/`aria-describedby` 无障碍关联以及瞬时读取失败保留已知覆盖状态。
+- 未验证边界：本次未在原生 Tauri 桌面窗口（macOS / Windows / Linux）执行端到端真机回归，也未用外部真实 LLM 实测 `set_narration_style` 的自然语言调用准确率或真实离线 Liudev / Qwen / VoxCPM 权重的听感效果。

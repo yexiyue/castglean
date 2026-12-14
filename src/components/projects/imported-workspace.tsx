@@ -105,7 +105,7 @@ import { useWorkspaceChrome } from "@/components/workspace-chrome";
 import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import { useChapterAnalysis } from "@/hooks/use-chapter-analysis";
 import { useChapterAnalysisIssues } from "@/hooks/use-chapter-analysis-issues";
-import { useChapterEmotions } from "@/hooks/use-chapter-emotions";
+import { useChapterNarrationStyles } from "@/hooks/use-chapter-narration-styles";
 import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import { activeRun } from "@/lib/ai";
 import {
@@ -133,7 +133,6 @@ import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-at
 import { structureOperations } from "@/lib/structure-operation";
 import { cn } from "@/lib/utils";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
-import { ChapterEmotionResults } from "./chapter-emotions";
 import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
 import { PanelToggleIcon } from "./panel-toggle-icon";
@@ -423,7 +422,6 @@ export function ImportedWorkspace({
   const snapshot = analysis.data?.snapshot ?? null;
   const currentAnalysis =
     snapshot?.binding.chapterId === chapter.id ? snapshot : null;
-  const emotions = useChapterEmotions(reader.readOnly ? null : currentAnalysis);
   const analysisVersion = currentAnalysis?.stale
     ? null
     : currentAnalysis?.versionId;
@@ -546,6 +544,12 @@ export function ImportedWorkspace({
     isCurrentChapter: () =>
       workspaceMounted.current && currentChapter.current === chapter.id,
   });
+  const narrationStyles = useChapterNarrationStyles(
+    project.id,
+    chapter.id,
+    !reader.readOnly,
+    audio.mode,
+  );
   const audioScope = useMemo(() => ({ mode: audio.mode }), [audio.mode]);
   const audioReads = {
     scope: audioScope,
@@ -1463,16 +1467,9 @@ export function ImportedWorkspace({
         ),
     },
   ];
-  const emotionCommand = {
-    id: "emotion",
-    label: t`分析本章情绪`,
-    Icon: AiDocumentScanIcon,
-    disabled: !emotions.ready || emotions.busy,
-    execute: () => void emotions.analyze({ kind: "chapter" }),
-  };
   const assistantCommands = requestUnavailable
-    ? [emotionCommand]
-    : [analyzeCommand, emotionCommand, splitCommand, ...castingCommands];
+    ? []
+    : [analyzeCommand, splitCommand, ...castingCommands];
   const chapterCommand = analysisVersion
     ? {
         id: "listen",
@@ -2220,28 +2217,6 @@ export function ImportedWorkspace({
                 playback={segmentPlayback}
                 boundary={sourceBoundary}
                 onEdit={choose}
-                emotions={emotions}
-                onAnalyzeEmotion={(range, segment) => {
-                  const select = segment
-                    ? choose(segment)
-                    : afterPauseExit(() => {
-                        setPauseObject(null);
-                        setCandidateId(null);
-                        setSelected(null);
-                        setEvidence({ chapterId: chapter.id, range });
-                        openChapterPanel("inspector");
-                      });
-                  void select.then((allowed) => {
-                    if (!allowed || currentChapter.current !== chapter.id)
-                      return;
-                    const row = emotions.get(range);
-                    if (row && (segment || row.selection)) return;
-                    void emotions.analyze({
-                      kind: segment ? "passage" : "selection",
-                      range,
-                    });
-                  });
-                }}
                 onAssign={
                   snapshot && !snapshot.stale
                     ? (range) => void assignSelection(range)
@@ -2466,7 +2441,7 @@ export function ImportedWorkspace({
                       chapter={chapter}
                       snapshot={snapshot}
                       characters={characters}
-                      emotions={emotions}
+                      narrationStyles={narrationStyles}
                       inspectedSegment={
                         analysisVersion ? inspectedSegment : null
                       }
@@ -2580,14 +2555,6 @@ export function ImportedWorkspace({
                       composer={
                         <>
                           {feedback("assistant")}
-                          <ChapterEmotionResults
-                            key={chapter.id}
-                            view={emotions}
-                            title={chapter.title}
-                            onLocate={(range) =>
-                              locateSourceRange(range, "assistant", true)
-                            }
-                          />
                           <WorkspaceAssistantComposer
                             draft={assistantDrafts[ai.sessionId] ?? ""}
                             onDraftChange={changeAssistantDraft}

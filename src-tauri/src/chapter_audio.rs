@@ -19,6 +19,7 @@ mod playback;
 mod reuse;
 pub(crate) mod store;
 mod style;
+mod style_edit;
 mod types;
 mod wav;
 mod waveform;
@@ -28,6 +29,12 @@ pub(crate) use execution::run;
 #[cfg(test)]
 pub(crate) use execution::tests::exercise_real_plan;
 pub(crate) use store::ChapterAudioState;
+pub(crate) use style::NarrationCue;
+pub(crate) use style_edit::{
+    ChapterNarrationStyleChanged, StyleChangeReport, StyleRedoOutcome, StyleTargetSpec,
+    active_mode as resolve_audio_mode, apply as apply_narration_style,
+    resolve_targets as resolve_narration_style_targets,
+};
 pub(crate) use types::*;
 
 use crate::database::entity::chapter_audio_run as run;

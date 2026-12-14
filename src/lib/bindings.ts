@@ -25,9 +25,6 @@ export const commands = {
 	chapterAnalysisProgress: (target: AnalysisProgressTarget) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { target }),
 	chapterAnalysisJobDiagnostics: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_job_diagnostics", { jobId }),
 	chapterAnalysisAiReview: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { jobId }),
-	chapterEmotions: (source: SourceBinding, revision: number) => __TAURI_INVOKE<ChapterEmotions>("chapter_emotions", { source, revision }),
-	analyzeEmotions: (requestId: string, target: EmotionTarget, refresh: boolean, progress: Channel<EmotionProgress>) => __TAURI_INVOKE<ChapterEmotions>("analyze_emotions", { requestId, target, refresh, progress }),
-	cancelEmotionAnalysis: (requestId: string) => __TAURI_INVOKE<null>("cancel_emotion_analysis", { requestId }),
 	chapterAnalysisExcerpt: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<Excerpt>("chapter_analysis_excerpt", { projectId, chapterId, range }),
 	chapterAnalysisDirectory: (projectId: string) => __TAURI_INVOKE<DirectorySummary[]>("chapter_analysis_directory", { projectId }),
 	chapterAnalysisSnapshot: (projectId: string, chapterId: string) => __TAURI_INVOKE<AnalysisSnapshot_Serialize>("chapter_analysis_snapshot", { projectId, chapterId }),
@@ -48,6 +45,8 @@ export const commands = {
 	chapterAudioCheck: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, inheritFrom: string | null) => __TAURI_INVOKE<ChapterAudioCheck_Serialize>("chapter_audio_check", { projectId, chapterId, input, inheritFrom }),
 	chapterGroupVoices: (projectId: string, chapterId: string) => __TAURI_INVOKE<GroupVoiceSetting_Serialize[]>("chapter_group_voices", { projectId, chapterId }),
 	chapterGroupVoiceEdit: (projectId: string, chapterId: string, edit: GroupVoiceEdit_Deserialize) => __TAURI_INVOKE<GroupVoiceSetting_Serialize[]>("chapter_group_voice_edit", { projectId, chapterId, edit }),
+	chapterNarrationStyles: (projectId: string, chapterId: string) => __TAURI_INVOKE<NarrationStyleOverride[]>("chapter_narration_styles", { projectId, chapterId }),
+	setChapterNarrationStyle: (projectId: string, chapterId: string, range: ByteRange, cue: NarrationCue | null, mode: ChapterAudioMode | null) => __TAURI_INVOKE<StyleChangeReport_Serialize>("set_chapter_narration_style", { projectId, chapterId, range, cue, mode }),
 	/**  Bounded PCM envelopes for visible, already-issued chapter media. */
 	chapterAudioWaveforms: (mediaIds: string[]) => __TAURI_INVOKE<{ [key in string]: (number | null)[] }>("chapter_audio_waveforms", { mediaIds }),
 	/**  发起生成：全局至多一个活动任务；阻塞时不落任何任务记录。 */
@@ -204,6 +203,7 @@ export const commands = {
 export const events = {
 	bookAudioChanged: makeEvent<BookAudioChanged_Serialize, BookAudioChanged_Deserialize>("book-audio-changed"),
 	chapterAudioUpdate: makeEvent<ChapterAudioUpdate_Serialize, ChapterAudioUpdate_Deserialize>("chapter-audio-update"),
+	chapterNarrationStyleChanged: makeEvent<ChapterNarrationStyleChanged, ChapterNarrationStyleChanged>("chapter-narration-style-changed"),
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
@@ -815,6 +815,8 @@ export type ChapterAudioStatusView_Serialize = {
 	arrangement: Arrangement,
 };
 
+export type ChapterAudioStyleSource = "auto" | "explicit";
+
 export type ChapterAudioTaskView = ChapterAudioTaskView_Serialize | ChapterAudioTaskView_Deserialize;
 
 export type ChapterAudioTaskView_Deserialize = {
@@ -829,6 +831,11 @@ export type ChapterAudioTaskView_Serialize = {
 
 export type ChapterAudioUnitStatus = "pending" | "done" | "failed" | "empty";
 
+export type ChapterAudioUnitStyle = {
+	cue: NarrationCue,
+	source: ChapterAudioStyleSource,
+};
+
 export type ChapterAudioUnitView = ChapterAudioUnitView_Serialize | ChapterAudioUnitView_Deserialize;
 
 export type ChapterAudioUnitView_Deserialize = {
@@ -842,6 +849,7 @@ export type ChapterAudioUnitView_Deserialize = {
 	characterName?: string | null,
 	voice: string,
 	model?: ChapterAudioModel | null,
+	style?: ChapterAudioUnitStyle | null,
 	status: ChapterAudioUnitStatus,
 	mediaId?: string | null,
 	durationMs?: number | null,
@@ -858,6 +866,7 @@ export type ChapterAudioUnitView_Serialize = {
 	characterName: string | null,
 	voice: string,
 	model: ChapterAudioModel | null,
+	style: ChapterAudioUnitStyle | null,
 	status: ChapterAudioUnitStatus,
 	mediaId: string | null,
 	durationMs: number | null,
@@ -885,11 +894,6 @@ export type ChapterCleanupInspection_Serialize = {
 	excluded: CleanupCandidate_Serialize[],
 };
 
-export type ChapterEmotions = {
-	rows: PassageEmotion[],
-	complete: boolean,
-};
-
 export type ChapterExportView = ChapterExportView_Serialize | ChapterExportView_Deserialize;
 
 export type ChapterExportView_Deserialize = {
@@ -914,6 +918,11 @@ export type ChapterExportView_Serialize = {
 	progress: number | null,
 	durationMs: number | null,
 	filename: string,
+};
+
+export type ChapterNarrationStyleChanged = {
+	projectId: string,
+	chapterId: string,
 };
 
 export type ChapterPauseEdit = { kind: "set"; after_index: number; duration_ms: number } | { kind: "move"; after_index: number; to_index: number } | { kind: "undo" };
@@ -1261,26 +1270,6 @@ export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution
 export type EffectiveGender = {
 	value: VoiceGender,
 	source: VoiceGenderSource,
-};
-
-export type EmotionError = "empty" | "model_unavailable" | "changed" | "too_large" | "selection_limit" | "cancelled" | "failed";
-
-export type EmotionLabels = {
-	emotions: string[],
-	tones: string[],
-};
-
-export type EmotionProgress = {
-	completed: number,
-	total: number,
-};
-
-export type EmotionScope = { kind: "chapter" } | { kind: "passage"; range: ByteRange } | { kind: "selection"; range: ByteRange };
-
-export type EmotionTarget = {
-	source: SourceBinding,
-	revision: number,
-	scope: EmotionScope,
 };
 
 /**  引擎命令错误：类型化到前端可区分的程度。 */
@@ -1844,14 +1833,14 @@ export type ModelSelection = {
 
 export type ModelUnavailableReason = "NoCompiledDevice" | "NoAvailableDevice";
 
-export type NarratorFallbackReason = "no_matching_voice" | "no_voice";
+export type NarrationCue = "plain" | "joy" | "warmth" | "anger" | "sadness" | "tension" | "surprise";
 
-export type PassageEmotion = {
-	line: number,
+export type NarrationStyleOverride = {
 	range: ByteRange,
-	selection: boolean,
-	labels: EmotionLabels,
+	cue: NarrationCue,
 };
+
+export type NarratorFallbackReason = "no_matching_voice" | "no_voice";
 
 export type Pause = {
 	afterIndex: number,
@@ -2556,6 +2545,26 @@ export type StudioUpdate = StudioUpdate_Serialize | StudioUpdate_Deserialize;
 export type StudioUpdate_Deserialize = StudioJob_Deserialize;
 
 export type StudioUpdate_Serialize = StudioJob_Serialize;
+
+export type StyleChangeReport = StyleChangeReport_Serialize | StyleChangeReport_Deserialize;
+
+export type StyleChangeReport_Deserialize = {
+	overrides: NarrationStyleOverride[],
+	redo: StyleRedoOutcome,
+	runId?: string | null,
+	redoUnits: number,
+	unsupportedVoices: string[],
+};
+
+export type StyleChangeReport_Serialize = {
+	overrides: NarrationStyleOverride[],
+	redo: StyleRedoOutcome,
+	runId: string | null,
+	redoUnits: number,
+	unsupportedVoices: string[],
+};
+
+export type StyleRedoOutcome = "started" | "no_adopted_audio" | "busy" | "no_effect" | "blocked";
 
 /**
  *  The application's collaboration state. Transcript entries travel through

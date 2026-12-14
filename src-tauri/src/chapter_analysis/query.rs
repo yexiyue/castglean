@@ -499,12 +499,38 @@ pub(crate) async fn inspect(
         return Err(AnalysisError::CapacityExceeded);
     }
     let source = binding(db, project_id, chapter_id).await?;
+    let all_overrides = super::emotion::load_overrides(db, &source).await?;
     let Some(state) = super::store::state(db, project_id, chapter_id).await? else {
-        return Ok(serde_json::json!({"chapter_id":chapter_id,"status":"not_analyzed"}));
+        let style_overrides: Vec<_> = all_overrides
+            .into_iter()
+            .skip(page as usize * 20)
+            .take(20)
+            .collect();
+        return Ok(serde_json::json!({
+            "chapter_id": chapter_id,
+            "status": "not_analyzed",
+            "style_overrides": style_overrides,
+        }));
     };
     let version = version(db, project_id, &state.current_version_id).await?;
+    let segments: Vec<_> = version
+        .segments
+        .iter()
+        .skip(page as usize * 5)
+        .take(5)
+        .collect();
+    let style_overrides: Vec<_> = all_overrides
+        .into_iter()
+        .filter(|entry| {
+            segments.iter().any(|segment| {
+                entry.range.start < segment.range.end && segment.range.start < entry.range.end
+            })
+        })
+        .take(20)
+        .collect();
     let value = serde_json::json!({"chapter_id":chapter_id,"stale":version.dependencies.source != source,
-        "revision":state.revision,"segments":version.segments.iter().skip(page as usize * 5).take(5).collect::<Vec<_>>(),
+        "revision":state.revision,"segments":segments,
+        "style_overrides": style_overrides,
         "next_page":((page as usize + 1) * 5 < version.segments.len()).then_some(page + 1),
         "characters":characters(db, project_id).await?.iter().map(|c| serde_json::json!({"id":c.id,"name":c.display_name,"status":c.status})).take(30).collect::<Vec<_>>()});
     if serde_json::to_vec(&value)

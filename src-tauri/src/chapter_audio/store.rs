@@ -675,7 +675,9 @@ pub(crate) async fn status_view(
             } else {
                 character_id.as_ref().and_then(|id| names.get(id).cloned())
             };
-            let model = unit_config(row, &u, start).map(|config| config.engine.model_view());
+            let config = unit_config(row, &u, start);
+            let model = config.as_ref().map(|config| config.engine.model_view());
+            let style = config.as_ref().and_then(|config| config.style.view());
             Ok(ChapterAudioUnitView {
                 index: number(u.index)?,
                 range: ByteRange {
@@ -689,6 +691,7 @@ pub(crate) async fn status_view(
                 character_id,
                 voice: u.voice,
                 model,
+                style,
                 status: ChapterAudioUnitStatus::parse(&u.status),
                 media_id: u.media_id.filter(|id| state.media_path(id).is_some()),
                 duration_ms: u.duration_ms,

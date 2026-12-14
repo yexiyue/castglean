@@ -71,13 +71,15 @@ where
         .filter_map(|entry| {
             let text_semantics =
                 crate::engine::catalog::text_revision(&registry, &entry.backend, &entry.model)?;
+            let supports_style = style::supports(&entry);
             let facts = ModelFacts {
                 device: select(&entry, &text_semantics),
                 text_semantics,
                 ready: entry.resource == crate::engine::ResourceState::Ready,
                 preset: entry.capabilities.preset,
+                supports_style,
                 style: style_start
-                    .filter(|_| style::supports(&entry) && *available)
+                    .filter(|_| supports_style && *available)
                     .map_or(NarrationStyle::Off {}, NarrationStyle::pending),
                 voices: entry
                     .voice_catalog
@@ -192,6 +194,12 @@ pub(crate) async fn build(
     } = request;
     let binding = crate::chapter_analysis::analysis_binding(db, project_id, chapter_id).await?;
     let text = crate::chapter_analysis::read_analysis_text(root, &binding)?;
+    let overrides: BTreeMap<ByteRange, style::NarrationCue> =
+        crate::chapter_analysis::narration_style_overrides(db, &binding)
+            .await?
+            .into_iter()
+            .map(|entry| (entry.range, entry.cue))
+            .collect();
     let chapter = text
         .get(binding.start as usize..binding.end as usize)
         .filter(|chapter| !chapter.is_empty())
@@ -202,7 +210,7 @@ pub(crate) async fn build(
         |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
     if let ChapterAudioInput::Narrator { voice, .. } = input {
         let facts = model_facts(engine, voice.iter().collect(), style_start, select).await?;
-        return Ok(assemble_narrator(&text, &binding, voice, facts));
+        return Ok(assemble_narrator(&text, &binding, voice, facts, &overrides));
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
     else {
@@ -301,5 +309,6 @@ pub(crate) async fn build(
             group_settings: &group_settings,
         },
         facts,
+        &overrides,
     ))
 }

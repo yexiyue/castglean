@@ -33,14 +33,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { EmotionView } from "@/hooks/use-chapter-emotions";
 import type { ByteRange, Segment } from "@/lib/bindings";
 import { segmentPending } from "@/lib/chapter-audio";
 import {
   sourceByteSelection,
   sourceSelection,
 } from "@/lib/projects/source-selection";
-import { useEmotionLabels } from "./chapter-emotions";
 
 type Selection = NonNullable<ReturnType<typeof sourceSelection>>;
 type Target =
@@ -245,8 +243,6 @@ export function SourceActions({
   onAssign,
   onSuggestAttribution,
   onEdit,
-  emotions,
-  onAnalyzeEmotion,
 }: {
   actions: ReturnType<typeof useSourceActions>;
   characters: SegmentSpeaker[];
@@ -261,8 +257,6 @@ export function SourceActions({
   onAssign?: (range: ByteRange) => void;
   onSuggestAttribution?: (range: ByteRange, selection: Selection) => void;
   onEdit: (segment: Segment) => void;
-  emotions: EmotionView;
-  onAnalyzeEmotion: (range: ByteRange, segment: Segment | null) => void;
 }) {
   const { t } = useLingui();
   const { target, dismiss } = actions;
@@ -301,10 +295,6 @@ export function SourceActions({
     target?.kind === "selection" ? target.selection?.line : target?.line;
   const lineAction = line === undefined ? null : boundary(line);
   const segment = target?.kind === "segment" ? target.segment : null;
-  const labels = useEmotionLabels();
-  const emotionRange =
-    target?.kind === "selection" ? target.range : segment?.range;
-  const result = emotionRange && emotions.get(emotionRange);
   const pending = segment && segmentPending(segment);
   const speakerColor = segmentSpeakerColor(segment, speakerColors);
   const speaking = segment?.id === playback?.playingId && playback?.playing;
@@ -431,26 +421,6 @@ export function SourceActions({
                 </span>
               )}
           </div>
-          {emotions.ready && emotionRange && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="max-w-32 min-w-0 shrink"
-              disabled={emotions.busy && !result}
-              title={result ? labels.summary(result) : t`分析情绪`}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => {
-                if (target.kind === "selection")
-                  window.getSelection()?.removeAllRanges();
-                dismiss();
-                onAnalyzeEmotion(emotionRange, segment);
-              }}
-            >
-              <span className="truncate">
-                {result ? labels.emotion(result) : t`分析情绪`}
-              </span>
-            </Button>
-          )}
           <Separator orientation="vertical" className="my-1.5" />
           <TooltipProvider delay={300}>
             <div className="flex shrink-0 items-center gap-0.5">

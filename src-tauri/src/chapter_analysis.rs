@@ -36,6 +36,11 @@ pub(crate) use types::AnalysisError;
 mod validation;
 mod windows;
 
+pub(crate) use emotion::{
+    NarrationStyleOverride, load_overrides as narration_style_overrides,
+    read_chapter_overrides as chapter_narration_style_overrides,
+    set_overrides as set_narration_style_overrides,
+};
 pub(crate) use query::inspect;
 // 章节音频域只读复用：采用分析、来源绑定与定位，不进入分析内部协议。
 pub(crate) use query::{

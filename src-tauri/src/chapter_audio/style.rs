@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
 
 mod cue;
-use cue::Cue;
+pub(crate) use cue::{NarrationCue, supported as cue_supported};
 
 // Bump when changing context selection, classification or instruction wording.
 static POLICY: LazyLock<String> = LazyLock::new(|| format!("liudev-v1:{REVISION}"));
@@ -22,8 +22,16 @@ pub(super) struct StyleContext {
 pub(super) enum NarrationStyle {
     // A struct variant also rejects stray fields such as a cue on a disabled unit.
     Off {},
-    Pending { context: StyleContext },
-    Resolved { context: StyleContext, cue: Cue },
+    Pending {
+        context: StyleContext,
+    },
+    Resolved {
+        context: StyleContext,
+        cue: NarrationCue,
+    },
+    Explicit {
+        cue: NarrationCue,
+    },
 }
 
 impl NarrationStyle {
@@ -36,20 +44,28 @@ impl NarrationStyle {
         }
     }
 
+    pub(super) fn explicit(cue: NarrationCue) -> Self {
+        Self::Explicit { cue }
+    }
+
     fn context(&self) -> Option<&StyleContext> {
         match self {
-            Self::Off {} => None,
+            Self::Off {} | Self::Explicit { .. } => None,
             Self::Pending { context } | Self::Resolved { context, .. } => Some(context),
         }
     }
 
     pub(super) fn valid_for(&self, backend: &str, model: &str, start: u32, done: bool) -> bool {
-        if done && matches!(self, Self::Pending { .. }) {
-            return false;
+        match self {
+            Self::Off {} => true,
+            Self::Pending { .. } if done => false,
+            Self::Pending { context } | Self::Resolved { context, .. } => {
+                context.chapter_start == start
+                    && context.policy == *POLICY
+                    && cue::supported(backend, model)
+            }
+            Self::Explicit { .. } => cue::supported(backend, model),
         }
-        self.context().is_none_or(|ctx| {
-            ctx.chapter_start == start && ctx.policy == *POLICY && cue::supported(backend, model)
-        })
     }
 
     /// A fresh automatic request can inherit a decision for the same context.
@@ -62,7 +78,21 @@ impl NarrationStyle {
 
     pub(super) fn instruction(&self, backend: &str) -> Option<&'static str> {
         match self {
-            Self::Resolved { cue, .. } => cue.instruction(backend),
+            Self::Resolved { cue, .. } | Self::Explicit { cue } => cue.instruction(backend),
+            _ => None,
+        }
+    }
+
+    pub(super) fn view(&self) -> Option<super::types::ChapterAudioUnitStyle> {
+        match self {
+            Self::Resolved { cue, .. } => Some(super::types::ChapterAudioUnitStyle {
+                cue: *cue,
+                source: super::types::ChapterAudioStyleSource::Auto,
+            }),
+            Self::Explicit { cue } => Some(super::types::ChapterAudioUnitStyle {
+                cue: *cue,
+                source: super::types::ChapterAudioStyleSource::Explicit,
+            }),
             _ => None,
         }
     }
@@ -74,7 +104,7 @@ impl NarrationStyle {
                 policy: POLICY.clone(),
                 chapter_start: 0,
             },
-            cue: Cue::Joy,
+            cue: NarrationCue::Joy,
         }
     }
 }
@@ -92,7 +122,7 @@ impl StyleContext {
         {
             return NarrationStyle::Resolved {
                 context: self.clone(),
-                cue: Cue::from_prediction(&prediction),
+                cue: NarrationCue::from_prediction(&prediction),
             };
         }
         NarrationStyle::Off {}
@@ -117,7 +147,7 @@ mod tests {
         assert!(!saved.matches_plan(&NarrationStyle::Off {}));
         let mut plain = NarrationStyle::Resolved {
             context: saved.context().unwrap().clone(),
-            cue: Cue::Plain,
+            cue: NarrationCue::Plain,
         };
         assert_eq!(plain.instruction("qwen"), None);
         assert!(plain.matches_plan(&pending));
@@ -127,5 +157,15 @@ mod tests {
             context.policy.push_str("-different");
         }
         assert!(!plain.matches_plan(&pending));
+
+        let explicit = NarrationStyle::explicit(NarrationCue::Anger);
+        assert!(explicit.valid_for("qwen", "1.7b-customvoice", 0, true));
+        assert!(!explicit.valid_for("kokoro", "1.1-zh-g2pw", 0, true));
+        assert!(explicit.instruction("qwen").is_some());
+        assert!(explicit.matches_plan(&NarrationStyle::explicit(NarrationCue::Anger)));
+        assert!(!explicit.matches_plan(&NarrationStyle::explicit(NarrationCue::Joy)));
+        assert!(!explicit.matches_plan(&pending));
+        assert!(!saved.matches_plan(&explicit));
+        assert!(!NarrationStyle::Off {}.matches_plan(&explicit));
     }
 }

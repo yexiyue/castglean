@@ -2,7 +2,7 @@
 
 保存开发过程中可以复用的规划、决策和踩坑经验。当前功能状态以[根 README](../../README.md)为准，现行功能契约以 [OpenSpec 主规格](../../openspec/specs/) 为准；[活动变更](../../openspec/changes/)记录待完成工作，工程规范以 [AGENTS.md](../../AGENTS.md) 与[工程约定](../engineering.md)为准。
 
-[本地情绪分类与批量推理](../../openspec/changes/add-local-emotion-inference/validation.md)记录 2026-12-12 Windows CPU 下的固定权重、句对裁剪、PyTorch 对照和长度补齐开销。[共享缓存决策](decisions/hub-cache-separation.md)补充了模型中心如何管理非语音资源。[自动朗读风格](../../openspec/changes/apply-local-narration-style/design.md)记录单音色与多角色共用的模型预检和合成流程、按缓存目录共享的推理会话、只读情绪工具与录音沿用的边界。2026-12-14 补充[手动查看情绪](../../openspec/changes/apply-local-narration-style/design.md#手动查看情绪2026-12-14)，区分工作台本地查询、归属模型工具和实际合成。记录[手动结果的生命周期](decisions/chapter-emotions.md)，说明目录重建、归属修订与分类输入的关系。
+[本地情绪分类与批量推理](../../openspec/changes/add-local-emotion-inference/validation.md)记录 2026-12-12 Windows CPU 下的固定权重、句对裁剪、PyTorch 对照和长度补齐开销。[共享缓存决策](decisions/hub-cache-separation.md)补充了模型中心如何管理非语音资源。[自动朗读风格](../../openspec/changes/apply-local-narration-style/design.md)记录单音色与多角色共用的模型预检和合成流程、按缓存目录共享的推理会话、只读情绪工具与录音沿用的边界，以及 2026-12-14 移除独立手动情绪核对界面、收敛为新书默认开启 + AI `set_narration_style` 自动局部重录与单行检查器兜底的决策；详见[朗读语气覆盖决策](decisions/chapter-emotions.md)。
 
 [个人听书流程与职责](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/design.md)记录导入、按书保存的朗读设置、首次使用提示、后台生成、缓冲和持久书签的边界。
 

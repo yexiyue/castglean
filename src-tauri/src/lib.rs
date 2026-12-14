@@ -72,9 +72,6 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_analysis::commands::chapter_analysis_progress,
             chapter_analysis::commands::chapter_analysis_job_diagnostics,
             chapter_analysis::commands::chapter_analysis_ai_review,
-            chapter_analysis::commands::chapter_emotions,
-            chapter_analysis::commands::analyze_emotions,
-            chapter_analysis::commands::cancel_emotion_analysis,
             chapter_analysis::commands::chapter_analysis_excerpt,
             chapter_analysis::commands::chapter_analysis_directory,
             chapter_analysis::commands::chapter_analysis_snapshot,
@@ -91,6 +88,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::commands::chapter_audio_check,
             chapter_audio::commands::chapter_group_voices,
             chapter_audio::commands::chapter_group_voice_edit,
+            chapter_audio::commands::chapter_narration_styles,
+            chapter_audio::commands::set_chapter_narration_style,
             chapter_audio::commands::chapter_audio_waveforms,
             chapter_audio::commands::chapter_audio_start,
             chapter_audio::batch::listening_batch_start,
@@ -228,6 +227,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::events::VoiceTransferEvent,
             voices::studio::StudioUpdate,
             chapter_audio::ChapterAudioUpdate,
+            chapter_audio::ChapterNarrationStyleChanged,
             chapter_audio::batch::ListeningBatchRequested,
             app_state::book_audio::BookAudioChanged,
             tts_routing::TtsPreferencesChanged,
@@ -272,7 +272,6 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
-        .manage(chapter_analysis::commands::EmotionRequests::default())
         .manage(voice_binding::comparison::ComparisonState::default())
         .manage(diagnostics::DiagnosticsPreview::default())
         .manage(std::sync::Arc::new(ai::ecs::Controls::default()))

@@ -38,6 +38,7 @@ import {
   layoutChapterTrack,
 } from "@/lib/chapter-track-layout";
 import { appHotkeys } from "@/lib/hotkeys";
+import { formatUnitNarrationStyle } from "@/lib/narration-style";
 import { cn } from "@/lib/utils";
 import { ChapterAudioControls } from "./chapter-audio-controls";
 import { ChapterPauseEditor } from "./chapter-pause-editor";
@@ -121,7 +122,7 @@ export function ChapterAudioTrack({
   onPauseCommitted: (index: number | null) => void;
   onLocate: (range: { start: number; end: number }) => void;
 }) {
-  const { t } = useLingui();
+  const { i18n, t } = useLingui();
   const status = audio.status;
   const playbackMatchesTrack =
     player.state.target?.projectId === audio.projectId &&
@@ -657,6 +658,10 @@ export function ChapterAudioTrack({
                           message: "播放中",
                         })
                       : t`已暂停`;
+                    const unitStyle = formatUnitNarrationStyle(
+                      unit.style,
+                      i18n,
+                    );
                     return (
                       <div
                         key={unit.index}
@@ -776,6 +781,7 @@ export function ChapterAudioTrack({
                           >
                             <span className="font-medium">
                               {label}
+                              {unitStyle && ` · ${unitStyle}`}
                               {clipDuration && ` · ${clipDuration}`}
                               {playbackState && ` · ${playbackLabel}`}
                               {stopLabel && ` · ${stopLabel}`}

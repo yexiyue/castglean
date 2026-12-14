@@ -291,6 +291,14 @@ msgstr "{elapsed}s"
 msgid "{failed} 步失败"
 msgstr "{failed, plural, one {# failed step} other {# failed steps}}"
 
+#: src/lib/narration-style.ts
+msgid "{label}（已指定）"
+msgstr "{label} (selected)"
+
+#: src/lib/narration-style.ts
+msgid "{label}（自动）"
+msgstr "{label} (automatic)"
+
 #: src/components/resource-list.tsx
 msgid "{label}列表的分页导航"
 msgstr "{label} pagination"
@@ -563,7 +571,6 @@ msgstr "Previous chapter"
 #. 分页上一页按钮
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/projects/chapter-cleanup-review.tsx
-#: src/components/projects/chapter-emotions.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/resource-list.tsx
 msgid "上一页"
@@ -647,7 +654,6 @@ msgstr "Next chapter"
 #. 分页下一页按钮
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/projects/chapter-cleanup-review.tsx
-#: src/components/projects/chapter-emotions.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/resource-list.tsx
 msgid "下一页"
@@ -753,8 +759,8 @@ msgid "不能包含括号。"
 msgstr "Parentheses are not allowed."
 
 #: src/lib/chapter-emotions.ts
-msgid "不赞同"
-msgstr "Disapproval"
+#~ msgid "不赞同"
+#~ msgstr "Disapproval"
 
 #: src/components/models/model-resource-feedback.tsx
 msgid "不足 1 分钟"
@@ -781,8 +787,8 @@ msgstr "Matches the current binding"
 #~ msgstr "Professional task"
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "两种制作方式共用此设置，已有录音不变。"
-msgstr "Applies to both modes. Existing recordings stay the same."
+#~ msgid "两种制作方式共用此设置，已有录音不变。"
+#~ msgstr "Applies to both modes. Existing recordings stay the same."
 
 #. 模型预置音色数量的单位词
 #. 模型预置音色数量的单位词
@@ -796,8 +802,8 @@ msgid "中"
 msgstr "Medium"
 
 #: src/lib/chapter-emotions.ts
-msgid "中性"
-msgstr "Neutral"
+#~ msgid "中性"
+#~ msgstr "Neutral"
 
 #. 书籍语言选项
 #: src/components/settings/speech-settings.tsx
@@ -849,8 +855,8 @@ msgid "主题"
 msgstr "Theme"
 
 #: src/lib/chapter-emotions.ts
-msgid "乐观"
-msgstr "Optimism"
+#~ msgid "乐观"
+#~ msgstr "Optimism"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "也可输入回答"
@@ -919,8 +925,8 @@ msgid "仅支持 .txt，可一次添加多个文件。"
 msgstr "TXT files only. You can add several at once."
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。"
-msgstr "Supports preset voices in Qwen 1.7B CustomVoice and VoxCPM 2B only."
+#~ msgid "仅支持 Qwen 1.7B CustomVoice 和 VoxCPM 2B 的预置音色。"
+#~ msgstr "Supports preset voices in Qwen 1.7B CustomVoice and VoxCPM 2B only."
 
 #: src/components/projects/novel-import-page.tsx
 msgid "仅支持 TXT 文件，请检查拖入或选择的文件。"
@@ -1097,8 +1103,8 @@ msgstr "Use CPU"
 #~ msgstr "Using shared voice"
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "使用其他音色、缺少模型或情绪不明确时，保持原声。"
-msgstr "If the voice is unsupported, the model is missing or the mood is unclear, the voice keeps its usual tone."
+#~ msgid "使用其他音色、缺少模型或情绪不明确时，保持原声。"
+#~ msgstr "If the voice is unsupported, the model is missing or the mood is unclear, the voice keeps its usual tone."
 
 #. 设置类别，主流程使用说明
 #: src/components/settings/settings-panel.tsx
@@ -1354,7 +1360,6 @@ msgid "候选音色"
 msgstr "Candidate voice"
 
 #: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/chapter-emotions.tsx
 msgid "停止"
 msgstr "Stop"
 
@@ -1573,8 +1578,8 @@ msgid "关于"
 msgstr "About"
 
 #: src/lib/chapter-emotions.ts
-msgid "关心"
-msgstr "Caring"
+#~ msgid "关心"
+#~ msgstr "Caring"
 
 #. 关闭对话框
 #. 关闭对话框
@@ -1604,8 +1609,8 @@ msgid "关闭思考"
 msgstr "Off"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "关闭情绪结果"
-msgstr "Close emotion results"
+#~ msgid "关闭情绪结果"
+#~ msgstr "Close emotion results"
 
 #: src/components/projects/workspace-read-failure.tsx
 #: src/components/ui/toast.tsx
@@ -1637,8 +1642,8 @@ msgid "关闭问题"
 msgstr "Dismiss question"
 
 #: src/lib/chapter-emotions.ts
-msgid "兴奋"
-msgstr "Excitement"
+#~ msgid "兴奋"
+#~ msgstr "Excitement"
 
 #. 书籍语言选项
 #: src/components/settings/speech-settings.tsx
@@ -1874,8 +1879,8 @@ msgstr "Analysis complete"
 
 #: src/components/projects/chapter-emotions.tsx
 #: src/components/projects/source-actions.tsx
-msgid "分析情绪"
-msgstr "Analyze emotion"
+#~ msgid "分析情绪"
+#~ msgstr "Analyze emotion"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析未完成"
@@ -1898,8 +1903,8 @@ msgstr "Analyze chapter"
 #~ msgstr "Analyze this chapter to edit roles. You can set the narrator voice now."
 
 #: src/components/projects/imported-workspace.tsx
-msgid "分析本章情绪"
-msgstr "Analyze chapter emotions"
+#~ msgid "分析本章情绪"
+#~ msgstr "Analyze chapter emotions"
 
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -1932,8 +1937,8 @@ msgstr "Analysis result read incomplete; existing content may be stale."
 #~ msgstr "Analyze speakers"
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
-msgstr "The LLM can check the mood of dialogue when identifying speakers. Each supported voice adjusts its tone in new recordings."
+#~ msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
+#~ msgstr "The LLM can check the mood of dialogue when identifying speakers. Each supported voice adjusts its tone in new recordings."
 
 #: src/components/assistant-ui/tools/subagent-messages.tsx
 #~ msgid "分析章节"
@@ -2312,8 +2317,8 @@ msgid "压缩上下文"
 msgstr "Compact context"
 
 #: src/lib/chapter-emotions.ts
-msgid "厌恶"
-msgstr "Disgust"
+#~ msgid "厌恶"
+#~ msgstr "Disgust"
 
 #: src/components/voices/studio-recovery.tsx
 msgid "原任务已移除，不会重复创建；可重新读取后停止恢复。"
@@ -2374,8 +2379,8 @@ msgid "原文或归属已变化，请重新选择原文。"
 msgstr "The manuscript or attribution changed. Select the passage again."
 
 #: src/lib/chapter-emotions.ts
-msgid "原文或标注已变化，请重新选择片段。"
-msgstr "The text or annotations changed. Select the passage again."
+#~ msgid "原文或标注已变化，请重新选择片段。"
+#~ msgstr "The text or annotations changed. Select the passage again."
 
 #: src/components/projects/structure-actions.tsx
 msgid "原文文件"
@@ -2418,8 +2423,8 @@ msgid "原请求已恢复。输入和引用仍保留，请检查后再发送，�
 msgstr "The original request was recovered. Your input and reference are still here; check them before sending again."
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "去模型中心"
-msgstr "Open Model Center"
+#~ msgid "去模型中心"
+#~ msgstr "Open Model Center"
 
 #: src/components/projects/character-target-detail.tsx
 msgid "去正文选择"
@@ -2764,12 +2769,12 @@ msgid "启用 CUDA"
 msgstr "Enable CUDA"
 
 #: src/lib/chapter-emotions.ts
-msgid "喜悦"
-msgstr "Joy"
+#~ msgid "喜悦"
+#~ msgstr "Joy"
 
 #: src/lib/chapter-emotions.ts
-msgid "喜爱"
-msgstr "Love"
+#~ msgid "喜爱"
+#~ msgstr "Love"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "回到最新"
@@ -2804,8 +2809,8 @@ msgid "回答问题"
 msgstr "Answer the question"
 
 #: src/lib/chapter-emotions.ts
-msgid "困惑"
-msgstr "Confusion"
+#~ msgid "困惑"
+#~ msgstr "Confusion"
 
 #: src/components/analysis/boundary-editor.tsx
 msgid "在光标处拆分"
@@ -2882,12 +2887,12 @@ msgstr "The address may have changed. Return to the project home to open a recen
 #~ msgstr "Scene progression and paragraph delivery stay separate; manual overrides take priority over model suggestions."
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "基调"
-msgstr "Tone"
+#~ msgid "基调"
+#~ msgstr "Tone"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "基调不明确"
-msgstr "No clear tone"
+#~ msgid "基调不明确"
+#~ msgstr "No clear tone"
 
 #: src/components/settings/llm-settings.tsx
 msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
@@ -3067,8 +3072,8 @@ msgstr "Night Beacon · Demo"
 #~ msgstr "Night Navigation Light production project"
 
 #: src/lib/chapter-emotions.ts
-msgid "失望"
-msgstr "Disappointment"
+#~ msgid "失望"
+#~ msgstr "Disappointment"
 
 #. Accessible status for a failed task step.
 #. 模型测试未通过
@@ -3089,12 +3094,12 @@ msgid "女声"
 msgstr "Female voice"
 
 #: src/lib/chapter-emotions.ts
-msgid "好奇"
-msgstr "Curiosity"
+#~ msgid "好奇"
+#~ msgstr "Curiosity"
 
 #: src/lib/chapter-emotions.ts
-msgid "如释重负"
-msgstr "Relief"
+#~ msgid "如释重负"
+#~ msgstr "Relief"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "始终允许"
@@ -3479,8 +3484,8 @@ msgid "尚未识别配音性别"
 msgstr "Voice gender is unknown"
 
 #: src/lib/chapter-emotions.ts
-msgid "尴尬"
-msgstr "Embarrassment"
+#~ msgid "尴尬"
+#~ msgstr "Embarrassment"
 
 #: src/components/projects/character-target-detail.tsx
 #~ msgid "展开以切换"
@@ -3653,6 +3658,14 @@ msgstr "Saved"
 #: src/components/settings/engine-storage-settings.tsx
 msgid "已保存，对后续任务生效。"
 msgstr "Saved. Applies to future tasks."
+
+#: src/lib/narration-style.ts
+msgid "已保存，当前生成任务完成后生效。"
+msgstr "Saved. Takes effect after the current generation finishes."
+
+#: src/lib/narration-style.ts
+msgid "已保存，正在自动重录受影响片段。"
+msgstr "Saved. Redoing affected clips automatically."
 
 #. 宿主确认已写完的音色包文件名
 #. 音色包已实际发布到用户选择的保存位置
@@ -4031,8 +4044,8 @@ msgid "已跳过"
 msgstr "Skipped"
 
 #: src/lib/chapter-emotions.ts
-msgid "已达到本章保存选区的上限。"
-msgstr "This chapter has reached the limit for saved selections."
+#~ msgid "已达到本章保存选区的上限。"
+#~ msgstr "This chapter has reached the limit for saved selections."
 
 #. 配置变化后旧测试失效
 #. 配置变化后旧测试失效
@@ -4132,6 +4145,10 @@ msgstr "Synthesis verified on this device"
 msgid "常用供应商"
 msgstr "Popular providers"
 
+#: src/lib/narration-style.ts
+msgid "平实"
+msgstr "Plain"
+
 #. First scene direction in the sample chapter
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "平静"
@@ -4223,6 +4240,10 @@ msgstr "Start listening"
 #: src/components/onboarding/first-run-guide.tsx
 msgid "开始第一本书"
 msgstr "Start your first book"
+
+#: src/lib/narration-style.ts
+msgid "开心"
+msgstr "Happy"
 
 #. 设计引擎列表的名称列
 #: src/components/voices/design-resources.tsx
@@ -4507,6 +4528,10 @@ msgstr "These resources cannot be used. Prepare them again. If the problem persi
 #~ msgid "当前配置与旧任务不同，已完成音频将保留。"
 #~ msgstr "The configuration differs from the previous run. Existing audio will be preserved."
 
+#: src/lib/narration-style.ts
+msgid "当前音色不支持朗读语气指令，已保存，切换支持音色后生效。"
+msgstr "Current voice does not support narration tone instructions. Saved; takes effect with a supported voice."
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "当前章"
 #~ msgstr "Current chapter"
@@ -4667,12 +4692,12 @@ msgstr "Reasoning summary"
 #~ msgstr "Reasoning"
 
 #: src/lib/chapter-emotions.ts
-msgid "恍然大悟"
-msgstr "Realization"
+#~ msgid "恍然大悟"
+#~ msgstr "Realization"
 
 #: src/lib/chapter-emotions.ts
-msgid "恐惧"
-msgstr "Fear"
+#~ msgid "恐惧"
+#~ msgstr "Fear"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "恢复共用音色"
@@ -4711,48 +4736,48 @@ msgid "恢复默认模型缓存目录"
 msgstr "Restore default model cache directory"
 
 #: src/lib/chapter-emotions.ts
-msgid "恼火"
-msgstr "Annoyance"
+#~ msgid "恼火"
+#~ msgstr "Annoyance"
 
 #: src/lib/chapter-emotions.ts
-msgid "悲伤"
-msgstr "Sadness"
+#~ msgid "悲伤"
+#~ msgstr "Sadness"
 
 #: src/lib/chapter-emotions.ts
-msgid "悲痛"
-msgstr "Grief"
+#~ msgid "悲痛"
+#~ msgstr "Grief"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "情绪"
-msgstr "Emotion"
+#~ msgid "情绪"
+#~ msgstr "Emotion"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "情绪不明确"
-msgstr "No clear emotion"
+#~ msgid "情绪不明确"
+#~ msgstr "No clear emotion"
 
 #: src/lib/chapter-emotions.ts
-msgid "情绪分析未完成，请重试。"
-msgstr "Emotion analysis failed. Try again."
+#~ msgid "情绪分析未完成，请重试。"
+#~ msgstr "Emotion analysis failed. Try again."
 
 #: src/components/models/model-center.tsx
 msgid "情绪分类"
 msgstr "Emotion classification"
 
-#: src/lib/chapter-emotions.ts
+#: src/lib/narration-style.ts
 msgid "惊讶"
-msgstr "Surprise"
+msgstr "Surprised"
 
 #: src/lib/chapter-emotions.ts
-msgid "感激"
-msgstr "Gratitude"
+#~ msgid "感激"
+#~ msgstr "Gratitude"
 
 #: src/lib/chapter-emotions.ts
-msgid "愤怒"
-msgstr "Anger"
+#~ msgid "愤怒"
+#~ msgstr "Anger"
 
 #: src/lib/chapter-emotions.ts
-msgid "懊悔"
-msgstr "Remorse"
+#~ msgid "懊悔"
+#~ msgstr "Remorse"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "我已了解"
@@ -5646,8 +5671,8 @@ msgid "新建角色"
 msgstr "Create character"
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "新生成的旁白按情绪调整语气，无需大语言模型。"
-msgstr "New narration follows the mood of the text. No LLM required."
+#~ msgid "新生成的旁白按情绪调整语气，无需大语言模型。"
+#~ msgstr "New narration follows the mood of the text. No LLM required."
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "新的 Kokoro 章节生成任务将使用 CUDA。"
@@ -5854,8 +5879,8 @@ msgid "无法读取工程引用"
 msgstr "Could not load project references"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "无法读取已保存的情绪结果。"
-msgstr "Could not load saved emotions."
+#~ msgid "无法读取已保存的情绪结果。"
+#~ msgstr "Could not load saved emotions."
 
 #: src/components/voices/library-voice-actions.tsx
 msgid "无法读取当前音色，请重试。"
@@ -6289,6 +6314,10 @@ msgstr "Spoken text"
 msgid "朗读时自动绑定"
 msgstr "Assigned for playback"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
+msgstr "Automatically adjusts tone from context while reading. Applies only to Qwen 1.7B CustomVoice and VoxCPM 2B preset voices; other voices stay plain."
+
 #: src/components/settings/speech-settings.tsx
 msgid "朗读模型读取失败"
 msgstr "Couldn't load narration models"
@@ -6301,6 +6330,14 @@ msgstr "Reading settings"
 #: src/components/settings/speech-settings.tsx
 msgid "朗读设置需要桌面应用"
 msgstr "Open the desktop app to use read-aloud settings."
+
+#: src/components/projects/chapter-inspector.tsx
+msgid "朗读语气"
+msgstr "Narration tone"
+
+#: src/components/projects/chapter-inspector.tsx
+msgid "朗读语气保存失败，请重试。"
+msgstr "Could not save narration tone. Try again."
 
 #: src/components/models/tts-model-recommendation.tsx
 #~ msgid "朗读语言"
@@ -6411,8 +6448,8 @@ msgid "未能停止子任务，可再次点击停止。"
 msgstr "Couldn’t stop this subagent. Select Stop to try again."
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "未能停止情绪分析，可再次点击停止。"
-msgstr "Could not stop emotion analysis. Try Stop again."
+#~ msgid "未能停止情绪分析，可再次点击停止。"
+#~ msgstr "Could not stop emotion analysis. Try Stop again."
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "未能安装更新，请重试。"
@@ -6627,16 +6664,16 @@ msgstr "This chapter needs analysis"
 #~ msgstr "This chapter has not been analyzed. Run attribution analysis first"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "本章情绪"
-msgstr "Chapter emotions"
+#~ msgid "本章情绪"
+#~ msgstr "Chapter emotions"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "本章没有可朗读的内容"
 #~ msgstr "This chapter has no text to read aloud"
 
 #: src/lib/chapter-emotions.ts
-msgid "本章片段过多，请选择单个片段分析。"
-msgstr "This chapter has too many passages. Select one passage to analyze."
+#~ msgid "本章片段过多，请选择单个片段分析。"
+#~ msgstr "This chapter has too many passages. Select one passage to analyze."
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "本章结束"
@@ -6785,8 +6822,8 @@ msgid "查看朗读批次"
 msgstr "View listening batch"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "查看本章情绪"
-msgstr "View chapter emotions"
+#~ msgid "查看本章情绪"
+#~ msgstr "View chapter emotions"
 
 #. 打开已保存模型的操作与详情，变量是模型名
 #. placeholder {0}: model.name
@@ -7288,7 +7325,6 @@ msgstr "Saving voice bundle"
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/assistant-ui/tools/casting-plan.tsx
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
-#: src/components/projects/chapter-emotions.tsx
 msgid "正在停止"
 msgstr "Stopping"
 
@@ -7345,8 +7381,8 @@ msgid "正在分析 {0}"
 msgstr "Analyzing {0}"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "正在分析情绪…"
-msgstr "Analyzing emotions…"
+#~ msgid "正在分析情绪…"
+#~ msgstr "Analyzing emotions…"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "正在分析或回复，离开页面仍会继续。"
@@ -7992,8 +8028,8 @@ msgstr "No cleanup suggestions, duplicate numbers, or excluded chapters."
 
 #: src/components/projects/chapter-emotions.tsx
 #: src/lib/chapter-emotions.ts
-msgid "没有可分析的正文。"
-msgstr "No text to analyze."
+#~ msgid "没有可分析的正文。"
+#~ msgstr "No text to analyze."
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "没有可朗读的内容"
@@ -8121,8 +8157,8 @@ msgid "消息输入"
 msgstr "Message input"
 
 #: src/lib/chapter-emotions.ts
-msgid "消极"
-msgstr "Negative"
+#~ msgid "消极"
+#~ msgstr "Negative"
 
 #. 应用外观选项
 #: src/components/settings/settings-panel.tsx
@@ -8236,9 +8272,13 @@ msgstr "Clear filters"
 msgid "清除选择"
 msgstr "Clear selection"
 
+#: src/lib/narration-style.ts
+msgid "温柔"
+msgstr "Warm"
+
 #: src/lib/chapter-emotions.ts
-msgid "渴望"
-msgstr "Desire"
+#~ msgid "渴望"
+#~ msgstr "Desire"
 
 #. Workspace tab for narration planning
 #: src/components/workspace/chapter-workspace.tsx
@@ -8308,8 +8348,8 @@ msgstr "Clip properties"
 #~ msgstr "Segment attribution"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "片段情绪"
-msgstr "Passage emotion"
+#~ msgid "片段情绪"
+#~ msgstr "Passage emotion"
 
 #. Narration, dialogue or inner monologue for a manuscript selection
 #: src/components/analysis/manual-attribution-dialog.tsx
@@ -8484,6 +8524,10 @@ msgstr "Generate voice candidate"
 #: src/components/voices/studio-job-feedback.tsx
 msgid "生成音频中"
 msgstr "Generating audio"
+
+#: src/lib/narration-style.ts
+msgid "生气"
+msgstr "Angry"
 
 #: src/components/voices/voice-studio-page.tsx
 msgid "用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。"
@@ -8769,8 +8813,8 @@ msgid "视图"
 msgstr "View"
 
 #: src/lib/chapter-emotions.ts
-msgid "积极"
-msgstr "Positive"
+#~ msgid "积极"
+#~ msgstr "Positive"
 
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "移动到片段之后"
@@ -8893,7 +8937,6 @@ msgstr "Clip {0} failed"
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 #: src/components/projects/chapter-cleanup-review.tsx
 #: src/components/projects/chapter-directory.tsx
-#: src/components/projects/chapter-emotions.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/source-actions.tsx
 #: src/components/projects/split-proposal.tsx
@@ -9062,9 +9105,9 @@ msgstr "Compact spacing"
 #~ msgid "紧凑校对"
 #~ msgstr "Compact proofreading"
 
-#: src/lib/chapter-emotions.ts
+#: src/lib/narration-style.ts
 msgid "紧张"
-msgstr "Nervousness"
+msgstr "Tense"
 
 #. placeholder {0}: snapshot.session.budget.requests
 #: src/components/assistant-ui/input/context-usage.tsx
@@ -9366,6 +9409,10 @@ msgstr "Focus a row and press Space to pick it up, then use the up and down arro
 msgid "能力"
 msgstr "Capabilities"
 
+#: src/lib/narration-style.ts
+msgid "自动"
+msgstr "Automatic"
+
 #. 自动选用当前模型最低支持的思考档位；minimumLabel 是本地化档位名称
 #: src/components/settings/llm-settings.tsx
 msgid "自动（最低：{minimumLabel}）"
@@ -9409,8 +9456,8 @@ msgid "自定义连接"
 msgstr "Custom connection"
 
 #: src/lib/chapter-emotions.ts
-msgid "自豪"
-msgstr "Pride"
+#~ msgid "自豪"
+#~ msgstr "Pride"
 
 #. 书籍语言选项
 #: src/components/settings/speech-settings.tsx
@@ -9475,8 +9522,8 @@ msgid "规则类型"
 msgstr "Rule type"
 
 #: src/lib/chapter-emotions.ts
-msgid "觉得有趣"
-msgstr "Amusement"
+#~ msgid "觉得有趣"
+#~ msgstr "Amusement"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "角色"
@@ -9891,8 +9938,8 @@ msgid "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean �
 msgstr "Use a key for this plan and check that the plan permits use in CastGlean."
 
 #: src/lib/chapter-emotions.ts
-msgid "请先准备或验证 Liudev RoBERTa。"
-msgstr "Set up or verify Liudev RoBERTa first."
+#~ msgid "请先准备或验证 Liudev RoBERTa。"
+#~ msgstr "Set up or verify Liudev RoBERTa first."
 
 #: src/components/casting/design-form.tsx
 msgid "请先准备所选引擎资源。"
@@ -10229,6 +10276,10 @@ msgstr "Resize right panel"
 #~ msgid "调整后目录会重新计算，已有人工修正和历史结果会保留。"
 #~ msgstr "The directory will be recalculated; manual corrections and historical results are retained."
 
+#: src/components/assistant-ui/tools/tool-presentation.ts
+msgid "调整朗读语气"
+msgstr "Adjust narration tone"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "调整未完成，可重试或取消后重新读取工程。"
 #~ msgstr "The change was not completed. Retry, or cancel and reload the project."
@@ -10306,8 +10357,8 @@ msgid "赞"
 msgstr "Like"
 
 #: src/lib/chapter-emotions.ts
-msgid "赞同"
-msgstr "Approval"
+#~ msgid "赞同"
+#~ msgstr "Approval"
 
 #. 无标题行时显示章节在来源文件中的起始字节偏移
 #: src/components/projects/chapter-cleanup-review.tsx
@@ -10773,8 +10824,8 @@ msgid "选中的原文"
 msgstr "Selected source text"
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "选区"
-msgstr "Selection"
+#~ msgid "选区"
+#~ msgstr "Selection"
 
 #: src/components/projects/virtual-source-reader.tsx
 msgid "选区内容正在读取，请稍后复制。"
@@ -11148,8 +11199,8 @@ msgid "重新分析可能更新已有人工归属，完成后可撤回。"
 msgstr "Reanalysis may update manually assigned speakers. You can undo the result."
 
 #: src/components/projects/chapter-emotions.tsx
-msgid "重新分析情绪"
-msgstr "Reanalyze emotion"
+#~ msgid "重新分析情绪"
+#~ msgstr "Reanalyze emotion"
 
 #: src/components/analysis/candidate-review.tsx
 msgid "重新分析的变化"
@@ -11372,7 +11423,6 @@ msgstr "Reset audition settings"
 #. 重新读取真实音色库
 #. 重新读取设计引擎目录
 #: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/chapter-emotions.tsx
 #: src/components/voices/design-resources.tsx
 #: src/components/voices/my-voice-library.tsx
 msgid "重试"
@@ -11589,8 +11639,8 @@ msgid "重读章节进度"
 msgstr "Reload chapter progress"
 
 #: src/lib/chapter-emotions.ts
-msgid "钦佩"
-msgstr "Admiration"
+#~ msgid "钦佩"
+#~ msgstr "Admiration"
 
 #. 下载源凭据缺失或被拒绝
 #: src/lib/models.ts
@@ -11635,6 +11685,10 @@ msgstr "Random seed (optional)"
 #: src/components/voices/voice-studio-page.tsx
 msgid "随机种子请输入 0 到 4294967295 之间的整数。"
 msgstr "Enter a random seed from 0 to 4294967295."
+
+#: src/lib/narration-style.ts
+msgid "难过"
+msgstr "Sad"
 
 #. placeholder {0}: formatBytes(missing)
 #: src/components/settings/speech-model-order.tsx

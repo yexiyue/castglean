@@ -24,6 +24,8 @@ test("book narration settings follow chapters and survive reopening the book", a
   await settings.click();
   const dialog = page.getByRole("region", { name: "本书音频设置" });
   const style = dialog.getByRole("switch", { name: "自动朗读风格" });
+  await expect(style).toBeChecked();
+  await style.press("Space");
   await expect(style).not.toBeChecked();
   await style.press("Space");
   await expect(style).toBeChecked();
@@ -35,8 +37,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await page.getByRole("option", { name: /Bella/ }).last().click();
   await dialog.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/大语言模型可按需查询台词情绪.*已有录音不变/);
-  await expect(dialog).not.toContainText("无需大语言模型");
+  await expect(style).toHaveAccessibleDescription(/朗读时自动结合上下文调整语气.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*保持原声/);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "下一章", exact: true }).click();
   await settings.click();
@@ -63,11 +64,14 @@ test("automatic style links to the shared model center without starting download
   const settings = page.getByRole("region", { name: "本书音频设置" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const prepare = settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" });
-  await expect(style).toHaveAccessibleDescription(/无需大语言模型.*Qwen 1.7B CustomVoice.*VoxCPM 2B/);
+  await expect(style).toBeChecked();
+  await expect(style).toHaveAccessibleDescription(/朗读时自动结合上下文调整语气.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*保持原声/);
+  await expect(prepare).toBeVisible();
+  await settings.getByText("自动朗读风格", { exact: true }).click();
+  await expect(style).not.toBeChecked();
   await expect(prepare).toHaveCount(0);
   await settings.getByText("自动朗读风格", { exact: true }).click();
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/保持原声/);
   await settings.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
   await prepare.click();
@@ -114,10 +118,13 @@ test("an open book follows host mode changes while keeping its device override",
   const cpu = settings.getByRole("radio", { name: "CPU", exact: true });
   const narrator = settings.getByRole("radio", { name: "Single narrator" });
   const style = settings.getByRole("switch", { name: "Automatic narration style" });
-  await expect(style).toHaveAccessibleDescription(/No LLM required/);
-  await page.evaluate(() => window.fixture.changeBookAudio("other", { kind: "auto_style", value: true }));
+  await expect(style).toBeChecked();
+  await expect(style).toHaveAccessibleDescription(/Automatically adjusts tone from context.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*stay plain/);
+  await page.evaluate(() => window.fixture.changeBookAudio("other", { kind: "auto_style", value: false }));
+  await expect(style).toBeChecked();
+  await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "auto_style", value: false }));
   await expect(style).not.toBeChecked();
-  await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "auto_style", value: true }));
+  await style.click();
   await expect(style).toBeChecked();
   await expect(settings.getByRole("link", { name: /Liudev RoBERTa/ })).toHaveCount(0);
   await style.click();
@@ -129,8 +136,6 @@ test("an open book follows host mode changes while keeping its device override",
   await expect(narrator).toBeChecked();
   await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" }));
   await expect(settings.getByRole("radio", { name: "Multiple characters" })).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/LLM can check the mood.*Each supported voice.*Existing recordings/);
-  await expect(settings).not.toContainText("No LLM required");
   await style.press("Space");
   await expect(style).toBeChecked();
   expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -143,7 +148,6 @@ test("an open book follows host mode changes while keeping its device override",
   await expect(style).toBeChecked();
   await narrator.check();
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/No LLM required/);
 });
 
 async function deferStyleSave(page) {
@@ -173,7 +177,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await deferStyleSave(page);
   await style.click();
   await expect(style).toBeDisabled();
-  await expect(style).not.toBeChecked();
+  await expect(style).toBeChecked();
   await expect(settings.getByRole("radio", { name: "单音色旁白" })).toBeDisabled();
   await expect(listen).toBeDisabled();
   const primary = page.locator('[data-action="chapter-audio-primary"]');
@@ -184,7 +188,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await page.evaluate(() => window.releaseStyleSave());
   await expect(batch).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(style).toBeChecked();
+  await expect(style).not.toBeChecked();
   await expect(listen).toBeEnabled();
   await expect(primary).toBeEnabled();
   await listen.click();
@@ -207,7 +211,7 @@ test("failed style saves block new production until the saved preferences are re
   const retry = settings.getByRole("button", { name: "重新读取" });
   await expect(retry).toBeVisible();
   await expect(listen).toBeDisabled();
-  await expect(style).not.toBeChecked();
+  await expect(style).toBeChecked();
   await page.getByRole("button", { name: "播放列表", exact: true }).click();
   await expect(page.getByRole("button", { name: "生成并连播" })).toBeDisabled();
   await page.keyboard.press("Escape");
@@ -215,7 +219,7 @@ test("failed style saves block new production until the saved preferences are re
   await expect(retry).toHaveCount(0);
   await expect(listen).toBeEnabled();
   await expect(style).toBeEnabled();
-  await expect(style).not.toBeChecked();
+  await expect(style).toBeChecked();
 });
 
 for (const { mode, start, runId, fixture } of [
