@@ -28,6 +28,7 @@ test("shared assistant commands analyze the selected chapter in the role center 
   await input.fill("/");
   await expect(menu.getByRole("option")).toHaveText([
     "重新分析/analyze",
+    "分析本章情绪/emotion",
     "检查分章/split",
     "推荐绑定音色/cast",
     "AI 设计音色/design-voices",

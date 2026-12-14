@@ -23,7 +23,7 @@ mod tokens;
 
 pub use files::{FILES, MODEL_ID, ModelFile, REVISION};
 pub use model::Classifier;
-pub use prediction::{LABELS, Prediction};
+pub use prediction::{EMOTION_COUNT, LABELS, Prediction};
 
 /// Token budget including `[CLS]` and two `[SEP]` tokens.
 pub const MAX_TOKENS: usize = 256;

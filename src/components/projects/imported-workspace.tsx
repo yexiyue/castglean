@@ -105,6 +105,7 @@ import { useWorkspaceChrome } from "@/components/workspace-chrome";
 import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import { useChapterAnalysis } from "@/hooks/use-chapter-analysis";
 import { useChapterAnalysisIssues } from "@/hooks/use-chapter-analysis-issues";
+import { useChapterEmotions } from "@/hooks/use-chapter-emotions";
 import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import { activeRun } from "@/lib/ai";
 import {
@@ -132,6 +133,7 @@ import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-at
 import { structureOperations } from "@/lib/structure-operation";
 import { cn } from "@/lib/utils";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
+import { ChapterEmotionResults } from "./chapter-emotions";
 import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
 import { PanelToggleIcon } from "./panel-toggle-icon";
@@ -421,6 +423,7 @@ export function ImportedWorkspace({
   const snapshot = analysis.data?.snapshot ?? null;
   const currentAnalysis =
     snapshot?.binding.chapterId === chapter.id ? snapshot : null;
+  const emotions = useChapterEmotions(reader.readOnly ? null : currentAnalysis);
   const analysisVersion = currentAnalysis?.stale
     ? null
     : currentAnalysis?.versionId;
@@ -812,28 +815,40 @@ export function ImportedWorkspace({
     visible,
   });
 
-  function locateAudioSegment(
-    range: { start: number; end: number },
+  function locateSourceRange(
+    range: ByteRange,
+    surface: "audio" | "assistant",
     focusInspector = false,
   ) {
     void afterPauseExit(() => {
       setPauseObject(null);
       void read(
-        "audio",
+        surface,
         locateFailure,
         async (isCurrent) => {
           const containsStart = (segment: Segment) =>
             segment.range.start <= range.start &&
             range.start < segment.range.end;
-          let segment = analysis.segments.find(containsStart);
-          if (!segment && snapshot?.versionId) {
+          let segment = analysisVersion
+            ? analysis.segments.find(containsStart)
+            : undefined;
+          if (!segment && analysisVersion) {
             const page = await commands.chapterAnalysisSegments(
               project.id,
-              snapshot.versionId,
+              analysisVersion,
               range,
               null,
             );
             segment = page.segments.find(containsStart);
+          }
+          // A saved selection may cover only part of a segment, or cross several.
+          if (
+            surface === "assistant" &&
+            segment &&
+            (segment.range.start !== range.start ||
+              segment.range.end !== range.end)
+          ) {
+            segment = undefined;
           }
           if (
             !isCurrent() ||
@@ -841,12 +856,23 @@ export function ImportedWorkspace({
           )
             return;
           if (!isCurrent()) return;
+          if (surface === "assistant") {
+            if (!segment) {
+              setCandidateId(null);
+              setSelected(null);
+              openChapterPanel("inspector");
+            }
+            if (inCharacterCenter) await mode?.navigateSection("chapters");
+          }
           await jumpToExcerpt(range, isCurrent);
           if (!isCurrent()) return;
           if (focusInspector)
             inspectorTab.current?.focus({ preventScroll: true });
         },
-        { locating: true, relevant: sameAudioMode },
+        {
+          locating: true,
+          relevant: surface === "audio" ? sameAudioMode : undefined,
+        },
       );
     });
   }
@@ -1437,7 +1463,16 @@ export function ImportedWorkspace({
         ),
     },
   ];
-  const assistantCommands = [analyzeCommand, splitCommand, ...castingCommands];
+  const emotionCommand = {
+    id: "emotion",
+    label: t`分析本章情绪`,
+    Icon: AiDocumentScanIcon,
+    disabled: !emotions.ready || emotions.busy,
+    execute: () => void emotions.analyze({ kind: "chapter" }),
+  };
+  const assistantCommands = requestUnavailable
+    ? [emotionCommand]
+    : [analyzeCommand, emotionCommand, splitCommand, ...castingCommands];
   const chapterCommand = analysisVersion
     ? {
         id: "listen",
@@ -2185,6 +2220,28 @@ export function ImportedWorkspace({
                 playback={segmentPlayback}
                 boundary={sourceBoundary}
                 onEdit={choose}
+                emotions={emotions}
+                onAnalyzeEmotion={(range, segment) => {
+                  const select = segment
+                    ? choose(segment)
+                    : afterPauseExit(() => {
+                        setPauseObject(null);
+                        setCandidateId(null);
+                        setSelected(null);
+                        setEvidence({ chapterId: chapter.id, range });
+                        openChapterPanel("inspector");
+                      });
+                  void select.then((allowed) => {
+                    if (!allowed || currentChapter.current !== chapter.id)
+                      return;
+                    const row = emotions.get(range);
+                    if (row && (segment || row.selection)) return;
+                    void emotions.analyze({
+                      kind: segment ? "passage" : "selection",
+                      range,
+                    });
+                  });
+                }}
                 onAssign={
                   snapshot && !snapshot.stale
                     ? (range) => void assignSelection(range)
@@ -2409,7 +2466,10 @@ export function ImportedWorkspace({
                       chapter={chapter}
                       snapshot={snapshot}
                       characters={characters}
-                      inspectedSegment={inspectedSegment}
+                      emotions={emotions}
+                      inspectedSegment={
+                        analysisVersion ? inspectedSegment : null
+                      }
                       inspectedRange={inspectedRange}
                       attributionPending={attributionPending}
                       edits={segmentEdits}
@@ -2520,6 +2580,14 @@ export function ImportedWorkspace({
                       composer={
                         <>
                           {feedback("assistant")}
+                          <ChapterEmotionResults
+                            key={chapter.id}
+                            view={emotions}
+                            title={chapter.title}
+                            onLocate={(range) =>
+                              locateSourceRange(range, "assistant", true)
+                            }
+                          />
                           <WorkspaceAssistantComposer
                             draft={assistantDrafts[ai.sessionId] ?? ""}
                             onDraftChange={changeAssistantDraft}
@@ -2595,10 +2663,14 @@ export function ImportedWorkspace({
                       void locate(range, "audio");
                     }}
                     onRepairAttribution={(range) =>
-                      closeAudioDialogFor(() => locateAudioSegment(range, true))
+                      closeAudioDialogFor(() =>
+                        locateSourceRange(range, "audio", true),
+                      )
                     }
                     onRepairGroupVoice={(range) =>
-                      closeAudioDialogFor(() => locateAudioSegment(range, true))
+                      closeAudioDialogFor(() =>
+                        locateSourceRange(range, "audio", true),
+                      )
                     }
                     onLocateUnassigned={(range) =>
                       closeAudioDialogFor(() => {
@@ -2820,7 +2892,7 @@ export function ImportedWorkspace({
                 pauseDirtyGuard={pauseDirtyGuard}
                 onLocate={(range) => {
                   if (!audio.status?.arrangement.stale)
-                    locateAudioSegment(range);
+                    locateSourceRange(range, "audio");
                 }}
               />
             )}
@@ -2840,12 +2912,13 @@ export function ImportedWorkspace({
           }}
           onSaved={async (revision) => {
             await saved(revision);
-            if (manualAttribution.kind === "assign")
+            if (manualAttribution.kind === "assign") {
+              setSelected(null);
               setEvidence({
                 chapterId: chapter.id,
                 range: manualAttribution.range,
               });
-            else if (manualAttribution.kind === "undo") {
+            } else if (manualAttribution.kind === "undo") {
               setSelected(null);
               setEvidence(null);
             }

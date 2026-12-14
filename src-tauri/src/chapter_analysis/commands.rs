@@ -1,5 +1,9 @@
 //! Thin IPC boundary: domain queries run outside the WebView and return no paths.
-use super::{query, types::*};
+use super::{
+    emotion::{self, ChapterEmotions, EmotionError, EmotionProgress, EmotionTarget},
+    query,
+    types::*,
+};
 use sea_orm::DatabaseConnection;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -359,4 +363,82 @@ pub(crate) async fn chapter_analysis_group_page(
     })
     .await
     .map_err(|_| AnalysisError::ReadFailed)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn chapter_emotions(
+    app: tauri::AppHandle,
+    source: SourceBinding,
+    revision: u32,
+) -> Result<ChapterEmotions, EmotionError> {
+    let (db, root) = resources(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(emotion::read(&db, &root, source, revision))
+    })
+    .await
+    .map_err(|_| EmotionError::Failed)?
+}
+
+#[derive(Default)]
+pub(crate) struct EmotionRequests {
+    registry: std::sync::Mutex<crate::request_registry::RequestRegistry>,
+    // Serialize manual CPU jobs so a second request sees the first one's saved labels.
+    // Reading, cancellation, attribution and audio never wait on this guard.
+    analysis: tokio::sync::Mutex<()>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn analyze_emotions(
+    app: tauri::AppHandle,
+    requests: tauri::State<'_, EmotionRequests>,
+    request_id: String,
+    target: EmotionTarget,
+    refresh: bool,
+    progress: tauri::ipc::Channel<EmotionProgress>,
+) -> Result<ChapterEmotions, EmotionError> {
+    let id = uuid::Uuid::parse_str(&request_id).map_err(|_| EmotionError::Failed)?;
+    let (db, root) = resources(&app)?;
+    let token = requests
+        .registry
+        .lock()
+        .map_err(|_| EmotionError::Failed)?
+        .register(id)
+        .ok_or(EmotionError::Failed)?;
+    let _guard = requests.analysis.lock().await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let engine = app.state::<crate::engine::EngineState>();
+        tauri::async_runtime::block_on(emotion::analyze(
+            &db,
+            &root,
+            engine.inner(),
+            target,
+            refresh,
+            &token,
+            |update| progress.send(update).is_ok(),
+        ))
+    })
+    .await;
+    requests
+        .registry
+        .lock()
+        .map_err(|_| EmotionError::Failed)?
+        .finish(id);
+    result.map_err(|_| EmotionError::Failed)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn cancel_emotion_analysis(
+    requests: tauri::State<'_, EmotionRequests>,
+    request_id: String,
+) -> Result<(), AnalysisError> {
+    let id = uuid::Uuid::parse_str(&request_id).map_err(|_| AnalysisError::InvalidData)?;
+    requests
+        .registry
+        .lock()
+        .map_err(|_| AnalysisError::ReadFailed)?
+        .stop(id);
+    Ok(())
 }

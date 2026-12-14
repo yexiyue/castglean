@@ -25,6 +25,9 @@ export const commands = {
 	chapterAnalysisProgress: (target: AnalysisProgressTarget) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { target }),
 	chapterAnalysisJobDiagnostics: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_job_diagnostics", { jobId }),
 	chapterAnalysisAiReview: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { jobId }),
+	chapterEmotions: (source: SourceBinding, revision: number) => __TAURI_INVOKE<ChapterEmotions>("chapter_emotions", { source, revision }),
+	analyzeEmotions: (requestId: string, target: EmotionTarget, refresh: boolean, progress: Channel<EmotionProgress>) => __TAURI_INVOKE<ChapterEmotions>("analyze_emotions", { requestId, target, refresh, progress }),
+	cancelEmotionAnalysis: (requestId: string) => __TAURI_INVOKE<null>("cancel_emotion_analysis", { requestId }),
 	chapterAnalysisExcerpt: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<Excerpt>("chapter_analysis_excerpt", { projectId, chapterId, range }),
 	chapterAnalysisDirectory: (projectId: string) => __TAURI_INVOKE<DirectorySummary[]>("chapter_analysis_directory", { projectId }),
 	chapterAnalysisSnapshot: (projectId: string, chapterId: string) => __TAURI_INVOKE<AnalysisSnapshot_Serialize>("chapter_analysis_snapshot", { projectId, chapterId }),
@@ -882,6 +885,11 @@ export type ChapterCleanupInspection_Serialize = {
 	excluded: CleanupCandidate_Serialize[],
 };
 
+export type ChapterEmotions = {
+	rows: PassageEmotion[],
+	complete: boolean,
+};
+
 export type ChapterExportView = ChapterExportView_Serialize | ChapterExportView_Deserialize;
 
 export type ChapterExportView_Deserialize = {
@@ -1253,6 +1261,26 @@ export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution
 export type EffectiveGender = {
 	value: VoiceGender,
 	source: VoiceGenderSource,
+};
+
+export type EmotionError = "empty" | "model_unavailable" | "changed" | "too_large" | "selection_limit" | "cancelled" | "failed";
+
+export type EmotionLabels = {
+	emotions: string[],
+	tones: string[],
+};
+
+export type EmotionProgress = {
+	completed: number,
+	total: number,
+};
+
+export type EmotionScope = { kind: "chapter" } | { kind: "passage"; range: ByteRange } | { kind: "selection"; range: ByteRange };
+
+export type EmotionTarget = {
+	source: SourceBinding,
+	revision: number,
+	scope: EmotionScope,
 };
 
 /**  引擎命令错误：类型化到前端可区分的程度。 */
@@ -1817,6 +1845,13 @@ export type ModelSelection = {
 export type ModelUnavailableReason = "NoCompiledDevice" | "NoAvailableDevice";
 
 export type NarratorFallbackReason = "no_matching_voice" | "no_voice";
+
+export type PassageEmotion = {
+	line: number,
+	range: ByteRange,
+	selection: boolean,
+	labels: EmotionLabels,
+};
 
 export type Pause = {
 	afterIndex: number,

@@ -126,33 +126,29 @@ fn digest(value: &str) -> bool {
 }
 
 /// Each entry includes its original line ending. The final newline creates no extra empty line.
-pub(crate) fn line_ranges(text: &str) -> Vec<(u32, u32)> {
+pub(crate) fn iter_line_ranges(text: &str) -> impl Iterator<Item = (u32, u32)> + '_ {
     let bytes = text.as_bytes();
-    let mut ranges = Vec::new();
     let mut start = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\r' => {
-                i += 1;
-                if bytes.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-                ranges.push((start as u32, i as u32));
-                start = i;
-            }
-            b'\n' => {
-                i += 1;
-                ranges.push((start as u32, i as u32));
-                start = i;
-            }
-            _ => i += 1,
+    std::iter::from_fn(move || {
+        if start == bytes.len() {
+            return None;
         }
-    }
-    if start < bytes.len() {
-        ranges.push((start as u32, bytes.len() as u32));
-    }
-    ranges
+        let mut end = start;
+        while end < bytes.len() && !matches!(bytes[end], b'\r' | b'\n') {
+            end += 1;
+        }
+        if end < bytes.len() {
+            let crlf = bytes[end] == b'\r' && bytes.get(end + 1) == Some(&b'\n');
+            end += if crlf { 2 } else { 1 };
+        }
+        let range = (start as u32, end as u32);
+        start = end;
+        Some(range)
+    })
+}
+
+pub(crate) fn line_ranges(text: &str) -> Vec<(u32, u32)> {
+    iter_line_ranges(text).collect()
 }
 
 impl ProjectDocument {

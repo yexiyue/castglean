@@ -20,6 +20,7 @@ mod llm;
 mod logging;
 mod novel_import;
 mod project;
+mod request_registry;
 mod storage;
 mod timestamp;
 mod tts_routing;
@@ -71,6 +72,9 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_analysis::commands::chapter_analysis_progress,
             chapter_analysis::commands::chapter_analysis_job_diagnostics,
             chapter_analysis::commands::chapter_analysis_ai_review,
+            chapter_analysis::commands::chapter_emotions,
+            chapter_analysis::commands::analyze_emotions,
+            chapter_analysis::commands::cancel_emotion_analysis,
             chapter_analysis::commands::chapter_analysis_excerpt,
             chapter_analysis::commands::chapter_analysis_directory,
             chapter_analysis::commands::chapter_analysis_snapshot,
@@ -268,6 +272,7 @@ pub fn run() {
         .manage(desktop_updates::UpdateState::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
+        .manage(chapter_analysis::commands::EmotionRequests::default())
         .manage(voice_binding::comparison::ComparisonState::default())
         .manage(diagnostics::DiagnosticsPreview::default())
         .manage(std::sync::Arc::new(ai::ecs::Controls::default()))

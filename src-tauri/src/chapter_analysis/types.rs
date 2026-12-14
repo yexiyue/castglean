@@ -21,7 +21,9 @@ pub(crate) struct SourceBinding {
     pub end: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, specta::Type,
+)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ByteRange {
     pub start: u32,

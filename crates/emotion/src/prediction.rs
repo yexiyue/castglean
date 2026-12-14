@@ -1,6 +1,7 @@
 use crate::Error;
 
-const EMOTION_COUNT: usize = 28;
+/// Number of emotion labels at the start of [LABELS]. The remaining labels are tones.
+pub const EMOTION_COUNT: usize = 28;
 
 /// (label, inclusive threshold) in the pinned model's id2label order.
 /// Thresholds come from the model card's PRODUCTION_THRESHOLDS.

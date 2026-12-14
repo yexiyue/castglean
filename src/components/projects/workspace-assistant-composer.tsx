@@ -52,6 +52,9 @@ export function WorkspaceAssistantComposer({
   } = assistant;
   const run = ai.snapshot?.run;
   const { enabled: controlling, target } = ai.collaboration;
+  let placeholder = t`输入问题，或输入 / 选择命令…`;
+  if (controlling) placeholder = t`输入运行中的补充说明…`;
+  else if (requestUnavailable) placeholder = t`输入 / 选择本地命令…`;
   const quotedText = (text: string) =>
     context
       ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
@@ -115,11 +118,7 @@ export function WorkspaceAssistantComposer({
         answering={(ai.snapshot?.interrupts.length ?? 0) > 0}
         answerTarget={`agent-answers-${ai.sessionId}`}
         label={t`工程问题或补充说明`}
-        placeholder={
-          controlling
-            ? t`输入运行中的补充说明…`
-            : t`输入问题，或输入 / 选择命令…`
-        }
+        placeholder={placeholder}
         commands={commands}
         value={draft}
         onChange={onDraftChange}

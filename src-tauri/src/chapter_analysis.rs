@@ -8,6 +8,7 @@ mod characters;
 pub(crate) use characters::{narrator_usage, usage as character_usage};
 pub(crate) mod commands;
 mod edits;
+mod emotion;
 mod evidence;
 pub(crate) use evidence::{FrozenExcerpt, freeze_character_evidence, read_frozen_evidence};
 mod execution;

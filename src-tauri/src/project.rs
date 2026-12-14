@@ -24,5 +24,5 @@ pub(crate) use assets::{
 mod document;
 pub(crate) use document::{
     Chapter, Correction, MAX_SOURCE, MAX_TOTAL, ProjectDocument, ProjectError, Source, Volume,
-    hash, line_ranges,
+    hash, iter_line_ranges, line_ranges,
 };

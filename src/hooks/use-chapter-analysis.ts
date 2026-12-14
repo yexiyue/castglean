@@ -62,7 +62,7 @@ export function useChapterAnalysis(projectId: string, chapterId: string) {
       generation.current++;
     };
   }, [reload]);
-  const version = data?.snapshot.versionId;
+  const version = data?.snapshot.stale ? null : data?.snapshot.versionId;
   useEffect(() => {
     let current = true;
     void readEpoch;

@@ -33,12 +33,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import type { EmotionView } from "@/hooks/use-chapter-emotions";
 import type { ByteRange, Segment } from "@/lib/bindings";
 import { segmentPending } from "@/lib/chapter-audio";
 import {
   sourceByteSelection,
   sourceSelection,
 } from "@/lib/projects/source-selection";
+import { useEmotionLabels } from "./chapter-emotions";
 
 type Selection = NonNullable<ReturnType<typeof sourceSelection>>;
 type Target =
@@ -77,7 +79,12 @@ export function useSourceActions(
   };
   const show = (target: Target) => setCurrent({ chapterId, target });
   const dismiss = () => {
-    if (target?.kind === "segment") dismissedAnchor.current = target.anchor;
+    // Clicking a floating action already left the source. Only suppress the
+    // repeat hover/focus event when dismissal leaves us on the same anchor.
+    dismissedAnchor.current =
+      target?.kind === "segment" && target.anchor.matches(":hover, :focus")
+        ? target.anchor
+        : null;
     cancelTimer();
     setCurrent(null);
   };
@@ -238,6 +245,8 @@ export function SourceActions({
   onAssign,
   onSuggestAttribution,
   onEdit,
+  emotions,
+  onAnalyzeEmotion,
 }: {
   actions: ReturnType<typeof useSourceActions>;
   characters: SegmentSpeaker[];
@@ -252,6 +261,8 @@ export function SourceActions({
   onAssign?: (range: ByteRange) => void;
   onSuggestAttribution?: (range: ByteRange, selection: Selection) => void;
   onEdit: (segment: Segment) => void;
+  emotions: EmotionView;
+  onAnalyzeEmotion: (range: ByteRange, segment: Segment | null) => void;
 }) {
   const { t } = useLingui();
   const { target, dismiss } = actions;
@@ -290,6 +301,10 @@ export function SourceActions({
     target?.kind === "selection" ? target.selection?.line : target?.line;
   const lineAction = line === undefined ? null : boundary(line);
   const segment = target?.kind === "segment" ? target.segment : null;
+  const labels = useEmotionLabels();
+  const emotionRange =
+    target?.kind === "selection" ? target.range : segment?.range;
+  const result = emotionRange && emotions.get(emotionRange);
   const pending = segment && segmentPending(segment);
   const speakerColor = segmentSpeakerColor(segment, speakerColors);
   const speaking = segment?.id === playback?.playingId && playback?.playing;
@@ -408,17 +423,34 @@ export function SourceActions({
                     : t`第 ${(line ?? 0) + 1} 行`}
               </span>
             </PopoverTitle>
-            {segment && segment.kind !== "unassigned" && (
-              <span className="text-xs text-muted-foreground">
-                {segment.kind === "speech"
-                  ? t`台词`
-                  : segment.kind === "thought"
-                    ? t`内心独白`
-                    : t`旁白`}
-                {pending && <> · {t`归属待确认`}</>}
-              </span>
-            )}
+            {segment &&
+              (segment.kind === "speech" || segment.kind === "thought") && (
+                <span className="text-xs text-muted-foreground">
+                  {segment.kind === "speech" ? t`台词` : t`内心独白`}
+                  {pending && <> · {t`归属待确认`}</>}
+                </span>
+              )}
           </div>
+          {emotions.ready && emotionRange && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="max-w-32 min-w-0 shrink"
+              disabled={emotions.busy && !result}
+              title={result ? labels.summary(result) : t`分析情绪`}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (target.kind === "selection")
+                  window.getSelection()?.removeAllRanges();
+                dismiss();
+                onAnalyzeEmotion(emotionRange, segment);
+              }}
+            >
+              <span className="truncate">
+                {result ? labels.emotion(result) : t`分析情绪`}
+              </span>
+            </Button>
+          )}
           <Separator orientation="vertical" className="my-1.5" />
           <TooltipProvider delay={300}>
             <div className="flex shrink-0 items-center gap-0.5">

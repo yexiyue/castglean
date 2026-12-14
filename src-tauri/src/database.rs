@@ -98,6 +98,36 @@ mod tests {
         (root, db)
     }
 
+    #[tokio::test]
+    async fn v26_adds_chapter_emotions_and_cascades_only_the_deleted_project() {
+        let (_root, db) = fixture().await;
+        execute(&db, "DROP TABLE chapter_emotions").await.unwrap();
+        execute(&db, "PRAGMA user_version=26").await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        execute(
+            &db,
+            "INSERT INTO chapter_emotions SELECT id, 'chapter', '{}' FROM projects",
+        )
+        .await
+        .unwrap();
+        execute(&db, "DELETE FROM projects WHERE id='p'")
+            .await
+            .unwrap();
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT project_id FROM chapter_emotions",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].try_get::<String>("", "project_id").unwrap(),
+            "other"
+        );
+    }
+
     async fn session(db: &DatabaseConnection, id: &str) {
         db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
@@ -437,7 +467,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 26);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 27);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(

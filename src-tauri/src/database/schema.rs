@@ -2,8 +2,15 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 26;
-const CURRENT_VERSION: &str = "PRAGMA user_version = 26";
+const VERSION: i64 = 27;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 27";
+// Migration for existing databases. New databases use the chapter_emotion entity.
+const CHAPTER_EMOTIONS: &str = "CREATE TABLE IF NOT EXISTS chapter_emotions (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    chapter_id TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (project_id, chapter_id)
+)";
 const LISTENING_BATCHES: &str = "CREATE TABLE IF NOT EXISTS listening_batches (
     id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK(json_valid(record)))";
@@ -42,7 +49,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         VERSION => return Ok(transaction.commit().await?),
         0 => create_schema(db, &transaction).await?,
         19 | 20 => migrate_assistant(&transaction, version).await?,
-        21 | 23 | 24 | 25 => {}
+        21 | 23 | 24 | 25 | 26 => {}
         22 => {
             apply(
                 &transaction,
@@ -61,8 +68,11 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         }
         create_job_tables(&transaction).await?;
     }
-    if version != 0 {
+    if (1..26).contains(&version) {
         migrate_audio_runs(&transaction).await?;
+    }
+    if version != 0 {
+        apply(&transaction, &[CHAPTER_EMOTIONS]).await?;
     }
     apply(&transaction, &[CURRENT_VERSION]).await?;
     transaction.commit().await?;
@@ -217,6 +227,7 @@ async fn create_schema(
         .register(casting_suggestion::Entity)
         .register(chapter_audio_run::Entity)
         .register(chapter_audio_unit::Entity)
+        .register(chapter_emotion::Entity)
         .register(chapter_group_voice::Entity)
         .register(chapter_audio_arrangement::Entity)
         .apply(transaction)

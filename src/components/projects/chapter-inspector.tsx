@@ -7,6 +7,7 @@ import { ScanTextIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
+import type { EmotionView } from "@/hooks/use-chapter-emotions";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import type { SegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import type {
@@ -19,6 +20,7 @@ import type {
 import type { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
 import { cn } from "@/lib/utils";
+import { PassageEmotionSection } from "./chapter-emotions";
 import { ChapterGroupVoicePanel } from "./chapter-group-voice-panel";
 import { ChapterVoicePanel } from "./chapter-voice-panel";
 
@@ -28,6 +30,7 @@ export function ChapterInspector({
   snapshot,
   characters,
   inspectedSegment,
+  emotions,
   inspectedRange,
   attributionPending,
   edits,
@@ -46,6 +49,7 @@ export function ChapterInspector({
   snapshot: AnalysisSnapshot | null;
   characters: Character[];
   inspectedSegment: Segment | null;
+  emotions: EmotionView;
   inspectedRange: ByteRange | undefined;
   attributionPending: boolean;
   edits: SegmentEditDrafts;
@@ -91,7 +95,15 @@ export function ChapterInspector({
     retake?.run.kind === "retake" ? retake.run.parentRunId : null;
   const candidateReviewId = snapshot ? candidateId : null;
   const showSegment = !!(inspectedSegment && snapshot?.versionId);
-  const inspectorEmpty = !candidateReviewId && !showSegment && !inspectedUnit;
+  const emotionRange =
+    emotions.ready &&
+    (showSegment ||
+      (inspectedRange &&
+        (emotions.get(inspectedRange) || emotions.isTarget(inspectedRange))))
+      ? (inspectedSegment?.range ?? inspectedRange)
+      : undefined;
+  const inspectorEmpty =
+    !candidateReviewId && !showSegment && !inspectedUnit && !emotionRange;
   return (
     <div
       className={cn(
@@ -155,7 +167,7 @@ export function ChapterInspector({
               )}
             </div>
           </section>
-          {(candidateReviewId || showSegment) && <Separator />}
+          {(candidateReviewId || showSegment || emotionRange) && <Separator />}
         </>
       )}
       {candidateReviewId && snapshot ? (
@@ -194,6 +206,12 @@ export function ChapterInspector({
             </div>
           )}
           <Separator />
+          {emotionRange && (
+            <>
+              <PassageEmotionSection view={emotions} range={emotionRange} />
+              <Separator />
+            </>
+          )}
           {inspectedSegment.attribution.state === "group" &&
           snapshot.versionId ? (
             <ChapterGroupVoicePanel
@@ -217,6 +235,8 @@ export function ChapterInspector({
             />
           )}
         </>
+      ) : emotionRange ? (
+        <PassageEmotionSection view={emotions} range={emotionRange} />
       ) : inspectorEmpty ? (
         <AppState
           className="px-0"

@@ -317,7 +317,7 @@ for (const [locale, theme, platform] of [
 
     await input.fill("Keep this draft\n/");
     const tasks = page.getByRole("listbox", { name: en ? "Assistant commands" : "助手命令" });
-    await expect(tasks.getByRole("option")).toHaveCount(4);
+    await expect(tasks.getByRole("option")).toHaveCount(5);
     await page.screenshot({ path: testInfo.outputPath("assistant-1024-commands.png"), animations: "disabled" });
     await input.press("Escape");
     await expect(tasks).toBeHidden();
