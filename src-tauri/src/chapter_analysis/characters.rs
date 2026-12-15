@@ -507,6 +507,7 @@ mod tests {
                 reason: "公开合成原文".into(),
             }],
             reason: "测试片段".into(),
+            cue: None,
         };
         let version = AnalysisVersion {
             genders: Default::default(),

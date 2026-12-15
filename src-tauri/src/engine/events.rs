@@ -277,6 +277,7 @@ mod tests {
             capabilities: super::super::ModelCapabilities {
                 preset: false,
                 reference_cloning: false,
+                narration_style: false,
                 style: false,
             },
             voices: 0,

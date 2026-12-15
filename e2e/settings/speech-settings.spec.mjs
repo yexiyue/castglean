@@ -274,3 +274,59 @@ test("speech settings fit zh and en in light and dark", async ({ flowBrowser: br
   await page.screenshot({ path: testInfo.outputPath("speech-narrow.png"), animations: "disabled" });
   await page.close();
 });
+
+test("speech settings switch narration tone analysis mode, recover from errors, and follow host events", async ({ flowBrowser: browser }) => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
+  await page.goto(`${SPEECH}&emotionModel=1`);
+  const styleSection = page.locator('[data-slot="settings-style-analysis"]');
+  const trigger = styleSection.getByRole("combobox", { name: "朗读语气分析方式" });
+  await expect(trigger).toContainText("优先本地模型（未下载时用 LLM）");
+  await expect(styleSection.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toBeVisible();
+
+  await trigger.click();
+  await page.getByRole("option", { name: "始终由 LLM 分析" }).click();
+  await expect(trigger).toContainText("始终由 LLM 分析");
+  await expect.poll(() =>
+    page.evaluate(() =>
+      window.fixture.calls
+        .filter((call) => call.command === "style_analysis_mode" && call.args.mode != null)
+        .map((call) => call.args.mode),
+    ),
+  ).toEqual(["llm"]);
+
+  // External host change updates the selector.
+  await page.evaluate(() => window.fixture.emitStyleAnalysisModeChanged("local_only"));
+  await expect(trigger).toContainText("仅使用本地模型");
+
+  // Failed save shows alert while keeping the confirmed mode.
+  await page.evaluate(() => { window.fixture.failStyleModeSave = true; });
+  await trigger.click();
+  await page.getByRole("option", { name: "优先本地模型（未下载时用 LLM）" }).click();
+  await expect(styleSection.getByRole("alert")).toContainText("朗读语气分析方式保存失败，请重试。");
+  await expect(trigger).toHaveAttribute("aria-invalid", "true");
+  await expect(trigger).toHaveAccessibleDescription(/朗读语气分析方式保存失败，请重试/);
+  await expect(trigger).toContainText("仅使用本地模型");
+
+  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
+  await page.close();
+});
+
+test("tone preferences recover from a failed read without displaying the default", async ({ flowBrowser: browser }, testInfo) => {
+  const page = await browser.newPage({ viewport: { width: 720, height: 560 } });
+  await page.goto(`${SPEECH}&styleModeReadFailure&styleMode=local_only&emotionModel=1`);
+  const settings = page.locator('[data-slot="settings-style-analysis"]');
+  const trigger = settings.getByRole("combobox", { name: "朗读语气分析方式" });
+  await expect(trigger).toBeDisabled();
+  await expect(trigger).toHaveAttribute("aria-invalid", "true");
+  await expect(trigger).toHaveAccessibleDescription(/朗读语气分析方式读取失败/);
+  await expect(trigger).not.toContainText("优先本地模型");
+  await page.evaluate(() => { window.fixture.failStyleModeRead = false; });
+  await settings.getByRole("button", { name: "重试读取" }).click();
+  await expect(trigger).toBeEnabled();
+  await expect(trigger).not.toHaveAttribute("aria-invalid", "true");
+  await expect(trigger).toContainText("仅使用本地模型");
+  await expect(settings).not.toContainText("自动由 LLM");
+  await settings.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("style-mode-retry.png"), animations: "disabled" });
+  await page.close();
+});

@@ -905,6 +905,10 @@ msgstr "Bound manually · never replaced automatically"
 #~ msgid "人物归属"
 #~ msgstr "Speaker attribution"
 
+#: src/lib/narration-style.ts
+msgid "仅使用本地模型"
+msgstr "Local model only"
+
 #: src/components/settings/engine-storage-settings.tsx
 #~ msgid "仅保存在本机应用配置目录，不会写入工程或日志。"
 #~ msgstr "Stored only in the local app configuration directory, never in projects or logs."
@@ -1039,6 +1043,10 @@ msgstr "The task needs your answer"
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "任务需要回答"
 #~ msgstr "Task needs an answer"
+
+#: src/lib/narration-style.ts
+msgid "优先本地模型（未下载时用 LLM）"
+msgstr "Prefer local model (fall back to LLM)"
 
 #: src/components/assistant-ui/elements/thread-list.tsx
 msgid "会话"
@@ -1882,6 +1890,10 @@ msgstr "Analysis complete"
 #~ msgid "分析情绪"
 #~ msgstr "Analyze emotion"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "分析方式：{modeLabel}"
+msgstr "Analysis mode: {modeLabel}"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析未完成"
 #~ msgstr "Analysis incomplete"
@@ -2265,6 +2277,10 @@ msgstr "Click to locate in the manuscript"
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "单音色旁白"
 msgstr "Single narrator"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "单音色旁白只用本地 Liudev 分析语气。未下载时按原声朗读，不调用 LLM。"
+msgstr "Single narrator mode uses only local Liudev for tone. Without it, the voice reads normally. No LLM is used."
 
 #: src/components/assistant-ui/input/context-usage.tsx
 #~ msgid "占用 / 窗口"
@@ -2841,6 +2857,11 @@ msgstr "Reuse in this chapter"
 #~ msgid "在检查器中逐片段审阅"
 #~ msgstr "Review segments in the inspector"
 
+#. placeholder {0}: emotionModel.name
+#: src/components/settings/speech-settings.tsx
+msgid "在模型中心准备 {0}"
+msgstr "Prepare {0} in Models"
+
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "在模型中心准备 {modelName}"
 msgstr "Prepare {modelName} in Model Center"
@@ -3041,6 +3062,10 @@ msgstr "Reuse an existing identity…"
 msgid "多角色"
 msgstr "Multiple characters"
 
+#: src/components/projects/chapter-narration-style-field.tsx
+msgid "多角色分析语气为“{analysisLabel}”。"
+msgstr "The multi-role analysis found a tone of “{analysisLabel}”."
+
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "多角色朗读"
@@ -3108,6 +3133,10 @@ msgstr "Always allow"
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "始终拒绝"
 msgstr "Always deny"
+
+#: src/lib/narration-style.ts
+msgid "始终由 LLM 分析"
+msgstr "Always analyze with LLM"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "子任务"
@@ -3482,6 +3511,10 @@ msgstr "Could not confirm the save. Retrying checks the same operation."
 #: src/components/projects/character-voice-gender.tsx
 msgid "尚未识别配音性别"
 msgstr "Voice gender is unknown"
+
+#: src/components/settings/speech-settings.tsx
+msgid "尚未读取"
+msgstr "Not loaded"
 
 #: src/lib/chapter-emotions.ts
 #~ msgid "尴尬"
@@ -4527,6 +4560,10 @@ msgstr "These resources cannot be used. Prepare them again. If the problem persi
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "当前配置与旧任务不同，已完成音频将保留。"
 #~ msgstr "The configuration differs from the previous run. Existing audio will be preserved."
+
+#: src/lib/narration-style.ts
+msgid "当前音色不支持朗读语气指令，切换支持音色后生效。"
+msgstr "Current voice does not support narration tone instructions. Switch to a supported voice to apply."
 
 #: src/lib/narration-style.ts
 msgid "当前音色不支持朗读语气指令，已保存，切换支持音色后生效。"
@@ -6315,8 +6352,8 @@ msgid "朗读时自动绑定"
 msgstr "Assigned for playback"
 
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
-msgstr "Automatically adjusts tone from context while reading. Applies only to Qwen 1.7B CustomVoice and VoxCPM 2B preset voices; other voices stay plain."
+#~ msgid "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
+#~ msgstr "Automatically adjusts tone from context while reading. Applies only to Qwen 1.7B CustomVoice and VoxCPM 2B preset voices; other voices stay plain."
 
 #: src/components/settings/speech-settings.tsx
 msgid "朗读模型读取失败"
@@ -6331,13 +6368,27 @@ msgstr "Reading settings"
 msgid "朗读设置需要桌面应用"
 msgstr "Open the desktop app to use read-aloud settings."
 
-#: src/components/projects/chapter-inspector.tsx
+#: src/components/projects/chapter-narration-style-field.tsx
 msgid "朗读语气"
 msgstr "Narration tone"
 
-#: src/components/projects/chapter-inspector.tsx
+#: src/components/projects/chapter-narration-style-field.tsx
 msgid "朗读语气保存失败，请重试。"
 msgstr "Could not save narration tone. Try again."
+
+#. 多角色章节分析产出朗读语气的方式
+#: src/components/settings/speech-settings.tsx
+msgid "朗读语气分析方式"
+msgstr "Narration tone analysis"
+
+#: src/components/settings/speech-settings.tsx
+msgid "朗读语气分析方式保存失败，请重试。"
+msgstr "Could not save narration tone analysis mode. Try again."
+
+#: src/components/projects/chapter-audio-settings.tsx
+#: src/components/settings/speech-settings.tsx
+msgid "朗读语气分析方式读取失败。"
+msgstr "Could not load narration tone analysis mode."
 
 #: src/components/models/tts-model-recommendation.tsx
 #~ msgid "朗读语言"
@@ -7882,6 +7933,10 @@ msgstr "This build does not include voice design models."
 msgid "此结果暂不支持预览。"
 msgstr "Preview is unavailable for this result type."
 
+#: src/components/settings/speech-settings.tsx
+msgid "此设置只影响新的多角色章节分析。使用本地 Liudev 可节省 LLM 用量。单音色旁白只用 Liudev，未下载时按原声朗读。"
+msgstr "This setting applies to new multi-role analyses. Local Liudev saves LLM tokens. Single narrator mode only uses Liudev and reads normally without it."
+
 #: src/components/settings/llm-connection-browser.tsx
 msgid "此连接已不存在。"
 msgstr "This connection no longer exists."
@@ -9413,6 +9468,10 @@ msgstr "Capabilities"
 msgid "自动"
 msgstr "Automatic"
 
+#: src/lib/narration-style.ts
+msgid "自动（{label}）"
+msgstr "Auto ({label})"
+
 #. 自动选用当前模型最低支持的思考档位；minimumLabel 是本地化档位名称
 #: src/components/settings/llm-settings.tsx
 msgid "自动（最低：{minimumLabel}）"
@@ -10263,6 +10322,10 @@ msgstr "Mispronunciation or audio noise"
 #: src/components/projects/split-proposal.tsx
 msgid "调整"
 msgstr "Changed"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "调整分析方式"
+msgstr "Change mode"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "调整助手宽度"
@@ -11600,6 +11663,7 @@ msgstr "Retry preview"
 #: src/components/casting/design-form.tsx
 #: src/components/models/model-center.tsx
 #: src/components/projects/binding-recovery.tsx
+#: src/components/projects/chapter-audio-settings.tsx
 #: src/components/projects/chapter-directory.tsx
 #: src/components/projects/character-center.tsx
 #: src/components/projects/character-target-detail.tsx
@@ -11983,6 +12047,10 @@ msgstr "Chapter analysis · {chapterTitle}"
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "章节分析已保存，本次更新了已有人工归属，可撤回。"
 msgstr "Analysis saved. It updated manual attributions. You can undo this change."
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "章节分析时标注语气。支持语气指令的音色会按标注朗读，其他音色保持原声。"
+msgstr "Chapter analysis adds tone labels. Compatible voices follow them. Other voices read normally."
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "章节分析未能完成。"

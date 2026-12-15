@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CandidateReview } from "@/components/analysis/candidate-review";
 import { GroupAttributionDialog } from "@/components/analysis/group-attribution-dialog";
@@ -6,17 +5,9 @@ import { SegmentInspector } from "@/components/analysis/segment-inspector";
 import { AppState } from "@/components/app-state";
 import { ScanTextIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
-import {
-  type ChapterNarrationStyles,
-  styleRangeKey,
-} from "@/hooks/use-chapter-narration-styles";
+import type { ChapterNarrationStyles } from "@/hooks/use-chapter-narration-styles";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import type { SegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import type {
@@ -25,18 +16,14 @@ import type {
   Chapter,
   Character,
   Segment,
+  VoiceRef,
 } from "@/lib/bindings";
 import type { CandidateOperationRegistry } from "@/lib/candidate-operations";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
-import {
-  formatNarrationStyleNotice,
-  formatUnitNarrationStyle,
-  NARRATION_STYLE_CHOICES,
-  type NarrationStyleChoice,
-  narrationStyleLabels,
-} from "@/lib/narration-style";
+import { formatUnitNarrationStyle } from "@/lib/narration-style";
 import { cn } from "@/lib/utils";
 import { ChapterGroupVoicePanel } from "./chapter-group-voice-panel";
+import { ChapterNarrationStyleField } from "./chapter-narration-style-field";
 import { ChapterVoicePanel } from "./chapter-voice-panel";
 
 export function ChapterInspector({
@@ -46,6 +33,8 @@ export function ChapterInspector({
   characters,
   inspectedSegment,
   narrationStyles,
+  narratorVoice,
+  autoStyle,
   inspectedRange,
   attributionPending,
   edits,
@@ -65,6 +54,8 @@ export function ChapterInspector({
   characters: Character[];
   inspectedSegment: Segment | null;
   narrationStyles: ChapterNarrationStyles;
+  narratorVoice: VoiceRef | null;
+  autoStyle: boolean;
   inspectedRange: ByteRange | undefined;
   attributionPending: boolean;
   edits: SegmentEditDrafts;
@@ -79,8 +70,6 @@ export function ChapterInspector({
   onLocate: (range: ByteRange) => void;
 }) {
   const { i18n, t } = useLingui();
-  const styleSelectId = useId();
-  const styleFeedbackId = useId();
   const inspectedUnit = audio.status?.arrangement.stale
     ? null
     : audio.status?.units.find(
@@ -114,83 +103,34 @@ export function ChapterInspector({
       : null;
   const candidateReviewId = snapshot ? candidateId : null;
   const showSegment = !!(inspectedSegment && snapshot?.versionId);
-  const styleTargetRange = narrationStyles.ready
-    ? audio.mode === "narrator" && inspectedUnit
+  const segment = showSegment ? inspectedSegment : null;
+  const narrator = audio.mode === "narrator";
+  const range =
+    narrator && inspectedUnit
       ? inspectedUnit.range
-      : showSegment
-        ? inspectedSegment.range
-        : inspectedUnit?.range
-    : undefined;
-  const currentStyle: NarrationStyleChoice =
-    (styleTargetRange ? narrationStyles.get(styleTargetRange) : null) ?? "auto";
-  const styleNotice =
-    styleTargetRange &&
-    narrationStyles.notice?.rangeKey === styleRangeKey(styleTargetRange)
-      ? narrationStyles.notice
-      : null;
-  const styleStatusMessage = !narrationStyles.error
-    ? formatNarrationStyleNotice(styleNotice, i18n)
-    : null;
-  const styleDescribedBy =
-    narrationStyles.error || styleStatusMessage ? styleFeedbackId : undefined;
-  const unitStyleLabel = formatUnitNarrationStyle(inspectedUnit?.style, i18n);
-  const inspectorEmpty =
-    !candidateReviewId && !showSegment && !inspectedUnit;
+      : (segment?.range ?? inspectedUnit?.range);
 
-  const narrationStyleRow = styleTargetRange ? (
-    <Field
-      data-invalid={narrationStyles.error || undefined}
-      className="gap-1.5"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <FieldLabel
-          htmlFor={styleSelectId}
-          className="shrink-0 text-xs font-normal text-muted-foreground"
-        >
-          <Trans>朗读语气</Trans>
-        </FieldLabel>
-        <NativeSelect
-          id={styleSelectId}
-          size="sm"
-          className="w-36"
-          value={currentStyle}
-          disabled={narrationStyles.saving}
-          aria-invalid={narrationStyles.error || undefined}
-          aria-describedby={styleDescribedBy}
-          onChange={(event) => {
-            const next = event.target.value as NarrationStyleChoice;
-            void narrationStyles.set(
-              styleTargetRange,
-              next === "auto" ? null : next,
-            );
-          }}
-        >
-          {NARRATION_STYLE_CHOICES.map((choice) => (
-            <NativeSelectOption key={choice} value={choice}>
-              {i18n._(narrationStyleLabels[choice])}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      {narrationStyles.error ? (
-        <p
-          id={styleFeedbackId}
-          role="alert"
-          className="text-xs text-destructive"
-        >
-          <Trans>朗读语气保存失败，请重试。</Trans>
-        </p>
-      ) : styleStatusMessage ? (
-        <p
-          id={styleFeedbackId}
-          role="status"
-          className="text-xs text-muted-foreground"
-        >
-          {styleStatusMessage}
-        </p>
-      ) : null}
-    </Field>
-  ) : null;
+  function renderStyle(boundVoice: VoiceRef | null) {
+    if (!range || !narrationStyles.ready) return null;
+    const voice = narrator ? narratorVoice : boundVoice;
+    const model = voice?.kind === "preset" ? voice : inspectedUnit?.model;
+    return (
+      <>
+        <Separator />
+        <ChapterNarrationStyleField
+          range={range}
+          narrationStyles={narrationStyles}
+          analyzedCue={segment?.cue}
+          useAnalysis={!narrator && autoStyle}
+          model={model}
+        />
+      </>
+    );
+  }
+
+  const unitStyleLabel = formatUnitNarrationStyle(inspectedUnit?.style, i18n);
+  const inspectorEmpty = !candidateReviewId && !showSegment && !inspectedUnit;
+
   return (
     <div
       className={cn(
@@ -255,12 +195,7 @@ export function ChapterInspector({
               )}
             </div>
           </section>
-          {!showSegment && !candidateReviewId && narrationStyleRow && (
-            <>
-              <Separator />
-              {narrationStyleRow}
-            </>
-          )}
+          {!showSegment && !candidateReviewId && renderStyle(null)}
           {(candidateReviewId || showSegment) && <Separator />}
         </>
       )}
@@ -299,13 +234,6 @@ export function ChapterInspector({
               />
             </div>
           )}
-          {narrationStyleRow && (
-            <>
-              <Separator />
-              {narrationStyleRow}
-            </>
-          )}
-          <Separator />
           {inspectedSegment.attribution.state === "group" &&
           snapshot.versionId ? (
             <ChapterGroupVoicePanel
@@ -316,6 +244,7 @@ export function ChapterInspector({
               segment={inspectedSegment}
               stale={snapshot.stale}
               onSaved={audio.refresh}
+              renderStyle={renderStyle}
             />
           ) : (
             <ChapterVoicePanel
@@ -326,6 +255,7 @@ export function ChapterInspector({
               segment={inspectedSegment}
               attributionPending={attributionPending}
               requestedTarget={null}
+              renderStyle={renderStyle}
             />
           )}
         </>

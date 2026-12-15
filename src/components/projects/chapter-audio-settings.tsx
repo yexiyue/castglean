@@ -11,10 +11,12 @@ import {
   UserVoiceIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useModelResources } from "@/hooks/use-model-resources";
+import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   ChapterAudioDeviceChoice,
@@ -26,6 +28,7 @@ import type {
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
+import { styleAnalysisModeLabels } from "@/lib/narration-style";
 import { supportsNarration } from "@/lib/narrator-choice";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
@@ -82,6 +85,9 @@ export function ChapterAudioSettings({
   const models = useModelResources();
   const studio = useVoiceStudio();
   const { openSettings } = useDesktopSession();
+  const openSpeechSettings =
+    onOpenSpeechSettings ??
+    ((entry: HTMLElement) => openSettings("speech", entry));
   const deviceOptions: Array<{
     value: "auto" | ChapterAudioDeviceChoice;
     label: string;
@@ -205,12 +211,7 @@ export function ChapterAudioSettings({
                 type="button"
                 data-settings-opener="speech"
                 className="cursor-pointer text-xs text-muted-foreground underline underline-offset-3 transition-colors hover:text-foreground"
-                onClick={(event) =>
-                  (
-                    onOpenSpeechSettings ??
-                    ((entry: HTMLElement) => openSettings("speech", entry))
-                  )(event.currentTarget)
-                }
+                onClick={(event) => openSpeechSettings(event.currentTarget)}
               >
                 <Trans comment="打开朗读设置，调整自动选择朗读模型的顺序">
                   调整自动选择的顺序
@@ -227,6 +228,8 @@ export function ChapterAudioSettings({
           checked={autoStyle}
           onChange={onAutoStyle}
           disabled={busy}
+          mode={mode}
+          onOpenSpeechSettings={openSpeechSettings}
         />
       </div>
       {showFooter && (
@@ -254,24 +257,34 @@ export function ChapterAudioSettings({
 }
 
 function NarrationStyleSetting({
+  mode,
   checked,
   onChange,
   disabled,
+  onOpenSpeechSettings,
 }: {
+  mode: ChapterAudioMode;
   checked: boolean;
   onChange: (enabled: boolean) => void;
   disabled: boolean;
+  onOpenSpeechSettings: (entry: HTMLElement) => void;
 }) {
+  const { i18n } = useLingui();
   const id = useId();
   const { entries } = useModelResources("analysis");
+  const narrator = mode === "narrator";
+  const styleMode = useStyleAnalysisMode(checked && !narrator);
   const [model] = entries;
   const modelName = model?.name;
+  const modeLabel =
+    styleMode.mode && i18n._(styleAnalysisModeLabels[styleMode.mode]);
+  const usesLocal = narrator || (styleMode.mode && styleMode.mode !== "llm");
   return (
-    <div className="flex flex-col gap-2">
+    <Field className="gap-2">
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor={id} className="cursor-pointer text-sm font-medium">
+        <FieldLabel htmlFor={id} className="cursor-pointer text-sm font-medium">
           <Trans>自动朗读风格</Trans>
-        </label>
+        </FieldLabel>
         <Switch
           id={id}
           checked={checked}
@@ -284,12 +297,42 @@ function NarrationStyleSetting({
         id={`${id}-description`}
         className="text-xs leading-5 text-muted-foreground"
       >
-        <Trans>
-          朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B
-          预置音色生效，其他情况自动保持原声。
-        </Trans>
+        {narrator ? (
+          <Trans>
+            单音色旁白只用本地 Liudev 分析语气。未下载时按原声朗读，不调用 LLM。
+          </Trans>
+        ) : (
+          <Trans>
+            章节分析时标注语气。支持语气指令的音色会按标注朗读，其他音色保持原声。
+          </Trans>
+        )}
       </p>
-      {checked && model && model.resource !== "Ready" && (
+      {checked && !narrator && styleMode.error === "read" && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-destructive">
+            <Trans>朗读语气分析方式读取失败。</Trans>
+          </span>
+          <Button size="xs" variant="outline" onClick={styleMode.refresh}>
+            <Trans>重试读取</Trans>
+          </Button>
+        </div>
+      )}
+      {checked && !narrator && modeLabel && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            <Trans>分析方式：{modeLabel}</Trans>
+          </span>
+          <button
+            type="button"
+            data-settings-opener="speech-style"
+            className="cursor-pointer underline underline-offset-3 transition-colors hover:text-foreground"
+            onClick={(event) => onOpenSpeechSettings(event.currentTarget)}
+          >
+            <Trans>调整分析方式</Trans>
+          </button>
+        </div>
+      )}
+      {checked && usesLocal && model && model.resource !== "Ready" && (
         <Link
           to="/models"
           search={{ model: modelId(model) }}
@@ -298,6 +341,6 @@ function NarrationStyleSetting({
           <Trans>在模型中心准备 {modelName}</Trans>
         </Link>
       )}
-    </div>
+    </Field>
   );
 }

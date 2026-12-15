@@ -47,6 +47,7 @@ async fn line_issue_fixture() -> (tempfile::TempDir, sea_orm::DatabaseConnection
                 "叙述"
             }
             .into(),
+            cue: None,
         });
     }
     let source = &mut project.document.project.sources[0];
@@ -266,6 +267,7 @@ async fn large_annotation_and_issue_queries_are_paged_without_source_bodies() {
                 reason: "证据".into(),
             }],
             reason: "旁白".into(),
+            cue: None,
         })
         .collect();
     let v = AnalysisVersion {

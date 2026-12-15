@@ -46,3 +46,11 @@
 - [x] 9.2 将 `chapter_emotions` 持久化收敛为 v2 受控朗读语气覆盖并替换 IPC 命令，移除 `/emotion` 后端命令与未使用请求注册，新增工程助手 `set_narration_style` 工具并更新助手指令。
 - [x] 9.3 移除正文浮条情绪按钮、`/emotion` 命令、情绪结果抽屉与 28 标签检查器面板；在片段检查器加入单行“朗读语气”选择器、音频冻结风格展示及局部重做撤销，并精简书籍音频设置文案。
 - [x] 9.4 刷新 TypeScript 绑定与中英文文案，更新 Rust、前端及 Playwright E2E 测试，跑通验证并同步项目文档与知识库。
+
+## 10. 解耦情绪标注与 TTS 后端，支持 Liudev / LLM 灵活切换
+
+- [x] 10.1 新增应用级 `StyleAnalysisMode`（`prefer_local` / `llm` / `local_only`）设置、IPC 命令与变更事件，并在“设置 → 朗读”与书籍音频设置中接入。
+- [x] 10.2 在 `Segment` 中扩展可选受控 `cue`（`AnalysisVersion` v4）并接入多角色章节分析的 `Local`（本地 Liudev 批量打标）与 `Llm`（按需输出可选 `cue`）双路径，确保仅 `cue` 变化不触发归属冲突且单音色仍仅依赖本地 Liudev。
+- [x] 10.3 简化章节音频规划消费 `Segment.cue`（`NarrationStyle::Resolved` 可选上下文），并在片段悬停浮条、片段检查器（`自动（语气）` + 不支持音色提示）与 `read_analysis` 中展示分析情绪。
+- [x] 10.4 刷新 TypeScript 绑定与中英文文案，补齐 Rust、Vitest 与 Playwright E2E 测试，跑通验证并同步文档与知识库。
+- [x] 10.5 按工程规范和规格复核窗口恢复、人工更正归属、实际音色能力与设置失败提示，补齐回归测试并使用本机 Liudev 权重复验批量标注。

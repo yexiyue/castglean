@@ -211,6 +211,12 @@ struct Casting<'a> {
     group_settings: &'a [GroupVoiceSetting],
 }
 
+#[derive(Clone, Copy)]
+struct StyleOptions<'a> {
+    overrides: &'a BTreeMap<ByteRange, NarrationCue>,
+    auto_style: bool,
+}
+
 /// 纯核心：segments + 绑定 + 目录事实 → 阻塞或合成单元计划。
 /// 调用方保证 segments 已通过分析校验（覆盖、边界、角色已知）。
 fn assemble_multirole(
@@ -220,7 +226,7 @@ fn assemble_multirole(
     segments: &[Segment],
     casting: Casting<'_>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
-    overrides: &BTreeMap<ByteRange, NarrationCue>,
+    style: StyleOptions<'_>,
 ) -> Outcome {
     let Casting {
         characters,
@@ -234,6 +240,7 @@ fn assemble_multirole(
             id: &segment.id,
             range: &segment.range,
             attribution: &segment.attribution,
+            cue: segment.cue,
             override_voice: matches!(&segment.attribution,
                 Attribution::Group { group, .. } if group_voices::effective(
                     group_settings, &group.id, Some(&segment.range), narrator_voice
@@ -245,7 +252,7 @@ fn assemble_multirole(
             text,
             source,
             version_id: Some(version_id),
-            overrides,
+            style,
         },
         &spans,
         characters,
@@ -270,13 +277,14 @@ struct AssemblyInput<'a> {
     text: &'a str,
     source: &'a crate::chapter_analysis::SourceBinding,
     version_id: Option<&'a str>,
-    overrides: &'a BTreeMap<ByteRange, NarrationCue>,
+    style: StyleOptions<'a>,
 }
 
 struct Span<'a> {
     id: &'a str,
     range: &'a ByteRange,
     attribution: &'a Attribution,
+    cue: Option<NarrationCue>,
     override_voice: bool,
 }
 
@@ -328,14 +336,7 @@ fn assemble_spans<'a>(
             detail: None,
         }]);
     };
-    let units = build_units(
-        input.text,
-        segments,
-        first_target,
-        &voices,
-        &lines,
-        input.overrides,
-    );
+    let units = build_units(&input, segments, first_target, &voices, &lines);
     Outcome::Ready(Plan {
         version_id: input.version_id.map(str::to_owned),
         source_id: input.source.source_id.clone(),
@@ -563,13 +564,17 @@ fn resolve_override(
 }
 
 fn build_units(
-    text: &str,
+    input: &AssemblyInput<'_>,
     segments: &[Span<'_>],
     first_target: &PlanTarget,
     voices: &HashMap<PlanTarget, ResolvedVoice<'_>>,
     lines: &LineIndex,
-    overrides: &BTreeMap<ByteRange, NarrationCue>,
 ) -> Vec<PlannedUnit> {
+    let text = input.text;
+    let StyleOptions {
+        overrides,
+        auto_style,
+    } = input.style;
     let mut units = Vec::new();
     for segment in segments {
         let unassigned = *segment.attribution == Attribution::Unassigned;
@@ -582,10 +587,14 @@ fn build_units(
                     .is_none_or(|s| s.trim().is_empty());
             let config = (!empty).then(|| {
                 let mut config = resolved.config.clone();
-                if resolved.supports_style
-                    && let Some(cue) = resolve_override(overrides, &range, segment.range)
-                {
-                    config.style = NarrationStyle::explicit(cue);
+                if resolved.supports_style {
+                    if let Some(cue) = resolve_override(overrides, &range, segment.range) {
+                        config.style = NarrationStyle::explicit(cue);
+                    } else if auto_style && let Some(cue) = segment.cue {
+                        config.style = NarrationStyle::analyzed(cue);
+                    } else if !auto_style {
+                        config.style = NarrationStyle::Off {};
+                    }
                 }
                 config
             });
@@ -625,7 +634,7 @@ fn assemble_narrator(
     source: &crate::chapter_analysis::SourceBinding,
     voice: Option<VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
-    overrides: &BTreeMap<ByteRange, NarrationCue>,
+    style: StyleOptions<'_>,
 ) -> Outcome {
     let id = format!(
         "narrator:{}:{}:{}",
@@ -642,6 +651,7 @@ fn assemble_narrator(
             id: &id,
             range,
             attribution: &Attribution::Narrator,
+            cue: None,
             override_voice: false,
         })
         .collect::<Vec<_>>();
@@ -650,7 +660,7 @@ fn assemble_narrator(
             text,
             source,
             version_id: None,
-            overrides,
+            style,
         },
         &spans,
         &[],

@@ -63,7 +63,10 @@ fn assemble(
             group_settings: &[],
         },
         facts,
-        &BTreeMap::new(),
+        StyleOptions {
+            overrides: &BTreeMap::new(),
+            auto_style: true,
+        },
     )
 }
 
@@ -522,7 +525,10 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
         &source,
         Some(voice.clone()),
         facts,
-        &BTreeMap::new(),
+        StyleOptions {
+            overrides: &BTreeMap::new(),
+            auto_style: true,
+        },
     ));
     source.end = text.len() as u32;
     let segments = [
@@ -547,7 +553,10 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
             group_settings: &[],
         },
         facts,
-        &BTreeMap::new(),
+        StyleOptions {
+            overrides: &BTreeMap::new(),
+            auto_style: true,
+        },
     ));
     assert_eq!(
         single.units[0].config.as_ref().unwrap().style,
@@ -597,30 +606,7 @@ fn explicit_override_applies_without_auto_style_on_supported_models_only() {
             NarrationCue::Warmth,
         ),
     ]);
-    let facts = |backend: &str, model: &str| match (backend, model) {
-        ("qwen", "1.7b-customvoice") => Some(ModelFacts {
-            text_semantics: "test".into(),
-            ready: true,
-            preset: true,
-            supports_style: true,
-            // Simulate auto_style disabled or local emotion model missing:
-            style: NarrationStyle::Off {},
-            device: Ok(InferenceDevice::Cpu),
-            voices: vec!["uncle_fu".into()],
-            state: "Ready".into(),
-        }),
-        ("kokoro", "1.1-zh-g2pw") => Some(ModelFacts {
-            text_semantics: "test".into(),
-            ready: true,
-            preset: true,
-            supports_style: false,
-            style: NarrationStyle::Off {},
-            device: Ok(InferenceDevice::Cpu),
-            voices: vec!["zf_001".into()],
-            state: "Ready".into(),
-        }),
-        _ => None,
-    };
+    let facts = mixed_style_facts;
     let plan = ready(assemble_multirole(
         text,
         &source,
@@ -638,7 +624,10 @@ fn explicit_override_applies_without_auto_style_on_supported_models_only() {
             group_settings: &[],
         },
         facts,
-        &overrides,
+        StyleOptions {
+            overrides: &overrides,
+            auto_style: false,
+        },
     ));
     assert_eq!(
         plan.units[0].config.as_ref().unwrap().style,
@@ -688,7 +677,10 @@ fn narrator_mode_matches_contained_segment_and_enclosing_overrides_deterministic
         &source,
         Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
         facts,
-        &overrides,
+        StyleOptions {
+            overrides: &overrides,
+            auto_style: true,
+        },
     ));
     assert!(plan.units.len() >= 2);
     assert_eq!(plan.units[0].range.end, split as u32);
@@ -835,7 +827,10 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
         &source,
         Some(preset("kokoro", "1.1-zh-g2pw", "a")),
         kokoro(&["a"]),
-        &BTreeMap::new(),
+        StyleOptions {
+            overrides: &BTreeMap::new(),
+            auto_style: true,
+        },
     ));
     assert_eq!(plan.mode(), ChapterAudioMode::Narrator);
     assert!(plan.version_id.is_none());
@@ -863,7 +858,10 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             &source,
             None,
             kokoro(&["a"]),
-            &BTreeMap::new(),
+            StyleOptions {
+                overrides: &BTreeMap::new(),
+                auto_style: true
+            },
         ))[0]
             .kind,
         ChapterAudioBlockerKind::MissingBinding,
@@ -874,7 +872,10 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             &source,
             Some(preset("kokoro", "1.1-zh-g2pw", "missing")),
             kokoro(&["a"]),
-            &BTreeMap::new(),
+            StyleOptions {
+                overrides: &BTreeMap::new(),
+                auto_style: true
+            },
         ))[0]
             .kind,
         ChapterAudioBlockerKind::VoiceMissing,
@@ -958,7 +959,10 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
                 group_settings: settings,
             },
             kokoro(&["a", "b"]),
-            &BTreeMap::new(),
+            StyleOptions {
+                overrides: &BTreeMap::new(),
+                auto_style: true,
+            },
         )
     };
     let assemble = |text: &str, segments: &[Segment], settings: &[GroupVoiceSetting]| {
@@ -1056,5 +1060,101 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             ChapterAudioBlockerKind::UnknownAttribution,
             ChapterAudioBlockerKind::AmbiguousAttribution
         ]
+    );
+}
+
+fn mixed_style_facts(backend: &str, model: &str) -> Option<ModelFacts> {
+    if backend == "qwen" && model == "1.7b-customvoice" {
+        return Some(ModelFacts {
+            text_semantics: "test".into(),
+            ready: true,
+            preset: true,
+            supports_style: true,
+            style: NarrationStyle::Off {},
+            device: Ok(InferenceDevice::Cpu),
+            voices: vec!["uncle_fu".into()],
+            state: "Ready".into(),
+        });
+    }
+    kokoro(&["zf_001"])(backend, model)
+}
+
+#[test]
+fn multirole_uses_analyzed_cues_and_overrides_only_on_supported_presets() {
+    let (text, mut segments, characters) = three_speakers();
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "s".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let qwen = preset("qwen", "1.7b-customvoice", "uncle_fu");
+    let bindings = [
+        binding(role("c1"), Some(qwen.clone())),
+        binding(BindingTarget::Narrator, Some(qwen)),
+        binding(role("c2"), Some(preset("kokoro", "1.1-zh-g2pw", "zf_001"))),
+    ];
+    segments[0].cue = Some(NarrationCue::Joy);
+    segments[1].cue = Some(NarrationCue::Warmth);
+    segments[2].cue = Some(NarrationCue::Anger);
+    let overrides = BTreeMap::from([(segments[0].range.clone(), NarrationCue::Tension)]);
+    for auto_style in [true, false] {
+        let plan = ready(assemble_multirole(
+            &text,
+            &source,
+            "v1",
+            &segments,
+            Casting {
+                characters: &characters,
+                bindings: &bindings,
+                group_settings: &[],
+            },
+            mixed_style_facts,
+            StyleOptions {
+                overrides: &overrides,
+                auto_style,
+            },
+        ));
+        let style = |i: usize| &plan.units[i].config.as_ref().unwrap().style;
+        assert_eq!(*style(0), NarrationStyle::explicit(NarrationCue::Tension));
+        let expected = if auto_style {
+            NarrationStyle::analyzed(NarrationCue::Warmth)
+        } else {
+            NarrationStyle::Off {}
+        };
+        assert_eq!(*style(1), expected);
+        assert_eq!(*style(2), NarrationStyle::Off {});
+    }
+}
+
+#[test]
+fn multirole_does_not_invent_cues_for_unlabeled_segments() {
+    let text = "晴。雨。";
+    let mut segments = [
+        segment("s1", 0, 6, Attribution::Narrator),
+        segment("s2", 6, text.len(), Attribution::Narrator),
+    ];
+    segments[1].cue = Some(NarrationCue::Surprise);
+    let bindings = [binding(
+        BindingTarget::Narrator,
+        Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
+    )];
+    let plan = ready(assemble(
+        text,
+        "v1",
+        &segments,
+        &[],
+        &bindings,
+        mixed_style_facts,
+    ));
+    assert_eq!(
+        plan.units[0].config.as_ref().unwrap().style,
+        NarrationStyle::Off {}
+    );
+    assert_eq!(
+        plan.units[1].config.as_ref().unwrap().style,
+        NarrationStyle::analyzed(NarrationCue::Surprise)
     );
 }

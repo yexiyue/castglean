@@ -7,6 +7,21 @@ analysis：pieces为[索引,精确原文]，索引i对应p{i}。优先一次fini
 群体台词：原文明确同一群人齐声说话时用chorus；知道是哪群人但台词由其中无名成员说出时用anonymous，接话分别标注。仅有人群在场不构成归属证据。真正未知或具体人物歧义保留unknown。finish_analysis可用groups:[{ref:"group:a",name,anchor:索引}]声明本窗口群体，anchor指向能定位场景的原文片段。runs中的群体台词用speaker:"group:a",groupMode:"chorus"或"anonymous"。aliases.groups提供已有场景群体，用其id作为speaker明确复用；不能按同名自动复用。其他台词省略groupMode。
 review：annotations每项给rN、原文、现有kind/speaker及可选candidates，不再另给重复全文。只读检查，禁止改候选/发现人物；直接finish_analysis提交expectedRevision和issues:[{targetId:\"rN\",suggestion:{kind:完整kind枚举,speaker:提供的ref,candidates?:[...]}}]，可使用原标注中的群体ref与groupMode建议修正，禁止声明新群体。无问题用[]。不得用人名、未提供身份或null，不为完成任务编造问题。审阅输入已含完整原文，不提供重复读取工具。审阅是建议，不是人工确认。"#;
 
+pub(super) static PROMPT_WITH_CUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "{PROMPT}\n朗读语气：为有明显情绪的片段在 runs 中填写 cue（可选：plain/joy/warmth/anger/sadness/tension/surprise），平实叙述省略 cue 即可。"
+    )
+});
+
+fn strip_cue_schema(schema: &mut Value, item_path: &str) {
+    if let Some(props) = schema.pointer_mut(item_path).and_then(Value::as_object_mut) {
+        props.remove("cue");
+    }
+    if let Some(defs) = schema.get_mut("$defs").and_then(Value::as_object_mut) {
+        defs.remove("NarrationCue");
+    }
+}
+
 // JSON Schema and host validation state the same cross-field requirement.
 fn candidates_constraint(schema: &mut Value) {
     schema["properties"]["candidates"]["description"] =
@@ -30,6 +45,12 @@ struct Run {
     )]
     #[schemars(length(min = 2))]
     candidates: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    cue: Option<NarrationCue>,
 }
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -121,6 +142,7 @@ impl Draft {
         next.allow_discovery = self.allow_discovery;
         next.operations.clone_from(&self.operations);
         next.compact = self.compact;
+        next.llm_cue = self.llm_cue;
         next.character_refs.clone_from(&self.character_refs);
         next.revision = self.revision;
         next.genders.clone_from(&self.genders);
@@ -211,6 +233,7 @@ impl Draft {
                     run.speaker == "unknown" || args["runs"][i].get("candidates").is_none(),
                     Code::CandidatesRequireUnknown
                 );
+                let cue = self.validated_cue(run.cue, Code::PartitionArguments)?;
                 let kind = match run.kind.as_str() {
                     "n" => "narration",
                     "s" => "speech",
@@ -257,6 +280,7 @@ impl Draft {
                         .map(|id| next.resolve_identity(id))
                         .collect(),
                     evidence: vec![range],
+                    cue,
                 };
                 next.state
                     .validate_segments(std::slice::from_ref(&segment), range)?;
@@ -312,10 +336,17 @@ impl Draft {
         Ok(self.commit_transaction(next, id, fingerprint))
     }
     pub fn definitions(&self) -> Vec<(&'static str, &'static str, Value)> {
-        if !self.compact {
-            return definitions();
-        }
         let mut defs = definitions();
+        if !self.llm_cue
+            && let Some((_, _, schema)) = defs
+                .iter_mut()
+                .find(|(name, _, _)| *name == "patch_annotations")
+        {
+            strip_cue_schema(schema, "/properties/segments/items/properties");
+        }
+        if !self.compact {
+            return defs;
+        }
         let review = self.state.evaluation_task == "review";
         defs.retain(|(name, _, _)| {
             *name == "finish_analysis"
@@ -328,6 +359,9 @@ impl Draft {
                     std::sync::LazyLock::new(args_schema::<Partition>);
                 *schema = PARTITION.clone();
                 candidates_constraint(&mut schema["properties"]["runs"]["items"]);
+                if !self.llm_cue {
+                    strip_cue_schema(schema, "/properties/runs/items/properties");
+                }
             }
             if *name == "finish_analysis" && review {
                 let group_refs: std::collections::BTreeSet<_> = self

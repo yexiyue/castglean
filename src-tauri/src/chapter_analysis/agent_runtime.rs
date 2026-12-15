@@ -6,6 +6,7 @@ use crate::ai::{
     hook::{Hook, Policy, ToolOutcome},
     output::Output,
 };
+use crate::app_state::speech::StyleAnalysisMode;
 use crate::engine::EmotionSession;
 use rig_agent::tool::ToolSet;
 use rig_core::{
@@ -24,11 +25,61 @@ pub(super) const PROTOCOL: &str = "chapter-attribution/1";
 
 mod emotion;
 
+#[derive(Default)]
+pub(super) enum EmotionStrategy {
+    #[default]
+    Off,
+    Local {
+        session: Arc<EmotionSession>,
+        allow_llm_on_retry: bool,
+    },
+    Llm,
+}
+
+impl EmotionStrategy {
+    pub(super) fn resolve(
+        mode: Option<StyleAnalysisMode>,
+        local: impl FnOnce() -> Option<Arc<EmotionSession>>,
+    ) -> Self {
+        let Some(mode) = mode else { return Self::Off };
+        if mode == StyleAnalysisMode::Llm {
+            return Self::Llm;
+        }
+        let prefer_local = mode == StyleAnalysisMode::PreferLocal;
+        match local() {
+            Some(session) => Self::Local {
+                session,
+                allow_llm_on_retry: prefer_local,
+            },
+            None if prefer_local => Self::Llm,
+            None => Self::Off,
+        }
+    }
+
+    pub(super) fn allows_llm(&self) -> bool {
+        matches!(
+            self,
+            Self::Llm
+                | Self::Local {
+                    allow_llm_on_retry: true,
+                    ..
+                }
+        )
+    }
+
+    pub(super) fn local(&self) -> Option<&Arc<EmotionSession>> {
+        match self {
+            Self::Local { session, .. } => Some(session),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) struct Models {
     pub(super) client: DynModel<Completion>,
     pub(super) max_output: Option<u32>,
     pub(super) generation: Option<super::Generation>,
-    emotion: Option<Arc<EmotionSession>>,
+    pub(super) strategy: EmotionStrategy,
 }
 
 impl Models {
@@ -37,25 +88,29 @@ impl Models {
         app: Option<tauri::AppHandle>,
         project: String,
     ) -> Self {
-        let emotion = if let Some(app) = app {
+        let strategy = if let Some(app) = app {
             tokio::task::spawn_blocking(move || {
                 use tauri::Manager;
                 if !crate::app_state::auto_style_enabled(&app, &project) {
-                    return None;
+                    return EmotionStrategy::Off;
                 }
-                app.state::<crate::engine::EngineState>().analysis_session()
+                let mode = app
+                    .state::<Arc<crate::app_state::AppState>>()
+                    .style_analysis_mode(None);
+                EmotionStrategy::resolve(mode.ok(), || {
+                    app.state::<crate::engine::EngineState>().analysis_session()
+                })
             })
             .await
-            .ok()
-            .flatten()
+            .unwrap_or_default()
         } else {
-            None
+            EmotionStrategy::Off
         };
         Self {
             client: model.client,
             max_output: model.generation.model.max_output_tokens,
             generation: Some(model.generation),
-            emotion,
+            strategy,
         }
     }
 
@@ -65,16 +120,21 @@ impl Models {
         max_output: Option<u32>,
         emotion: Option<Arc<EmotionSession>>,
     ) -> Self {
+        let mode = emotion.as_ref().map(|_| StyleAnalysisMode::PreferLocal);
         Self {
             client,
             max_output,
             generation: None,
-            emotion,
+            strategy: EmotionStrategy::resolve(mode, || emotion),
         }
     }
 
-    pub(super) fn emotion_revision(&self) -> Option<&'static str> {
-        self.emotion.as_ref().map(|_| castglean_emotion::REVISION)
+    #[cfg(test)]
+    pub(super) fn fixture_llm(client: DynModel<Completion>, max_output: Option<u32>) -> Self {
+        Self {
+            strategy: EmotionStrategy::Llm,
+            ..Self::fixture(client, max_output, None)
+        }
     }
 
     pub(super) fn window<'a>(
@@ -85,8 +145,8 @@ impl Models {
         WindowRun {
             persistence,
             emotion: self
-                .emotion
-                .as_ref()
+                .strategy
+                .local()
                 .filter(|_| revision == Some(castglean_emotion::REVISION)),
         }
     }
@@ -260,12 +320,16 @@ pub(super) async fn run(
 ) -> (Result<(), RunFailure>, Trace) {
     let start = Instant::now();
     let persist = window.map(|run| run.persistence);
+    let instructions = draft
+        .lock()
+        .map(|draft| draft.prompt())
+        .unwrap_or(agent_core::prompt_for(false));
     let state = Arc::new(Mutex::new(State {
         trace: Trace {
             id: uuid::Uuid::new_v4().to_string(),
             protocol: PROTOCOL.into(),
             stage: stage.into(),
-            prompt_hash: crate::project::hash(agent_core::prompt().as_bytes()),
+            prompt_hash: crate::project::hash(instructions.as_bytes()),
             requests: vec![],
             elapsed_ms: 0,
             status: TraceStatus::Running,
@@ -325,7 +389,7 @@ pub(super) async fn run(
             crate::ai::ecs::Request {
                 model,
                 tools,
-                instructions: agent_core::prompt().into(),
+                instructions: instructions.into(),
                 prompt: input,
                 history: Vec::new(),
                 session: None,

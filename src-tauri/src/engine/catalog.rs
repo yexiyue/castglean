@@ -165,11 +165,23 @@ fn overlay_task(state: &EngineState, entry: &mut ModelEntry) {
     }
 }
 
+/// Some SDKs only accept style prompts for voice design, not for narration.
+pub(crate) fn accepts_narration_style(backend: &str, model: &str) -> bool {
+    matches!(
+        (backend, model),
+        ("qwen", "1.7b-customvoice") | ("voxcpm", "2b-q8_0" | "2b-bf16")
+    )
+}
+
 fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> ModelEntry {
     let voice_count = capabilities.voices.len();
+    let model = capabilities.model.unwrap_or_default();
+    let narration_style = voice_count != 0
+        && capabilities.style
+        && accepts_narration_style(&capabilities.backend, &model);
     ModelEntry {
         backend: capabilities.backend,
-        model: capabilities.model.unwrap_or_default(),
+        model,
         name: capabilities.model_name,
         compiled_devices: capabilities
             .compiled_devices
@@ -191,6 +203,7 @@ fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> Model
             preset: voice_count != 0,
             reference_cloning: capabilities.cloning,
             style: capabilities.style,
+            narration_style,
         },
         voices: u32::try_from(voice_count).unwrap_or(u32::MAX),
         resource,
@@ -218,13 +231,28 @@ mod tests {
             pronunciation: false,
             parameters: vec![],
         };
-        let entry = to_entry(capabilities, super::super::ResourceState::Ready);
+        let mut capabilities = capabilities;
+        let entry = to_entry(capabilities.clone(), super::super::ResourceState::Ready);
         assert!(entry.capabilities.preset);
         assert!(entry.capabilities.reference_cloning);
         assert!(entry.available_devices.is_empty());
         assert_eq!(entry.voice_catalog[0].id, "Weiguo");
         assert_eq!(entry.voices, 1);
         assert_eq!(entry.resource, super::super::ResourceState::Ready);
+        assert!(!entry.capabilities.narration_style);
+
+        capabilities.backend = "qwen".into();
+        capabilities.model = Some("1.7b-customvoice".into());
+        let can_direct = |c| {
+            to_entry(c, super::super::ResourceState::Ready)
+                .capabilities
+                .narration_style
+        };
+        assert!(!can_direct(capabilities.clone()));
+        capabilities.style = true;
+        assert!(can_direct(capabilities.clone()));
+        capabilities.voices.clear();
+        assert!(!can_direct(capabilities));
     }
 
     #[tokio::test]

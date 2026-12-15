@@ -33,8 +33,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { ByteRange, Segment } from "@/lib/bindings";
+import type { ByteRange, NarrationCue, Segment } from "@/lib/bindings";
 import { segmentPending } from "@/lib/chapter-audio";
+import { formatNarrationCue } from "@/lib/narration-style";
 import {
   sourceByteSelection,
   sourceSelection,
@@ -239,6 +240,7 @@ export function SourceActions({
   speakerColors,
   playback,
   boundary,
+  getStyleOverride,
   onReference,
   onAssign,
   onSuggestAttribution,
@@ -253,12 +255,13 @@ export function SourceActions({
     run: () => void;
     disabled: boolean;
   };
+  getStyleOverride: (range: ByteRange) => NarrationCue | null;
   onReference: (selection: Selection) => void;
   onAssign?: (range: ByteRange) => void;
   onSuggestAttribution?: (range: ByteRange, selection: Selection) => void;
   onEdit: (segment: Segment) => void;
 }) {
-  const { t } = useLingui();
+  const { i18n, t } = useLingui();
   const { target, dismiss } = actions;
   const element = target?.anchor;
   const connected =
@@ -295,6 +298,9 @@ export function SourceActions({
     target?.kind === "selection" ? target.selection?.line : target?.line;
   const lineAction = line === undefined ? null : boundary(line);
   const segment = target?.kind === "segment" ? target.segment : null;
+  const segmentCue = segment
+    ? (getStyleOverride(segment.range) ?? segment.cue)
+    : null;
   const pending = segment && segmentPending(segment);
   const speakerColor = segmentSpeakerColor(segment, speakerColors);
   const speaking = segment?.id === playback?.playingId && playback?.playing;
@@ -420,6 +426,14 @@ export function SourceActions({
                   {pending && <> · {t`归属待确认`}</>}
                 </span>
               )}
+            {segment && segmentCue && (
+              <span
+                data-slot="segment-cue"
+                className="text-xs text-muted-foreground"
+              >
+                {formatNarrationCue(segmentCue, i18n)}
+              </span>
+            )}
           </div>
           <Separator orientation="vertical" className="my-1.5" />
           <TooltipProvider delay={300}>

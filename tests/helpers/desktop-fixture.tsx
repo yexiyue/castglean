@@ -75,7 +75,7 @@ if (params.get("fixture") === "desktop") {
   window.isTauri = true;
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
-  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
+  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
   if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
@@ -86,7 +86,7 @@ if (params.get("fixture") === "desktop") {
   const emotion: ModelEntry = {
     backend: "emotion", model: "roberta-multilabel-28-3-classes", name: "Liudev RoBERTa",
     available_devices: ["Cpu"], compiled_devices: ["Cpu"], voices: 0, voice_catalog: [], default_voice: "",
-    capabilities: { preset: false, reference_cloning: false, style: false }, unavailable_reason: null,
+    capabilities: { preset: false, reference_cloning: false, style: false, narration_style: false }, unavailable_reason: null,
     resource: defaultEmotionResource,
   };
   const includeEmotion = params.has("emotionModel");
@@ -108,7 +108,7 @@ if (params.get("fixture") === "desktop") {
   if (params.has("duplicateVoiceNames")) entries[0].voice_catalog = [{ id: "one", name: "同名声音" }, { id: "two", name: "同名声音" }];
   // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
   if (params.has("speechCandidates")) {
-    const candidate = (backend, model, name, resource) => ({ backend, model, name, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false }, voices: 1, resource, unavailable_reason: null });
+    const candidate = (backend, model, name, resource) => ({ backend, model, name, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 1, resource, unavailable_reason: null });
     entries.push(candidate("moss", "nano-candle", "MOSS Nano Candle", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 固定音色", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
@@ -576,6 +576,18 @@ if (params.get("fixture") === "desktop") {
       const first = narrating.find((row) => row.automatic);
       return { language: args.language ?? "chinese", customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
     }
+    if (command === "style_analysis_mode") {
+      if (args.mode == null) {
+        if (window.fixture.failStyleModeRead ?? params.has("styleModeReadFailure")) throw "read_failed";
+        return window.fixture.styleAnalysisMode ?? params.get("styleMode") ?? "prefer_local";
+      }
+      if (window.fixture.failStyleModeSave) throw "save_failed";
+      window.fixture.styleAnalysisMode = args.mode;
+      void import("@tauri-apps/api/event").then(({ emit }) =>
+        emit("style-analysis-mode-changed", args.mode),
+      );
+      return args.mode;
+    }
     if (command === "list_design_engines") {
       if (params.has("holdDesignRead"))
         return new Promise((resolve, reject) => {
@@ -836,6 +848,10 @@ if (params.get("fixture") === "desktop") {
   window.fixture.emitStyleChanged = (projectId = "fixture-project", chapterId = "chapter-0") =>
     import("@tauri-apps/api/event").then(({ emit }) =>
       emit("chapter-narration-style-changed", { projectId, chapterId }),
+    );
+  window.fixture.emitStyleAnalysisModeChanged = (mode = "prefer_local") =>
+    import("@tauri-apps/api/event").then(({ emit }) =>
+      emit("style-analysis-mode-changed", mode),
     );
 }
 i18n.load("en", en);

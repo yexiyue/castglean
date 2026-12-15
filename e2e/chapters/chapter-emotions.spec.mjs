@@ -254,3 +254,51 @@ test("host style-change events from the assistant refresh the open inspector", a
   }, range);
   await expect(select).toHaveValue("sadness");
 });
+
+test("analyzed segment cues show in hover toolbar and inspector auto option, with unsupported voice hint", async ({ page }, testInfo) => {
+  await page.goto(`${analysisUrl}&analyzedCues=1`);
+  // Hover the narration segment with analyzed cue "warmth" (index 1).
+  const warmthSegment = page.locator("[data-segment-id]").nth(1);
+  await warmthSegment.hover();
+  const toolbar = page.locator('[data-source-actions="segment"]');
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.locator('[data-slot="segment-cue"]')).toHaveText("温柔");
+
+  // Single narrator mode never treats a multi-role cue as its automatic direction.
+  await warmthSegment.click();
+  const select = page.getByLabel("朗读语气", { exact: true });
+  await expect(select.locator('option[value="auto"]')).toHaveText("自动");
+  await expect(page.getByText("多角色分析语气为“温柔”。")).toBeVisible();
+  await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" }));
+  await page.reload();
+  // Bind Kokoro (unsupported for style instructions) to narrator and inspect segment 1.
+  await page.evaluate(() => {
+    window.fixture.castBindings = [{
+      target: { kind: "narrator" },
+      voice: { kind: "preset", backend: "kokoro", model: "kokoro", voice: "af_heart" },
+      validity: "valid",
+      revision: 1,
+    }];
+  });
+  await warmthSegment.click();
+  await expect(select).toBeEnabled();
+  await expect(select).toHaveValue("auto");
+  await expect(select.locator('option[value="auto"]')).toHaveText("自动（温柔）");
+  const styleGroup = select.locator("xpath=ancestor::fieldset[1]");
+  await expect(styleGroup.getByRole("status")).toContainText(
+    "当前音色不支持朗读语气指令，切换支持音色后生效。",
+  );
+
+  await page.screenshot({ path: testInfo.outputPath("analysis-before-audio.png"), animations: "disabled" });
+  await select.selectOption("plain");
+  await expect(select).toHaveValue("plain");
+  await expect(styleGroup.getByRole("status")).toContainText("当前音色不支持朗读语气指令");
+
+  // Explicit override updates hover toolbar cue immediately.
+  await select.selectOption("tension");
+  await expect(select).toHaveValue("tension");
+  await page.locator("[data-segment-id]").nth(4).hover();
+  await expect(toolbar.locator('[data-slot="segment-cue"]')).toHaveText("开心");
+  await warmthSegment.hover();
+  await expect(toolbar.locator('[data-slot="segment-cue"]')).toHaveText("紧张");
+});

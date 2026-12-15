@@ -1,11 +1,3 @@
-/// Only these models interpret style as a free-form delivery instruction.
-pub(crate) fn supported(backend: &str, model: &str) -> bool {
-    matches!(
-        (backend, model),
-        ("qwen", "1.7b-customvoice") | ("voxcpm", "2b-q8_0" | "2b-bf16")
-    )
-}
-
 #[derive(
     Debug,
     Clone,
@@ -124,6 +116,7 @@ mod tests {
 
     #[test]
     fn only_known_instruction_models_are_eligible() {
+        use crate::engine::catalog::accepts_narration_style as supported;
         assert!(supported("qwen", "1.7b-customvoice"));
         assert!(supported("voxcpm", "2b-q8_0"));
         assert!(supported("voxcpm", "2b-bf16"));

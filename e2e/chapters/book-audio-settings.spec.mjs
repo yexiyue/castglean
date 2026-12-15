@@ -37,7 +37,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await page.getByRole("option", { name: /Bella/ }).last().click();
   await dialog.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/朗读时自动结合上下文调整语气.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*保持原声/);
+  await expect(style).toHaveAccessibleDescription(/章节分析时标注语气.*保持原声/);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "下一章", exact: true }).click();
   await settings.click();
@@ -65,8 +65,9 @@ test("automatic style links to the shared model center without starting download
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const prepare = settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/朗读时自动结合上下文调整语气.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*保持原声/);
+  await expect(style).toHaveAccessibleDescription(/单音色旁白只用本地 Liudev.*不调用 LLM/);
   await expect(prepare).toBeVisible();
+  await expect(settings.getByRole("button", { name: "调整分析方式" })).toHaveCount(0);
   await settings.getByText("自动朗读风格", { exact: true }).click();
   await expect(style).not.toBeChecked();
   await expect(prepare).toHaveCount(0);
@@ -74,6 +75,7 @@ test("automatic style links to the shared model center without starting download
   await expect(style).toBeChecked();
   await settings.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
+  await expect(settings).toContainText("分析方式：优先本地模型（未下载时用 LLM）");
   await prepare.click();
   await expect(page.getByRole("dialog", { name: "Liudev RoBERTa" })).toContainText("自动朗读风格");
   const calls = await page.evaluate(() => window.fixture.calls.map(({ command }) => command));
@@ -119,7 +121,7 @@ test("an open book follows host mode changes while keeping its device override",
   const narrator = settings.getByRole("radio", { name: "Single narrator" });
   const style = settings.getByRole("switch", { name: "Automatic narration style" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/Automatically adjusts tone from context.*Qwen 1\.7B CustomVoice.*VoxCPM 2B.*stay plain/);
+  await expect(style).toHaveAccessibleDescription(/Single narrator mode uses only local Liudev.*No LLM is used/);
   await page.evaluate(() => window.fixture.changeBookAudio("other", { kind: "auto_style", value: false }));
   await expect(style).toBeChecked();
   await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "auto_style", value: false }));
@@ -258,3 +260,31 @@ for (const { mode, start, runId, fixture } of [
     expect(await page.evaluate(() => window.fixture.calls.some(({ command }) => command === "agent_start"))).toBe(false);
   });
 }
+
+test("book audio settings show style analysis mode, hide local prepare link in llm mode, and open speech settings", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm");
+  await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
+  const settings = page.getByRole("region", { name: "本书音频设置" });
+  await expect(settings).toContainText("单音色旁白只用本地 Liudev");
+  await expect(settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toBeVisible();
+  await expect(settings).not.toContainText("始终由 LLM 分析");
+  await settings.getByRole("radio", { name: "多角色" }).check();
+  await expect(settings).toContainText("分析方式：始终由 LLM 分析");
+  await expect(settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toHaveCount(0);
+  await settings.getByRole("button", { name: "调整分析方式", exact: true }).click();
+  await expect(page.locator('[data-slot="settings-style-analysis"]')).toBeVisible();
+});
+
+test("a failed mode read offers retry without claiming a default analysis mode", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm&styleModeReadFailure");
+  await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
+  const settings = page.getByRole("region", { name: "本书音频设置" });
+  await settings.getByRole("radio", { name: "多角色" }).check();
+  await expect(settings.getByRole("alert")).toContainText("朗读语气分析方式读取失败");
+  await expect(settings).not.toContainText("优先本地模型");
+  await expect(settings.getByRole("link", { name: /Liudev/ })).toHaveCount(0);
+  await page.evaluate(() => { window.fixture.failStyleModeRead = false; });
+  await settings.getByRole("button", { name: "重试读取" }).click();
+  await expect(settings).toContainText("分析方式：始终由 LLM 分析");
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+});

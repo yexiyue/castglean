@@ -16,7 +16,7 @@ pub(crate) fn validate(
 ) -> Result<(), AnalysisError> {
     let invalid = AnalysisError::InvalidData;
     let binding = &version.dependencies.source;
-    if !matches!(version.format_version, 1..=3)
+    if !matches!(version.format_version, 1..=4)
         || version.id.is_empty()
         || binding.project_id.is_empty()
         || binding.chapter_id.is_empty()
@@ -84,6 +84,11 @@ fn validate_segment_partition(
             return Err(invalid);
         }
         validate_attribution(segment, version.format_version, known)?;
+        if segment.cue.is_some()
+            && (version.format_version < 4 || segment.kind == SegmentKind::Unassigned)
+        {
+            return Err(invalid);
+        }
         if let Attribution::Group { group, .. } = &segment.attribution
             && (uuid::Uuid::parse_str(&group.id).is_err()
                 || group.name.trim().is_empty()
@@ -125,7 +130,7 @@ fn validate_attribution(
             if format_version >= 2 && segment.review == ReviewStatus::Unreviewed => {}
         (SegmentKind::Unassigned, _) | (_, Attribution::Unassigned) => return Err(invalid),
         (SegmentKind::Narration, _) | (_, Attribution::Narrator) => return Err(invalid),
-        (SegmentKind::Speech, Attribution::Group { .. }) if format_version == 3 => {}
+        (SegmentKind::Speech, Attribution::Group { .. }) if format_version >= 3 => {}
         (_, Attribution::Group { .. }) => return Err(invalid),
         (_, Attribution::Resolved { character_id }) if !known.contains(character_id.as_str()) => {
             return Err(invalid);
@@ -196,10 +201,33 @@ mod tests {
                 review: ReviewStatus::Unreviewed,
                 evidence: vec![evidence],
                 reason: "建议".into(),
+                cue: None,
             }],
             protections: vec![],
         };
         (text, version, vec![character])
+    }
+    #[test]
+    fn cues_require_a_v4_assigned_segment_and_a_known_label() {
+        let (text, mut version, characters) = fixture();
+        version.segments[0].cue = Some(crate::chapter_audio::NarrationCue::Joy);
+        for old in 1..=3 {
+            version.format_version = old;
+            assert!(validate(&version, &text, &characters).is_err());
+        }
+        version.update_format();
+        assert_eq!(version.format_version, 4);
+        validate(&version, &text, &characters).unwrap();
+        let mut wire = serde_json::to_value(&version).unwrap();
+        wire["segments"][0]["cue"] = "free-form direction".into();
+        assert!(serde_json::from_value::<AnalysisVersion>(wire).is_err());
+        version.segments[0].kind = SegmentKind::Unassigned;
+        version.segments[0].attribution = Attribution::Unassigned;
+        assert!(validate(&version, &text, &characters).is_err());
+        version.segments[0].cue = None;
+        version.update_format();
+        assert_eq!(version.format_version, 2);
+        validate(&version, &text, &characters).unwrap();
     }
     #[test]
     fn strict_contract_roundtrip_and_unknown_fields() {

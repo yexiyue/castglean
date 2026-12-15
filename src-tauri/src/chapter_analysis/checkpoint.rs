@@ -6,7 +6,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 
 // Bump for changes to persisted analysis semantics. See docs/engineering.md.
-pub(super) const WINDOW_VERSION: u32 = 10;
+pub(super) const WINDOW_VERSION: u32 = 11;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,6 +43,9 @@ pub(crate) struct WindowRecord {
     pub(super) configuration_hash: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) emotion_revision: Option<String>,
+    /// Absent in v9/v10, whose prompts never requested a cue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) llm_cue: Option<bool>,
     pub(super) outcome: Option<Outcome>,
 }
 impl WindowRecord {
@@ -51,6 +54,7 @@ impl WindowRecord {
         context_hash: String,
         configuration_hash: String,
         emotion_revision: Option<String>,
+        llm_cue: bool,
     ) -> Self {
         Self {
             format_version: WINDOW_VERSION,
@@ -58,18 +62,26 @@ impl WindowRecord {
             context_hash,
             configuration_hash,
             emotion_revision,
+            llm_cue: Some(llm_cue),
             outcome: None,
         }
     }
 
     pub(super) fn validate(&self) -> bool {
-        // v9 had the same immutable inputs and output, without the optional tool.
-        (self.format_version == WINDOW_VERSION
-            || (self.format_version == 9 && self.emotion_revision.is_none()))
-            && self
-                .outcome
-                .as_ref()
-                .is_none_or(|outcome| outcome.review.source_offset == self.plan.owned.start)
+        let valid_plan = match self.format_version {
+            9 => self.llm_cue.is_none() && self.emotion_revision.is_none(),
+            10 => self.llm_cue.is_none(),
+            WINDOW_VERSION => self
+                .llm_cue
+                .is_some_and(|llm| !llm || self.emotion_revision.is_none()),
+            _ => false,
+        };
+        valid_plan
+            && self.outcome.as_ref().is_none_or(|outcome| {
+                outcome.review.source_offset == self.plan.owned.start
+                    && (self.llm_cue == Some(true)
+                        || outcome.analysis.segments.iter().all(|s| s.cue.is_none()))
+            })
     }
 }
 #[cfg(test)]
@@ -85,16 +97,25 @@ mod tests {
     }
     #[test]
     fn json_boundary_rejects_old_and_unstructured_windows() {
-        let record = WindowRecord::planned(plan(), "context".into(), "config".into(), None);
+        let record = WindowRecord::planned(plan(), "context".into(), "config".into(), None, false);
         let mut document = serde_json::to_value(&record).unwrap();
         document["analysis"] = serde_json::json!({});
         assert!(serde_json::from_value::<WindowRecord>(document).is_err());
         let mut old = record;
         old.format_version = 9;
+        assert!(!old.validate());
+        old.llm_cue = None;
         assert!(old.validate());
         old.emotion_revision = Some(castglean_emotion::REVISION.into());
         assert!(!old.validate());
+        old.format_version = 10;
+        assert!(old.validate());
+        old.format_version = WINDOW_VERSION;
+        assert!(!old.validate());
+        old.llm_cue = Some(true);
+        assert!(!old.validate());
         old.emotion_revision = None;
+        assert!(old.validate());
         old.format_version = 8;
         assert!(!old.validate());
     }

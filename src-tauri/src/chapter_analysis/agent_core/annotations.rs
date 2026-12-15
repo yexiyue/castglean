@@ -90,6 +90,7 @@ impl Draft {
                         .is_some_and(|v| v.as_array().is_some_and(|a| a.len() < 2)),
                     Code::AmbiguousCandidates
                 );
+                let cue = self.validated_cue(s.cue, Code::PatchArguments)?;
                 indices.sort_unstable();
                 let mut ranges: Vec<Range> = Vec::new();
                 for piece in indices {
@@ -121,6 +122,7 @@ impl Draft {
                             .collect(),
                         evidence: evidence.clone(),
                         group: None,
+                        cue,
                     };
                     self.state
                         .validate_segments(std::slice::from_ref(&segment), range)?;

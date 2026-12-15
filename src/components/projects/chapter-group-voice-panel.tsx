@@ -1,6 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import {
@@ -19,6 +21,7 @@ export function ChapterGroupVoicePanel({
   segment,
   stale,
   onSaved,
+  renderStyle,
 }: {
   projectId: string;
   chapterId: string;
@@ -26,6 +29,7 @@ export function ChapterGroupVoicePanel({
   segment: Segment;
   stale: boolean;
   onSaved: () => Promise<void>;
+  renderStyle: (voice: VoiceRef | null) => ReactNode;
 }) {
   const { t } = useLingui();
   const [settings, setSettings] = useState<GroupVoiceSetting[] | null>(null);
@@ -36,6 +40,7 @@ export function ChapterGroupVoicePanel({
   const [readAttempt, setReadAttempt] = useState(0);
   const mounted = useRef(false);
   const resources = useModelResources();
+  const { bindings, failed, reading } = useChapterVoiceBindings(projectId);
   const studio = useVoiceStudio();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: The retry counter refreshes the same chapter settings.
@@ -79,6 +84,12 @@ export function ChapterGroupVoicePanel({
     );
   };
   const effectiveVoice = override ?? shared;
+  const narrator = bindings.find(
+    ({ target, validity }) =>
+      target.kind === "narrator" && validity === "valid",
+  );
+  const fallback =
+    !failed && !reading && settings && !loadError ? narrator?.voice : null;
   const sharedLabel = t`群体共用音色`;
   const overrideLabel = t`本句音色`;
   const canEdit = settings !== null && !loadError && !stale && !busy;
@@ -121,7 +132,7 @@ export function ChapterGroupVoicePanel({
     }
   }
 
-  return (
+  const panel = (
     <section className="grid gap-3">
       <h3 className="text-sm font-semibold">
         <Trans>群体配音</Trans>
@@ -233,5 +244,12 @@ export function ChapterGroupVoicePanel({
         </p>
       )}
     </section>
+  );
+  return (
+    <>
+      {renderStyle(effectiveVoice ?? fallback ?? null)}
+      <Separator />
+      {panel}
+    </>
   );
 }

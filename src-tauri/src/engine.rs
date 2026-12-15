@@ -108,6 +108,8 @@ pub(crate) struct ModelCapabilities {
     pub reference_cloning: bool,
     /// 支持风格指令。
     pub style: bool,
+    /// 预置音色可使用章节朗读语气指令。
+    pub narration_style: bool,
 }
 
 /// Stable resource identity shared by speech, text analysis and design preparations.

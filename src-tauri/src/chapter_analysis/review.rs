@@ -13,8 +13,12 @@ pub(crate) struct Difference {
     pub conflict: bool,
 }
 
-fn same(a: &Segment, b: &Segment) -> bool {
-    a.range == b.range && a.kind == b.kind && a.attribution == b.attribution
+fn same_attribution(current: &[Segment], suggested: &[Segment]) -> bool {
+    current.len() == suggested.len()
+        && current
+            .iter()
+            .zip(suggested)
+            .all(|(a, b)| a.range == b.range && a.kind == b.kind && a.attribution == b.attribution)
 }
 
 /// Remove only the replaced bytes; uncovered fragments keep their original fields.
@@ -67,16 +71,19 @@ pub(crate) fn differences(
             start: old[a].range.start,
             end: old[i].range.end,
         };
-        if i - a != j - b || !old[a..=i].iter().zip(&new[b..=j]).all(|(a, b)| same(a, b)) {
-            let conflict = current
-                .protections
-                .iter()
-                .any(|p| p.range.start < range.end && p.range.end > range.start);
+        let (existing, suggested) = (&old[a..=i], &new[b..=j]);
+        let attribution_changed = !same_attribution(existing, suggested);
+        if attribution_changed || existing.iter().zip(suggested).any(|(a, b)| a.cue != b.cue) {
+            let conflict = attribution_changed
+                && current
+                    .protections
+                    .iter()
+                    .any(|p| p.range.start < range.end && p.range.end > range.start);
             groups.push(Difference {
                 id: format!("{}:{}", range.start, range.end),
                 range,
-                current: old[a..=i].to_vec(),
-                suggested: new[b..=j].to_vec(),
+                current: existing.to_vec(),
+                suggested: suggested.to_vec(),
                 conflict,
             });
         }
@@ -118,14 +125,20 @@ pub(crate) fn merge(
             if g.conflict && !allowed.contains(&g.id) {
                 return Err(AnalysisError::Conflict);
             }
-            segments.extend(g.suggested.clone());
+            if same_attribution(&g.current, &g.suggested) {
+                for (existing, updated) in g.current.iter().zip(&g.suggested) {
+                    let mut kept = existing.clone();
+                    kept.cue = updated.cue;
+                    segments.push(kept);
+                }
+            } else {
+                subtract_protection_range(&mut result.protections, &g.range);
+                segments.extend_from_slice(&g.suggested);
+            }
             skip_until = g.range.end;
         } else {
             segments.push(segment.clone());
         }
-    }
-    for group in groups.iter().filter(|g| chosen.contains(&g.id)) {
-        subtract_protection_range(&mut result.protections, &group.range);
     }
     result.segments = segments;
     result.update_format();
@@ -147,6 +160,7 @@ mod tests {
             review: ReviewStatus::Unreviewed,
             evidence: vec![],
             reason: "未知".into(),
+            cue: None,
         }
     }
     fn version(segments: Vec<Segment>) -> AnalysisVersion {
@@ -320,6 +334,32 @@ mod tests {
         assert_eq!(
             merged.protections,
             vec![old.protections[0].clone(), old.protections[2].clone()]
+        );
+    }
+
+    #[test]
+    fn cue_only_change_does_not_conflict_with_protected_attribution() {
+        let mut first = segment("a", 0, 3);
+        first.review = ReviewStatus::Confirmed;
+        let mut old = version(vec![first, segment("b", 3, 6), segment("c", 6, 9)]);
+        old.protections = vec![Protection {
+            range: ByteRange { start: 0, end: 3 },
+            fields: vec![ProtectedField::Attribution, ProtectedField::Review],
+        }];
+        let mut candidate = old.clone();
+        candidate.segments[0].review = ReviewStatus::Unreviewed;
+        candidate.segments[0].cue = Some(crate::chapter_audio::NarrationCue::Joy);
+        let groups = differences(&old, &candidate).unwrap();
+        assert_eq!(groups.len(), 1);
+        assert!(!groups[0].conflict);
+        let selected = vec![groups[0].id.clone()];
+        let merged = merge(&old, &groups, &selected, &[]).unwrap();
+        assert_eq!(merged.format_version, 4);
+        assert_eq!(merged.protections, old.protections);
+        assert_eq!(merged.segments[0].review, ReviewStatus::Confirmed);
+        assert_eq!(
+            merged.segments[0].cue,
+            Some(crate::chapter_audio::NarrationCue::Joy)
         );
     }
 }

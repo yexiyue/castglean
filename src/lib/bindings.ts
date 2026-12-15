@@ -9,6 +9,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_snapshot"),
 	bookAudioSettings: (projectId: string, change: BookAudioChange_Deserialize | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
+	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -20,7 +21,7 @@ export const commands = {
 	chapterAnalysisCharacterEdit: (projectId: string, characterId: string, commandId: string, expectedRevision: number, edit: CharacterEdit) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_character_edit", { projectId, characterId, commandId, expectedRevision, edit }),
 	chapterAnalysisCandidate: (projectId: string, candidateId: string) => __TAURI_INVOKE<Candidate_Serialize>("chapter_analysis_candidate", { projectId, candidateId }),
 	chapterAnalysisCandidateProcess: (projectId: string, candidateId: string, commandId: string, expectedRevision: number, selected: string[] | null, allowConflicts: string[]) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_candidate_process", { projectId, candidateId, commandId, expectedRevision, selected, allowConflicts }),
-	chapterAnalysisEdit: (projectId: string, chapterId: string, commandId: string, expectedRevision: number, edit: Edit) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_edit", { projectId, chapterId, commandId, expectedRevision, edit }),
+	chapterAnalysisEdit: (projectId: string, chapterId: string, commandId: string, expectedRevision: number, edit: Edit_Deserialize) => __TAURI_INVOKE<CommandResult_Serialize>("chapter_analysis_edit", { projectId, chapterId, commandId, expectedRevision, edit }),
 	chapterAnalysisIssues: (projectId: string, chapterId: string | null, after: IssueCursor | null, search: string) => __TAURI_INVOKE<IssuePage_Serialize>("chapter_analysis_issues", { projectId, chapterId, after, search }),
 	chapterAnalysisProgress: (target: AnalysisProgressTarget) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { target }),
 	chapterAnalysisJobDiagnostics: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_job_diagnostics", { jobId }),
@@ -209,6 +210,7 @@ export const events = {
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
 	messageQueueChanged: makeEvent<MessageQueueChanged, MessageQueueChanged>("message-queue-changed"),
 	studioUpdate: makeEvent<StudioUpdate_Serialize, StudioUpdate_Deserialize>("studio-update"),
+	styleAnalysisModeChanged: makeEvent<StyleAnalysisModeChanged, StyleAnalysisModeChanged>("style-analysis-mode-changed"),
 	ttsPreferencesChanged: makeEvent<TtsPreferencesChanged, TtsPreferencesChanged>("tts-preferences-changed"),
 	voiceTransferEvent: makeEvent<VoiceTransferEvent_Serialize, VoiceTransferEvent_Deserialize>("voice-transfer-event"),
 	windowCloseRequested: makeEvent<WindowCloseRequested, WindowCloseRequested>("window-close-requested"),
@@ -590,7 +592,7 @@ export type Candidate_Deserialize = {
 	status: string,
 	stale: boolean,
 	sourceChanged: boolean,
-	differences: Difference[],
+	differences: Difference_Deserialize[],
 };
 
 export type Candidate_Serialize = {
@@ -602,7 +604,7 @@ export type Candidate_Serialize = {
 	status: string,
 	stale: boolean,
 	sourceChanged: boolean,
-	differences: Difference[],
+	differences: Difference_Serialize[],
 };
 
 export type CastingAdoption = CastingAdoption_Serialize | CastingAdoption_Deserialize;
@@ -1233,11 +1235,21 @@ export type DiagnosticsInventory = {
 	summary: string[],
 };
 
-export type Difference = {
+export type Difference = Difference_Serialize | Difference_Deserialize;
+
+export type Difference_Deserialize = {
 	id: string,
 	range: ByteRange,
-	current: Segment[],
-	suggested: Segment[],
+	current: Segment_Deserialize[],
+	suggested: Segment_Deserialize[],
+	conflict: boolean,
+};
+
+export type Difference_Serialize = {
+	id: string,
+	range: ByteRange,
+	current: Segment_Serialize[],
+	suggested: Segment_Serialize[],
 	conflict: boolean,
 };
 
@@ -1265,7 +1277,11 @@ export type DuplicateChapterNumber_Serialize = {
 	chapters: Chapter_Serialize[],
 };
 
-export type Edit = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
+export type Edit = Edit_Serialize | Edit_Deserialize;
+
+export type Edit_Deserialize = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment_Deserialize[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
+
+export type Edit_Serialize = { type: "segment"; id: string; kind: SegmentKind; attribution: Attribution; confirm: boolean } | { type: "replace"; range: ByteRange; segments: Segment_Serialize[] } | { type: "assign_range"; source: SourceBinding; range: ByteRange; kind: SegmentKind; speaker: ManualSpeaker } | { type: "assign_group"; source: SourceBinding; ids: string[]; target: GroupSelection; mode: GroupSpeechMode } | { type: "fill_narrator"; source: SourceBinding } | { type: "undo" };
 
 export type EffectiveGender = {
 	value: VoiceGender,
@@ -1488,11 +1504,7 @@ export type ImportVoiceEntry_Serialize = {
 /**  Application device identity; engine-specific device types stay internal. */
 export type InferenceDevice = "Cpu" | "Metal" | "Cuda";
 
-export type Issue = {
-	chapterId: string,
-	versionId: string,
-	segment: Segment,
-};
+export type Issue = Issue_Serialize | Issue_Deserialize;
 
 export type IssueCursor = {
 	chapterOrdinal: number,
@@ -1502,13 +1514,25 @@ export type IssueCursor = {
 export type IssuePage = IssuePage_Serialize | IssuePage_Deserialize;
 
 export type IssuePage_Deserialize = {
-	issues: Issue[],
+	issues: Issue_Deserialize[],
 	next?: IssueCursor | null,
 };
 
 export type IssuePage_Serialize = {
-	issues: Issue[],
+	issues: Issue_Serialize[],
 	next: IssueCursor | null,
+};
+
+export type Issue_Deserialize = {
+	chapterId: string,
+	versionId: string,
+	segment: Segment_Deserialize,
+};
+
+export type Issue_Serialize = {
+	chapterId: string,
+	versionId: string,
+	segment: Segment_Serialize,
 };
 
 export type JobState = "Queued" | "Running" | "Cancelling" | "Cancelled" | "Failed" | "Succeeded";
@@ -1741,6 +1765,8 @@ export type ModelCapabilities = {
 	reference_cloning: boolean,
 	/**  支持风格指令。 */
 	style: boolean,
+	/**  预置音色可使用章节朗读语气指令。 */
+	narration_style: boolean,
 };
 
 /**  模型中心的一个条目：真实构建支持 + 真实资源状态。 */
@@ -2317,7 +2343,23 @@ export type SampleIdentity = {
 
 export type SampleSide = "a" | "b";
 
-export type Segment = {
+export type Segment = Segment_Serialize | Segment_Deserialize;
+
+export type SegmentKind = "narration" | "speech" | "thought" | "unassigned";
+
+export type SegmentPage = SegmentPage_Serialize | SegmentPage_Deserialize;
+
+export type SegmentPage_Deserialize = {
+	segments: Segment_Deserialize[],
+	nextStart?: number | null,
+};
+
+export type SegmentPage_Serialize = {
+	segments: Segment_Serialize[],
+	nextStart: number | null,
+};
+
+export type Segment_Deserialize = {
 	id: string,
 	range: ByteRange,
 	kind: SegmentKind,
@@ -2325,20 +2367,18 @@ export type Segment = {
 	review: ReviewStatus,
 	evidence: Evidence[],
 	reason: string,
+	cue?: NarrationCue | null,
 };
 
-export type SegmentKind = "narration" | "speech" | "thought" | "unassigned";
-
-export type SegmentPage = SegmentPage_Serialize | SegmentPage_Deserialize;
-
-export type SegmentPage_Deserialize = {
-	segments: Segment[],
-	nextStart?: number | null,
-};
-
-export type SegmentPage_Serialize = {
-	segments: Segment[],
-	nextStart: number | null,
+export type Segment_Serialize = {
+	id: string,
+	range: ByteRange,
+	kind: SegmentKind,
+	attribution: Attribution,
+	review: ReviewStatus,
+	evidence: Evidence[],
+	reason: string,
+	cue?: NarrationCue,
 };
 
 export type SelectedVoiceFile = {
@@ -2545,6 +2585,17 @@ export type StudioUpdate = StudioUpdate_Serialize | StudioUpdate_Deserialize;
 export type StudioUpdate_Deserialize = StudioJob_Deserialize;
 
 export type StudioUpdate_Serialize = StudioJob_Serialize;
+
+export type StyleAnalysisMode =
+/**  优先使用本地情绪模型（节省 LLM token）；未下载时多角色分析自动用 LLM 代替；单音色仅使用本地模型。 */
+"prefer_local" |
+/**  多角色章节分析始终由 LLM 输出语气；单音色仍仅使用本地情绪模型。 */
+"llm" |
+/**  仅使用本地情绪模型，绝不增加 LLM 语气输出。 */
+"local_only";
+
+/**  应用级朗读语气分析方式已更新。 */
+export type StyleAnalysisModeChanged = StyleAnalysisMode;
 
 export type StyleChangeReport = StyleChangeReport_Serialize | StyleChangeReport_Deserialize;
 

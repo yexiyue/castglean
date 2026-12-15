@@ -1,18 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type JSX, useCallback, useEffect, useRef, useState } from "react";
+import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useBindingOperations } from "@/hooks/use-binding-operations";
+import { Separator } from "@/components/ui/separator";
+import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
-import {
-  type BindingStateView_Serialize,
-  type BindingTarget,
-  type ByteRange,
-  type Chapter,
-  type Character,
-  commands,
-  type Segment,
-  type VoiceRef,
+import type {
+  BindingTarget,
+  ByteRange,
+  Chapter,
+  Character,
+  Segment,
+  VoiceRef,
 } from "@/lib/bindings";
 import {
   characterDisplayLabel,
@@ -33,6 +32,7 @@ interface ChapterVoicePanelProps {
   sourceRange?: ByteRange | null;
   requestedTarget: BindingTarget | null;
   attributionPending: boolean;
+  renderStyle?: (voice: VoiceRef | null) => ReactNode;
 }
 
 /** Chapter-local casting. Always query the host revision immediately before writing. */
@@ -44,68 +44,25 @@ export function ChapterVoicePanel({
   sourceRange,
   requestedTarget,
   attributionPending,
+  renderStyle,
 }: ChapterVoicePanelProps): JSX.Element {
   const { t } = useLingui();
   const resources = useModelResources();
   const studio = useVoiceStudio();
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [openPickerKey, setOpenPickerKey] = useState<string | null>(null);
-  const [bindings, setBindings] = useState<BindingStateView_Serialize[]>([]);
-  const operations = useBindingOperations(projectId);
+  const { bindings, operations, reading, failed, refresh } =
+    useChapterVoiceBindings(projectId);
   const busy =
     !!operations.operation ||
     !!operations.profileOperation ||
     !!operations.identityOperation;
-  const latestBinding = operations.latest;
-  const [failed, setFailed] = useState(false);
-  const [reading, setReading] = useState(true);
-  const alive = useRef(true);
-  const readSequence = useRef(0);
-  const seenCompletion = useRef(operations.completion);
-  const refresh = useCallback(async () => {
-    const generation = operations.completion;
-    const sequence = ++readSequence.current;
-    setReading(true);
-    try {
-      const next = await commands.voiceBindingBindings(projectId);
-      if (
-        alive.current &&
-        sequence === readSequence.current &&
-        generation === operations.completion
-      ) {
-        setBindings(next);
-        setFailed(false);
-        setReading(false);
-      }
-    } catch {
-      if (
-        alive.current &&
-        sequence === readSequence.current &&
-        generation === operations.completion
-      ) {
-        setFailed(true);
-        setReading(false);
-      }
-    }
-  }, [projectId, operations]);
+  const completion = operations.completion;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Close the picker after a committed binding edit.
   useEffect(() => {
-    alive.current = true;
-    void refresh();
-    return () => {
-      alive.current = false;
-      readSequence.current++;
-    };
-  }, [refresh]);
-  useEffect(() => {
-    if (latestBinding && operations.completion !== seenCompletion.current) {
-      seenCompletion.current = operations.completion;
-      setBindings(latestBinding.bindings);
-      setEditingKey(null);
-      setOpenPickerKey(null);
-      setFailed(false);
-      setReading(false);
-    }
-  }, [latestBinding, operations]);
+    setEditingKey(null);
+    setOpenPickerKey(null);
+  }, [completion]);
   let target = requestedTarget;
   if (!target && segment?.attribution.state === "narrator") {
     target = { kind: "narrator" };
@@ -154,6 +111,7 @@ export function ChapterVoicePanel({
   const readyTarget = bindingsKnown && !attributionPending ? target : null;
   const canBind = readyTarget?.kind === "character";
   const needsVoice = !voice || binding?.validity !== "valid";
+  const resolvedVoice = readyTarget && !needsVoice ? (voice ?? null) : null;
   const showPicker =
     canBind && (needsVoice || editingKey === key || pickerOpen);
   const showVoiceActions =
@@ -173,7 +131,7 @@ export function ChapterVoicePanel({
     if (canBind)
       void operations.start(readyTarget, { type: "bind", voice: choice });
   };
-  return (
+  const panel = (
     <section
       className="flex min-w-0 flex-col gap-3"
       aria-label={t`本章声音设置`}
@@ -306,5 +264,12 @@ export function ChapterVoicePanel({
         </p>
       )}
     </section>
+  );
+  return (
+    <>
+      {renderStyle?.(resolvedVoice)}
+      {renderStyle && <Separator />}
+      {panel}
+    </>
   );
 }

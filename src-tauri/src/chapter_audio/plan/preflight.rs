@@ -71,7 +71,7 @@ where
         .filter_map(|entry| {
             let text_semantics =
                 crate::engine::catalog::text_revision(&registry, &entry.backend, &entry.model)?;
-            let supports_style = style::supports(&entry);
+            let supports_style = entry.capabilities.narration_style;
             let facts = ModelFacts {
                 device: select(&entry, &text_semantics),
                 text_semantics,
@@ -204,13 +204,17 @@ pub(crate) async fn build(
         .get(binding.start as usize..binding.end as usize)
         .filter(|chapter| !chapter.is_empty())
         .ok_or(ChapterAudioError::InvalidData)?;
+    let style = StyleOptions {
+        overrides: &overrides,
+        auto_style,
+    };
     let style_start = auto_style.then_some(binding.start);
     let language = crate::tts_routing::Language::of(chapter);
     let select =
         |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
     if let ChapterAudioInput::Narrator { voice, .. } = input {
         let facts = model_facts(engine, voice.iter().collect(), style_start, select).await?;
-        return Ok(assemble_narrator(&text, &binding, voice, facts, &overrides));
+        return Ok(assemble_narrator(&text, &binding, voice, facts, style));
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
     else {
@@ -297,7 +301,8 @@ pub(crate) async fn build(
             _ => None,
         }
     }));
-    let facts = model_facts(engine, voices, style_start, select).await?;
+    let multirole_style_start = style_start.filter(|_| version.format_version < 4);
+    let facts = model_facts(engine, voices, multirole_style_start, select).await?;
     Ok(assemble_multirole(
         &text,
         &binding,
@@ -309,6 +314,6 @@ pub(crate) async fn build(
             group_settings: &group_settings,
         },
         facts,
-        &overrides,
+        style,
     ))
 }

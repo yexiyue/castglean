@@ -250,6 +250,7 @@ fn segment(binding: &SourceBinding) -> Segment {
             reason: "公开合成原文".into(),
         }],
         reason: "证据不足保留未知".into(),
+        cue: None,
     }
 }
 

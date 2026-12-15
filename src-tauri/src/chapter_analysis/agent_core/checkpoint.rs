@@ -5,10 +5,21 @@ use super::*;
 impl Draft {
     /// Creates an analysis draft; identities are never inferred by merging names.
     /// `aliases` is losslessly included in model context and frozen in checkpoints.
+    #[cfg(test)]
     pub fn analysis(
         source: &str,
         characters: Vec<CoreCharacter>,
         aliases: Value,
+    ) -> Result<SharedDraft> {
+        Self::analysis_with_cue(source, characters, aliases, false)
+    }
+
+    /// Creates an analysis draft, optionally asking the attribution LLM to emit `NarrationCue`.
+    pub fn analysis_with_cue(
+        source: &str,
+        characters: Vec<CoreCharacter>,
+        aliases: Value,
+        llm_cue: bool,
     ) -> Result<SharedDraft> {
         let state = InputState {
             source: Source {
@@ -23,6 +34,7 @@ impl Draft {
         };
         let mut draft = Self::new(state)?;
         draft.enable_compact()?;
+        draft.llm_cue = llm_cue;
         Ok(Arc::new(Mutex::new(draft)))
     }
 
@@ -54,8 +66,10 @@ impl Draft {
             analysis.protocol_version == PROTOCOL_VERSION,
             Code::CheckpointProtocol
         );
+        let llm_cue = analysis.prompt_hash == hash(prompt_for(true).as_bytes());
         ensure!(
-            analysis.prompt_hash == hash(prompt().as_bytes()),
+            (llm_cue || analysis.prompt_hash == hash(prompt_for(false).as_bytes()))
+                && analysis.segments.iter().all(|s| s.cue.is_some() == llm_cue),
             Code::CheckpointPrompt
         );
         ensure!(
@@ -76,6 +90,7 @@ impl Draft {
         };
         let mut draft = Self::new(state)?;
         draft.compact = true;
+        draft.llm_cue = llm_cue;
         draft.character_refs = analysis.character_refs;
         let known: BTreeSet<_> = draft
             .state
@@ -151,7 +166,7 @@ impl Draft {
         )?;
         Ok(ValidatedAnalysis {
             protocol_version: PROTOCOL_VERSION.into(),
-            prompt_hash: hash(prompt().as_bytes()),
+            prompt_hash: hash(self.prompt().as_bytes()),
             source_hash: self.state.source.sha256.clone(),
             characters: self.state.characters.clone(),
             new_characters: self.state.new_characters.clone(),

@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
 import {
   ListRefreshError,
@@ -9,6 +10,7 @@ import {
 } from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,16 +20,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useModelResources } from "@/hooks/use-model-resources";
 import { useSpeechModelOrder } from "@/hooks/use-speech-model-order";
-import type { Language } from "@/lib/bindings";
+import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
+import type { Language, StyleAnalysisMode } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
+import {
+  STYLE_ANALYSIS_MODES,
+  styleAnalysisModeLabels,
+} from "@/lib/narration-style";
 import { SpeechModelOrder } from "./speech-model-order";
 
 /** 设置里的「朗读」分区：默认旁白与自动选择朗读模型的顺序。 */
 export function SpeechSettings() {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
+  const styleModeId = useId();
   const [stored, setStored] = useWorkspaceState<string>(
     "settings",
     "speechLanguage",
@@ -36,6 +46,15 @@ export function SpeechSettings() {
   const language: Language =
     stored === "english" || stored === "other" ? stored : "chinese";
   const speech = useSpeechModelOrder(true, language);
+  const styleMode = useStyleAnalysisMode();
+  const styleDescriptionId = `${styleModeId}-desc`;
+  const styleErrorId = `${styleModeId}-error`;
+  const analysisModels = useModelResources("analysis");
+  const [emotionModel] = analysisModels.entries;
+  const styleModeOptions = STYLE_ANALYSIS_MODES.map((value) => ({
+    value,
+    label: i18n._(styleAnalysisModeLabels[value]),
+  }));
   const initialLoading = speech.pending && !speech.order;
   const loadingLabel = t`正在读取朗读模型…`;
   const errorTitle = t`朗读模型读取失败`;
@@ -233,6 +252,94 @@ export function SpeechSettings() {
             <Trans>未能恢复自动顺序，请重试。</Trans>
           </p>
         )}
+      </section>
+      <Separator />
+      <section
+        className="flex flex-col gap-3"
+        data-slot="settings-style-analysis"
+      >
+        <Field className="gap-2" data-invalid={!!styleMode.error || undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <FieldLabel htmlFor={styleModeId} className="text-sm font-medium">
+              <Trans comment="多角色章节分析产出朗读语气的方式">
+                朗读语气分析方式
+              </Trans>
+            </FieldLabel>
+            <Select
+              items={styleModeOptions}
+              value={styleMode.mode}
+              disabled={!styleMode.mode || styleMode.saving}
+              onValueChange={(value) => {
+                if (value) void styleMode.setMode(value as StyleAnalysisMode);
+              }}
+            >
+              <SelectTrigger
+                id={styleModeId}
+                size="sm"
+                className="w-fit max-w-full"
+                aria-invalid={!!styleMode.error || undefined}
+                aria-describedby={
+                  styleMode.error
+                    ? `${styleDescriptionId} ${styleErrorId}`
+                    : styleDescriptionId
+                }
+              >
+                <SelectValue placeholder={t`尚未读取`} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {styleModeOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <FieldDescription id={styleDescriptionId}>
+            <Trans>
+              此设置只影响新的多角色章节分析。使用本地 Liudev 可节省 LLM
+              用量。单音色旁白只用 Liudev，未下载时按原声朗读。
+            </Trans>
+          </FieldDescription>
+          {emotionModel && emotionModel.resource !== "Ready" && (
+            <Link
+              to="/models"
+              search={{ model: modelId(emotionModel) }}
+              className="w-fit text-xs underline underline-offset-3"
+            >
+              <Trans>在模型中心准备 {emotionModel.name}</Trans>
+            </Link>
+          )}
+          {styleMode.error === "read" && (
+            <div
+              id={styleErrorId}
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-xs"
+            >
+              <span className="text-destructive">
+                <Trans>朗读语气分析方式读取失败。</Trans>
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void styleMode.refresh()}
+              >
+                <Trans>重试读取</Trans>
+              </Button>
+            </div>
+          )}
+          {styleMode.error === "save" && (
+            <p
+              id={styleErrorId}
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              <Trans>朗读语气分析方式保存失败，请重试。</Trans>
+            </p>
+          )}
+        </Field>
       </section>
     </div>
   );

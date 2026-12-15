@@ -61,6 +61,7 @@ fn segment(range: ByteRange, kind: SegmentKind, attribution: Attribution) -> Seg
             reason: reason.clone(),
         }],
         reason,
+        cue: None,
     }
 }
 
@@ -154,7 +155,10 @@ pub(super) fn assign(
                 },
             ));
         }
-        if let Some(assigned) = replacement.take() {
+        if let Some(mut assigned) = replacement.take() {
+            if previous.range == *range {
+                assigned.cue = previous.cue;
+            }
             segments.push(assigned);
         }
         if previous.range.end > range.end {

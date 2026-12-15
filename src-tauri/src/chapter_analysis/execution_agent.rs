@@ -1,7 +1,7 @@
 //! Chapter attribution phase checkpoints; publication remains the existing whole-chapter transaction.
 use super::{
     agent_core::{CoreCharacter, CoreRange, Draft, ValidatedAnalysis},
-    agent_runtime::{self, Models, Persistence},
+    agent_runtime::{self, EmotionStrategy, Models, Persistence},
     checkpoint::{Outcome, ReviewProgress, WindowRecord, WindowReview},
     execution::failure,
     input, query, store,
@@ -193,9 +193,49 @@ fn convert(
                     .map(|r| offset(*r, base).map(provenance))
                     .collect::<Result<_, _>>()?,
                 reason: "章节归属建议；证据为宿主来源定位，待人工审阅".into(),
+                cue: s.cue,
             })
         })
         .collect()
+}
+
+async fn classify_segments_locally(
+    emotion: &std::sync::Arc<crate::engine::EmotionSession>,
+    text: &str,
+    chapter_start: u32,
+    segments: &mut [Segment],
+    token: &CancellationToken,
+) -> Result<(), RunFailure> {
+    for chunk in segments.chunks_mut(castglean_emotion::MAX_BATCH) {
+        if token.is_cancelled() {
+            return Err(RunFailure::Cancelled);
+        }
+        let (targets, inputs): (Vec<_>, Vec<_>) = chunk
+            .iter_mut()
+            .filter_map(|segment| {
+                if segment.kind == SegmentKind::Unassigned || segment.cue.is_some() {
+                    return None;
+                }
+                let start = segment.range.start as usize;
+                let target = text.get(start..segment.range.end as usize)?;
+                let context = text.get(chapter_start as usize..start)?;
+                (!target.trim().is_empty()).then_some((
+                    segment,
+                    castglean_emotion::Input {
+                        context,
+                        text: target,
+                    },
+                ))
+            })
+            .unzip();
+        let predictions = emotion.predict_batch(&inputs).await;
+        for (segment, prediction) in targets.into_iter().zip(predictions) {
+            segment.cue = prediction
+                .as_ref()
+                .map(crate::chapter_audio::NarrationCue::from_prediction);
+        }
+    }
+    Ok(())
 }
 pub(super) async fn execute(
     db: &DatabaseConnection,
@@ -222,15 +262,6 @@ pub(super) async fn execute(
     let plans =
         windows::plan(text, binding, context_window, max_output, context.len()).map_err(failure)?;
     let context_hash = crate::project::hash(context.as_bytes());
-    let configuration_hash = crate::project::hash(
-        &serde_json::to_vec(&(
-            &input.configuration,
-            context_window,
-            max_output,
-            &models.generation,
-        ))
-        .map_err(|_| RunFailure::InvalidResponse)?,
-    );
     let origin = input.resume_input_id.as_deref().unwrap_or(lease.id());
     let existing = analysis_window::Entity::find()
         .filter(analysis_window::Column::InputId.eq(origin))
@@ -239,13 +270,43 @@ pub(super) async fn execute(
         .await
         .map_err(|_| RunFailure::StorageFailed)?;
     // Old format-4 JSON rows remain intact and are never interpreted as chapter attribution.
-    if existing.iter().any(|r| !r.content.validate()) {
+    let (llm_cue, revision) = match existing.first() {
+        Some(row) => (row.content.llm_cue, row.content.emotion_revision.clone()),
+        None => (
+            Some(matches!(models.strategy, EmotionStrategy::Llm)),
+            models
+                .strategy
+                .local()
+                .map(|_| castglean_emotion::REVISION.to_owned()),
+        ),
+    };
+    let revision = revision.as_deref();
+    // v9/v10 froze just the four original inputs. Never hash current resource availability on retry.
+    let configuration = (
+        &input.configuration,
+        context_window,
+        max_output,
+        &models.generation,
+    );
+    let bytes = match llm_cue {
+        Some(enabled) => serde_json::to_vec(&(configuration, enabled, revision)),
+        None => serde_json::to_vec(&configuration),
+    }
+    .map_err(|_| RunFailure::InvalidResponse)?;
+    let configuration_hash = crate::project::hash(&bytes);
+    let valid_record = |record: &WindowRecord| {
+        record.validate()
+            && record.context_hash == context_hash
+            && record.configuration_hash == configuration_hash
+            && record.llm_cue == llm_cue
+            && record.emotion_revision.as_deref() == revision
+    };
+    if !existing.is_empty()
+        && (existing.len() != plans.len() || existing.iter().any(|r| !valid_record(&r.content)))
+    {
         return Err(RunFailure::StaleProject);
     }
     // Persist all planned windows before paid work. Unstarted rows hold only plan identity.
-    if !existing.is_empty() && existing.len() != plans.len() {
-        return Err(RunFailure::StaleProject);
-    }
     if existing.is_empty() {
         let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
         lease.lock(&tx).await.map_err(|_| RunFailure::Cancelled)?;
@@ -265,7 +326,8 @@ pub(super) async fn execute(
                     windows::identity(plan).map_err(failure)?,
                     context_hash.clone(),
                     configuration_hash.clone(),
-                    models.emotion_revision().map(str::to_owned),
+                    revision.map(str::to_owned),
+                    llm_cue == Some(true),
                 )),
                 status: Set("pending".into()),
             }
@@ -315,11 +377,7 @@ pub(super) async fn execute(
             .map_err(|_| RunFailure::StorageFailed)?
             .ok_or(RunFailure::StorageFailed)?;
         let mut record = row.content;
-        if !record.validate()
-            || record.plan != windows::identity(plan).map_err(failure)?
-            || record.context_hash != context_hash
-            || record.configuration_hash != configuration_hash
-        {
+        if !valid_record(&record) || record.plan != windows::identity(plan).map_err(failure)? {
             return Err(RunFailure::StaleProject);
         }
         if let Some(outcome) = record.outcome {
@@ -350,8 +408,9 @@ pub(super) async fn execute(
             continue;
         }
         let window = models.window(&persistence, record.emotion_revision.as_deref());
-        let draft =
-            Draft::analysis(source, known, aliases).map_err(|_| RunFailure::InvalidResponse)?;
+        let request_cue = llm_cue == Some(true) && models.strategy.allows_llm();
+        let draft = Draft::analysis_with_cue(source, known, aliases, request_cue)
+            .map_err(|_| RunFailure::InvalidResponse)?;
         let (result, _) = agent_runtime::run(
             models.client.clone(),
             draft.clone(),
@@ -440,9 +499,18 @@ pub(super) async fn execute(
         .map_err(|_| RunFailure::StorageFailed)?;
         tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
     }
+    if llm_cue == Some(false)
+        && revision == Some(castglean_emotion::REVISION)
+        && let Some(emotion) = models.strategy.local()
+    {
+        classify_segments_locally(emotion, text, binding.start, &mut segments, token).await?;
+    }
     let latest = query::load_text(root, binding).await.map_err(failure)?;
     if latest != text {
         return Err(RunFailure::StaleProject);
+    }
+    if token.is_cancelled() {
+        return Err(RunFailure::Cancelled);
     }
     super::publication::publish(
         db,

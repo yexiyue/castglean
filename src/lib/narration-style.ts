@@ -2,7 +2,9 @@ import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type {
   ChapterAudioUnitStyle,
+  ModelEntry,
   NarrationCue,
+  StyleAnalysisMode,
   StyleRedoOutcome,
 } from "@/lib/bindings";
 
@@ -33,6 +35,45 @@ export const narrationStyleLabels: Record<
   surprise: msg`惊讶`,
 };
 
+export const STYLE_ANALYSIS_MODES: readonly StyleAnalysisMode[] = [
+  "prefer_local",
+  "llm",
+  "local_only",
+];
+
+export const styleAnalysisModeLabels: Record<
+  StyleAnalysisMode,
+  MessageDescriptor
+> = {
+  prefer_local: msg`优先本地模型（未下载时用 LLM）`,
+  llm: msg`始终由 LLM 分析`,
+  local_only: msg`仅使用本地模型`,
+};
+
+/** Undefined means the model catalog or the active binding is not yet known. */
+export function narrationStyleSupport(
+  entries: readonly ModelEntry[],
+  active: Pick<ModelEntry, "backend" | "model"> | null | undefined,
+): boolean | undefined {
+  if (!active) return undefined;
+  return entries.find(
+    (entry) => entry.backend === active.backend && entry.model === active.model,
+  )?.capabilities.narration_style;
+}
+
+export function formatNarrationCue(cue: NarrationCue, i18n: I18n): string {
+  return i18n._(narrationStyleLabels[cue]);
+}
+
+export function formatAutoNarrationStyleOption(
+  analyzedCue: NarrationCue | null | undefined,
+  i18n: I18n,
+): string {
+  if (!analyzedCue) return i18n._(narrationStyleLabels.auto);
+  const label = formatNarrationCue(analyzedCue, i18n);
+  return i18n._(msg`自动（${label}）`);
+}
+
 export function formatUnitNarrationStyle(
   style: ChapterAudioUnitStyle | null | undefined,
   i18n: I18n,
@@ -53,18 +94,22 @@ export function formatNarrationStyleNotice(
     | null
     | undefined,
   i18n: I18n,
+  supported: boolean | undefined,
+  hasDirection: boolean,
 ): string | null {
-  if (!notice) return null;
-  if (notice.unsupportedVoices.length > 0) {
+  if (supported !== true && notice?.unsupportedVoices.length && hasDirection) {
     return i18n._(
       msg`当前音色不支持朗读语气指令，已保存，切换支持音色后生效。`,
     );
   }
-  if (notice.redo === "busy") {
+  if (notice?.redo === "busy") {
     return i18n._(msg`已保存，当前生成任务完成后生效。`);
   }
-  if (notice.redo === "started") {
+  if (notice?.redo === "started") {
     return i18n._(msg`已保存，正在自动重录受影响片段。`);
+  }
+  if (supported === false && hasDirection) {
+    return i18n._(msg`当前音色不支持朗读语气指令，切换支持音色后生效。`);
   }
   return null;
 }

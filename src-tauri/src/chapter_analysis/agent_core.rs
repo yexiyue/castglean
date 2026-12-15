@@ -30,7 +30,7 @@ mod context;
 mod tools;
 pub(super) use tools::register_tools;
 
-use crate::{ai::tool_input::present, voice_binding::VoiceGender};
+use crate::{ai::tool_input::present, chapter_audio::NarrationCue, voice_binding::VoiceGender};
 
 enum Command {
     Read(ReadSource),
@@ -67,8 +67,17 @@ impl Command {
 
 pub(super) type SharedDraft = Arc<Mutex<Draft>>;
 /// Chapter attribution prompt, without the experimental model-request quota.
+#[cfg(test)]
 pub(super) fn prompt() -> &'static str {
-    compact::PROMPT
+    prompt_for(false)
+}
+
+pub(super) fn prompt_for(llm_cue: bool) -> &'static str {
+    if llm_cue {
+        compact::PROMPT_WITH_CUE.as_str()
+    } else {
+        compact::PROMPT
+    }
 }
 pub(super) const MAX_TOOL_CALLS: usize = 32;
 pub(super) const MAX_REPAIR_ROUNDS: usize = 3;
@@ -112,6 +121,12 @@ struct WireSegment {
     #[schemars(length(min = 1))]
     evidence: Vec<String>,
     reason: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    cue: Option<NarrationCue>,
 }
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -221,6 +236,7 @@ pub(super) struct Draft {
     pub first_check_valid: Option<bool>,
     allow_discovery: bool,
     compact: bool,
+    llm_cue: bool,
 }
 impl Draft {
     fn new(state: InputState) -> Result<Self> {
@@ -301,8 +317,21 @@ impl Draft {
             first_check_valid: None,
             allow_discovery: true,
             compact: false,
+            llm_cue: false,
         })
     }
+    pub(super) fn prompt(&self) -> &'static str {
+        prompt_for(self.llm_cue && self.state.evaluation_task != "review")
+    }
+    fn validated_cue(
+        &self,
+        cue: Option<NarrationCue>,
+        error: Code,
+    ) -> Result<Option<NarrationCue>> {
+        ensure!(self.llm_cue || cue.is_none(), error);
+        Ok(self.llm_cue.then_some(cue.unwrap_or(NarrationCue::Plain)))
+    }
+
     pub fn finished(&self) -> bool {
         self.done
     }

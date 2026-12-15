@@ -118,6 +118,8 @@ pub(crate) struct Segment {
     pub review: ReviewStatus,
     pub evidence: Vec<Evidence>,
     pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue: Option<crate::chapter_audio::NarrationCue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -196,7 +198,9 @@ pub(crate) struct AnalysisVersion {
 
 impl AnalysisVersion {
     pub(super) fn update_format(&mut self) {
-        self.format_version = if self
+        self.format_version = if self.segments.iter().any(|segment| segment.cue.is_some()) {
+            4
+        } else if self
             .segments
             .iter()
             .any(|segment| matches!(segment.attribution, Attribution::Group { .. }))

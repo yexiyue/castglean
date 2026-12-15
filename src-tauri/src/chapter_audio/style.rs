@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
 
 mod cue;
-pub(crate) use cue::{NarrationCue, supported as cue_supported};
+use crate::engine::catalog::accepts_narration_style;
+pub(crate) use cue::NarrationCue;
 
 // Bump when changing context selection, classification or instruction wording.
 static POLICY: LazyLock<String> = LazyLock::new(|| format!("liudev-v1:{REVISION}"));
@@ -26,7 +27,8 @@ pub(super) enum NarrationStyle {
         context: StyleContext,
     },
     Resolved {
-        context: StyleContext,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<StyleContext>,
         cue: NarrationCue,
     },
     Explicit {
@@ -48,10 +50,15 @@ impl NarrationStyle {
         Self::Explicit { cue }
     }
 
+    pub(super) fn analyzed(cue: NarrationCue) -> Self {
+        Self::Resolved { context: None, cue }
+    }
+
     fn context(&self) -> Option<&StyleContext> {
         match self {
             Self::Off {} | Self::Explicit { .. } => None,
-            Self::Pending { context } | Self::Resolved { context, .. } => Some(context),
+            Self::Pending { context } => Some(context),
+            Self::Resolved { context, .. } => context.as_ref(),
         }
     }
 
@@ -59,12 +66,18 @@ impl NarrationStyle {
         match self {
             Self::Off {} => true,
             Self::Pending { .. } if done => false,
-            Self::Pending { context } | Self::Resolved { context, .. } => {
+            Self::Pending { context }
+            | Self::Resolved {
+                context: Some(context),
+                ..
+            } => {
                 context.chapter_start == start
                     && context.policy == *POLICY
-                    && cue::supported(backend, model)
+                    && accepts_narration_style(backend, model)
             }
-            Self::Explicit { .. } => cue::supported(backend, model),
+            Self::Resolved { context: None, .. } | Self::Explicit { .. } => {
+                accepts_narration_style(backend, model)
+            }
         }
     }
 
@@ -100,10 +113,10 @@ impl NarrationStyle {
     #[cfg(test)]
     pub(super) fn joyful() -> Self {
         Self::Resolved {
-            context: StyleContext {
+            context: Some(StyleContext {
                 policy: POLICY.clone(),
                 chapter_start: 0,
-            },
+            }),
             cue: NarrationCue::Joy,
         }
     }
@@ -121,17 +134,12 @@ impl StyleContext {
             && let Some(prediction) = session.predict(prefix, text).await
         {
             return NarrationStyle::Resolved {
-                context: self.clone(),
+                context: Some(self.clone()),
                 cue: NarrationCue::from_prediction(&prediction),
             };
         }
         NarrationStyle::Off {}
     }
-}
-
-/// The SDK flag also covers models that only support voice design.
-pub(super) fn supports(entry: &crate::engine::ModelEntry) -> bool {
-    entry.capabilities.style && cue::supported(&entry.backend, &entry.model)
 }
 
 #[cfg(test)]
@@ -146,17 +154,28 @@ mod tests {
         assert!(!saved.matches_plan(&NarrationStyle::pending(3)));
         assert!(!saved.matches_plan(&NarrationStyle::Off {}));
         let mut plain = NarrationStyle::Resolved {
-            context: saved.context().unwrap().clone(),
+            context: Some(saved.context().unwrap().clone()),
             cue: NarrationCue::Plain,
         };
         assert_eq!(plain.instruction("qwen"), None);
         assert!(plain.matches_plan(&pending));
         assert!(!plain.matches_plan(&NarrationStyle::Off {}));
         assert!(!saved.matches_plan(&plain));
-        if let NarrationStyle::Resolved { context, .. } = &mut plain {
+        if let NarrationStyle::Resolved {
+            context: Some(context),
+            ..
+        } = &mut plain
+        {
             context.policy.push_str("-different");
         }
         assert!(!plain.matches_plan(&pending));
+
+        let analyzed = NarrationStyle::analyzed(NarrationCue::Warmth);
+        assert!(analyzed.valid_for("qwen", "1.7b-customvoice", 0, true));
+        assert!(!analyzed.valid_for("kokoro", "1.1-zh-g2pw", 0, true));
+        assert!(analyzed.matches_plan(&NarrationStyle::analyzed(NarrationCue::Warmth)));
+        assert!(!analyzed.matches_plan(&NarrationStyle::analyzed(NarrationCue::Joy)));
+        assert!(!analyzed.matches_plan(&pending));
 
         let explicit = NarrationStyle::explicit(NarrationCue::Anger);
         assert!(explicit.valid_for("qwen", "1.7b-customvoice", 0, true));

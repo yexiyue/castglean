@@ -155,7 +155,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
 - [x] 助手结果卡就地领域操作（`agent-card-direct-operations`）：统一三段式工具卡（展示行/进度/结果面，结果区折叠态外可见），选角建议卡内逐目标试听与采用绑定/画像（复用角色中心面板）、分章候选卡内整套采用/放弃、归属候选卡内采用/放弃并保留检查器段级修正；全部走既有幂等命令、宿主零改动。浏览器已覆盖归属候选原命令重试、选角进度锚定、选角卡内采用和分章整套采用；桌面真窗口验收待做，见[验证](openspec/changes/agent-card-direct-operations/validation.md)
 - [x] [本地段落情绪分类](crates/emotion/README.md)支持 CPU 推理。在「模型中心 → 文本分析」中可按需准备和验证 Liudev RoBERTa，复用原有下载任务与共享缓存。应用不附带权重。
-- [x] 朗读语气已融入章节制作与音频生成流程。「本书音频设置」中的「自动朗读风格」对单音色和多角色共用且新书默认开启（显式关闭保留）；新生成时仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色按片段自动调整语气，缺少 Liudev、音色不支持或情绪不明确时静默按原声朗读。需要微调某句语气时，可直接告诉工程助手（调用 `set_narration_style`）或在片段检查器的单行「朗读语气」中选择，保存后若本章已有完整采用录音则自动局部重录并采用，音频段与音轨提示展示冻结语气并支持「撤销上次重读」。多角色自动归属仍按需调用只读工具 `analyze_emotion`。[实现与验证范围](openspec/changes/apply-local-narration-style/validation.md)
+- [x] 新书默认开启「自动朗读风格」，保留已关闭的偏好。多角色章节分析完成后，悬停正文片段或打开片段属性即可查看语气。「设置 → 朗读」默认优先用本地 Liudev，未下载时由归属 LLM 顺带标注，也可选始终使用 LLM 或仅用本地。单音色旁白只用 Liudev，未下载时保持原声。Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色可按标注朗读，其他音色正常朗读，片段属性提示能力限制。告诉工程助手或在「朗读语气」中修改，已有完整有效采用录音时自动重录受影响的片段并采用，可撤销。音频区与音轨显示实际录制语气。[实现与验证范围](openspec/changes/apply-local-narration-style/validation.md)
 - [ ] 随后：助手驱动制作复用章节和队列宿主能力，补齐跨步骤目标推进；表达质量与演绎另列
 
 详细规划见 [docs/desktop-studio/execution-and-roadmap.md](docs/desktop-studio/execution-and-roadmap.md)。

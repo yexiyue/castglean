@@ -27,6 +27,7 @@ pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEnt
         capabilities: ModelCapabilities {
             preset: false,
             reference_cloning: false,
+            narration_style: false,
             style: false,
         },
         voices: 0,

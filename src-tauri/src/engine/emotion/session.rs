@@ -2,7 +2,7 @@
 //! The last owner releases them, including after cancellation or a failed load.
 use super::{Classifier, available, load_classifier};
 use crate::engine::EngineState;
-use castglean_emotion::{Input, Prediction};
+use castglean_emotion::{Error, Input, MAX_BATCH, Prediction};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -68,12 +68,34 @@ impl EmotionSession {
     }
 
     pub(crate) async fn predict(self: &Arc<Self>, prefix: &str, text: &str) -> Option<Prediction> {
-        if self.load_failed() {
-            return None;
+        self.predict_batch(&[Input {
+            context: prefix,
+            text,
+        }])
+        .await
+        .pop()
+        .flatten()
+    }
+
+    /// One bounded CPU job per batch. Keep output positions even for invalid targets.
+    pub(crate) async fn predict_batch(
+        self: &Arc<Self>,
+        inputs: &[Input<'_>],
+    ) -> Vec<Option<Prediction>> {
+        let len = inputs.len();
+        if self.load_failed() || !(1..=MAX_BATCH).contains(&len) {
+            return vec![None; len];
         }
         let session = self.clone();
-        let context = Self::context(prefix).to_owned();
-        let text = text.to_owned();
+        let owned: Vec<_> = inputs
+            .iter()
+            .map(|input| {
+                (
+                    Self::context(input.context).to_owned(),
+                    input.text.to_owned(),
+                )
+            })
+            .collect();
         tokio::task::spawn_blocking(move || {
             let model = session.model.get_or_init(|| {
                 let loaded = load_classifier(&session.cache).ok().map(Box::new);
@@ -82,17 +104,32 @@ impl EmotionSession {
                 }
                 loaded
             });
-            model
-                .as_ref()?
-                .predict(Input {
-                    context: &context,
-                    text: &text,
-                })
-                .ok()
+            let mut results = vec![None; len];
+            let Some(model) = model else { return results };
+            let mut batch: Vec<_> = owned
+                .iter()
+                .map(|(context, text)| Input { context, text })
+                .collect();
+            let mut positions: Vec<_> = (0..len).collect();
+            while !batch.is_empty() {
+                match model.predict_batch(&batch) {
+                    Ok(predictions) => {
+                        for (index, prediction) in positions.into_iter().zip(predictions) {
+                            results[index] = Some(prediction);
+                        }
+                        break;
+                    }
+                    Err(Error::Empty(i) | Error::TooLong(i) | Error::Tokenize(i)) => {
+                        batch.remove(i);
+                        positions.remove(i);
+                    }
+                    Err(_) => break,
+                }
+            }
+            results
         })
         .await
-        .ok()
-        .flatten()
+        .unwrap_or_else(|_| vec![None; len])
     }
 }
 

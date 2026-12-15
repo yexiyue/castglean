@@ -241,6 +241,7 @@ fn model(name: &str, resource: ResourceState) -> ModelEntry {
         capabilities: ModelCapabilities {
             preset: false,
             reference_cloning: true,
+            narration_style: false,
             style: false,
         },
         voices: 0,

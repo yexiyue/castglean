@@ -36,21 +36,47 @@ async fn failed_publication_has_no_draft_or_success_reference() {
 
 #[tokio::test]
 async fn attribution_redoes_incomplete_window_when_review_fails() {
-    assert_attribution_window_recovery(0).await;
+    assert_attribution_window_recovery(0, Recovery::Off).await;
 }
 
 #[tokio::test]
 async fn attribution_reuses_completed_window_when_next_review_fails() {
-    assert_attribution_window_recovery(1).await;
+    assert_attribution_window_recovery(1, Recovery::Off).await;
 }
 
-async fn assert_attribution_window_recovery(completed_before_retry: usize) {
+#[derive(Clone, Copy)]
+enum Recovery {
+    Off,
+    Downloaded,
+    LocalOnly,
+    Legacy(u32),
+}
+
+#[tokio::test]
+async fn prefer_local_keeps_frozen_llm_protocol_after_download() {
+    assert_attribution_window_recovery(1, Recovery::Downloaded).await;
+}
+
+#[tokio::test]
+async fn switching_to_local_only_suppresses_new_llm_cues_on_retry() {
+    assert_attribution_window_recovery(1, Recovery::LocalOnly).await;
+}
+
+#[tokio::test]
+async fn old_configuration_digest_and_plain_prompts_resume_without_new_tools() {
+    for version in [9, 10] {
+        assert_attribution_window_recovery(1, Recovery::Legacy(version)).await;
+    }
+}
+
+async fn assert_attribution_window_recovery(completed_before_retry: usize, scenario: Recovery) {
     use sea_orm::IntoActiveModel;
     use serde_json::json;
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     };
+    let started_with_llm = matches!(scenario, Recovery::Downloaded | Recovery::LocalOnly);
     let count = Arc::new(AtomicUsize::new(0));
     let calls = count.clone();
     let server = crate::llm::test_support::Fixture::new(move |index, _, body| {
@@ -74,6 +100,12 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
                 .unwrap(),
         )
         .unwrap();
+        if prompt["evaluationTask"] == "analysis" {
+            let first_attempt = index < completed_before_retry * 2 + 1;
+            let expect_cue =
+                started_with_llm && (first_attempt || matches!(scenario, Recovery::Downloaded));
+            assert_eq!(body["tools"].to_string().contains("\"cue\""), expect_cue);
+        }
         if prompt["evaluationTask"] == "review" {
             response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]=json!(json!({"expectedRevision":prompt["revision"],"issues":[{"targetId":"r0","suggestion":{"kind":"speech","speaker":"unknown"}}]}).to_string());
         }
@@ -85,15 +117,16 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
     let model = crate::llm::configured_model(&connection, None, None).unwrap();
     let (root, db, session) = fixture().await;
     let (lease, input) = start(&db, &session).await;
-    let error = execute(
-        &db,
-        root.path(),
-        &lease,
-        Models::fixture(model.clone(), Some(6), None),
-        &CancellationToken::new(),
-    )
-    .await
-    .unwrap_err();
+    let mut initial = Models::fixture(model.clone(), Some(6), None);
+    if started_with_llm {
+        initial.strategy = crate::chapter_analysis::agent_runtime::EmotionStrategy::resolve(
+            Some(crate::app_state::speech::StyleAnalysisMode::PreferLocal),
+            || None,
+        );
+    }
+    let error = execute(&db, root.path(), &lease, initial, &CancellationToken::new())
+        .await
+        .unwrap_err();
     assert_eq!(error, RunFailure::InvalidResponse);
     assert!(
         query::snapshot(&db, root.path(), "project", "chapter")
@@ -107,6 +140,21 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
         .unwrap();
     assert_eq!(progress.completed as usize, completed_before_retry);
     assert!(progress.total > 1);
+    if let Recovery::Legacy(version) = scenario {
+        let old_digest = crate::project::hash(
+            &serde_json::to_vec(&(&input.configuration, None::<u32>, Some(6_u32), None::<()>))
+                .unwrap(),
+        );
+        for row in analysis_window::Entity::find().all(&db).await.unwrap() {
+            let mut content = row.content.clone();
+            content.format_version = version;
+            content.llm_cue = None;
+            content.configuration_hash.clone_from(&old_digest);
+            let mut update = row.into_active_model();
+            update.content = Set(content);
+            update.update(&db).await.unwrap();
+        }
+    }
     let row = analysis_window::Entity::find()
         .all(&db)
         .await
@@ -192,18 +240,17 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
     }
     // A newly available resource must not add a tool to an existing window plan.
     let emotion = crate::engine::EmotionSession::new(root.path());
+    let retry = match scenario {
+        Recovery::LocalOnly => Models::fixture(model, Some(6), None),
+        Recovery::Legacy(_) => Models::fixture_llm(model, Some(6)),
+        _ => Models::fixture(model, Some(6), Some(emotion)),
+    };
     let mut restore = row.clone().into_active_model();
     restore.content = Set(row.content);
     restore.update(&db).await.unwrap();
-    execute(
-        &db,
-        root.path(),
-        &next,
-        Models::fixture(model, Some(6), Some(emotion)),
-        &CancellationToken::new(),
-    )
-    .await
-    .unwrap();
+    execute(&db, root.path(), &next, retry, &CancellationToken::new())
+        .await
+        .unwrap();
     assert!(
         query::snapshot(&db, root.path(), "project", "chapter")
             .await
@@ -241,7 +288,10 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
     assert_eq!(diagnostic["protocol"], "chapter-attribution/1");
     assert_eq!(
         diagnostic["windowVersion"],
-        crate::chapter_analysis::checkpoint::WINDOW_VERSION
+        match scenario {
+            Recovery::Legacy(version) => version,
+            _ => crate::chapter_analysis::checkpoint::WINDOW_VERSION,
+        }
     );
     assert!(diagnostic.get("traces").is_none());
     assert!(diagnostic.get("analysis").is_none());
@@ -267,6 +317,15 @@ async fn assert_attribution_window_recovery(completed_before_retry: usize) {
             .segments
             .iter()
             .all(|s| s.kind == SegmentKind::Narration)
+    );
+    let expected_cues = match scenario {
+        Recovery::Downloaded => version.segments.len(),
+        Recovery::LocalOnly => completed_before_retry,
+        _ => 0,
+    };
+    assert_eq!(
+        version.segments.iter().filter(|s| s.cue.is_some()).count(),
+        expected_cues
     );
     let history = ai::history_page(&db, &session, None, 100).await.unwrap();
     assert!(

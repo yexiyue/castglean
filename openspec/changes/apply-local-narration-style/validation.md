@@ -87,3 +87,13 @@
 - 前端运行 `pnpm i18n:extract`（中英文各 2,703 条，英文 0 缺失）、`pnpm build`、`pnpm lint`（Biome + 视觉边界 + 前端导入边界）和 `pnpm test`（31 个测试文件、151 项全部通过）。
 - Playwright Chromium 模拟宿主回归：实现阶段覆盖 `e2e/chapters/`、`e2e/assistant/`、`e2e/settings/emotion-model.spec.mjs` 与 `e2e/workspace/agent-composer.spec.mjs` 共 214 项通过；审查与简化修复后复跑 `chapter-emotions`、`book-audio-settings`、`chapter-voice-picker`、`chapter-analysis-task`、`casting-inline` 与 `agent-composer` 共 65 项全部通过，新增验证保存中触发 `chapter-narration-style-changed` 不锁死选择器也不丢失行内提示、`Field`/`FieldLabel` 的 `aria-invalid`/`aria-describedby` 无障碍关联以及瞬时读取失败保留已知覆盖状态。
 - 未验证边界：本次未在原生 Tauri 桌面窗口（macOS / Windows / Linux）执行端到端真机回归，也未用外部真实 LLM 实测 `set_narration_style` 的自然语言调用准确率或真实离线 Liudev / Qwen / VoxCPM 权重的听感效果。
+
+## 解耦情绪标注与 Liudev / LLM 策略切换（2026-12-15，macOS Apple Silicon）
+
+- 宿主回归覆盖 `speech.styleAnalysisMode` 的持久化与校验、`EmotionStrategy::resolve` 策略矩阵，以及按计划启用的 LLM 提示词与工具契约。多角色分析按需写入 `Segment.cue`，显式覆盖优先。宿主兼容 v1 至 v3，但只允许 v4 已分配片段携带受控语气。仅更新语气时保留人工归属保护，同范围更正说话人时保留分析语气。
+- 恢复回归覆盖 v11 窗口冻结 `llmCue` 与可选 `emotionRevision`、v9/v10 旧摘要兼容、中断后下载 Liudev 继续原 LLM 计划，以及切换仅本地后未完成窗口停止请求 LLM 语气。多角色 v4 直接消费分析语气，单音色自动风格仅用本地模型。
+- Rust 通过 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`、`cargo test --test specta_export` 与 `cargo test --lib`（640 项通过、0 失败、21 项默认跳过）。
+- 设置 `CASTGLEAN_HUB_CACHE` 指向已缓存的 Liudev 权重，运行 `cargo test --lib local_emotion_ -- --ignored --test-threads=1`，3 项通过。覆盖真实本地批量推理、同批空白与超长输入隔离、语气随归属结果入库、混合音色指令与本机模型目录预检。
+- 前端通过 `pnpm i18n:extract`（中英文各 2,719 条，英文 0 缺失）、`pnpm lint`、`pnpm test`（32 个文件、154 项）与 `pnpm build`。Vite 仍提示部分产物超过 500 kB、中文词典同时静态与动态导入。
+- Playwright Chromium 配合模拟宿主运行 `chapter-emotions`、`book-audio-settings`、`group-speaker-attribution`、`chapter-voice-picker`、`speech-settings`、`emotion-model`、`chapter-analysis-task`，共 47 项通过。覆盖生成前显示语气、显式覆盖、群体与单人音色限制、单音色本地准备入口、设置同步、读取失败重试与保存失败。检查中英文、亮暗主题和窄窗布局。
+- 归属 LLM 使用本机 HTTP 夹具。未验证外部 LLM 的标注准确率、真实 Qwen / VoxCPM 合成听感或原生 Tauri 窗口交互。

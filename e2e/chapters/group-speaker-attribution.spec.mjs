@@ -7,7 +7,8 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
   const page = await flowBrowser.newPage({ viewport: { width: 950, height: 680 } });
   page.setDefaultTimeout(8_000);
   try {
-    await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1&manyPresetVoices=1");
+    await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1&manyPresetVoices=1&analyzedCues=1");
+    await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" }));
     const line = (text) => page.locator("[data-segment-id]").filter({ hasText: text });
     await inspectSegment(page, line("先走吧。"));
     await page.getByRole("button", { name: "归属到群体" }).click();
@@ -52,6 +53,9 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
     await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();
     await pick("设置共用音色", "voice-147");
     await page.getByText("公开音色 147", { exact: true }).waitFor();
+    const tone = page.getByLabel("朗读语气", { exact: true });
+    await expect(tone.locator('option[value="auto"]')).toHaveText("自动（紧张）");
+    await expect(tone).toHaveAccessibleDescription(/当前音色不支持朗读语气指令/);
     await inspectSegment(page, line("再等等。"));
     await page.getByText("公开音色 147", { exact: true }).waitFor();
     await expect(page.getByText("公开音色 147", { exact: true })).toBeVisible();

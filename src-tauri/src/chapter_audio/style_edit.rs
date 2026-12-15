@@ -178,8 +178,7 @@ fn unsupported_voices_for_edits(
         let hits_explicit_edit = edits
             .iter()
             .any(|(range, cue)| cue.is_some() && ranges_overlap(&unit.range, range));
-        if hits_explicit_edit && !style::cue_supported(&config.engine.backend, &config.engine.model)
-        {
+        if hits_explicit_edit && !matches!(config.style, style::NarrationStyle::Explicit { .. }) {
             unsupported.insert(format!(
                 "{}/{} ({})",
                 config.engine.backend, config.engine.model, unit.voice

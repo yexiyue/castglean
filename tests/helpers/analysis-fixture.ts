@@ -5,6 +5,9 @@ const fixtureParams = new URLSearchParams(location.search);
 const encoder = new TextEncoder();
 const longChapter = fixtureParams.has("longChapter");
 const groupSpeech = fixtureParams.has("groupSpeech");
+const analyzedCues = fixtureParams.has("analyzedCues")
+  ? new Map([[1, "warmth"], [2, "tension"], [4, "joy"]])
+  : null;
 const groupLines = ["少年们沿街走来。\n", "“先走吧。”\n", "风声穿过两人。\n", "“再等等。”\n", "“谁在那儿？”\n", "“快回去。”\n"];
 const speakerDisplay = fixtureParams.has("speakerDisplay");
 const dialogue = ["　　“我们走吧。”", "“再等一下，雨还没停。我们先到屋檐下避一避，等路上的积水退了再出门。你带来的书包先放在这里，免得走过石桥时又被雨水打湿。”"];
@@ -83,11 +86,13 @@ function makeSegments(id: string) {
       const index = line.line % chapterLines;
       const range = { start: line.start, end: line.end };
       const isSpeech = [2, 4, 5, 6].includes(index);
+      const cue = analyzedCues?.get(index);
       return [{
         id: `segment-${++serial}`, range, kind: isSpeech ? "speech" : "narration",
         attribution: index === 6 ? { state: "ambiguous", character_ids: ["character-a", "character-b"] }
           : isSpeech ? { state: "unknown" } : { state: "narrator" },
         review: "unreviewed", evidence: [{ range, reason: "原文" }], reason: "原文",
+        ...(cue ? { cue } : {}),
       }];
     }
     if (speakerDisplay && line.line % 4 === 1) {

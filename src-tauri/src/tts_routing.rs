@@ -34,6 +34,7 @@ mod test_support {
             capabilities: engine::ModelCapabilities {
                 preset: true,
                 reference_cloning: false,
+                narration_style: false,
                 style: false,
             },
             voices: 0,

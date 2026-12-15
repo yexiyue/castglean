@@ -510,6 +510,7 @@ mod tests {
                 capabilities: ModelCapabilities {
                     preset: true,
                     reference_cloning: false,
+                    narration_style: false,
                     style: false,
                 },
                 voices: 1,

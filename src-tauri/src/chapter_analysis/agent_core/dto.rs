@@ -78,6 +78,8 @@ pub(in crate::chapter_analysis) struct CoreSegment {
     pub evidence: Vec<CoreRange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub candidates: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue: Option<crate::chapter_audio::NarrationCue>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -286,6 +288,7 @@ impl InputState {
                     }],
                     candidates: suggestion.candidates.clone(),
                     group: suggestion.group.clone(),
+                    cue: None,
                 };
                 self.validate_segments(
                     &[segment],

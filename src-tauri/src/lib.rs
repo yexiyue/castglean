@@ -57,6 +57,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
         .commands(collect_commands![
             app_state::app_state_snapshot,
             app_state::book_audio::book_audio_settings,
+            app_state::speech::style_analysis_mode,
             app_state::app_state_complete_onboarding,
             app_state::save_listening_bookmark,
             chapter_analysis::commands::chapter_analysis_result_target,
@@ -230,6 +231,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             chapter_audio::ChapterNarrationStyleChanged,
             chapter_audio::batch::ListeningBatchRequested,
             app_state::book_audio::BookAudioChanged,
+            app_state::speech::StyleAnalysisModeChanged,
             tts_routing::TtsPreferencesChanged,
             ai::queue::MessageQueueChanged,
         ])

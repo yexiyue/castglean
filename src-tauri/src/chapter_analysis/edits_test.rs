@@ -1,6 +1,41 @@
 use super::*;
 use crate::chapter_analysis::review;
 
+#[test]
+fn manual_speaker_change_keeps_cue_only_for_an_exact_range() {
+    use crate::chapter_audio::NarrationCue;
+    let mut version = manual::empty(SourceBinding {
+        project_id: "project".into(),
+        chapter_id: "chapter".into(),
+        source_id: "source".into(),
+        sha256: "a".repeat(64),
+        start: 0,
+        end: 12,
+    });
+    let whole = version.segments[0].range.clone();
+    manual::fill_narrator(&mut version).unwrap();
+    version.segments[0].cue = Some(NarrationCue::Joy);
+    version.update_format();
+    let speaker = Attribution::Resolved {
+        character_id: "speaker".into(),
+    };
+    manual::assign(&mut version, &whole, SegmentKind::Speech, speaker.clone());
+    assert_eq!(version.segments[0].cue, Some(NarrationCue::Joy));
+
+    let part = ByteRange { start: 3, end: 9 };
+    manual::assign(
+        &mut version,
+        &part,
+        SegmentKind::Narration,
+        Attribution::Narrator,
+    );
+    assert_eq!(version.segments[1].range, part);
+    assert_eq!(version.segments[1].cue, None);
+    manual::assign(&mut version, &whole, SegmentKind::Speech, speaker);
+    assert_eq!(version.segments.len(), 1);
+    assert_eq!(version.segments[0].cue, None);
+}
+
 #[tokio::test]
 async fn old_boundary_edit_cannot_modify_a_repartitioned_chapter() {
     use crate::project::{self, edits::ProjectEdit};
@@ -79,6 +114,7 @@ async fn old_boundary_edit_cannot_modify_a_repartitioned_chapter() {
                 reason: "公开合成原文".into(),
             }],
             reason: "公开样本".into(),
+            cue: None,
         }],
         protections: vec![],
     };
@@ -192,6 +228,7 @@ async fn partial_boundary_replacement_persists_uncovered_protection() {
                 reason: "公开合成原文".into(),
             }],
             reason: "旁白".into(),
+            cue: None,
         }],
         protections: vec![],
     };
@@ -512,6 +549,7 @@ async fn group_batch_is_atomic_replayable_and_undoable() {
                 }],
                 reason: "source".into(),
                 range,
+                cue: None,
             }
         })
         .collect();

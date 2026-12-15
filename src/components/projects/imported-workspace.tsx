@@ -2216,6 +2216,7 @@ export function ImportedWorkspace({
                 characters={characters}
                 playback={segmentPlayback}
                 boundary={sourceBoundary}
+                getStyleOverride={narrationStyles.get}
                 onEdit={choose}
                 onAssign={
                   snapshot && !snapshot.stale
@@ -2442,6 +2443,8 @@ export function ImportedWorkspace({
                       snapshot={snapshot}
                       characters={characters}
                       narrationStyles={narrationStyles}
+                      narratorVoice={currentNarrator}
+                      autoStyle={autoStyle}
                       inspectedSegment={
                         analysisVersion ? inspectedSegment : null
                       }
