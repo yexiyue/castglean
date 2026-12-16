@@ -1,5 +1,5 @@
 //! 本机朗读模型的手动顺序、适用性和设置页视图。
-use super::policy::{available_ram, fits_memory, language_supported};
+use super::policy::{PresetUse, available_ram, fits_memory, language_supported};
 use super::{Language, Purpose, priority_rank, synthesis_device, verified};
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
@@ -148,8 +148,7 @@ async fn speech_order(
         None,
         "",
         language,
-        Purpose::Listening,
-        ram,
+        PresetUse::Synthesize(Purpose::Listening, ram),
     )
     .await;
     let order = order.map(|keys| ready.narrating_keys(keys));

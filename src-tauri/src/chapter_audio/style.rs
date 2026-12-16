@@ -89,10 +89,19 @@ impl NarrationStyle {
         }
     }
 
-    pub(super) fn instruction(&self, backend: &str) -> Option<&'static str> {
-        match self {
-            Self::Resolved { cue, .. } | Self::Explicit { cue } => cue.instruction(backend),
-            _ => None,
+    pub(super) fn instruction(
+        &self,
+        backend: &str,
+        model: &str,
+        voice: &str,
+    ) -> Option<&'static str> {
+        let (Self::Resolved { cue, .. } | Self::Explicit { cue }) = self else {
+            return None;
+        };
+        if crate::engine::role_preset(backend, model, voice).is_some() {
+            cue.role_instruction()
+        } else {
+            cue.instruction(backend)
         }
     }
 
@@ -147,6 +156,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_registered_reference_roles_use_short_directions() {
+        use NarrationCue::*;
+        for (cue, expected) in [
+            (Plain, None),
+            (Joy, Some("愉悦")),
+            (Warmth, Some("温柔")),
+            (Anger, Some("生气")),
+            (Sadness, Some("悲伤")),
+            (Tension, Some("紧张")),
+            (Surprise, Some("惊讶")),
+        ] {
+            for style in [NarrationStyle::analyzed(cue), NarrationStyle::explicit(cue)] {
+                assert_eq!(
+                    style.instruction("voxcpm", "2b-q8_0", "cg-v1-m-deep"),
+                    expected
+                );
+                for (model, voice) in [("2b-q8_0", "narrator"), ("2b-bf16", "cg-v1-m-deep")] {
+                    assert_eq!(
+                        style.instruction("voxcpm", model, voice),
+                        cue.instruction("voxcpm")
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn decisions_are_bound_to_the_context_and_policy() {
         let saved = NarrationStyle::joyful();
         let pending = NarrationStyle::pending(0);
@@ -157,7 +193,10 @@ mod tests {
             context: Some(saved.context().unwrap().clone()),
             cue: NarrationCue::Plain,
         };
-        assert_eq!(plain.instruction("qwen"), None);
+        assert_eq!(
+            plain.instruction("qwen", "1.7b-customvoice", "uncle_fu"),
+            None
+        );
         assert!(plain.matches_plan(&pending));
         assert!(!plain.matches_plan(&NarrationStyle::Off {}));
         assert!(!saved.matches_plan(&plain));
@@ -180,7 +219,11 @@ mod tests {
         let explicit = NarrationStyle::explicit(NarrationCue::Anger);
         assert!(explicit.valid_for("qwen", "1.7b-customvoice", 0, true));
         assert!(!explicit.valid_for("kokoro", "1.1-zh-g2pw", 0, true));
-        assert!(explicit.instruction("qwen").is_some());
+        assert!(
+            explicit
+                .instruction("qwen", "1.7b-customvoice", "uncle_fu")
+                .is_some()
+        );
         assert!(explicit.matches_plan(&NarrationStyle::explicit(NarrationCue::Anger)));
         assert!(!explicit.matches_plan(&NarrationStyle::explicit(NarrationCue::Joy)));
         assert!(!explicit.matches_plan(&pending));

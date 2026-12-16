@@ -7,6 +7,24 @@ import type {
   VoiceRef,
 } from "@/lib/bindings";
 
+export function blockerRepair(kind: ChapterAudioBlocker["kind"]) {
+  switch (kind) {
+    case "unassigned_attribution":
+    case "unknown_attribution":
+    case "ambiguous_attribution":
+      return "attribution";
+    case "missing_binding":
+    case "voice_missing":
+    case "voice_not_preset":
+      return "voice";
+    case "no_analysis":
+    case "analysis_invalid":
+      return "analysis";
+    case "resource_not_ready":
+      return "models";
+  }
+}
+
 /** 宿主仍可能对其执行或取消的任务状态。 */
 export function chapterAudioActive(status: ChapterAudioRunView["status"]) {
   return status === "queued" || status === "running" || status === "cancelling";

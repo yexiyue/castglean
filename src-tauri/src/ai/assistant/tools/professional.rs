@@ -249,6 +249,7 @@ impl Acceptance<'_> {
             catalog,
             resume,
             requirements.unwrap_or(""),
+            self.context.audition.as_ref(),
         )
         .await
         .map_err(|_| AiError::InvalidRequest)?;

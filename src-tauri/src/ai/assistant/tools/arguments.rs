@@ -73,7 +73,7 @@ pub(super) struct AnalyzeChapters {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CastVoices {
-    /// 用户本次选角的具体要求原文；空表示按默认意图为全部目标选角。
+    /// 用户对选角建议或候选试听的要求原文。自动配声并开听由 listen_to_chapter 处理。
     #[serde(default)]
     pub requirements: Option<String>,
 }

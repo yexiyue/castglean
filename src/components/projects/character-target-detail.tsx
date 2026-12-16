@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SpeakerColorDot } from "@/components/analysis/speaker-color-dot";
+import { Disclosure } from "@/components/disclosure";
 import { PencilIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -343,8 +344,7 @@ export function CharacterTargetDetail({
           onDesign={onDesign}
         />
       )}
-      <details className="py-2">
-        <summary className="cursor-pointer text-sm font-medium">{t`声音画像`}</summary>
+      <Disclosure className="py-2" title={t`声音画像`} prominent>
         <div className="grid gap-3 py-2">
           <Textarea
             className="min-h-16 min-w-0 flex-1 resize-none text-sm"
@@ -430,12 +430,12 @@ export function CharacterTargetDetail({
             </Button>
           </div>
         </div>
-      </details>
+      </Disclosure>
       {suggestion?.rejected.length ? (
-        <details className="py-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">
-            <Trans>已剔除条目（{suggestion.rejected.length}）</Trans>
-          </summary>
+        <Disclosure
+          className="py-2 text-xs text-muted-foreground"
+          title={<Trans>已剔除条目（{suggestion.rejected.length}）</Trans>}
+        >
           {suggestion.rejected.map((item) => (
             <p
               key={JSON.stringify([item.voiceKey, item.target, item.reason])}
@@ -444,7 +444,7 @@ export function CharacterTargetDetail({
               {item.voiceKey} · {item.reason}
             </p>
           ))}
-        </details>
+        </Disclosure>
       ) : null}
     </>
   ) : null;

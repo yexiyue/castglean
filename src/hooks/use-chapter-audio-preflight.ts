@@ -22,7 +22,7 @@ export function useChapterAudioPreflight({
   chapterId,
   planInput,
   redoKey,
-  analysisVersion,
+  inspectProduction,
   validationKey,
 }: {
   desktop: boolean;
@@ -32,7 +32,7 @@ export function useChapterAudioPreflight({
   chapterId: string;
   planInput: ChapterAudioInput;
   redoKey: string | null | undefined;
-  analysisVersion?: string | null;
+  inspectProduction: boolean;
   validationKey: string;
 }) {
   const [checking, setChecking] = useState(false);
@@ -92,7 +92,7 @@ export function useChapterAudioPreflight({
     desktop &&
     visible &&
     !active &&
-    (planInput.mode === "narrator" || !!analysisVersion);
+    (planInput.mode === "narrator" || inspectProduction);
   const preflightKey = canCheck ? validationKey : null;
   useEffect(() => {
     if (preflightKey !== null) checkSelection();

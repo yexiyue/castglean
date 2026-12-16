@@ -2,7 +2,11 @@ import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { useAiSession } from "@/hooks/use-ai-session";
 import { useLlmConnections } from "@/hooks/use-llm-connections";
-import type { ModelSelection, ReasoningSetting } from "@/lib/bindings";
+import type {
+  FrozenExcerpt,
+  ModelSelection,
+  ReasoningSetting,
+} from "@/lib/bindings";
 import { reasoningChoices } from "@/lib/reasoning";
 
 function modelConsentKey(
@@ -16,11 +20,13 @@ function modelConsentKey(
 export function useWorkspaceAssistant({
   project,
   chapterId,
+  audition,
   readOnly,
   prepareRevision,
 }: {
   project: { id: string; revision: number };
   chapterId: string;
+  audition?: FrozenExcerpt;
   readOnly: boolean;
   prepareRevision: () => Promise<number>;
 }) {
@@ -80,7 +86,11 @@ export function useWorkspaceAssistant({
             },
             confirmRebind: confirmedModel === modelBindingKey,
             expectedProjectRevision: project.revision,
-            workspaceContext: { action: "auto", chapterId },
+            workspaceContext: {
+              action: "auto",
+              chapterId,
+              ...(audition && { audition }),
+            },
           }
         : null,
     failureText: t`请求未完成，已有分析与修改保留。`,

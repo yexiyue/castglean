@@ -9,3 +9,13 @@
 - 原方案在未选择旁白时取列表中第一个就绪模型的默认音色。2026-12-09 的个性化路由改由宿主结合已验证模型、本机耗时与用户反馈选择。证据不足时保持稳定的清单顺序。安装推荐与最终生成计划均读取宿主的模型与设备事实。[设计与验收范围](../../../openspec/changes/personalize-tts-routing/design.md)
 
 性别前缀与跨章听感由原生验收验证。实现边界、回归与证据见 [OpenSpec 设计](../../../openspec/changes/auto-cast-voices-by-gender/design.md) 和 [验证记录](../../../openspec/changes/auto-cast-voices-by-gender/validation.md)。
+
+## 2026-12-15 · 先提供可用的独立角色声音
+
+macOS Apple Silicon 上的两章真实录音中，旁白已经使用 VoxCPM，但 49 段具名角色台词都选了 Kokoro。原生 VoxCPM 目录只有旁白，无法同时满足已知性别、旁白占用和角色区分。即使把模型置顶，角色仍然没有可选的声音。
+
+[角色声线定义](../../../src-tauri/src/engine/role_voice.rs)为支持克隆和语气的 VoxCPM 2B Q8 补齐 8 个固定成年角色。用公共短句建立参考，正文与语气按实际句子另行合成。试听与制作使用同一缓存，按句限制音量变化，公共参考不进入个人音色库。单独的音色 ID 让手选、AI 建议和自动分配可以共同解析。
+
+同一批真实对白还揭示了另一条约束。固定参考和长语气指令一起使用时，跨段对白有两处出现异常延长，离线转写检出了参考句。保持音色、原文和随机种子不变，仅将语气压缩成双字词后，异常片段恢复到接近原录音的长度。只在这些新加入的参考角色上使用[短语气词](../../../src-tauri/src/chapter_audio/style/cue.rs)，保持原生旁白、其他引擎及用户自行填写的试听描述。抽查声音身份之外也要检查说出的内容，[复验范围与限制](../../../openspec/changes/prefer-expressive-role-voices/validation.md#跨段对白与语气)。
+
+这条决定更新了上文「可用就保留」的规则。新章需要制作时，先保留人工决定和已采用的建议。普通自动匹配只在有优先级更高且匹配的空闲表达型声线时升级，同档不因耗时波动改声。没有明确旁白时优先避开角色正在使用的声音，旁白代读不会额外占用一个角色名额。回听已采用录音不重配。见[分配逻辑](../../../src-tauri/src/voice_binding/assign.rs)、[排序](../../../src-tauri/src/voice_binding/presets.rs)和[验收与边界](../../../openspec/changes/prefer-expressive-role-voices/validation.md)。

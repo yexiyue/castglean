@@ -117,6 +117,12 @@ const rejected = new Set([
   "capacity_exceeded",
 ]);
 
+export function bindingWriteFailure(cause: unknown): "rejected" | "unknown" {
+  return typeof cause === "string" && rejected.has(cause)
+    ? "rejected"
+    : "unknown";
+}
+
 /** One revisioned binding write per project, retained across views until its result is read. */
 export class BindingOperationRegistry {
   operation: BindingOperation | null = null;
@@ -126,6 +132,7 @@ export class BindingOperationRegistry {
   latestProfiles: ProfileView_Serialize[] | null = null;
   latest: BindingSnapshot | null = null;
   completion = 0;
+  private readSequence = 0;
   private version = 0;
   private listeners = new Set<() => void>();
   private guardingUnload = false;
@@ -266,16 +273,10 @@ export class BindingOperationRegistry {
         op.phase = "read";
         this.notify();
       }
-      await this.readProfileState();
+      await this.readCommitted(true);
       this.profileOperation = null;
-      this.completion++;
     } catch (cause) {
-      op.error =
-        op.phase === "read"
-          ? "read"
-          : typeof cause === "string" && rejected.has(cause)
-            ? "rejected"
-            : "unknown";
+      op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;
       this.notify();
@@ -288,9 +289,8 @@ export class BindingOperationRegistry {
     op.abandonFailed = false;
     this.notify();
     try {
-      await this.readProfileState();
+      await this.readCommitted(true);
       this.profileOperation = null;
-      this.completion++;
     } catch {
       op.abandonFailed = true;
     } finally {
@@ -298,13 +298,21 @@ export class BindingOperationRegistry {
       this.notify();
     }
   }
-  private async readProfileState() {
+  /** Publish a confirmed assistant edit to the same readers as a manual edit. */
+  async reconcileAdoption() {
+    await this.readCommitted(true);
+    this.notify();
+  }
+  private async readCommitted(includeProfiles = false) {
+    const sequence = ++this.readSequence;
     const [snapshot, profiles] = await Promise.all([
       this.read(),
-      this.host.voiceBindingProfiles(this.projectId),
+      includeProfiles ? this.host.voiceBindingProfiles(this.projectId) : null,
     ]);
+    if (sequence !== this.readSequence) return;
     this.latest = snapshot;
-    this.latestProfiles = profiles;
+    if (profiles) this.latestProfiles = profiles;
+    this.completion++;
   }
   async startIdentity(
     characterId: string,
@@ -365,14 +373,7 @@ export class BindingOperationRegistry {
       this.identityOperation = null;
       this.identityCompletion++;
     } catch (cause) {
-      op.error =
-        op.phase === "prepare"
-          ? "prepare"
-          : op.phase === "read"
-            ? "read"
-            : typeof cause === "string" && rejected.has(cause)
-              ? "rejected"
-              : "unknown";
+      op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;
       this.notify();
@@ -434,19 +435,10 @@ export class BindingOperationRegistry {
         op.phase = "read";
         this.notify();
       }
-      const result = await this.read();
-      this.latest = result;
-      this.completion++;
+      await this.readCommitted();
       this.operation = null;
     } catch (cause) {
-      op.error =
-        op.phase === "prepare"
-          ? "prepare"
-          : op.phase === "read"
-            ? "read"
-            : typeof cause === "string" && rejected.has(cause)
-              ? "rejected"
-              : "unknown";
+      op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;
       this.notify();
@@ -460,8 +452,7 @@ export class BindingOperationRegistry {
     op.abandonFailed = false;
     this.notify();
     try {
-      this.latest = await this.read();
-      this.completion++;
+      await this.readCommitted();
       this.operation = null;
     } catch {
       op.abandonFailed = true;

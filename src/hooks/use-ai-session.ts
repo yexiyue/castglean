@@ -63,7 +63,6 @@ export function useAiSession({
     "unknown",
   );
   const [reconnect, setReconnect] = useState<{ sessionId: string }>();
-  const [, updatePending] = useState(0);
   const latest = useRef({
     binding,
     failureText,
@@ -102,6 +101,9 @@ export function useAiSession({
     adapters,
     navigation,
   } = useAssistantSessions(projectId, readOnly, pending, reportReadFailure);
+  const startStatus = useSyncExternalStore(pending.subscribe, () =>
+    pending.status(selected.id),
+  );
   const received = useRef<(page: AgentPage) => void>(() => {});
   received.current = (page) => {
     if (page.session.id !== view.current.id || !inScope(page.session)) return;
@@ -399,7 +401,6 @@ export function useAiSession({
       await refresh();
     } catch (error) {
       if (view.current.id === selected.id) {
-        updatePending((value) => value + 1);
         reportFailure(error);
       }
     }
@@ -420,7 +421,6 @@ export function useAiSession({
         return;
       }
       setPendingStatus("unknown");
-      updatePending((value) => value + 1);
       // Answer submission clears the runtime's interrupt state before acceptance.
       // Even an abandoned request must restore the host's still-open questions.
       await refresh();
@@ -463,14 +463,15 @@ export function useAiSession({
         if (view.current.id === selected.id) reportFailure(error);
       }
     },
-    pendingStart: !!pending.get(selected.id),
+    pendingStart: startStatus === "sending" || startStatus === "unconfirmed",
+    needsStartRecovery: startStatus === "unconfirmed",
     pendingStatus,
     checkingPending,
-    recoveredStart: pending.wasRecovered(selected.id),
-    acknowledgeRecoveredStart: () => {
-      pending.acknowledge(selected.id);
-      updatePending((value) => value + 1);
-    },
+    recoveredStart:
+      startStatus === "accepted" || startStatus === "abandoned"
+        ? startStatus
+        : undefined,
+    acknowledgeRecoveredStart: () => pending.acknowledge(selected.id),
     checkPendingStart: () => recover("check"),
     retryPendingStart: () => recover("retry"),
     stopPendingRecovery: () => recover("abandon"),

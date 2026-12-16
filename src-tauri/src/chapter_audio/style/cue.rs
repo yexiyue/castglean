@@ -55,7 +55,21 @@ impl NarrationCue {
         }
     }
 
-    pub(crate) fn instruction(self, backend: &str) -> Option<&'static str> {
+    /// Long directions alongside a fixed transcript can cause VoxCPM to
+    /// recite the reference on multi-paragraph dialogue.
+    pub(super) fn role_instruction(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Plain => return None,
+            Self::Joy => "愉悦",
+            Self::Warmth => "温柔",
+            Self::Anger => "生气",
+            Self::Sadness => "悲伤",
+            Self::Tension => "紧张",
+            Self::Surprise => "惊讶",
+        })
+    }
+
+    pub(super) fn instruction(self, backend: &str) -> Option<&'static str> {
         // Qwen accepts a direction. VoxCPM wraps the description in parentheses.
         let (qwen, vox) = match self {
             Self::Plain => return None,

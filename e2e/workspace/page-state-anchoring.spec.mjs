@@ -79,6 +79,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     const audioSettings = page.getByRole("region", { name: "本书音频设置" });
     await audioSettings.getByRole("radio", { name: "多角色" }).check();
     await expect(audioSettings.getByRole("radio", { name: "多角色" })).toBeChecked();
+    await expect(audioSettings.getByRole("button", { name: "自动配音并播放" })).toBeEnabled();
     assert.equal(await audioSettings.locator('[data-slot="separator"]').count(), 0);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "工程角色", exact: true }).click();

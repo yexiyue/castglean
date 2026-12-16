@@ -27,9 +27,10 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
     };
   });
   const bar = await startNarration(page);
-  await expect(bar.getByRole("progressbar")).toHaveAccessibleName("生成进度");
+  await expect(bar.getByRole("button", {name:"暂停",exact:true})).toBeVisible();
   await page.getByRole("button", { name: "下一章", exact: true }).click();
-  await expect(bar.getByRole("progressbar")).toHaveAccessibleName("「山雨」的生成进度");
+  await expect(bar.getByRole("progressbar")).toHaveCount(0);
+  await expect(bar).not.toContainText("暂无音频");
   await openRightView(page, "assistant");
   const newSession = page.getByRole("button", { name: "新建会话", exact: true });
   await page.getByRole("button", { name: /^切换会话：/ }).click();
@@ -37,12 +38,26 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   const log = page.getByRole("log");
   await expect(log.getByText("今天想做什么？")).toBeVisible();
   await expect(log.locator('[data-chapter-audio-run]')).toHaveCount(0);
-  await expect(bar.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  await bar.getByRole("button",{name:"播放列表",exact:true}).click();
+  await expect(page.locator('[data-slot="playback-queue-panel"]').getByRole("progressbar",{name:"「山雨」的生成进度"})).toHaveAttribute("aria-valuenow", "50");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   await expect(page.locator('[data-slot="character-directory"]')).toBeVisible();
-  await bar.getByRole("button", { name: "查看", exact: true }).click();
-  await expect(page.locator('[data-slot="chapter-reader"]')).toBeVisible();
+  await expect(bar.getByRole("button", { name: "查看", exact: true })).toHaveCount(0);
+  const returnToPlayback = bar.getByRole("button", { name: "返回播放位置", exact: true });
+  await expect(returnToPlayback).toBeEnabled();
+  await returnToPlayback.click();
+  await expect(page.locator('[data-slot="character-directory"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="source-scroll"]')).toBeVisible();
   await expect(page.getByRole("region", { name: "章节音频轨道" })).toHaveAttribute("data-run-id", "narrator-run");
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeEnabled();
+  await expect(returnToPlayback).toHaveCount(0);
+  await page.getByRole("button", { name: "工程角色", exact: true }).click();
+  await expect(page.locator('[data-slot="character-directory"]')).toBeVisible();
+  await expect(returnToPlayback).toBeEnabled();
+  await returnToPlayback.click();
+  await expect(page.locator('[data-slot="source-scroll"]')).toBeVisible();
+  await expect(page.locator('[data-slot="character-directory"]')).toHaveCount(0);
   await openRightView(page, "assistant");
 
   await page.evaluate(() => {
@@ -143,15 +158,16 @@ test("locating an audio clip retries in the playback area without moving the rea
 
 });
 
-test("the multi-role listening button submits the same chapter goal as the assistant", async ({page}) => {
+test("the multi-role listening button uses host admission without sending chat", async ({page}) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
   await page.getByRole("button", {name:"本书音频设置",exact:true}).click();
   const settings = page.getByRole("region", {name:"本书音频设置"});
   await settings.getByRole("radio",{name:"多角色",exact:true}).check();
-  await settings.getByRole("button",{name:"多角色朗读",exact:true}).click();
+  await settings.getByRole("button",{name:"分析角色并播放",exact:true}).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls
-    .filter(call => call.command === "agent_start")
-    .map(call => call.args.request.workspaceContext))).toEqual([
-    expect.objectContaining({action:"listen",chapterId:"chapter-0"}),
+    .filter(call => call.command === "listening_batch_start")
+    .map(call => call.args.request))).toEqual([
+    expect.objectContaining({firstChapterId:"chapter-0", target:{kind:"multi_role_chapter"}}),
   ]);
+  expect(await page.evaluate(() => window.fixture.calls.some(({command}) => command === "agent_start"))).toBe(false);
 });

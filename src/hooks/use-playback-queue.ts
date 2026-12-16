@@ -185,6 +185,7 @@ export function usePlaybackQueue(
     failed,
     refresh,
     waiting,
+    waitingControl: cursor?.waiting ? cursor : undefined,
     target,
     open,
     setOpen,

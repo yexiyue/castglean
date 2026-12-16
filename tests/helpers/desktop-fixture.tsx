@@ -8,11 +8,19 @@ import { commands, events, type ModelEntry, type ModelResourceUpdate, type Resou
 import { messages as en } from "../../src/locales/en/messages.po";
 const params = new URLSearchParams(location.search);
 window.fixture = { calls: [], unexpected: [], failSelect: false, selectionResult: "cancel" };
-if (params.has("batchAnalysis")) {
+{
   const listeners = new Set<Parameters<typeof events.listeningBatchRequested.listen>[0]>();
   events.listeningBatchRequested.listen = async (handler) => {
     listeners.add(handler);
     return () => { listeners.delete(handler); };
+  };
+  const changes = new Set<Parameters<typeof events.listeningBatchChanged.listen>[0]>();
+  events.listeningBatchChanged.listen = async handler => {
+    changes.add(handler);
+    return () => { changes.delete(handler); };
+  };
+  window.fixture.notifyBatchChange = (batchId: string, projectId = "fixture-project") => {
+    for (const handler of changes) handler({event:"listening-batch-changed", id:1, payload: { projectId, batchId }});
   };
   window.fixture.notifyListeningBatch = (batchId: string, projectId = "fixture-project") => {
     for (const handler of listeners) {
@@ -80,6 +88,7 @@ if (params.get("fixture") === "desktop") {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
   window.fixture.failModelRead = params.has("modelListFailure");
+  window.fixture.delayNextModelRead = params.has("holdModelList");
   const emotionTransfer = { current_file: "model.safetensors", total_bytes: 1000, downloaded_bytes: 500 };
   const emotionMissing = { Missing: { missing_bytes: emotionTransfer.total_bytes } };
   const defaultEmotionResource = params.get("emotionModel") === "ready" ? "Ready" : emotionMissing;
@@ -105,6 +114,17 @@ if (params.get("fixture") === "desktop") {
   if (params.has("emptyModelCatalog")) entries[0].voice_catalog = [];
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
   if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
+  if (params.has("roleVoices")) {
+    if (!params.has("manyPresetVoices")) entries[0].name = "Kokoro (Candle/ORT CPU)";
+    entries.push({
+      ...structuredClone(entries[0]),
+      backend: "voxcpm", model: "2b-q8_0", name: "VoxCPM 2B Q8", default_voice: "narrator",
+      capabilities: { preset: true, reference_cloning: true, style: true, narration_style: true },
+      voice_catalog: [{ id: "narrator", name: "自然音色" }, { id: "cg-v1-m-clear", name: "清朗男声 · Clear" }],
+      voices: 2,
+    });
+    window.fixture.speechOrder = [{ backend: "voxcpm", model: "2b-q8_0" }];
+  }
   if (params.has("duplicateVoiceNames")) entries[0].voice_catalog = [{ id: "one", name: "同名声音" }, { id: "two", name: "同名声音" }];
   // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
   if (params.has("speechCandidates")) {
@@ -146,6 +166,13 @@ if (params.get("fixture") === "desktop") {
   });
   window.fixture.llmWrites = 0;
   const voiceBindings = [];
+  if (params.has("paragraphAuditions")) {
+    const { backend, model, voice_catalog } = entries[0];
+    voiceBindings.push({
+      target: {kind: "narrator"}, validity: "valid", revision: 1,
+      voice: {kind: "preset", backend, model, voice: voice_catalog[0].id},
+    });
+  }
   window.fixture.failBindingRead = params.has("initialBindingFailure");
   const voiceProfiles = [];
   const profileReceipts = new Map();
@@ -469,7 +496,63 @@ if (params.get("fixture") === "desktop") {
     if (["chapter_analysis_characters","chapter_analysis_directory"].includes(command)) return [];
     if (command === "chapter_analysis_issues") return {issues:[],next:null};
     if (command === "chapter_audio_next") return null;
+    if (command === "listening_batch_start") {
+      const f = window.fixture;
+      const { projectId, firstChapterId: chapterId, requestId: id, target } = args.request;
+      if (f.singleBatch?.id === id) return structuredClone(f.singleBatch);
+      if (f.failStart) throw f.failStart;
+      if (target.kind !== "multi_role_chapter") throw "invalid_data";
+      const key = "fixture-book-audio-" + projectId;
+      const prefs = JSON.parse(sessionStorage.getItem(key) || '{"autoStyle":true,"mode":null,"device":null,"voice":null}');
+      if (!f.failListeningSettings) {
+        prefs.mode = "multi_role";
+        sessionStorage.setItem(key, JSON.stringify(prefs));
+        void events.bookAudioChanged.emit(projectId);
+      }
+      const item = { chapterId, title: "山雨", stage: "checking", runId: null, error: null };
+      const batch = f.singleBatch = { id, projectId, mode:"multi_role", settingsSaveFailed:!!f.failListeningSettings, total:1, ready:0, failed:0, status:"running", chapters:[item], analysisJobs:{} };
+      f.checkpointListening = (stage, error = null) => {
+        if (stage === "waiting_for_audio" || stage === "generating") {
+          f.generationBlockers = (f.generationBlockers ?? []).filter(row => row.kind !== "missing_binding");
+        }
+        if (stage === "generating" && params.has("audio") && !item.runId) {
+          const response = audioMock("chapter_audio_start", {
+            projectId, chapterId, input:{ mode:"multi_role", device:prefs.device },
+            request: {kind:"fresh", inherit_from:null},
+          }, entries);
+          item.runId = response.value.run.id;
+        }
+        Object.assign(item, {stage, error});
+        batch.ready = ["completed", "reused"].includes(stage) ? 1 : 0;
+        batch.failed = stage === "failed" ? 1 : 0;
+        batch.status = batch.ready || batch.failed ? "finished" : "running";
+        f.notifyBatchChange(id, projectId);
+      };
+      f.notifyListeningBatch(id, projectId);
+      if (!params.has("holdListening")) f.checkpointListening("generating");
+      if (f.dropListeningReceipt) throw "transport";
+      return structuredClone(batch);
+    }
+    if (command === "listening_batch_stop" && window.fixture.singleBatch?.id === args.batchId) {
+      const f = window.fixture;
+      f.singleBatch.status = "stopped";
+      if (f.audio) audioMock("chapter_audio_cancel", {runId:f.audio.run.id}, entries);
+      f.notifyBatchChange(args.batchId);
+      return null;
+    }
     if (command === "listening_batch_status") {
+      const f = window.fixture;
+      if (f.failListeningRead) throw "read_failed";
+      if (f.singleBatch?.projectId === args.projectId && (!args.batchId || f.singleBatch.id === args.batchId)) {
+        const batch = structuredClone(f.singleBatch);
+        if (f.audio?.run.id === batch.chapters[0].runId && batch.status === "running" &&
+          ["succeeded", "failed", "cancelled", "interrupted"].includes(f.audio.run.status)) {
+          batch.ready = Number(f.audio.run.status === "succeeded");
+          batch.status = f.audio.run.status === "cancelled" ? "stopped" : "finished";
+          batch.chapters[0].stage = batch.ready ? "completed" : "failed";
+        }
+        return batch;
+      }
       if (!params.has("batchProgress") && !params.has("batchAnalysis")) return null;
       const analysis = params.has("batchAnalysis");
       if (params.has("batchCrossProject") && args.projectId !== (window.fixture.batchProjectId ?? "fixture-project")) return null;
@@ -570,7 +653,11 @@ if (params.get("fixture") === "desktop") {
         const ready = entry.resource === "Ready";
         // 与宿主规则一致：Kokoro 中文模型不适用于「其他语言」的书籍。
         const unsupported = args.language === "other" && entry.backend === "kokoro";
-        return { entry, position, rank: rankOf(entry), automatic: ready && !unsupported, blockers: [...(ready ? [] : ["not_ready"]), ...(unsupported ? ["language"] : [])], verified: entry.backend !== "qwen3", device: entry.backend === "cosyvoice3" ? null : "Cpu", startupMs: ready ? [2100, 900, 3400][Math.min(position, 2)] : null };
+        const blockers = [];
+        if (!ready) blockers.push("not_ready");
+        if (unsupported) blockers.push("language");
+        if (params.has("voiceMemoryLimit") && entry.backend === "voxcpm") blockers.push("memory");
+        return { entry, position, rank: rankOf(entry), automatic: blockers.length === 0, blockers, verified: entry.backend !== "qwen3", device: entry.backend === "cosyvoice3" ? null : "Cpu", startupMs: ready ? [2100, 900, 3400][Math.min(position, 2)] : null };
       });
       narrating.sort((a, b) => Number(b.automatic) - Number(a.automatic) || a.rank - b.rank || a.position - b.position);
       const first = narrating.find((row) => row.automatic);
@@ -621,7 +708,7 @@ if (params.get("fixture") === "desktop") {
       studioJobs.push({
         id, sequence: ++studioSequence, request: structuredClone(args.request),
         state: queued ? (id === 1 ? "Running" : "Queued") : "Succeeded",
-        stage: queued ? (id === 1 ? "generating" : "queued") : "completed",
+        stage: queued ? (id === 1 ? (params.has("roleVoices") ? "preparing_voice" : "generating") : "queued") : "completed",
         resource: null, error: null, candidate: candidateId,
         audio: queued ? null : "synthetic-audition-audio",
       });
@@ -661,7 +748,7 @@ if (params.get("fixture") === "desktop") {
     }
     if (command === "export_voice_entries" && params.has("manyVoices")) return null;
     if (params.has("auditionMedia") && command === "voice_audio_lease") return null;
-    if (params.has("auditionMedia") && command === "voice_audio_waveform") return { duration: 2, peaks: [[0, 0.2, 0.5, 0.2, 0]] };
+    if (params.has("auditionMedia") && command === "voice_audio_waveform") return { duration: params.has("briefClip") ? 0.35 : 2, peaks: [[0, 0.2, 0.5, 0.2, 0]] };
     if (params.has("audio") && command === "voice_reference_audio") return "synthetic-voice-reference";
     if (params.has("audio") && command === "voice_audio_lease") {
       if (args.playing) return new Promise((resolve) => { window.fixture.releaseVoiceLease = () => resolve(null); });

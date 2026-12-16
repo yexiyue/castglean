@@ -20,7 +20,7 @@ use tauri::Manager;
 
 const MAX_ITEMS: usize = 32;
 const MAX_TEXT_CHARS: usize = 500;
-const PROPOSAL_DESCRIPTION: &str = "Request approval to preview the first voice candidate or design per target. Each voiceCandidates element is an object with a nested voice copied from the catalog. Supply fallbackText keyed by target for targets without dialogue. Call this alone and wait for the decision and results before finish_casting.";
+const PROPOSAL_DESCRIPTION: &str = "Request approval to preview the first voice candidate or design per target. Each voiceCandidates element is an object with a nested voice copied from the catalog. Supply fallbackText keyed by target only when neither a selected paragraph nor dialogue is available. Call this alone and wait for the decision and results before finish_casting.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -85,7 +85,8 @@ pub(super) struct Proposal {
     /// Up to 32 distinct targets. The host uses the first candidate or, when there are no candidates, the design draft.
     #[schemars(length(min = 1, max = MAX_ITEMS))]
     pub targets: Vec<super::draft::FinishTarget>,
-    /// Short audition lines keyed by the exact target string. Required for an audition target without supplied dialogue evidence, including narrator.
+    /// Short lines keyed by exact target. Leave empty for all targets when a paragraph is selected.
+    /// Otherwise supply a line for each target without dialogue evidence, including the narrator.
     #[serde(default)]
     pub fallback_text: std::collections::BTreeMap<String, String>,
 }
@@ -380,7 +381,7 @@ fn prepare(
                 .text_max_chars
                 .min(MAX_TEXT_CHARS as u32) as usize,
         };
-        let text = match excerpt {
+        let text = match input.audition_text.as_deref().or(excerpt) {
             Some(excerpt) => excerpt.chars().take(max_chars).collect(),
             None => fallback_text
                 .get(&target.storage_key())
@@ -498,31 +499,93 @@ pub(crate) async fn read_approval_inventory(
     }
 }
 
+#[derive(Default)]
+struct InventoryNeeds {
+    models: BTreeSet<(String, String)>,
+    library: bool,
+    design: bool,
+}
+
+impl InventoryNeeds {
+    fn for_proposal(proposal: &Proposal) -> Self {
+        use super::draft::FinishVoice;
+        let mut needs = Self::default();
+        for target in &proposal.targets {
+            match target
+                .voice_candidates
+                .first()
+                .map(|candidate| &candidate.voice)
+            {
+                Some(FinishVoice::Preset { backend, model, .. }) => {
+                    needs.models.insert((backend.clone(), model.clone()));
+                }
+                Some(FinishVoice::Library { .. }) => needs.library = true,
+                None => needs.design |= target.design.is_some(),
+            }
+        }
+        needs
+    }
+
+    fn for_sources<'a>(sources: impl IntoIterator<Item = &'a Source>) -> Self {
+        let mut needs = Self::default();
+        for source in sources {
+            match source {
+                Source::Directory { backend, model, .. } => {
+                    needs.models.insert((backend.clone(), model.clone()));
+                }
+                Source::Design { .. } => needs.design = true,
+            }
+        }
+        needs
+    }
+
+    fn includes(&self, backend: &str, model: &str, cloning: bool) -> bool {
+        self.library && cloning || self.models.iter().any(|(b, m)| b == backend && m == model)
+    }
+
+    fn cached_models(&self, models: &[ModelEntry]) -> Vec<ModelEntry> {
+        models
+            .iter()
+            .filter(|entry| {
+                self.includes(
+                    &entry.backend,
+                    &entry.model,
+                    entry.capabilities.reference_cloning,
+                )
+            })
+            .cloned()
+            .collect()
+    }
+}
+
 async fn read_selected_inventory(
     app: &tauri::AppHandle,
     sources: impl IntoIterator<Item = &Source>,
 ) -> Result<ApprovalInventory, crate::ai::AiError> {
+    // Both approval and execution recheck the exact frozen models, including library voices.
+    read_inventory(app, InventoryNeeds::for_sources(sources), None).await
+}
+
+async fn read_inventory(
+    app: &tauri::AppHandle,
+    needs: InventoryNeeds,
+    cached: Option<std::sync::Arc<[ModelEntry]>>,
+) -> Result<ApprovalInventory, crate::ai::AiError> {
     use crate::ai::AiError;
-    let mut keys = BTreeSet::new();
-    let mut needs_design = false;
-    for source in sources {
-        match source {
-            Source::Directory { backend, model, .. } => {
-                keys.insert((backend.clone(), model.clone()));
-            }
-            Source::Design { .. } => needs_design = true,
-        }
-    }
+    let needs_design = needs.design;
     let app_for_models = app.clone();
     let models = async move {
-        if keys.is_empty() {
+        if needs.models.is_empty() && !needs.library {
             return Ok(vec![]);
+        }
+        if let Some(models) = cached {
+            return Ok(needs.cached_models(&models));
         }
         tauri::async_runtime::spawn_blocking(move || {
             let state = app_for_models.state::<crate::engine::EngineState>();
             tauri::async_runtime::block_on(crate::engine::catalog::list_matching_models(
                 &state,
-                |backend, model| keys.iter().any(|(b, m)| b == backend && m == model),
+                |backend, model, cloning| needs.includes(backend, model, cloning),
             ))
         })
         .await
@@ -543,22 +606,6 @@ async fn read_selected_inventory(
     Ok(ApprovalInventory {
         models: models?,
         designers: designers?,
-        catalog: catalog.map_err(|_| AiError::StorageFailed)?,
-    })
-}
-
-pub(crate) async fn read_inventory(
-    app: &tauri::AppHandle,
-) -> Result<ApprovalInventory, crate::ai::AiError> {
-    use crate::ai::AiError;
-    let (models, designers, catalog) = tokio::join!(
-        crate::engine::commands::list_models(app.clone(), None, None),
-        crate::engine::designs::list_design_engines(app.clone()),
-        super::super::catalog::read(app.clone()),
-    );
-    Ok(ApprovalInventory {
-        models: models.map_err(|_| AiError::StorageFailed)?,
-        designers: designers.map_err(|_| AiError::StorageFailed)?,
         catalog: catalog.map_err(|_| AiError::StorageFailed)?,
     })
 }
@@ -652,11 +699,14 @@ impl rig_core::tool::Tool for ApprovalTool {
                 .invalidate();
             return Ok(serde_json::json!({"ok": false, "error": "audition_rejection_limit"}));
         }
+        let app = self.app.as_ref().ok_or(AiError::ConfigurationUnavailable)?;
+        let cached =
+            crate::engine::catalog::cached_for_casting(&app.state::<crate::engine::EngineState>());
         let ApprovalInventory {
             models,
             designers,
             catalog,
-        } = read_inventory(self.app.as_ref().ok_or(AiError::ConfigurationUnavailable)?).await?;
+        } = read_inventory(app, InventoryNeeds::for_proposal(&proposal), cached).await?;
         let cast = crate::database::entity::casting_input::Entity::find_by_id(self.lease.run_id())
             .one(&self.db)
             .await?
@@ -721,6 +771,9 @@ pub(crate) struct Preview {
     pub design: Option<DesignDraft>,
     pub candidate: Option<crate::voices::LibraryVoice>,
     pub status: PreviewStatus,
+    /// Actual approved words of a rendered clip, including any user edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<crate::tts_routing::Artifact>,
 }
@@ -758,6 +811,7 @@ fn preview(item: &Item, id: String, status: PreviewStatus) -> Preview {
         design,
         candidate: None,
         status,
+        text: None,
         feedback: None,
     }
 }

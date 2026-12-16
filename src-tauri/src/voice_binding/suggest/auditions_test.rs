@@ -251,6 +251,52 @@ fn model(name: &str, resource: ResourceState) -> ModelEntry {
 }
 
 #[test]
+fn proposal_inventory_checks_only_distinct_first_choices() {
+    let preset =
+        json!({"voice": {"kind": "preset", "backend": "cpu", "model": "wanted", "voice": "role"}});
+    let proposal = serde_json::from_value(json!({"targets": [
+        {"target": "narrator", "voiceCandidates": [preset, {"voice": {"kind": "library", "id": "fallback"}}],
+            "design": {"prompt": "备用"}},
+        {"target": "character:hero", "voiceCandidates": [preset, {"voice": {
+            "kind": "preset", "backend": "cpu", "model": "unused", "voice": "other"
+        }}]},
+    ]})).unwrap();
+    let needs = InventoryNeeds::for_proposal(&proposal);
+    assert_eq!(needs.models.len(), 1);
+    assert!(!needs.design);
+    assert!(needs.includes("cpu", "wanted", false));
+    assert!(!needs.includes("gpu", "wanted", true));
+    assert!(!needs.includes("cpu", "unused", true));
+    let cached = needs.cached_models(&[
+        model("unused", ResourceState::Ready),
+        model("wanted", ResourceState::Ready),
+    ]);
+    assert_eq!(cached.len(), 1);
+    assert_eq!(cached[0].model, "wanted");
+}
+
+#[test]
+fn library_and_design_proposals_preserve_only_eligible_engines() {
+    let mut proposal: Proposal = serde_json::from_value(json!({"targets": [
+        {"target": "narrator", "design": {"prompt": "温和"}},
+        {"target": "character:hero", "voiceCandidates": [{"voice": {"kind": "library", "id": "hero"}}]},
+    ]})).unwrap();
+    let needs = InventoryNeeds::for_proposal(&proposal);
+    assert!(needs.design);
+    assert!(needs.includes("cpu", "a", true));
+    assert!(needs.includes("gpu", "b", true));
+    assert!(!needs.includes("cpu", "a", false));
+    let mut preset_only = model("preset", ResourceState::Ready);
+    preset_only.capabilities.reference_cloning = false;
+    let cached = needs.cached_models(&[preset_only, model("a", ResourceState::Ready)]);
+    assert_eq!(cached.len(), 1);
+    assert_eq!(cached[0].model, "a");
+    proposal.targets.pop();
+    let design = InventoryNeeds::for_proposal(&proposal);
+    assert!(design.design && design.models.is_empty() && !design.library);
+}
+
+#[test]
 fn library_preview_freezes_ready_clone_model_and_evidence() {
     let input = fixtures::input();
     let mut draft = Draft::new(input.clone());
@@ -293,6 +339,10 @@ fn library_preview_freezes_ready_clone_model_and_evidence() {
         matches!(&item.source, Source::Directory { label, model, .. }
             if label == "低沉男声" && model == "ready")
     );
+    let selected = InventoryNeeds::for_sources([&item.source]);
+    assert!(selected.includes("cpu", "ready", true));
+    assert!(!selected.includes("cpu", "first", true));
+    assert!(!selected.design);
     let answer = |id: &str| {
         [Selection {
             id: id.into(),
@@ -346,8 +396,46 @@ fn library_preview_freezes_ready_clone_model_and_evidence() {
 }
 
 #[test]
+fn selected_paragraph_wins_over_character_evidence_without_entering_model_payload() {
+    let mut input = fixtures::input();
+    let paragraph = "当下的段落🪶";
+    input.audition_text = Some(paragraph.into());
+    assert!(!serde_json::to_string(&input).unwrap().contains(paragraph));
+    let mut draft = Draft::new(input.clone());
+    assert!(!draft.payload().to_string().contains(paragraph));
+    let inventory = Inventory {
+        character_digest: &input.character_digest,
+        catalog: &input.catalog,
+        models: &[model("ready", ResourceState::Ready)],
+        designers: &[],
+    };
+    let plan = draft
+        .plan_auditions(
+            Proposal {
+                targets: fixtures::finish("character:hero").targets,
+                fallback_text: Default::default(),
+            },
+            &inventory,
+        )
+        .unwrap();
+    let item = &plan.items[0];
+    assert_eq!(item.text, paragraph);
+    let attempt = plan
+        .approved_requests(
+            &[Selection {
+                id: item.id.clone(),
+                text: "改用这一句".into(),
+            }],
+            &inventory,
+        )
+        .unwrap();
+    assert!(matches!(&attempt[0].1, StudioRequest::Audition { text, .. } if text == "改用这一句"));
+}
+
+#[test]
 fn design_limits_apply_to_edited_text_and_description() {
-    let input = fixtures::input();
+    let mut input = fixtures::input();
+    input.audition_text = Some("段🪶落内容".into());
     let inventory = Inventory {
         character_digest: &input.character_digest,
         catalog: &input.catalog,
@@ -382,7 +470,7 @@ fn design_limits_apply_to_edited_text_and_description() {
             &inventory,
         )
         .unwrap();
-    assert_eq!(plan.items[0].text.chars().count(), 3);
+    assert_eq!(plan.items[0].text, "段🪶落");
     let answer = [Selection {
         id: plan.items[0].id.clone(),
         text: "四字文本".into(),

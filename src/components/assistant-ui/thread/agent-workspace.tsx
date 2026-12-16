@@ -30,6 +30,7 @@ import {
   ThreadAssistantMessage,
   type ThreadGroupPart,
 } from "@/components/assistant-ui/elements/thread.aui";
+import { SessionAnswer } from "@/components/assistant-ui/input/session-input";
 import { AgentQuestionGroup } from "@/components/assistant-ui/tools/agent-question-group";
 import { AgentResult } from "@/components/assistant-ui/tools/agent-result";
 import {
@@ -40,6 +41,7 @@ import {
   SplitProposalTool,
   useAgentToolPresentation,
 } from "@/components/assistant-ui/tools/agent-tool-ui";
+import { CastingApproval } from "@/components/assistant-ui/tools/casting-approval";
 import { CastingPlan } from "@/components/assistant-ui/tools/casting-plan";
 import { ChapterListProgress } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
@@ -57,8 +59,9 @@ import {
   StartRecovery,
 } from "@/components/assistant-ui/tools/start-recovery";
 import {
-  activityState,
+  castingStepIds,
   completedTurnSummaryStart,
+  unresolvedTurnFailures,
 } from "@/components/assistant-ui/utils/activity";
 import { taskLabel } from "@/components/assistant-ui/utils/task";
 import { ChatBranchIcon } from "@/components/icons";
@@ -180,6 +183,7 @@ export function AgentWorkspace({
   composer,
 }: Props) {
   const plans = useMemo(() => castingPlans(ai.snapshot), [ai.snapshot]);
+  const approval = plans.find((plan) => plan.interrupt)?.interrupt;
   const workspace = useMemo<WorkspaceValue>(
     () => ({
       ai,
@@ -211,7 +215,23 @@ export function AgentWorkspace({
                       <SessionPlan items={ai.snapshot?.plan} />
                       <SubagentDirectoryButton />
                     </ComposerStatusRow>
-                    {composer}
+                    <SessionAnswer.Provider
+                      value={
+                        approval ? (
+                          <CastingApproval
+                            key={approval.id}
+                            id={`agent-answers-${ai.sessionId}-casting`}
+                            interrupt={approval}
+                            recovery={startNotice(ai)}
+                            projectId={projectId}
+                            blocked={answersBlocked(ai, retryDisabled)}
+                            accept={ai.acceptAnswers}
+                          />
+                        ) : null
+                      }
+                    >
+                      {composer}
+                    </SessionAnswer.Provider>
                   </>
                 )
               }
@@ -299,10 +319,19 @@ function AssistantMessageWithResults() {
     ) ?? [];
   const succeeded =
     runReply && run.status === "succeeded" && record?.status === "complete";
+  const plan = plans.find((item) => item.anchor === id);
+  const preparing = !record && plans.some((item) => item.active);
+  const parts = useAuiState((state) =>
+    plan || preparing ? state.message.parts : undefined,
+  );
+  const hiddenTools = parts && castingStepIds(parts);
+  const hasContent = parts?.some((part) => {
+    if (part.type === "text") return !!part.text.trim();
+    if (part.type === "tool-call") return !hiddenTools?.has(part.toolCallId);
+    return true;
+  });
   const hasResult = Boolean(
-    record?.results.length ||
-      toolResults.size ||
-      plans.some((plan) => plan.anchor === id),
+    record?.results.length || toolResults.size || (plan && !plan.continued),
   );
   const summaryStart = useAuiState((s) =>
     succeeded
@@ -316,24 +345,38 @@ function AssistantMessageWithResults() {
                 part.toolName === "suggest_selection_attribution" &&
                 part.result != null,
             ),
+          hiddenTools,
         )
       : undefined,
   );
+  const publishedAnalysis =
+    run?.workspaceContext?.action === "analyze" &&
+    !!run.workspaceContext.chapterId &&
+    !!record?.results.some((result) => result.kind === "chapter_analysis");
   const failed = useAuiState((s) =>
     summaryStart === undefined
       ? 0
-      : s.message.parts.filter(
-          (part) =>
-            part.type === "tool-call" && activityState(part) === "failed",
-        ).length,
+      : unresolvedTurnFailures(s.message.parts, publishedAnalysis),
   );
+  const onlyPlan =
+    plan &&
+    !hasContent &&
+    !results.length &&
+    !record?.subagents?.length &&
+    !record?.forkable &&
+    !pastFailure;
+  // AG-UI creates an empty streaming reply before its host record arrives.
+  // The trailing plan already covers that handoff.
+  if ((onlyPlan && plan.continued) || (preparing && !hasContent)) return null;
   return (
     <ReplyActivityProvider hostRunning={hostRunning}>
       <ThreadAssistantMessage
+        hiddenToolCallIds={hiddenTools}
+        readOnly={onlyPlan}
         showRuntimeError={false}
         turn={{ summaryStart, elapsedSeconds: run?.elapsedSeconds, failed }}
         activityFooter={
-          summaryStart === undefined ? (
+          summaryStart === undefined && !plan ? (
             <ReplyActivityStatus startedAtSeconds={run?.startedAtSeconds} />
           ) : null
         }
@@ -360,11 +403,15 @@ function AssistantMessageWithResults() {
                 {t`此尝试未完成，已有内容保留。`}
               </p>
             )}
-            {plans
-              .filter((plan) => plan.anchor === id)
-              .map((plan) => (
-                <CastingPlanInWorkspace key={plan.key} plan={plan} />
-              ))}
+            {plan && !plan.continued && (
+              <CastingPlan
+                key={plan.runId}
+                status={plan.status}
+                progress={plan.progress}
+                published={plan.published}
+                awaiting={!!plan.interrupt}
+              />
+            )}
             {succeeded &&
               record?.subagents?.map((task) => {
                 const childResults = task.results?.filter(
@@ -401,10 +448,27 @@ function AssistantMessageWithResults() {
 function castingPlans(page: Ai["snapshot"]) {
   if (!page) return [];
   const pending = (page.interrupts as readonly Interrupt[]).find(
-    (item) => item.reason === "casting_audition_approval",
+    (item) =>
+      item.reason === "casting_audition_approval" &&
+      item.metadata?.castingRunId === page.run?.id,
   );
+  // Consuming an approval starts a new run. The original waiting row stays
+  // in host history even after multiple rounds of feedback and retry.
+  const continued = new Set(
+    page.runs
+      .filter((run) => run.workspaceContext?.action === "cast")
+      .map((run) => run.retryOf),
+  );
+  const replaced = (run: NonNullable<Ai["snapshot"]>["runs"][number]) =>
+    run.status === "waiting_for_input" && continued.has(run.id);
   return page.runs
-    .filter((run) => run.workspaceContext?.action === "cast")
+    .filter(
+      (run) =>
+        run.workspaceContext?.action === "cast" ||
+        replaced(run) ||
+        page.castingProgress[run.id] ||
+        pending?.metadata?.castingRunId === run.id,
+    )
     .map((run) => {
       const records = page.records.filter((record) => record.runId === run.id);
       const message = page.messages.find((value) => {
@@ -415,14 +479,16 @@ function castingPlans(page: Ai["snapshot"]) {
         );
       }) as { id: string } | undefined;
       return {
-        key: run.id,
+        runId: run.id,
+        continued: replaced(run),
         anchor: message?.id,
         status: run.status,
         progress: page.castingProgress[run.id],
         published: records.some((record) =>
           record.results.some((item) => item.kind === "casting_suggestion"),
         ),
-        interrupt: page.run?.id === run.id ? pending : undefined,
+        interrupt:
+          pending?.metadata?.castingRunId === run.id ? pending : undefined,
         active: page.run?.id === run.id,
       };
     });
@@ -435,28 +501,6 @@ function answersBlocked(ai: Ai, retryDisabled?: boolean) {
     ai.loading ||
     ai.readFailure ||
     !!retryDisabled
-  );
-}
-
-function CastingPlanInWorkspace({
-  plan,
-}: {
-  plan: ReturnType<typeof castingPlans>[number];
-}) {
-  const { ai, projectId, retryDisabled } = useWorkspace();
-  return (
-    <CastingPlan
-      answerTarget={
-        plan.interrupt ? `agent-answers-${ai.sessionId}-casting` : undefined
-      }
-      projectId={projectId}
-      status={plan.status}
-      progress={plan.progress}
-      published={plan.published}
-      interrupt={plan.interrupt}
-      blocked={answersBlocked(ai, retryDisabled)}
-      accept={ai.acceptAnswers}
-    />
   );
 }
 
@@ -518,6 +562,23 @@ function ThreadEarlierLoader() {
   );
 }
 
+function startNotice(ai: Ai) {
+  return ai.needsStartRecovery ? (
+    <StartRecovery
+      busy={ai.checkingPending}
+      missing={ai.pendingStatus === "missing"}
+      onCheck={() => void ai.checkPendingStart()}
+      onRetry={() => void ai.retryPendingStart()}
+      onStop={() => void ai.stopPendingRecovery()}
+    />
+  ) : ai.recoveredStart ? (
+    <StartRecovered
+      outcome={ai.recoveredStart}
+      onAcknowledge={ai.acknowledgeRecoveredStart}
+    />
+  ) : null;
+}
+
 /** End-of-flow zone: pending answers, recovery, failures, retry. */
 function ThreadTrailing() {
   const { t } = useLingui();
@@ -542,11 +603,17 @@ function ThreadTrailing() {
       setActing(false);
     }
   }
-  const failed = ai.failure || ai.readFailure;
+  const failed = ai.readFailure || (ai.failure && !ai.needsStartRecovery);
   return (
     <div className="flex min-w-0 flex-col gap-3 py-3 empty:hidden">
       {casting && !hasCastingAnchor && (
-        <CastingPlanInWorkspace key={casting.key} plan={casting} />
+        <CastingPlan
+          key={casting.runId}
+          status={casting.status}
+          progress={casting.progress}
+          published={casting.published}
+          awaiting={!!casting.interrupt}
+        />
       )}
       {questions.length > 0 ? (
         <AgentQuestionGroup
@@ -558,20 +625,7 @@ function ThreadTrailing() {
           accept={ai.acceptAnswers}
         />
       ) : null}
-      {ai.pendingStart ? (
-        <StartRecovery
-          busy={ai.checkingPending}
-          missing={ai.pendingStatus === "missing"}
-          onCheck={() => void ai.checkPendingStart()}
-          onRetry={() => void ai.retryPendingStart()}
-          onStop={() => void ai.stopPendingRecovery()}
-        />
-      ) : ai.recoveredStart ? (
-        <StartRecovered
-          outcome={ai.recoveredStart}
-          onAcknowledge={ai.acknowledgeRecoveredStart}
-        />
-      ) : null}
+      {!casting?.interrupt && startNotice(ai)}
       {failed ? (
         <ErrorState
           title={

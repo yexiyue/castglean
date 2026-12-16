@@ -115,6 +115,8 @@ export const sampleReader: WorkspaceReader = {
       segmentCount: 0,
       pendingCount: 0,
       unassignedCount: 0,
+      speakerCount: 0,
+      fallbackCount: 0,
       candidateIds: [],
       canUndo: false,
     };

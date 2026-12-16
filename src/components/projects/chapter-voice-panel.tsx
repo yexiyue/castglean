@@ -204,7 +204,7 @@ export function ChapterVoicePanel({
       )}
       {showPicker && (
         <CharacterVoicePicker
-          key={key}
+          key={audition.scope}
           libraryVoices={[]}
           models={resources.error || resources.loading ? [] : resources.entries}
           busy={
@@ -218,7 +218,7 @@ export function ChapterVoicePanel({
           current={voice ?? null}
           targetLabel={targetLabel}
           workspaceId={projectId}
-          targetKey={key}
+          targetKey={audition.scope}
           modelsLoading={resources.loading}
           modelsError={!!resources.error}
           onModelsRetry={() => void resources.refresh()}

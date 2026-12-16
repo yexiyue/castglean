@@ -67,11 +67,11 @@ for (const locale of ["zh", "en"]) {
       ]);
       expectStableBar(idle);
 
-      // 生成中：进度留在左区，停止键进入右区，播放键不移动。
+      // 首段已能播放后，计时优先，制作计数放进播放列表。
       await bar.getByRole("button", { name: text(locale, "开始听", "Start listening"), exact: true }).click();
-      await expect(bar.getByRole("progressbar")).toBeVisible();
+      await expect(bar.getByRole("button", {name: text(locale,"暂停","Pause"),exact:true})).toBeVisible();
       const generating = await layout(bar);
-      expect(generating.statusText).toContain(text(locale, "生成中", "Generating"));
+      expect(generating.statusText).toMatch(/0:00\s*\/\s*0:02/);
       expect(generating.actions.map((action) => action.label)).toEqual([
         text(locale, "停止生成", "Stop generating"),
         text(locale, "播放列表", "Play queue"),
@@ -81,7 +81,7 @@ for (const locale of ["zh", "en"]) {
       expectStableBar(generating);
     });
 
-    test(`missing voices are described on the left and handled from the right (${locale}, ${width}px)`, async ({ page }) => {
+    test(`automatic casting stays available and missing voices appear only on inspection (${locale}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 760 });
       await page.goto(`${workspace}&locale=${locale}&theme=${locale === "zh" ? "light" : "dark"}`);
       await page.evaluate(() => {
@@ -97,26 +97,25 @@ for (const locale of ["zh", "en"]) {
       await page.getByRole("radio", { name: new RegExp(text(locale, "^多角色$", "^Multiple characters$")) }).check();
       await page.keyboard.press("Escape");
 
-      // 摘要是左区的只读状态；检查入口与主操作相邻，两条路径都在右区。
-      const summary = bar.getByText(text(locale, "2 个配音对象缺少音色", "2 voice assignments missing"), { exact: true });
-      await expect(summary).toBeVisible();
-      expect(await summary.evaluate((element) => element.closest("button"))).toBeNull();
-      await expect(bar.getByRole("button", { name: text(locale, "2 个配音对象缺少音色", "2 voice assignments missing"), exact: true })).toHaveCount(0);
+      // 自动选角不需要用户先确认，精修检查保留中性工具入口。
+      await expect(bar).not.toContainText(/缺少音色|voice assignments missing/);
+      await expect(bar.getByRole("button", {name:text(locale,"自动配音并播放","Assign voices and play")})).toBeEnabled();
       const state = await layout(bar);
       expect(state.actions.map((action) => action.label)).toEqual([
+        text(locale, "自动配音并播放", "Assign voices and play"),
         text(locale, "生成前检查", "Generation check"),
-        text(locale, "多角色朗读", "Listen with character voices"),
         text(locale, "播放列表", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
       ]);
       expectStableBar(state);
 
-      // 窄窗口里次要入口先让位：英文文案约需两倍宽度，900px 时收成图标；主操作始终完整。
-      expect(state.actions[0].width < 48).toBe(locale === "en" && width === 900);
-      expect(state.actions[1].width).toBeGreaterThan(60);
+      expect(state.actions[1].width).toBeLessThan(48);
+      expect(state.actions[0].width).toBeGreaterThan(60);
       await bar.getByRole("button", { name: text(locale, "生成前检查", "Generation check"), exact: true }).press("Enter");
       const dialog = page.getByRole("dialog", { name: text(locale, "生成前检查", "Generation check") });
       await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: text(locale, "缺少音色 2", "Missing voices 2") })).toBeVisible();
+      await expect(dialog).not.toContainText(/项生成问题|generation issues? remaining/);
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(bar.getByRole("button", { name: text(locale, "生成前检查", "Generation check"), exact: true })).toBeFocused();

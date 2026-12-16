@@ -87,6 +87,7 @@ async fn committed_transcript_and_tools_survive_process_exit_before_rig_answer()
                     action: ai::WorkspaceAction::Auto,
                     chapter_id: Some("chapter".into()),
                     analysis_base_revision: None,
+                    audition: None,
                     selection: None,
                 }),
                 session_id: session.id.clone(),

@@ -13,7 +13,7 @@ export default defineConfig(() => ({
   optimizeDeps: {
     // Keep generated Rust docs out of dependency discovery.
     entries: ["index.html"],
-    include: ["@base-ui/react/tabs", "@lobehub/icons"],
+    include: ["@base-ui/react/slider", "@base-ui/react/tabs", "@lobehub/icons"],
   },
   resolve: {
     alias: {

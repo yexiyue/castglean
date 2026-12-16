@@ -150,6 +150,7 @@ async fn shortcut(db: &DatabaseConnection) -> ai::StartRun {
         action: ai::WorkspaceAction::Analyze,
         chapter_id: Some("chapter".into()),
         analysis_base_revision: None,
+        audition: None,
         selection: None,
     });
     req
@@ -166,6 +167,7 @@ async fn assistant(db: &DatabaseConnection, root: &Path, endpoint: &str) -> Work
         action: ai::WorkspaceAction::Auto,
         chapter_id: Some("chapter".into()),
         analysis_base_revision: None,
+        audition: None,
         selection: None,
     });
     let run = ai::start_run(db, req, None).await.unwrap();

@@ -105,11 +105,13 @@ import { useWorkspaceChrome } from "@/components/workspace-chrome";
 import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import { useChapterAnalysis } from "@/hooks/use-chapter-analysis";
 import { useChapterAnalysisIssues } from "@/hooks/use-chapter-analysis-issues";
+import { useChapterListening } from "@/hooks/use-chapter-listening";
 import { useChapterNarrationStyles } from "@/hooks/use-chapter-narration-styles";
 import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import { activeRun } from "@/lib/ai";
 import {
   type AnalysisSnapshot,
+  type ChapterAudioRunView_Serialize as AudioTaskTarget,
   type ByteRange,
   commands,
   type LocalProjectSnapshot_Serialize,
@@ -118,11 +120,6 @@ import {
   type SelectionAttributionTarget,
 } from "@/lib/bindings";
 import { CandidateOperationRegistry } from "@/lib/candidate-operations";
-import {
-  type AudioTaskTarget,
-  type ChapterWorkflow,
-  chapterWorkflow,
-} from "@/lib/chapter-workflow";
 import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
 import { appHotkeys } from "@/lib/hotkeys";
 import {
@@ -383,7 +380,24 @@ export function ImportedWorkspace({
     },
     [afterPauseExit, pauseObject, setInspectorOpen, setPanel],
   );
-  const [selected, setSelected] = useState<Segment | null>(null);
+  const [sourceFocus, setSourceFocus] = useState<{
+    chapterId: string;
+    segment: Segment | null;
+    passage?: ByteRange;
+  }>();
+  const focused =
+    sourceFocus?.chapterId === chapter.id ? sourceFocus : undefined;
+  const selected = focused?.segment;
+  const setSelected = useCallback(
+    (segment: Segment | null, passage?: ByteRange) => {
+      setSourceFocus(
+        segment || passage
+          ? { chapterId: chapter.id, segment, passage }
+          : undefined,
+      );
+    },
+    [chapter.id],
+  );
   const [evidence, setEvidence] = useState<{
     chapterId: string;
     range: { start: number; end: number };
@@ -409,7 +423,8 @@ export function ImportedWorkspace({
   const segmentEdits = useSegmentEditDrafts(project.id);
   const inspectedSegment =
     analysis.segments.find((segment) => segment.id === selected?.id) ??
-    selected;
+    selected ??
+    null;
   const attributionPending = !!(
     inspectedSegment &&
     segmentEdits.states[`${project.id}:${chapter.id}:${inspectedSegment.id}`]
@@ -422,6 +437,9 @@ export function ImportedWorkspace({
   const snapshot = analysis.data?.snapshot ?? null;
   const currentAnalysis =
     snapshot?.binding.chapterId === chapter.id ? snapshot : null;
+  const auditionRange =
+    focused?.passage ??
+    (!currentAnalysis?.stale ? inspectedSegment?.range : undefined);
   const analysisVersion = currentAnalysis?.stale
     ? null
     : currentAnalysis?.versionId;
@@ -509,7 +527,6 @@ export function ImportedWorkspace({
     settings: bookSettings,
     settingsReady,
     inspectingOtherMode,
-    selectedAudioMode,
     setAudioMode,
     setViewMode,
     playback,
@@ -523,7 +540,7 @@ export function ImportedWorkspace({
     currentNarrator,
     player,
     returnTarget,
-    requestReturn,
+    returnToPlayback,
     clearReturn,
     segmentPlayback,
     activeAudioDialog,
@@ -576,6 +593,20 @@ export function ImportedWorkspace({
   const assistant = useWorkspaceAssistant({
     project,
     chapterId: chapter.id,
+    audition:
+      !inCharacterCenter && source && auditionRange
+        ? {
+            source: {
+              projectId: project.id,
+              chapterId: chapter.id,
+              sourceId: source.id,
+              sha256: source.sha256,
+              start: chapter.start,
+              end: chapter.end,
+            },
+            range: auditionRange,
+          }
+        : undefined,
     readOnly: reader.readOnly,
     prepareRevision: async () => {
       const fresh = await reader.localProjectSnapshot(project.id);
@@ -762,7 +793,8 @@ export function ImportedWorkspace({
   );
   const playbackChapterMissing = t`原播放章节已不可用。`;
   useEffect(() => {
-    if (!returnTarget || returnTarget.projectId !== project.id) return;
+    if (!visible || inCharacterCenter || returnTarget?.projectId !== project.id)
+      return;
     if (!project.chapters.some((item) => item.id === returnTarget.chapterId)) {
       report("audio", { message: playbackChapterMissing });
       clearReturn(returnTarget.id);
@@ -777,6 +809,8 @@ export function ImportedWorkspace({
     );
   }, [
     returnTarget,
+    visible,
+    inCharacterCenter,
     project.id,
     project.chapters,
     chapter.id,
@@ -787,12 +821,23 @@ export function ImportedWorkspace({
     playbackChapterMissing,
     report,
   ]);
-  const choose = (s: Segment, edit = true, isCurrent?: () => boolean) =>
+  const choose = (
+    s: Segment,
+    {
+      edit = true,
+      isCurrent,
+      passage,
+    }: {
+      edit?: boolean;
+      isCurrent?: () => boolean;
+      passage?: ByteRange;
+    } = {},
+  ) =>
     afterPauseExit(() => {
       if (isCurrent?.() === false) return;
       setPauseObject(null);
       setEvidence(null);
-      setSelected(s);
+      setSelected(s, passage);
       setCandidateId(null);
       if (!edit && panel === "assistant" && inspectorOpen) return;
       setPanel("inspector");
@@ -856,16 +901,16 @@ export function ImportedWorkspace({
           }
           if (
             !isCurrent() ||
-            (segment && !(await choose(segment, true, isCurrent)))
+            (segment && !(await choose(segment, { isCurrent, passage: range })))
           )
             return;
           if (!isCurrent()) return;
+          if (!segment) {
+            setCandidateId(null);
+            setSelected(null, range);
+          }
           if (surface === "assistant") {
-            if (!segment) {
-              setCandidateId(null);
-              setSelected(null);
-              openChapterPanel("inspector");
-            }
+            if (!segment) openChapterPanel("inspector");
             if (inCharacterCenter) await mode?.navigateSection("chapters");
           }
           await jumpToExcerpt(range, isCurrent);
@@ -1259,9 +1304,16 @@ export function ImportedWorkspace({
         }),
     };
   }
-  function openSourceLine(line: number, anchor: HTMLElement) {
+  function openSourceLine(
+    line: number,
+    anchor: HTMLElement | null,
+    range: ByteRange,
+  ) {
     setLocatedLine(line);
-    if (!reader.readOnly) sourceActions.show({ kind: "line", anchor, line });
+    setEvidence(null);
+    setSelected(null, range);
+    if (anchor && !reader.readOnly)
+      sourceActions.show({ kind: "line", anchor, line });
   }
   const chapterTitle = !inCharacterCenter && (
     <StructureActions
@@ -1368,12 +1420,55 @@ export function ImportedWorkspace({
   const analysisUnavailable = ai.active || requestUnavailable;
   const attributionUnavailable =
     analysisUnavailable || (audio.desktop && !settingsReady);
-  function startAttribution(action: "analyze" | "listen"): void {
+  const configuration =
+    selectedModel && !needsModelConfirmation
+      ? {
+          selection: selectedModel.selection,
+          revision: selectedModel.revision,
+          reasoning: assistant.effectiveEffort,
+        }
+      : null;
+  const listening = useChapterListening({
+    chapterId: chapter.id,
+    audio,
+    player,
+    configuration,
+    analysisReady: !!analysisVersion,
+    analyzing:
+      ai.active && ai.snapshot?.run?.workspaceContext?.action === "analyze",
+    enabled: visible && audio.desktop && settingsReady && !inspectingOtherMode,
+    chooseModel: () =>
+      selectedModel
+        ? showWorkflowAssistant(chapter.id)
+        : openSettings("models"),
+    prepareVoices: () => void navigate({ to: "/models" }),
+    afterPauseExit,
+    onPrepared: () => {
+      void analysis.reload().catch(() => {});
+      issues.reload();
+      void audio.refresh().catch(() => {});
+      void reader
+        .localProjectSnapshot(project.id)
+        .then((fresh) => {
+          if (
+            workspaceMounted.current &&
+            fresh.id === boundaryProject.current.id &&
+            fresh.revision > boundaryProject.current.revision
+          ) {
+            boundaryProject.current = fresh;
+            setProject(fresh);
+            onChange?.(fresh);
+          }
+        })
+        .catch(() => {});
+    },
+  });
+  function runChapterAnalysis(): void {
     if (attributionUnavailable || analysisStarting.current) return;
     analysisStarting.current = true;
     openAssistant();
     void ai
-      .send(action === "listen" ? t`我想听这章的多角色版` : t`分析本章`, action)
+      .send(t`分析本章`, "analyze")
       .catch(() => {
         // The assistant renders the scoped request error.
       })
@@ -1381,7 +1476,6 @@ export function ImportedWorkspace({
         analysisStarting.current = false;
       });
   }
-  const runChapterAnalysis = () => startAttribution("analyze");
   const runPendingReanalysis = useEffectEvent((chapterId: string) => {
     if (pendingReanalysis.current !== chapterId) return;
     pendingReanalysis.current = null;
@@ -1475,8 +1569,8 @@ export function ImportedWorkspace({
         id: "listen",
         label: t`收听本章多角色版`,
         Icon: HeadphonesIcon,
-        disabled: selectedModel ? attributionUnavailable : reader.readOnly,
-        execute: listenToChapter,
+        disabled: listening.disabled,
+        execute: listening.start,
       }
     : analyzeCommand;
   const suggestedActions = inCharacterCenter
@@ -1617,88 +1711,6 @@ export function ImportedWorkspace({
           result.id === structureRequest.proposalId,
       ),
     );
-  const [seenTask, setSeenTask] = useWorkspaceState<string | null>(
-    project.id,
-    `workflowSeenTask:${ai.sessionId}`,
-    null,
-  );
-  const workflowRun = ai.snapshot?.run;
-  const workflowChapter = project.chapters.find(
-    ({ id }) => id === workflowRun?.workspaceContext?.chapterId,
-  );
-  const workflowRunActive =
-    activeRun(workflowRun) || workflowRun?.status === "waiting_for_input";
-  const finishedWorkflowRun =
-    workflowRun?.workspaceContext?.action === "analyze" && !workflowRunActive;
-  useEffect(() => {
-    if (
-      finishedWorkflowRun &&
-      workflowChapter?.id === chapter.id &&
-      workflowRun.id !== seenTask
-    )
-      setSeenTask(workflowRun.id);
-  }, [
-    finishedWorkflowRun,
-    workflowChapter?.id,
-    chapter.id,
-    workflowRun?.id,
-    seenTask,
-    setSeenTask,
-  ]);
-  // Keep the return target when the host stops exposing a finished run as active.
-  const [audioReturn, setAudioReturn] =
-    useWorkspaceState<AudioTaskTarget | null>(
-      project.id,
-      "workflowAudioReturn",
-      null,
-    );
-  const activeAudio = audio.active;
-  const elsewhere = (target: AudioTaskTarget) =>
-    target.chapterId !== chapter.id || target.mode !== audio.mode;
-  const audioKeepTarget = !!activeAudio && elsewhere(activeAudio);
-  const audioClearTarget =
-    !!audioReturn &&
-    (!elsewhere(audioReturn) ||
-      !project.chapters.some(({ id }) => id === audioReturn.chapterId));
-  useEffect(() => {
-    if (audioKeepTarget && activeAudio) {
-      const { projectId, chapterId, chapterTitle, mode } = activeAudio;
-      if (
-        chapterId !== audioReturn?.chapterId ||
-        chapterTitle !== audioReturn.chapterTitle ||
-        mode !== audioReturn.mode
-      )
-        setAudioReturn({ projectId, chapterId, chapterTitle, mode });
-    } else if (audioClearTarget) {
-      setAudioReturn(null);
-    }
-  }, [
-    activeAudio,
-    audioReturn,
-    audioKeepTarget,
-    audioClearTarget,
-    setAudioReturn,
-  ]);
-  const workflow = chapterWorkflow({
-    chapterId: chapter.id,
-    mode: audio.mode,
-    audioActive: !!audio.active,
-    audioReturn: audioClearTarget ? null : audioReturn,
-    assistant:
-      workflowRun &&
-      workflowChapter &&
-      (workflowRunActive ||
-        (finishedWorkflowRun &&
-          workflowChapter.id !== chapter.id &&
-          seenTask !== workflowRun.id))
-        ? {
-            run: workflowRun,
-            title: workflowChapter.title,
-            chapterId: workflowChapter.id,
-          }
-        : null,
-  });
-
   function showAudioRun(run: AudioTaskTarget) {
     if (
       run.projectId !== project.id ||
@@ -1720,12 +1732,6 @@ export function ImportedWorkspace({
         inspectorPanel.current?.focus({ preventScroll: true }),
       );
     });
-  }
-
-  function listenToChapter() {
-    if (!selectedModel) openSettings("models");
-    else if (needsModelConfirmation) showWorkflowAssistant(chapter.id);
-    else startAttribution("listen");
   }
 
   const closeBookAudioSettings = useCallback(() => {
@@ -1767,6 +1773,8 @@ export function ImportedWorkspace({
     !bookSettings.failed;
   const audioSettingsProps = {
     projectId: project.id,
+    chapter,
+    auditionRange,
     mode: audioMode,
     playback,
     onPlayback: setPlayback,
@@ -1780,20 +1788,17 @@ export function ImportedWorkspace({
     onNarrator: setNarratorVoice,
     versionModels:
       audio.status?.run.mode === audioMode ? audio.status.run.models : [],
-    busy: !!audio.active || audio.starting,
+    busy: !!audio.active || audio.starting || listening.preparing,
     settingsReady,
-    analysisReady: !!analysisVersion,
-    analysisBusy: !!selectedModel && analysisUnavailable,
-    needsAnalysisModel: !selectedModel,
+    listening,
     // 朗读设置的入口在弹层里，离开设置页时弹层已关闭：焦点归还到弹层的触发按钮。
     onOpenSpeechSettings: (entry: HTMLElement) => {
       const returnFocusTo = audioDialogTrigger.current || entry;
       closeAudioDialogFor(() => openSettings("speech", returnFocusTo));
     },
-    onListen: listenToChapter,
     onRegenerate:
-      !audio.checking &&
-      !audio.blockers &&
+      (audio.preflight === "ready" || bookSettings.saving) &&
+      !listening.running &&
       audio.status &&
       !audio.active &&
       (!audio.restartRequired || audio.status.run.status === "succeeded") &&
@@ -1802,25 +1807,33 @@ export function ImportedWorkspace({
         : undefined,
   };
 
-  function renderWorkflowAction(step: ChapterWorkflow) {
+  function renderWorkflowAction() {
+    const run = ai.snapshot?.run;
+    const context = run?.workspaceContext;
+    const taskChapter =
+      context?.chapterId &&
+      context.action !== "compact" &&
+      (activeRun(run) || run?.status === "waiting_for_input")
+        ? project.chapters.find(({ id }) => id === context.chapterId)
+        : undefined;
+    const recovery = audio.interruptedElsewhere;
     let label: string;
     let target: string | undefined;
     let onClick: () => void;
-    switch (step.kind) {
-      case "assistant_task": {
-        const id = step.run.workspaceContext?.chapterId;
-        if (!id || !project.chapters.some((chapter) => chapter.id === id))
-          return null;
-        label = step.elsewhere ? t`返回原任务` : t`查看助手任务`;
-        target = step.elsewhere ? step.title : undefined;
-        onClick = () => showWorkflowAssistant(id);
-        break;
-      }
-      case "audio_return":
-        label = t`返回原任务`;
-        target = step.target.chapterTitle;
-        onClick = () => showAudioRun(step.target);
-        break;
+    if (taskChapter) {
+      const here = taskChapter.id === chapter.id;
+      label = here ? t`查看助手任务` : t`返回原任务`;
+      target = here ? undefined : taskChapter.title;
+      onClick = () => showWorkflowAssistant(taskChapter.id);
+    } else if (
+      recovery &&
+      project.chapters.some(({ id }) => id === recovery.chapterId)
+    ) {
+      label = t`返回原任务`;
+      target = recovery.chapterTitle;
+      onClick = () => showAudioRun(recovery);
+    } else {
+      return null;
     }
     return (
       <div className="flex min-w-0 items-center">
@@ -2186,16 +2199,16 @@ export function ImportedWorkspace({
                   analysis={activeAnalysisVersion ? analysis.segments : null}
                   characters={characters}
                   speakerColors={speakerColors}
-                  selectedId={selected?.id ?? null}
+                  selection={focused}
                   showRoles={showRoles}
                   compact={display === "compact"}
                   showLineNumbers={showLineNumbers}
                   located={locatedLine === line.line}
                   actions={sourceActions}
                   onLineSelect={openSourceLine}
-                  onSegmentSelect={(segment) => {
+                  onSegmentSelect={(segment, passage) => {
                     setLocatedLine(line.line);
-                    choose(segment, false);
+                    choose(segment, { edit: false, passage });
                   }}
                 />
               )}
@@ -2217,7 +2230,7 @@ export function ImportedWorkspace({
                 playback={segmentPlayback}
                 boundary={sourceBoundary}
                 getStyleOverride={narrationStyles.get}
-                onEdit={choose}
+                onEdit={(segment, passage) => choose(segment, { passage })}
                 onAssign={
                   snapshot && !snapshot.stale
                     ? (range) => void assignSelection(range)
@@ -2449,6 +2462,7 @@ export function ImportedWorkspace({
                         analysisVersion ? inspectedSegment : null
                       }
                       inspectedRange={inspectedRange}
+                      auditionRange={auditionRange}
                       attributionPending={attributionPending}
                       edits={segmentEdits}
                       candidateId={candidateId}
@@ -2511,6 +2525,17 @@ export function ImportedWorkspace({
                           player.start(index, status, { follow: true }),
                         projectRevision: project.revision,
                         selectionChapterId: chapter.id,
+                        listen:
+                          analysisVersion && audio.desktop
+                            ? {
+                                chapterId: chapter.id,
+                                versionId: analysisVersion,
+                                label: listening.label,
+                                issue: listening.issue,
+                                disabled: listening.disabled,
+                                start: listening.start,
+                              }
+                            : undefined,
                         onReviewSelection: (suggestion) =>
                           void assignSelection(
                             suggestion.target.range,
@@ -2522,11 +2547,6 @@ export function ImportedWorkspace({
                         structureOperations: structure,
                         candidateOperations,
                         onStructureChange: changed,
-                        onRefreshProject: async () => {
-                          setProject(
-                            await reader.localProjectSnapshot(project.id),
-                          );
-                        },
                         onAnalysisSaved: async () => {
                           if (
                             !workspaceMounted.current ||
@@ -2684,6 +2704,7 @@ export function ImportedWorkspace({
                       audio.mode === "narrator" ? (
                         <ChapterAudioSettings
                           {...audioSettingsProps}
+                          auditionRange={range ?? auditionRange}
                           narratorOnly
                           onNarrator={(voice) => {
                             setNarratorVoice(voice);
@@ -2737,10 +2758,30 @@ export function ImportedWorkspace({
               </header>
               {bookSettingsError}
               {audioSettingsFeedback}
+              {listening.settingsSaveFailed &&
+                settingsReady &&
+                bookSettings.snapshot?.preferences.mode !== "multi_role" && (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 px-5 py-2 text-xs"
+                  >
+                    <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setAudioMode("multi_role")}
+                    >
+                      <Trans>设为默认</Trans>
+                    </Button>
+                  </div>
+                )}
               <ChapterAudioSettings
                 key={chapter.id}
                 {...audioSettingsProps}
-                onListen={() => closeAudioDialogFor(listenToChapter)}
+                listening={{
+                  ...listening,
+                  start: () => closeAudioDialogFor(listening.start),
+                }}
               />
             </section>
           </div>
@@ -2797,59 +2838,26 @@ export function ImportedWorkspace({
                         mode: audioMode,
                         narrator: bookSettings.snapshot.preferences.voice,
                         settingsReady,
-                        configuration:
-                          selectedModel && !needsModelConfirmation
-                            ? {
-                                selection: selectedModel.selection,
-                                revision: selectedModel.revision,
-                                reasoning: assistant.effectiveEffort,
-                              }
-                            : null,
+                        configuration,
                       }
                     : undefined
                 }
-                nextAction={
-                  audio.desktop && workflow && renderWorkflowAction(workflow)
-                }
+                nextAction={audio.desktop && renderWorkflowAction()}
                 onViewRun={showAudioRun}
                 audio={audio}
                 narratorSelected={!!currentNarrator}
-                analysisReady={!!analysisVersion}
                 settingsFailed={bookSettings.failed}
                 settingsOpen={activeAudioDialog === "settings"}
                 onOptions={openChapterAudioSettings}
-                onReturn={() => {
-                  const target = player.state.target;
-                  if (!target || !player.state.unit) return;
-                  requestReturn({
-                    projectId: target.projectId,
-                    chapterId: target.chapterId,
-                    range: player.state.unit.range,
-                  });
-                  if (target.projectId !== project.id) {
-                    void navigate({
-                      to: "/project/$id",
-                      params: { id: target.projectId },
-                      search: { section: "chapters" },
-                    });
-                  }
-                }}
+                onReturn={() =>
+                  returnToPlayback(inCharacterCenter ? undefined : project.id)
+                }
                 onStart={startChapterAudio}
                 checkOpen={activeAudioDialog === "check"}
                 onCheck={(trigger) =>
                   void afterPauseExit(() => showAudioDialog("check", trigger))
                 }
-                onListen={
-                  selectedAudioMode
-                    ? () => void afterPauseExit(listenToChapter)
-                    : undefined
-                }
-                listenDisabled={
-                  !!selectedAudioMode &&
-                  attributionUnavailable &&
-                  !!selectedModel &&
-                  !needsModelConfirmation
-                }
+                listening={listening}
                 player={player}
                 selectedSegmentId={selected?.id ?? null}
                 speakerColors={speakerColors}

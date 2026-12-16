@@ -82,7 +82,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
   // Inspecting a running narration must preserve the book-wide choice.
   await expect(page.getByRole("radio", { name: "多角色" })).toBeChecked();
   await page.keyboard.press("Escape");
-  await expect(bar.getByRole("button", { name: "多角色朗读" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "分析角色并播放" })).toBeEnabled();
   await settings.click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
   await page.keyboard.press("Escape");
@@ -364,10 +364,9 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   await bar.getByRole("button",{name:"Book audio settings"}).click();
   await page.getByRole("radio",{name:"Multiple characters"}).check();
   await page.keyboard.press("Escape");
-  // 阻塞摘要是左区的只读状态；右区的「Generation check」是打开弹窗的唯一可见入口。
-  const summary = bar.getByText("4 issues before generation", { exact: true });
-  await expect(summary).toBeVisible();
-  expect(await summary.evaluate(el => el.closest("button"))).toBeNull();
+  // 个人收听可自动处理的事项仅在精修检查中展开，不妨碍直接开听。
+  await expect(bar.getByText("4 issues before generation", { exact: true })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Assign voices and play" })).toBeEnabled();
   const check = bar.getByRole("button", { name: "Generation check", exact: true });
   await expect(check).toBeVisible();
   await expect(bar.getByRole("button", { name: "4 issues before generation", exact: true })).toHaveCount(0);
@@ -385,7 +384,8 @@ test("generation checks group host blockers in a narrow workspace", async ({ pag
   await expect(inspector.getByRole("heading", { name: "Missing voices 2" })).toBeVisible();
   await expect(inspector.getByRole("button", { name: "Choose a voice for A Lan" })).toBeVisible();
   await expect(inspector.getByRole("button", { name: "Choose a voice for Narrator" })).toHaveCount(0);
-  await expect(inspector.getByRole("heading", { name: "Speaker attribution 1" })).toBeVisible();
+  await expect(inspector.getByRole("heading", { name: "Speaker attribution 2" })).toBeVisible();
+  await expect(inspector.getByRole("status")).toHaveText("1 generation issue remaining");
   await expect(inspector.getByRole("button", { name: "Locate and fix" })).toBeVisible();
   await expect(inspector.getByRole("link", { name: "Model Center" })).toHaveAttribute("href", "/models");
   await expect(inspector.getByText("A Lan’s model resources are not ready")).toBeVisible();
@@ -586,7 +586,7 @@ for (const [locale, theme, rolesLabel] of [
       name: locale === "zh" ? "选择音色" : "Choose voice",
       exact: true,
     });
-    await detail.locator("summary").filter({hasText: locale === "zh" ? "声音画像" : "Voice profile"}).click();
+    await detail.getByRole("button", {name: locale === "zh" ? "声音画像" : "Voice profile", exact: true}).click();
     const profile = detail.getByRole("textbox");
     await expect(chooseVoice).not.toHaveClass(/\bbg-primary\b/);
     const [action, field] = await Promise.all([chooseVoice.boundingBox(), profile.boundingBox()]);
@@ -663,7 +663,7 @@ test("mixed-model preflight identifies the incompatible role and shows the CPU p
   await bar.getByRole("button",{name:"本书音频设置"}).click();
   await page.getByRole("radio",{name:"多角色"}).check();
   await page.keyboard.press("Escape");
-  await expect(bar.getByText("1 项生成条件待处理", { exact: true })).toBeVisible();
+  await expect(bar.getByText("1 项生成条件待处理", { exact: true })).toHaveCount(0);
   await bar.getByRole("button", { name: "生成前检查", exact: true }).click();
   const check = page.getByRole("dialog", { name: "生成前检查" });
   await expect(check.getByText("阿岚 的模型无法使用 Metal")).toBeVisible();

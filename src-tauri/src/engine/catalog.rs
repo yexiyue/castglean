@@ -57,12 +57,22 @@ pub(crate) async fn routing_models(state: &EngineState) -> anyhow::Result<Arc<[M
     catalog_snapshot(state, Duration::from_secs(60)).await
 }
 
+/// Suggestions need the last complete inventory, not a new integrity scan.
+/// Starting a preview or production still uses the regular admission checks.
+pub(crate) fn cached_for_casting(state: &EngineState) -> Option<Arc<[ModelEntry]>> {
+    let memo = state.catalog_memo.try_lock().ok()?;
+    let memo = memo.as_ref()?;
+    (memo.sequence == state.model_stream.sequence().ok()?
+        && memo.cache_dir == state.download_config().ok()?.cache_dir)
+        .then(|| memo.entries.clone())
+}
+
 async fn catalog_snapshot(
     state: &EngineState,
     max_age: Duration,
 ) -> anyhow::Result<Arc<[ModelEntry]>> {
     memoized(state, &state.catalog_memo, max_age, async {
-        Ok(list_matching_models(state, |_, _| true).await?.into())
+        Ok(list_matching_models(state, |_, _, _| true).await?.into())
     })
     .await
 }
@@ -102,16 +112,17 @@ async fn memoized<T: Clone>(
 
 pub(crate) async fn list_matching_models(
     state: &EngineState,
-    includes: impl Fn(&str, &str) -> bool,
+    includes: impl Fn(&str, &str, bool) -> bool,
 ) -> anyhow::Result<Vec<ModelEntry>> {
     scan_matching_models(state, &state.registry()?, includes).await
 }
 
+/// Filter by backend, model and reference cloning support before checking weights.
 /// Use one registry snapshot for availability, model revisions and the Hub location.
 pub(crate) async fn scan_matching_models(
     state: &EngineState,
     registry: &talechime::Registry,
-    includes: impl Fn(&str, &str) -> bool,
+    includes: impl Fn(&str, &str, bool) -> bool,
 ) -> anyhow::Result<Vec<ModelEntry>> {
     let started = std::time::Instant::now();
     let mut entries = Vec::new();
@@ -119,6 +130,7 @@ pub(crate) async fn scan_matching_models(
         if !includes(
             &capabilities.backend,
             capabilities.model.as_deref().unwrap_or_default(),
+            capabilities.cloning,
         ) {
             continue;
         }
@@ -173,8 +185,23 @@ pub(crate) fn accepts_narration_style(backend: &str, model: &str) -> bool {
     )
 }
 
+/// The only public preset inventory. An installed reference is an internal
+/// implementation detail, including after a role's first audition.
+pub(crate) fn preset_catalog(caps: &Capabilities) -> Vec<super::PresetVoice> {
+    caps.voices
+        .iter()
+        .filter(|id| !id.starts_with("custom:"))
+        .map(|id| super::PresetVoice {
+            name: caps.voice_names.get(id).unwrap_or(id).clone(),
+            id: id.clone(),
+        })
+        .chain(super::role_voice::presets(caps))
+        .collect()
+}
+
 fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> ModelEntry {
-    let voice_count = capabilities.voices.len();
+    let voice_catalog = preset_catalog(&capabilities);
+    let voice_count = voice_catalog.len();
     let model = capabilities.model.unwrap_or_default();
     let narration_style = voice_count != 0
         && capabilities.style
@@ -190,15 +217,7 @@ fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> Model
             .collect(),
         available_devices: vec![],
         default_voice: capabilities.default_voice,
-        voice_catalog: capabilities
-            .voices
-            .into_iter()
-            .filter(|id| !id.starts_with("custom:"))
-            .map(|id| super::PresetVoice {
-                name: capabilities.voice_names.get(&id).unwrap_or(&id).clone(),
-                id,
-            })
-            .collect(),
+        voice_catalog,
         capabilities: ModelCapabilities {
             preset: voice_count != 0,
             reference_cloning: capabilities.cloning,
@@ -276,8 +295,25 @@ mod tests {
         let first = routing_models(&state).await.unwrap();
         let second = routing_models(&state).await.unwrap();
         assert!(Arc::ptr_eq(&first, &second));
+        {
+            let mut guard = state.catalog_memo.lock().await;
+            let memo = guard.as_mut().unwrap();
+            memo.completed -= Duration::from_secs(120);
+        }
+        assert!(Arc::ptr_eq(&first, &cached_for_casting(&state).unwrap()));
+        state.catalog_memo.lock().await.as_mut().unwrap().sequence += 1;
+        assert!(cached_for_casting(&state).is_none());
+        let refreshed = routing_models(&state).await.unwrap();
+        assert!(Arc::ptr_eq(
+            &refreshed,
+            &cached_for_casting(&state).unwrap()
+        ));
         state.settings.lock().unwrap().cache_dir = Some(root.path().join("different-hub"));
-        assert!(!Arc::ptr_eq(&first, &routing_models(&state).await.unwrap()));
+        assert!(cached_for_casting(&state).is_none());
+        assert!(!Arc::ptr_eq(
+            &refreshed,
+            &routing_models(&state).await.unwrap()
+        ));
         assert!(entries.iter().all(|entry| !entry.backend.is_empty()));
         assert!(
             entries
@@ -285,5 +321,42 @@ mod tests {
                 .flat_map(|entry| &entry.voice_catalog)
                 .all(|voice| !voice.id.is_empty())
         );
+    }
+    #[test]
+    fn local_roles_are_visible_before_inference_and_never_leak_cached_references() {
+        let mut caps = Capabilities {
+            backend: "voxcpm".into(),
+            model: Some("2b-q8_0".into()),
+            model_name: "VoxCPM".into(),
+            voices: vec!["narrator".into(), "custom:private".into()],
+            default_voice: "narrator".into(),
+            voice_names: Default::default(),
+            native_streaming: true,
+            cloning: true,
+            style: true,
+            compiled_devices: vec![],
+            pronunciation: false,
+            parameters: vec![],
+        };
+        let entry = to_entry(caps.clone(), super::super::ResourceState::Ready);
+        assert_eq!(entry.default_voice, "narrator");
+        assert_eq!(entry.voices, 9);
+        let ids: std::collections::HashSet<_> =
+            entry.voice_catalog.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids.len(), 9);
+        assert!(!ids.contains("custom:private"));
+        caps.voices.push("custom:materialized".into());
+        assert_eq!(preset_catalog(&caps).len(), 9);
+        caps.style = false;
+        assert_eq!(preset_catalog(&caps).len(), 1);
+        caps.style = true;
+        caps.cloning = false;
+        assert_eq!(preset_catalog(&caps).len(), 1);
+        caps.cloning = true;
+        caps.voices.remove(0);
+        let entry = to_entry(caps, super::super::ResourceState::Ready);
+        assert!(entry.voice_catalog.is_empty());
+        assert!(!entry.capabilities.preset);
+        assert_eq!(entry.voices, 0);
     }
 }

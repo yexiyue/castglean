@@ -106,8 +106,18 @@ mod read_tests {
     }
 
     #[tokio::test]
-    async fn freeze_preserves_sorted_aliases_and_retry_keeps_original_names() {
+    async fn retry_keeps_frozen_names_and_original_audition_range() {
         let (_root, db) = fixture().await;
+        let source = crate::chapter_analysis::analysis_binding(&db, "project", "chapter")
+            .await
+            .unwrap();
+        let passage = crate::chapter_analysis::FrozenExcerpt {
+            range: crate::chapter_analysis::ByteRange {
+                start: source.start,
+                end: source.end,
+            },
+            source,
+        };
         character::Entity::insert(character::ActiveModel {
             id: Set("hero".into()),
             project_id: Set("project".into()),
@@ -142,6 +152,7 @@ mod read_tests {
             }),
             None,
             "只配主角",
+            Some(&passage),
         )
         .await
         .unwrap();
@@ -152,6 +163,8 @@ mod read_tests {
             .unwrap()
             .unwrap();
         let input: StoredCastingInput = serde_json::from_value(original.content.clone()).unwrap();
+        assert_eq!(input.audition, Some(passage));
+        assert!(input.audition_text.is_none());
         assert_eq!(input.characters[0].aliases, vec!["小明", "少年"]);
 
         character_alias::Entity::update_many()
@@ -163,9 +176,17 @@ mod read_tests {
             .await
             .unwrap();
         let tx = db.begin().await.unwrap();
-        freeze(&tx, "project", "retry", None, Some("original"), "新要求")
-            .await
-            .unwrap();
+        freeze(
+            &tx,
+            "project",
+            "retry",
+            None,
+            Some("original"),
+            "新要求",
+            None,
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         let retry = casting_input::Entity::find_by_id("retry")
             .one(&db)

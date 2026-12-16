@@ -484,6 +484,10 @@ mod tests {
             .unwrap();
         let restored = ai::interrupts::pending(&db, &session.id).await.unwrap();
         assert_eq!(restored[0].id, id);
+        let visible = super::super::snapshot(&db, &session.id, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(visible.interrupts[0]["metadata"]["castingRunId"], first.id);
 
         let mut answer = request(&session);
         answer.trigger = ai::Trigger::Continue {

@@ -150,7 +150,9 @@ pub(crate) async fn agent_start(
         Some(
             crate::voice_binding::read_catalog(app.clone())
                 .await
-                .map_err(|_| AiError::StorageFailed)?,
+                .map_err(|_| AiError::StorageFailed)?
+                .for_casting(&app)
+                .await,
         )
     } else {
         None

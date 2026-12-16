@@ -71,7 +71,20 @@ try {
  const relativeTop = await row.evaluate(el => el.getBoundingClientRect().top - el.closest('[data-slot="source-scroll"]').getBoundingClientRect().top);
  await page.setViewportSize({ width: 1024, height: 780 });
  await page.waitForFunction(y => { const el = document.querySelector('[data-source-row="600"]'); return Math.abs(el.getBoundingClientRect().top - el.closest('[data-slot="source-scroll"]').getBoundingClientRect().top - y) < 3; }, relativeTop);
- const anchor = await region.evaluate(el => { const first = el.querySelector('[data-source-row]'); el.scrollTop = 0; return { line: Number(first.dataset.sourceRow), top: first.getBoundingClientRect().top, reads: window.fixture.calls.filter(c => c.command === "local_project_text").length }; });
+ // Scroll during measurement, before the browser delivers the next scroll event.
+ const anchor = await region.evaluate(el => new Promise(resolve => {
+  const observer = new ResizeObserver(() => {
+   observer.disconnect();
+   const first = el.querySelector('[data-source-row]');
+   el.scrollTop = 0;
+   resolve({
+    line: Number(first.dataset.sourceRow),
+    top: first.getBoundingClientRect().top,
+    reads: window.fixture.calls.filter(c => c.command === "local_project_text").length,
+   });
+  });
+  observer.observe(el);
+ }));
  await page.waitForFunction(a => window.fixture.calls.filter(c => c.command === "local_project_text").slice(a.reads).some(c => c.args.line < a.line), anchor); await settle();
  await page.waitForFunction(a => { const row = document.querySelector(`[data-source-row="${a.line}"]`); return row && Math.abs(row.getBoundingClientRect().top - a.top) < 3 && document.querySelector('[data-slot="source-scroll"]').scrollTop > 0; }, anchor);
  await page.getByTitle("章节更多操作", { exact: true }).click(); await page.getByRole("menuitem", { name: "转到行", exact: true }).click();

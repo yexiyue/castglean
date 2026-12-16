@@ -94,6 +94,7 @@ test("a changed plan offers a partial redo that keeps the unchanged units", asyn
   await retry.click();
   await expect.poll(() => lastStart(page)).toEqual({ kind: "resume", run_id: "redo-1" });
   await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "chapter_audio_playback").at(-1).args.runId)).toBe("narrator-run");
   await finish(page);
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeEnabled();
   await expect(bar.getByRole("button", { name: /重做 \d+ 段/ })).toHaveCount(0);

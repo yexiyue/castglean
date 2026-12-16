@@ -1,7 +1,8 @@
-import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/action-feedback";
 import { CharacterDesignForm } from "@/components/casting/design-form";
+import { Disclosure } from "@/components/disclosure";
 import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
@@ -414,12 +415,12 @@ function ProjectCharacterCenter({
           <>
             {renderCandidates(candidatesForDetail)}
             {sharedCandidates.length > 0 && (
-              <details className="py-1">
-                <summary className="cursor-pointer text-xs text-muted-foreground">
-                  <Trans comment="尚未正式保存的声音">音色候选</Trans>
-                </summary>
+              <Disclosure
+                className="py-1"
+                title={<Trans comment="尚未正式保存的声音">音色候选</Trans>}
+              >
                 <div className="pt-2">{renderCandidates(sharedCandidates)}</div>
-              </details>
+              </Disclosure>
             )}
           </>
         }

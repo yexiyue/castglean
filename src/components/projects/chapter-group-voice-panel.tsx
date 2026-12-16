@@ -1,22 +1,31 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import {
+  type ByteRange,
+  type Chapter,
   commands,
   type GroupVoiceSetting,
   type Segment,
   type VoiceRef,
 } from "@/lib/bindings";
 import { sameVoice } from "@/lib/voice-audition";
+import {
+  ChapterVoiceAuditions,
+  useChapterVoiceAudition,
+} from "./chapter-voice-auditions";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
 export function ChapterGroupVoicePanel({
   projectId,
-  chapterId,
+  chapter,
+  sourceRange,
   versionId,
   segment,
   stale,
@@ -24,7 +33,8 @@ export function ChapterGroupVoicePanel({
   renderStyle,
 }: {
   projectId: string;
-  chapterId: string;
+  chapter: Chapter;
+  sourceRange?: ByteRange;
   versionId: string;
   segment: Segment;
   stale: boolean;
@@ -32,6 +42,8 @@ export function ChapterGroupVoicePanel({
   renderStyle: (voice: VoiceRef | null) => ReactNode;
 }) {
   const { t } = useLingui();
+  const sharedVoiceId = useId();
+  const chapterId = chapter.id;
   const [settings, setSettings] = useState<GroupVoiceSetting[] | null>(null);
   const [picker, setPicker] = useState<"shared" | "override" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +54,14 @@ export function ChapterGroupVoicePanel({
   const resources = useModelResources();
   const { bindings, failed, reading } = useChapterVoiceBindings(projectId);
   const studio = useVoiceStudio();
+  const audition = useChapterVoiceAudition({
+    projectId,
+    chapter,
+    key: JSON.stringify(["group", segment.id, picker]),
+    sourceRange: sourceRange ?? segment.range,
+    studio,
+    models: resources.entries,
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: The retry counter refreshes the same chapter settings.
   useEffect(() => {
@@ -169,17 +189,17 @@ export function ChapterGroupVoicePanel({
           </div>
           {picker && (
             <>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+              <FieldLabel htmlFor={sharedVoiceId} className="font-normal">
+                <Checkbox
+                  id={sharedVoiceId}
                   checked={picker === "shared"}
                   disabled={!canEdit}
-                  onChange={(event) =>
-                    setPicker(event.target.checked ? "shared" : "override")
+                  onCheckedChange={(checked) =>
+                    setPicker(checked ? "shared" : "override")
                   }
                 />
                 <Trans>应用到这组台词</Trans>
-              </label>
+              </FieldLabel>
               {(picker === "shared" ? shared : override) && (
                 <Button
                   size="xs"
@@ -191,25 +211,36 @@ export function ChapterGroupVoicePanel({
                 </Button>
               )}
               <CharacterVoicePicker
-                key={picker}
+                key={audition.scope}
                 libraryVoices={[]}
                 models={resources.entries}
-                busy={busy || resources.loading || !!resources.error}
+                busy={
+                  !canEdit ||
+                  audition.reading ||
+                  studio.pending ||
+                  resources.loading ||
+                  !!resources.error
+                }
                 studio={studio}
                 current={picker === "shared" ? shared : override}
                 targetLabel={picker === "shared" ? sharedLabel : overrideLabel}
                 workspaceId={projectId}
-                targetKey={JSON.stringify([
-                  chapterId,
-                  group.id,
-                  picker,
-                  picker === "override" ? segment.id : null,
-                ])}
+                targetKey={audition.scope}
                 modelsLoading={resources.loading}
                 modelsError={!!resources.error}
                 onModelsRetry={() => void resources.refresh()}
                 production
+                onAudition={audition.generate}
                 onPick={(voice) => void save(picker, voice)}
+              />
+              <ChapterVoiceAuditions
+                studio={studio}
+                models={resources.entries}
+                audition={audition}
+                visible
+                busy={!canEdit || audition.reading}
+                voice={picker === "shared" ? shared : override}
+                bind={canEdit ? (voice) => void save(picker, voice) : undefined}
               />
             </>
           )}

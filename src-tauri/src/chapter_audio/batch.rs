@@ -1,10 +1,11 @@
 //! Ordered chapter production, independent of playback and the assistant lifetime.
+mod prepare;
 mod store;
 mod worker;
 use super::{ChapterAudioError as Error, ChapterAudioMode};
 use crate::{
     ai::{self, Configuration, runs::Lease},
-    app_state::book_audio::BookAudioPreferences,
+    app_state::book_audio::{BookAudioChange, BookAudioPreferences, book_audio_settings},
     chapter_analysis,
     database::entity::chapter,
 };
@@ -42,6 +43,34 @@ pub(crate) struct ListeningBatchRequested {
     project_id: String,
     batch_id: String,
 }
+
+/// A committed checkpoint invalidates status reads. It never grants playback.
+#[derive(Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+pub(crate) struct ListeningBatchChanged(ListeningBatchRequested);
+
+impl Record {
+    fn purpose(&self) -> crate::tts_routing::Purpose {
+        if self.items.len() == 1 {
+            crate::tts_routing::Purpose::Listening
+        } else {
+            crate::tts_routing::Purpose::Production
+        }
+    }
+
+    fn identity(&self) -> ListeningBatchRequested {
+        ListeningBatchRequested {
+            project_id: self.project.clone(),
+            batch_id: self.id.clone(),
+        }
+    }
+
+    fn notify(&self, app: &tauri::AppHandle) {
+        if ListeningBatchChanged(self.identity()).emit(app).is_err() {
+            tracing::debug!(event = "listening_checkpoint_notification_failed");
+        }
+    }
+}
+
 pub(crate) fn init(app: &tauri::AppHandle, db: &DatabaseConnection) -> anyhow::Result<()> {
     tauri::async_runtime::block_on(store::interrupt_running(db))?;
     app.manage(Controller::default());
@@ -58,10 +87,7 @@ fn start_worker<'a>(
 ) -> &'a ListeningBatchRequested {
     let token = CancellationToken::new();
     let active = slot.insert(ActiveBatch {
-        request: ListeningBatchRequested {
-            project_id: record.project.clone(),
-            batch_id: record.id.clone(),
-        },
+        request: record.identity(),
         token: token.clone(),
     });
     app.state::<Controller>()
@@ -87,6 +113,7 @@ fn start_worker<'a>(
                 Ok(()) => {
                     *guard = None;
                     ctl.active.store(false, Ordering::Release);
+                    record.notify(&app);
                     break;
                 }
                 Err(error) => tracing::error!(%error, "retrying final batch checkpoint"),
@@ -99,12 +126,36 @@ fn start_worker<'a>(
     &active.request
 }
 
+/// Selecting a chapter with character voices is explicit even on a narrator book.
+#[derive(Clone, Copy, serde::Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum BatchTarget {
+    MultiRoleChapter,
+    BookRange { count: u32 },
+}
+
+impl BatchTarget {
+    fn count(self) -> u32 {
+        match self {
+            Self::MultiRoleChapter => 1,
+            Self::BookRange { count } => count,
+        }
+    }
+
+    fn mode(self, prefs: &BookAudioPreferences) -> ChapterAudioMode {
+        match self {
+            Self::MultiRoleChapter => ChapterAudioMode::MultiRole,
+            Self::BookRange { .. } => prefs.mode.unwrap_or(ChapterAudioMode::Narrator),
+        }
+    }
+}
+
 #[derive(Clone, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BatchRequest {
     pub project_id: String,
     pub first_chapter_id: String,
-    pub count: u32,
+    pub target: BatchTarget,
     pub request_id: String,
     pub configuration: Option<Configuration>,
     pub narrator: Option<crate::voice_binding::VoiceRef>,
@@ -125,7 +176,7 @@ pub(crate) async fn start_batch(
 ) -> Result<ListeningBatch, Error> {
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
-    if request.count == 0
+    if request.target.count() == 0
         || request.request_id.is_empty()
         || request.request_id.len() > 256
         || request.request_id.chars().any(char::is_control)
@@ -137,7 +188,9 @@ pub(crate) async fn start_batch(
     let db = app.state::<DatabaseConnection>();
     let project = &request.project_id;
     let same_range = |r: &Record| {
-        r.items.len() == request.count as usize
+        r.items.len() == request.target.count() as usize
+            && (!matches!(request.target, BatchTarget::MultiRoleChapter)
+                || r.mode == ChapterAudioMode::MultiRole)
             && r.items
                 .first()
                 .is_some_and(|i| i.source.chapter_id == request.first_chapter_id)
@@ -165,23 +218,29 @@ pub(crate) async fn start_batch(
     if slot.is_some() {
         return Err(Error::Busy);
     }
-    let mut prefs =
-        crate::app_state::book_audio::book_audio_settings(app.clone(), project.clone(), None)
-            .await
-            .map_err(|_| Error::ReadFailed)?
-            .preferences;
-    if assistant.is_some() && request.count == 1 {
-        prefs.mode = Some(ChapterAudioMode::MultiRole);
-    }
-    let record = admit_batch(db.inner(), request, prefs, assistant).await?;
-    let view = record
-        .view(db.inner())
+    let prefs = book_audio_settings(app.clone(), project.clone(), None)
         .await
-        .map_err(|_| Error::ReadFailed)?;
+        .map_err(|_| Error::ReadFailed)?
+        .preferences;
+    let switch_mode = matches!(request.target, BatchTarget::MultiRoleChapter)
+        && prefs.mode != Some(ChapterAudioMode::MultiRole);
+    let mut record = admit_batch(db.inner(), request, prefs, assistant).await?;
+    // The batch is durable. A failed preference write must not orphan or resubmit it.
+    if switch_mode {
+        record.settings_save_failed = book_audio_settings(
+            app.clone(),
+            record.project.clone(),
+            Some(BookAudioChange::Mode(record.mode)),
+        )
+        .await
+        .is_err();
+    }
+    // Once admitted the worker owns the batch, even if reading the reply fails.
+    let view = record.view(db.inner()).await.map_err(|_| Error::ReadFailed);
     if start_worker(&app, record, &mut slot).emit(&app).is_err() {
         tracing::debug!(event = "listening_batch_notification_failed");
     }
-    Ok(view)
+    view
 }
 
 async fn admit_batch(
@@ -215,11 +274,11 @@ async fn admit_batch(
         .filter(chapter::Column::ProjectId.eq(project))
         .filter(chapter::Column::Ordinal.gte(first.ordinal))
         .order_by_asc(chapter::Column::Ordinal)
-        .limit(u64::from(request.count))
+        .limit(u64::from(request.target.count()))
         .all(&tx)
         .await
         .map_err(|_| Error::ReadFailed)?;
-    if chapters.len() != request.count as usize {
+    if chapters.len() != request.target.count() as usize {
         return Err(Error::InvalidData);
     }
     let mut items = Vec::with_capacity(chapters.len());
@@ -243,7 +302,8 @@ async fn admit_batch(
         project: request.project_id,
         status: BatchStatus::Running,
         items,
-        mode: prefs.mode.unwrap_or(ChapterAudioMode::Narrator),
+        mode: request.target.mode(&prefs),
+        settings_save_failed: false,
         device: prefs.device,
         narrator: prefs.voice.or(request.narrator),
         configuration: request.configuration,
@@ -289,6 +349,18 @@ pub(crate) async fn listening_batch_status(
     batch_id: Option<String>,
 ) -> Result<Option<ListeningBatch>, Error> {
     let db = app.state::<DatabaseConnection>();
+    // A resumed batch keeps its original rowid. Prefer it to a newer finished range.
+    let batch_id = match batch_id {
+        Some(id) => Some(id),
+        None => app
+            .state::<Controller>()
+            .admission
+            .lock()
+            .await
+            .as_ref()
+            .filter(|active| active.request.project_id == project_id)
+            .map(|active| active.request.batch_id.clone()),
+    };
     let Some(record) = store::read(db.inner(), &project_id, batch_id.as_deref())
         .await
         .map_err(|_| Error::ReadFailed)?
@@ -370,6 +442,7 @@ pub(crate) async fn listening_batch_resume(
         .save(db.inner())
         .await
         .map_err(|_| Error::WriteFailed)?;
+    record.notify(&app);
     start_worker(&app, record, &mut slot);
     Ok(view)
 }
@@ -419,6 +492,7 @@ mod admission_tests {
                     action: ai::WorkspaceAction::Listen,
                     chapter_id: Some("chapter".into()),
                     analysis_base_revision: None,
+                    audition: None,
                     selection: None,
                 }),
                 request_id: uuid::Uuid::new_v4().to_string(),
@@ -449,11 +523,62 @@ mod admission_tests {
             project_id: "project".into(),
             first_chapter_id: "chapter".into(),
             request_id: run.id,
-            count: 1,
+            target: BatchTarget::MultiRoleChapter,
             configuration: Some(run.configuration),
             narrator: None,
         };
         (root, db, lease, request)
+    }
+
+    #[test]
+    fn ipc_exposes_listening_as_a_batch_only() {
+        let base = serde_json::json!({
+            "projectId":"p", "firstChapterId":"c", "requestId":"r",
+            "target":{"kind":"multi_role_chapter"}
+        });
+        let request: BatchRequest = serde_json::from_value(base.clone()).unwrap();
+        assert_eq!(request.target.count(), 1);
+        let mut old = base;
+        old.as_object_mut().unwrap().remove("target");
+        old["count"] = 1.into();
+        assert!(serde_json::from_value::<BatchRequest>(old).is_err());
+        assert!(
+            serde_json::from_str::<crate::chapter_audio::ChapterAudioInput>(
+                r#"{"mode":"listening"}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn chapter_and_range_freeze_different_intents_without_a_model() {
+        let (_root, db, _lease, mut request) = assistant_range().await;
+        request.configuration = None;
+        let prefs = BookAudioPreferences {
+            device: Some(crate::chapter_audio::ChapterAudioDeviceChoice::Cpu),
+            ..Default::default()
+        };
+        let chapter = admit_batch(&db, request.clone(), prefs.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(chapter.mode, ChapterAudioMode::MultiRole);
+        assert!(matches!(
+            chapter.device,
+            Some(crate::chapter_audio::ChapterAudioDeviceChoice::Cpu)
+        ));
+        assert!(chapter.configuration.is_none());
+        let changed = ListeningBatchChanged(chapter.identity());
+        assert_eq!(
+            serde_json::to_value(changed).unwrap(),
+            serde_json::json!({
+                "projectId":"project", "batchId":request.request_id
+            })
+        );
+        request.request_id = "range".into();
+        request.target = BatchTarget::BookRange { count: 1 };
+        let range = admit_batch(&db, request, prefs, None).await.unwrap();
+        assert_eq!(range.mode, ChapterAudioMode::Narrator);
+        assert_eq!(range.purpose(), crate::tts_routing::Purpose::Listening);
     }
 
     #[tokio::test]

@@ -441,9 +441,30 @@ async fn resolve_workspace_context(
             chapter_id: None,
             analysis_base_revision: None,
             selection: None,
+            audition: workspace_context.and_then(|context| context.audition),
         });
     }
     let mut context = workspace_context.ok_or(AiError::InvalidRequest)?;
+    if !matches!(
+        context.action,
+        WorkspaceAction::Auto | WorkspaceAction::Cast
+    ) || context.selection.is_some()
+    {
+        context.audition = None;
+    }
+    if let Some(audition) = &context.audition {
+        if context.action == WorkspaceAction::Auto
+            && context.chapter_id.as_deref() != Some(audition.source.chapter_id.as_str())
+        {
+            return Err(AiError::InvalidRequest);
+        }
+        if resumed_context.is_none() {
+            audition
+                .verify(tx, &project.id)
+                .await
+                .map_err(|_| AiError::Conflict)?;
+        }
+    }
     if resumed_context.is_none() {
         context.analysis_base_revision = None;
     }
@@ -552,6 +573,7 @@ async fn freeze_run_inputs(
             catalog,
             resume,
             instructions,
+            context.audition.as_ref(),
         )
         .await
         .map_err(|_| AiError::InvalidRequest)?;

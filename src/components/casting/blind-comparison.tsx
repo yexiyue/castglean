@@ -1,29 +1,53 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import { TtsRatingButtons } from "@/components/voices/tts-rating";
 import {
+  type AuditionPassage,
   type BindingAdoptionSource,
   type BindingTarget,
   type ComparisonView_Serialize as ComparisonView,
   commands,
   type VoiceRef,
 } from "@/lib/bindings";
+import { useWorkspaceState } from "@/lib/desktop-session";
+
+type Attempt = { key: string; id: string };
+type ComparisonDraft = {
+  text?: string;
+  offset: number;
+  previousId?: string;
+  request?: Attempt;
+  ballot?: Attempt;
+};
 
 export function CastingBlindComparison({
+  inline,
   projectId,
   runId,
+  passage,
   target,
   voices,
+  adoptionDisabled,
   onAdopt,
 }: {
+  inline: boolean;
   projectId: string;
   runId: string;
+  passage?: AuditionPassage | null;
   target: BindingTarget;
   voices: VoiceRef[];
+  adoptionDisabled: boolean;
   onAdopt: (voice: VoiceRef, source: BindingAdoptionSource) => Promise<void>;
 }) {
   const { t } = useLingui();
@@ -35,11 +59,19 @@ export function CastingBlindComparison({
   const [failed, setFailed] = useState(false);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [hasOlder, setHasOlder] = useState(false);
-  const [text, setText] = useState("");
-  const [offset, setOffset] = useState(0);
-  const request = useRef<{ key: string; id: string } | null>(null);
+  const [draft, setDraft] = useWorkspaceState<ComparisonDraft>(
+    projectId,
+    JSON.stringify(["blind-comparison", runId, target]),
+    { offset: 0 },
+  );
+  const { text: editedText, offset } = draft;
+  const paragraph =
+    passage?.kind === "available" ? Array.from(passage.text) : [];
+  const text = editedText ?? paragraph.slice(0, 120).join("");
+  const textId = useId();
+  const limitId = useId();
+  const truncated = paragraph.length > 120 && editedText === undefined;
   const voteHintId = useId();
-  const ballot = useRef<{ key: string; id: string } | null>(null);
   const scope = JSON.stringify(target);
   // biome-ignore lint/correctness/useExhaustiveDependencies: A read retry refreshes the same artifact.
   useEffect(() => {
@@ -51,8 +83,13 @@ export function CastingBlindComparison({
       .ttsComparisonHistory(projectId, runId, currentTarget, historyIndex)
       .then(([record, older]) => {
         if (!current) return;
-        setView(record);
-        setHasOlder(older);
+        // An unsent new round can sit above the most recent saved comparison.
+        const drafting =
+          historyIndex === 0 &&
+          record !== null &&
+          record.id === draft.previousId;
+        setView(drafting ? null : record);
+        setHasOlder(drafting || older);
         setFailed(false);
       })
       .catch(() => {
@@ -64,7 +101,7 @@ export function CastingBlindComparison({
     return () => {
       current = false;
     };
-  }, [projectId, runId, scope, readAttempt, historyIndex]);
+  }, [projectId, runId, scope, readAttempt, historyIndex, draft.previousId]);
 
   async function run(operation: () => Promise<void>) {
     setPending(true);
@@ -78,6 +115,23 @@ export function CastingBlindComparison({
     }
   }
 
+  function requestId(kind: "request" | "ballot", key: string): string {
+    const existing = draft[kind];
+    if (existing?.key === key) return existing.id;
+    const id = crypto.randomUUID();
+    setDraft((prev) => ({ ...prev, [kind]: { key, id } }));
+    return id;
+  }
+
+  function nextPair() {
+    setDraft((prev) => ({
+      ...prev,
+      offset: (prev.offset + 1) % voices.length,
+      previousId: view?.id ?? prev.previousId,
+      request: undefined,
+    }));
+  }
+
   async function generate() {
     let comparison = view;
     if (!comparison) {
@@ -85,16 +139,16 @@ export function CastingBlindComparison({
         voices[offset % voices.length],
         voices[(offset + 1) % voices.length],
       ];
-      const key = JSON.stringify([pair, text]);
-      if (request.current?.key !== key)
-        request.current = { key, id: crypto.randomUUID() };
+      // A default passage is revalidated by the host. Bind retries to the wire
+      // value even if a user types exactly the same words into the editor.
+      const submittedText = editedText?.trim() || null;
       comparison = await commands.ttsComparisonCreate({
-        id: request.current.id,
+        id: requestId("request", JSON.stringify([pair, submittedText])),
         projectId,
         runId,
         target,
         voices: pair,
-        text: text.trim() || null,
+        text: submittedText,
       });
       setView(comparison);
     }
@@ -109,19 +163,39 @@ export function CastingBlindComparison({
     <section aria-label={t`双样本盲听`} className="flex min-w-0 flex-col gap-2">
       {!view && !loading && !readFailed && voices.length >= 2 && (
         <>
-          <Textarea
-            rows={2}
-            maxLength={120}
-            aria-label={t`盲听文本`}
-            placeholder={t`默认使用角色台词，可改为自定义试听文本`}
-            value={text}
-            disabled={disabled}
-            onChange={(event) => setText(event.currentTarget.value)}
-          />
+          <Field className="gap-1">
+            <FieldLabel
+              htmlFor={textId}
+              className="sr-only"
+            >{t`盲听文本`}</FieldLabel>
+            <Textarea
+              id={textId}
+              rows={2}
+              aria-describedby={truncated ? limitId : undefined}
+              placeholder={
+                passage
+                  ? t`请输入试听文本`
+                  : t`默认使用角色台词，可改为自定义试听文本`
+              }
+              value={text}
+              disabled={disabled}
+              onChange={(event) => {
+                const text = Array.from(event.currentTarget.value)
+                  .slice(0, 120)
+                  .join("");
+                setDraft((prev) => ({ ...prev, text }));
+              }}
+            />
+            {truncated && (
+              <FieldDescription id={limitId} className="text-xs">
+                <Trans>盲听使用本段前 120 个字</Trans>
+              </FieldDescription>
+            )}
+          </Field>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={disabled}
+              disabled={disabled || (!!passage && !text.trim())}
               onClick={() => void run(generate)}
             >
               <Trans>生成两段试听</Trans>
@@ -131,9 +205,7 @@ export function CastingBlindComparison({
                 size="sm"
                 variant="ghost"
                 disabled={disabled}
-                onClick={() =>
-                  setOffset((value) => (value + 1) % voices.length)
-                }
+                onClick={nextPair}
               >
                 <Trans comment="Use a different candidate pair for a blind audio comparison">
                   换一组候选
@@ -158,6 +230,7 @@ export function CastingBlindComparison({
             className="flex flex-col gap-1.5 border-t border-border/60 py-2 first:border-t-0 first:pt-0"
           >
             <InlineVoicePreview
+              variant={inline ? "row" : "player"}
               showLabel
               label={label}
               name={label}
@@ -199,7 +272,7 @@ export function CastingBlindComparison({
                   size="xs"
                   variant="outline"
                   className="shrink-0"
-                  disabled={disabled}
+                  disabled={disabled || adoptionDisabled}
                   onClick={() => {
                     const identity = clip.identity;
                     if (identity)
@@ -217,8 +290,8 @@ export function CastingBlindComparison({
               </div>
             )}
             {clip.played && clip.ready && (
-              <fieldset className="min-w-0">
-                <legend className="sr-only">{t`${label}的评价`}</legend>
+              <FieldSet className="block min-w-0">
+                <FieldLegend className="sr-only">{t`${label}的评价`}</FieldLegend>
                 <TtsRatingButtons
                   rating={clip.rating}
                   pending={disabled}
@@ -235,7 +308,7 @@ export function CastingBlindComparison({
                     })
                   }
                 />
-              </fieldset>
+              </FieldSet>
             )}
           </div>
         );
@@ -262,15 +335,12 @@ export function CastingBlindComparison({
               const vote = next[0];
               if (vote !== "a" && vote !== "b" && vote !== "tie") return;
               void run(async () => {
-                const key = JSON.stringify([view.id, vote]);
-                if (ballot.current?.key !== key)
-                  ballot.current = { key, id: crypto.randomUUID() };
                 setView(
                   await commands.ttsComparisonVote(
                     projectId,
                     view.id,
                     vote,
-                    ballot.current.id,
+                    requestId("ballot", JSON.stringify([view.id, vote])),
                   ),
                 );
               });
@@ -304,9 +374,7 @@ export function CastingBlindComparison({
           variant="ghost"
           className="w-fit"
           onClick={() => {
-            request.current = null;
-            setHasOlder(true);
-            setOffset((value) => (value + 1) % voices.length);
+            nextPair();
             setView(null);
           }}
         >

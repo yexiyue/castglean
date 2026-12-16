@@ -104,6 +104,7 @@ export function mountPlayer(real = false, workspace?: QueueWorkspace) {
       return player.start(unitIndex, undefined, { offsetMs, follow: true, continueBook: true });
     },
     follow() { flushSync(() => batch.follow("p","batch")); },
+    batchCursor: () => batch.cursor,
     pauseBatch() { flushSync(() => batch.pause()); },
     resumeBatch() { flushSync(() => batch.resume()); },
     event(type: string) {

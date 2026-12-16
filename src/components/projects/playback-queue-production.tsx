@@ -86,7 +86,7 @@ export function QueueProduction({
               startListeningRange({
                 projectId,
                 firstChapterId: chapterId,
-                count: size,
+                target: { kind: "book_range", count: size },
                 configuration,
                 narrator,
               }),

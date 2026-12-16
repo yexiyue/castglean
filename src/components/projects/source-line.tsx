@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
+import { PlainButton } from "@/components/ui/button";
 import type { TextLine } from "@/lib/bindings";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +17,7 @@ export function SourceLine({
   highlight?: { start: number; end: number } | null;
   showLineNumbers?: boolean;
   located?: boolean;
-  onSelect?: (anchor: HTMLElement) => void;
+  onSelect?: (anchor: HTMLElement | null) => void;
   children?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -70,7 +71,7 @@ export function SourceLine({
       }}
     >
       {showLineNumbers && (
-        <button
+        <PlainButton
           type="button"
           data-slot="source-line-number"
           className={cn(
@@ -82,10 +83,22 @@ export function SourceLine({
           onClick={(event) => onSelect?.(event.currentTarget)}
         >
           {line.line + 1}
-        </button>
+        </PlainButton>
       )}
       <pre
         data-source-line={line.line}
+        onPointerUp={(event) => {
+          if (
+            event.button === 0 &&
+            line.text.trim() &&
+            window.getSelection()?.isCollapsed &&
+            event.target instanceof Element &&
+            !event.target.closest("[data-segment-id],button,[role=button]")
+          ) {
+            // A plain text click sets the passage without opening the line menu.
+            onSelect?.(null);
+          }
+        }}
         className="min-w-0 flex-1 font-sans text-sm leading-7 wrap-break-word whitespace-pre-wrap select-text"
       >
         {children ??

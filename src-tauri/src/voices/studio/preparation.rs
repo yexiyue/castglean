@@ -1,6 +1,6 @@
 //! Design resource preparation shares the typed download journal and progress aggregation.
-use super::tasks::cancelled;
 use super::*;
+use crate::engine::cancelled;
 use talechime::VoiceStudio;
 use tauri::Manager;
 use tauri_specta::Event;

@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test("pausing while waiting for the first or next unit preserves the batch cursor", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/__chapter-player");
   await page.evaluate(async () => {
     const { mountPlayer } = await import("/tests/helpers/chapter-player-fixture.tsx");
     const { commands } = await import("/src/lib/bindings.ts");
+    window.isTauri = true;
     let ready = 0;
     const player = mountPlayer();
     const status = () => ({
-      run: { id: "r", projectId: "p", chapterId: "c", chapterTitle: "C", status: "running" },
+      run: { id: "r", projectId: "p", chapterId: "c", chapterTitle: "C", mode:"narrator",status: "running",revision: ready },
+      arrangement: {revision:0,pauses:[]},
       units: [0, 1].map(index => ({
         index,
         status: index < ready ? "done" : "pending",
@@ -46,6 +48,37 @@ test("pausing while waiting for the first or next unit preserves the batch curso
   await page.evaluate(() => window.batchMedia.player.resumeBatch());
   await expect.poll(calls).toBe(2);
   expect(await page.evaluate(() => window.batchMedia.player.snapshot().src)).toMatch(/unit-1$/);
+});
+
+test("a newer audio choice releases a pending first-clip read without taking playback back", async ({ page }) => {
+  await page.goto("/__chapter-player");
+  await page.evaluate(async () => {
+    const { mountPlayer } = await import("/tests/helpers/chapter-player-fixture.tsx");
+    const { commands } = await import("/src/lib/bindings.ts");
+    const { pauseChapterPlayback } = await import("/src/lib/chapter-playback.ts");
+    window.isTauri = true;
+    const player = mountPlayer();
+    commands.listeningBatchStatus = async () => ({
+      id: "batch", projectId: "p", mode: "narrator", status: "running",
+      chapters: [{chapterId: "c", stage: "generating", runId: "r"}],
+    });
+    commands.chapterAudioStatus = () => new Promise(resolve => {
+      window.finishClipRead = () => {
+        pauseChapterPlayback();
+        resolve({
+          run: {id:"r",projectId:"p",chapterId:"c",mode:"narrator",status:"running"},
+          units: [{index:0,status:"done",mediaId:"old",durationMs:1200}],
+        });
+      };
+    });
+    window.batchProbe = player;
+    player.render(null);
+    player.follow();
+  });
+  await page.waitForFunction(() => !!window.finishClipRead);
+  await page.evaluate(() => window.finishClipRead());
+  await expect.poll(() => page.evaluate(() => window.batchProbe.batchCursor())).toBeNull();
+  expect(await page.evaluate(() => window.batchProbe.snapshot().playCalls ?? 0)).toBe(0);
 });
 
 test("pausing the current recording wins over a late playback plan", async ({ page }) => {

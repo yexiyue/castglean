@@ -1,40 +1,17 @@
-// UI helpers adapted from waves-cn (MIT); WaveSurfer 8 owns playback and plugins.
+// UI helpers adapted from waves-cn (MIT); WaveSurfer 8 owns the waveform and plugins.
 // https://github.com/Ziane-Badreddine/waves-cn
 import { useCallback, useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
 import { interruptedByPause, requiresPlaybackGesture } from "./media-playback";
 
-export function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60)
-    .toString()
-    .padStart(2, "0")}`;
-}
-
 // Canvas colors need computed values; HTML hover labels accept CSS variables.
-function useWaveColors() {
-  const [colors, setColors] = useState({
-    waveColor: "#64748b",
-    progressColor: "#2563eb",
-  });
-  useEffect(() => {
-    const update = () => {
-      const style = getComputedStyle(document.documentElement);
-      setColors({
-        waveColor: style.getPropertyValue("--muted-foreground").trim(),
-        progressColor: style.getPropertyValue("--primary").trim(),
-      });
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "style", "data-theme"],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return colors;
+function waveColors() {
+  const style = getComputedStyle(document.documentElement);
+  return {
+    waveColor: style.getPropertyValue("--muted-foreground").trim(),
+    progressColor: style.getPropertyValue("--primary").trim(),
+  };
 }
 
 export interface WavePlayerOptions {
@@ -60,7 +37,6 @@ export function useWavePlayer({
   );
   const container = useRef<HTMLDivElement>(null);
   const wavesurfer = useRef<WaveSurfer | null>(null);
-  const colors = useWaveColors();
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -76,6 +52,7 @@ export function useWavePlayer({
       media,
       peaks,
       duration,
+      ...waveColors(),
       height: 48,
       barWidth: 2,
       barGap: 2,
@@ -93,10 +70,16 @@ export function useWavePlayer({
       ],
     });
     wavesurfer.current = ws;
+    const observer = new MutationObserver(() => ws.setOptions(waveColors()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
     ws.setVolume(0.8);
     const unsubscribe = [
       ws.on("ready", () => {
         setIsReady(true);
+        setCurrentTime(ws.getCurrentTime());
         void ws.play().catch((error) => {
           // A webview can require a fresh click after loading the waveform.
           if (!requiresPlaybackGesture(error)) reportError(error);
@@ -109,15 +92,12 @@ export function useWavePlayer({
       ws.on("error", reportError),
     ];
     return () => {
+      observer.disconnect();
       for (const stop of unsubscribe) stop();
       ws.destroy();
       wavesurfer.current = null;
     };
   }, [src, media, peaks, duration, reportError]);
-
-  useEffect(() => {
-    wavesurfer.current?.setOptions(colors);
-  }, [colors]);
 
   const togglePlay = useCallback(() => {
     void wavesurfer.current?.playPause().catch(reportError);

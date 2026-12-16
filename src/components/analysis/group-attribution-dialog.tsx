@@ -1,6 +1,8 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +12,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -209,13 +218,13 @@ function GroupEditor({
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
-          <fieldset
+          <FieldSet
             disabled={busy || pending !== null}
             className="grid min-w-0 gap-2"
           >
-            <legend className="font-medium">
+            <FieldLegend variant="label" className="font-medium">
               <Trans>台词</Trans>
-            </legend>
+            </FieldLegend>
             {readError ? (
               <div
                 role="alert"
@@ -236,15 +245,18 @@ function GroupEditor({
                 <ul className="max-h-56 divide-y overflow-y-auto border-y">
                   {data.rows.map((row) => (
                     <li key={row.id}>
-                      <label className="flex min-h-11 cursor-pointer items-start gap-2 py-2">
-                        <input
-                          className="mt-0.5 size-4 shrink-0 accent-primary"
-                          type="checkbox"
+                      <FieldLabel
+                        className="min-h-11 w-full cursor-pointer items-start gap-2 py-2 font-normal"
+                        htmlFor={`${fieldId}-dialogue-${row.id}`}
+                      >
+                        <Checkbox
+                          id={`${fieldId}-dialogue-${row.id}`}
+                          className="mt-0.5"
+                          disabled={busy || pending !== null}
                           name="dialogue"
                           value={row.id}
                           checked={selected.has(row.id)}
-                          onChange={(event) => {
-                            const checked = event.currentTarget.checked;
+                          onCheckedChange={(checked) => {
                             setSelected((previous) => {
                               const next = new Map(previous);
                               if (checked) next.set(row.id, row);
@@ -260,7 +272,7 @@ function GroupEditor({
                           </span>
                           {row.text}
                         </span>
-                      </label>
+                      </FieldLabel>
                     </li>
                   ))}
                 </ul>
@@ -301,13 +313,15 @@ function GroupEditor({
                 <Trans>正在读取台词…</Trans>
               </p>
             )}
-          </fieldset>
+          </FieldSet>
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="grid gap-1" htmlFor={`${fieldId}-group`}>
-              <Trans comment="The scene-local group receiving the dialogue attribution">
-                群体
-              </Trans>
+          <FieldGroup className="grid gap-2 sm:grid-cols-2">
+            <Field className="gap-1">
+              <FieldLabel htmlFor={`${fieldId}-group`}>
+                <Trans comment="The scene-local group receiving the dialogue attribution">
+                  群体
+                </Trans>
+              </FieldLabel>
               <NativeSelect
                 id={`${fieldId}-group`}
                 name="group"
@@ -322,11 +336,13 @@ function GroupEditor({
                   </option>
                 ))}
               </NativeSelect>
-            </label>
-            <label className="grid gap-1" htmlFor={`${fieldId}-mode`}>
-              <Trans comment="Whether a crowd speaks in unison or an unnamed member speaks">
-                发言方式
-              </Trans>
+            </Field>
+            <Field className="gap-1">
+              <FieldLabel htmlFor={`${fieldId}-mode`}>
+                <Trans comment="Whether a crowd speaks in unison or an unnamed member speaks">
+                  发言方式
+                </Trans>
+              </FieldLabel>
               <NativeSelect
                 id={`${fieldId}-mode`}
                 name="mode"
@@ -339,13 +355,12 @@ function GroupEditor({
                 <option value="anonymous">{t`匿名发言`}</option>
                 <option value="chorus">{t`齐声`}</option>
               </NativeSelect>
-            </label>
+            </Field>
             {target === "new" && (
-              <label
-                className="grid gap-1 sm:col-span-2"
-                htmlFor={`${fieldId}-name`}
-              >
-                <Trans>群体名称</Trans>
+              <Field className="gap-1 sm:col-span-2">
+                <FieldLabel htmlFor={`${fieldId}-name`}>
+                  <Trans>群体名称</Trans>
+                </FieldLabel>
                 <Input
                   id={`${fieldId}-name`}
                   name="groupName"
@@ -355,18 +370,20 @@ function GroupEditor({
                   disabled={busy || pending !== null}
                   onChange={(event) => setName(event.currentTarget.value)}
                 />
-              </label>
+              </Field>
             )}
-          </div>
+          </FieldGroup>
 
-          <details className="text-muted-foreground">
-            <summary className="cursor-pointer">
+          <Disclosure
+            className="text-muted-foreground"
+            title={
               <Plural
                 value={selectedRows.length}
                 one="已选 # 条台词"
                 other="已选 # 条台词"
               />
-            </summary>
+            }
+          >
             <ol className="mt-1 max-h-24 list-decimal overflow-y-auto ps-6">
               {selectedRows.map((row) => (
                 <li key={row.id} className="wrap-anywhere">
@@ -374,7 +391,7 @@ function GroupEditor({
                 </li>
               ))}
             </ol>
-          </details>
+          </Disclosure>
           {protectedCount > 0 && (
             <p className="text-muted-foreground">
               <Plural

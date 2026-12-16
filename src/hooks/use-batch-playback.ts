@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { commands, events } from "@/lib/bindings";
+import { commands } from "@/lib/bindings";
+import { onListeningRequest } from "@/lib/listening-batches";
+import { useListeningBatch } from "./use-listening-batch";
 import {
   chapterPlaybackIntent,
   pauseChapterPlayback,
@@ -20,6 +22,7 @@ type Cursor = {
   intent: number;
   runId: string | null;
   paused: boolean;
+  mediaFailed?: boolean;
   advancing: boolean;
 };
 
@@ -62,21 +65,18 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
       !player.state.playing
     )
       player.toggle();
-    select({ ...c, paused: false, intent: chapterPlaybackIntent() });
+    select({
+      ...c,
+      paused: false,
+      mediaFailed: false,
+      intent: chapterPlaybackIntent(),
+    });
   };
   useEffect(() => {
     if (!isTauri()) return;
-    let live = true;
-    const sub = events.listeningBatchRequested.listen(({ payload }) => {
-      if (live) follow(payload.projectId, payload.batchId);
-    });
-    return () => {
-      live = false;
-      void sub.then(
-        (f) => f(),
-        () => {},
-      );
-    };
+    return onListeningRequest(({ projectId, batchId }) =>
+      follow(projectId, batchId),
+    );
   }, [follow]);
 
   const finished = player.state.finishedBatchChapter;
@@ -116,90 +116,103 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
   }, [cursor, finished, select]);
 
   const start = useEffectEvent(player.start);
+  const { batch } = useListeningBatch(cursor?.projectId, cursor?.batchId);
+  const item = cursor && batch?.chapters[cursor.index];
+  const previous =
+    cursor?.advancing && batch ? batch.chapters[cursor.index - 1] : undefined;
+  const unavailable =
+    !!batch &&
+    (!item ||
+      item.stage === "failed" ||
+      previous?.stage === "failed" ||
+      (batch.status !== "running" &&
+        !["completed", "reused"].includes(item.stage)));
+  const readyRun =
+    !previous || previous.stage === "completed" || previous.stage === "reused"
+      ? item?.runId
+      : null;
+  const mode = batch?.mode;
+  const chapter = item?.chapterId;
   useEffect(() => {
-    if (!cursor || cursor.runId || cursor.paused) return;
+    if (!cursor || cursor.runId) return;
+    if (unavailable || chapterPlaybackIntent() !== cursor.intent) {
+      select(null);
+      return;
+    }
+    if (cursor.paused || !readyRun || !chapter || !mode) return;
+
+    // Batch stages and the first readable unit advance independently.
+    const target = cursor;
     let live = true;
+    let failedReads = 0;
     let timer: ReturnType<typeof setTimeout>;
     const allowed = () =>
       live &&
-      current.current === cursor &&
-      chapterPlaybackIntent() === cursor.intent;
-    async function check() {
-      if (!cursor || !live) return;
-      if (!allowed()) {
-        if (current.current === cursor) select(null);
-        return;
-      }
+      current.current === target &&
+      chapterPlaybackIntent() === target.intent;
+    const stillWaiting = () => {
+      if (allowed()) return true;
+      if (live && current.current === target) select(null);
+      return false;
+    };
+    const check = async () => {
+      if (!stillWaiting()) return;
       try {
-        const batch = await commands.listeningBatchStatus(
-          cursor.projectId,
-          cursor.batchId,
+        const status = await commands.chapterAudioStatus(
+          target.projectId,
+          chapter,
+          mode,
+          readyRun,
+          true,
         );
-        if (!allowed()) {
-          if (live && current.current === cursor) select(null);
-          return;
-        }
-        const previous = cursor.advancing
-          ? batch?.chapters[cursor.index - 1]
-          : null;
-        const item = batch?.chapters[cursor.index];
+        if (!stillWaiting()) return;
         if (
-          !batch ||
-          !item ||
-          item.stage === "failed" ||
-          previous?.stage === "failed" ||
-          ((batch.status === "stopped" || batch.status === "interrupted") &&
-            !["completed", "reused"].includes(item.stage))
-        ) {
-          select(null);
-          return;
-        }
-        // The last unit can finish playing while the producer is still committing the chapter.
-        if (
-          item.runId &&
-          (!previous ||
-            previous.stage === "completed" ||
-            previous.stage === "reused")
-        ) {
-          const status = await commands.chapterAudioStatus(
-            batch.projectId,
-            item.chapterId,
-            batch.mode,
-            item.runId,
-            true,
-          );
-          const first = status?.units.find((u) => u.status !== "empty");
-          if (allowed() && status && first?.mediaId) {
-            const played = await start(first.index, status, {
-              batchId: batch.id,
-              follow: true,
-              allowed,
-            });
-            if (live && current.current === cursor) {
-              select(
-                played || allowed()
-                  ? {
-                      ...cursor,
-                      runId: item.runId,
-                      intent: chapterPlaybackIntent(),
-                    }
-                  : null,
-              );
-            }
-            return;
+          !status ||
+          status.run.id !== readyRun ||
+          status.run.projectId !== target.projectId ||
+          status.run.chapterId !== chapter ||
+          status.run.mode !== mode
+        )
+          throw new Error("Unavailable listening target");
+        const first = status.units.find((u) => u.status !== "empty");
+        if (first?.mediaId) {
+          const played = await start(first.index, status, {
+            batchId: target.batchId,
+            follow: true,
+            allowed,
+          });
+          if (live && current.current === target) {
+            select(
+              played || allowed()
+                ? {
+                    ...target,
+                    runId: readyRun,
+                    intent: chapterPlaybackIntent(),
+                  }
+                : null,
+            );
           }
+          return;
         }
+        if (status.run.status === "succeeded")
+          throw new Error("Missing first clip");
+        failedReads = 0;
       } catch {
-        /* A transient status read can be retried while the listening intent is current. */
+        // Retry one transient read, then let the user retry without resubmitting production.
+        if (!stillWaiting()) return;
+        if (++failedReads >= 2) {
+          select({ ...target, paused: true, mediaFailed: true });
+          return;
+        }
       }
       if (live) timer = setTimeout(() => void check(), 500);
-    }
+    };
     void check();
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [cursor, select]);
+  }, [cursor, chapter, mode, readyRun, unavailable, select]);
 
   // Manual playback from another surface supersedes this batch.
   useEffect(() => {

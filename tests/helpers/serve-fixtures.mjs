@@ -8,6 +8,7 @@ const fixtures = new Map([
   ["/__split-confirm", "split-confirm"],
   ["/__heading-rules", "heading-rules"],
   ["/__wave-player", "wave-player"],
+  ["/__chapter-player", "chapter-player"],
   ["/__pause-form", "pause-form"],
   ["/__voice-name-form", "voice-name-form"],
   ["/__geometry", "geometry"],

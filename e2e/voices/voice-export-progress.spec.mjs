@@ -70,15 +70,15 @@ test("batch export stays in place, reads real stages and retries the same select
   await action.focus();
   await page.keyboard.press("Enter");
   const progress = slot.getByRole("progressbar");
-  await expect(progress).toHaveAttribute("value", "1");
-  await expect(progress).toHaveAttribute("max", "2");
+  await expect(progress).toHaveAttribute("aria-valuenow", "1");
+  await expect(progress).toHaveAttribute("aria-valuemax", "2");
   const packing = slot.getByRole("button", { name: "正在打包 1/2" });
   await expect(packing).toBeFocused();
   await expectSameBounds(packing, before);
   await expect(page.getByRole("heading", { name: "导出音色包" })).toHaveCount(0);
   await page.evaluate(() => window.voiceExportFixture.update(100, { stage:"Writing", completed:2 }));
   await expect(slot.getByRole("button", { name: "正在保存音色包" })).toBeVisible();
-  await expect(progress).not.toHaveAttribute("value");
+  await expect(progress).not.toHaveAttribute("aria-valuenow");
   await expect(slot.getByText(/已保存/)).toHaveCount(0);
   await first.uncheck();
   await slot.getByRole("button", { name: "取消导出" }).click();
@@ -135,7 +135,7 @@ test("the voice detail owns its export and restores the action when the picker c
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = false; });
   await action.click();
   await expect(slot.getByRole("progressbar")).toBeVisible();
-  await expect(slot.getByRole("progressbar")).not.toHaveAttribute("value");
+  await expect(slot.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
   await management.getByRole("button", { name: "Close", exact: true }).click();
   await expect(management).toBeHidden();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();

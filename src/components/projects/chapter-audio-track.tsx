@@ -1,3 +1,4 @@
+import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -72,7 +73,6 @@ export function ChapterAudioTrack({
   nextAction,
   queueWorkspace,
   narratorSelected,
-  analysisReady,
   settingsFailed,
   settingsOpen,
   onOptions,
@@ -90,8 +90,7 @@ export function ChapterAudioTrack({
   pauseDirtyGuard,
   onStart,
   onCheck,
-  onListen,
-  listenDisabled,
+  listening,
   checkOpen,
 }: {
   audio: ChapterAudio;
@@ -100,7 +99,6 @@ export function ChapterAudioTrack({
   nextAction?: React.ReactNode;
   queueWorkspace?: QueueWorkspace;
   narratorSelected: boolean;
-  analysisReady: boolean;
   settingsFailed?: boolean;
   settingsOpen?: boolean;
   onOptions: () => void;
@@ -116,8 +114,7 @@ export function ChapterAudioTrack({
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
-  onListen?: () => void;
-  listenDisabled?: boolean;
+  listening: ChapterListening;
   onPauseSelect: (index: number | null) => Promise<boolean>;
   onPauseCommitted: (index: number | null) => void;
   onLocate: (range: { start: number; end: number }) => void;
@@ -511,14 +508,12 @@ export function ChapterAudioTrack({
       player={player}
       open={open}
       narratorSelected={narratorSelected}
-      analysisReady={analysisReady}
       settingsFailed={settingsFailed}
       settingsOpen={settingsOpen}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}
-      onListen={onListen}
-      listenDisabled={listenDisabled}
+      listening={listening}
       checkOpen={checkOpen}
       onLocate={onLocate}
       onReturn={onReturn}

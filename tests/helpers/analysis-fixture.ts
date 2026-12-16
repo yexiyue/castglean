@@ -15,6 +15,10 @@ const chapterLines = longChapter ? 301 : groupSpeech ? groupLines.length + 1 : 4
 const cleanupTitles = fixtureParams.has("chapterCleanup") ? ["前置内容", "第1章 山雨", "第2章 长街", "第2章 长街", "第7章 来客", "第7章 归途"] : null;
 const titles = cleanupTitles ?? Array.from({ length: 3 }, (_, i) => `第${i + 1}章 山雨`);
 const lines = titles.flatMap((title, i) => [`${title}\r\n`, ...(cleanupTitles && i === 2 ? ["\n", "\r\n", "\n"] : longChapter ? Array.from({length:300}, (_, n) => `山风穿过长街，第${n + 1}步，阿岚与小舟向前走去。\n`) : groupSpeech ? groupLines : [speakerDisplay ? dialogue.join(" ") + "\n" : "阿岚说：“我们走吧。”\n", "小舟想，也许天快亮了。\r\n", "山风穿过长街。\n"])]);
+if (fixtureParams.has("paragraphAuditions")) {
+  lines[2] = "　　第二段里有🪶一根羽毛。\r\n";
+  lines[3] = "落叶".repeat(249) + "🪶光和雨。\n";
+}
 let offset = 0;
 export const sourceLines = lines.map((text, line) => { const start = offset; offset += encoder.encode(text).length; return { line, start, end: offset, text }; });
 const chapters = titles.map((title, i) => ({ id: `chapter-${i}`, sourceId: "source", title, heading: cleanupTitles && i === 0 ? null : i * chapterLines, start: sourceLines[i * chapterLines].start, end: sourceLines[(i + 1) * chapterLines - 1].end, volumeId: null, predecessorIds: [] }));
@@ -56,6 +60,9 @@ const castProfiles = [
 ];
 const castSuggestion = {
   runId: "cast-run", createdAt: "", charactersStale: false, catalogStale: false,
+  audition: fixtureParams.has("castingParagraph")
+    ? fixtureParams.has("lostParagraph") ? {kind:"unavailable"} : {kind:"available", text:"落叶".repeat(59) + "🪶这就是这一段。"}
+    : null,
   targets: [
     { target: { kind: "narrator" }, profile: "沉稳男声",
       voiceCandidates: fixtureParams.get("castingDesign") === "only" ? [] : [
@@ -72,8 +79,22 @@ const castSuggestion = {
       voiceCandidates: [{ voice: { kind: "library", id: "voice-lib-1" }, label: "库内少年", reason: "音色接近", validity: "valid" }],
       design: null },
   ],
-  rejected: [], previews: fixtureParams.has("castingGenerated") ? [{
+  rejected: [], previews: fixtureParams.has("castingApprovedPreset") ? [{
+    id: "cast-preview", target: { kind:"narrator" }, status:"available",
+    voice: {kind:"preset",backend:"kokoro",model:"kokoro",voice:"af_bella"},
+    text:"在河边说一句晚安。", design:null, candidate:null,
+  }, ...(fixtureParams.has("castingDuo") ? [{
+    id: "cast-preview-2", target: { kind: "character", character_id: "character-a" },
+    status: "available", voice: { kind: "library", id: "voice-lib-1" },
+    text: fixtureParams.has("editedPreview") ? "另一句试听。" : "在河边说一句晚安。",
+    design: null, candidate: null,
+  }] : [])] : fixtureParams.has("castingParagraph") ? [{
+    id: "cast-unapproved", target: {kind:"narrator"}, status:"unapproved",
+    voice: {kind:"preset", backend:"kokoro", model:"kokoro", voice:"af_heart"},
+    design:null, candidate:null,
+  }] : fixtureParams.has("castingGenerated") ? [{
     id: "cast-preview", target: { kind: "narrator" }, voice: null,
+    text: "批准时修改过的试听文本。",
     design: { engine: "qwen-design", prompt: "沉稳的叙述声" },
     candidate: { id: "cast-designed", name: "旁白设计候选" }, status: "available",
   }] : [],
@@ -81,6 +102,13 @@ const castSuggestion = {
 const binding = (id: string) => { const c = chapters.find(c => c.id === id)!; return { projectId: "fixture-project", chapterId: id, sourceId: "source", sha256: "a".repeat(64), start: c.start, end: c.end }; };
 function makeSegments(id: string) {
   const chapter = binding(id);
+  if (fixtureParams.has("paragraphAuditions")) {
+    return [{
+      id: "shared-narrator", kind: "narration", attribution: { state: "narrator" },
+      range: { start: chapter.start, end: chapter.end },
+      review: "unreviewed", reason: "连续旁白", evidence: [],
+    }];
+  }
   return sourceLines.filter((line) => line.start >= chapter.start && line.end <= chapter.end).flatMap((line) => {
     if (groupSpeech) {
       const index = line.line % chapterLines;
@@ -180,7 +208,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  }
  case "local_project_text": { const chunk = sourceLines.slice(a.line, a.line + a.count); value = { sourceId: "source", sha256: "a".repeat(64), lines: chunk, nextLine: a.line + chunk.length < sourceLines.length ? a.line + chunk.length : null }; break; }
  case "chapter_analysis_result_target": { const versionId = candidates.get(a.resultId)?.versionId ?? a.resultId; const segments=versions.get(versionId); const c=chapters.find(c=>c.start===segments?.[0]?.range.start); if(!c) throw "not_found"; value=binding(c.id); break; }
- case "chapter_analysis_snapshot": { const state = states.get(a.chapterId); const segments = state ? versions.get(state.versionId) : []; value = { binding: binding(a.chapterId), revision: state?.revision ?? 0, humanRevision: state?.humanRevision ?? 0, versionId: state?.versionId ?? null, stale: !!(window as any).fixture.staleAnalysis, segmentCount: segments.length, unassignedCount: segments.filter((s: any) => s.kind === "unassigned").length, unreviewedCount: segments.filter((s: any) => s.review === "unreviewed").length, candidateIds: [...candidates.values()].filter(c => c.chapterId === a.chapterId && c.status === "pending").map(c => c.id), canUndo: !!state?.previous }; break; }
+ case "chapter_analysis_snapshot": { const state = states.get(a.chapterId); const segments = state ? versions.get(state.versionId) : []; value = { binding: binding(a.chapterId), revision: state?.revision ?? 0, humanRevision: state?.humanRevision ?? 0, versionId: state?.versionId ?? null, stale: !!(window as any).fixture.staleAnalysis, segmentCount: segments.length, speakerCount:new Set(segments.filter((s:any)=>s.attribution.state==="resolved").map((s:any)=>s.attribution.character_id)).size, fallbackCount:segments.filter((s:any)=>["unknown","ambiguous","unassigned"].includes(s.attribution.state)).length, unassignedCount: segments.filter((s: any) => s.kind === "unassigned").length, unreviewedCount: segments.filter((s: any) => s.review === "unreviewed").length, candidateIds: [...candidates.values()].filter(c => c.chapterId === a.chapterId && c.status === "pending").map(c => c.id), canUndo: !!state?.previous }; break; }
  case "chapter_analysis_directory": value = [...states.entries()].map(([chapterId, s]) => ({ chapterId, versionId: s.versionId, revision: s.revision, segmentCount: versions.get(s.versionId).length, unreviewedCount: versions.get(s.versionId).filter((s: any) => s.review === "unreviewed").length, stale: false })); break;
  case "chapter_analysis_progress": {
    const fixture = (window as any).fixture;
@@ -231,6 +259,14 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
   break;
  }
  case "chapter_analysis_segments": value = {segments:(versions.get(a.versionId) ?? []).filter((s: any) => s.range.start < a.range.end && s.range.end > a.range.start),nextStart:null}; break;
+ case "chapter_analysis_audition_text": {
+   const raw = encoder.encode(lines.join(""));
+   const excerpt = new TextDecoder("utf-8", { fatal: true }).decode(raw.slice(a.range.start, a.range.end));
+   const line = excerpt.trimStart().split(/[\r\n]/, 1)[0].trimEnd();
+   if (!line || line.includes("\0")) throw "invalid_data";
+   value = Array.from(line).slice(0, 500).join("");
+   break;
+ }
  case "chapter_analysis_version_excerpt":
  case "chapter_analysis_excerpt": { const raw = encoder.encode(lines.join("")); value = { range: a.range, text: new TextDecoder().decode(raw.slice(a.range.start, a.range.end)), line: sourceLines.find(l => l.start <= a.range.start && l.end > a.range.start)?.line ?? 0, truncated: false }; break; }
  case "agent_session_activity":
@@ -439,6 +475,24 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    const reply = history.messages.find((m:any) => m.id === "scenario-result");
    reply.toolCalls = [];
+   if (scenario === "casting-card" && fixtureParams.has("continuedCasting")) {
+     // A decision is a new run. The source run remains waiting in persisted history.
+     const prior = { ...history.run, id: "initial-cast", status: "waiting_for_input" };
+     history.runs.unshift(prior);
+     history.run.retryOf = prior.id;
+     history.contexts[prior.id] = prior.workspaceContext;
+     history.records[0].runId = prior.id;
+     history.records.splice(1, 0,
+       { ...history.records[1], id: "proposal", runId: prior.id, results: [] },
+       { ...history.records[0], id: "decision", runId: history.run.id },
+     );
+     const call = { id: "offer", type: "function", function: { name: "propose_auditions", arguments: "{}" } };
+     history.messages.splice(1, 0,
+       { id: "proposal", role: "assistant", toolCalls: [call] },
+       { id: "proposal:tool", role: "tool", toolCallId: call.id, content: JSON.stringify({ output: { ok: true } }) },
+       { id: "decision", role: "user", content: "已批准选中的试听。" },
+     );
+   }
    if (fixtureParams.has("analysisList")) {
      const name = "analyze_chapters";
      const args = { chapter_ids: ["chapter-0", "chapter-1"] };
@@ -468,12 +522,13 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    history.runs = [history.run];
    history.interrupts = resumed ? [] : [{id:"question",reason:"human_input",message:"使用哪种标题规则？",toolCallId:"ask",responseSchema:{type:"string"}}];
    if (fixtureParams.has("agentApproval") && !resumed) {
-     history.run.workspaceContext = {action:"cast", chapterId:null};
+     history.run.workspaceContext = fixtureParams.get("agentApproval") === "auto"
+       ? {action:"auto", chapterId:"chapter-0"} : {action:"cast", chapterId:null};
      history.contexts[history.run.id] = history.run.workspaceContext;
      history.interrupts = [{
        id:"audition", reason:"casting_audition_approval", responseSchema:{type:"object"},
-       metadata:{castingAuditionPlan:{items:[{id:"voice", targetName:"旁白", text:"公开试听文本",
-         resource:"Ready", source:{kind:"directory", label:"候选", backend:"qwen", model:"clone", device:"Cpu"}}]}}
+       metadata:{castingRunId:history.run.id,castingAuditionPlan:{items:[{id:"voice", targetName:"旁白", text:"公开试听文本",
+         resource:"Ready", source:{kind:"directory", label:"Heart", backend:"kokoro", model:"kokoro", device:"Cpu"}}]}}
      }];
    }
    if(fixtureParams.has("agentLong") && !resumed) history.interrupts[0].message="长问题：请确认标题规则与原文范围。".repeat(55);
@@ -492,7 +547,7 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  const replyId = `reply-${serial}`;
  const results = analyzing ? [{ kind: "chapter_analysis", id: versionId, summary: "待审阅初稿" }]
   : splitting ? [{kind:"chapter_split_proposal",id:"split-candidate",summary:"分章候选"}] : [];
- if (fixtureParams.has("batchFromAssistant")) {
+ if (!analyzing && fixtureParams.has("batchFromAssistant")) {
    const fixture = (window as any).fixture;
    fixture.listeningBatchId = runId;
    fixture.notifyListeningBatch(runId);
@@ -869,6 +924,10 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    value = structuredClone(comparison); break;
  }
  case "casting_preview_audio": {
+   if (fixtureParams.has("castingDuo") && a.runId === "cast-run" && a.previewId === "cast-preview-2") {
+     value = fixtureParams.has("sharedRecording") ? "synthetic-casting-audio" : "synthetic-casting-audio-2";
+     break;
+   }
    if (a.runId !== "cast-run" || a.previewId !== "cast-preview") throw "not_found";
    value = "synthetic-casting-audio";
    break;

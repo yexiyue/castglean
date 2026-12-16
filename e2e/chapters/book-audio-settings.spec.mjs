@@ -174,7 +174,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   const settings = page.getByRole("region", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
-  const listen = settings.getByRole("button", { name: "多角色朗读" });
+  const listen = settings.getByRole("button", { name: "分析角色并播放" });
   await expect(listen).toBeEnabled();
   await deferStyleSave(page);
   await style.click();
@@ -195,7 +195,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await expect(primary).toBeEnabled();
   await listen.click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls
-    .filter(({command}) => command === "agent_start").map(({args}) => args.request.workspaceContext.action))).toEqual(["listen"]);
+    .filter(({command}) => command === "listening_batch_start").map(({args}) => args.request.target))).toEqual([{kind:"multi_role_chapter"}]);
 });
 
 test("failed style saves block new production until the saved preferences are reloaded", async ({ page }) => {
@@ -203,7 +203,7 @@ test("failed style saves block new production until the saved preferences are re
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
-  const listen = settings.getByRole("button", { name: "多角色朗读" });
+  const listen = settings.getByRole("button", { name: "分析角色并播放" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   await expect(listen).toBeEnabled();
   await deferStyleSave(page);
@@ -226,7 +226,7 @@ test("failed style saves block new production until the saved preferences are re
 
 for (const { mode, start, runId, fixture } of [
   { mode: "单音色旁白", start: "开始听", runId: "narrator-run", fixture: "" },
-  { mode: "多角色", start: "生成本章音频", runId: "audio-run", fixture: "&analysis=1&groupSpeech=1" },
+  { mode: "多角色", start: "自动配音并播放", runId: "audio-run", fixture: "&analysis=1&groupSpeech=1" },
 ]) {
   test(`a chapter can regenerate with style without new AI analysis (${mode})`, async ({ page }) => {
     await page.goto(`/project/fixture-project?fixture=desktop&audio=1&emotionModel=ready${fixture}`);
@@ -235,7 +235,7 @@ for (const { mode, start, runId, fixture } of [
     await open.click();
     await settings.getByRole("radio", { name: mode }).check();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: start, exact: true }).click();
+    await page.locator('[data-slot="chapter-playback-bar"]').getByRole("button", { name: start, exact: true }).click();
     await page.waitForFunction(() => !!window.fixture.audio);
     await page.evaluate(() => {
       const { run, units } = window.fixture.audio;
@@ -256,7 +256,7 @@ for (const { mode, start, runId, fixture } of [
     await regenerate.click();
     await expect.poll(() => page.evaluate(() => window.fixture.calls
       .filter(({ command }) => command === "chapter_audio_start")
-      .map(({ args }) => args.request.inherit_from))).toEqual([null, runId]);
+      .map(({ args }) => args.request.inherit_from))).toEqual(mode === "多角色" ? [runId] : [null, runId]);
     expect(await page.evaluate(() => window.fixture.calls.some(({ command }) => command === "agent_start"))).toBe(false);
   });
 }

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/combobox";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
+import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   commands,
@@ -94,7 +95,7 @@ export function CharacterVoicePicker({
     `${draftKey}:choice`,
     current,
   );
-  const presets = models.filter(
+  const presets = useOrderedVoiceModels(models).filter(
     (entry) => entry.voice_catalog.length > 0 && entry.resource === "Ready",
   );
   const library: VoiceChoice[] = production

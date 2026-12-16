@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   type ChapterGrouping,
   maxChapterGroupSize,
@@ -90,14 +91,14 @@ export function ChapterDirectoryOptions({
         <PopoverTitle id={`${id}-title`}>{title}</PopoverTitle>
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <label
+            <FieldLabel
               htmlFor={`${id}-enabled`}
               className="cursor-pointer text-sm leading-none select-none"
             >
               <Trans comment="Groups unvolumed audiobook chapters into ranges of their printed chapter numbers.">
                 按章号分组
               </Trans>
-            </label>
+            </FieldLabel>
             <Switch
               id={`${id}-enabled`}
               size="sm"
@@ -126,6 +127,7 @@ export function ChapterDirectoryOptions({
             >
               <Field data-invalid={invalid || undefined}>
                 <FieldLabel
+                  id={`${id}-size-label`}
                   htmlFor={`${id}-size`}
                   className="text-xs text-muted-foreground"
                 >
@@ -133,28 +135,29 @@ export function ChapterDirectoryOptions({
                     每组章数
                   </Trans>
                 </FieldLabel>
-                <div className="grid grid-cols-3 gap-1">
-                  {GROUP_SIZE_PRESETS.map((preset) => {
-                    const active = grouping.size === preset && !invalid;
-                    return (
-                      <Button
-                        key={preset}
-                        type="button"
-                        size="xs"
-                        variant={active ? "secondary" : "ghost"}
-                        aria-pressed={active}
-                        className="tabular-nums"
-                        onClick={() => {
-                          setSizeText(String(preset));
-                          setInvalid(false);
-                          onChange({ enabled: true, size: preset });
-                        }}
-                      >
-                        {preset}
-                      </Button>
-                    );
-                  })}
-                </div>
+                <ToggleGroup
+                  aria-labelledby={`${id}-size-label`}
+                  value={invalid ? [] : [String(grouping.size)]}
+                  className="grid w-full grid-cols-3"
+                  spacing={1}
+                  size="sm"
+                  onValueChange={([value]) => {
+                    if (!value) return;
+                    setSizeText(value);
+                    setInvalid(false);
+                    onChange({ enabled: true, size: Number(value) });
+                  }}
+                >
+                  {GROUP_SIZE_PRESETS.map((preset) => (
+                    <ToggleGroupItem
+                      key={preset}
+                      value={String(preset)}
+                      className="h-6 text-xs tabular-nums"
+                    >
+                      {preset}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
                 <Input
                   ref={sizeInput}
                   id={`${id}-size`}

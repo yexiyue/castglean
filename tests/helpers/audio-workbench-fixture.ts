@@ -301,7 +301,7 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
   }
   if (command === "chapter_audio_start") {
     const request = args.request;
-    const mode = args.input.mode === "listening" ? "multi_role" : args.input.mode;
+    const mode = args.input.mode;
     if (fixture.noAnalysis && mode === "multi_role") throw { blocked: { blockers: [{ kind: "no_analysis", count: 1, line: 0, characterId: null, characterName: null, segmentId: null, range: null, detail: null }] } };
     if (fixture.missingVoice && mode === "multi_role") throw { blocked: { blockers: [{ kind: "missing_binding", count: 1, line: 1, characterId: "character-a", characterName: "阿岚", segmentId: "missing", range: { start: 0, end: 1 }, detail: null }] } };
     const parent = request.run_id ?? request.inherit_from;
@@ -369,11 +369,16 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
         arrangement: { ...structuredClone(source.arrangement), runId: derivedId, stale: false },
       };
       entry.run.completedUnits = entry.units.filter((unit: any) => unit.status === "done").length;
+    } else if (versions.has(fresh.run.id)) {
+      // A full regeneration must not replace the run that is still playing.
+      fresh.run.id = `${fresh.run.id}-${versions.size + 1}`;
+      fresh.arrangement.runId = fresh.run.id;
     }
     register(entry);
     return { handled: true, value: snapshot(entry) };
   }
   if (command === "chapter_audio_status" && fixture.failAudioRead) throw "read_failed";
+  if (command === "chapter_audio_status" && args.runId && args.completeOnly && fixture.failFirstClip) throw "read_failed";
   if (command === "chapter_audio_status") {
     const result = args.runId
       ? versions.get(args.runId)

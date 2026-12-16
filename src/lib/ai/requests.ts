@@ -98,6 +98,29 @@ function turnInput(
   };
 }
 
+function turnContext(
+  context: ModelBinding["workspaceContext"],
+  intent: Intent,
+) {
+  if (!context) return null;
+  const { audition, ...base } = context;
+  const { action, selection } = intent;
+  const task =
+    action === "retry" || action === "message" ? context.action : action;
+  const includePassage =
+    audition &&
+    !selection &&
+    action !== "retry" &&
+    (task === "auto" || task === "cast");
+  return {
+    ...base,
+    action: task,
+    ...(selection && { chapterId: selection.source.chapterId, selection }),
+    ...(task === "cast" && { chapterId: null }),
+    ...(includePassage && { audition }),
+  };
+}
+
 /** A start may have committed even when the IPC reply was lost. Only an
  * explicit recovery action may send the same frozen request again. */
 export class AgentRequests {
@@ -133,24 +156,10 @@ export class AgentRequests {
     if (input.threadId !== this.options.sessionId)
       throw new AiRequestError(this.options.failureText(), "invalid_request");
     const binding = this.binding();
-    const { action, selection } = intent;
-    const context = binding.workspaceContext;
     const request = {
       ...binding,
       input: turnInput(input, run, intent),
-      workspaceContext: context
-        ? {
-            ...context,
-            ...(selection
-              ? { chapterId: selection.source.chapterId, selection }
-              : {}),
-            ...(action === "cast" ? { chapterId: null } : {}),
-            action:
-              action === "retry" || action === "message"
-                ? context.action
-                : action,
-          }
-        : null,
+      workspaceContext: turnContext(binding.workspaceContext, intent),
     };
     return this.accept(request, closed);
   }
@@ -179,23 +188,29 @@ export class AgentRequests {
     }
     if (!pending.begin(request))
       throw new AiRequestError(failureText(), "busy");
-    const run = await this.dispatch(request);
-    pending.resolve(request);
-    return run;
+    try {
+      const run = await this.dispatch(request);
+      pending.resolve(request);
+      return run;
+    } catch (error) {
+      // dispatch already tried the host status lookup. Only now can the
+      // caller meaningfully check or recover the original request.
+      pending.unconfirmed(request);
+      throw error;
+    }
   }
 
   async recover(action: Recovery) {
     const { pending, sessionId, isCurrent } = this.options;
     const request = pending.get(sessionId);
-    if (!request) return;
+    if (!request || pending.status(sessionId) !== "unconfirmed") return;
     const accepted = await commands.agentRequestStatus(request);
     if (isCurrent?.() === false || pending.get(sessionId) !== request) return;
     if (!accepted && action === "check") return "missing";
     if (!accepted && action === "retry") await this.dispatch(request);
     if (pending.get(sessionId) !== request) return;
-    pending.resolve(request);
     const outcome = accepted || action === "retry" ? "accepted" : "abandoned";
-    pending.markRecovered(sessionId, outcome);
+    pending.resolve(request, outcome);
     return outcome;
   }
 }

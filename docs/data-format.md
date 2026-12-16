@@ -18,7 +18,11 @@ SQLite v24 新增 `ai_plans` 和 `ai_message_queues`，两表均随所属会话�
 
 `app-state.json` 的本书朗读偏好包含 `playback`，默认 `continuous`，选择 `chapter` 时播完本章停止。播放器每次跨章前读取已保存的偏好。
 
-`listening_batches.record` 使用 `formatVersion: 2`。升级时移除 v1 逐章保存的旧助手运行标识 `analysis_id`，保留顺序、来源、音频引用及各章制作状态。显式继续时，缺少有效归属的章节可以重新受理分析。新记录的 `analysis_id` 只指向本批次的分析任务。批次按书保存每次连续收听请求的有序章节及来源、朗读模式、设备选择、音色选择、模型配置引用和逐章任务 ID。逐章分析运行关联在分析准入事务中与归属阶段一起保存，查询时关联已经受理的分析输入和运行状态。公开快照只显示已受理的分析。当前章开始生成音频后，宿主可登记下一章分析，整条批次仍由同一个工作器保存。音频工作器忙时保存在途章的 `waiting_for_audio` 阶段。播放列表与助手按同一批次 ID 读取，原文窗口的阶段和计数仍由归属检查点提供。一次提交冻结目标，重复读取或重放按原批次返回。就绪数等于已生成和沿用已有音频的章节数。启动恢复将在途批次标为中断，显式继续时重新核对已完成项的媒体。
+`listening_batches.record` 使用 `formatVersion: 2`。升级时移除 v1 逐章保存的旧助手运行标识 `analysis_id`，保留顺序、来源、音频引用及各章制作状态。显式继续时，缺少有效归属的章节可以重新受理分析。新记录的 `analysis_id` 只指向本批次的分析任务。批次按书保存每次单章多角色或连续收听请求的有序章节及来源、朗读模式、设备选择、音色选择、模型配置引用和逐章任务 ID。逐章分析运行关联在分析准入事务中与归属阶段一起保存，查询时关联已经受理的分析输入和运行状态。公开快照只显示已受理的分析。当前章开始生成音频后，宿主可登记下一章分析，整条批次仍由同一个工作器保存。音频工作器忙时保存在途章的 `waiting_for_audio` 阶段。播放列表与助手按同一批次 ID 读取，原文窗口的阶段和计数仍由归属检查点提供。一次提交冻结目标，重复读取或重放按原批次返回。就绪数等于已生成和沿用已有音频的章节数。启动恢复将在途批次标为中断，显式继续时重新核对已完成项的媒体。
+
+`listening_batch_start` 的 `target` 明确区分单章多角色 `multi_role_chapter` 和按本书模式制作的 `book_range { count }`。单章和连续收听均使用请求 ID 去重，按提交时的设备与旁白准备。单章受理后同步本书多角色模式，保存失败保留已受理的任务，在记录中写入 `settings_save_failed`（缺省为假），公开为 `settingsSaveFailed`。仅缺少可用归属且需要分析时才要求模型配置。IPC 的 `chapter_audio_start` 和 `chapter_audio_check` 不接受个人代读输入，严格多角色检查仍保留。
+
+`listening-batch-requested` 只在首次受理后通知本次开听意图。`listening-batch-changed` 在阶段、继续和终态提交后携带 `projectId`、`batchId`，只使状态读取失效。补声完成后进入 `waiting_for_audio` 已可读取最新绑定。未指定批次的查询优先返回工程内正在运行的任务。归属快照的 `speakerCount` 是有正文的已归属人物去重数，`fallbackCount` 是本次个人收听将由旁白代读的非空片段数。确认未知归属仍需代读，所以该数与待检查数 `pendingCount` 分开计算。
 
 不兼容版本的原生启动提示支持「备份并重置」。应用先取得当前数据目录的运行锁，用户确认后检查版本、归并 SQLite 日志并关闭连接，把原库移入同一数据目录下的 `database-backups/schema-v<版本>-<随机后缀>/`。重启后按当前结构创建空库。仅移动数据库，保留工程源文件、音色、音频、应用设置和模型目录。其他启动错误继续使用退出提示。
 
@@ -60,7 +64,9 @@ TXT 选择先冻结原始字节，仅在当前宿主内存保存待确认文件�
 
 选角试听通过 `ai_interrupts.request` 的 `casting_audition_approval` 中断保存计划，`metadata.castingAuditionPlan` 记录目标、来源、试听文本、模型、设备及冻结摘要。回答随继续运行的受理事务写入 `response`，其中 `castingReceipt` 记录拒绝反馈，或本次批准的条目、实际 Studio 请求与尝试 ID。进度和结果写入 `castingPreviews`，以运行租约校验。已批准的音色和模型来自宿主计划，回答只能选择条目及编辑文本。候选入库与绑定采用另由显式命令提交。
 
-选角步骤列表按选角运行 ID 定位，读取选角审批中断、批准回执及试听结果。AG-UI `STATE_SNAPSHOT` 的 `castingProgress` 反映当前运行已批准、已处理和失败的试听数，运行结束后仍按已提交回执投影。建议是否已保存由结果引用决定。
+本次实际合成成功的 `castingPreviews[].text` 来自已批准的请求，包含用户的编辑。历史预览没有该字段时仅播放现有录音，不用当前选择推测其内容。该文本随预览保存在本机，选角模型收到的试听结果只含目标、音色或设计及状态。
+
+待确认的试听方案以当前会话中断和 `metadata.castingRunId` 为准。批准、退回或重试后，宿主可能创建新的选角运行，原记录仍保留 `waiting_for_input`。界面通过后续选角运行的 `retryOf` 识别已继续的等待步骤，保留独立任务和失败记录。AG-UI `STATE_SNAPSHOT` 的 `castingProgress` 反映当前运行已批准、已处理和失败的试听数，运行结束后仍按已提交回执投影。建议是否已保存由结果引用决定。
 
 试听 WAV 先写同目录临时文件，完整后发布到应用数据目录的 `casting-previews/`，按尝试 ID 寻址。建议只引用宿主确认的目标和音色。设计候选元数据随结果保存，采用时读取实际试听的 WAV，保存到同一稳定库资产 ID，再提交带期望修订的绑定。重启时保留最新建议和未完成计划引用的文件，替代建议中的失效试听仍保留历史状态。播放为受控媒体副本，共用 Studio 播放租约。
 
@@ -120,6 +126,8 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
 ## 工程级 AI 助手上下文（2026-12-12）
 
 桌面只接受工程助手会话。创建时提交 `id`、`projectId`、`title`。宿主内部固定写入工程会话类型，过滤历史专业会话。每次执行以 `workspaceContext` 固定操作、可空章节和选区，参与幂等校验。操作为 `auto`、`analyze`、`listen`、`cast` 或 `compact`。显式分析在受理时冻结输入，自由文本由主助手决定是否调用 `analyze_chapter` 或 `analyze_chapters`。普通后续对话不继承分析检查点。
+
+从正文发起的 `auto` 或 `cast` 可附带 `workspaceContext.audition = { source, range }`。来源包含工程、章、来源标识、正文 SHA-256 与章节字节边界，范围取绝对 UTF-8 字节的左闭右开区间。受理时宿主校验工程与来源、边界和非空范围，读取时校验正文及字符边界。直接选角仍为工程级，`chapterId` 为空。归属选区、分析、播放和压缩不使用该字段，恢复与重试沿用已受理上下文。
 
 `agent_sessions` 按工程分页。分析进度查询接受 `{type:"assistant", runId, chapterId}` 或 `{type:"job", id}`，后者供收听批次的 `analysisJobs` 使用。单章与多章朗读均返回批次回执，进度随批次更新。
 
@@ -214,8 +222,11 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 
 - `voice_bindings` 每目标一行（`project_id` + `target_kind`(`narrator`/`character`) + `character_id`，旁白用空 character_id 保证 SQLite 唯一性）；`content` 为版本化 JSON：音色引用（`{"kind":"library","id"}` 或 `{"kind":"preset","backend","model","voice"}`）、来源（manual/建议 run）、时间戳，`voice: null` 表示保留历史的解绑状态。行内 `revision` 递增；`voice_binding_edits` 记录 before/after 与操作（bind/rebind/unbind），命令走 `command_receipts`（操作名 `voice_binding`、`voice_binding_profile`），携带期望工程修订与期望行修订，冲突即拒绝。
 - `voice_bindings.content` 写入版本 2，仍可读取版本 1。自动来源含 `run_id`、`basis`（`narrator`、`matched`、`provisional`、`narrator_fallback`）和可空的 `reason`（`no_matching_voice`、`no_voice`）。旧记录没有依据时按待定读取。
+- 2026-12-15 新增宿主预置角色音色，沿用既有 `preset` 身份。VoxCPM `2b-q8_0` 的 `voice` 为稳定的 `cg-v1-*` 逻辑标识，原生 `narrator` 仍独立。绑定、选角快照及 `chapter_audio_units` 都保留该逻辑标识。首次试听或生成时，宿主按逻辑标识、种子、描述和公共短句计算本地参考键，按型号与修订隔离。私有 `custom:cg-*` 键、文件路径和参考音频不写入工程或个人音色库。声线定义发生变化须更换逻辑标识版本，已有录音的标识和媒体保持原状。[定义](../src-tauri/src/engine/role_voice.rs)
 - `character_voice_profiles.content` 是画像建议层。版本 2 在文字和来源之外增加 `gender.analysis`（`value` 和原始归属 `versionId`）及 `gender.human`（可空取值），人工设置优先。版本 1 缺省为两者皆空。人工修改配音性别走 `voice_binding_gender` 回执，沿用画像行修订及工程修订。画像文字的来源独立维护，文字保存携带原有配音性别。
 - `casting_inputs` 以 run_id 为主键存冻结输入（已校验入库角色及别名（包括保留 AI 来源的 candidate）、`evidenceSources`（按角色保存原分析版本来源摘要与 UTF-8 字节范围）、当前绑定/画像快照、音色目录快照、角色摘要）；重试复用原冻结内容；证据文本在执行时从冻结坐标对应的不可变正文校验读取，不重新采样当前归属。旧中断输入缺少必要字段时明确失败，不迁移或删除记录。`casting_suggestions` 以 run_id 为主键存不可变建议记录（逐目标画像建议/候选音色排序/设计草稿、宿主剔除清单、角色与目录摘要），读取时按当前目录与角色摘要计算 stale，不存储失效状态。发布事务含 run 结果引用与 `casting_publish` 回执。
+- `chapter_analysis_audition_text` 根据工程、章节与 UTF-8 字节范围读取实际试听段落，复用选角取文规则。定位用的 `chapter_analysis_excerpt` 仍只返回 8192 字节以内的摘录。
+- `casting_inputs.audition` 与 `casting_suggestions.audition` 可选，保存上述来源和范围。选角执行时在写事务外取首个非空自然段，按引擎上限截取，最多 500 个 Unicode 字符。原文不会作为新增字段发给选角模型。读取建议时 `SuggestionView.audition` 为 `null`（未指定）、`{ kind: "available", text }` 或 `{ kind: "unavailable" }`。来源失效不隐藏既有录音，也不换用其他例句。盲听默认最多使用同一段前 120 个字符，自定义文本优先。
 - 音色入库要求非空描述：设计路径自动带出，导入路径逐项补填（决定携带 `description`，发布后经 `describe` 写入）；`VoiceLibrary::describe` 修改描述会重算资产摘要、不改身份。删除被工程引用的库音色在宿主侧被拒绝并返回引用清单（`voice_bindings` 全表按引用键过滤）。
 
 统一日志（`host-logging-and-diagnostics`，2026-11-11）：宿主以 tracing 为唯一门面，
@@ -302,5 +313,7 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 同一文件的 `speech.modelPriority` 保存本机自动选择朗读模型的顺序：每项含 `backend` 与 `model`，按先后排列；缺省或空列表表示全部沿用系统排序（按实测质量、设备代价、起播与合成耗时）。列表只列保存时已就绪且适用的模型，未列入的模型按系统顺序跟在后面，之后才准备好的模型排在末尾。默认旁白、未绑定角色和首次准备推荐共用这一顺序；设置「朗读」分区的「恢复自动顺序」清空该列表。它只记录用户给出的先后，不保存质量证据，证据仍在本地数据库。`speech.styleAnalysisMode`（缺省为 `prefer_local`，可选 `llm`、`local_only`）保存多角色章节分析产出受控 `Segment.cue` 的方式：`prefer_local` 在本地 Liudev 模型已下载时由本地批量分类以节省 LLM token，未下载时自动由归属 LLM 输出可选 `cue`；`llm` 始终由 LLM 输出可选 `cue`；`local_only` 绝不向 LLM 请求 `cue`。单音色旁白始终仅依赖本地 Liudev 模型，不调用 LLM。
 
 个人朗读将来源哈希、章节及字节区间冻结在分析输入中。自动分配与重配在同一工程写锁和事务中持久化，角色旁白代读保存为工程绑定。普通开听优先读取与当前来源范围、模式一致的完整采用录音，显式重做使用当前合成计划。
+
+说话人尚未确定时的临时旁白代读只影响本次朗读计划，不改分析归属。宿主续录、同输入重录或改动有效采用录音的语气时可重新应用这条规则。续录和同输入重录仍逐项比对冻结计划，严格检查独立报告归属疑义。外部请求不能直接指定内部的代读模式。
 
 归属核心协议使用 `chapter-attribution-tools/3`。冻结输入存 `voiceGenders` 与来源，旧协议需重新发起。原始模型版本的可选 `genders` 按角色 ID 保存分析事实。待审候选在采用事务中才写入画像，原始版本保留来源。

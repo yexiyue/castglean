@@ -46,6 +46,7 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
+  FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -1269,7 +1270,7 @@ export function LlmSettings({
                 </Trans>
               </p>
             ) : null}
-            <fieldset disabled={editorLocked} className="space-y-4">
+            <FieldSet disabled={editorLocked} className="block space-y-4">
               <Field data-invalid={keyError} className="max-w-md">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <FieldLabel htmlFor={`${formId}-key`}>
@@ -1817,7 +1818,7 @@ export function LlmSettings({
                   <Trans comment="取消编辑 LLM 连接">取消</Trans>
                 </Button>
               </div>
-            </fieldset>
+            </FieldSet>
           </form>
           {active && (
             <LlmModelCatalog

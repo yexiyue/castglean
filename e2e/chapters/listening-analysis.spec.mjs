@@ -132,7 +132,7 @@ test("opening the playing book's analysis preserves the previous book's reading 
 
 test("a blocked analysis navigation does not open the card on a later visit", async ({ page }) => {
   test.setTimeout(45_000);
-  await page.goto(`${projectRoute}&batchCrossProject=1`);
+  await page.goto(`${projectRoute}&batchCrossProject=1&batchFromAssistant=1`);
   await (await chapterTask(page, "分析本章角色")).click();
   await page.locator("[data-segment-id]").first().waitFor();
   await (await chapterTask(page, "生成本章音频")).click();
@@ -144,6 +144,7 @@ test("a blocked analysis navigation does not open the card on a later visit", as
   await page.evaluate(() => {
     window.fixture.failPause = true;
     window.fixture.batchProjectId = "fixture-other";
+    window.fixture.listeningBatchId = "batch";
     window.fixture.notifyListeningBatch("batch", "fixture-other");
   });
   await seconds.fill("0.7");

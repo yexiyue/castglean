@@ -14,7 +14,7 @@ export function WorkspaceSourceLine({
   analysis,
   characters,
   speakerColors,
-  selectedId,
+  selection,
   showRoles,
   compact,
   showLineNumbers,
@@ -31,27 +31,39 @@ export function WorkspaceSourceLine({
   analysis: Segment[] | null;
   characters: ComponentProps<typeof RoleSourceBlock>["characters"];
   speakerColors: ReadonlyMap<string, number>;
-  selectedId: string | null;
+  selection?: { segment: Segment | null; passage?: ByteRange };
   showRoles: boolean;
   compact: boolean;
   showLineNumbers: boolean;
   located: boolean;
   actions: ReturnType<typeof useSourceActions>;
-  onLineSelect: (line: number, anchor: HTMLElement) => void;
-  onSegmentSelect: (segment: Segment) => void;
+  onLineSelect: (
+    line: number,
+    anchor: HTMLElement | null,
+    range: ByteRange,
+  ) => void;
+  onSegmentSelect: (segment: Segment, range: ByteRange) => void;
 }) {
+  // One attribution can span many paragraphs. Keep the clicked line separate
+  // so editing still acts on the original segment, including its full range.
+  const range = { start: line.start, end: line.end };
+  const passage = selection?.passage;
+  const selectedLine =
+    !passage || (passage.start < line.end && line.start < passage.end);
   const highlight =
     (playback.target?.projectId === projectId &&
     playback.target.chapterId === chapterId
       ? playback.unit?.range
-      : null) ?? (evidence?.chapterId === chapterId ? evidence.range : null);
+      : null) ??
+    (evidence?.chapterId === chapterId ? evidence.range : null) ??
+    (!selection?.segment && selectedLine ? passage : null);
   return (
     <SourceLine
       line={line}
       highlight={highlight}
       showLineNumbers={showLineNumbers}
       located={located}
-      onSelect={(anchor) => onLineSelect(line.line, anchor)}
+      onSelect={(anchor) => onLineSelect(line.line, anchor, range)}
     >
       {analysis && (
         <RoleSourceBlock
@@ -59,16 +71,19 @@ export function WorkspaceSourceLine({
           segments={analysis}
           characters={characters}
           speakerColors={speakerColors}
-          selectedId={selectedId}
+          selectedId={selectedLine ? (selection?.segment?.id ?? null) : null}
           hoveredId={
-            actions.target?.kind === "segment"
+            actions.target?.kind === "segment" &&
+            actions.target.line === line.line
               ? actions.target.segment.id
               : null
           }
           showRoles={showRoles}
           compact={compact}
-          onSelect={onSegmentSelect}
-          onHover={actions.hover}
+          onSelect={(segment) => onSegmentSelect(segment, range)}
+          onHover={(segment, anchor, number) =>
+            actions.hover(segment, anchor, number, range)
+          }
           onLeave={actions.leave}
           onOpen={(segment, anchor, line) => {
             actions.cancelTimer();
@@ -77,6 +92,7 @@ export function WorkspaceSourceLine({
               segment,
               anchor,
               line,
+              range,
               pinned: true,
             });
           }}

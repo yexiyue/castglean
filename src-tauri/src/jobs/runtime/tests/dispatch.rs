@@ -91,6 +91,7 @@ async fn sqlite_worker_dispatches_saved_intent_and_duplicate_delivery_never_call
                 action: ai::WorkspaceAction::Auto,
                 chapter_id: None,
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: run.session_id.clone(),

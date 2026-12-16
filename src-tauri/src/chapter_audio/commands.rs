@@ -101,18 +101,6 @@ pub(crate) async fn chapter_audio_start(
     request: ChapterAudioStart,
     autoplay: Option<bool>,
 ) -> Result<ChapterAudioStatusView, ChapterAudioError> {
-    if matches!(&request, ChapterAudioStart::Fresh { inherit_from: None })
-        && let ChapterAudioInput::Listening { device, narrator } = &input
-    {
-        return super::listening::start_chapter(
-            app,
-            project_id,
-            chapter_id,
-            *device,
-            narrator.clone(),
-        )
-        .await;
-    }
     let purpose = if autoplay == Some(true) {
         crate::tts_routing::Purpose::Listening
     } else {

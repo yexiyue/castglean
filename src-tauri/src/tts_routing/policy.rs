@@ -147,17 +147,40 @@ pub(crate) fn target_key(target: &BindingTarget) -> String {
 
 /// Only validated, pinned combinations qualify as initial downloads. Existing ready
 /// models may still contribute via local observations or stable inventory order.
-#[derive(Clone, Copy)]
-struct CompatibilityEvidence {
-    compact: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CompatibilityEvidence {
+    Compact,
+    Standard,
+    Expressive,
 }
 
-fn evidence_for(
+impl CompatibilityEvidence {
+    /// CPU is supported, but the cold-start cost of Q8 is high enough to
+    /// reserve its automatic advantage for the validated accelerated path.
+    pub(crate) fn preferred(self, device: InferenceDevice) -> bool {
+        self == Self::Expressive && device == InferenceDevice::Metal
+    }
+}
+
+pub(crate) fn evidence_for(
     entry: &ModelEntry,
     language: Language,
     device: InferenceDevice,
     revision: &str,
 ) -> Option<CompatibilityEvidence> {
+    // The native two-chapter run and the offline role test cover this
+    // precise text front end. A new revision needs fresh evidence.
+    if entry.backend == "voxcpm"
+        && entry.model == "2b-q8_0"
+        && revision
+            == "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3"
+        && language == Language::Chinese
+        && matches!(device, InferenceDevice::Metal | InferenceDevice::Cpu)
+        && entry.capabilities.narration_style
+        && entry.capabilities.reference_cloning
+    {
+        return Some(CompatibilityEvidence::Expressive);
+    }
     let revision = revision.split(':').nth(1)?;
     match (
         entry.backend.as_str(),
@@ -180,7 +203,7 @@ fn evidence_for(
             "01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0",
             Language::English,
             InferenceDevice::Cpu,
-        ) => Some(CompatibilityEvidence { compact: true }),
+        ) => Some(CompatibilityEvidence::Compact),
         // The native mixed chapter and the CPU-cache acceptance ran actual
         // inference on this revision.
         (
@@ -189,7 +212,7 @@ fn evidence_for(
             "44502f80dbf9743528fa921cc544d662c685ebec",
             Language::Chinese,
             InferenceDevice::Cpu,
-        ) => Some(CompatibilityEvidence { compact: false }),
+        ) => Some(CompatibilityEvidence::Standard),
         _ => None,
     }
 }
@@ -222,20 +245,45 @@ pub(super) fn language_supported(entry: &ModelEntry, language: Language) -> bool
 }
 
 pub(super) fn fits_memory(entry: &ModelEntry, device: InferenceDevice, ram: Option<u64>) -> bool {
-    // Budget for the measured 2.39 GiB CPU peak and the shared-memory Metal path.
-    if entry.backend == "moss" && entry.model == "nano-candle" && device != InferenceDevice::Cuda {
-        return ram.is_some_and(|available| available >= 3 * 1024 * 1024 * 1024);
-    }
-    true
+    // Measured peaks were 5.18 GiB for VoxCPM Q8 and 2.39 GiB for MOSS.
+    // Use rounded-up budgets on CPU and shared-memory Metal.
+    let required = match (entry.backend.as_str(), entry.model.as_str(), device) {
+        (_, _, InferenceDevice::Cuda) => return true,
+        ("voxcpm", "2b-q8_0", _) => 6,
+        ("moss", "nano-candle", _) => 3,
+        _ => return true,
+    };
+    ram.is_some_and(|available| available >= required << 30)
 }
 
-pub(crate) fn eligible(
-    entry: &ModelEntry,
-    language: Language,
-    device: InferenceDevice,
-    ram: Option<u64>,
-) -> bool {
-    language_supported(entry, language) && fits_memory(entry, device, ram)
+/// Suggestions are for later audition. Only immediate work depends on the
+/// memory available right now, including when that budget is unknown.
+#[derive(Clone, Copy)]
+pub(crate) enum PresetUse {
+    Suggest,
+    Synthesize(Purpose, Option<u64>),
+}
+
+impl PresetUse {
+    pub(crate) fn eligible(
+        self,
+        entry: &ModelEntry,
+        language: Language,
+        device: InferenceDevice,
+    ) -> bool {
+        language_supported(entry, language)
+            && match self {
+                Self::Suggest => true,
+                Self::Synthesize(_, ram) => fits_memory(entry, device, ram),
+            }
+    }
+
+    pub(crate) fn timing(self) -> Purpose {
+        match self {
+            Self::Suggest => Purpose::Listening,
+            Self::Synthesize(purpose, _) => purpose,
+        }
+    }
 }
 
 fn device_with_evidence(
@@ -356,8 +404,7 @@ async fn recommend(
         device,
         project.unwrap_or_default(),
         language,
-        Purpose::Listening,
-        ram,
+        PresetUse::Synthesize(Purpose::Listening, ram),
     )
     .await;
     pool.set_priority(&priority);
@@ -394,7 +441,7 @@ async fn recommend(
     let lighter = primary.as_ref().and_then(|primary| {
         candidates
             .find(|(alternative, evidence)| {
-                (evidence.compact && primary.backend != "kokoro")
+                (*evidence == CompatibilityEvidence::Compact && primary.backend != "kokoro")
                     || alternative
                         .missing_bytes
                         .zip(primary.missing_bytes)
@@ -411,7 +458,7 @@ async fn recommend(
     })
 }
 
-/// 首次准备推荐的先后：手动顺序优先，其内按「当前旁白所用、已就绪、轻量」。
+/// 手动顺序和可直接开听的选择优先，首次下载优先考虑已验证的语气表现。
 fn rank_recommendations(
     candidates: &mut [(RecommendedModel, CompatibilityEvidence)],
     priority: &[SpeechModelKey],
@@ -426,7 +473,8 @@ fn rank_recommendations(
             priority_rank(priority, &candidate.backend, &candidate.model),
             !selected,
             !candidate.ready,
-            !evidence.compact,
+            !evidence.preferred(candidate.device),
+            *evidence != CompatibilityEvidence::Compact,
         )
     });
 }
@@ -506,7 +554,7 @@ mod tests {
             InferenceDevice::Cuda,
         ] {
             let evidence = evidence_for(&kokoro, Language::Chinese, device, revision).unwrap();
-            assert!(evidence.compact);
+            assert_eq!(evidence, CompatibilityEvidence::Compact);
         }
         assert!(evidence_for(&kokoro, Language::Other, InferenceDevice::Cpu, revision).is_none());
         assert!(
@@ -536,6 +584,10 @@ mod tests {
             Language::of("The story begins in the woods."),
             Language::English
         );
+        let eligible = |entry: &ModelEntry, language, device, ram| {
+            PresetUse::Synthesize(Purpose::Listening, ram).eligible(entry, language, device)
+        };
+        assert!(!PresetUse::Suggest.eligible(&kokoro, Language::Other, InferenceDevice::Cpu));
         assert!(!eligible(
             &kokoro,
             Language::Other,
@@ -625,21 +677,78 @@ mod tests {
         let mut candidates = vec![
             (
                 recommendation("kokoro", "1.1-zh-g2pw", true),
-                CompatibilityEvidence { compact: true },
+                CompatibilityEvidence::Compact,
             ),
             (
                 recommendation("moss", "nano-candle", true),
-                CompatibilityEvidence { compact: false },
+                CompatibilityEvidence::Standard,
             ),
         ];
         assert_eq!(priority_rank(&[], "kokoro", "1.1-zh-g2pw"), u32::MAX);
         rank_recommendations(&mut candidates, &[], None);
         assert_eq!(candidates[0].0.backend, "kokoro");
 
+        candidates.push((
+            recommendation("voxcpm", "2b-q8_0", false),
+            CompatibilityEvidence::Expressive,
+        ));
+        for (model, _) in &mut candidates {
+            model.ready = false;
+        }
+        rank_recommendations(&mut candidates, &[], None);
+        assert_eq!(candidates[0].0.backend, "kokoro");
+        candidates
+            .iter_mut()
+            .find(|(entry, _)| entry.backend == "voxcpm")
+            .unwrap()
+            .0
+            .device = InferenceDevice::Metal;
+        rank_recommendations(&mut candidates, &[], None);
+        assert_eq!(candidates[0].0.backend, "voxcpm");
+        assert_eq!(candidates[1].0.backend, "kokoro");
+
         // 把 MOSS 排到前面后，首次准备推荐随之改变；未列入的模型保持在后。
         let priority = [key("moss", "nano-candle")];
         assert_eq!(priority_rank(&priority, "moss", "nano-candle"), 0);
         rank_recommendations(&mut candidates, &priority, None);
         assert_eq!(candidates[0].0.backend, "moss");
+    }
+    #[test]
+    fn vox_evidence_requires_the_verified_front_end_capabilities_and_memory() {
+        let mut vox = model("voxcpm", "2b-q8_0", ResourceState::Ready);
+        let rev = "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3";
+        use InferenceDevice::*;
+        assert!(!verified(&vox, Language::Chinese, Metal, rev));
+        vox.capabilities.narration_style = true;
+        vox.capabilities.reference_cloning = true;
+        for device in [Cpu, Metal] {
+            assert_eq!(
+                evidence_for(&vox, Language::Chinese, device, rev),
+                Some(CompatibilityEvidence::Expressive)
+            );
+            assert!(!verified(&vox, Language::Unknown, device, rev));
+            assert!(!verified(&vox, Language::of("Hi!"), device, rev));
+            for language in [Language::Chinese, Language::Unknown] {
+                assert!(PresetUse::Suggest.eligible(&vox, language, device));
+                for purpose in [Purpose::Listening, Purpose::Production] {
+                    let eligible =
+                        |ram| PresetUse::Synthesize(purpose, ram).eligible(&vox, language, device);
+                    assert!(!eligible(None));
+                    assert!(!eligible(Some((6 << 30) - 1)));
+                    assert!(eligible(Some(6 << 30)));
+                }
+            }
+            assert!(!verified(&vox, Language::English, device, rev));
+            assert!(!verified(&vox, Language::Other, device, rev));
+            assert!(!verified(
+                &vox,
+                Language::Chinese,
+                device,
+                &format!("{rev}-new")
+            ));
+        }
+        assert!(!verified(&vox, Language::Chinese, Cuda, rev));
+        vox.model = "2b-bf16".into();
+        assert!(!verified(&vox, Language::Chinese, Metal, rev));
     }
 }

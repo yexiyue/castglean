@@ -43,6 +43,7 @@ async fn start(
             action,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: None,
+            audition: None,
             selection: None,
         },
     )
@@ -741,6 +742,7 @@ async fn selection_attribution_uses_only_bounded_source_and_does_not_write() {
             action: WorkspaceAction::Auto,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: None,
+            audition: None,
             selection: Some(target.clone()),
         },
     )
@@ -910,6 +912,7 @@ async fn a_native_request_input_tool_persists_one_gate_and_stops_the_model_loop(
                 action: WorkspaceAction::Auto,
                 chapter_id: Some("chapter".into()),
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: session.clone(),
@@ -1153,6 +1156,7 @@ async fn compact_lease(db: &DatabaseConnection, session: &str) -> Lease {
             action: WorkspaceAction::Compact,
             chapter_id: None,
             analysis_base_revision: None,
+            audition: None,
             selection: None,
         },
     )

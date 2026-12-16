@@ -36,6 +36,7 @@ export function ChapterInspector({
   narratorVoice,
   autoStyle,
   inspectedRange,
+  auditionRange,
   attributionPending,
   edits,
   candidateId,
@@ -57,6 +58,7 @@ export function ChapterInspector({
   narratorVoice: VoiceRef | null;
   autoStyle: boolean;
   inspectedRange: ByteRange | undefined;
+  auditionRange: ByteRange | undefined;
   attributionPending: boolean;
   edits: SegmentEditDrafts;
   candidateId: string | null;
@@ -105,6 +107,13 @@ export function ChapterInspector({
   const showSegment = !!(inspectedSegment && snapshot?.versionId);
   const segment = showSegment ? inspectedSegment : null;
   const narrator = audio.mode === "narrator";
+  const readByNarrator =
+    !narrator &&
+    inspectedUnit?.targetKind === "narrator" &&
+    inspectedUnit.status !== "empty" &&
+    segment &&
+    inspectedUnit.segmentId === segment.id &&
+    ["unknown", "ambiguous", "unassigned"].includes(segment.attribution.state);
   const range =
     narrator && inspectedUnit
       ? inspectedUnit.range
@@ -145,6 +154,15 @@ export function ChapterInspector({
             <h3 className="text-sm font-semibold wrap-anywhere">
               {inspectedUnit.characterName ?? t`旁白`}
             </h3>
+            {readByNarrator && (
+              <p className="text-xs text-muted-foreground">
+                {inspectedUnit.mediaId ? (
+                  <Trans>本次由旁白代读，可正常收听。</Trans>
+                ) : (
+                  <Trans>本次由旁白代读。</Trans>
+                )}
+              </p>
+            )}
             <p className="text-xs wrap-anywhere text-muted-foreground">
               {inspectedUnit.model &&
                 `${inspectedUnit.model.backend}/${inspectedUnit.model.model} · `}
@@ -239,7 +257,8 @@ export function ChapterInspector({
             <ChapterGroupVoicePanel
               key={`${chapter.id}:${inspectedSegment.id}:${snapshot.versionId}`}
               projectId={projectId}
-              chapterId={chapter.id}
+              chapter={chapter}
+              sourceRange={auditionRange}
               versionId={snapshot.versionId}
               segment={inspectedSegment}
               stale={snapshot.stale}
@@ -255,6 +274,7 @@ export function ChapterInspector({
               segment={inspectedSegment}
               attributionPending={attributionPending}
               requestedTarget={null}
+              sourceRange={auditionRange}
               renderStyle={renderStyle}
             />
           )}

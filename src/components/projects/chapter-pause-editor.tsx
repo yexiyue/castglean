@@ -303,9 +303,9 @@ export function ChapterPauseEditor({
           <Trans>正在保存…</Trans>
         </p>
       )}
-      <label htmlFor={`${id}-boundary`}>
+      <FieldLabel htmlFor={`${id}-boundary`}>
         <Trans>移动到片段之后</Trans>
-      </label>
+      </FieldLabel>
       <NativeSelect
         id={`${id}-boundary`}
         value={afterIndex}

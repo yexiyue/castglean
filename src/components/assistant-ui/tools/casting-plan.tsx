@@ -1,16 +1,16 @@
-import type { Interrupt } from "@ag-ui/core";
 import { useLingui } from "@lingui/react/macro";
+import { useState } from "react";
 import {
   CollapsibleContent,
   CollapsibleRoot,
   CollapsibleTrigger,
 } from "@/components/assistant-ui/elements/collapsible-root";
+import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import {
   type TodoItem,
   TodoList,
   type TodoStatus,
 } from "@/components/assistant-ui/elements/todo-list";
-import { CastingApproval } from "@/components/assistant-ui/tools/casting-approval";
 import { ChevronRightIcon } from "@/components/icons";
 import type { CastingProgress } from "@/lib/bindings";
 
@@ -27,29 +27,22 @@ function terminalTodoStatus(status?: string): TodoStatus | undefined {
 }
 
 export function CastingPlan({
-  answerTarget,
-  projectId,
   status,
   progress,
   published,
-  interrupt,
-  blocked,
-  accept,
+  awaiting,
 }: {
-  answerTarget?: string;
-  projectId: string;
   status?: string;
   progress?: CastingProgress;
   published: boolean;
-  interrupt?: Interrupt;
-  blocked: boolean;
-  accept: (submit: () => Promise<void>) => Promise<void>;
+  awaiting: boolean;
 }) {
   const { t } = useLingui();
+  const [open, setOpen] = useState(false);
   const terminal = terminalTodoStatus(status);
   const unfinished: TodoStatus =
     terminal ?? (status === "running" ? "active" : "pending");
-  const prepared = published || Boolean(interrupt || progress);
+  const prepared = published || Boolean(awaiting || progress);
   const items: TodoItem[] = [
     {
       id: "prepare",
@@ -62,7 +55,7 @@ export function CastingPlan({
     },
   ];
 
-  if (interrupt || progress) {
+  if (awaiting || progress) {
     items.push({
       id: "approve",
       text: t({
@@ -70,7 +63,7 @@ export function CastingPlan({
         comment:
           "Casting step that requires the user to approve the voice preview list.",
       }),
-      status: interrupt ? "waiting" : "done",
+      status: awaiting ? "waiting" : "done",
     });
     const previewCount = progress
       ? t({
@@ -112,7 +105,7 @@ export function CastingPlan({
   let publishStatus: TodoStatus = "pending";
   if (published) {
     publishStatus = "done";
-  } else if (!interrupt && progress && progress.finished === progress.total) {
+  } else if (!awaiting && progress && progress.finished === progress.total) {
     publishStatus = unfinished;
   }
   items.push({
@@ -124,12 +117,11 @@ export function CastingPlan({
     }),
     status: publishStatus,
   });
-  const completed = items.filter((item) => item.status === "done").length;
   const current = items.find(
     (item) => item.status === "waiting" || item.status === "active",
   );
   function planLabel(): string {
-    if (interrupt) {
+    if (awaiting) {
       return t({
         message: "等待确认试听方案",
         comment:
@@ -162,37 +154,37 @@ export function CastingPlan({
 
   return (
     <CollapsibleRoot
-      id={answerTarget}
+      open={open}
+      onOpenChange={setOpen}
       data-slot="casting-plan"
       className="min-w-0"
     >
-      <CollapsibleTrigger
-        data-casting-approval-trigger
-        data-awaiting={!!interrupt}
-        className="group/casting flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-start text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-ring data-[awaiting=true]:bg-muted data-[awaiting=true]:font-semibold data-[awaiting=true]:text-foreground"
-      >
+      <CollapsibleTrigger className="group/casting flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-start text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-ring">
         <ChevronRightIcon
           aria-hidden
           className="size-3 shrink-0 group-aria-expanded/casting:rotate-90"
         />
-        <span className="min-w-0 flex-1 wrap-break-word">{planLabel()}</span>
-        <span className="shrink-0 tabular-nums">
-          {completed}/{items.length}
+        <span className="min-w-0 flex-1 wrap-break-word">
+          <ShimmerLabel
+            active={status === "running" && !published && !awaiting}
+            className="whitespace-normal"
+          >
+            {planLabel()}
+          </ShimmerLabel>
         </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent keepMounted className="space-y-3 pt-2 pb-1">
-        {interrupt && (
-          <CastingApproval
-            key={interrupt.id}
-            projectId={projectId}
-            interrupt={interrupt}
-            blocked={blocked}
-            accept={accept}
-          />
+        {progress && (
+          <span className="shrink-0 tabular-nums">
+            {progress.finished}/{progress.total}
+          </span>
         )}
-        <div className="ps-2">
-          <TodoList items={items} hideHeader />
-        </div>
+      </CollapsibleTrigger>
+      {!open && progress && progress.failed > 0 && (
+        <p className="ps-2 text-xs text-warning-foreground">
+          {t`${progress.failed} 条试听未能生成`}
+        </p>
+      )}
+      <CollapsibleContent keepMounted className="ps-2 pt-2 pb-1">
+        <TodoList items={items} hideHeader />
       </CollapsibleContent>
     </CollapsibleRoot>
   );

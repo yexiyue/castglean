@@ -27,6 +27,7 @@ pub(crate) async fn running(db: &DatabaseConnection, state: &LocalProject) -> Le
                 action: ai::WorkspaceAction::Auto,
                 chapter_id: None,
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: session.id,

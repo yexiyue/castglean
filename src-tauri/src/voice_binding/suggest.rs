@@ -26,6 +26,25 @@ use tokio_util::sync::CancellationToken;
 
 use self::draft::{SharedDraft, preamble_with, shared};
 
+/// Resolve only the passage frozen by this suggestion, outside the write transaction.
+pub(super) async fn audition_text(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    project_id: &str,
+    passage: &crate::chapter_analysis::FrozenExcerpt,
+) -> Result<String, BindingError> {
+    passage
+        .verify(db, project_id)
+        .await
+        .map_err(map_analysis_error)?;
+    let root = crate::chapter_audio::store::sources_root(&crate::storage::data(app));
+    let passage = passage.clone();
+    tauri::async_runtime::spawn_blocking(move || passage.audition_text(&root))
+        .await
+        .map_err(|_| BindingError::ReadFailed)?
+        .map_err(map_analysis_error)
+}
+
 fn map_analysis_error(error: crate::chapter_analysis::AnalysisError) -> BindingError {
     match error {
         crate::chapter_analysis::AnalysisError::NotFound => BindingError::NotFound,
@@ -77,6 +96,7 @@ pub(crate) async fn freeze(
     catalog: Option<CatalogSnapshot>,
     resume: Option<&str>,
     instructions: &str,
+    audition: Option<&crate::chapter_analysis::FrozenExcerpt>,
 ) -> Result<(), BindingError> {
     if let Some(previous) = resume
         && let Some(row) = casting_input::Entity::find_by_id(previous)
@@ -164,6 +184,8 @@ pub(crate) async fn freeze(
         instructions: bounded_instructions(instructions),
         characters: inputs,
         evidence_sources,
+        audition: audition.cloned(),
+        audition_text: None,
         narrator: true,
         bindings,
         profiles,
@@ -247,6 +269,12 @@ pub(crate) async fn execute(
     }
     let source_root = root.to_owned();
     input = tauri::async_runtime::spawn_blocking(move || {
+        input.audition_text = input
+            .audition
+            .as_ref()
+            .map(|passage| passage.audition_text(&source_root))
+            .transpose()
+            .map_err(|_| RunFailure::StaleProject)?;
         let mut excerpts =
             crate::chapter_analysis::read_frozen_evidence(&source_root, &input.evidence_sources)
                 .map_err(|_| RunFailure::StaleProject)?;
@@ -287,6 +315,7 @@ pub(crate) async fn execute(
         .map_err(|_| RunFailure::StorageFailed)?;
     let mut preamble = preamble_with(&input.instructions);
     let resume = auditions::resume(app, db, lease, &output, token).await?;
+    let has_paragraph = input.audition_text.is_some();
     let draft = shared(input);
     let mut payload = draft.lock().map_err(|_| RunFailure::ToolFailed)?.payload();
     let mut allow_proposal = true;
@@ -309,6 +338,11 @@ pub(crate) async fn execute(
         }
     }
     if allow_proposal && app.is_some() {
+        if has_paragraph {
+            preamble.push_str(
+                "\n用户已选定原文段落，宿主将用于全部试听。fallbackText 留空，不生成试听文案。",
+            );
+        }
         preamble.push_str("\n有可试听的首选或设计草稿时，先单独调用 propose_auditions 并等待审批与试听结果，再调用 finish_casting 一次提交全部建议。无需试听时直接调用 finish_casting。");
     } else if allow_proposal {
         preamble.push_str("\n调用 finish_casting 一次提交全部建议。");

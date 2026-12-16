@@ -8,7 +8,7 @@ import {
 } from "react";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldLabel } from "@/components/ui/field";
 import {
   commands,
   type LocalProjectSnapshot_Serialize,
@@ -182,7 +183,10 @@ export function SplitProposal({
             <Trans>目录已变化，此方案已过期。请让助手重新检查。</Trans>
           </p>
         ) : null}
-        <label htmlFor={changesId} className="flex items-center gap-2 text-sm">
+        <FieldLabel
+          htmlFor={changesId}
+          className="flex items-center gap-2 text-sm"
+        >
           <Checkbox
             id={changesId}
             checked={onlyChanges}
@@ -192,7 +196,7 @@ export function SplitProposal({
             }}
           />
           <Trans>仅看变化</Trans>
-        </label>
+        </FieldLabel>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="grid grid-cols-2 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
@@ -214,7 +218,7 @@ export function SplitProposal({
             (source) => source.id === chapter.sourceId,
           )?.filename;
           return (
-            <button
+            <PlainButton
               key={change.key}
               type="button"
               className="block w-full space-y-2 border-b px-4 py-3 text-left hover:bg-muted/40"
@@ -272,7 +276,7 @@ export function SplitProposal({
               <span className="block text-xs text-muted-foreground">
                 <Trans>查看原文上下文</Trans>
               </span>
-            </button>
+            </PlainButton>
           );
         })}
         {visible.length > 50 ? (

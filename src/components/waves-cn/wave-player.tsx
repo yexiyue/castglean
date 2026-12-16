@@ -25,11 +25,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  formatTime,
-  useWavePlayer,
-  type WavePlayerOptions,
-} from "@/lib/wave-cn";
+import { formatClock } from "@/lib/chapter-playback";
+import { useWavePlayer, type WavePlayerOptions } from "@/lib/wave-cn";
 
 export type WavePlayerProps = WavePlayerOptions;
 
@@ -100,7 +97,7 @@ export default function WavePlayer({
           </div>
         </div>
         <span className="min-w-24 text-right text-xs text-muted-foreground tabular-nums">
-          {formatTime(player.currentTime)} / {formatTime(duration)}
+          {formatClock(player.currentTime)} / {formatClock(duration)}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -120,7 +117,7 @@ export default function WavePlayer({
           max={1}
           step={0.001}
           getAriaValueText={(_, value) =>
-            `${formatTime(value * duration)} / ${formatTime(duration)}`
+            `${formatClock(value * duration)} / ${formatClock(duration)}`
           }
           disabled={!player.isReady}
           onValueChange={(value) =>

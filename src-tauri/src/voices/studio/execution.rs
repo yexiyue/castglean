@@ -1,7 +1,8 @@
 //! Inference objects never leave the existing engine owner thread.
-use super::tasks::{cancelled, exclusive};
+use super::tasks::exclusive;
 use super::*;
-use std::{io::Cursor, rc::Rc};
+use crate::engine::{PcmBudget, SynthVoice, cancelled, encode_wav};
+use std::rc::Rc;
 use talechime::{DesignOptions, Engine, ModelOptions, VoiceStudio};
 use tauri::Manager;
 use tauri_specta::Event;
@@ -223,9 +224,15 @@ async fn audition(
     timing: &mut (f64, f64),
 ) -> JobResult {
     let result = async {
-        let (voice_id, asset) = match voice {
-            VoiceSelection::Preset { voice } => (voice.clone(), None),
-            VoiceSelection::Library { id } => (id.clone(), Some(id.clone())),
+        let (voice, asset) = match voice {
+            VoiceSelection::Preset { voice } => (
+                SynthVoice::preset(&engine, voice, cancel, || {
+                    publish(app, id, JobState::Running, "preparing_voice", None)
+                })
+                .await?,
+                None,
+            ),
+            VoiceSelection::Library { id } => (SynthVoice::Direct(id.clone()), Some(id.clone())),
             VoiceSelection::Candidate { id } => {
                 let reference = app
                     .state::<StudioState>()
@@ -237,41 +244,31 @@ async fn audition(
                     .install_candidate(&reference)
                     .await
                     .map_err(|e| e.to_string())?;
-                (voice, None)
+                (SynthVoice::Direct(voice), None)
             }
         };
         publish(app, id, JobState::Running, "generating", None);
         let synth_started = std::time::Instant::now();
-        let stream = engine
-            .synthesize(text, &voice_id, style)
-            .await
-            .map_err(|e| e.to_string())?;
-        let pcm = super::audio::collect(stream, cancel).await?;
+        let pcm = voice
+            .synthesize(
+                &engine,
+                text,
+                style,
+                Default::default(),
+                PcmBudget::Short,
+                cancel,
+            )
+            .await?;
         *timing = (
             synth_started.elapsed().as_secs_f64() * 1000.0,
             pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)
                 * 1000.0,
         );
-        let mut bytes = Cursor::new(Vec::new());
-        {
-            let spec = hound::WavSpec {
-                channels: pcm.channels,
-                sample_rate: pcm.sample_rate,
-                bits_per_sample: 16,
-                sample_format: hound::SampleFormat::Int,
-            };
-            let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(|e| e.to_string())?;
-            for sample in pcm.samples {
-                writer
-                    .write_sample((sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
-                    .map_err(|e| e.to_string())?;
-            }
-            writer.finalize().map_err(|e| e.to_string())?;
-        }
+        let wav = encode_wav(&pcm)?;
         if *cancel.borrow() {
             return Err("cancelled".into());
         }
-        Ok::<_, String>((bytes.into_inner(), asset))
+        Ok::<_, String>((wav, asset))
     }
     .await;
     let closed = engine.close().await.map_err(|e| e.to_string());

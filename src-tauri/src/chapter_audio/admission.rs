@@ -197,6 +197,10 @@ pub(super) async fn build_plan(
     input: ChapterAudioInput,
     policy: PlanPolicy,
 ) -> Result<super::plan::Outcome, ChapterAudioError> {
+    let input = match policy {
+        PlanPolicy::Current => input,
+        PlanPolicy::Frozen => input.for_recording(),
+    };
     let choice = input.device();
     let engine = app.state::<crate::engine::EngineState>();
     super::plan::build(

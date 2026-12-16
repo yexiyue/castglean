@@ -1,5 +1,24 @@
 import { expect, test } from "@playwright/test";
 
+test("update download progress only reports a fraction after the total is known", async ({ page }) => {
+  await page.goto("/settings?section=about&fixture=desktop&updateFixture=1");
+  await expect(page.getByRole("button", { name: "下载更新" })).toBeVisible();
+  const progress = page.getByRole("progressbar", { name: "更新下载进度" });
+  const report = (total) => page.evaluate(async (total) => {
+    const { commands, events } = await import("/src/lib/bindings.ts");
+    const { offer } = await commands.desktopUpdateStatus();
+    await events.desktopUpdateChanged.emit({ status: "downloading", offer, received: 512, total });
+  }, total);
+  await report(null);
+  await expect(progress).toBeVisible();
+  await expect(progress).not.toHaveAttribute("aria-valuenow");
+  await expect(progress).toHaveAttribute("aria-valuetext", "进行中");
+  await report(2048);
+  await expect(progress).toHaveAttribute("aria-valuenow", "512");
+  await expect(progress).toHaveAttribute("aria-valuemax", "2048");
+  await expect(progress).toHaveAttribute("aria-valuetext", "25%");
+});
+
 test("a downloaded desktop update waits for active tasks before installation", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 680 });
   await page.goto("/settings?section=about&fixture=desktop&updateFixture=1&theme=dark");

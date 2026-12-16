@@ -50,6 +50,7 @@ async fn queued(db: &DatabaseConnection, config: Configuration) -> String {
                 action: ai::WorkspaceAction::Auto,
                 chapter_id: None,
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: session.id,

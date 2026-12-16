@@ -7,7 +7,7 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
   const page = await flowBrowser.newPage({ viewport: { width: 950, height: 680 } });
   page.setDefaultTimeout(8_000);
   try {
-    await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1&manyPresetVoices=1&analyzedCues=1");
+    await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1&manyPresetVoices=1&analyzedCues=1&voiceAudition=1");
     await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" }));
     const line = (text) => page.locator("[data-segment-id]").filter({ hasText: text });
     await inspectSegment(page, line("先走吧。"));
@@ -17,6 +17,19 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
     await page.keyboard.press("Space");
     await expect(dialog.getByRole("checkbox", { name: /再等等/ })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: /风声/ })).toHaveCount(0);
+    const selection = dialog.getByRole("button", { name: /已选.*条台词/ });
+    await selection.press("Enter");
+    await expect(selection).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog.locator("ol")).toContainText("再等等");
+    await selection.press("Space");
+    await expect(selection).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog.locator("ol")).not.toBeVisible();
+    const choice = dialog.getByRole("checkbox", { name: /再等等/ });
+    const label = dialog.locator("label").filter({ hasText: "再等等" });
+    await label.click();
+    await expect(choice).not.toBeChecked();
+    await label.click();
+    await expect(choice).toBeChecked();
     await dialog.getByLabel("群体名称").fill("路过的少年");
     await page.evaluate(() => { window.fixture.loseManualReply = true; });
     await dialog.getByRole("button", { name: "保存群体归属" }).click();
@@ -48,6 +61,10 @@ test("batch group dialogue, inherit a shared voice, and override one line", asyn
       const query = page.getByRole("combobox", { name: "搜索音色" });
       await query.fill(voice);
       await page.getByRole("option").and(page.locator('[data-slot="combobox-item"]')).first().click();
+      if (action === "设置共用音色") {
+        await page.getByRole("button", {name: /试听音色「公开音色 147」/}).click();
+        await expect(page.locator("[data-slot=chapter-audition] [data-audition-text]")).toHaveText("“先走吧。”");
+      }
       await page.getByRole('button', {name:/^将「.*」绑定给/}).click();
     };
     await expect(page.getByText("默认使用旁白音色", { exact: true })).toBeVisible();

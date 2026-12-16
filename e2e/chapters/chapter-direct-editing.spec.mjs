@@ -47,9 +47,10 @@ try {
   await page.getByRole('button', { name: '重试保存', exact: true }).click();
   await page.getByRole('status').filter({ hasText: /^已保存$/ }).waitFor();
   assert.equal(await page.getByLabel('类型', { exact: true }).inputValue(), 'thought');
-  // Missing voice opens a centered dialog and repairs the exact role inline.
-  await page.evaluate(() => { window.fixture.missingVoice = true; });
-  await (await chapterTask(page, '生成本章音频')).click();
+  // Optional production checks still repair an exact role inline.
+  await page.evaluate(() => { window.fixture.generationBlockers = [{kind:"missing_binding",count:1,line:1,characterId:"character-a",characterName:"阿岚", range:{start:0,end:1}}]; });
+  await chapterTask(page, '生成本章音频');
+  await page.getByRole('button', {name:'生成前检查', exact:true}).click();
   const dialog = page.getByRole('dialog', { name: '生成前检查', exact: true });
   const preflightHeading = dialog.getByRole('heading', { name: '生成前检查', exact: true });
   await preflightHeading.waitFor();
@@ -60,9 +61,9 @@ try {
   await preflightHeading.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-action') === 'chapter-audio-check');
   assert.equal(await preflightButton.getAttribute('aria-expanded'), 'false');
-  // 阻塞摘要是左区的只读状态，右区的「生成前检查」打开弹窗，关闭后焦点回到它。
+  // 收听主操作保留，精修问题只在主动检查时显示。
   const summary = page.getByRole('status').filter({ hasText: '1 个配音对象缺少音色' });
-  assert.equal((await summary.textContent())?.trim(), '1 个配音对象缺少音色');
+  assert.equal(await summary.count(), 0);
   await preflightButton.press('Enter');
   await page.getByRole('heading', { name: /缺少音色/ }).waitFor();
   await dialog.getByRole('button', { name: /定位「阿岚」/ }).click();
@@ -75,14 +76,14 @@ try {
   await page.getByRole('button', { name: '为「阿岚」选择音色', exact: true }).click();
   const inlineVoices = dialog.getByRole('region', { name: '本章声音设置', exact: true });
   await page.getByRole('combobox', { name: '搜索音色' }).fill('Heart');
-  await page.evaluate(() => { window.fixture.missingVoice = false; });
+  await page.evaluate(() => { window.fixture.generationBlockers = []; });
   await page.getByRole('option', { name: '选择音色「Heart」，来源：Kokoro，ID：af_heart' }).click();
   await inlineVoices.getByRole('button', { name: /将「Heart」绑定给/ }).click();
   await dialog.getByText('生成条件已满足。').waitFor();
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'chapter_audio_start').length), 1);
+  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'chapter_audio_start').length), 0);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '生成本章音频');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-action') === 'chapter-audio-check');
   await (await chapterTask(page, '生成本章音频')).click();
   await expandChapterTrack(page);
   const track = page.getByRole('region', { name: '章节音频轨道' });

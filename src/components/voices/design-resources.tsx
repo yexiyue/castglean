@@ -26,7 +26,7 @@ import {
   type ListView,
   openFromRow,
 } from "@/components/resource-list";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -259,7 +259,7 @@ export function DesignResources({
                   }
                 >
                   <TableCell>
-                    <button
+                    <PlainButton
                       type="button"
                       aria-label={engine.name}
                       aria-haspopup="dialog"
@@ -270,7 +270,7 @@ export function DesignResources({
                       <span className="min-w-0 truncate text-sm font-medium">
                         {engine.name}
                       </span>
-                    </button>
+                    </PlainButton>
                   </TableCell>
                   <TableCell
                     tone="muted"

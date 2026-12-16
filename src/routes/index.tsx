@@ -17,7 +17,7 @@ import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { ProjectCardContent } from "@/components/projects/project-card";
 import { ProjectFlowHint } from "@/components/projects/project-flow-hint";
 import { ListRefreshing, ListResults } from "@/components/resource-list";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDragImport } from "@/hooks/use-drag-import";
 import { firstRunStep } from "@/lib/first-run-step";
@@ -187,7 +187,7 @@ function HomePage() {
                         className="relative flex min-w-0 items-center rounded-xl border border-border bg-card pr-2 transition-colors hover:border-ring/50 hover:bg-accent/40"
                       >
                         {project.sourceCount === 0 ? (
-                          <button
+                          <PlainButton
                             data-bookshelf-book
                             type="button"
                             className={bookActionClass}
@@ -202,7 +202,7 @@ function HomePage() {
                               project={project}
                               hint={<Trans>继续导入</Trans>}
                             />
-                          </button>
+                          </PlainButton>
                         ) : (
                           <Link
                             data-bookshelf-book
@@ -257,18 +257,17 @@ function HomePage() {
                     actions={
                       draft.title || draft.description ? (
                         // 恢复草稿是独立入口：页头的导入按钮不会带出未提交的标题。
-                        <button
+                        <Button
                           type="button"
                           onClick={(event) =>
                             openImport({ kind: "open" }, event.currentTarget)
                           }
-                          className={buttonVariants()}
                         >
                           <Trans comment="继续尚未完成的章节导入">
                             继续导入草稿
                           </Trans>
                           <ArrowRightIcon data-icon="inline-end" />
-                        </button>
+                        </Button>
                       ) : null
                     }
                   />

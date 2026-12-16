@@ -1,10 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
-import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "@/components/assistant-ui/elements/collapsible-root";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
 import {
   CastingDesign,
@@ -12,16 +7,17 @@ import {
 } from "@/components/assistant-ui/tools/casting-design";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
+import { AuditionText } from "@/components/voices/audition-text";
 import {
-  ChevronRightIcon,
+  ChevronDownIcon,
   ExternalLinkIcon,
   UsersRoundIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -39,8 +35,8 @@ import {
 import { sameTarget } from "@/lib/voice-audition";
 
 /**
- * In-card casting review: per-target accordion rows over the same comparison
- * panel the character center uses, backed by the same host commands.
+ * Keep the lead voice playable while the user compares other candidates.
+ * Bindings, audio references and saved designs come from the character center commands.
  */
 export function CastingResultSurface({
   reference,
@@ -53,7 +49,7 @@ export function CastingResultSurface({
   const modelResources = useModelResources();
   const models =
     modelResources.loading || modelResources.error
-      ? []
+      ? undefined
       : modelResources.entries;
   const studio = useVoiceStudio();
   const bindingOperations = useBindingOperations(context.projectId);
@@ -105,6 +101,7 @@ export function CastingResultSurface({
   const stale = suggestion
     ? suggestion.charactersStale || suggestion.catalogStale
     : false;
+  const sharedText = suggestion && commonRecordingText(suggestion.previews);
   return (
     <Card size="sm" data-casting-review={reference.id} variant="muted">
       <CardHeader>
@@ -115,8 +112,29 @@ export function CastingResultSurface({
           />
           <Trans>选角建议</Trans>
         </CardTitle>
+        {suggestion && context.onReview ? (
+          <CardAction>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="text-muted-foreground"
+              aria-label={t`在角色中心打开`}
+              onClick={(event) =>
+                context.onReview?.(reference, event.currentTarget)
+              }
+            >
+              <Trans>角色中心</Trans>
+              <ExternalLinkIcon data-icon="inline-end" />
+            </Button>
+          </CardAction>
+        ) : null}
       </CardHeader>
-      <CardContent className="space-y-1">
+      <CardContent className="space-y-2">
+        {suggestion?.audition?.kind === "unavailable" && (
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>无法读取可用于试听的原文。</Trans>
+          </p>
+        )}
         {stale ? (
           <p className="text-xs text-warning-foreground">
             <Trans>目录或角色身份在建议生成后有变化，采用前请核对。</Trans>
@@ -127,6 +145,11 @@ export function CastingResultSurface({
             <Trans>正在读取选角建议…</Trans>
           </p>
         ) : null}
+        {suggestion && modelResources.loading && (
+          <p role="status" className="text-xs text-muted-foreground">
+            <Trans>正在读取模型目录…</Trans>
+          </p>
+        )}
         {failed || modelResources.error ? (
           <ErrorState
             title={
@@ -142,6 +165,11 @@ export function CastingResultSurface({
             }}
           />
         ) : null}
+        {sharedText && (
+          <div className="text-muted-foreground">
+            <AuditionText text={sharedText} />
+          </div>
+        )}
         {suggestion
           ? suggestion.targets.map((entry) => {
               const binding =
@@ -158,11 +186,8 @@ export function CastingResultSurface({
                 entry.target.kind === "narrator"
                   ? t`旁白`
                   : targetName(entry.target, context);
-              const disabled =
-                reading ||
-                failed ||
-                modelResources.loading ||
-                !!modelResources.error;
+              // Existing audio and binding receipts do not require synthesis weights.
+              const disabled = reading || failed;
               const scope = castingDesignScope(
                 context.projectId,
                 suggestion.runId,
@@ -176,107 +201,117 @@ export function CastingResultSurface({
                     studio.scopeForJob(job.id) === scope,
                 ),
               );
-              const previewCount = suggestion.previews.filter(
-                (preview) =>
-                  sameTarget(preview.target, entry.target) &&
-                  preview.status === "available" &&
-                  preview.candidate,
-              ).length;
+              const preview = suggestion.previews.find((item) =>
+                sameTarget(item.target, entry.target),
+              );
+              const hasDesignAudio =
+                preview?.status === "available" && !!preview.candidate;
+              const hasLead =
+                entry.voiceCandidates.length > 0 || hasDesignAudio;
               const candidateCount =
                 entry.voiceCandidates.length +
                 designedCandidates.length +
-                previewCount;
-              const currentVoice = binding?.voice
-                ? binding.origin?.origin === "manual"
-                  ? t`人工绑定`
-                  : t`已绑定`
-                : t`未绑定`;
+                Number(hasDesignAudio);
+              const hasDetails =
+                candidateCount > 1 ||
+                entry.voiceCandidates.some((item) => item.reason) ||
+                entry.profile ||
+                entry.design ||
+                preview?.feedback;
               return (
-                <CollapsibleRoot
+                <section
                   key={targetKey(entry.target)}
-                  className="min-w-0 border-b border-border/60 pb-1 last:border-b-0"
-                  open={open}
-                  onOpenChange={(nextOpen) =>
-                    setExpanded((current) =>
-                      nextOpen
-                        ? entry.target
-                        : current && sameTarget(current, entry.target)
-                          ? null
-                          : current,
-                    )
-                  }
+                  data-slot="casting-target"
+                  aria-label={name}
+                  className="min-w-0 space-y-1 border-t border-border/70 pt-2"
                 >
-                  <CollapsibleTrigger
-                    render={<Button variant="ghost" />}
-                    className="group/casting-target h-auto min-h-8 w-full flex-wrap justify-start p-1 text-start hover:bg-background/65 aria-expanded:bg-background/65"
-                  >
-                    <ChevronRightIcon
-                      aria-hidden
-                      className="size-3.5 text-muted-foreground group-aria-expanded/casting-target:rotate-90"
-                    />
-                    <span className="min-w-0 flex-1 truncate font-medium">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h4 className="min-w-0 flex-1 font-semibold wrap-anywhere">
                       {name}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {currentVoice} ·{" "}
-                      {entry.design && candidateCount === 0
-                        ? t`设计草稿`
-                        : t`${candidateCount} 个候选`}
-                    </span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="min-w-0 space-y-2 py-2 ps-3">
-                    <CastingSuggestionPanel
+                    </h4>
+                    {hasDetails ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="group/casting-target text-xs text-muted-foreground"
+                        aria-label={
+                          open ? t`${name}，收起详情` : t`${name}，更多选项`
+                        }
+                        aria-expanded={open}
+                        onClick={() => setExpanded(open ? null : entry.target)}
+                      >
+                        {open
+                          ? t`收起`
+                          : candidateCount > 1
+                            ? t`${candidateCount} 个候选`
+                            : t`更多`}
+                        <ChevronDownIcon
+                          data-icon="inline-end"
+                          className="group-aria-expanded/casting-target:rotate-180"
+                        />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <CastingSuggestionPanel
+                    projectId={context.projectId}
+                    projectRevision={context.projectRevision ?? 0}
+                    target={entry.target}
+                    suggestion={suggestion}
+                    binding={binding}
+                    profile={profile}
+                    models={models}
+                    studio={studio}
+                    disabled={disabled}
+                    view={open ? "details" : "summary"}
+                    sharedText={sharedText}
+                    onAdopted={() => bindingOperations.reconcileAdoption()}
+                  />
+                  {entry.design && (open || !hasLead) && (
+                    <CastingDesign
                       projectId={context.projectId}
-                      projectRevision={context.projectRevision ?? 0}
+                      scope={scope}
+                      candidates={designedCandidates}
                       target={entry.target}
-                      suggestion={suggestion}
-                      binding={binding}
-                      profile={profile}
-                      models={models}
+                      name={name}
+                      draft={entry.design}
+                      auditionText={
+                        suggestion.audition?.kind === "available"
+                          ? suggestion.audition.text
+                          : undefined
+                      }
                       studio={studio}
-                      disabled={disabled}
-                      inline
-                      onAdopted={async () => setRevision((value) => value + 1)}
-                      onRefresh={async () => {
-                        await context.onRefreshProject?.();
-                        setRevision((value) => value + 1);
-                      }}
+                      binding={binding}
+                      disabled={disabled || suggestion.charactersStale}
+                      generationBlocked={
+                        !models || suggestion.audition?.kind === "unavailable"
+                      }
                     />
-                    {entry.design && (
-                      <CastingDesign
-                        projectId={context.projectId}
-                        scope={scope}
-                        candidates={designedCandidates}
-                        target={entry.target}
-                        name={name}
-                        draft={entry.design}
-                        studio={studio}
-                        binding={binding}
-                        disabled={disabled || suggestion.charactersStale}
-                      />
-                    )}
-                  </CollapsibleContent>
-                </CollapsibleRoot>
+                  )}
+                </section>
               );
             })
           : null}
       </CardContent>
-      {suggestion && context.onReview ? (
-        <CardFooter className="justify-end border-border/50 bg-background/55 py-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={(event) =>
-              context.onReview?.(reference, event.currentTarget)
-            }
-          >
-            <ExternalLinkIcon data-icon="inline-start" />
-            <Trans>在角色中心打开</Trans>
-          </Button>
-        </CardFooter>
-      ) : null}
     </Card>
   );
+}
+
+// Only generated audio has approved words. The source paragraph can differ
+// from what the user chose to record, including after editing one role.
+function commonRecordingText(previews: SuggestionView_Serialize["previews"]) {
+  const counts = new Map<string, number>();
+  let common: string | null = null;
+  let most = 1;
+  for (const { status, text } of previews) {
+    if (status !== "available" || !text) continue;
+    const count = (counts.get(text) ?? 0) + 1;
+    counts.set(text, count);
+    if (count > most) {
+      most = count;
+      common = text;
+    }
+  }
+  return common;
 }
 
 function targetKey(target: BindingTarget): string {

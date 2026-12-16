@@ -30,6 +30,11 @@ export async function checkHotkeys() {
   const node = document.createElement("div"); document.body.append(node);
   const root = createRoot(node);
   const original = { summaries: commands.chapterAudioSummaries, edit: commands.chapterAudioArrangementEdit };
+  const listening = {
+    label: "Play", disabled: false, preparing: false, running: false, issue: null,
+    prepareVoices: undefined, analysisReady: false, settingsSaveFailed: false,
+    start: () => { throw new Error("Unexpected production during keyboard navigation"); },
+  };
   const sent = [0, 0]; let toggles = 0; let edits = 0;
   let setVisible: (v: boolean) => void;
   let setDialog: (v: boolean) => void;
@@ -46,7 +51,7 @@ export async function checkHotkeys() {
       <button type="button" data-test-outside>outside</button>
       {[0, 1].map(index => <HotkeyComposer key={index} index={index} onSend={async () => { sent[index]++; }} />)}
       <Dialog open={open} onOpenChange={updateOpen}><DialogContent><DialogTitle>Hotkeys test</DialogTitle></DialogContent></Dialog>
-      <ChapterAudioTrack chapterId="chapter" onViewRun={() => {}} audio={{ desktop: true, projectId: "test", status, starting: false } as any} player={{ state: { active: true, playing: false, time: 0.5, duration: 2, fromIndex: 0, toIndex: 1, unit: { index: 0, range: { start: 0, end: 1 } }, failed: false }, seek: () => {} } as any} selectedSegmentId={null} pauseContainer={null} requestedPause={null} onPauseSelect={async () => true} onPauseCommitted={() => {}} onStart={() => {}} onLocate={() => {}} />
+      <ChapterAudioTrack listening={listening} chapterId="chapter" onViewRun={() => {}} audio={{ desktop: true, projectId: "test", status, starting: false } as any} player={{ state: { active: true, playing: false, time: 0.5, duration: 2, fromIndex: 0, toIndex: 1, unit: { index: 0, range: { start: 0, end: 1 } }, failed: false }, seek: () => {} } as any} selectedSegmentId={null} pauseContainer={null} requestedPause={null} onPauseSelect={async () => true} onPauseCommitted={() => {}} onStart={() => {}} onLocate={() => {}} />
       <ChapterPlaybackControls player={{ state: { active: true, playing: false, time: 0.5, duration: 2, unit: { index: 0, range: { start: 0, end: 1 } }, target: { projectId: "test", chapterId: "chapter", chapterTitle: "Chapter", runId: "run" } }, seek: () => {}, toggle: () => {}, stop: () => {} } as any} onReturn={() => {}} />
     </>;
   }

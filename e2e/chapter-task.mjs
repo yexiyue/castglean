@@ -19,7 +19,7 @@ export function continueAiSplitCheck(page) {
 export async function chapterTask(page, name) {
   if (/^(生成本章音频|重新生成本章音频|Generate chapter audio)$/.test(name)) {
     const bar = page.locator('[data-slot="chapter-playback-bar"]:visible');
-    const start = bar.getByRole("button", { name, exact: true });
+    const start = bar.getByRole("button", { name: /^(自动配音并播放|Assign voices and play)$/ });
     if (await start.isVisible()) return start;
     const primary = bar.getByRole("button", { name: /^(生成新版本|Generate a new version)$/ });
     if (await primary.isVisible()) return primary;

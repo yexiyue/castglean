@@ -12,6 +12,8 @@ import {
   requestChapterPlayback,
   type TimelineEntry,
   timelineAt,
+  timelineTotal,
+  extendPlaybackTimeline,
   resolvePlaybackStart,
   bookmarkOffset,
   type PlaybackUnit as Unit,
@@ -68,11 +70,13 @@ interface Session {
   batchId?: string;
   follow: boolean;
   target: NonNullable<ChapterPlayerState["target"]>;
-  /** 起播时冻结的连续队列，可能包含所选单元之前的音频。 */
+  /** 只允许自动跟播在原队列末尾接入同版、连续可读的新单元。 */
   timeline: TimelineEntry<Unit>[];
   duration: number;
   gapIndex: number | null;
   revision: number;
+  runRevision: number;
+  extending?: boolean;
   resume?: GapResume;
 }
 
@@ -293,7 +297,7 @@ export function useChapterPlayer(
     const session = sessionRef.current;
     if (!audio || !session) return;
     const current = entryRef.current;
-    // 只推进起播时已就绪的队列，不把后续生成的单元加入会话。
+    // 已接入的后续片段直接推进，真正到达未就绪边界时才进入缓冲。
     const next = current
       ? session.timeline[session.timeline.indexOf(current) + 1]
       : session.timeline[0];
@@ -525,6 +529,7 @@ export function useChapterPlayer(
         duration,
         gapIndex: clipOnly ? null : plan.gapIndex,
         revision: plan.revision,
+        runRevision: status.run.revision,
         resume,
       };
       entryRef.current = entry;
@@ -631,30 +636,85 @@ export function useChapterPlayer(
     [load, patch],
   );
 
-  // 新快照只使已失效的媒体停止，不扩展或改写播放会话。
+  const syncMedia = useCallback(
+    async (session: Session, snapshot: StatusView) => {
+      const { run, units, arrangement } = snapshot;
+      const { target } = session;
+      if (
+        sessionRef.current !== session ||
+        run.id !== target.runId ||
+        run.projectId !== target.projectId ||
+        run.chapterId !== target.chapterId ||
+        run.mode !== target.mode ||
+        run.revision < session.runRevision
+      )
+        return;
+      session.runRevision = run.revision;
+      const current = entryRef.current?.unit;
+      if (
+        current &&
+        current.pauseAfter == null &&
+        !units.some(
+          (unit) =>
+            unit.index === current.index && unit.mediaId === current.mediaId,
+        )
+      ) {
+        stop();
+        return;
+      }
+      const gap = session.gapIndex;
+      if (
+        !session.follow ||
+        session.extending ||
+        gap == null ||
+        session.revision !== arrangement.revision ||
+        !units.find((unit) => unit.index === gap)?.mediaId
+      )
+        return;
+      session.extending = true;
+      try {
+        const plan = await commands.chapterAudioPlayback(
+          target.projectId,
+          target.runId,
+          session.timeline[0].unit.index,
+          false,
+        );
+        if (
+          sessionRef.current !== session ||
+          plan.runId !== target.runId ||
+          plan.revision !== session.revision
+        )
+          return;
+        const timeline = extendPlaybackTimeline(session.timeline, units, plan);
+        if (!timeline) return;
+        session.timeline = timeline;
+        session.gapIndex = plan.gapIndex;
+        session.duration = timelineTotal(timeline);
+        patch({ duration: session.duration });
+      } catch {
+        // Keep the readable prefix. The next media snapshot retries a failed expansion.
+      } finally {
+        session.extending = false;
+      }
+    },
+    [patch, stop],
+  );
+
   useEffect(() => {
     const session = sessionRef.current;
-    if (!session) return;
     if (
+      !session ||
       !status ||
       status.run.projectId !== session.target.projectId ||
       status.run.chapterId !== session.target.chapterId
     )
       return;
-    if (session.target.runId !== status?.run.id) {
+    if (session.target.runId !== status.run.id) {
       if (!options.monitor) stop();
       return;
     }
-    const current = entryRef.current?.unit;
-    if (current?.pauseAfter != null) return;
-    if (
-      !status.units.some(
-        (unit) =>
-          unit.index === current?.index && unit.mediaId === current.mediaId,
-      )
-    )
-      stop();
-  }, [status, stop, options.monitor]);
+    void syncMedia(session, status);
+  }, [status, stop, options.monitor, syncMedia]);
 
   // Browsing another chapter is not evidence that the playing run changed.
   // Query the original target independently; a failed read leaves playback intact.
@@ -677,16 +737,7 @@ export function useChapterPlayer(
           stop();
           return;
         }
-        const unit = entryRef.current?.unit;
-        if (
-          unit &&
-          unit.pauseAfter == null &&
-          !snapshot.units.some(
-            (item) =>
-              item.index === unit.index && item.mediaId === unit.mediaId,
-          )
-        )
-          stop();
+        await syncMedia(session, snapshot);
       } catch {
         // A failed read does not invalidate an already playing media source.
       }
@@ -696,7 +747,7 @@ export function useChapterPlayer(
       live = false;
       window.clearInterval(timer);
     };
-  }, [options.monitor, state.active, state.target, stop]);
+  }, [options.monitor, state.active, state.target, stop, syncMedia]);
 
   useEffect(
     () => () => {
@@ -724,6 +775,7 @@ export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer> & {
     batchId: string;
     index: number;
     waiting: boolean;
+    mediaFailed?: boolean;
     paused: boolean;
     toggle: () => void;
   };

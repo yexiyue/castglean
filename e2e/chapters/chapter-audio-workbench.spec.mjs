@@ -1,4 +1,5 @@
 import { chapterTask, expandChapterTrack } from "../chapter-task.mjs";
+import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { test } from "../managed-browser.mjs";
@@ -14,14 +15,14 @@ try {
  assert.ok(await page.locator('[data-source-line] [data-segment-id]').count() >= 4);
  await (await chapterTask(page, "生成本章音频")).click();
  const bar = page.getByRole("region", { name: "章节播放控制" });
- const progress = bar.getByRole("progressbar", { name: "生成进度" });
- await progress.waitFor();
+ const stopGeneration = bar.getByRole("button", {name:"停止生成",exact:true});
+ await stopGeneration.waitFor();
  const directory = page.getByRole("complementary", { name: "章节目录" });
  const assistant = page.getByRole("complementary", { name: "AI 助手与检查器" });
  const track = page.getByRole("region", { name: "章节音频轨道" });
  await assistant.waitFor();
  const assistantHeight = (await assistant.boundingBox()).height;
- const assertSharedFooter = async () => {
+ const assertSharedFooter = () => expect(async () => {
    const [footer, tree, reader, inspector] = await Promise.all(
      [track, directory, page.locator('[data-slot="chapter-reader"]'), assistant].map((pane) => pane.boundingBox()),
    );
@@ -30,14 +31,17 @@ try {
    for (const pane of [tree, reader, inspector]) {
      assert.ok(Math.abs(pane.y + pane.height - footer.y) <= 1);
    }
- };
+ }).toPass({timeout: 5000});
  await assertSharedFooter();
+ await bar.getByRole("button",{name:"播放列表",exact:true}).click();
+ const progress = page.getByRole("progressbar", {name:"生成进度"});
  assert.equal(await progress.getAttribute("aria-valuenow"), "50");
  assert.match(await progress.getAttribute("aria-valuetext"), /2\/4/);
+ await page.keyboard.press("Escape");
  assert.equal(await track.locator('[data-unit-index]').count(), 0);
  await expandChapterTrack(page);
- assert.equal(await progress.isVisible(), true);
- assert.ok((await assistant.boundingBox()).height < assistantHeight);
+ assert.equal(await stopGeneration.isVisible(), true);
+ await expect.poll(async () => (await assistant.boundingBox()).height).toBeLessThan(assistantHeight);
  await assertSharedFooter();
  await track.locator('[data-unit-index="3"]').waitFor();
  assert.equal(await track.locator('[data-unit-index]').count(), 4);
@@ -178,7 +182,7 @@ for (const theme of ["light", "dark"]) {
     const speakers = page.locator('[data-source-row="1"] .source-speaker');
     await speakers.nth(1).waitFor();
     await (await chapterTask(page, "生成本章音频")).click();
-    await page.getByRole("progressbar", { name: "生成进度" }).waitFor();
+    await page.getByRole("button", {name:"停止生成",exact:true}).waitFor();
 
     await speakers.evaluateAll(([first, second]) => {
       const { units, run, arrangement } = window.fixture.audio;

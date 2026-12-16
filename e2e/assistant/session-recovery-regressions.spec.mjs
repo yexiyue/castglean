@@ -230,88 +230,326 @@ test("resync accepts a newly arrived question", async ({ flowBrowser }) => {
   ]);
 });
 
-test("casting approval submits only the selected edited previews", async ({ flowBrowser }) => {
+const approval = (page) => page.locator('[data-slot="casting-approval"]');
+const responses = (page) =>
+  page.evaluate(() => window.agentRegression.submissions.map((item) => item.request.input.resume));
+const decision = (payload) => [[{ interruptId: "casting-question", status: "resolved", payload }]];
+
+async function expectClickable(control) {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      control.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        return node.contains(
+          document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+test("a preview plan is actionable in one click, without expanding task history", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting");
+  const panel = approval(page);
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByRole("group", { name: "试听方案" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回回答" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /等待确认试听方案/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  await expect(panel.getByRole("checkbox", { name: "甲" })).toBeChecked();
+  await expect(panel.getByRole("checkbox", { name: "乙" })).toBeChecked();
+  await expect(panel.getByRole("checkbox", { name: "丙" })).toBeDisabled();
+  await expect(panel.getByRole("checkbox", { name: "丙" })).not.toBeChecked();
+  expect(await responses(page)).toHaveLength(0);
+  await panel.getByRole("button", { name: "生成 2 条试听" }).click();
+  await expect
+    .poll(() => responses(page))
+    .toEqual(
+      decision({
+        decision: "approve",
+        items: [
+          { id: "one", text: "原文甲" },
+          { id: "two", text: "原文乙" },
+        ],
+      }),
+    );
+});
+
+test("while checking models only new synthesis waits for the inventory", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting&holdModelList=1");
+  const group = approval(page);
+  const generate = group.getByRole("button", { name: "生成 2 条试听" });
+  await expect(group.getByText("正在读取模型目录…")).toBeVisible();
+  await expect(group.getByText("此模型尚未就绪")).toHaveCount(0);
+  await expect(generate).toBeDisabled();
+  await group.getByRole("button", { name: "修改甲的试听文本" }).click();
+  await group.getByRole("textbox", { name: "甲的试听文本" }).fill("先编辑");
+  await group.getByRole("button", { name: "保存文本" }).click();
+  await group.getByRole("button", { name: "退回方案" }).click();
+  await expect(group.getByRole("button", { name: "确认退回" })).toBeEnabled();
+  await group.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(generate).toBeDisabled();
+  await page.evaluate(() => window.agentRegression.deliverModels());
+  await expect(generate).toBeEnabled();
+  await expect(group.getByText("先编辑")).toBeVisible();
+  expect(await responses(page)).toHaveLength(0);
+});
+
+test("an accepted approval stays busy until its next session frame", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting&holdAcceptedApproval=1");
+  const group = approval(page);
+  const button = group.getByRole("button", { name: "生成 2 条试听" });
+  await button.click();
+  // The host has accepted the request and subscribed to its continuation.
+  // Leave the first frame pending long enough for the UI to paint.
+  await page.waitForFunction(() => !!window.agentRegression.deliverApproval);
+  await page.evaluate(() => new Promise((done) =>
+    requestAnimationFrame(() => requestAnimationFrame(done)),
+  ));
+  await expect(page.getByText(/请先确认助手模型|正在恢复方案|核对原请求/)).toHaveCount(0);
+  await expect(button).toBeDisabled();
+  await expect(group.locator('fieldset[aria-busy="true"]')).toHaveCount(1);
+  await page.evaluate(() => window.agentRegression.deliverApproval());
+  await expect(group).toHaveCount(0);
+  expect(await responses(page)).toHaveLength(1);
+});
+
+test("only an unconfirmed approval offers recovery and retains the selected draft", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting&holdApproval=1");
+  await page.setViewportSize({ width: 310, height: 650 });
+  const group = approval(page);
+  await group.getByRole("checkbox", { name: "甲" }).uncheck();
+  const button = group.getByRole("button", { name: "生成 1 条试听" });
+  await button.click();
+  await expect.poll(() => responses(page)).toHaveLength(1);
+  await expect(button).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText(/请先确认助手模型|正在恢复方案|核对原请求/)).toHaveCount(0);
+  await page.evaluate(() => window.agentRegression.loseReply());
+  const check = group.getByRole("button", { name: "核对原请求" });
+  await expectClickable(check);
+  await expect(page.getByRole("button", { name: "重试执行" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "重试原请求" })).toHaveCount(0);
+  await check.click();
+  const stop = group.getByRole("button", { name: "再次核对后停止恢复" });
+  await expectClickable(stop);
+  await stop.click();
+  await group.getByRole("button", { name: "我已了解" }).click();
+  await expect(button).toBeEnabled();
+  await expect(group.getByRole("checkbox", { name: "甲" })).not.toBeChecked();
+  expect(await responses(page)).toHaveLength(1);
+});
+
+test("shared words display once, editing one voice does not edit another", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting&sharedPassage=1");
+  await page.setViewportSize({ width: 310, height: 650 });
+  const group = approval(page);
+  const original = "潮声穿过夜色，".repeat(15);
+  await expect(group.locator("[data-audition-text]")).toHaveText(original);
+  const generate = group.getByRole("button", { name: "生成 2 条试听" });
+  await expectClickable(generate);
+  await group.getByRole("button", { name: "展开试听文本" }).click();
+  await expectClickable(generate);
+  const editA = group.getByRole("button", { name: "修改甲的试听文本" });
+  await editA.click();
+  const words = group.getByRole("textbox", { name: "甲的试听文本" });
+  await expect(words).toBeFocused();
+  await words.fill("此处只改甲");
+  await group.getByRole("button", { name: "保存文本" }).click();
+  await expect(editA).toBeFocused();
+  await expect(group.getByText("此处只改甲")).toBeVisible();
+  await group.getByRole("button", { name: "修改乙的试听文本" }).click();
+  await expect(group.getByRole("textbox", { name: "乙的试听文本" })).toHaveValue(original);
+  await group.getByRole("button", { name: "取消", exact: true }).click();
+  await editA.click();
+  await group.getByRole("button", { name: "恢复原文" }).click();
+  await expect(words).toHaveValue(original);
+  await group.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(group.getByText("此处只改甲")).toBeVisible();
+  expect(await responses(page)).toHaveLength(0);
+});
+
+test("unavailable approval still permits reading the frozen audition text", async ({ flowBrowser }) => {
+  const page = await open(flowBrowser, "casting&sharedPassage=1&blockedApproval=1");
+  await page.setViewportSize({ width: 310, height: 610 });
+  const group = approval(page);
+  await expect(group.getByRole("checkbox", { name: "甲" })).toBeDisabled();
+  await expect(group.getByRole("button", { name: "退回方案" })).toBeDisabled();
+  await expect(group.getByRole("button", { name: "生成 2 条试听" })).toBeDisabled();
+  await group.getByRole("button", { name: "展开试听文本" }).click();
+  await expect(group.getByRole("button", { name: "收起试听文本" })).toBeVisible();
+  expect(await responses(page)).toHaveLength(0);
+});
+
+test("casting approval submits only the selected edited previews and retains drafts on failure", async ({
+  flowBrowser,
+}) => {
   const page = await open(flowBrowser, "casting");
   await page.setViewportSize({ width: 380, height: 600 });
+  const group = approval(page);
   const steps = page.getByRole("button", { name: /等待确认试听方案/ });
-  await expect(steps).toHaveAttribute("aria-expanded", "false");
-  const approve = page.getByRole("button", { name: "批准所选试听" });
-  await expect(approve).toBeHidden();
-  const returnToAnswer = page.getByRole("button", { name: "返回回答" });
-  await returnToAnswer.press("Enter");
-  await expect(steps).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("checkbox", { name: "甲" })).toBeFocused();
-  const approval = page.getByRole("group", { name: "批准选角试听" });
-  const todo = page.locator('[data-slot="todo-list"]');
-  await expect(approval).toBeVisible();
-  expect((await approval.boundingBox()).y).toBeLessThan((await todo.boundingBox()).y);
-  await expect(page.getByRole("checkbox", { name: "甲" })).toBeInViewport();
-  await expect(returnToAnswer).toBeInViewport();
-  await expect(page.locator('[data-slot="todo-list"] li[data-status="waiting"]')).toContainText("确认试听方案");
-  await expect(approve).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "丙" })).toBeDisabled();
-  const choice = page.getByRole("checkbox", { name: "甲" });
-  const text = page.getByRole("textbox", { name: "甲的试听文本" });
-  await expect(approval.getByText("原文甲", { exact: true })).toBeVisible();
-  await expect(text).toBeHidden();
-  await choice.check();
+  await steps.click();
+  await expect(page.locator('[data-slot="todo-list"] li[data-status="waiting"]')).toContainText(
+    "确认试听方案",
+  );
+  await expect(group).toHaveCount(1);
+  const a = group.getByRole("checkbox", { name: "甲" });
+  const b = group.getByRole("checkbox", { name: "乙" });
+  await a.press("ArrowDown");
+  await expect(b).toBeFocused();
+  await b.press("Space");
+  await expect(b).not.toBeChecked();
+  await expect(group.getByRole("textbox")).toHaveCount(0);
+  await group.getByRole("button", { name: "修改甲的试听文本" }).click();
+  const text = group.getByRole("textbox", { name: "甲的试听文本" });
+  const save = group.getByRole("button", { name: "保存文本" });
+  await text.fill(" ");
+  await expect(save).toBeDisabled();
+  await text.fill("🪶".repeat(501));
+  await expect(save).toBeDisabled();
+  await text.fill("🪶".repeat(500));
+  await expect(save).toBeEnabled();
   await text.fill("获批文本");
-  await choice.uncheck();
-  await expect(approval.getByText("获批文本", { exact: true })).toBeVisible();
-  await choice.check();
-  await expect(text).toHaveValue("获批文本");
-  await approve.click();
-  await expect.poll(() => page.evaluate(() => window.agentRegression.submissions)).toEqual([
-    expect.objectContaining({
-      request: expect.objectContaining({
-        input: expect.objectContaining({
-          resume: [{ interruptId: "casting-question", status: "resolved", payload: { decision: "approve", items: [{ id: "one", text: "获批文本" }] } }],
-        }),
-      }),
-    }),
-  ]);
+  await save.click();
+  const trigger = group.locator("[data-casting-approval-trigger]");
+  await trigger.click();
+  await expect(a).toBeHidden();
+  await trigger.press("Enter");
+  await expect(a).toBeChecked();
+  await expect(b).not.toBeChecked();
+  await group.getByRole("button", { name: "生成 1 条试听" }).click();
+  await expect
+    .poll(() => responses(page))
+    .toEqual(decision({ decision: "approve", items: [{ id: "one", text: "获批文本" }] }));
+  await expect(group.getByRole("alert")).toBeVisible();
+  await expect(group.getByText("获批文本")).toBeVisible();
+  await expect(b).not.toBeChecked();
 });
 
 for (const locale of ["zh", "en"]) {
   for (const theme of ["light", "dark"]) {
-    test(`casting approval remains usable at narrow width in ${locale} ${theme}`, async ({ flowBrowser }) => {
-      const page = await open(flowBrowser, `casting&locale=${locale}&theme=${theme}`);
-      await page.setViewportSize({ width: 380, height: 600 });
+    test(`casting approval keeps actions reachable for 32 candidates in ${locale} ${theme}`, async ({
+      flowBrowser,
+    }) => {
+      const page = await open(flowBrowser, `casting&longBatch=1&locale=${locale}&theme=${theme}`);
+      await page.setViewportSize({ width: 310, height: 560 });
+      const group = approval(page);
       const english = locale === "en";
-      const steps = page.getByRole("button", { name: english ? /Waiting for preview approval/ : /等待确认试听方案/ });
-      await expect(steps).toHaveAttribute("aria-expanded", "false");
-      await steps.press("Enter");
-      const approve = page.getByRole("button", {
-        name: english ? "Approve selected previews" : "批准所选试听",
+      const approve = group.getByRole("button", {
+        name: english ? "Generate 32 previews" : "生成 32 条试听",
       });
-      await expect(approve).toBeDisabled();
-      const target = page.getByRole("checkbox", { name: "甲" });
-      await target.focus();
-      await target.press("Space");
-      await expect(target).toBeChecked();
+      const reject = group.getByRole("button", { name: english ? "Return plan" : "退回方案" });
+      await expectClickable(approve);
+      await expectClickable(reject);
+      await expect(group.getByRole("checkbox")).toHaveCount(32);
+      await group.getByRole("checkbox").last().scrollIntoViewIfNeeded();
+      await expectClickable(approve);
+      expect(await group.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      await group.getByRole("button", { name: english ? "Clear selection" : "取消全选" }).click();
+      await expect(group.locator("[data-answer-focus]")).toBeDisabled();
+      await group.getByRole("button", { name: english ? "Select all" : "全选", exact: true }).click();
       await expect(approve).toBeEnabled();
       await page.reload();
-      await expect(steps).toHaveAttribute("aria-expanded", "false");
-      await steps.click();
-      const unavailable = page.getByRole("checkbox", { name: "丙" });
-      await expect(unavailable).toBeDisabled();
-      const reject = page.getByRole("button", {
-        name: english ? "Reject preview plan" : "拒绝试听计划",
-      });
-      await expect(reject).toBeEnabled();
+      await expectClickable(approve);
       await reject.click();
-      await expect.poll(() => page.evaluate(() => window.agentRegression.submissions)).toEqual([
-        expect.objectContaining({
-          request: expect.objectContaining({
-            input: expect.objectContaining({
-              resume: [{ interruptId: "casting-question", status: "resolved", payload: { decision: "reject", feedback: "" } }],
-            }),
-          }),
-        }),
-      ]);
+      await expect(group.getByRole("textbox")).toBeFocused();
+      expect(await responses(page)).toHaveLength(0);
+      await group.getByRole("textbox").fill("更自然的旁白");
+      await group.getByRole("button", { name: english ? "Send back" : "确认退回" }).click();
+      await expect
+        .poll(() => responses(page))
+        .toEqual(decision({ decision: "reject", feedback: "更自然的旁白" }));
     });
   }
 }
+
+test("retry only offers the interrupted voices and can finish without new synthesis", async ({
+  flowBrowser,
+}) => {
+  const page = await open(flowBrowser, "casting&retryCasting=1");
+  const group = approval(page);
+  await expect(group.getByRole("button", { name: "重试 2 条" })).toBeEnabled();
+  await expect(group.getByRole("button", { name: "退回方案" })).toHaveCount(0);
+  await group.getByRole("button", { name: "跳过并发布建议" }).click();
+  await expect.poll(() => responses(page)).toEqual(decision({ decision: "reject", feedback: "" }));
+});
+
+test("a refreshed model can be explicitly included without undoing other choices", async ({
+  flowBrowser,
+}) => {
+  const page = await open(flowBrowser, "casting");
+  const group = approval(page);
+  const third = group.getByRole("checkbox", { name: "丙" });
+  await group.getByRole("checkbox", { name: "甲" }).uncheck();
+  await group.getByRole("button", { name: "重新检查模型" }).click();
+  await expect(third).toBeEnabled();
+  await expect(third).not.toBeChecked();
+  await expect(group.getByRole("checkbox", { name: "甲" })).not.toBeChecked();
+  await third.check();
+  await group.getByRole("button", { name: "生成 2 条试听" }).click();
+  await expect
+    .poll(() => responses(page))
+    .toEqual(
+      decision({
+        decision: "approve",
+        items: [
+          { id: "two", text: "原文乙" },
+          { id: "three", text: "原文丙" },
+        ],
+      }),
+    );
+});
+
+test("a stricter refreshed limit keeps the draft and permits restoring the original", async ({
+  flowBrowser,
+}) => {
+  const page = await open(flowBrowser, "casting&shorterDesignLimit=1");
+  const group = approval(page);
+  const edit = group.getByRole("button", { name: "修改乙的试听文本" });
+  const words = group.getByRole("textbox", { name: "乙的试听文本" });
+  const save = group.getByRole("button", { name: "保存文本" });
+  await edit.click();
+  await words.fill("字".repeat(11));
+  await save.click();
+  await group.getByRole("button", { name: "重新检查模型" }).click();
+  await expect(group.getByText(/1 到 10 个字/)).toBeVisible();
+  await expect(group.getByRole("button", { name: "生成 2 条试听" })).toBeDisabled();
+  await edit.click();
+  await expect(words).toHaveValue("字".repeat(11));
+  await expect(save).toBeDisabled();
+  await group.getByRole("button", { name: "恢复原文" }).click();
+  await expect(words).toHaveValue("原文乙");
+  await save.click();
+  await expect(group.getByRole("button", { name: "生成 2 条试听" })).toBeEnabled();
+  expect(await responses(page)).toHaveLength(0);
+});
+
+test("the open plan follows model availability and the designer's own character limit", async ({
+  flowBrowser,
+}) => {
+  const page = await open(flowBrowser, "casting");
+  const group = approval(page);
+  await expect(group.getByText("Qwen 3 · CPU")).toBeVisible();
+  await group.getByRole("button", { name: "修改乙的试听文本" }).click();
+  const text = group.getByRole("textbox", { name: "乙的试听文本" });
+  const save = group.getByRole("button", { name: "保存文本" });
+  await text.fill("字".repeat(121));
+  await expect(save).toBeDisabled();
+  await expect(text).toHaveAccessibleDescription(/120/);
+  await text.fill("字".repeat(120));
+  await save.click();
+  await page.evaluate(() => window.agentRegression.removeModel());
+  await expect(group.getByRole("checkbox", { name: "甲" })).toBeDisabled();
+  await expect(group.getByRole("button", { name: "生成 1 条试听" })).toBeEnabled();
+  await group.getByRole("button", { name: "生成 1 条试听" }).click();
+  await expect
+    .poll(() => responses(page))
+    .toEqual(decision({ decision: "approve", items: [{ id: "two", text: "字".repeat(120) }] }));
+});
 
 // In-card domain operations: result surfaces render beside the call, outside
 // the collapsed tool content, and adopt through the owning domain commands.
@@ -329,6 +567,8 @@ test("approved casting progress stays beside the original tool call once", async
   const toggle = workflow.getByRole("button", { name: /正在生成试听/ });
   await expect(workflow).toHaveCount(1);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toContainText("1/3");
+  await expect(workflow.getByText("1 条试听未能生成", {exact:true})).toBeVisible();
   await toggle.click();
   const list = workflow.locator('[data-slot="todo-list"]');
   await expect(list.locator('li[data-status="active"]')).toContainText("已处理 1/3 条试听");
@@ -354,6 +594,26 @@ test("approved casting progress stays beside the original tool call once", async
   await expect(list.getByText(/已处理 3\/3 条试听/)).toBeVisible();
 });
 
+test("a continued audition has one progress row across approval and replay", async ({ page }) => {
+  await openDesktop(page, "agentScenario=casting-card&castingProgress=1&continuedCasting=1");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("给角色配声音");
+  await input.press("Enter");
+  const log = page.getByRole("log");
+  const workflow = log.locator('[data-slot="casting-plan"]');
+  await expect(log.getByText("已批准选中的试听。")).toBeVisible();
+  await expect(workflow).toHaveCount(1);
+  await expect(workflow.getByRole("button")).toContainText("1/3");
+  await expect(log.getByText(/propose_auditions|已执行 1 步|工作中/)).toHaveCount(0);
+  await page.evaluate(() => window.fixture.finishCasting());
+  await expect(log.locator("[data-casting-review]")).toHaveCount(1);
+  await page.evaluate(() => window.fixture.resetAgent());
+  await expect(workflow).toHaveCount(1);
+  await expect(workflow.getByRole("button")).toContainText("3/3");
+  await expect(log.locator('[data-slot="reply-status"]')).toHaveCount(0);
+});
+
 test("casting review adopts a binding inside the card", async ({ page }) => {
   await openDesktop(page, "agentScenario=casting-card");
   await openRightView(page, "assistant");
@@ -362,11 +622,67 @@ test("casting review adopts a binding inside the card", async ({ page }) => {
   await input.press("Enter");
   const review = page.locator("[data-casting-review]");
   await expect(review).toBeVisible();
-  await review.getByRole("button", { name: /旁白/ }).click();
-  const adopt = review.getByRole("button", { name: "采用绑定" });
+  const narrator = review.getByRole("region", { name: "旁白" });
+  const adopt = narrator.getByRole("button", { name: "采用", exact: true });
   await adopt.click();
   await expect.poll(() => page.evaluate(() => window.fixture.castWrites)).toBe(1);
-  await expect(review.getByRole("button", { name: "当前绑定" })).toBeVisible();
+  await expect(review.getByRole("status").filter({ hasText: "当前绑定" })).toBeVisible();
+});
+
+test("an assistant adoption refreshes chapter checks without leaving the result", async ({ page }) => {
+  await openDesktop(page, "agentScenario=casting-card&groupSpeech=1&audio=1");
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  await page.evaluate(() => {
+    window.fixture.generationBlockers = [
+      { kind: "missing_binding", count: 1, line: 1, characterId: "character-a", characterName: "阿岚" },
+    ];
+    window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" });
+  });
+  await bar.getByRole("button", { name: "生成前检查", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /缺少音色/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("给角色配声音");
+  await input.press("Enter");
+  const target = page.locator("[data-casting-review]").getByRole("region", { name: "阿岚" });
+  const checks = () =>
+    page.evaluate(
+      () => window.fixture.calls.filter(({ command }) => command === "chapter_audio_check").length,
+    );
+  await expect(target).toBeVisible();
+  const before = await checks();
+  await page.evaluate(() => {
+    window.fixture.generationBlockers = [];
+  });
+  await target.getByRole("button", { name: "采用", exact: true }).click();
+  await expect(target.getByRole("status").filter({ hasText: "当前绑定" })).toBeVisible();
+  await expect.poll(checks).toBeGreaterThan(before);
+  await expect(input).toBeVisible();
+  await expect(bar).not.toContainText(/缺少音色|生成条件待处理/);
+});
+
+test("a saved binding with a failed read can refresh without sending another write", async ({ page }) => {
+  await openDesktop(page, "agentScenario=casting-card");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await input.fill("给角色配声音");
+  await input.press("Enter");
+  const target = page.locator("[data-casting-review]").getByRole("region", { name: "旁白" });
+  const adopt = target.getByRole("button", { name: "采用", exact: true });
+  await expect(adopt).toBeEnabled();
+  await page.evaluate(() => {
+    window.fixture.failBindingRead = true;
+  });
+  await adopt.click();
+  await expect(target.getByText("操作已保存，结果读取失败。")).toBeVisible();
+  await expect(adopt).toBeDisabled();
+  await page.evaluate(() => {
+    window.fixture.failBindingRead = false;
+  });
+  await target.getByRole("button", { name: "重新读取结果" }).click();
+  await expect(target.getByRole("status").filter({ hasText: "当前绑定" })).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.castWrites)).toBe(1);
 });
 
 test("casting review returns to the assistant beside the character detail", async ({ page }) => {
@@ -396,13 +712,13 @@ test("casting card reports an in-place adopt conflict honestly", async ({ page }
   await input.fill("给角色配声音");
   await input.press("Enter");
   const review = page.locator("[data-casting-review]");
-  await review.getByRole("button", { name: /旁白/ }).click();
-  await review.getByRole("button", { name: "采用绑定" }).click();
+  const narrator = review.getByRole("region",{name:"旁白"});
+  await narrator.getByRole("button", { name: "采用", exact:true }).click();
   const conflict = review.getByText("操作未保存，请刷新后重试。已有结果保留。");
   await expect(conflict).toBeVisible();
   await review.getByRole("button", { name: "重新读取结果" }).click();
   await expect(conflict).toBeHidden();
-  await expect(review.getByRole("button", { name: "采用绑定" })).toBeEnabled();
+  await expect(narrator.getByRole("button", { name: "采用", exact:true })).toBeEnabled();
 });
 
 test("split proposal adopts and recovers in the card without opening the dialog", async ({ page }) => {

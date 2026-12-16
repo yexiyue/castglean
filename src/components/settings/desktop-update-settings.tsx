@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { commands, type DesktopUpdateStatus, events } from "@/lib/bindings";
 
 export function DesktopUpdateSettings() {
@@ -122,14 +123,14 @@ export function DesktopUpdateSettings() {
         )}
       </div>
       {status.status === "downloading" && (
-        <progress
+        <Progress
           aria-label={t({
             comment: "下载桌面应用更新包的进度",
             message: "更新下载进度",
           })}
-          className="block w-full"
-          value={status.total ? status.received : undefined}
-          max={status.total ?? undefined}
+          className="w-full"
+          value={status.total ? status.received : null}
+          max={status.total || undefined}
         />
       )}
       {message && (

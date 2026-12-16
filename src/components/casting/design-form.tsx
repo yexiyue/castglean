@@ -47,6 +47,7 @@ export type DesignFormProps = {
   target: BindingTarget;
   targetLabel: string;
   initial: DesignDraft;
+  auditionText?: string | null;
   studio: VoiceStudio;
   onClose: () => void;
   scope?: string;
@@ -60,6 +61,7 @@ export function CharacterDesignForm({
   target,
   targetLabel,
   initial,
+  auditionText,
   studio,
   onClose,
   scope,
@@ -69,6 +71,13 @@ export function CharacterDesignForm({
   const { t } = useLingui();
   const id = useId();
   const operations = useStudioOperations();
+  const findEngine = (id?: string | null) =>
+    id
+      ? studio.engines.find((entry) => entry.id === id)
+      : (studio.engines.find(
+          (entry) => entry.ready && entry.devices.length > 0,
+        ) ?? studio.engines[0]);
+  const initialLimit = findEngine(initial.engine)?.text_max_chars ?? 500;
   const identity =
     scope ?? `character-design:${projectId}:${JSON.stringify(target)}`;
   const [baseline] = useWorkspaceState<Draft>(
@@ -77,7 +86,9 @@ export function CharacterDesignForm({
     {
       name: targetLabel,
       description: initial.prompt,
-      text: AUDITION_TEXT,
+      text: Array.from(auditionText ?? AUDITION_TEXT)
+        .slice(0, initialLimit)
+        .join(""),
       engine: initial.engine ?? "",
       device: "",
     },
@@ -92,11 +103,7 @@ export function CharacterDesignForm({
     resolver: zodResolver(schema),
   });
   const values = form.watch();
-  const engine = values.engine
-    ? studio.engines.find((entry) => entry.id === values.engine)
-    : (studio.engines.find(
-        (entry) => entry.ready && entry.devices.length > 0,
-      ) ?? studio.engines[0]);
+  const engine = findEngine(values.engine);
   const device = values.device
     ? engine?.devices.find((entry) => entry === values.device)
     : engine?.devices[0];

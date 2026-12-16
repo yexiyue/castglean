@@ -3,12 +3,31 @@ import { useEffect, useState } from "react";
 import {
   commands,
   type Language,
+  type ModelEntry,
   type SpeechModelKey,
   type SpeechModelOrder_Serialize as SpeechModelOrder,
 } from "@/lib/bindings";
+import { modelId } from "@/lib/models";
 import { sharedSpeechRead, useSpeechCatalog } from "./use-speech-catalog";
 
 const read = sharedSpeechRead(commands.speechModelOrder);
+
+/** 手选沿用宿主顺序。读取失败时仍能浏览和搜索原目录。 */
+export function useOrderedVoiceModels(models: ModelEntry[], enabled = true) {
+  const { order, failed } = useSpeechModelOrder(
+    enabled && models.length > 1,
+    "unknown",
+  );
+  if (!enabled || failed || !order) return models;
+  const positions = new Map(
+    order.rows
+      .filter((row) => row.automatic)
+      .map((row, i) => [modelId(row), i]),
+  );
+  const rank = (entry: ModelEntry) =>
+    positions.get(modelId(entry)) ?? positions.size;
+  return [...models].sort((a, b) => rank(a) - rank(b));
+}
 
 type Settled = {
   key: string;

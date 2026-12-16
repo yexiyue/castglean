@@ -20,6 +20,7 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
         .unwrap();
     assert_eq!(initial.revision, 1);
     assert_eq!(initial.pending_count, 1);
+    assert_eq!((initial.speaker_count, initial.fallback_count), (0, 1));
     let v = query::version(&db, "project", initial.version_id.as_deref().unwrap())
         .await
         .unwrap();
@@ -57,13 +58,11 @@ async fn first_draft_direct_edit_reopen_reanalysis_updates_human_and_undo() {
         .revision,
         2
     );
-    assert_eq!(
-        query::snapshot(&db, root.path(), "project", "chapter")
-            .await
-            .unwrap()
-            .pending_count,
-        0
-    );
+    let confirmed = query::snapshot(&db, root.path(), "project", "chapter")
+        .await
+        .unwrap();
+    assert_eq!(confirmed.pending_count, 0);
+    assert_eq!(confirmed.fallback_count, 1);
     let (lease, input) = start(&db, &session).await;
     publish_and_finish(
         &db,
@@ -169,7 +168,7 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
         root.path().join("data"),
         root.path().join("cache"),
     );
-    let build = |narrator| {
+    let build = |input| {
         audio::plan::build(
             &db,
             root.path(),
@@ -177,10 +176,7 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
             audio::plan::Request {
                 project_id: "project",
                 chapter_id: "chapter",
-                input: audio::ChapterAudioInput::Listening {
-                    device: None,
-                    narrator,
-                },
+                input,
                 auto_style: false,
             },
             |_, _, _| Ok(crate::engine::InferenceDevice::Cpu),
@@ -192,17 +188,31 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
         }
         _ => panic!("expected one narrator blocker"),
     };
+    let strict = audio::ChapterAudioInput::MultiRole { device: None };
+    let listening = || audio::ChapterAudioInput::Listening {
+        device: None,
+        narrator: Some(preferred.clone()),
+    };
+    // Publishing personal listening must not change the strict review result.
+    let audio::plan::Outcome::Blocked(blockers) = build(strict.clone()).await.unwrap() else {
+        panic!("strict check accepted unresolved speech");
+    };
+    assert!(
+        blockers
+            .iter()
+            .any(|b| b.kind == audio::ChapterAudioBlockerKind::UnknownAttribution)
+    );
     assert_eq!(
-        blocker(build(None).await.unwrap()),
+        blocker(build(strict.for_recording()).await.unwrap()),
         audio::ChapterAudioBlockerKind::ResourceNotReady
     );
     assert_eq!(
-        blocker(build(Some(preferred.clone())).await.unwrap()),
+        blocker(build(listening()).await.unwrap()),
         audio::ChapterAudioBlockerKind::MissingBinding
     );
     assign(&choices, Some(&preferred)).await.unwrap();
     assert_eq!(
-        blocker(build(Some(preferred.clone())).await.unwrap()),
+        blocker(build(listening()).await.unwrap()),
         audio::ChapterAudioBlockerKind::ResourceNotReady
     );
     assert_eq!(

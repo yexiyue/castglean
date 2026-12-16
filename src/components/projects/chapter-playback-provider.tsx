@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -36,6 +37,7 @@ type ChapterPlaybackContextValue = {
   setSource: (source: Source) => void;
   returnTarget: ReturnTarget | null;
   requestReturn: (target: Omit<ReturnTarget, "id">) => void;
+  returnToPlayback: (readerProjectId?: string) => void;
   clearReturn: (id: number) => void;
 };
 const ChapterPlaybackContext =
@@ -43,6 +45,7 @@ const ChapterPlaybackContext =
 
 /** One player belongs to the desktop session, not the currently rendered chapter. */
 export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
   const [inlineControls, setInlineControls] = useState(false);
   const [source, setSource] = useState<Source>(null);
   const [returnTarget, setReturnTarget] = useState<ReturnTarget | null>(null);
@@ -115,6 +118,7 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
           batchId: batchPlayback.cursor.batchId,
           index: batchPlayback.cursor.index,
           waiting: !batchPlayback.cursor.runId,
+          mediaFailed: batchPlayback.cursor.mediaFailed,
           paused,
           toggle: toggleBatchPlayback,
         }
@@ -122,6 +126,19 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
   };
   useListeningBookmark(player.state);
   useBufferedPlayback(player, batchPlayback.cursor);
+  function returnToPlayback(readerProjectId?: string) {
+    const { target, unit } = player.state;
+    if (!target || !unit) return;
+    const { projectId, chapterId } = target;
+    requestReturn({ projectId, chapterId, range: unit.range });
+    if (readerProjectId !== projectId) {
+      void navigate({
+        to: "/project/$id",
+        params: { id: projectId },
+        search: { section: "chapters" },
+      });
+    }
+  }
   const value = {
     player,
     inlineControls,
@@ -129,6 +146,7 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
     setSource,
     returnTarget,
     requestReturn,
+    returnToPlayback,
     clearReturn,
   };
   return (

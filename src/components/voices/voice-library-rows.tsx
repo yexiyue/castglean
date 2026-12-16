@@ -1,11 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import {
-  AudioLinesIcon,
-  ChevronRightIcon,
-  LoaderCircleIcon,
-  PauseIcon,
-  PlayIcon,
-} from "@/components/icons";
+import { AudioLinesIcon, ChevronRightIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
 import {
   ListCard,
@@ -17,7 +11,7 @@ import {
   type ListView,
   openFromRow,
 } from "@/components/resource-list";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -27,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { AuditionIcon } from "@/components/voices/audition-icon";
 import { useListPagination } from "@/hooks/use-list-pagination";
 import { cn } from "@/lib/utils";
 import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";
@@ -137,6 +132,7 @@ export function VoiceLibraryRows({
     return (
       <Button
         type="button"
+        data-static-press=""
         size="icon-xs"
         variant={playing ? "secondary" : "ghost"}
         disabled={busy}
@@ -157,16 +153,7 @@ export function VoiceLibraryRows({
           onQuickPlay(item.id);
         }}
       >
-        {busy ? (
-          <LoaderCircleIcon
-            aria-hidden="true"
-            className="size-3.5 motion-safe:animate-spin"
-          />
-        ) : playing ? (
-          <PauseIcon aria-hidden="true" className="size-3.5" />
-        ) : (
-          <PlayIcon aria-hidden="true" className="size-3.5" />
-        )}
+        <AuditionIcon loading={busy} playing={playing} />
       </Button>
     );
   };
@@ -376,7 +363,7 @@ export function VoiceLibraryRows({
                     </TableCell>
                   ) : null}
                   <TableCell>
-                    <button
+                    <PlainButton
                       type="button"
                       className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
                       disabled={!onOpen}
@@ -398,7 +385,7 @@ export function VoiceLibraryRows({
                           </span>
                         ) : null}
                       </span>
-                    </button>
+                    </PlainButton>
                   </TableCell>
                   {preset ? (
                     <TableCell

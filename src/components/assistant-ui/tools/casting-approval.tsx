@@ -4,75 +4,100 @@ import {
   useAgUiSubmitInterruptResponses,
 } from "@assistant-ui/react-ag-ui";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useState } from "react";
-import { z } from "zod";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ApprovalActions } from "@/components/assistant-ui/elements/approval-actions";
+import {
+  AudioLinesIcon,
+  ChevronDownIcon,
+  LoaderCircleIcon,
+  RefreshCwIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
-import { commands } from "@/lib/bindings";
+import { FieldSet } from "@/components/ui/field";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { synthesisDeviceLabel } from "@/lib/models";
-
-const itemSchema = z.object({
-  id: z.string(),
-  targetName: z.string(),
-  text: z.string(),
-  resource: z.unknown(),
-  source: z.discriminatedUnion("kind", [
-    z.object({
-      kind: z.literal("directory"),
-      label: z.string(),
-      model: z.string(),
-      backend: z.string(),
-      device: z.string(),
-    }),
-    z.object({
-      kind: z.literal("design"),
-      engine: z.string(),
-      description: z.string(),
-      device: z.string(),
-    }),
-  ]),
-});
-const metadataSchema = z.object({
-  retry: z.boolean().optional(),
-  castingAuditionPlan: z.object({ items: z.array(itemSchema).min(1) }),
-});
+import { CastingChoices, CastingTextEditor } from "./casting-choices";
+import {
+  invalidWords,
+  metadataSchema,
+  useCastingResources,
+} from "./casting-resources";
 
 type Decision =
   | { decision: "approve"; items: { id: string; text: string }[] }
   | { decision: "reject"; feedback: string };
 
+type Editor =
+  | { kind: "text"; id: string; value: string }
+  | { kind: "feedback"; value: string };
+type Draft = {
+  selected: Record<string, boolean>;
+  texts: Record<string, string>;
+  editor: Editor | null;
+};
+
 export function CastingApproval({
+  id,
   projectId,
   interrupt,
   blocked,
+  recovery,
   accept,
 }: {
+  id: string;
   projectId: string;
   interrupt: Interrupt;
   blocked: boolean;
+  recovery: ReactNode;
   accept: (submit: () => Promise<void>) => Promise<void>;
 }) {
   const { t } = useLingui();
   const submit = useAgUiSubmitInterruptResponses();
   const ready = useAgUiInterrupts().some((value) => value.id === interrupt.id);
-  const [draft, setDraft] = useWorkspaceState<{
-    selected: Record<string, boolean>;
-    texts: Record<string, string>;
-    feedback: string;
-  }>(projectId, `castingApproval:${interrupt.id}`, {
-    selected: {},
-    texts: {},
-    feedback: "",
-  });
-  const [readyItems, setReadyItems] = useState<Set<string> | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [draft, setDraft] = useWorkspaceState<Draft>(
+    projectId,
+    `castingApproval:${interrupt.id}`,
+    { selected: {}, texts: {}, editor: null },
+  );
+
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const parsed = metadataSchema.safeParse(interrupt.metadata);
+  const [open, setOpen] = useState(true);
+  const panel = useRef<HTMLDivElement>(null);
+  const editor = draft.editor;
+  const previousEditor = useRef(editor);
+  useLayoutEffect(() => {
+    const prev = previousEditor.current;
+    previousEditor.current = editor;
+    if (!open || prev?.kind === editor?.kind) return;
+    const focus = editor
+      ? panel.current?.querySelector("textarea")
+      : prev?.kind === "text"
+        ? Array.from(
+            panel.current?.querySelectorAll<HTMLButtonElement>(
+              "[data-edit-choice]",
+            ) ?? [],
+          ).find((button) => button.dataset.editChoice === prev.id)
+        : panel.current?.querySelector<HTMLButtonElement>("[data-return-plan]");
+    focus?.focus({ preventScroll: true });
+    focus?.scrollIntoView({ block: "nearest" });
+  }, [editor, open]);
+
+  const parsed = useMemo(
+    () => metadataSchema.safeParse(interrupt.metadata),
+    [interrupt.metadata],
+  );
+  const {
+    choices,
+    loading: refreshing,
+    error: resourceError,
+    refresh,
+  } = useCastingResources(parsed.data?.castingAuditionPlan.items ?? [], draft);
   if (!parsed.success) {
     return (
       <p role="status" className="text-muted-foreground">
@@ -80,219 +105,277 @@ export function CastingApproval({
       </p>
     );
   }
-
   const { items } = parsed.data.castingAuditionPlan;
   const retry = parsed.data.retry;
-  const busy = blocked || !ready || sending || refreshing;
-  const isReady = (item: z.infer<typeof itemSchema>) =>
-    readyItems?.has(item.id) ?? item.resource === "Ready";
-
-  async function refreshResources() {
-    setRefreshing(true);
+  const busy = blocked || !ready || sending;
+  const availableCount = choices.filter((item) => item.available).length;
+  const selected = choices
+    .filter((item) => item.checked)
+    .map(({ id, words }) => ({ id, text: words.trim() }));
+  const count = selected.length;
+  const all = count === availableCount;
+  const editing =
+    editor?.kind === "text"
+      ? choices.find((item) => item.id === editor.id)
+      : undefined;
+  const invalidSelection = choices.some((item) => item.checked && item.invalid);
+  const value = editor?.value.trim() ?? "";
+  const invalid =
+    editor?.kind === "feedback"
+      ? value.includes("\0") || new TextEncoder().encode(value).length > 4096
+      : !editing || invalidWords(value, editing.limit);
+  function changeEditor(next: Editor | null) {
     setFailed(false);
-    try {
-      const [models, designers] = await Promise.all([
-        commands.listModels(null, null),
-        commands.listDesignEngines(),
-      ]);
-      setReadyItems(
-        new Set(
-          items
-            .filter(({ source }) => {
-              if (source.kind === "directory") {
-                return models.some(
-                  (model) =>
-                    model.backend === source.backend &&
-                    model.model === source.model &&
-                    model.resource === "Ready" &&
-                    model.available_devices.some(
-                      (device) => device === source.device,
-                    ),
-                );
-              }
-              return designers.some(
-                (designer) =>
-                  designer.id === source.engine &&
-                  designer.ready &&
-                  designer.devices.some((device) => device === source.device),
-              );
-            })
-            .map((item) => item.id),
-        ),
-      );
-    } catch {
-      setFailed(true);
-    } finally {
-      setRefreshing(false);
-    }
+    setDraft((prev) => ({ ...prev, editor: next }));
   }
-  const selected = items
-    .filter((item) => isReady(item) && draft.selected[item.id])
-    .map((item) => ({
-      id: item.id,
-      text: (draft.texts[item.id] ?? item.text).trim(),
-    }));
 
   async function send(payload: Decision) {
+    if (busy) return;
     setSending(true);
     setFailed(false);
     try {
       await accept(() =>
         submit([{ interruptId: interrupt.id, status: "resolved", payload }]),
       );
+      // Acceptance precedes the next session frame. Keep this interrupt locked
+      // until its keyed panel is replaced, even after AG-UI clears the answer.
     } catch {
       setFailed(true);
-    } finally {
       setSending(false);
     }
   }
 
+  const title = retry ? t`重试未完成的试听` : t`试听方案`;
+  const connecting = !ready && !sending && !recovery;
   return (
-    <Card size="sm" className="bg-muted/50 ring-0">
-      <CardContent>
-        <fieldset
-          className="min-w-0 space-y-2"
-          disabled={busy}
-          aria-busy={!ready}
-        >
-          <legend className="mb-2 text-sm font-semibold">
-            {retry ? (
-              <Trans>重试未完成的试听</Trans>
-            ) : (
-              <Trans>批准选角试听</Trans>
-            )}
-          </legend>
-          <ul className="divide-y">
-            {items.map((item) => {
-              const source = item.source;
-              const resource = isReady(item);
-              const text = draft.texts[item.id] ?? item.text;
-              return (
-                <li key={item.id} className="min-w-0 space-y-1 py-2 text-sm">
-                  <label
-                    htmlFor={`casting-${interrupt.id}-${item.id}`}
-                    className="flex min-h-7 items-center gap-2 font-medium"
-                  >
-                    <Checkbox
-                      id={`casting-${interrupt.id}-${item.id}`}
-                      checked={!!draft.selected[item.id]}
-                      disabled={busy || !resource}
-                      onCheckedChange={(checked) => {
-                        setDraft((value) => ({
-                          ...value,
-                          selected: { ...value.selected, [item.id]: checked },
-                        }));
-                      }}
-                    />
-                    <span>{item.targetName}</span>
-                  </label>
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {source.kind === "directory"
-                      ? `${source.label} · ${source.backend} / ${source.model} · ${synthesisDeviceLabel(source.device)}`
-                      : `${source.engine} · ${synthesisDeviceLabel(source.device)} · ${source.description}`}
-                  </p>
-                  {resource ? null : (
-                    <p className="text-xs text-muted-foreground">
-                      <Trans>试听模型资源尚未就绪。</Trans>
-                    </p>
-                  )}
-                  {resource && draft.selected[item.id] ? (
-                    <Textarea
-                      aria-label={t`${item.targetName}的试听文本`}
-                      value={text}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setDraft((previous) => ({
-                          ...previous,
-                          texts: { ...previous.texts, [item.id]: value },
-                        }));
-                      }}
-                    />
-                  ) : (
-                    <p
-                      className="line-clamp-2 wrap-anywhere whitespace-pre-wrap"
-                      title={text}
-                    >
-                      {text}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <ApprovalActions>
-            {items.some((item) => !isReady(item)) ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-muted-foreground"
-                onClick={() => void refreshResources()}
-              >
-                <Trans>刷新</Trans>
-              </Button>
-            ) : null}
+    <div
+      ref={panel}
+      id={id}
+      data-slot="casting-approval"
+      className="mb-1 min-w-0 rounded-xl border bg-background text-sm"
+    >
+      <FieldSet
+        className="block min-w-0"
+        aria-label={title}
+        aria-busy={sending || refreshing || connecting}
+      >
+        <div className="flex max-h-[min(56dvh,25rem)] min-w-0 flex-col">
+          <div className="flex shrink-0 items-center gap-1 px-2 py-1.5">
             <Button
-              size="sm"
               variant="ghost"
-              className="text-muted-foreground"
-              onClick={() => {
-                setDraft((value) => ({
-                  ...value,
-                  selected: Object.fromEntries(
-                    items.map((item) => [item.id, isReady(item)]),
-                  ),
-                }));
-              }}
-            >
-              <Trans>选择全部可试听项</Trans>
-            </Button>
-          </ApprovalActions>
-          {retry ? null : (
-            <Textarea
-              aria-label={t`拒绝试听的反馈`}
-              placeholder={t`反馈（选填）`}
-              rows={1}
-              className="min-h-8"
-              value={draft.feedback}
-              onChange={(event) => {
-                const feedback = event.target.value;
-                setDraft((previous) => ({ ...previous, feedback }));
-              }}
-            />
-          )}
-          <ApprovalActions>
-            <Button
               size="sm"
-              disabled={!selected.length || selected.some((item) => !item.text)}
-              onClick={() =>
-                void send({ decision: "approve", items: selected })
-              }
+              data-casting-approval-trigger=""
+              className="group min-w-0 flex-1 justify-start gap-2 px-1.5 font-semibold aria-expanded:bg-transparent"
+              aria-expanded={open}
+              aria-controls={`${id}-body`}
+              onClick={() => setOpen(!open)}
             >
-              <Trans>批准所选试听</Trans>
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                void send({ decision: "reject", feedback: draft.feedback })
-              }
-            >
-              {retry ? (
-                <Trans>跳过并发布建议</Trans>
+              {connecting ? (
+                <LoaderCircleIcon
+                  aria-hidden
+                  className="motion-safe:animate-spin"
+                />
               ) : (
-                <Trans>拒绝试听计划</Trans>
+                <AudioLinesIcon aria-hidden />
               )}
+              <span className="min-w-0 truncate">{title}</span>
+              {!open && (
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {count}/{items.length}
+                </span>
+              )}
+              <ChevronDownIcon
+                aria-hidden
+                className="ms-auto text-muted-foreground group-aria-expanded:rotate-180"
+              />
             </Button>
-          </ApprovalActions>
-          {failed ? (
-            <p role="alert" className="text-xs text-destructive">
-              <Trans>
-                决定未能提交。请核对试听文本、音色与模型状态后重试。
-              </Trans>
-            </p>
-          ) : null}
-        </fieldset>
-      </CardContent>
-    </Card>
+            {open &&
+              !editor &&
+              (resourceError || availableCount < items.length) && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  disabled={busy || refreshing}
+                  onClick={() => void refresh()}
+                  aria-label={t`重新检查模型`}
+                  title={t`重新检查模型`}
+                >
+                  <RefreshCwIcon
+                    aria-hidden
+                    className={refreshing ? "motion-safe:animate-spin" : ""}
+                  />
+                </Button>
+              )}
+            {open && !editor && availableCount > 1 && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground"
+                disabled={busy}
+                onClick={() =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    selected: Object.fromEntries(
+                      choices.map((item) => [item.id, item.available && !all]),
+                    ),
+                  }))
+                }
+              >
+                {all ? <Trans>取消全选</Trans> : <Trans>全选</Trans>}
+              </Button>
+            )}
+          </div>
+          <div
+            id={`${id}-body`}
+            hidden={!open}
+            className={open ? "flex min-h-0 flex-col" : "hidden"}
+          >
+            <div
+              data-slot="casting-choice-body"
+              className="min-h-0 overflow-y-auto overscroll-contain px-3"
+            >
+              {editor ? (
+                <CastingTextEditor
+                  choice={editing}
+                  value={editor.value}
+                  invalid={invalid}
+                  disabled={busy}
+                  onChange={(value) => changeEditor({ ...editor, value })}
+                />
+              ) : (
+                <CastingChoices
+                  items={choices}
+                  disabled={busy}
+                  checking={refreshing || resourceError}
+                  onSelect={(key, checked) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      selected: { ...prev.selected, [key]: checked },
+                    }))
+                  }
+                  onEdit={(item) =>
+                    changeEditor({
+                      kind: "text",
+                      id: item.id,
+                      value: item.words,
+                    })
+                  }
+                />
+              )}
+            </div>
+            {!recovery && (failed || resourceError) && (
+              <p role="alert" className="px-3 pb-2 text-xs text-destructive">
+                {resourceError ? (
+                  <Trans>无法检查模型，请重试。</Trans>
+                ) : (
+                  <Trans>提交未完成。请检查文字和模型状态后重试。</Trans>
+                )}
+              </p>
+            )}
+            {!recovery && !sending && ready && (blocked || refreshing) && (
+              <p
+                role="status"
+                className="px-3 pb-2 text-xs text-muted-foreground"
+              >
+                {blocked ? (
+                  <Trans>请先确认助手模型和会话状态。</Trans>
+                ) : (
+                  <Trans>正在读取模型目录…</Trans>
+                )}
+              </p>
+            )}
+            {!recovery && (
+              <ApprovalActions className="shrink-0 justify-between gap-1.5 border-t p-2">
+                {editor ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={sending}
+                      onClick={() => changeEditor(null)}
+                    >
+                      <Trans>取消</Trans>
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={busy || invalid}
+                      onClick={() => {
+                        if (editor.kind === "feedback")
+                          void send({ decision: "reject", feedback: value });
+                        else
+                          setDraft((prev) => ({
+                            ...prev,
+                            texts: { ...prev.texts, [editor.id]: value },
+                            editor: null,
+                          }));
+                      }}
+                    >
+                      {editing ? (
+                        <Trans>保存文本</Trans>
+                      ) : (
+                        <Trans>确认退回</Trans>
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      data-return-plan=""
+                      size="sm"
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      disabled={busy}
+                      onClick={() =>
+                        retry
+                          ? void send({ decision: "reject", feedback: "" })
+                          : changeEditor({ kind: "feedback", value: "" })
+                      }
+                    >
+                      {retry ? (
+                        <Trans>跳过并发布建议</Trans>
+                      ) : (
+                        <Trans>退回方案</Trans>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      data-answer-focus=""
+                      disabled={
+                        busy ||
+                        refreshing ||
+                        resourceError ||
+                        invalidSelection ||
+                        count === 0
+                      }
+                      onClick={() =>
+                        void send({ decision: "approve", items: selected })
+                      }
+                    >
+                      {sending && (
+                        <LoaderCircleIcon
+                          aria-hidden
+                          className="motion-safe:animate-spin"
+                        />
+                      )}
+                      {retry
+                        ? t`重试 ${count} 条`
+                        : count
+                          ? t`生成 ${count} 条试听`
+                          : t`生成试听`}
+                    </Button>
+                  </>
+                )}
+              </ApprovalActions>
+            )}
+          </div>
+          {recovery && (
+            <div className="max-h-[36dvh] shrink-0 overflow-y-auto border-t px-3 py-1">
+              {recovery}
+            </div>
+          )}
+        </div>
+      </FieldSet>
+    </div>
   );
 }

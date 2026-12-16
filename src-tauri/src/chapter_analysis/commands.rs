@@ -193,6 +193,22 @@ pub(crate) async fn chapter_analysis_directory(
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn chapter_analysis_audition_text(
+    app: tauri::AppHandle,
+    project_id: String,
+    chapter_id: String,
+    range: ByteRange,
+) -> Result<String, AnalysisError> {
+    let (db, root) = resources(&app)?;
+    let source = query::binding(&db, &project_id, &chapter_id).await?;
+    let passage = super::FrozenExcerpt { source, range };
+    tauri::async_runtime::spawn_blocking(move || passage.audition_text(&root))
+        .await
+        .map_err(|_| AnalysisError::ReadFailed)?
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn chapter_analysis_excerpt(
     app: tauri::AppHandle,
     project_id: String,

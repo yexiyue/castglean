@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { HeadingRule } from "@/lib/bindings";
@@ -61,13 +62,13 @@ export function HeadingRulesEditor({
         </Trans>
       </p>
       {fields.map((rule, index) => (
-        <fieldset
+        <FieldSet
           key={rule.id}
           className="grid gap-2 sm:grid-cols-[140px_110px_minmax(0,1fr)_auto]"
         >
-          <legend className="sr-only">
+          <FieldLegend className="sr-only">
             <Trans>规则 {index + 1}</Trans>
-          </legend>
+          </FieldLegend>
           <Input
             aria-label={t`规则名称`}
             aria-invalid={!!form.formState.errors.rules?.[index]?.name}
@@ -98,7 +99,7 @@ export function HeadingRulesEditor({
           >
             <Trans comment="删除一条分章规则">移除</Trans>
           </Button>
-        </fieldset>
+        </FieldSet>
       ))}
       {Object.keys(form.formState.errors).length > 0 && (
         <p role="alert" className="text-xs text-destructive">

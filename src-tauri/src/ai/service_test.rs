@@ -380,6 +380,59 @@ async fn unknown_error_content_is_never_returned_by_history() {
 }
 
 #[tokio::test]
+async fn audition_is_bound_to_the_project_even_when_casting_is_project_wide() {
+    use crate::chapter_analysis::{ByteRange, FrozenExcerpt, analysis_binding};
+    use crate::database::entity::casting_input;
+    let (_root, db, session) = fixture().await;
+    sql(
+        &db,
+        "INSERT INTO chapters VALUES ('a', 'p', 's', NULL, 'A', 0, 1, NULL, 0, '[]')",
+    )
+    .await;
+    let passage = FrozenExcerpt {
+        source: analysis_binding(&db, "p", "a").await.unwrap(),
+        range: ByteRange { start: 0, end: 1 },
+    };
+    let mut req = request(&session);
+    let context = req.workspace_context.as_mut().unwrap();
+    context.audition = Some(passage.clone());
+    assert!(matches!(
+        start(&db, req.clone(), None).await,
+        Err(AiError::InvalidRequest)
+    ));
+    let mut invalid = passage.clone();
+    invalid.source.project_id = "other".into();
+    let context = req.workspace_context.as_mut().unwrap();
+    context.action = WorkspaceAction::Cast;
+    context.audition = Some(invalid);
+    assert!(matches!(
+        start(&db, req.clone(), None).await,
+        Err(AiError::Conflict)
+    ));
+    assert!(ai_run::Entity::find().all(&db).await.unwrap().is_empty());
+    req.workspace_context.as_mut().unwrap().audition = Some(passage.clone());
+    let run = start(
+        &db,
+        req,
+        Some(crate::voice_binding::CatalogSnapshot {
+            library: vec![],
+            presets: vec![],
+        }),
+    )
+    .await
+    .unwrap();
+    let context = run.workspace_context.unwrap();
+    assert_eq!(context.chapter_id, None);
+    assert_eq!(context.audition.as_ref(), Some(&passage));
+    let frozen = casting_input::Entity::find_by_id(run.id)
+        .one(&db)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(frozen.content["audition"], json!(passage));
+}
+
+#[tokio::test]
 async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
     let (_root, db, _) = fixture().await;
     sql(
@@ -407,6 +460,12 @@ async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
         action: WorkspaceAction::Auto,
         chapter_id: Some("a".into()),
         analysis_base_revision: None,
+        audition: Some(crate::chapter_analysis::FrozenExcerpt {
+            source: crate::chapter_analysis::analysis_binding(&db, "p", "a")
+                .await
+                .unwrap(),
+            range: crate::chapter_analysis::ByteRange { start: 0, end: 1 },
+        }),
         selection: None,
     });
     let first = start(&db, req.clone(), None).await.unwrap();
@@ -454,6 +513,7 @@ async fn project_assistant_context_is_frozen_idempotent_and_scope_checked() {
         action: WorkspaceAction::Analyze,
         chapter_id: Some("missing".into()),
         analysis_base_revision: None,
+        audition: None,
         selection: None,
     });
     assert!(matches!(

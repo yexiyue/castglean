@@ -16,6 +16,12 @@ try {
   assert.equal(await narrator.evaluate((element) => element === document.activeElement), true);
   assert.equal(await page.evaluate(() => window.fixture.calls.some(call => call.command === "voice_binding_profile_set")), false);
   await narrator.fill("旁白草稿");
+  const profile = page.getByRole("button", { name: "声音画像", exact: true });
+  await profile.press("Space");
+  await narrator.waitFor({ state: "hidden" });
+  await profile.press("Enter");
+  await narrator.waitFor({ state: "visible" });
+  assert.equal(await narrator.inputValue(), "旁白草稿");
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), true);
   await page.getByRole("button", { name: /阿岚/ }).first().click();
   await openVoiceProfile(page);

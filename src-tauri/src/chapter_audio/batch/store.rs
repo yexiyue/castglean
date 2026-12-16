@@ -59,6 +59,8 @@ pub(super) struct Record {
     pub status: BatchStatus,
     pub items: Vec<Item>,
     pub mode: ChapterAudioMode,
+    #[serde(default)]
+    pub settings_save_failed: bool,
     pub device: Option<ChapterAudioDeviceChoice>,
     pub narrator: Option<VoiceRef>,
     pub configuration: Option<Configuration>,
@@ -70,6 +72,7 @@ pub(crate) struct ListeningBatch {
     pub project_id: String,
     pub status: BatchStatus,
     pub mode: ChapterAudioMode,
+    pub settings_save_failed: bool,
     pub chapters: Vec<BatchChapter>,
     pub analysis_jobs: BTreeMap<String, BatchAnalysisJob>,
     pub total: u32,
@@ -112,6 +115,7 @@ impl Record {
             project_id: self.project.clone(),
             status: self.status,
             mode: self.mode,
+            settings_save_failed: self.settings_save_failed,
             total: self.items.len() as u32,
             ready: self
                 .items
@@ -205,6 +209,7 @@ mod tests {
             project: "p".into(),
             status: BatchStatus::Running,
             mode: ChapterAudioMode::Narrator,
+            settings_save_failed: true,
             device: None,
             narrator: None,
             configuration: None,
@@ -256,6 +261,7 @@ mod tests {
             .await
             .unwrap();
         assert!(restored.analysis_jobs.is_empty());
+        assert!(restored.settings_save_failed);
         assert_eq!(
             (
                 restored.total,

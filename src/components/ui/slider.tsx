@@ -1,4 +1,5 @@
-import { Slider as SliderPrimitive } from "@animate-ui/react/primitives/base-ui/slider";
+import { Slider as AnimatedSlider } from "@animate-ui/react/primitives/base-ui/slider";
+import { Slider as BaseSlider } from "@base-ui/react/slider";
 import { cn } from "cn";
 
 function Slider({
@@ -9,10 +10,14 @@ function Slider({
   max = 100,
   "aria-label": label,
   getAriaValueText,
+  animated = true,
   ...props
-}: SliderPrimitive.Root.Props & {
-  getAriaValueText?: SliderPrimitive.Thumb.Props["getAriaValueText"];
+}: AnimatedSlider.Root.Props & {
+  animated?: boolean;
+  getAriaValueText?: AnimatedSlider.Thumb.Props["getAriaValueText"];
 }) {
+  // Media clocks supply their own timing. A spring would lag behind the audio.
+  const SliderPrimitive = animated ? AnimatedSlider : BaseSlider;
   const current = value ?? defaultValue ?? min;
   const values = Array.isArray(current) ? current : [current];
 

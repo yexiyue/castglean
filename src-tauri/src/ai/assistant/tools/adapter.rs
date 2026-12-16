@@ -105,7 +105,7 @@ impl Arguments for AnalyzeChapters {
 
 impl Arguments for ListenToChapter {
     const NAME: &'static str = "listen_to_chapter";
-    const DESCRIPTION: &'static str = "Play the selected chapter with character voices. For an explicitly requested consecutive range starting here, pass chapter_count including this chapter. The host resolves the range, applies book settings, and reports actual progress. Ask for the exact range if the request is ambiguous.";
+    const DESCRIPTION: &'static str = "Play the selected chapter with character voices. Use this directly for automatic voice assignment followed by listening, even if voices are missing. Reuses recordings, analyzes if needed, fills missing voices and narrates uncertain lines. Do not call cast_voices or analyze_chapter first. Omit chapter_count for this chapter. For an explicitly requested consecutive range starting here, pass chapter_count including this chapter. The host resolves the range, applies book settings, and reports actual progress. Ask for the exact range if the request is ambiguous.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::ListenToChapter(self)
@@ -114,7 +114,7 @@ impl Arguments for ListenToChapter {
 
 impl Arguments for CastVoices {
     const NAME: &'static str = "cast_voices";
-    const DESCRIPTION: &'static str = "Prepare voice suggestions for the narrator and confirmed characters when the user requests casting. Pass their requirements verbatim, or omit them for a full cast. Returns a published suggestion or waits for explicit audition approval.";
+    const DESCRIPTION: &'static str = "Only for choosing voices, requesting suggestions or auditioning candidates. This does not start playback. For automatic casting and immediate listening call listen_to_chapter instead. Pass their requirements verbatim, or omit them for a full cast. Returns a published suggestion or waits for explicit audition approval.";
     const READ_ONLY: bool = false;
     fn command(self) -> Command {
         Command::CastVoices(self)

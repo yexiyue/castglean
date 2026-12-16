@@ -97,6 +97,50 @@ pub(crate) async fn read(app: tauri::AppHandle) -> Result<CatalogSnapshot, Bindi
         .map_err(|_| BindingError::ReadFailed)?
 }
 
+impl CatalogSnapshot {
+    /// Freeze the existing reading order with a new AI casting request. All
+    /// catalog entries stay addressable for explicit requests and approvals.
+    pub(crate) async fn for_casting(mut self, app: &tauri::AppHandle) -> Self {
+        use crate::{
+            engine,
+            tts_routing::{self, Language, policy::PresetUse},
+        };
+        let Some(state) = app.try_state::<engine::EngineState>() else {
+            return self;
+        };
+        let models = match engine::catalog::cached_for_casting(&state) {
+            Some(models) => models,
+            None => match engine::commands::routing_models(app).await {
+                Ok(models) => models,
+                Err(_) => return self,
+            },
+        };
+        // This catalog has no chapter. Rank suggestions for the Chinese role
+        // library without granting unknown-language chapters automatic access.
+        let mut ready = super::load_presets(
+            app,
+            &models,
+            None,
+            "",
+            Language::Chinese,
+            PresetUse::Suggest,
+        )
+        .await;
+        ready.set_priority(&tts_routing::model_priority(app));
+        self.prioritize(&ready.narrator_order().1);
+        self
+    }
+
+    fn prioritize(&mut self, rows: &[super::ReadyModel<'_>]) {
+        self.presets.sort_by_cached_key(|preset| {
+            rows.iter()
+                .find(|row| row.backend == preset.backend && row.model == preset.model)
+                .and_then(|row| row.tried)
+                .unwrap_or(usize::MAX)
+        });
+    }
+}
+
 /// Full catalog snapshot with labels and descriptions, frozen for casting runs.
 pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, BindingError> {
     let voices = app
@@ -120,19 +164,14 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
         presets: models
             .into_iter()
             .flat_map(|entry| {
-                let backend = entry.backend;
+                let presets = crate::engine::catalog::preset_catalog(&entry);
                 let model = entry.model.unwrap_or_default();
-                let names = entry.voice_names;
-                entry
-                    .voices
-                    .into_iter()
-                    .filter(|voice| !voice.starts_with("custom:"))
-                    .map(move |voice| PresetCatalogEntry {
-                        backend: backend.clone(),
-                        model: model.clone(),
-                        name: names.get(&voice).cloned().unwrap_or_else(|| voice.clone()),
-                        voice,
-                    })
+                presets.into_iter().map(move |preset| PresetCatalogEntry {
+                    backend: entry.backend.clone(),
+                    model: model.clone(),
+                    name: preset.name,
+                    voice: preset.id,
+                })
             })
             .collect(),
     })
@@ -202,6 +241,51 @@ mod tests {
             }),
             VoiceValidity::PresetMissing
         );
+    }
+
+    #[test]
+    fn casting_uses_ready_order_without_changing_identity_or_voice_order() {
+        let preset = |backend: &str, id: &str| PresetCatalogEntry {
+            backend: backend.into(),
+            model: "model".into(),
+            voice: id.into(),
+            name: id.into(),
+        };
+        let row = |backend, tried| crate::voice_binding::ReadyModel {
+            backend,
+            model: "model",
+            tried,
+            verified: tried.is_some(),
+            device: crate::engine::InferenceDevice::Metal,
+            speed: None,
+        };
+        let mut catalog = CatalogSnapshot {
+            library: vec![],
+            presets: vec![
+                preset("offline", "x"),
+                preset("compact", "a"),
+                preset("voxcpm", "b"),
+                preset("voxcpm", "c"),
+            ],
+        };
+        let digest = catalog.digest();
+        catalog.prioritize(&[
+            row("offline", None),
+            row("compact", Some(1)),
+            row("voxcpm", Some(0)),
+        ]);
+        assert_eq!(
+            catalog
+                .presets
+                .iter()
+                .map(|p| p.voice.as_str())
+                .collect::<Vec<_>>(),
+            ["b", "c", "a", "x"]
+        );
+        assert_eq!(catalog.digest(), digest);
+        catalog.prioritize(&[row("voxcpm", Some(1)), row("compact", Some(0))]);
+        assert_eq!(catalog.presets[0].voice, "a");
+        assert_eq!(catalog.digest(), digest);
     }
 
     #[test]

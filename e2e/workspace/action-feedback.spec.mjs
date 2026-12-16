@@ -48,7 +48,7 @@ for (const [locale, theme] of [["zh", "light"], ["en", "dark"]]) {
     await cache.click();
     const retry = content.getByRole("button", { name: en ? "Retry opening folder" : "重试打开目录" });
     await expect(retry).toBeVisible();
-    expect(await retry.boundingBox()).toEqual(cacheBounds);
+    await expect.poll(() => retry.boundingBox()).toEqual(cacheBounds);
     expect(await bounds()).toEqual(before);
     await retry.click();
     await expect(cache).toBeVisible();

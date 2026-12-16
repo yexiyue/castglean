@@ -12,10 +12,9 @@ import {
 import {
   BatchCount,
   BatchSummary,
-  useChapterStageLabel,
 } from "@/components/listening/batch-progress";
 import { ListResults } from "@/components/resource-list";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -29,6 +28,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
+import { listeningStage } from "@/lib/listening-status";
 import { cn } from "@/lib/utils";
 import { QueueProduction } from "./playback-queue-production";
 
@@ -84,8 +84,7 @@ export function ChapterSkipButton({
 
 function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
   const { chapters, rowError, choose, loadFailed, batch } = queue;
-  const { t } = useLingui();
-  const stageLabel = useChapterStageLabel();
+  const { t, i18n } = useLingui();
   const list = useRef<HTMLOListElement>(null);
   const selected = rowError?.id ?? queue.selected;
   useEffect(() => {
@@ -145,7 +144,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
             key={chapter.id}
             className={cn("rounded-md", current && "bg-playback/10")}
           >
-            <button
+            <PlainButton
               type="button"
               data-chapter-id={chapter.id}
               aria-current={current || undefined}
@@ -179,10 +178,10 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
                     item.stage === "failed" && "text-destructive",
                   )}
                 >
-                  {stageLabel(item, batch.status)}
+                  {listeningStage(item, batch.status, i18n)}
                 </span>
               )}
-            </button>
+            </PlainButton>
             {rowError?.id === chapter.id && (
               <p
                 role="status"
@@ -200,12 +199,18 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
 
 /** 左区只读状态：播放会话指向的章名与批次就绪章数。浮层打开时就绪章数只在浮层里显示。 */
 export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
-  const { t } = useLingui();
-  const { projectId, batch, open, waiting, target } = queue;
+  const { t, i18n } = useLingui();
+  const { projectId, batch, open, waiting, target, waitingControl } = queue;
   if (!projectId) return null;
-  const chapterTitle = waiting
-    ? t`等待 ${waiting.title}`
-    : target?.chapterTitle;
+  const chapterTitle = waiting?.title ?? target?.chapterTitle;
+  function waitLabel() {
+    if (waitingControl?.mediaFailed) return t`未能读取章节音频，请重试`;
+    if (queue.failed) return t`无法更新收听进度`;
+    if (waitingControl?.paused) return t`自动开播已暂停`;
+    if (!waiting || !batch) return null;
+    if (waiting.stage === "generating") return t`正在准备首段`;
+    return listeningStage(waiting, batch.status, i18n);
+  }
   return (
     <>
       {chapterTitle && (
@@ -216,7 +221,12 @@ export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
           {chapterTitle}
         </span>
       )}
-      {batch && batch.ready < batch.total && !open && (
+      {waitingControl && (
+        <span role="status" className="min-w-0 truncate">
+          {waitLabel()}
+        </span>
+      )}
+      {batch && batch.total > 1 && batch.ready < batch.total && !open && (
         <span className="shrink-0 tabular-nums">
           <BatchCount batch={batch} />
         </span>
@@ -226,7 +236,13 @@ export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
 }
 
 /** 右区的播放列表入口。章名与就绪章数在左区只读显示，这里只负责打开浮层。 */
-export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
+export function PlaybackQueue({
+  queue,
+  progress,
+}: {
+  queue: PlaybackQueueState;
+  progress?: React.ReactNode;
+}) {
   const { t } = useLingui();
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
@@ -309,9 +325,19 @@ export function PlaybackQueue({ queue }: { queue: PlaybackQueueState }) {
           <Trans>播放列表</Trans>
         </PopoverTitle>
         {open && <QueueChapters queue={queue} />}
+        {progress && (
+          <div className="flex items-center gap-2 border-t px-3.5 py-2 text-xs text-muted-foreground tabular-nums">
+            {progress}
+          </div>
+        )}
         {batch && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t px-3.5 py-2">
             <BatchSummary batch={batch} />
+            {batch.settingsSaveFailed && (
+              <p role="status" className="text-xs text-muted-foreground">
+                <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
+              </p>
+            )}
             {Object.keys(batch.analysisJobs).length > 0 && (
               <Button
                 size="xs"

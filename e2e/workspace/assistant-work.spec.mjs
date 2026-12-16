@@ -132,7 +132,7 @@ for (const approval of [false, true]) {
     const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
     await input.fill("需要确认规则");
     await input.press("Enter");
-    await expect(page.getByRole("button", { name: "返回回答" })).toBeVisible();
+    await expect(page.getByRole("button", { name: approval ? "生成 1 条试听" : "返回回答" })).toBeVisible();
     const switcher = page.getByRole("button", { name: /切换会话/ });
     await switcher.click();
     await page.getByRole("button", { name: "新建会话", exact: true }).click();
@@ -143,7 +143,7 @@ for (const approval of [false, true]) {
       .click();
     await expect(
       approval
-        ? page.getByRole("checkbox", { name: "旁白" })
+        ? page.getByRole("button", { name: "生成 1 条试听" })
         : page.locator('form[id^="agent-answers-"] textarea'),
     ).toBeFocused();
   });

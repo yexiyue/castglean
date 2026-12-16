@@ -30,7 +30,12 @@ type ResultState =
   | { kind: "reading" | "failed" }
   | {
       kind: "published";
-      counts: { segments: number; pending: number } | null;
+      counts: {
+        chapterId: string;
+        segments: number;
+        speakers: number;
+        fallback: number;
+      } | null;
       countsReadFailed: boolean;
     }
   | { kind: "candidate"; candidate: Candidate_Serialize };
@@ -92,7 +97,9 @@ export function AnalysisResultSurface({
             snapshot?.versionId === reference.id && !snapshot.stale
               ? {
                   segments: snapshot.segmentCount,
-                  pending: snapshot.pendingCount,
+                  chapterId: target.chapterId,
+                  speakers: snapshot.speakerCount,
+                  fallback: snapshot.fallbackCount,
                 }
               : null,
         };
@@ -186,7 +193,14 @@ export function AnalysisResultSurface({
         : null;
   const canDecideCandidate =
     candidate?.status === "pending" && !operation && !!operations;
-  const showFooter = !!context.onReview || canDecideCandidate;
+  const listen =
+    result.kind === "published" &&
+    result.counts &&
+    result.counts.chapterId === context.listen?.chapterId &&
+    reference.id === context.listen.versionId
+      ? context.listen
+      : null;
+  const showFooter = !!context.onReview || canDecideCandidate || !!listen;
   const reviewLabel = t({
     message: "查看归属",
     comment:
@@ -208,7 +222,7 @@ export function AnalysisResultSurface({
             </Trans>
           ) : (
             <Trans comment="Assistant reply after saving chapter attribution to the workbench.">
-              我已保存本章的归属，可以打开原文核对说话人。
+              已保存本章角色归属。
             </Trans>
           )}
         </p>
@@ -238,20 +252,31 @@ export function AnalysisResultSurface({
             )}
           </CardHeader>
           <CardContent className="space-y-2.5">
+            {listen?.issue && (
+              <p role="alert" className="text-xs text-destructive">
+                {listen.issue}
+              </p>
+            )}
             {result.kind === "published" && result.counts && (
               <p className="text-xs text-muted-foreground tabular-nums">
+                <Plural
+                  value={result.counts.speakers}
+                  one="已识别 # 个角色"
+                  other="已识别 # 个角色"
+                />
+                {" · "}
                 <Plural
                   value={result.counts.segments}
                   one="已标注 # 个片段"
                   other="已标注 # 个片段"
                 />
-                {result.counts.pending > 0 && (
+                {result.counts.fallback > 0 && (
                   <>
                     {" · "}
                     <Plural
-                      value={result.counts.pending}
-                      one="# 处归属待核对"
-                      other="# 处归属待核对"
+                      value={result.counts.fallback}
+                      one="# 处由旁白代读"
+                      other="# 处由旁白代读"
                     />
                   </>
                 )}
@@ -321,7 +346,7 @@ export function AnalysisResultSurface({
             )}
           </CardContent>
           {showFooter && (
-            <CardFooter className="justify-between gap-2 border-border/50 bg-background/55 py-2">
+            <CardFooter className="flex-wrap justify-between gap-2 border-border/50 bg-background/55 py-2">
               {canDecideCandidate && candidate ? (
                 <>
                   <div className="flex items-center gap-1">
@@ -377,8 +402,8 @@ export function AnalysisResultSurface({
               ) : context.onReview ? (
                 <Button
                   size="sm"
-                  className="ml-auto"
-                  variant={result.kind === "published" ? "default" : "outline"}
+                  className={listen ? undefined : "ml-auto"}
+                  variant={listen ? "ghost" : "outline"}
                   onClick={(event) =>
                     context.onReview?.(reference, event.currentTarget)
                   }
@@ -387,6 +412,15 @@ export function AnalysisResultSurface({
                   {reviewLabel}
                 </Button>
               ) : null}
+              {listen && (
+                <Button
+                  size="sm"
+                  disabled={listen.disabled}
+                  onClick={listen.start}
+                >
+                  {listen.label}
+                </Button>
+              )}
             </CardFooter>
           )}
         </Card>

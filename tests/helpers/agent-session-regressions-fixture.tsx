@@ -55,17 +55,73 @@ if (scenario === "retry-history") {
 }
 if (scenario === "interrupt") current.interrupts = [question];
 if (scenario === "casting") {
-  current.interrupts = [{
-    id: "casting-question",
-    reason: "casting_audition_approval",
-    responseSchema: { type: "object" },
-    metadata: { castingAuditionPlan: { items: [
-      { id: "one", targetName: "甲", text: "原文甲", resource: "Ready", source: { kind: "directory", label: "甲声线", backend: "qwen", model: "clone", device: "Cpu" } },
-      { id: "two", targetName: "乙", text: "原文乙", resource: "Ready", source: { kind: "design", engine: "designer", description: "清亮的声音", device: "Metal" } },
-      { id: "three", targetName: "丙", text: "原文丙", resource: { Missing: { missing_bytes: 2048 } }, source: { kind: "design", engine: "designer", description: "低沉的声音", device: "Metal" } },
-    ] } },
-  }];
+  current.interrupts = [
+    {
+      id: "casting-question",
+      reason: "casting_audition_approval",
+      responseSchema: { type: "object" },
+      metadata: {
+        castingRunId: current.run.id,
+        retry: fixtureParams.has("retryCasting"),
+        castingAuditionPlan: {
+          items:
+            fixtureParams.has("sharedPassage") || fixtureParams.has("longBatch")
+              ? (fixtureParams.has("longBatch")
+                  ? Array.from({ length: 32 }, (_, index) => "朗读角色" + (index + 1))
+                  : ["甲", "乙"]
+                ).map((targetName, index) => ({
+                  id: "choice-" + index,
+                  targetName,
+                  text: "潮声穿过夜色，".repeat(15),
+                  resource: "Ready",
+                  source: {
+                    kind: "directory",
+                    label: targetName + "声线",
+                    backend: "qwen",
+                    model: "clone",
+                    device: "Cpu",
+                  },
+                }))
+              : [
+                  {
+                    id: "one",
+                    targetName: "甲",
+                    text: "原文甲",
+                    resource: "Ready",
+                    source: {
+                      kind: "directory",
+                      label: "甲声线",
+                      backend: "qwen",
+                      model: "clone",
+                      device: "Cpu",
+                    },
+                  },
+                  {
+                    id: "two",
+                    targetName: "乙",
+                    text: "原文乙",
+                    resource: "Ready",
+                    source: {
+                      kind: "design",
+                      engine: "designer",
+                      description: "清亮的声音",
+                      device: "Metal",
+                    },
+                  },
+                  {
+                    id: "three",
+                    targetName: "丙",
+                    text: "原文丙",
+                    resource: { Missing: { missing_bytes: 2048 } },
+                    source: { kind: "design", engine: "missing", description: "低沉的声音", device: "Metal" },
+                  },
+                ],
+        },
+      },
+    },
+  ];
 }
+
 current.run.workspaceContext = {action: scenario === "casting" ? "cast" : scenario === "stop" ? "analyze" : "auto", chapterId: null};
 current.runs.push(current.run);
 let channel: { onmessage: (value: unknown) => void } | undefined;
@@ -111,6 +167,29 @@ Object.assign(window, {
 mockIPC((command, args) => {
   calls.push(command);
   switch (command) {
+    case "subscribe_model_resources": {
+      const onEvent = args!.onEvent as { onmessage: (event: unknown) => void };
+      const entries = [{backend:"qwen", model:"clone", name:"Qwen 3", resource:"Ready", available_devices:["Cpu"]}];
+      if (fixtureParams.has("holdModelList")) {
+        return new Promise((resolve) => {
+          Object.assign(window.agentRegression, { deliverModels() {
+            onEvent.onmessage({type:"snapshot",entries,updates:[]});
+            resolve(1);
+          }});
+        });
+      }
+      onEvent.onmessage({type:"snapshot",entries,updates:[]});
+      Object.assign(window.agentRegression, {removeModel(){
+        onEvent.onmessage({type:"update",update:{backend:"qwen",model:"clone", task_id:1,sequence:1,state:{Missing:{missing_bytes:2048}}}});
+      }});
+      return 1;
+    }
+    case "unsubscribe_model_resources": return;
+    case "list_design_engines": return [
+      {id:"designer",name:"音色设计",ready:true,devices:["Metal"],text_max_chars:
+        fixtureParams.has("shorterDesignLimit") && calls.filter(c=>c==="list_design_engines").length > 1 ? 10 : 120},
+      {id:"missing",name:"本地设计",ready:calls.filter(c=>c==="list_design_engines").length>1,devices:["Metal"],text_max_chars:100},
+    ];
     case "agent_queue": return { revision: 0, items: [], paused: false, lastStarted: null, latestRunId: current.run.id };
     case "agent_sessions": return { sessions: [current.session], before: null };
     case "agent_history":
@@ -128,18 +207,27 @@ mockIPC((command, args) => {
         throw "storage_failed";
       }
       channel = args!.channel as typeof channel;
+      if (fixtureParams.has("holdAcceptedApproval") && submissions.length) {
+        Object.assign(window.agentRegression, { deliverApproval: () => channel!.onmessage(snapshot()) });
+        return;
+      }
       channel!.onmessage(snapshot());
       return;
     case "agent_acknowledge": case "agent_unsubscribe": return;
     case "agent_start":
       submissions.push(args);
+      if (fixtureParams.has("holdApproval")) {
+        return new Promise((_, reject) => {
+          Object.assign(window.agentRegression, { loseReply: () => reject("storage_failed") });
+        });
+      }
       if (fixtureParams.has("olderReadFailure")) {
         current.interrupts = [];
         current.run.status = "running";
         current.session.sequence++;
         return structuredClone(current.run);
       }
-      if (scenario === "retry") {
+      if (scenario === "retry" || fixtureParams.has("holdAcceptedApproval")) {
         current.interrupts = [];
         current.run.retryOf = current.run.id;
         current.run.id = (args!.request as { input: { runId: string } }).input.runId;
@@ -170,6 +258,7 @@ function Harness() {
       key={ai.sessionId}
       ai={ai}
       projectId="project"
+      retryDisabled={fixtureParams.has("blockedApproval")}
       composer={<SessionInput
         label="消息输入"
         placeholder=""

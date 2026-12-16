@@ -10,7 +10,6 @@ export interface VoiceAudioSource {
   id: string;
   label: string;
   transcript?: string;
-  onStarted?: () => void;
   playback?: {
     media: HTMLAudioElement;
     waveform: PlaybackWaveform;
@@ -132,7 +131,6 @@ export class VoicePlayback {
   ): Promise<void> {
     const request = ++this.request;
     const source: VoiceAudioSource = { id, label, transcript };
-    if (onStarted) source.onStarted = onStarted;
     const held = this.currentLease?.id === id ? this.currentLease : undefined;
     const fail = () => {
       if (request !== this.request || this.snapshot.error) return;
@@ -202,11 +200,11 @@ export class VoicePlayback {
     label: string,
     transcript?: string,
     autoplay = false,
+    onStarted?: () => void,
   ): Promise<void> {
     const { source, error } = this.snapshot;
     if (source?.id !== id || error) {
-      await this.play(id, label, transcript, autoplay);
-      return;
+      return this.play(id, label, transcript, autoplay, onStarted);
     }
     const current = source.playback;
     if (!current) return;

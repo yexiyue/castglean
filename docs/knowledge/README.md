@@ -20,7 +20,12 @@
 | [原生窗口统一验收清单](plans/native-acceptance-checklist.md) | 2026-12-07 汇总，尚未执行：按流程步骤列出各变更仍未做的原生窗口、其他平台、读屏、输入法与人工听感验收，对应到变更任务；实现缺口单列在末尾 |
 | [Archify 架构变更验收](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/validation.md) | 2026-11-26：基线、双前端口径和宿主复测、自动化与 macOS 验证；[逐条清单](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/archify-reconciliation.md)记录原始 147 条和复测新增 20 条的逐项处置 |
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，包含三栏播放栏的章名、切章、制作进度与恢复操作的优先级，以及助手会话 |
-| [播放栏的状态与操作分区](decisions/playback-bar-zones.md) | 2026-12-07：常驻与跨页播放栏分为左侧只读状态、中间走带、右侧操作三区；播放列表入口迁到右侧图标，阻塞在左说明、在右处理；含窄宽度取舍和把带状态的内容拆到两区的踩坑。浏览器回归通过，macOS 真实窗口未验 |
+| [分析后直接开听与精修检查](decisions/chapter-listening.md) | 2026-12-15，自动配音与旁白代读，受理和变更通知分离，暂停状态下扩展可听时长，取代普通收听常显严格检查摘要的旧决定 |
+| [行内短试听的稳定定位](lessons/short-audio-controls.md) | 2026-12-16，按钮内波形图标、时钟精度、媒体归属与宽窄面板验收 |
+| [助手试听的多次运行与绑定刷新](lessons/assistant-auditions.md) | 2026-12-16，模型按需盘点、设计候选回听与采用、盲听重试、丢失回执与章节刷新 |
+| [跨行旁白试听错段](lessons/paragraph-auditions.md) | 2026-12-16，保留自然段坐标，工作台与选角共用宿主取文，验证长空白、范围边界和迟到结果 |
+| [原文重排和滚动先后顺序](lessons/source-reflow-scroll.md) | 2026-12-15，返回原文后缩窄窗口并上滚，重测行高可能早于滚动事件，需区分用户已移动和浏览器自动限制滚动范围 |
+| [播放栏的状态与操作分区](decisions/playback-bar-zones.md) | 2026-12-07：常驻与跨页播放栏分为左侧只读状态、中间走带、右侧操作三区；播放列表入口迁到右侧图标，收听时的状态规则已由「分析后直接开听」更新；含窄宽度取舍和把带状态的内容拆到两区的踩坑。浏览器回归通过，macOS 真实窗口未验 |
 | [官方视觉基线](decisions/default-ui-baseline.md) | Base Nova + Neutral 和 assistant-ui Base UI。2026-12-09 记录 Animate UI 迁移及 macOS 原生亮暗复测，覆盖两级侧栏按压、普通按钮、助手页签与 Toast |
 | [Agent 会话区全面 assistant-ui 化](decisions/agent-ui-on-assistant-ui.md) | 2026-11-17 随 `rebuild-agent-ui-on-assistant-ui` 落地：task-index 零聚合删除、子代理消息原生嵌套、vendored elements 约定（豁免/登记/i18n）、threadList 引用稳定化死循环教训、快捷入口结果双路径；桌面真窗口验收未做 |
 | [单助手朗读与真实播放](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) | 2026-11-30，根消息生命周期、绑定修订与端到端桌面验收。 |
@@ -76,10 +81,10 @@
 | [对话内章节生成任务卡](../../openspec/changes/archive/2026-11-23-add-assistant-chapter-audio-cards/design.md) | 2026-11-30 已由[反馈与生成状态归属](../../openspec/changes/archive/2026-12-07-scope-workspace-feedback/design.md)替代。工程级生成进度和版本结果回到章节工作台 |
 | [助手驱动制作方案](../../openspec/changes/archive/2026-11-30-assistant-guided-production/proposal.md) | 单助手从本章归属和配音推进到生成、播放。2026-11-30 在 macOS 对照验证按书同步、多角色自动选 Metal 和手选 CPU。[原生验收](../../openspec/changes/archive/2026-11-30-assistant-guided-production/validation.md) |
 | [多角色听书自动音色匹配](plans/chapter-production.md#听书待办) | 2026-12-02 待办。先验证中文 Kokoro 的角色与音色匹配，以及两章之间的音色一致性。 |
-| [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表，展开可沿用试听审批。 |
+| [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表。2026-12-15 [试听方案移到输入区](lessons/assistant-auditions.md)，步骤只展示进度。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
-| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-07：有效归属生效时补值（只填分析槽位，人工设置已在时照样记录）、稳定保留现有音色、回听复用录音及群体继承旁白的条件。默认旁白后来并入个性化路由 |
+| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-15 更新。独立角色声线和旁白占用规则，新章升级普通自动绑定，保留人工选择、代读与历史录音。固定参考配合短语气词，降低对白串读风险 |
 | [本机模型推荐与个性化选角](../../openspec/changes/personalize-tts-routing/design.md) | 2026-12-09：本机兼容性与已有合成证据决定准备建议，盲听和单条评价按实际产物影响后续自动选择。涉及角色一致性、冷／热耗时与验证范围。评审修正记录和当前验证见[验收记录](../../openspec/changes/personalize-tts-routing/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
@@ -116,8 +121,8 @@
 | [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
-| [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-09 已实现：模型中心去掉页顶推荐面板、改为行内标记；设置新增「朗读」分区，自动选择顺序可拖动手柄或用行菜单调整并可恢复（三项用户决定）；手动顺序存 `app-state.json`，默认旁白、未绑定角色与首次准备推荐共用；同轮把盲听投票、赞踩与重录评价按动作分组。含被否决方案与踩坑，Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验。2026-12-12 补充保存空数组恢复排序、按适用性过滤和读取失败处理 |
-| [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型 |
+| [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-15 更新。中文表达型模型的实测依据、资源门槛与 CPU 取舍，区分 AI 选角和即时合成的内存条件 |
+| [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型。2026-12-15 补充按钮反馈后的最终几何断言 |
 | [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
 | [桌面上下文栏与任务流程减负](decisions/desktop-workflow-layout.md) | 已实现：替代标题说明式页头、集合操作集中、连续创建/选文件、紧凑表单/候选分区；含 Apple/Atlassian/Carbon 调研与取消/重试、键盘、128 组页面检查；分章已并入窗口顶栏，补充实际路由的两侧面板与 8 组布局验证；2026-11-14 侧栏收敛为纯目的地导航并统一「新建工程」命名 |

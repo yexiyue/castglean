@@ -251,10 +251,20 @@ pub(crate) struct SuggestionTargetView {
     pub design: Option<DesignDraft>,
 }
 
+/// An absent passage means project-wide casting. A failed read must not
+/// replace the chosen paragraph with sample text or hide past recordings.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum AuditionPassage {
+    Available { text: String },
+    Unavailable,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SuggestionView {
     pub run_id: String,
+    pub audition: Option<AuditionPassage>,
     pub created_at: String,
     pub characters_stale: bool,
     pub catalog_stale: bool,
@@ -285,7 +295,18 @@ pub(crate) async fn voice_binding_suggestion(
         return Ok(None);
     };
     let view = CatalogView::from_snapshot(&catalog);
+    let audition = if let Some(passage) = &snapshot.suggestion.audition {
+        Some(
+            match super::suggest::audition_text(&app, db, &project_id, passage).await {
+                Ok(text) => AuditionPassage::Available { text },
+                Err(_) => AuditionPassage::Unavailable,
+            },
+        )
+    } else {
+        None
+    };
     Ok(Some(SuggestionView {
+        audition,
         run_id: snapshot.run_id,
         created_at: snapshot.created_at,
         characters_stale: snapshot.characters_stale,

@@ -24,6 +24,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useModelResources } from "@/hooks/use-model-resources";
+import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import { useVoiceTransfers } from "@/hooks/use-voice-transfers";
 import { useWorkspaceState } from "@/lib/desktop-session";
@@ -40,7 +41,10 @@ export function VoiceLibrary() {
   const { library = "preset", model = "all" } = useSearch({ from: "/voices/" });
   const navigate = useNavigate({ from: "/voices/" });
   const resources = useModelResources();
-  const { entries } = resources;
+  const entries = useOrderedVoiceModels(
+    resources.entries,
+    library === "preset" && model === "all",
+  );
   const transfers = useVoiceTransfers();
   const studio = useVoiceStudio();
   const [query, setQuery] = useState("");

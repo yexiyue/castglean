@@ -1,14 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useNavigate } from "@tanstack/react-router";
+import { AudioSeekBar } from "@/components/audio-seek-bar";
 import { LocateFixedIcon, SquareIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { usePlaybackQueue } from "@/hooks/use-playback-queue";
-import { ChapterSeekBar } from "./chapter-seek-bar";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
+import { usePlaybackQueue } from "@/hooks/use-playback-queue";
 import { formatClock } from "@/lib/chapter-playback";
+import { useChapterPlayback } from "./chapter-playback-provider";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
-import { useChapterPlayback } from "./chapter-playback-provider";
 
 export function ChapterPlaybackClock({
   time,
@@ -38,26 +37,11 @@ export function ChapterPlaybackClock({
 
 /** The single control surface for the frozen chapter playback session. */
 export function ChapterPlaybackBar() {
-  const { player, requestReturn } = useChapterPlayback();
-  const navigate = useNavigate();
+  const { player, returnToPlayback } = useChapterPlayback();
   return (
     <ChapterPlaybackControls
       player={player}
-      onReturn={() => {
-        const target = player.state.target;
-        const range = player.state.unit?.range;
-        if (!target || !range) return;
-        requestReturn({
-          projectId: target.projectId,
-          chapterId: target.chapterId,
-          range,
-        });
-        void navigate({
-          to: "/project/$id",
-          params: { id: target.projectId },
-          search: { section: "chapters" },
-        });
-      }}
+      onReturn={() => returnToPlayback()}
     />
   );
 }
@@ -85,7 +69,7 @@ export function ChapterPlaybackControls({
       className="relative grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 border-t bg-card px-2 text-xs"
     >
       {(state.active || retry) && state.duration > 0 && (
-        <ChapterSeekBar
+        <AudioSeekBar
           key={state.target?.runId}
           time={state.time}
           duration={state.duration}

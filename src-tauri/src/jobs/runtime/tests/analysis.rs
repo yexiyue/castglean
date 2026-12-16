@@ -31,6 +31,7 @@ async fn chapter_analysis_dispatches_through_sqlite_worker_once_without_a_subscr
                 action: ai::WorkspaceAction::Analyze,
                 chapter_id: Some("chapter".into()),
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: session.id.clone(),
@@ -176,6 +177,7 @@ async fn project_assistant_continues_after_published_analysis_in_same_session() 
             action: ai::WorkspaceAction::Auto,
             chapter_id: Some("chapter".into()),
             analysis_base_revision: None,
+            audition: None,
             selection: None,
         }),
     };

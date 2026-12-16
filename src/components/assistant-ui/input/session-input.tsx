@@ -6,8 +6,10 @@ import {
 } from "@assistant-ui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
+  createContext,
   type FormEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -29,6 +31,9 @@ import {
 } from "@/components/ui/input-group";
 import { appHotkeys } from "@/lib/hotkeys";
 
+/** An interrupt can supply its own response controls in place of the draft. */
+export const SessionAnswer = createContext<ReactNode>(null);
+
 const NO_COMMANDS: readonly Unstable_SlashCommand[] = [];
 
 function matchSlashCommand(text: string, _char: string, cursor: number) {
@@ -47,17 +52,16 @@ export function focusSessionAnswer(answerTarget?: string) {
   const trigger = answer.querySelector<HTMLButtonElement>(
     "[data-casting-approval-trigger]",
   );
-  // During replay the temporary approval moves into the restored reply.
-  // Only the runtime-bound form can take focus without losing it on remount.
+  // Wait for the restored runtime before focusing the controls.
   if (trigger && answer.querySelector('fieldset[aria-busy="true"]'))
     return false;
   if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
   requestAnimationFrame(() => {
     if (!answer.isConnected) return;
-    answer.scrollIntoView({ block: "nearest" });
+    if (!trigger) answer.scrollIntoView({ block: "nearest" });
     const field = answer.querySelector<HTMLElement>(
       trigger
-        ? '[role="checkbox"]:not(:disabled):not([aria-disabled="true"])'
+        ? '[role="checkbox"]:not(:disabled):not([aria-disabled="true"]), [data-answer-focus]:not(:disabled)'
         : "textarea",
     );
     const destination = field ?? trigger;
@@ -124,6 +128,7 @@ export function SessionInput({
   const canSend = !disabled && (!active || activeSend);
   const composing = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const answer = useContext(SessionAnswer);
   const previousAnswering = useRef(answering);
   useEffect(() => {
     if (previousAnswering.current && !answering)
@@ -153,6 +158,7 @@ export function SessionInput({
       setRequestingStop(false);
     }
   }
+  if (answering && answer) return answer;
   if (answering && !active)
     return (
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

@@ -6,6 +6,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/assistant-ui/elements/collapsible-root";
 import { CharacterDesignForm } from "@/components/casting/design-form";
+import { CurrentBinding } from "@/components/casting/voice-option";
 import { ChevronRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
@@ -42,9 +43,11 @@ export function CastingDesign({
   target,
   name,
   draft,
+  auditionText,
   studio,
   binding,
   disabled,
+  generationBlocked,
 }: {
   projectId: string;
   scope: string;
@@ -52,11 +55,14 @@ export function CastingDesign({
   target: BindingTarget;
   name: string;
   draft: DesignDraft;
+  auditionText?: string | null;
   studio: VoiceStudio;
   binding: BindingStateView_Serialize | null;
   disabled: boolean;
+  generationBlocked: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const cannotGenerate = disabled || generationBlocked;
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <div data-slot="casting-design" className="min-w-0 space-y-2">
@@ -64,7 +70,7 @@ export function CastingDesign({
         <CollapsibleTrigger
           ref={trigger}
           render={<Button size="sm" variant="ghost" />}
-          disabled={disabled && !open}
+          disabled={cannotGenerate && !open}
           className="group/casting-design h-auto max-w-full py-1.5 text-start whitespace-normal"
         >
           <ChevronRightIcon
@@ -79,9 +85,10 @@ export function CastingDesign({
             target={target}
             targetLabel={name}
             initial={draft}
+            auditionText={auditionText}
             studio={studio}
             scope={scope}
-            disabled={disabled}
+            disabled={cannotGenerate}
             onClose={() => {
               setOpen(false);
               trigger.current?.focus({ preventScroll: true });
@@ -138,39 +145,27 @@ function CastingDesignCandidate({
       data-slot="casting-design-candidate"
       className="min-w-0 space-y-1.5 border-t border-border/60 py-2"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <p className="min-w-0 text-sm font-medium wrap-anywhere">
-          {candidate.voice.name}
-        </p>
-        <p role="status" className="text-xs text-muted-foreground">
-          {bound ? (
-            <Trans>当前绑定</Trans>
-          ) : libraryId ? (
-            <Trans comment="候选已经正式保存到音色库">已保存到音色库</Trans>
-          ) : (
-            <Trans comment="候选还未正式保存">尚未保存</Trans>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium wrap-anywhere">
+            {candidate.voice.name}
+          </p>
+          {!bound && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {libraryId ? (
+                <Trans comment="候选已经正式保存到音色库">已保存到音色库</Trans>
+              ) : (
+                <Trans comment="候选还未正式保存">尚未保存</Trans>
+              )}
+            </p>
           )}
-        </p>
-      </div>
-      <p
-        className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground"
-        title={candidate.voice.transcript}
-      >
-        {candidate.voice.transcript}
-      </p>
-      <InlineVoicePreview
-        audioId={candidate.audio}
-        name={candidate.voice.name}
-        label={t({ message: "试听设计候选" })}
-        disabled={!!mutation.operation}
-      />
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {libraryId ? (
+        </div>
+        {bound && <CurrentBinding />}
+        {!bound && libraryId && (
           <Button
             size="sm"
             variant="secondary"
             disabled={
-              bound ||
               disabled ||
               operations.operation !== null ||
               operations.profileOperation !== null ||
@@ -185,7 +180,8 @@ function CastingDesignCandidate({
           >
             <Trans>绑定到此目标</Trans>
           </Button>
-        ) : (
+        )}
+        {!libraryId && (
           <Button
             size="sm"
             variant="secondary"
@@ -198,6 +194,19 @@ function CastingDesignCandidate({
           </Button>
         )}
       </div>
+      <p
+        className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground"
+        title={candidate.voice.transcript}
+      >
+        {candidate.voice.transcript}
+      </p>
+      <InlineVoicePreview
+        variant="row"
+        audioId={candidate.audio}
+        name={candidate.voice.name}
+        label={t({ message: "试听设计候选" })}
+        disabled={!!mutation.operation}
+      />
     </section>
   );
 }

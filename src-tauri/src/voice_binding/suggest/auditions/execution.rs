@@ -233,6 +233,7 @@ pub(in crate::voice_binding::suggest) async fn resume(
         {
             Ok(candidate) => {
                 preview.candidate = candidate;
+                preview.text = Some(text.clone());
                 preview.status = PreviewStatus::Available;
                 preview.feedback = crate::tts_routing::Artifact::audition(
                     app,

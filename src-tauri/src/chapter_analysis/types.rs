@@ -122,6 +122,22 @@ pub(crate) struct Segment {
     pub cue: Option<crate::chapter_audio::NarrationCue>,
 }
 
+impl Segment {
+    pub(crate) fn has_spoken_text(&self, text: &str) -> bool {
+        text.get(self.range.start as usize..self.range.end as usize)
+            .is_some_and(|part| {
+                part.chars()
+                    .any(|ch| !ch.is_whitespace() && ch != '\u{feff}')
+            })
+    }
+
+    /// Personal listening only. This never resolves the stored speaker.
+    pub(crate) fn uses_narrator_fallback(&self, text: &str) -> bool {
+        (self.attribution.is_pending() || self.attribution == Attribution::Unassigned)
+            && self.has_spoken_text(text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CharacterRevision {

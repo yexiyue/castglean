@@ -1,5 +1,8 @@
 //! One producer drives each frozen item; ready audio is consumed separately by the player.
-use super::store::{ChapterStage, Record};
+use super::{
+    prepare,
+    store::{ChapterStage, Record},
+};
 use crate::{
     ai, chapter_analysis,
     chapter_analysis::jobs as analysis,
@@ -21,13 +24,16 @@ async fn wait_for_update(token: &CancellationToken) {
     }
 }
 async fn checkpoint(
+    app: &tauri::AppHandle,
     db: &DatabaseConnection,
     batch: &mut Record,
     index: usize,
     stage: ChapterStage,
 ) -> anyhow::Result<()> {
     batch.items[index].chapter.stage = stage;
-    batch.save(db).await
+    batch.save(db).await?;
+    batch.notify(app);
+    Ok(())
 }
 pub(super) async fn produce(
     app: &tauri::AppHandle,
@@ -63,7 +69,7 @@ async fn produce_ordered(
             continue;
         }
         if batch.items[index].chapter.stage != ChapterStage::Analyzing {
-            checkpoint(db, batch, index, ChapterStage::Checking).await?;
+            checkpoint(app, db, batch, index, ChapterStage::Checking).await?;
         }
         if let Err(error) = chapter(app, db, batch, index, token).await {
             if token.is_cancelled() {
@@ -79,7 +85,7 @@ async fn produce_ordered(
                 _ => "generation_failed",
             };
             batch.items[index].chapter.error = Some(code.to_owned());
-            checkpoint(db, batch, index, ChapterStage::Failed).await?;
+            checkpoint(app, db, batch, index, ChapterStage::Failed).await?;
         }
     }
     Ok(())
@@ -98,7 +104,7 @@ async fn start_analysis(
         ) || (batch.items[index].chapter.stage == ChapterStage::Analyzing
             && status != RunStatus::Interrupted)
         {
-            checkpoint(db, batch, index, ChapterStage::Analyzing).await?;
+            checkpoint(app, db, batch, index, ChapterStage::Analyzing).await?;
             return Ok(id);
         }
     }
@@ -116,6 +122,7 @@ async fn start_analysis(
     );
     drop(lease);
     let id = admit_analysis(db, batch, index, config).await?;
+    batch.notify(app);
     app.state::<Arc<crate::jobs::Runtime>>().wake();
     Ok(id)
 }
@@ -198,7 +205,7 @@ async fn chapter(
     .await?
     {
         batch.items[index].chapter.run_id = Some(row.id);
-        return checkpoint(db, batch, index, ChapterStage::Reused).await;
+        return checkpoint(app, db, batch, index, ChapterStage::Reused).await;
     }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
         let choices = voice_binding::ready_presets(
@@ -206,7 +213,7 @@ async fn chapter(
             batch.device,
             &batch.project,
             &source.chapter_id,
-            crate::tts_routing::Purpose::Production,
+            batch.purpose(),
         )
         .await?;
         batch.narrator = choices.default_narrator().cloned();
@@ -234,26 +241,21 @@ async fn chapter(
             )
         };
         let mut preflight = check().await?;
-        if audio::needs_analysis(&preflight) {
+        if prepare::needs_analysis(&preflight) {
             let id = start_analysis(app, db, batch, index).await?;
             await_analysis(db, &batch.id, &id, token).await?;
             preflight = check().await?
         }
-        if !preflight.ready {
-            checkpoint(db, batch, index, ChapterStage::Casting).await?;
-        }
-        audio::complete_cast(
-            app,
-            &source,
-            &batch.id,
-            preflight,
-            batch.device,
-            batch.narrator.as_ref(),
-            crate::tts_routing::Purpose::Production,
-            token,
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("casting_blocked"))?;
+        checkpoint(app, db, batch, index, ChapterStage::Casting).await?;
+        prepare::complete_cast(app, &source, batch, preflight, token)
+            .await
+            .map_err(|error| match error {
+                prepare::PrepareError::VoiceRequired => anyhow::anyhow!("voice_required"),
+                prepare::PrepareError::Cancelled => anyhow::anyhow!("stopped"),
+                prepare::PrepareError::Blocked => anyhow::anyhow!("casting_blocked"),
+            })?;
+        // Committed bindings are now readable, even if the synthesizer is busy.
+        checkpoint(app, db, batch, index, ChapterStage::WaitingForAudio).await?;
     }
     let (status, owned) = loop {
         anyhow::ensure!(!token.is_cancelled(), "stopped");
@@ -270,7 +272,7 @@ async fn chapter(
             Ok(accepted) => break accepted,
             Err(audio::ChapterAudioError::Busy) => {
                 if batch.items[index].chapter.stage != ChapterStage::WaitingForAudio {
-                    checkpoint(db, batch, index, ChapterStage::WaitingForAudio).await?;
+                    checkpoint(app, db, batch, index, ChapterStage::WaitingForAudio).await?;
                 }
                 wait_for_update(token).await;
             }
@@ -279,9 +281,9 @@ async fn chapter(
     };
     let id = status.run.id.clone();
     batch.items[index].chapter.run_id = Some(id.clone());
-    if let Err(error) = checkpoint(db, batch, index, ChapterStage::Generating).await {
+    if let Err(error) = checkpoint(app, db, batch, index, ChapterStage::Generating).await {
         if owned {
-            audio::listening::cancel_and_wait(app, &id).await?;
+            prepare::cancel_and_wait(app, &id).await?;
         }
         return Err(error);
     }
@@ -295,7 +297,7 @@ async fn chapter(
     loop {
         if token.is_cancelled() {
             if owned {
-                audio::listening::cancel_and_wait(app, &id).await?;
+                prepare::cancel_and_wait(app, &id).await?;
             }
             anyhow::bail!("stopped")
         }
@@ -307,6 +309,7 @@ async fn chapter(
                     "audio_unavailable"
                 );
                 return checkpoint(
+                    app,
                     db,
                     batch,
                     index,
@@ -357,7 +360,7 @@ async fn prepare_next_analysis(
         None,
     )
     .await?;
-    if audio::needs_analysis(&preflight) {
+    if prepare::needs_analysis(&preflight) {
         start_analysis(app, db, batch, index).await?;
     }
     Ok(())
@@ -380,7 +383,7 @@ mod analysis_admission_tests {
                 request_id: "analysis-batch".into(),
                 project_id: "project".into(),
                 first_chapter_id: "chapter".into(),
-                count: 1,
+                target: super::super::BatchTarget::MultiRoleChapter,
                 configuration: None,
                 narrator: None,
             },

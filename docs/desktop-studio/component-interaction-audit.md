@@ -12,7 +12,7 @@
 | 滑块 | `chapter-audio-track.tsx` 缩放使用原生 range；共享 Slider 用于播放与音量 | 已修复数字 `value` 或 `defaultValue` 时错误创建两个 thumb；现有调用方使用单元素数组。构建通过，键盘、读屏、触控、暗色和真实窗口验证待完成，再评估替换缩放。 |
 | 列表与卡片入口 | `model-center.tsx`、`voice-library-rows.tsx`、`design-resources.tsx`、`split-proposal.tsx`、`chapter-diagnostics.tsx` 使用行按钮 | 比较现有 Button、列表语义与可组合原语；避免嵌套交互和把整行视觉样式强塞进普通按钮。验证焦点、名称、选中态、长名称与次级操作。 |
 | 章节正文与目录 | `source-line.tsx`、`virtual-source-reader.tsx`、`chapter-directory.tsx`、`analysis/role-source-block.tsx` 使用专用按钮 | 保留精确 UTF-8 坐标、复制选区、虚拟滚动及定位；对照成熟虚拟列表和无障碍树交互，不能机械替换。验证键盘、跨块复制、屏幕阅读与大目录。 |
-| 音频轨道 | `chapter-audio-track.tsx` 的单元、停顿边界和拖动控件为专用实现 | 审查范围选择、播放/生成/选中分离、拖动键盘替代、已完成与缺口的状态；WaveSurfer 用于音色试听，不应假定其直接满足章节编排。 |
+| 音频轨道 | `chapter-audio-track.tsx` 的单元、停顿边界和拖动控件为专用实现 | 审查范围选择、播放/生成/选中分离、拖动键盘替代、已完成与缺口的状态；行内试听与章节定位共用 Slider，独立波形播放器沿用 WaveSurfer。 |
 | 助手和系统 | `ai-elements/session-messages.tsx`、`window-controls.tsx`、`app-error-boundary.tsx`、`settings/about-settings.tsx` 使用原生按钮 | 助手复用消息/Trace 原语；错误边界考虑依赖故障后的最小恢复；窗口控件须保留系统命中测试。分别检查可访问名称和焦点。 |
 | 示例工作台 | 原独立工作台存在静态状态及过时动作 | 2026-11-14 已替换为真实工作台与隔离只读数据；原生窗口待验。见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | 弹层和表单 | 现用 Base UI Dialog/Sheet/Popover/Select 和 Field | 审查嵌套弹层、焦点返回、错误与草稿、快捷键独占；保留现有快捷键并行改动。 |
@@ -114,7 +114,7 @@ Unslop 来源：Damir Sokolovsky（[@heydamir](https://x.com/heydamir)），CC B
 | 目录树 | [React Aria Tree](https://react-aria.adobe.com/Tree) 提供受控展开、选择与键盘导航；[Virtualizer](https://react-aria.adobe.com/Virtualizer) 提供测量能力。 | 可作为语义与键盘对照；引入第二套原语有维护和包体成本，需以万章目录、混合操作、焦点恢复和中英文测试证明收益。 |
 | 虚拟正文 | [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer) 可测量动态高度和设置滚动偏移。 | 候选而非结论；跨块选区、复制、引用和 UTF-8 映射必须先通过独立桌面试验。 |
 | 动效 | [Motion LayoutGroup](https://motion.dev/docs/react-layout-animations) 同步布局变化；[MotionConfig](https://motion.dev/docs/react-accessibility) 可尊重减少动态效果；[LazyMotion](https://motion.dev/docs/react-lazy-motion) 分离功能包。 | 优先比较现有 CSS 方案，明确复杂布局动画需要的功能包并实测构建体积；不能只引用官方包体数字代替项目测量。音频和业务生命周期不依赖动画完成事件。 |
-| 声波与播放 | [WaveSurfer](https://github.com/katspaugh/wavesurfer.js/blob/main/README.md) 已用于音色试听；官方建议大文件使用预解码 peaks 以避免浏览器完整解码的内存限制。 | 沿用现有宿主波形摘要路径作为评估基线；章节分段、静音编排和受控媒体并非由波形组件自动解决。升级或替换前需验证真实长音频内存、取消/切换、无障碍和媒体租约，不把上游 main 文档当作锁定 8.0.5 的实测证据。 |
+| 声波与播放 | [WaveSurfer](https://github.com/katspaugh/wavesurfer.js/blob/main/README.md) 曾用于音色试听。2026-12-16 起行内试听复用 Slider。官方建议大文件使用预解码 peaks 以避免浏览器完整解码的内存限制。 | 沿用现有宿主波形摘要路径作为评估基线；章节分段、静音编排和受控媒体并非由波形组件自动解决。升级或替换前需验证真实长音频内存、取消/切换、无障碍和媒体租约，不把上游 main 文档当作锁定 8.0.5 的实测证据。 |
 
 ## 原生交互逐项处置清单
 

@@ -65,4 +65,18 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+/** Rows and card hit targets supply their own layout, without a press transform. */
+function PlainButton({ className, ...props }: ButtonPrimitive.Props) {
+  return (
+    <ButtonPrimitive
+      data-slot="plain-button"
+      className={cn(
+        "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Button, buttonVariants, PlainButton };

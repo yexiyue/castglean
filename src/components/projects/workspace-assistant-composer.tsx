@@ -61,6 +61,16 @@ export function WorkspaceAssistantComposer({
       : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
+      {!selectedModel && ai.snapshot?.interrupts.length ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-fit"
+          onClick={(event) => onOpenSettings(event.currentTarget)}
+        >
+          <Trans>配置助手模型</Trans>
+        </Button>
+      ) : null}
       {needsModelConfirmation ? (
         <div role="alert" className="flex items-center gap-2 py-1 text-xs">
           <span className="min-w-0 flex-1">

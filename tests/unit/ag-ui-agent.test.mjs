@@ -423,10 +423,31 @@ test("compaction and explicit recovery share the frozen request even when both r
   for (const [, request] of calls) assert.deepEqual(request, frozen);
 });
 
+test("an in-flight request is protected without exposing a premature retry", async () => {
+  const pending = new PendingAiStarts();
+  const client = agent({ pending });
+  const events = [];
+  const unsubscribe = pending.subscribe(() => events.push(pending.status("session")));
+  let starts = 0;
+  mockIPC(() => { starts++; });
+  pending.begin({input});
+  assert.equal(pending.hasPending(), true);
+  assert.equal(await client.requests.recover("retry"), undefined);
+  assert.equal(starts, 0);
+  pending.unconfirmed({input: {...input, runId: "stale"}});
+  assert.equal(pending.status("session"), "sending");
+  pending.unconfirmed({input});
+  pending.resolve({input}, "accepted");
+  pending.acknowledge("session");
+  unsubscribe();
+  assert.deepEqual(events, ["sending", "unconfirmed", "accepted", undefined]);
+});
+
 test("a late status reply cannot retry or clear another pending submission", async () => {
   const pending = new PendingAiStarts();
   const client = agent({ pending });
   pending.begin({input});
+  pending.unconfirmed({input});
   let release;
   mockIPC((name) => {
     assert.equal(name, "agent_request_status");
@@ -439,7 +460,7 @@ test("a late status reply cannot retry or clear another pending submission", asy
   release(null);
   await recovery;
   assert.equal(pending.get("session").input.runId, "next");
-  assert.equal(pending.wasRecovered("session"), undefined);
+  assert.equal(pending.status("session"), "sending");
   pending.resolve(pending.get("session"));
 });
 

@@ -101,12 +101,16 @@ impl WorkspaceTools {
                 .owns_cast(&call.id)
         {
             match self.catalog.clone() {
-                Some(provider) => Some(
-                    tauri::async_runtime::spawn_blocking(move || provider())
+                Some(provider) => {
+                    let result = tauri::async_runtime::spawn_blocking(move || provider())
                         .await
                         .map_err(|_| ai::AiError::StorageFailed)
-                        .and_then(|catalog| catalog.map_err(|_| ai::AiError::StorageFailed)),
-                ),
+                        .and_then(|catalog| catalog.map_err(|_| ai::AiError::StorageFailed));
+                    Some(match (result, &self.app) {
+                        (Ok(catalog), Some(app)) => Ok(catalog.for_casting(app).await),
+                        (other, _) => other,
+                    })
+                }
                 None => None,
             }
         } else {

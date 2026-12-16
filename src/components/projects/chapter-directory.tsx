@@ -18,7 +18,7 @@ import {
   PencilIcon,
 } from "@/components/icons";
 import { ProjectSearch } from "@/components/projects/project-search";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useWorkspaceChrome } from "@/components/workspace-chrome";
 import type {
   Chapter_Serialize,
@@ -441,7 +442,7 @@ export function ChapterDirectory({
             finalFocus={() => !openingStructureFromIssues.current}
           >
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle id={`${id}-issues-title`}>
                 <Trans>待检查</Trans> ·{" "}
                 <span className="tabular-nums">{issueCount}</span>
               </DialogTitle>
@@ -450,46 +451,36 @@ export function ChapterDirectory({
               </DialogDescription>
             </DialogHeader>
             {issueKindCounts.length > 1 && (
-              <div
+              <ToggleGroup
                 data-slot="chapter-issues-filter"
-                className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
+                aria-labelledby={`${id}-issues-title`}
+                value={[activeIssueFilter]}
+                spacing={1}
+                size="sm"
+                className="w-full shrink-0 flex-wrap rounded-none border-b px-5 py-2.5"
+                onValueChange={([filter]) => {
+                  if (!filter) return;
+                  setIssueFilter(filter);
+                  setIssueTop(0);
+                  if (issueViewportEl) issueViewportEl.scrollTop = 0;
+                }}
               >
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={activeIssueFilter === "all" ? "secondary" : "ghost"}
-                  aria-pressed={activeIssueFilter === "all"}
-                  onClick={() => {
-                    setIssueFilter("all");
-                    setIssueTop(0);
-                    if (issueViewportEl) issueViewportEl.scrollTop = 0;
-                  }}
-                >
-                  <Trans>全部</Trans>
-                  <span className="text-muted-foreground tabular-nums">
-                    {issueRows.length}
-                  </span>
-                </Button>
-                {issueKindCounts.map(({ kind, count }) => (
-                  <Button
+                {[
+                  { kind: "all", count: issueRows.length },
+                  ...issueKindCounts,
+                ].map(({ kind, count }) => (
+                  <ToggleGroupItem
                     key={kind}
-                    type="button"
-                    size="xs"
-                    variant={activeIssueFilter === kind ? "secondary" : "ghost"}
-                    aria-pressed={activeIssueFilter === kind}
-                    onClick={() => {
-                      setIssueFilter(kind);
-                      setIssueTop(0);
-                      if (issueViewportEl) issueViewportEl.scrollTop = 0;
-                    }}
+                    value={kind}
+                    className="h-6 gap-1 px-2 text-xs"
                   >
-                    {kind}
+                    {kind === "all" ? <Trans>全部</Trans> : kind}
                     <span className="text-muted-foreground tabular-nums">
                       {count}
                     </span>
-                  </Button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
             )}
             <div className="flex min-h-0 flex-1 flex-col px-5 py-3">
               {filteredIssueRows.length === 0 ? (
@@ -550,7 +541,7 @@ export function ChapterDirectory({
                               ? secondaryParts.join(" · ")
                               : kind;
                           return (
-                            <button
+                            <PlainButton
                               type="button"
                               key={`${issue.sourceId}-${issue.line}-${issue.kind}`}
                               style={{
@@ -580,7 +571,7 @@ export function ChapterDirectory({
                               <span className="w-full truncate text-xs text-muted-foreground tabular-nums">
                                 {secondaryText}
                               </span>
-                            </button>
+                            </PlainButton>
                           );
                         },
                       )}

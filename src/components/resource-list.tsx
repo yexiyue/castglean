@@ -14,6 +14,7 @@ import {
   LoaderCircleIcon,
   RowsIcon,
 } from "@/components/icons";
+import { PlainButton } from "@/components/ui/button";
 import {
   Item,
   ItemContent,
@@ -411,7 +412,7 @@ export function ListCard({
         </ItemFooter>
       ) : null}
       {openLabel && (
-        <button
+        <PlainButton
           type="button"
           data-slot="list-card-open"
           aria-label={openLabel}

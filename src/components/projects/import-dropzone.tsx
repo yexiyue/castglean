@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 import { FileUploadIcon } from "@/components/icons";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants, PlainButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,7 +18,7 @@ export function ImportDropzone({
   const { t } = useLingui();
   const hintId = useId();
   return (
-    <button
+    <PlainButton
       type="button"
       data-import-choose=""
       aria-label={t`选择 TXT 文件`}
@@ -50,6 +50,6 @@ export function ImportDropzone({
       >
         <Trans>选择 TXT 文件</Trans>
       </span>
-    </button>
+    </PlainButton>
   );
 }

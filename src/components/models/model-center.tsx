@@ -50,7 +50,7 @@ import {
   ListViewToggle,
   openFromRow,
 } from "@/components/resource-list";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -633,7 +633,7 @@ export function ModelCenter(): ReactElement {
                           >
                             <TableCell>
                               <div className="flex min-w-0 items-center gap-2">
-                                <button
+                                <PlainButton
                                   type="button"
                                   aria-label={entry.name}
                                   aria-haspopup="dialog"
@@ -647,7 +647,7 @@ export function ModelCenter(): ReactElement {
                                   <span className="min-w-0 truncate text-sm font-medium">
                                     {entry.name}
                                   </span>
-                                </button>
+                                </PlainButton>
                                 {marker ? (
                                   <RecommendationBadge kind={marker} />
                                 ) : null}

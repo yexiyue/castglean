@@ -14,6 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -237,17 +243,20 @@ export function ImportVoiceDialog({
                 </Button>
               </div>
               {selection && (
-                <fieldset className="rounded-xl border border-border p-3">
-                  <legend className="px-1 text-xs">
+                <FieldSet className="min-w-0 gap-1">
+                  <FieldLegend
+                    variant="label"
+                    className="mb-0 data-[variant=label]:text-xs"
+                  >
                     <Trans comment="本次检查包括哪些已选包文件">
                       待检查文件
                     </Trans>
-                  </legend>
+                  </FieldLegend>
                   {selection.files.map((file) => (
-                    <label
+                    <FieldLabel
                       key={file.index}
                       htmlFor={`voice-file-${file.index}`}
-                      className="flex min-w-0 items-center gap-2 py-1 text-sm"
+                      className="w-full min-w-0 py-1 font-normal"
                     >
                       <Checkbox
                         id={`voice-file-${file.index}`}
@@ -262,7 +271,7 @@ export function ImportVoiceDialog({
                         }
                       />
                       <span className="truncate">{file.name}</span>
-                    </label>
+                    </FieldLabel>
                   ))}
                   {!preview && (
                     <Button
@@ -278,7 +287,7 @@ export function ImportVoiceDialog({
                       </Trans>
                     </Button>
                   )}
-                </fieldset>
+                </FieldSet>
               )}
               {inspection && !preview && (
                 <VoiceTransferFeedback
@@ -338,7 +347,7 @@ export function ImportVoiceDialog({
                         key={entry.index}
                         className="rounded-xl border border-border bg-muted/20 p-3.5"
                       >
-                        <label
+                        <FieldLabel
                           htmlFor={`voice-entry-${entry.index}`}
                           className="flex items-start gap-3"
                         >
@@ -371,7 +380,7 @@ export function ImportVoiceDialog({
                                 })}
                             </span>
                           </span>
-                        </label>
+                        </FieldLabel>
                         {inspectionRequest &&
                           entry.sources.some(
                             (source) => inspectionRequest.filenames[source],
@@ -431,12 +440,15 @@ export function ImportVoiceDialog({
                           </AuxiliaryDialog>
                         </div>
                         <div className="mt-3 grid gap-2.5 border-t border-border/60 pt-3 sm:grid-cols-2">
-                          <label className="grid gap-1 text-xs">
-                            <span className="font-medium text-muted-foreground">
+                          <Field className="gap-1">
+                            <FieldLabel
+                              className="text-xs text-muted-foreground"
+                              htmlFor={`voice-action-${entry.index}`}
+                            >
                               <Trans comment="选择此音色的导入冲突策略">
                                 处理方式
                               </Trans>
-                            </span>
+                            </FieldLabel>
                             <NativeSelect
                               id={`voice-action-${entry.index}`}
                               aria-label={t`处理方式：${entry.voice.name}`}
@@ -506,18 +518,18 @@ export function ImportVoiceDialog({
                                   <Trans>请选择处理方式。</Trans>
                                 </span>
                               )}
-                          </label>
+                          </Field>
                           {actionFor(entry.index) !== "Skip" &&
                           !(entry.voice.description ?? "").trim() ? (
-                            <label
-                              htmlFor={`voice-description-${entry.index}`}
-                              className="grid gap-1 text-xs"
-                            >
-                              <span className="font-medium text-muted-foreground">
+                            <Field className="gap-1">
+                              <FieldLabel
+                                className="text-xs text-muted-foreground"
+                                htmlFor={`voice-description-${entry.index}`}
+                              >
                                 <Trans comment="入库必填的声音描述输入">
                                   声音描述（必填）
                                 </Trans>
-                              </span>
+                              </FieldLabel>
                               <Input
                                 id={`voice-description-${entry.index}`}
                                 className="h-8"
@@ -556,7 +568,7 @@ export function ImportVoiceDialog({
                                     <Trans>请填写声音描述。</Trans>
                                   </span>
                                 )}
-                            </label>
+                            </Field>
                           ) : null}
                         </div>
                       </div>

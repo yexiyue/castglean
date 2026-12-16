@@ -3,6 +3,7 @@ import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
+import { FieldLabel } from "@/components/ui/field";
 import {
   Pagination,
   PaginationContent,
@@ -175,7 +176,7 @@ export function ChapterCleanupReview({
                 <ReviewList
                   items={entries}
                   toolbar={
-                    <label
+                    <FieldLabel
                       htmlFor={selectAllId}
                       className="flex items-center gap-2 text-xs"
                     >
@@ -197,7 +198,7 @@ export function ChapterCleanupReview({
                       <Trans comment="选择当前章节清理标签中所有页面的章节">
                         全选本组
                       </Trans>
-                    </label>
+                    </FieldLabel>
                   }
                 >
                   {({ chapter, reason }) => (
@@ -400,9 +401,9 @@ function ChapterReviewRow({
             disabled={disabled}
             onCheckedChange={selection.onChange}
           />
-          <label htmlFor={checkboxId} className="min-w-0 flex-1">
+          <FieldLabel htmlFor={checkboxId} className="min-w-0 flex-1">
             {details}
-          </label>
+          </FieldLabel>
         </>
       ) : (
         details

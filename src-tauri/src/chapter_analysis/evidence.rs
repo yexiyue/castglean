@@ -6,11 +6,52 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct FrozenExcerpt {
     pub source: SourceBinding,
     pub range: ByteRange,
+}
+
+impl FrozenExcerpt {
+    /// Check coordinates while accepting a request, without opening the book under a writer.
+    pub(crate) async fn verify(
+        &self,
+        db: &impl ConnectionTrait,
+        project_id: &str,
+    ) -> Result<(), AnalysisError> {
+        if self.source != query::binding(db, project_id, &self.source.chapter_id).await?
+            || self.range.start < self.source.start
+            || self.range.end > self.source.end
+            || self.range.start >= self.range.end
+        {
+            return Err(AnalysisError::SourceChanged);
+        }
+        Ok(())
+    }
+
+    /// A paragraph can be shared by many voices. Never fill a short sample with the next line.
+    pub(crate) fn audition_text(&self, root: &Path) -> Result<String, AnalysisError> {
+        let text = query::read_text(root, &self.source)?;
+        if !super::validation::range_valid(&text, &self.source, &self.range) {
+            return Err(AnalysisError::InvalidData);
+        }
+        first_paragraph(&text[self.range.start as usize..self.range.end as usize])
+    }
+}
+
+fn first_paragraph(excerpt: &str) -> Result<String, AnalysisError> {
+    let line = excerpt
+        .trim_start_matches('\u{feff}')
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .ok_or(AnalysisError::InvalidData)?;
+    let text: String = line.chars().take(500).collect();
+    if text.contains('\0') {
+        return Err(AnalysisError::InvalidData);
+    }
+    Ok(text)
 }
 
 /// Capture at most four segments from two chapters per identity and 600 overall.
@@ -102,6 +143,55 @@ pub(crate) fn read_frozen_evidence(
 mod tests {
     use super::*;
     use sea_orm::{ActiveModelTrait, Set, TransactionTrait};
+
+    #[test]
+    fn paragraph_limit_applies_after_whitespace_and_counts_unicode_characters() {
+        let expected = format!("{}🪶", "风".repeat(499));
+        let text = format!("\u{feff}{}\r\n  {expected}雨\r另一段", " ".repeat(9000));
+        assert_eq!(first_paragraph(&text).unwrap(), expected);
+        assert!(first_paragraph("\r\n\t ").is_err());
+        assert!(first_paragraph("字\0符").is_err());
+    }
+
+    #[tokio::test]
+    async fn audition_reads_one_paragraph_and_checks_source_and_byte_boundaries() {
+        let (root, db, project) = crate::project::test_support::fixture().await;
+        crate::project::store::save(&db, root.path(), &project, None)
+            .await
+            .unwrap();
+        let source = query::binding(&db, "project", "chapter").await.unwrap();
+        let text = query::read_text(root.path(), &source).unwrap();
+        let start = text.find("\r\n正文").unwrap() as u32;
+        let excerpt = FrozenExcerpt {
+            range: ByteRange {
+                start,
+                end: source.end,
+            },
+            source,
+        };
+        excerpt.verify(&db, "project").await.unwrap();
+        assert_eq!(excerpt.audition_text(root.path()).unwrap(), "正文🙂");
+        let mut first = excerpt.clone();
+        first.range.start = first.source.start;
+        assert_eq!(first.audition_text(root.path()).unwrap(), "第一章 开始");
+        let mut partial = excerpt.clone();
+        partial.range.start = text.find('🙂').unwrap() as u32;
+        partial.range.end = partial.range.start + '🙂'.len_utf8() as u32;
+        assert_eq!(partial.audition_text(root.path()).unwrap(), "🙂");
+        partial.range.start += 1;
+        assert!(partial.audition_text(root.path()).is_err());
+        let mut invalid = excerpt.clone();
+        invalid.range.end += 1;
+        assert!(invalid.verify(&db, "project").await.is_err());
+        invalid.range.end = invalid.range.start;
+        assert!(invalid.verify(&db, "project").await.is_err());
+        invalid.range.end = invalid.range.start + 2;
+        assert!(invalid.audition_text(root.path()).is_err());
+        let mut invalid = excerpt.clone();
+        invalid.source.sha256 = "stale".into();
+        assert!(invalid.verify(&db, "project").await.is_err());
+        assert!(excerpt.verify(&db, "other").await.is_err());
+    }
 
     #[tokio::test]
     async fn frozen_coordinates_survive_changes_to_current_attribution() {

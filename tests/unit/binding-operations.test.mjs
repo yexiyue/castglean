@@ -4,6 +4,41 @@ import { BindingOperationRegistry } from "../../src/lib/binding-operations.ts";
 
 const target = { kind: "character", character_id: "a" };
 const edit = { type: "bind", voice: { kind: "library", id: "voice-a" } };
+
+test("a late assistant read cannot replace a newer manual binding", async () => {
+  let release;
+  let reads = 0;
+  const host = {
+    async localProjectSnapshot() { return { revision: 4 }; },
+    async voiceBindingBindings() {
+      if (++reads === 1) return new Promise(resolve => { release = resolve; });
+      return [{ target, revision: reads }];
+    },
+    async voiceBindingProfiles() { return []; },
+    async voiceBindingEdit() {},
+  };
+  const registry = new BindingOperationRegistry("project", host, () => "command-2");
+  const previous = registry.reconcileAdoption();
+  await registry.start(target, edit);
+  release([{ target, revision: 1 }]);
+  await previous;
+  assert.equal(registry.latest.bindings[0].revision, 3);
+  assert.equal(registry.completion, 1);
+});
+
+test("refreshing assistant work preserves a manual operation waiting for its receipt", async () => {
+  const { registry, state, calls } = fixture();
+  state.loseReply = true;
+  await registry.start(target, edit);
+  const pending = registry.operation;
+  await registry.reconcileAdoption();
+  assert.equal(registry.latest.project.revision, 5);
+  assert.equal(registry.operation, pending);
+  assert.equal(calls.length, 1);
+  await registry.resume();
+  assert.deepEqual(calls[0], calls[1]);
+});
+
 test("identity rename freezes affected chapters before replay and reads after confirmation", async () => {
   let lose = true; let failRead = false; let chapters = ["chapter-a"]; const calls = [];
   const host = {
@@ -90,6 +125,7 @@ function fixture() {
   const calls = [];
   const state = { projectRevision: 4, bindingRevision: 2, failRead: false, loseReply: false, conflict: false };
   const host = {
+    async voiceBindingProfiles() { return []; },
     async localProjectSnapshot() { if (state.failRead) throw "read_failed"; return { revision: state.projectRevision }; },
     async voiceBindingBindings() { if (state.failRead) throw "read_failed"; return [{ target, revision: state.bindingRevision }]; },
     async voiceBindingEdit(...args) { calls.push(structuredClone(args)); if (state.conflict) throw "conflict"; if (state.loseReply) { state.loseReply = false; state.projectRevision++; state.bindingRevision++; throw new Error("reply lost"); } },

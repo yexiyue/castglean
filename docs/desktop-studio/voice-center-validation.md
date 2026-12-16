@@ -85,6 +85,10 @@ OpenSpec 当前为 23/28：3.1、6.1、6.4 的最终原生回归及 7.2、7.3 �
 
 收尾源码重新打包成功：`src-tauri/target/debug/bundle/macos/CastGlean.app`，约 199.07 MiB；仅供本机 debug 复核，不代表发布或完整实机验收。
 
+## 2026-12-16 行内试听
+
+最新的[播放器验收](../../openspec/changes/standardize-studio-controls/validation.md)覆盖真实短录音、按钮内波形图标、拖动取消、键盘定位和中英文窄栏。以下独立波形播放器的历史证据仅适用于当时实现。
+
 ## 2026-11-05 WaveSurfer 8 试听播放器
 
 按用户决定，仅参考 waves-cn 的 UI 与源码模式，实际依赖采用当前 WaveSurfer.js 8.0.5。共享封装精简为本项目需要的播放状态与官方 Hover 插件生命周期，UI 适配 shadcn/Base UI 与 Lingui。保留 waves-cn MIT 许可和来源说明。

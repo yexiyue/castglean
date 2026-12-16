@@ -38,6 +38,15 @@ export function ChapterTransport({
     action = player.retry;
     label = t`重试播放`;
     Icon = RotateCcwIcon;
+  } else if (continuous?.waiting) {
+    action = continuous.toggle;
+    if (continuous.mediaFailed) {
+      label = t`重试播放`;
+      Icon = RotateCcwIcon;
+    } else {
+      label = continuous.paused ? t`恢复自动开播` : t`暂停自动开播`;
+      Icon = continuous.paused ? PlayIcon : PauseIcon;
+    }
   } else if (continuous || (matches && state.active)) {
     const playing = continuous ? !continuous.paused : state.playing;
     action = continuous?.toggle ?? player.toggle;

@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
+import { useListeningBatch } from "@/hooks/use-listening-batch";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
 import {
   type ChapterAudioDeviceChoice,
@@ -46,8 +47,7 @@ export function useWorkspaceChapterAudio({
   }, [chapterId]);
   const settingsReady = !!preferences && !settings.failed && !settings.saving;
   const autoStyle = preferences?.autoStyle ?? true;
-  const selectedAudioMode = preferences?.mode;
-  const audioMode = selectedAudioMode ?? "narrator";
+  const audioMode = preferences?.mode ?? "narrator";
   const displayedMode =
     viewMode?.chapterId === chapterId ? viewMode.mode : audioMode;
   const inspectingOtherMode = displayedMode !== audioMode;
@@ -92,13 +92,29 @@ export function useWorkspaceChapterAudio({
         : { mode: "multi_role", device: audioDevice },
     [audioMode, selectedNarrator, audioDevice],
   );
+  const audioDialogTrigger = useRef<HTMLElement | false | null>(null);
+  const [audioDialog, setAudioDialog] = useState<{
+    chapterId: string;
+    view: "settings" | "check";
+  } | null>(null);
+  const activeAudioDialog =
+    audioDialog &&
+    visible &&
+    (audioDialog.view === "settings" || audioDialog.chapterId === chapterId)
+      ? audioDialog.view
+      : null;
+
+  const { prepared } = useListeningBatch(readOnly ? undefined : project.id);
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
     displayedMode,
     generationEnabled: settingsReady,
+    preferCastWhenEmpty:
+      !!preferences && !preferences.mode && !preferences.voice,
+    inspectProduction: !!activeAudioDialog,
     analysisVersion,
     narratorCatalogPreview: narratorVoice,
-    workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}`,
+    workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}:${prepared ?? ""}`,
   });
   const currentNarrator =
     selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
@@ -107,7 +123,7 @@ export function useWorkspaceChapterAudio({
     setInlineControls,
     setSource,
     returnTarget,
-    requestReturn,
+    returnToPlayback,
     clearReturn,
   } = useChapterPlayback();
   const inlineAudio = visible && audio.desktop && !!settings.snapshot;
@@ -131,18 +147,6 @@ export function useWorkspaceChapterAudio({
     audio.status,
     player,
   );
-  const audioDialogTrigger = useRef<HTMLElement | false | null>(null);
-  const [audioDialog, setAudioDialog] = useState<{
-    chapterId: string;
-    view: "settings" | "check";
-  } | null>(null);
-  const activeAudioDialog =
-    audioDialog &&
-    visible &&
-    (audioDialog.view === "settings" || audioDialog.chapterId === chapterId)
-      ? audioDialog.view
-      : null;
-
   function showAudioDialog(
     view: "settings" | "check",
     trigger = document.activeElement,
@@ -207,7 +211,13 @@ export function useWorkspaceChapterAudio({
     void afterPauseExit(async () => {
       const intent = chapterPlaybackIntent();
       const result = await audio.start(restart);
-      if (!restart && typeof result === "object" && isCurrentChapter())
+      // Retrying a production job must not replace playback of an adopted recording.
+      if (
+        !restart &&
+        !audio.priorComplete &&
+        typeof result === "object" &&
+        isCurrentChapter()
+      )
         setListenRequest({ runId: result.runId, intent });
       if (result === "blocked" && isCurrentChapter())
         showAudioDialog("check", null);
@@ -217,10 +227,9 @@ export function useWorkspaceChapterAudio({
   return {
     audio,
     inspectingOtherMode,
-    audioMode,
+    audioMode: inspectingOtherMode ? audioMode : audio.mode,
     settings,
     settingsReady,
-    selectedAudioMode,
     setAudioMode,
     setViewMode,
     playback: preferences?.playback ?? "continuous",
@@ -234,7 +243,7 @@ export function useWorkspaceChapterAudio({
     currentNarrator,
     player,
     returnTarget,
-    requestReturn,
+    returnToPlayback,
     clearReturn,
     segmentPlayback,
     activeAudioDialog,

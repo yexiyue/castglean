@@ -3,35 +3,8 @@ import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-ana
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
-import type {
-  ListeningBatch_Serialize as Batch,
-  BatchChapter_Serialize,
-} from "@/lib/bindings";
-
-export function useChapterStageLabel() {
-  const { t } = useLingui();
-  const stages = {
-    queued: t`待生成`,
-    checking: t`正在检查`,
-    analyzing: t`正在分析角色`,
-    casting: t`正在分配音色`,
-    waiting_for_audio: t`等待生成音频`,
-    generating: t`正在生成音频`,
-    reused: t`沿用已有音频`,
-    completed: t`已生成`,
-    failed: t`失败`,
-  };
-  return (chapter: BatchChapter_Serialize, status: Batch["status"]) => {
-    if (chapter.error === "analysis_model_required") return t`请选择分析模型`;
-    if (chapter.error === "voice_required") return t`请准备旁白音色`;
-    if (
-      status !== "running" &&
-      !["failed", "completed", "reused"].includes(chapter.stage)
-    )
-      return t`待继续`;
-    return stages[chapter.stage];
-  };
-}
+import type { ListeningBatch_Serialize as Batch } from "@/lib/bindings";
+import { listeningStage } from "@/lib/listening-status";
 
 /** 批次就绪章数。播放栏左区与播放列表浮层共用同一句，浮层打开时左区不再重复显示。 */
 export function BatchCount({ batch }: { batch: Batch }) {
@@ -62,15 +35,17 @@ export function BatchResult({
   batchId: string;
 }) {
   const { batch, failed, refresh } = useListeningBatch(projectId, batchId);
-  const stageLabel = useChapterStageLabel();
+  const { i18n } = useLingui();
   if (!batch)
     return failed ? (
       <Button size="xs" variant="ghost" onClick={() => void refresh()}>
         <Trans>重读章节进度</Trans>
       </Button>
     ) : null;
-  const current =
-    batch.status === "running"
+  const single = batch.total === 1;
+  const current = single
+    ? batch.chapters[0]
+    : batch.status === "running"
       ? batch.chapters.find((c) =>
           [
             "checking",
@@ -82,7 +57,7 @@ export function BatchResult({
         )
       : undefined;
   const analysisJob =
-    current?.stage === "analyzing"
+    batch.status === "running" && current?.stage === "analyzing"
       ? batch.analysisJobs[current.chapterId]
       : undefined;
   return (
@@ -93,12 +68,18 @@ export function BatchResult({
       variant="muted"
     >
       <CardContent className="grid gap-1">
-        <BatchSummary batch={batch} />
+        {!single && <BatchSummary batch={batch} />}
+        {failed && (
+          <Button size="xs" variant="ghost" onClick={() => void refresh()}>
+            <Trans>无法更新收听进度，点击重试</Trans>
+          </Button>
+        )}
         {current && (
           <>
             <div className="text-xs wrap-break-word">
               {current.title}
-              {!analysisJob && ` · ${stageLabel(current, batch.status)}`}
+              {!analysisJob &&
+                ` · ${listeningStage(current, batch.status, i18n)}`}
             </div>
             {analysisJob && (
               <ChapterAnalysisTask
@@ -109,6 +90,11 @@ export function BatchResult({
               />
             )}
           </>
+        )}
+        {batch.settingsSaveFailed && (
+          <p role="status" className="text-xs text-muted-foreground">
+            <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
+          </p>
         )}
       </CardContent>
     </Card>

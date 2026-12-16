@@ -16,9 +16,16 @@ try {
   assert.equal(await startCount(), 0);
   await page.evaluate(() => { window.fixture.failAiStart = true; });
   await (await chapterTask(page, "分析本章角色")).click();
-  await page.getByRole("button", { name: "重试执行", exact: true }).waitFor();
+  const check = page.getByRole("button", { name: "核对原请求", exact: true });
+  await check.waitFor();
+  assert.equal(await page.getByRole("button", { name: "重试执行", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "重试原请求", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "重试读取", exact: true }).count(), 0);
   const failedStartCount = await startCount();
+  assert.equal(failedStartCount, 1);
+  await check.click();
+  await page.getByRole("button", { name: "重试原请求", exact: true }).waitFor();
+  assert.equal(await startCount(), failedStartCount);
   await rightPanelToggle(page).click();
   assert.equal(await startCount(), failedStartCount);
   await page.getByRole("button", { name: "设置", exact: true }).click();
@@ -29,7 +36,7 @@ try {
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await page.getByRole("radio", {name:"多角色", exact:true}).check();
   const before = await startCount();
-  await page.getByRole("region", { name: "本书音频设置" }).getByRole("button", { name: "多角色朗读", exact: true }).waitFor();
+  await page.getByRole("region", { name: "本书音频设置" }).getByRole("button", { name: "分析角色并播放", exact: true }).waitFor();
   assert.equal(await startCount(), before);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "chapter_audio_start").length), 0);
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1&no-default=1");

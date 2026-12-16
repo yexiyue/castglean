@@ -48,6 +48,7 @@ type Target =
       kind: "segment";
       anchor: HTMLElement;
       line: number;
+      range: ByteRange;
       segment: Segment;
       pinned: boolean;
     }
@@ -168,7 +169,12 @@ export function useSourceActions(
     dismiss,
     cancelTimer,
     show,
-    hover(segment: Segment, anchor: HTMLElement, line: number) {
+    hover(
+      segment: Segment,
+      anchor: HTMLElement,
+      line: number,
+      range: ByteRange,
+    ) {
       if (
         dragging.current ||
         dismissedAnchor.current === anchor ||
@@ -180,7 +186,14 @@ export function useSourceActions(
       cancelTimer();
       timer.current = setTimeout(() => {
         if (anchor.isConnected && !sourceSelection(viewport.current))
-          show({ kind: "segment", segment, anchor, line, pinned: false });
+          show({
+            kind: "segment",
+            segment,
+            anchor,
+            line,
+            range,
+            pinned: false,
+          });
       }, 180);
     },
     leave() {
@@ -259,7 +272,7 @@ export function SourceActions({
   onReference: (selection: Selection) => void;
   onAssign?: (range: ByteRange) => void;
   onSuggestAttribution?: (range: ByteRange, selection: Selection) => void;
-  onEdit: (segment: Segment) => void;
+  onEdit: (segment: Segment, range: ByteRange) => void;
 }) {
   const { i18n, t } = useLingui();
   const { target, dismiss } = actions;
@@ -452,12 +465,12 @@ export function SourceActions({
                   {speaking ? <PauseIcon /> : <PlayIcon />}
                 </SourceTool>
               )}
-              {segment && (
+              {target.kind === "segment" && (
                 <SourceTool
                   label={pending ? t`修正归属` : t`片段属性`}
                   onClick={() => {
                     dismiss();
-                    onEdit(segment);
+                    onEdit(target.segment, target.range);
                   }}
                 >
                   <PencilIcon />

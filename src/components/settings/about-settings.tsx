@@ -1,15 +1,16 @@
-import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import { DesktopUpdateSettings } from "./desktop-update-settings";
+import { ActionFeedback } from "@/components/action-feedback";
 import { ExternalLinkIcon, FileDownloadIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { commands, type DiagnosticsInventory } from "@/lib/bindings";
 import logoUrl from "../../../assets/brand/logo.png";
 import mascotUrl from "../../../assets/brand/mascot.png";
 import appConfig from "../../../src-tauri/tauri.conf.json";
+import { DesktopUpdateSettings } from "./desktop-update-settings";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -160,9 +161,10 @@ export function AboutSettings() {
                   "导出最近日志与应用信息，用于问题排查；不包含小说正文与密钥。",
               })}
             </p>
-            <button
+            <Button
+              variant="link"
               type="button"
-              className="inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4 disabled:opacity-50"
+              className="h-auto gap-1 p-0 whitespace-normal underline"
               disabled={
                 exportState.kind === "busy" || (!inventory && !isTauri())
               }
@@ -176,7 +178,7 @@ export function AboutSettings() {
               ) : (
                 <Trans comment="导出诊断信息入口按钮">导出诊断信息</Trans>
               )}
-            </button>
+            </Button>
           </div>
           {inventory && (
             <ul className="flex flex-col gap-1 text-xs text-muted-foreground">

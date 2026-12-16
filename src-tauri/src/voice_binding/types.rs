@@ -391,6 +391,11 @@ pub(crate) struct StoredCastingInput {
     pub characters: Vec<CastingCharacterInput>,
     pub evidence_sources:
         std::collections::BTreeMap<String, Vec<crate::chapter_analysis::FrozenExcerpt>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audition: Option<crate::chapter_analysis::FrozenExcerpt>,
+    /// Resolved locally for the audition plan, never included in the model payload.
+    #[serde(skip)]
+    pub audition_text: Option<String>,
     pub narrator: bool,
     pub bindings: Vec<BindingSnapshot>,
     pub profiles: Vec<ProfileSnapshot>,
@@ -455,6 +460,8 @@ pub(crate) struct RejectedEntry {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StoredCastingSuggestion {
     pub format_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audition: Option<crate::chapter_analysis::FrozenExcerpt>,
     pub targets: Vec<TargetSuggestion>,
     pub rejected: Vec<RejectedEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

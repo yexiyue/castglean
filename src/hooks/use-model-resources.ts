@@ -2,10 +2,17 @@ import { Channel, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ModelResourceMessage, ModelResourceUpdate } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
-import { type ModelEntry, modelCategory } from "@/lib/models";
+import {
+  displayModel,
+  type ModelEntry,
+  modelCategory,
+  modelId,
+} from "@/lib/models";
 
 export type ModelResources = {
   entries: ModelEntry[];
+  /** Changes only when the host supplies a complete resource catalog. */
+  catalogRevision: number;
   hasSnapshot: boolean;
   loading: boolean;
   error: string | null;
@@ -15,6 +22,7 @@ export type ModelResources = {
 const listeners = new Set<() => void>();
 let state: ModelResources = {
   entries: [],
+  catalogRevision: 0,
   hasSnapshot: false,
   loading: true,
   error: null,
@@ -69,9 +77,10 @@ function readResources(cacheChanged: boolean): Promise<void> {
       if (current !== generation) return;
       if (message.type === "snapshot") {
         for (const update of message.updates)
-          latest.set(`${update.backend}/${update.model}`, update);
+          latest.set(modelId(update), update);
         publish({
-          entries: message.entries,
+          entries: message.entries.map((entry) => displayModel(entry)),
+          catalogRevision: current,
           hasSnapshot: true,
           loading: false,
           error: null,
@@ -79,7 +88,7 @@ function readResources(cacheChanged: boolean): Promise<void> {
         return;
       }
       const update = message.update,
-        key = `${update.backend}/${update.model}`,
+        key = modelId(update),
         previous = latest.get(key);
       if (
         previous &&

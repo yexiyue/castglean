@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { PageShell } from "@/components/page-shell";
 import { ProjectWorkspace } from "@/components/projects/project-workspace";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { commands, type LocalProjectSnapshot_Serialize } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { useLocalProjects } from "@/lib/local-projects";
@@ -100,7 +100,7 @@ function ProjectPage() {
             <Link to="/" className={buttonVariants()}>
               <Trans>返回工程列表</Trans>
             </Link>
-            <button
+            <Button
               type="button"
               onClick={(event) =>
                 openImport(
@@ -108,10 +108,10 @@ function ProjectPage() {
                   event.currentTarget,
                 )
               }
-              className={buttonVariants({ variant: "ghost" })}
+              variant="ghost"
             >
               <Trans comment="重新开始新建工程与章节导入">重新导入</Trans>
-            </button>
+            </Button>
           </>
         }
       />

@@ -1,4 +1,5 @@
 import { Progress as ProgressPrimitive } from "@animate-ui/react/primitives/base-ui/progress";
+import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 
 function Progress({
@@ -8,9 +9,11 @@ function Progress({
   tone = "default",
   ...props
 }: ProgressPrimitive.Root.Props & { tone?: "default" | "muted" }) {
+  const { t } = useLingui();
   return (
     <ProgressPrimitive.Root
       value={value}
+      getAriaValueText={value == null ? () => t`进行中` : undefined}
       data-slot="progress"
       className={cn("flex flex-wrap gap-3", className)}
       {...props}
@@ -21,6 +24,45 @@ function Progress({
           className={tone === "muted" ? "bg-muted-foreground" : undefined}
         />
       </ProgressTrack>
+    </ProgressPrimitive.Root>
+  );
+}
+
+function CircularProgress({
+  value,
+  max = 100,
+  className,
+  ...props
+}: ProgressPrimitive.Root.Props) {
+  const percent =
+    value == null ? null : Math.min(100, Math.max(0, (value / max) * 100));
+  return (
+    <ProgressPrimitive.Root
+      data-slot="circular-progress"
+      value={value}
+      max={max}
+      className={cn("size-4 shrink-0", className)}
+      {...props}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className={cn(
+          "size-full fill-none stroke-current",
+          percent == null ? "motion-safe:animate-spin" : "-rotate-90",
+        )}
+        strokeWidth="2"
+      >
+        <circle cx="12" cy="12" r="9" opacity="0.3" />
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          pathLength="100"
+          strokeLinecap="round"
+          strokeDasharray={`${percent ?? 23} 100`}
+        />
+      </svg>
     </ProgressPrimitive.Root>
   );
 }
@@ -78,6 +120,7 @@ function ProgressValue({ className, ...props }: ProgressPrimitive.Value.Props) {
 }
 
 export {
+  CircularProgress,
   Progress,
   ProgressIndicator,
   ProgressLabel,

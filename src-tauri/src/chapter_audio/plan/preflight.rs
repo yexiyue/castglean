@@ -57,7 +57,7 @@ where
         .registry()
         .map_err(|_| ChapterAudioError::ReadFailed)?;
     let entries =
-        crate::engine::catalog::scan_matching_models(engine, &registry, |backend, model| {
+        crate::engine::catalog::scan_matching_models(engine, &registry, |backend, model, _| {
             requested.contains(&(backend, model))
         })
         .await
@@ -101,15 +101,6 @@ where
     })
 }
 
-pub(super) fn listening_fallback(segment: &Segment, text: &str) -> bool {
-    matches!(
-        segment.attribution,
-        Attribution::Unknown | Attribution::Ambiguous { .. } | Attribution::Unassigned
-    ) && text[segment.range.start as usize..segment.range.end as usize]
-        .chars()
-        .any(|ch| !ch.is_whitespace())
-}
-
 pub(super) fn casting_targets(
     segments: &[Segment],
     groups: &[GroupVoiceSetting],
@@ -131,7 +122,7 @@ pub(super) fn casting_targets(
                 {
                     BindingTarget::Narrator
                 }
-                _ if listening_fallback(segment, text) => BindingTarget::Narrator,
+                _ if segment.uses_narrator_fallback(text) => BindingTarget::Narrator,
                 _ => return None,
             };
             seen.insert(target.clone()).then_some(target)
@@ -266,7 +257,7 @@ pub(crate) async fn build(
             bindings.retain(|binding| !binding.superseded_by_book_narrator(&preferred));
         }
         for segment in &mut version.segments {
-            if listening_fallback(segment, &text) {
+            if segment.uses_narrator_fallback(&text) {
                 segment.attribution = Attribution::Narrator;
             }
         }

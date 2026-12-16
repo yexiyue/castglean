@@ -98,15 +98,9 @@ export function bookmarkOffset(
   return Math.round(entry.unit.bookmarkBaseMs + localSeconds * 1000);
 }
 
-/** Map a saved unit offset or a seek on the chapter clock into the frozen media plan. */
-export function resolvePlaybackStart(
+function playbackTimeline(
   units: ChapterAudioUnitView_Serialize[],
   plan: Playback_Serialize,
-  {
-    unitIndex,
-    offsetMs,
-    pausedAt,
-  }: { unitIndex: number; offsetMs: number; pausedAt?: number },
 ) {
   const byIndex = new Map(units.map((unit) => [unit.index, unit]));
   const media: PlaybackUnit[] = [];
@@ -124,7 +118,43 @@ export function resolvePlaybackStart(
             : (plan.entries[index - 1]?.durationMs ?? 0),
       });
   }
-  const timeline = unitTimeline(media);
+  return unitTimeline(media);
+}
+
+/** Extend a continuous plan only when each original clip and pause still has the same identity.
+ * Reuse the existing entries so advancing and seeking keep the current media and local offset. */
+export function extendPlaybackTimeline(
+  previous: TimelineEntry<PlaybackUnit>[],
+  units: ChapterAudioUnitView_Serialize[],
+  plan: Playback_Serialize,
+) {
+  if (!previous.length || plan.entries.length <= previous.length) return null;
+  for (const [index, entry] of previous.entries()) {
+    const item = plan.entries[index];
+    if (
+      item.unitIndex !== entry.unit.index ||
+      item.mediaId !== entry.unit.mediaId ||
+      item.pauseAfter !== entry.unit.pauseAfter ||
+      item.durationMs !== entry.unit.durationMs
+    )
+      return null;
+  }
+  const next = playbackTimeline(units, plan);
+  if (next.length !== plan.entries.length) return null;
+  return previous.concat(next.slice(previous.length));
+}
+
+/** Map a saved unit offset or a seek on the chapter clock into the frozen media plan. */
+export function resolvePlaybackStart(
+  units: ChapterAudioUnitView_Serialize[],
+  plan: Playback_Serialize,
+  {
+    unitIndex,
+    offsetMs,
+    pausedAt,
+  }: { unitIndex: number; offsetMs: number; pausedAt?: number },
+) {
+  const timeline = playbackTimeline(units, plan);
   let entry: TimelineEntry<PlaybackUnit> | undefined;
   let local: number;
   if (pausedAt !== undefined) {

@@ -35,11 +35,27 @@ export function checkCss(source, filename = "input.css") {
   return errors;
 }
 
+const sharedControls = new Map(Object.entries({
+  button: "Button or PlainButton", input: "Input or Checkbox", select: "NativeSelect or Select",
+  textarea: "Textarea", label: "FieldLabel", fieldset: "FieldSet", legend: "FieldLegend",
+  details: "Collapsible", summary: "CollapsibleTrigger", progress: "Progress or CircularProgress",
+}));
+
+// Native hit targets with their own keyboard/drag semantics, and Radio.Root's render target.
+const nativeSlots = {
+  "src/components/window-controls.tsx": { fieldset: 1, button: 1 },
+  "src/components/projects/chapter-audio-track.tsx": { button: 2 },
+  "src/components/projects/chapter-directory.tsx": { button: 1 },
+  "src/components/settings/llm-provider-picker.tsx": { button: 1 },
+};
+
 export function checkSource(source, filename = "input.tsx") {
   const file = parse(source, { sourceType: "unambiguous", plugins: ["typescript", "jsx"] });
   const errors = [];
-  const componentSource = /^src\/components\/(?:ui|assistant-ui\/elements)\//.test(filename.replaceAll("\\", "/"));
-  const remainingSpreads = { ...spreadExceptions[filename.replaceAll("\\", "/")] };
+  const path = filename.replaceAll("\\", "/");
+  const componentSource = /^src\/components\/(?:ui|assistant-ui\/elements)\//.test(path);
+  const remainingSpreads = { ...spreadExceptions[path] };
+  const native = { ...nativeSlots[path] };
   // Resolve only unambiguous local initializers. Forwarded component props
   // are intentionally left to the receiving component's own checks.
   const bindings = new Map();
@@ -124,6 +140,13 @@ export function checkSource(source, filename = "input.tsx") {
   };
   const visit = node => {
     if (!node || typeof node !== "object") return;
+    if (!componentSource && node.type === "JSXOpeningElement") {
+      const tag = node.name.name;
+      if (sharedControls.has(tag)) {
+        if (native[tag] > 0) native[tag]--;
+        else report(node, `use ${sharedControls.get(tag)} instead of <${tag}>`);
+      }
+    }
     if (node.type === "StringLiteral" || node.type === "TemplateElement") {
       const value = node.value?.raw ?? node.value;
       if (!componentSource && rawColor.test(value)) report(node, "use a semantic color token instead of black/white utilities");

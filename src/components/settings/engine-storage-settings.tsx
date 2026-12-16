@@ -442,9 +442,9 @@ export function EngineStorageSettings({
             </AlertDescription>
           </Alert>
         )}
-        <fieldset
+        <FieldSet
           disabled={locked}
-          className="pb-4"
+          className="block pb-4"
           onFocusCapture={(event) => {
             lastEditingControl.current = event.target;
           }}
@@ -698,7 +698,7 @@ export function EngineStorageSettings({
                       control={form.control}
                       name="removeToken"
                       render={({ field }) => (
-                        <label
+                        <FieldLabel
                           htmlFor="engine-remove-token"
                           className="flex items-center gap-2 text-sm"
                         >
@@ -709,7 +709,7 @@ export function EngineStorageSettings({
                             disabled={saving}
                           />
                           <Trans>移除现有下载凭据</Trans>
-                        </label>
+                        </FieldLabel>
                       )}
                     />
                   )}
@@ -733,7 +733,7 @@ export function EngineStorageSettings({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-        </fieldset>
+        </FieldSet>
       </form>
     </section>
   );

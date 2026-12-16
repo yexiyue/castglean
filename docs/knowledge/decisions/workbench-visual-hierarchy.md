@@ -47,4 +47,4 @@
 
 - 2026-11-27，助手任务、分章结果和选角审批取消外层卡面，分隔线只用在并列候选和需明确分组的位置。接入 assistant-ui 的用量、错误和活动展示，模型与历史用统一可搜索列表，审批按钮与领域字段就地显示。[组件复用设计](../../../openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)
 
-- 后续助手复核明确了卡片的用途。需要独立完成审阅或确认的结果与表单使用一层低对比表面，标题、状态与主操作在组内紧邻。常规回复、工具进度与次要操作使用原会话底色。选角先显示可确认的试听，选中项才展开文本编辑。[助手视觉优先级](../../../openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)
+- 后续助手复核明确了卡片的用途。需要独立完成审阅或确认的结果与表单使用一层低对比表面，标题、状态与主操作在组内紧邻。常规回复、工具进度与次要操作使用原会话底色。2026-12-15 [选角试听交互](../../../openspec/changes/streamline-assistant-auditions/design.md)替代了选中后自动展开编辑器的做法。勾选只决定生成范围，文字通过独立按钮修改。[助手视觉优先级](../../../openspec/changes/archive/2026-12-07-refine-assistant-hierarchy/design.md)

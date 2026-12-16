@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use super::{
     presets::ReadyPresets,
     store::BindingView,
-    tags::tags,
+    tags::gender as voice_gender,
     types::{
         AutomaticBasis::{self, Matched, Narrator, NarratorFallback, Provisional},
         BindingError, BindingOrigin, BindingTarget, EffectiveGender, NarratorFallbackReason,
@@ -95,6 +95,7 @@ impl<'a> OpenTarget<'a> {
 /// current automatic voice, then the primary model's default, in that order.
 fn narrator_voice<'a>(
     row: Option<&'a BindingView>,
+    occupied: &Occupied<'_>,
     preferred: Option<&'a VoiceRef>,
     pool: &'a ReadyPresets,
 ) -> Option<&'a VoiceRef> {
@@ -105,7 +106,9 @@ fn narrator_voice<'a>(
     if chosen_by_person {
         return current;
     }
-    preferred.or(current).or_else(|| pool.default_narrator())
+    preferred
+        .or(current)
+        .or_else(|| pool.narrator_avoiding(|voice| occupied.count(voice) > 0))
 }
 
 /// The current voice when it already serves the target.
@@ -116,28 +119,11 @@ fn retained<'a>(open: &OpenTarget<'a>, occupied: &Occupied<'_>) -> Option<&'a Vo
         // A known gender keeps a voice of that gender which is confirmed, or
         // which no other binding shares.
         Some(gender) => {
-            tags(voice).gender == Some(gender)
+            voice_gender(voice) == Some(gender)
                 && (open.basis == Matched || occupied.count(voice) == 1)
         }
     };
     serves.then_some(voice)
-}
-
-/// The first pool voice that is free for this target and fits its gender.
-fn pick<'a>(
-    open: &OpenTarget<'_>,
-    candidates: &[(&'a VoiceRef, Option<VoiceGender>)],
-    occupied: &Occupied<'_>,
-    own_claim: Option<&VoiceRef>,
-) -> Option<&'a VoiceRef> {
-    // A target's own voice counts as free for that target.
-    let free = |voice: &VoiceRef| occupied.count(voice) <= usize::from(own_claim == Some(voice));
-    candidates
-        .iter()
-        .find(|(voice, label)| {
-            free(voice) && open.gender.is_none_or(|gender| *label == Some(gender))
-        })
-        .map(|(voice, _)| *voice)
 }
 
 pub(super) fn assign<'a>(
@@ -150,31 +136,30 @@ pub(super) fn assign<'a>(
         .bindings
         .iter()
         .find(|row| row.target == BindingTarget::Narrator);
-    let narrator = narrator_voice(narrator_row, preferred, pool);
-    let ready_narrator = narrator.filter(|voice| pool.contains(voice));
     let (known, unknown): (Vec<_>, Vec<_>) = targets
         .iter()
         .filter(|target| target.character_id().is_some())
         .filter_map(|target| OpenTarget::resolve(target, facts, pool).map(|open| (target, open)))
         .partition(|(_, open)| open.gender.is_some());
-    // Fallbacks on this chapter can move to the new narrator. Release their
-    // old claims before known characters choose, while keeping off-chapter claims.
-    let released_fallbacks: HashSet<_> = known
+    // A fallback uses the narrator's voice, not a second dedicated voice.
+    // Re-evaluate this chapter's fallbacks while keeping other chapters' claims.
+    let fallbacks: HashSet<_> = known
         .iter()
         .chain(&unknown)
-        .filter(|(_, open)| {
-            open.basis == NarratorFallback && ready_narrator.is_some() && open.old != ready_narrator
-        })
+        .filter(|(_, open)| open.basis == NarratorFallback)
         .map(|(target, _)| *target)
         .collect();
     let mut occupied = Occupied::default();
-    for binding in facts.bindings.iter().filter(|binding| {
-        binding.target != BindingTarget::Narrator && !released_fallbacks.contains(&binding.target)
-    }) {
-        if let Some(voice) = &binding.voice {
+    for binding in &facts.bindings {
+        if binding.target != BindingTarget::Narrator
+            && !fallbacks.contains(&binding.target)
+            && let Some(voice) = &binding.voice
+        {
             occupied.claim(voice);
         }
     }
+    let narrator = narrator_voice(narrator_row, &occupied, preferred, pool);
+    let ready_narrator = narrator.filter(|voice| pool.contains(voice));
     if let Some(voice) = narrator {
         occupied.claim(voice);
     }
@@ -182,15 +167,14 @@ pub(super) fn assign<'a>(
     let mut narrator_required = targets.contains(&BindingTarget::Narrator);
     // Known genders choose first. Each group keeps the chapter's first-appearance order.
     for (target, open) in known.into_iter().chain(unknown) {
-        let own_claim = open.old.filter(|_| !released_fallbacks.contains(target));
-        let (voice, basis, reason) = if let Some(voice) = retained(&open, &occupied).or_else(|| {
-            let candidates: Vec<_> = pool
-                .for_target(narrator, target)
-                .into_iter()
-                .map(|voice| (voice, tags(voice).gender))
-                .collect();
-            pick(&open, &candidates, &occupied, own_claim)
-        }) {
+        let own_claim = open.distinct_old();
+        let choice = pool.best_role(narrator, target, retained(&open, &occupied), |voice| {
+            let free = occupied.count(voice) <= usize::from(own_claim == Some(voice));
+            free && open
+                .gender
+                .is_none_or(|gender| voice_gender(voice) == Some(gender))
+        });
+        let (voice, basis, reason) = if let Some(voice) = choice {
             let basis = if open.gender.is_some() {
                 Matched
             } else {

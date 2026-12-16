@@ -209,7 +209,16 @@ pub(crate) async fn page(
     let interrupts = super::interrupts::pending(&tx, &session.id)
         .await?
         .into_iter()
-        .map(|row| row.request)
+        .map(|row| {
+            let mut request = row.request;
+            if request["reason"] == "casting_audition_approval"
+                && let Some(metadata) = request["metadata"].as_object_mut()
+            {
+                // The action may be Auto. The interrupt row owns this approval.
+                metadata.insert("castingRunId".into(), row.run_id.into());
+            }
+            request
+        })
         .collect();
     let plan = super::plan::read(&tx, &session.id).await?;
     tx.commit().await?;

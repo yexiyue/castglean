@@ -300,7 +300,7 @@ const ThreadRoot: FC<{
     const readingActivity = (target: EventTarget | null) =>
       target instanceof Element &&
       !!target.closest(
-        '[data-slot="activity-group"], [data-slot="turn-process-trigger"]',
+        '[data-slot="activity-group"], [data-slot="turn-process-trigger"], [data-slot="casting-plan"]',
       );
     const onScroll = () => {
       if (!viewport.clientHeight) return;

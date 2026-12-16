@@ -21,7 +21,11 @@ impl Execution<'_> {
         let request = audio::batch::BatchRequest {
             project_id: project.into(),
             first_chapter_id: chapter.into(),
-            count,
+            target: if count == 1 {
+                audio::batch::BatchTarget::MultiRoleChapter
+            } else {
+                audio::batch::BatchTarget::BookRange { count }
+            },
             request_id: self.lease.run_id().into(),
             narrator: None,
             configuration: serde_json::from_value(row.configuration)

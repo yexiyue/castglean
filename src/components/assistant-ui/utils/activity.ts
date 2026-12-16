@@ -1,4 +1,5 @@
 import type { PartState, ToolCallMessagePartProps } from "@assistant-ui/react";
+import { parseToolResult } from "../tools/tool-result";
 import { type TaskViewState, taskStateOf } from "./task";
 
 /** A reasoning run or a tool call, as a row shows it. */
@@ -27,16 +28,45 @@ export type Activity = {
   readonly state: ActivityState;
 };
 
+/** A single casting checklist represents work in flight and accepted submissions. */
+export function castingStepIds(parts: readonly PartState[]) {
+  const ids = new Set<string>();
+  for (const part of parts) {
+    if (
+      part.type !== "tool-call" ||
+      part.isError ||
+      (part.toolName !== "propose_auditions" &&
+        part.toolName !== "finish_casting")
+    )
+      continue;
+    const output = parseToolResult(part.result)?.output;
+    const accepted =
+      typeof output === "object" &&
+      output !== null &&
+      "ok" in output &&
+      output.ok === true;
+    if (
+      (part.status.type === "running" && part.result == null) ||
+      (accepted && part.status.type !== "incomplete")
+    )
+      ids.add(part.toolCallId);
+  }
+  return ids;
+}
+
 /** Only trailing prose is a conclusion. A persisted result can also stand on its own. */
 export function completedTurnSummaryStart(
   parts: readonly PartState[],
   standsAlone: (toolName: string) => boolean,
   hasResult: boolean,
+  hiddenToolCallIds?: ReadonlySet<string>,
 ) {
   let summaryStart = 0;
   let hasText = false;
   let hasProcess = false;
   for (const [index, part] of parts.entries()) {
+    if (part.type === "tool-call" && hiddenToolCallIds?.has(part.toolCallId))
+      continue;
     if (part.type === "text" && part.text.trim()) hasText = true;
     if (part.type !== "reasoning" && part.type !== "tool-call") continue;
     hasProcess ||=
@@ -45,6 +75,33 @@ export function completedTurnSummaryStart(
     hasText = false;
   }
   return hasProcess && (hasText || hasResult) ? summaryStart : undefined;
+}
+
+/** Only the collapsed summary can discount an earlier, successfully retried submission. */
+export function unresolvedTurnFailures(
+  parts: readonly PartState[],
+  publishedAnalysis: boolean,
+) {
+  let failures = 0;
+  let submitted = false;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (part.type !== "tool-call") continue;
+    const state = activityState(part);
+    if (publishedAnalysis && part.toolName === "finish_analysis") {
+      if (submitted) continue;
+      if (state === "done") {
+        const output = parseToolResult(part.result)?.output;
+        submitted =
+          typeof output === "object" &&
+          output !== null &&
+          "ok" in output &&
+          output.ok === true;
+      }
+    }
+    if (state === "failed") failures++;
+  }
+  return failures;
 }
 
 const RUN_TOOLS = new Set([

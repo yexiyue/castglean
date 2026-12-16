@@ -136,6 +136,10 @@ pub(crate) struct AnalysisSnapshot {
     /// 待检查片段数：归属未定（未知/歧义）且未经人工处理；已明确归属不因未确认而计入。
     pub pending_count: u32,
     pub unassigned_count: u32,
+    /// 本章实际出声的不同人物，不包含旁白或群体。
+    pub speaker_count: u32,
+    /// 个人收听将由旁白代读的非空片段，与待检查数独立。
+    pub fallback_count: u32,
     pub candidate_ids: Vec<String>,
     pub can_undo: bool,
 }
@@ -161,6 +165,8 @@ pub(crate) async fn snapshot(
         segment_count: 0,
         pending_count: 0,
         unassigned_count: 0,
+        speaker_count: 0,
+        fallback_count: 0,
         candidate_ids: vec![],
         can_undo: false,
     };
@@ -188,16 +194,26 @@ pub(crate) async fn snapshot(
         snapshot.unassigned_count = v
             .segments
             .iter()
-            .filter(|s| {
-                s.kind == SegmentKind::Unassigned
-                    && text
-                        .get(s.range.start as usize..s.range.end as usize)
-                        .is_some_and(|part| {
-                            part.chars()
-                                .any(|ch| !ch.is_whitespace() && ch != '\u{feff}')
-                        })
-            })
+            .filter(|s| s.kind == SegmentKind::Unassigned && s.has_spoken_text(&text))
             .count() as u32;
+        if !snapshot.stale {
+            snapshot.speaker_count = v
+                .segments
+                .iter()
+                .filter_map(|s| match &s.attribution {
+                    Attribution::Resolved { character_id } if s.has_spoken_text(&text) => {
+                        Some(character_id)
+                    }
+                    _ => None,
+                })
+                .collect::<std::collections::HashSet<_>>()
+                .len() as u32;
+            snapshot.fallback_count = v
+                .segments
+                .iter()
+                .filter(|s| s.uses_narrator_fallback(&text))
+                .count() as u32;
+        }
         if !v.segments.iter().all(|s| s.kind == SegmentKind::Unassigned) {
             snapshot.version_id = Some(v.id);
         }

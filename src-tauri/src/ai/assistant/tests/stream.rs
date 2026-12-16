@@ -87,6 +87,7 @@ async fn assistant_can_analyze_and_cast_in_the_same_run() {
                 action: ai::WorkspaceAction::Auto,
                 chapter_id: Some("chapter".into()),
                 analysis_base_revision: None,
+                audition: None,
                 selection: None,
             }),
             session_id: session.id.clone(),

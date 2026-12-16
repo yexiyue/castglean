@@ -38,6 +38,65 @@ const INTERRUPTED: ChapterAudioRunView["status"][] = [
   "interrupted",
 ];
 
+// 离开活跃队列可能表示成功或中断。仅在切章后查一次该任务的实际结果。
+function useInterruptedElsewhere(
+  projectId: string,
+  chapterId: string,
+  mode: ChapterAudioRunView["mode"],
+  active: ChapterAudioRunView | null,
+) {
+  const [background, setBackground] = useState<ChapterAudioRunView | null>(
+    null,
+  );
+  const run = active ?? background;
+  const elsewhere =
+    run?.projectId === projectId &&
+    (run.chapterId !== chapterId || run.mode !== mode);
+  useEffect(() => {
+    if (!elsewhere) {
+      setBackground(null);
+      return;
+    }
+    if (active) {
+      if (
+        background?.id !== active.id ||
+        !chapterAudioActive(background.status)
+      )
+        setBackground(active);
+      return;
+    }
+    if (!background || !chapterAudioActive(background.status)) return;
+    let stale = false;
+    void commands
+      .chapterAudioStatus(
+        projectId,
+        background.chapterId,
+        background.mode,
+        background.id,
+        false,
+      )
+      .then((result) => {
+        if (stale) return;
+        const finished = result?.run;
+        setBackground(
+          finished && INTERRUPTED.includes(finished.status) ? finished : null,
+        );
+      })
+      .catch(() => {
+        if (!stale) setBackground(null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [projectId, elsewhere, active, background]);
+  return !active &&
+    elsewhere &&
+    background &&
+    INTERRUPTED.includes(background.status)
+    ? background
+    : null;
+}
+
 /**
  * 当前章节的生成状态投影。事件只做增量提示，快照查询是权威：
  * 事件丢失或乱序时由下一次查询纠正；任务本身由宿主持有，切章不改变其目标。
@@ -53,6 +112,8 @@ export function useChapterAudio(
     visible = true,
     displayedMode = input.mode,
     generationEnabled = true,
+    preferCastWhenEmpty = false,
+    inspectProduction = false,
     narratorCatalogPreview,
     analysisVersion,
     workflowRevision,
@@ -60,15 +121,15 @@ export function useChapterAudio(
     visible?: boolean;
     displayedMode?: ChapterAudioInput["mode"];
     generationEnabled?: boolean;
+    preferCastWhenEmpty?: boolean;
+    inspectProduction?: boolean;
     narratorCatalogPreview?: VoiceRef | null;
     analysisVersion?: string | null;
     workflowRevision?: string;
   } = {},
 ) {
-  const mode = displayedMode === "listening" ? "multi_role" : displayedMode;
-  const canGenerate =
-    generationEnabled &&
-    mode === (input.mode === "listening" ? "multi_role" : input.mode);
+  const mode = displayedMode;
+  const canGenerate = generationEnabled && mode === input.mode;
   const key = JSON.stringify([projectId, chapterId, mode]);
   const inputKey = JSON.stringify([key, input, analysisVersion]);
   const { readOnly } = useWorkspaceReader();
@@ -81,6 +142,12 @@ export function useChapterAudio(
   );
   const [settledScope, setSettledScope] = useState<string | null>(null);
   const [active, setActive] = useState<ChapterAudioRunView | null>(null);
+  const interruptedElsewhere = useInterruptedElsewhere(
+    projectId,
+    chapterId,
+    mode,
+    active,
+  );
   const [failure, setFailure] = useState<"busy" | "failed" | "changed" | null>(
     null,
   );
@@ -253,8 +320,19 @@ export function useChapterAudio(
     settledScope === key && mode === "narrator" && status
       ? frozenNarratorVoice(status.units)
       : null;
-  const planInput: ChapterAudioInput =
-    input.mode === "narrator" && !input.voice && frozenNarrator
+  // An analyzed chapter suggests a cast only after checking for an existing recording.
+  // The saved book mode changes only when the host accepts the listening request.
+  const suggestCast =
+    preferCastWhenEmpty &&
+    !!analysisVersion &&
+    mode === "narrator" &&
+    settledScope === key &&
+    readState === "ready" &&
+    !status &&
+    !priorComplete;
+  const planInput: ChapterAudioInput = suggestCast
+    ? { mode: "multi_role", device: input.device }
+    : input.mode === "narrator" && !input.voice && frozenNarrator
       ? { ...input, voice: frozenNarrator }
       : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
@@ -296,16 +374,12 @@ export function useChapterAudio(
       chapterId,
       planInput,
       redoKey,
-      analysisVersion,
+      inspectProduction: inspectProduction || !!redoKey,
       validationKey,
     });
 
   const launch = useCallback(
-    async (
-      request: ChapterAudioStart,
-      requestedInput = planInput,
-      autoplay = false,
-    ) => {
+    async (request: ChapterAudioStart, autoplay = false) => {
       if (
         !desktop ||
         !canGenerate ||
@@ -321,7 +395,7 @@ export function useChapterAudio(
         const next = await commands.chapterAudioStart(
           projectId,
           chapterId,
-          requestedInput,
+          planInput,
           request,
           autoplay,
         );
@@ -380,15 +454,10 @@ export function useChapterAudio(
       if (restart) return launch({ kind: "fresh", inherit_from: inheritFrom });
       if (resumableRun)
         return launch({ kind: "resume", run_id: resumableRun.id });
-      const request = { kind: "fresh", inherit_from: null } as const;
-      if (planInput.mode === "multi_role") {
-        return launch(request, {
-          mode: "listening",
-          device: planInput.device,
-          narrator: null,
-        });
-      }
-      return launch(request, planInput, true);
+      return launch(
+        { kind: "fresh", inherit_from: null },
+        planInput.mode === "narrator",
+      );
     },
     [launch, inheritFrom, resumableRun, planInput],
   );
@@ -492,7 +561,7 @@ export function useChapterAudio(
     status: settled ? status : null,
     priorComplete: settled ? priorComplete : null,
     readState: settled ? readState : "loading",
-    mode,
+    mode: suggestCast ? ("multi_role" as const) : mode,
     device: input.device ?? null,
     frozenNarrator,
     restartRequired,
@@ -508,6 +577,7 @@ export function useChapterAudio(
     decision,
     check,
     active,
+    interruptedElsewhere,
     blockers: preflight?.blockers ?? null,
     plan: preflight?.plan ?? null,
     applyArrangement,

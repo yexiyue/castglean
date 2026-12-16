@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
+import type { Ref } from "react";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { LoaderCircleIcon, TriangleAlertIcon, XIcon } from "@/components/icons";
 import {
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/tooltip";
 import type { StudioJob } from "@/lib/bindings";
 import { failureKind, variantOf } from "@/lib/models";
+import { AuditionText } from "./audition-text";
 import { InlineVoicePreview } from "./inline-voice-preview";
 
 export function StudioJobFeedback({
@@ -44,6 +46,7 @@ export function StudioJobFeedback({
   onOpenSettings?: () => void;
   inline?: boolean;
   compact?: {
+    anchor?: Ref<HTMLDivElement>;
     name: string;
     model: string;
     onBind?: () => void;
@@ -83,6 +86,11 @@ export function StudioJobFeedback({
     runningStatus = t({
       comment: "正在用声音模型合成音频",
       message: "生成音频中",
+    });
+  if (job.stage === "preparing_voice")
+    runningStatus = t({
+      comment: "首次试听时在本机生成角色的固定参考，后续复用",
+      message: "正在准备角色声音",
     });
   if (job.stage === "loading")
     runningStatus = t({
@@ -156,6 +164,9 @@ export function StudioJobFeedback({
             </Button>
           )}
         </div>
+        {job.request.kind === "audition" && (
+          <AuditionText text={job.request.text} />
+        )}
         {job.state === "Succeeded" && job.audio && (
           <InlineVoicePreview
             audioId={job.audio}
@@ -198,18 +209,20 @@ export function StudioJobFeedback({
 
   return (
     <Card
+      ref={compact?.anchor}
       size="sm"
       role="group"
       aria-label={displayName}
       data-slot={compact ? "chapter-audition" : "studio-job"}
       data-state={job.state}
+      className="min-w-0 shrink-0"
     >
       <CardHeader className="min-w-0">
         <CardTitle className="min-w-0 wrap-anywhere">{displayName}</CardTitle>
-        <CardDescription className="min-w-0 text-xs wrap-anywhere">
+        <CardDescription className="col-span-full min-w-0 text-xs wrap-anywhere">
           {displaySubtitle}
         </CardDescription>
-        <CardAction>
+        <CardAction className="row-span-1">
           <div className="flex items-center gap-1">
             <Badge
               variant={job.state === "Failed" ? "destructive" : "secondary"}
@@ -251,11 +264,15 @@ export function StudioJobFeedback({
           </div>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2.5">
-        {job.request.kind !== "prepare_design" && (
-          <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-            {job.request.text}
-          </p>
+      <CardContent className="flex min-w-0 flex-col gap-2.5">
+        {job.request.kind === "audition" ? (
+          <AuditionText text={job.request.text} />
+        ) : (
+          job.request.kind === "design" && (
+            <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+              {job.request.text}
+            </p>
+          )
         )}
         {resourceProgress && job.resource ? (
           <ResourceProgressPanel resource={job.resource} />
@@ -269,6 +286,8 @@ export function StudioJobFeedback({
                 <Trans>等待前面的任务结束后开始。</Trans>
               ) : preparing || job.stage === "loading" ? (
                 <Trans>正在准备所需资源，请稍候。</Trans>
+              ) : job.stage === "preparing_voice" ? (
+                <Trans>首次使用需要生成参考音频，之后会自动复用。</Trans>
               ) : (
                 <Trans>生成时长取决于文本和设备，当前不提供进度估算。</Trans>
               )}

@@ -9,7 +9,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -99,7 +99,7 @@ export function ImportFileRow({
           </div>
           <CollapsibleTrigger
             render={
-              <button
+              <PlainButton
                 type="button"
                 aria-label={file.filename}
                 className="group/toggle min-w-0 flex-1 text-left outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring"

@@ -75,6 +75,8 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 ## 前端约定
 
+通用操作用 Button，行或整卡命中区用 PlainButton。表单用 Field、FieldSet 和 Checkbox 等共享组件，折叠区用 Collapsible，进度用 Progress 或 CircularProgress，未知总量传 `null`。`check-visual-boundaries.mjs` 检查业务页重复实现，原生窗口按钮、目录树、时间轴及 Radio 的渲染目标按具体文件保留。
+
 `pnpm lint` 会运行 `scripts/check-frontend-imports.mjs`。`lib` 依赖基础代码和领域契约，通用 hooks 可以依赖 `lib`，页面和组件消费二者。需要引用界面类型时，将窄数据契约放到拥有该数据的模块；静态检查覆盖类型导入、重导出、字面量动态导入和 `require()`。跨功能消费助手会话通过 `lib/ai/index.ts`，助手界面共享的选角与结构恢复表面由各自领域提供，工作台用窄回调提供播放会话，导入检查拦截助手直连工作台模块。架构复测应同时保留以 tauri-specta 生成绑定为参照的原口径与应用源码口径。每个诊断追到实际导入边或函数职责，再用领域回归验证。
 
 路由用 TanStack Router 文件式路由（`src/routes/`，`autoCodeSplitting`，路由实例在 `main.tsx` 注册类型）。规划的顶层路由：`/` 工程列表、`/project/:id` 主工作台（角色/演绎/音频三视图内部切换）、`/voices` 音色中心（独立界面）、`/settings` 设置；播放器为全局常驻组件。样式统一 Tailwind CSS v4 工具类，类序与冲突由 Biome 的 Tailwind 规则约束。UI 采用 shadcn/ui 源码组件与 Base UI 原语：组件生成到 `src/components/ui/`，界面语义 token 定义在 `src/index.css`；组件与状态的视觉验收在真实页面进行，不维护独立展示页。状态方案仍随首个真实原型确定。
@@ -210,9 +212,11 @@ TaleChime 的 `VoiceCandidate` 私有持有校验后的资产与参考音频，�
 
 当前候选最多 8 个、单条 25 MiB、候选音频总量 200 MiB，短合成最多 500 字（取引擎更小限制）、30 秒/16 MiB PCM；任务最多一个执行加四个等待，最多保留 32 条记录。达到上限要求用户显式释放，不自动丢弃满意候选。未保存候选不跨重启承诺；正式资产和模型缓存分别由各自域拥有。
 
-## 音色试听波形
+## 行内试听与独立波形播放器
 
-`voices/studio/waveform.rs` 负责受控 WAV 的后台峰值摘要，`voice_audio_waveform` 返回应用 DTO 并在对应媒体上缓存结果，不接收路径。`src/lib/wave-cn.tsx` 是针对 WaveSurfer 8 的小型生命周期适配，`src/components/waves-cn/wave-player.tsx` 参考 waves-cn 的 UI 并适配 Base UI/Lingui；它们是项目拥有的源码，不由 registry 自动覆盖。`src/lib/voice-playback.ts` 集中拥有媒体元素、播放租约和切换请求序号，`VoicePlayerProvider` 只消费会话快照并渲染。停止、切换与卸载共用清理；迟到波形、播放错误及旧清理结果不能恢复旧试听或污染新会话，未确认释放的租约保留以供后续停止重试。`pnpm test:playback` 使用 Node 24 内建测试执行可控异步竞态，不下载模型。
+[`AudioSeekBar`](../src/components/audio-seek-bar.tsx) 统一章节和行内试听的定位。使用项目的 Slider 并关闭弹簧过渡。拖动草稿优先于播放时钟，取消时回到实际位置。行内计时只订阅所属媒体，短录音保留小数并固定计时区宽度。波形图标随试听按钮切换状态，不在旁边重复展示。即使两个消息指向同一媒体，也只有发起播放的组件持有操作权。
+
+`voices/studio/waveform.rs` 负责受控 WAV 的后台峰值摘要，`voice_audio_waveform` 返回应用 DTO 并在对应媒体上缓存结果，不接收路径。`src/lib/wave-cn.tsx` 是针对 WaveSurfer 8 的小型生命周期适配，`src/components/waves-cn/wave-player.tsx` 参考 waves-cn 的 UI 并适配 Base UI/Lingui；独立波形组件仅在专用播放器夹具挂载。`src/lib/voice-playback.ts` 集中拥有媒体元素、播放租约和切换请求序号，`VoicePlayerProvider` 只消费会话快照并渲染。停止、切换与卸载共用清理；迟到波形、播放错误及旧清理结果不能恢复旧试听或污染新会话，未确认释放的租约保留以供后续停止重试。`pnpm test:playback` 使用 Vitest 验证可控异步竞态，无需下载模型。
 
 模型资源准备由引擎线程编排。`preparation.rs` 定义应用计划 DTO、准备目标和下载确认指纹，`resource_tasks.rs` 管持久化的资源准备日志，`resources.rs` 管请求与活动任务。计划预览与启动前复核使用同一套指纹计算，下载源、凭据、缓存或命中情况变化均拒绝旧确认。暂停和取消先等待传输退出并检查断点，再以独立本地任务复核文件。复核期间保留任务键，避免在引擎请求循环中等待全量摘要读取。
 

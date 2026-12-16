@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AudioSeekBar } from "@/components/audio-seek-bar";
 import {
   type AppIcon,
   ChevronDownIcon,
@@ -8,6 +9,7 @@ import {
   HeadphonesIcon,
   HistoryIcon,
   LocateFixedIcon,
+  SquareCheckIcon,
   SquareIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -18,12 +20,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { CircularProgress } from "@/components/ui/progress";
 import {
   Tooltip,
   TooltipContent,
@@ -31,6 +35,7 @@ import {
 } from "@/components/ui/tooltip";
 import { TtsArtifactRating } from "@/components/voices/tts-rating";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
+import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { usePlaybackQueue } from "@/hooks/use-playback-queue";
@@ -50,10 +55,10 @@ import {
 } from "@/lib/chapter-audio";
 import { cn } from "@/lib/utils";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
-import { ChapterSeekBar } from "./chapter-seek-bar";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
 import { usePrepareNarrator } from "./prepare-narrator";
+import { useWorkspaceMode } from "./workspace-mode";
 
 /** 一项内容拆到左区和右区后的两个落点；任一侧都可以没有内容。 */
 type ZoneParts = {
@@ -204,7 +209,7 @@ function AudioIconButton({
   action?: string;
   icon: AppIcon;
   label: string;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   expanded?: boolean;
 }) {
@@ -221,6 +226,9 @@ function AudioIconButton({
               expanded && "bg-accent text-foreground",
             )}
             aria-label={label}
+            aria-haspopup={
+              action === "chapter-audio-check" ? "dialog" : undefined
+            }
             aria-expanded={expanded}
             disabled={disabled}
             onClick={onClick}
@@ -306,32 +314,14 @@ function GenerationProgress({
   else if (run.stage === "queued") label = t`等待引擎`;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <svg
-        role="progressbar"
+      <CircularProgress
         aria-label={
           elsewhere ? t`「${run.chapterTitle}」的生成进度` : t`生成进度`
         }
-        aria-valuenow={ratio == null ? undefined : Math.round(ratio * 100)}
-        aria-valuetext={label}
-        viewBox="0 0 24 24"
-        className={
-          ratio == null
-            ? "size-5 shrink-0 fill-none motion-safe:animate-spin"
-            : "size-5 shrink-0 -rotate-90 fill-none"
-        }
-        strokeWidth="2"
-      >
-        <circle cx="12" cy="12" r="9" className="stroke-border" />
-        <circle
-          cx="12"
-          cy="12"
-          r="9"
-          pathLength="100"
-          strokeLinecap="round"
-          strokeDasharray={`${ratio == null ? 22 : ratio * 100} 100`}
-          className="stroke-muted-foreground"
-        />
-      </svg>
+        value={ratio == null ? null : Math.round(ratio * 100)}
+        getAriaValueText={() => label}
+        className="size-5 text-muted-foreground"
+      />
       <span
         className="min-w-0 truncate text-muted-foreground tabular-nums"
         title={label}
@@ -542,14 +532,17 @@ function RetakeRatings({ status }: { status: ChapterAudioStatusView }) {
     .map((unit) => {
       const number = unit.index + 1;
       return (
-        <fieldset
+        <FieldSet
           key={unit.mediaId}
           className="flex min-w-0 flex-wrap items-center gap-1"
         >
           {redoIndexes.length > 1 && (
-            <legend className="text-xs text-muted-foreground">
+            <FieldLegend
+              variant="label"
+              className="text-muted-foreground data-[variant=label]:text-xs"
+            >
               <Trans>第 {number} 段</Trans>
-            </legend>
+            </FieldLegend>
           )}
           <span className="text-xs text-muted-foreground">
             <Trans comment="重录结果评价的引导词">这段重录</Trans>
@@ -560,7 +553,7 @@ function RetakeRatings({ status }: { status: ChapterAudioStatusView }) {
               commands.ttsRateRetake(projectId, id, unit.index, rating)
             }
           />
-        </fieldset>
+        </FieldSet>
       );
     });
 }
@@ -666,10 +659,12 @@ type Recovery = ZoneParts & { locate?: React.ReactNode };
 /** 失败或中断后的说明留在左区；继续、重试和定位原文是操作，交给右区。 */
 function useGenerationRecovery({
   audio,
+  listeningIssue,
   onStart,
   onLocate,
 }: {
   audio: ChapterAudio;
+  listeningIssue: boolean;
   onStart: (restart?: boolean) => void;
   onLocate: (range: { start: number; end: number }) => void;
 }): Recovery {
@@ -677,8 +672,12 @@ function useGenerationRecovery({
   const status = audio.status;
   const run = status?.run;
   const unavailable = audio.restartRequired;
-  const pending = audio.starting || audio.preflight !== "ready";
   if (run && !chapterAudioActive(run.status) && run.status !== "succeeded") {
+    // The host validates a frozen recording on resume. Strict creation checks
+    // may still flag dialogue that was already read by the narrator.
+    const multiRole = audio.mode === "multi_role";
+    const ready = (multiRole && !unavailable) || audio.preflight === "ready";
+    const offer = !multiRole || (!listeningIssue && (ready || audio.starting));
     const failed = run.status === "failed";
     const failedUnit = status.units.find(
       (unit) => unit.index === run.failedIndex,
@@ -704,11 +703,11 @@ function useGenerationRecovery({
     if (unavailable) action = <RedoLabel redo={audio.redo} />;
     else if (failed) action = t`重试`;
     return {
-      action: (
+      action: offer && (
         <Button
           size="sm"
           data-action="chapter-audio-primary"
-          disabled={pending}
+          disabled={audio.starting || !!audio.active || !ready}
           onClick={() => onStart(unavailable)}
         >
           {action}
@@ -869,15 +868,13 @@ export function ChapterAudioControls({
   player,
   open,
   narratorSelected,
-  analysisReady,
   settingsFailed,
   settingsOpen,
   onOptions,
   onStart,
   onCheck,
   checkOpen,
-  onListen,
-  listenDisabled,
+  listening,
   onLocate,
   onReturn,
 }: {
@@ -889,15 +886,13 @@ export function ChapterAudioControls({
   player: ChapterPlayerSession;
   open: boolean;
   narratorSelected: boolean;
-  analysisReady: boolean;
   settingsFailed?: boolean;
   settingsOpen?: boolean;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
   checkOpen?: boolean;
-  onListen?: () => void;
-  listenDisabled?: boolean;
+  listening: ChapterListening;
   onLocate: (range: { start: number; end: number }) => void;
   onReturn: () => void;
 }) {
@@ -919,8 +914,16 @@ export function ChapterAudioControls({
       item.run.projectId === state.target.projectId &&
       item.run.id === state.target.runId,
   );
-  const recovery = useGenerationRecovery({ audio, onStart, onLocate });
-  const elsewhere = state.target && state.target.runId !== status?.run.id;
+  const recovery = useGenerationRecovery({
+    audio,
+    listeningIssue: !!listening.issue,
+    onStart,
+    onLocate,
+  });
+  const inCharacterCenter = useWorkspaceMode()?.section === "characters";
+  const elsewhere =
+    state.target &&
+    (inCharacterCenter || state.target.runId !== status?.run.id);
   const target = state.target;
   const controlsActive =
     state.active && (!viewing || target?.runId === current?.run.id);
@@ -928,11 +931,11 @@ export function ChapterAudioControls({
   let idleLabel = t`暂无音频`;
   if (!audio.desktop) idleLabel = t`请在桌面应用中制作音频`;
   else if (audio.readState === "loading") idleLabel = t`正在读取章节音频…`;
-  else if (audio.checking) idleLabel = t`正在检查制作条件`;
-  else if (audio.preflight === "failed") idleLabel = t`生成前检查失败`;
+  else if (audio.mode === "narrator" && audio.checking)
+    idleLabel = t`正在检查制作条件`;
   else if (audio.readState === "failed") idleLabel = t`章节音频读取失败`;
   const needsNarrator = audio.mode === "narrator" && !narratorSelected;
-  const needsAnalysis = audio.mode === "multi_role" && !analysisReady;
+  const multiRole = audio.mode === "multi_role";
   const queue = usePlaybackQueue(player, queueWorkspace);
   const preview = useMemo(() => playablePreview(current), [current]);
   const retry =
@@ -940,10 +943,23 @@ export function ChapterAudioControls({
     state.gapIndex == null &&
     (!viewing || target?.runId === current?.run.id);
   const sessionClock = controlsActive || retry;
+  const browsing = queue.waiting
+    ? queue.projectId !== audio.projectId ||
+      queue.waiting.chapterId !== chapterId
+    : !!target &&
+      sessionClock &&
+      (target.projectId !== audio.projectId || target.chapterId !== chapterId);
+  const selectedTitle = browsing
+    ? queueWorkspace?.chapters.find((c) => c.id === chapterId)?.title
+    : null;
   const playbackNotice = retry
     ? t`播放失败`
     : state.gapIndex == null && queue.rowError?.message;
-  const duration = sessionClock ? state.duration : (preview?.duration ?? 0);
+  const duration = queue.waiting
+    ? 0
+    : sessionClock
+      ? state.duration
+      : (preview?.duration ?? 0);
   const seekable =
     sessionClock ||
     (!player.continuousControl &&
@@ -955,7 +971,7 @@ export function ChapterAudioControls({
     projectId: audio.projectId,
     chapterId,
     scope:
-      audio.desktop && audio.mode === "narrator" && !status
+      audio.desktop && !multiRole && !status && !listening.preparing
         ? JSON.stringify([audio.projectId, chapterId, audio.device])
         : null,
     device: audio.device,
@@ -1000,71 +1016,68 @@ export function ChapterAudioControls({
   else if (current?.run.id !== status?.run.id) previewLabel = t`播放旧版本`;
   else if (current && hasCompleteAudio(current)) previewLabel = t`播放整章`;
 
-  let startLabel = t`生成本章音频`;
-  if (needsNarrator) startLabel = t`选择旁白音色`;
-  else if (needsAnalysis)
-    startLabel = onListen ? t`多角色朗读` : t`制作本章音频`;
-  else if (audio.mode === "narrator") startLabel = t`开始听`;
-  const canPrepare =
-    needsAnalysis ||
-    audio.blockers?.some(({ kind }) =>
-      [
-        "missing_binding",
-        "unassigned_attribution",
-        "ambiguous_attribution",
-        "unknown_attribution",
-        "no_analysis",
-        "analysis_invalid",
-      ].includes(kind),
-    );
-  const canListen =
-    audio.mode === "multi_role" &&
-    !!onListen &&
-    canPrepare &&
-    !viewing &&
-    !pending &&
-    !status;
-  if (canListen) startLabel = t`多角色朗读`;
-  const needsPreparation = needsNarrator || needsAnalysis || canListen;
-  const blockerCount = audio.blockers?.length ?? 0;
   const checkFailed = audio.preflight === "failed";
+  const blocked = !!audio.blockers?.length || checkFailed;
+  // A strict production check never gates personal multi-voice listening or an existing recording.
+  const needsCheck = !multiRole && !preview && !narrator && blocked;
   const showCheck =
-    !!onCheck && !activeHere && (blockerCount > 0 || checkFailed);
+    audio.desktop &&
+    !!onCheck &&
+    !activeHere &&
+    !listening.preparing &&
+    (multiRole ? listening.analysisReady || blocked : blocked);
   const showNewVersion =
-    !viewing &&
-    !pending &&
     audio.restartRequired &&
-    status?.run.status === "succeeded";
+    status?.run.status === "succeeded" &&
+    audio.preflight === "ready";
   const showStart =
     audio.desktop &&
-    (!showCheck || canListen) &&
     !activeHere &&
+    !listening.preparing &&
+    !needsCheck &&
     !viewing &&
     !pending &&
-    (!status || showNewVersion) &&
-    audio.readState === "ready";
-  if (showNewVersion) startLabel = "";
-  const missingVoices = audio.blockers?.every(
-    ({ kind }) => kind === "missing_binding",
-  );
-  const checkSummary = missingVoices ? (
-    <Plural
-      value={blockerCount}
-      one="# 个配音对象缺少音色"
-      other="# 个配音对象缺少音色"
-    />
-  ) : (
-    <Plural
-      value={blockerCount}
-      one="# 项生成条件待处理"
-      other="# 项生成条件待处理"
-    />
-  );
+    audio.readState === "ready" &&
+    !recovery.action &&
+    (!status ||
+      showNewVersion ||
+      (multiRole && !preview && status.run.status !== "succeeded"));
+  const listen = multiRole && !showNewVersion;
+  const startLabel = listen
+    ? listening.label
+    : needsNarrator
+      ? t`选择旁白音色`
+      : t`开始听`;
+  const startAction = listen
+    ? listening.start
+    : needsNarrator
+      ? onOptions
+      : () => onStart(showNewVersion);
+  const startDisabled = listen
+    ? listening.disabled
+    : !!audio.active ||
+      audio.starting ||
+      listening.running ||
+      (!needsNarrator && audio.preflight !== "ready");
+  const listeningIssue =
+    multiRole && !listening.preparing && !preview && listening.issue;
   const showVersions =
     audio.desktop &&
     !!status &&
     ((audio.versions?.length ?? 0) > 1 || viewing || !!pending);
-  const cancelActive = () => active && void audio.cancel(active.id);
+  const cancelActive = () => {
+    if (!active) return;
+    const batch = queue.batch;
+    if (
+      batch?.status === "running" &&
+      batch.chapters.some((item) => item.runId === active.id)
+    )
+      void commands
+        .listeningBatchStop(batch.projectId, batch.id)
+        .finally(queue.refresh)
+        .catch(() => {});
+    else void audio.cancel(active.id);
+  };
   const viewActive = () => active && onViewRun(active);
   // 左区只放进度；右区和版本详情浮层各自渲染对应的操作。
   const progress = active && (
@@ -1084,7 +1097,15 @@ export function ChapterAudioControls({
       onViewRun={viewActive}
     />
   );
-  const progressControl = active && (
+  // Returning to the playing clip also opens its production view for the same mode.
+  const returnOpensRun =
+    state.active &&
+    state.unit &&
+    active &&
+    active.mode === audio.mode &&
+    active.id === target?.runId &&
+    active.chapterId !== chapterId;
+  const progressControl = active && !returnOpensRun && (
     <GenerationControl
       run={active}
       elsewhere={!activeHere}
@@ -1092,29 +1113,38 @@ export function ChapterAudioControls({
       onViewRun={viewActive}
     />
   );
-  let summary: React.ReactNode = progress;
-  if (!summary && !showCheck && !viewing && !pending) summary = recovery.status;
-  if (
-    !summary &&
-    !showCheck &&
-    !state.active &&
-    current &&
-    hasCompleteAudio(current) &&
-    (audio.restartRequired || current.run.id !== status?.run.id)
-  )
-    summary = t`旧版音频`;
-  // 当前章没有任何制作状态时仍给出一句可见说明，下一步由右区的主操作承担。
-  if (!summary && !showCheck && !status && !audio.failure)
-    summary = (
-      <span
-        role={audio.readState === "failed" ? "alert" : "status"}
-        className="truncate"
-      >
-        {idleLabel}
-      </span>
-    );
-  // 失败或中断后的继续、重试与定位只在章节状态下出现。
-  const recoveryShown = !activeHere && !showCheck && !viewing && !pending;
+  const recoveryShown =
+    !activeHere && !needsCheck && !viewing && !pending && !listening.preparing;
+  const backgroundProgress =
+    active &&
+    queue.projectId === active.projectId &&
+    (queue.waiting ||
+      (controlsActive &&
+        (target?.runId === active.id ||
+          target?.chapterId !== active.chapterId)));
+  let summary: React.ReactNode;
+  if (active && !backgroundProgress) summary = progress;
+  else if (!browsing && !queue.waiting && recoveryShown && recovery.status)
+    summary = recovery.status;
+  else if (!sessionClock && !queue.waiting) {
+    if (listening.preparing) summary = t`正在准备收听`;
+    else if (listeningIssue)
+      summary = <span role="alert">{listeningIssue}</span>;
+    else if (needsCheck)
+      summary = checkFailed ? t`生成前检查失败` : t`请检查朗读设置`;
+    else if (
+      current &&
+      hasCompleteAudio(current) &&
+      (audio.restartRequired || current.run.id !== status?.run.id)
+    )
+      summary = t`旧版音频`;
+    else if (!status && !audio.failure && !narrator?.status)
+      summary = (
+        <span role={audio.readState === "failed" ? "alert" : "status"}>
+          {idleLabel}
+        </span>
+      );
+  }
   const details = useVersionDetails(audio, activeHere);
   // 任务操作与播放器工具图标之间用一条分隔线划界；只有工具图标时不画。
   const hasActions =
@@ -1126,7 +1156,7 @@ export function ChapterAudioControls({
     !!active ||
     !!narrator?.action ||
     (recoveryShown && !!(recovery.locate || recovery.action)) ||
-    showCheck ||
+    (showCheck && needsCheck) ||
     showStart ||
     (audio.desktop && audio.readState === "failed");
 
@@ -1137,7 +1167,7 @@ export function ChapterAudioControls({
       className="@container/playback relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
     >
       {seekable && duration > 0 && (
-        <ChapterSeekBar
+        <AudioSeekBar
           key={sessionClock ? target?.runId : current?.run.id}
           time={sessionClock ? state.time : 0}
           duration={duration}
@@ -1150,18 +1180,7 @@ export function ChapterAudioControls({
         className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3"
       >
         <PlaybackQueueStatus queue={queue} />
-        {narrator?.status}
-        {showCheck && (
-          <span role="status" className="flex min-w-0 items-center gap-1.5">
-            <CircleAlertIcon
-              aria-hidden="true"
-              className="shrink-0 text-destructive"
-            />
-            <span className="truncate">
-              {checkFailed ? t`生成前检查失败` : checkSummary}
-            </span>
-          </span>
-        )}
+        {!sessionClock && !queue.waiting && narrator?.status}
         <VersionDetailsStatus
           audio={audio}
           activeHere={activeHere}
@@ -1220,7 +1239,7 @@ export function ChapterAudioControls({
       {/* 右区集中全部操作：随状态出现的上下文操作、次要入口、主操作，分隔线之后是锚定右缘的工具图标。 */}
       <div
         data-slot="playback-actions"
-        className="@container/actions col-start-3 ml-2 flex min-w-0 flex-wrap items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:h-auto [&>[data-action=chapter-audio-primary]]:min-h-7 [&>[data-action=chapter-audio-primary]]:max-w-full [&>[data-action=chapter-audio-primary]]:whitespace-normal"
+        className="@container/actions col-start-3 ml-2 flex min-w-0 items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:min-w-0"
       >
         {stoppedAtGap && gap?.action}
         {buffering && (
@@ -1248,45 +1267,44 @@ export function ChapterAudioControls({
         {narrator?.action}
         {recoveryShown && recovery.locate}
         {recoveryShown && recovery.action}
-        {/* 次要入口：基准宽度为 0、按剩余空间生长，右区放不下时它先让位，不触发整行换行。 */}
-        {showCheck && (
+        {showCheck && needsCheck && (
           <Button
             size="sm"
             variant="outline"
-            className="max-w-max min-w-9 grow basis-0"
+            className="min-w-0"
             data-action="chapter-audio-check"
-            // 文字收起后可见标签不参与无障碍名称，名称固定写在按钮上。
-            aria-label={checkFailed ? t`重新检查生成条件` : t`生成前检查`}
             aria-haspopup="dialog"
             aria-expanded={checkOpen}
             onClick={(event) => onCheck?.(event.currentTarget)}
           >
-            <CircleAlertIcon aria-hidden="true" className="text-destructive" />
-            {/* 英文文案约为中文两倍宽，右区更宽时就要收成图标，完整说明留在左区。 */}
-            <span className="min-w-0 truncate @max-[300px]/actions:hidden @max-[390px]/actions:[&:lang(en)]:hidden">
+            <CircleAlertIcon aria-hidden="true" />
+            <span className="truncate">
               {checkFailed ? t`重新检查生成条件` : t`生成前检查`}
             </span>
+          </Button>
+        )}
+        {listeningIssue && listening.prepareVoices && (
+          <Button variant="outline" size="sm" onClick={listening.prepareVoices}>
+            <Trans>查看模型中心</Trans>
           </Button>
         )}
         {showStart && (
           <Button
             size="sm"
             data-action="chapter-audio-primary"
-            disabled={
-              !!audio.active ||
-              audio.starting ||
-              ((canListen || needsAnalysis) && onListen && listenDisabled) ||
-              (!needsPreparation && audio.preflight !== "ready")
-            }
-            onClick={
-              needsNarrator
-                ? onOptions
-                : canListen || needsAnalysis
-                  ? (onListen ?? onOptions)
-                  : () => onStart(showNewVersion)
-            }
+            disabled={startDisabled}
+            title={selectedTitle ?? undefined}
+            onClick={startAction}
           >
-            {showNewVersion ? <RedoLabel redo={audio.redo} /> : startLabel}
+            {showNewVersion ? (
+              <RedoLabel redo={audio.redo} />
+            ) : (
+              <span className="truncate">
+                {selectedTitle
+                  ? t`${startLabel} · ${selectedTitle}`
+                  : startLabel}
+              </span>
+            )}
           </Button>
         )}
         {audio.desktop && audio.readState === "failed" && (
@@ -1301,7 +1319,19 @@ export function ChapterAudioControls({
         )}
         {/* 播放器工具图标作为一组锚定右缘，换行时也不会被拆开。 */}
         <div className="flex shrink-0 items-center gap-1">
-          <PlaybackQueue queue={queue} />
+          {showCheck && !needsCheck && (
+            <AudioIconButton
+              icon={SquareCheckIcon}
+              action="chapter-audio-check"
+              label={t`生成前检查`}
+              expanded={checkOpen}
+              onClick={(event) => onCheck?.(event.currentTarget)}
+            />
+          )}
+          <PlaybackQueue
+            queue={queue}
+            progress={backgroundProgress ? progress : undefined}
+          />
           {audio.desktop && (
             <AudioIconButton
               icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}

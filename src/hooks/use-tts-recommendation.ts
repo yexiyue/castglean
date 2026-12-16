@@ -5,8 +5,8 @@ import {
   commands,
   type Language,
   type Recommendation_Serialize as Recommendation,
-  type RecommendedModel_Serialize as RecommendedModel,
 } from "@/lib/bindings";
+import { displayModel } from "@/lib/models";
 import { sharedSpeechRead, useSpeechCatalog } from "./use-speech-catalog";
 
 type Context = [
@@ -15,12 +15,6 @@ type Context = [
   ChapterAudioDeviceChoice | null,
   Language | null,
 ];
-
-function displayModel(model: RecommendedModel | null): RecommendedModel | null {
-  if (model?.backend !== "kokoro") return model;
-  // The registry title predates Metal/CUDA. The recommendation shows the actual device separately.
-  return { ...model, name: model.name.replace(/ \(Candle\/ORT CPU\)$/, "") };
-}
 
 const read = sharedSpeechRead(
   async (context: Context): Promise<Recommendation> => {

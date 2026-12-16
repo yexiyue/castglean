@@ -17,6 +17,14 @@ export type DomainToolContextValue = {
   /** 工程修订：绑定/画像/采用命令的期望修订。 */
   projectRevision?: number;
   selectionChapterId?: string;
+  listen?: {
+    chapterId: string;
+    versionId: string;
+    label: string;
+    issue: string | null;
+    disabled: boolean;
+    start: () => void;
+  };
   onReviewSelection?: (suggestion: SelectionAttributionSuggestion) => void;
   playChapter?: (
     index: number,
@@ -29,7 +37,6 @@ export type DomainToolContextValue = {
   candidateOperations?: CandidateOperationRegistry;
   /** 分章采用完成后回写工程快照，目录视图与卡内保持一致。 */
   onStructureChange?: (snapshot: LocalProjectSnapshot_Serialize) => void;
-  onRefreshProject?: () => Promise<void>;
   /** 归属候选采用后刷新分析状态。 */
   onAnalysisSaved?: () => Promise<void>;
   /** 绑定目标的显示名（旁白由结果面自命名）。 */

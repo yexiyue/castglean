@@ -6,6 +6,15 @@ import { join } from "node:path";
 import { test } from "vitest";
 import { checkCss, checkSource } from "../../scripts/check-visual-boundaries.mjs";
 
+test("ordinary controls use shared primitives without exempting an entire feature", () => {
+  for (const tag of ["label", "input", "select", "textarea", "button", "fieldset", "legend", "details", "summary", "progress"]) {
+    assert.equal(checkSource(`<${tag} />`, "src/routes/index.tsx").length, 1);
+    assert.deepEqual(checkSource(`<${tag} />`, "src/components/ui/input.tsx"), []);
+  }
+  assert.deepEqual(checkSource("<><FieldLabel/><Checkbox/><Progress/><Button/></>"), []);
+  assert.equal(checkSource('<><button role="treeitem"/><button/></>', "src/components/projects/chapter-directory.tsx").length, 1);
+});
+
 test("visual boundaries reject raw monochrome utilities and inline appearance", () => {
   for (const source of [
     '<div className="hover:bg-white/30 dark:text-black" />',

@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ListedModel, LlmModel } from "@/lib/bindings";
@@ -161,9 +162,9 @@ export function LlmModelCatalog({
                 checked={onlySelected}
                 onCheckedChange={setOnlySelected}
               />
-              <label htmlFor={`${groupId}-selected`}>
+              <FieldLabel htmlFor={`${groupId}-selected`}>
                 <Trans comment="模型选择器筛选选中的未添加项目">仅看已选</Trans>
-              </label>
+              </FieldLabel>
             </div>
           </div>
           <ListResults
@@ -220,16 +221,16 @@ export function LlmModelCatalog({
                 }
               />
             ) : (
-              <fieldset
+              <FieldSet
                 ref={list}
                 disabled={refreshing}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-ring"
+                className="block min-h-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-ring"
               >
-                <legend className="sr-only">
+                <FieldLegend className="sr-only">
                   <Trans comment="模型选择对话框内的复选框组名称">
                     可选模型
                   </Trans>
-                </legend>
+                </FieldLegend>
                 <ul className="list-disc divide-y divide-border marker:text-transparent">
                   {filtered.map((entry) => {
                     const { modelId } = entry.model;
@@ -256,7 +257,7 @@ export function LlmModelCatalog({
                     );
                   })}
                 </ul>
-              </fieldset>
+              </FieldSet>
             )}
           </ListResults>
         </div>
@@ -309,7 +310,7 @@ function CatalogModelOption({
         disabled={disabled}
         onCheckedChange={onCheckedChange}
       />
-      <label
+      <FieldLabel
         htmlFor={id}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 py-2 pr-3"
       >
@@ -336,7 +337,7 @@ function CatalogModelOption({
             </>
           )}
         </span>
-      </label>
+      </FieldLabel>
     </li>
   );
 }

@@ -64,7 +64,7 @@ try {
   const details = page.locator('[data-slot="playback-queue-panel"]');
   await details.getByRole("list").waitFor();
   assert.doesNotMatch(await details.innerText(), /山海之间|Metal|CPU|音色/);
-  assert.equal((await details.getByRole("listitem").first().innerText()).trim(), "第1章 山雨");
+  assert.match((await details.getByRole("listitem").first().innerText()).trim(), /^第1章 山雨\s+正在生成音频$/);
   assert.equal(await details.locator('button[aria-current="true"]').getAttribute("data-chapter-id"), "chapter-0");
   await details.locator('button[data-chapter-id="chapter-1"]').press("Enter");
   await details.getByText("所选章节还没有可播放的音频").waitFor();
@@ -104,6 +104,8 @@ try {
   assert.equal(await page.evaluate(() => window.testAudio[0].paused), false);
   await expandChapterTrack(page);
   await page.getByRole("button", { name: "下一章", exact: true }).click();
+  await bar.getByRole("button", { name: "返回播放位置", exact: true }).waitFor();
+  assert.equal(await bar.getByRole("button", { name: "查看", exact: true }).count(), 0);
   await page.evaluate(() => { window.fixture.audio.units[0].mediaId = null; });
   await page.waitForFunction(() => window.testAudio[0].src === "");
   assert.equal(await bar.isVisible(), true);

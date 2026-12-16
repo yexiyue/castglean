@@ -59,16 +59,21 @@ function ModelFacts({
         facts.push(t`不适用于${languageLabel}书籍`);
         break;
       case "memory":
-        facts.push(t`可用内存不足`);
+        facts.push(t`内存条件暂不满足`);
         break;
     }
   }
   if (row.device) facts.push(synthesisDeviceLabel(row.device));
   if (row.automatic) {
     facts.push(row.verified ? t`已验证` : t`暂无验证`);
+    if (row.entry.capabilities.narration_style) facts.push(t`支持朗读语气`);
     if (row.startupMs != null)
       facts.push(t`起播 ${(row.startupMs / 1000).toFixed(1)} 秒`);
-  } else if (row.verified && !row.blockers.includes("language")) {
+  } else if (
+    row.verified &&
+    row.blockers.length === 1 &&
+    row.blockers[0] === "not_ready"
+  ) {
     facts.push(t`已验证，准备后可自动使用`);
   }
   return (

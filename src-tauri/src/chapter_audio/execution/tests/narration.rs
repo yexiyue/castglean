@@ -159,6 +159,30 @@ async fn mixed_cast(emotion: Option<Arc<EmotionSession>>) -> anyhow::Result<()> 
 }
 
 #[tokio::test]
+async fn role_direction_preserves_multiline_dialogue_and_voice() -> anyhow::Result<()> {
+    use crate::chapter_audio::NarrationCue;
+    let text = "“先别走！”\r\n\r\n    “等我把话说完！”";
+    let voice = "cg-v1-m-deep";
+    let mut plan = one_unit("voxcpm", "2b-q8_0", voice, text);
+    plan.units[0].config.as_mut().unwrap().style = NarrationStyle::analyzed(NarrationCue::Anger);
+    let fx = start(&plan).await?;
+    let mut synth = Fake::default();
+    let (_signal, mut cancel) = idle();
+    drive(
+        fx.job("style"),
+        text,
+        || panic!("analyzed unit loaded the classifier"),
+        &mut synth,
+        &mut cancel,
+        &|_| {},
+    )
+    .await?;
+    assert_eq!(synth.calls, [(text.to_owned(), voice.to_owned())]);
+    assert_eq!(synth.instructions, [Some("生气".into())]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
 -> anyhow::Result<()> {
     let text = "一句原文。";
@@ -356,7 +380,7 @@ async fn real_narration(backend: &str, model: &str, voice: &str) -> anyhow::Resu
         assert_eq!(run.status, "succeeded", "{:?}", run.error_detail);
         let rows = store::units(&fx.db, "style").await?;
         let saved = store::unit_config(&run, &rows[0], 0).unwrap();
-        let instruction = saved.style.instruction(backend).unwrap();
+        let instruction = saved.style.instruction(backend, model, voice).unwrap();
         assert!(instruction.contains("愉悦"));
         assert!(reuse::plan_matches(&run, &plan, &rows));
         let mut audio = hound::WavReader::open(fx.state.unit_path("style", 0))?;
@@ -385,4 +409,10 @@ async fn local_style_qwen() -> anyhow::Result<()> {
 #[ignore = "requires Liudev and VoxCPM Q8 snapshots in CASTGLEAN_HUB_CACHE"]
 async fn local_style_voxcpm() -> anyhow::Result<()> {
     real_narration("voxcpm", "2b-q8_0", "narrator").await
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires Liudev and VoxCPM Q8 snapshots in CASTGLEAN_HUB_CACHE"]
+async fn local_style_voxcpm_role() -> anyhow::Result<()> {
+    real_narration("voxcpm", "2b-q8_0", "cg-v1-m-clear").await
 }

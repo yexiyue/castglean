@@ -49,7 +49,7 @@
     "props": 8
   },
   "src/components/ui/button.tsx": {
-    "props": 1
+    "props": 2
   },
   "src/components/ui/card.tsx": {
     "props": 7
@@ -97,7 +97,7 @@
     "props": 6
   },
   "src/components/ui/progress.tsx": {
-    "props": 5
+    "props": 6
   },
   "src/components/ui/radio-group.tsx": {
     "props": 2

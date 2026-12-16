@@ -8,8 +8,7 @@ import type {
   ChapterAudioBlocker_Serialize as ChapterAudioBlocker,
 } from "@/lib/bindings";
 
-import { chapterAudioModelList } from "@/lib/chapter-audio";
-import { blockerRepair } from "@/lib/chapter-workflow";
+import { blockerRepair, chapterAudioModelList } from "@/lib/chapter-audio";
 
 type Range = { start: number; end: number };
 
@@ -65,20 +64,31 @@ export function ChapterGenerationCheck({
     else other.push(blocker);
   }
   const groups = [
-    { title: t`缺少音色`, items: missing },
-    { title: t`待确认归属`, items: attribution },
-    { title: t`生成条件`, items: other },
+    { title: t`缺少音色`, items: missing, count: missing.length },
+    {
+      title: t`待确认归属`,
+      items: attribution,
+      count: attribution.reduce((sum, item) => sum + item.count, 0),
+    },
+    { title: t`生成条件`, items: other, count: other.length },
   ];
+  const required = audio.mode === "multi_role" ? other : blockers;
   return (
     <div
       ref={list}
       tabIndex={-1}
       className="min-h-0 flex-1 overflow-y-auto outline-none"
     >
+      {audio.mode === "multi_role" &&
+        (missing.length > 0 || attribution.length > 0) && (
+          <p className="px-5 pt-3 text-sm text-muted-foreground">
+            <Trans>收听时会自动配音，未确定说话人的片段由旁白代读。</Trans>
+          </p>
+        )}
       <p role="status" className="sr-only">
-        {audio.preflight === "blocked" && (
+        {audio.preflight === "blocked" && required.length > 0 && (
           <Plural
-            value={blockers.length}
+            value={required.length}
             one="剩余 # 项生成问题"
             other="剩余 # 项生成问题"
           />
@@ -115,13 +125,13 @@ export function ChapterGenerationCheck({
           <Trans>正在检查生成条件…</Trans>
         </p>
       )}
-      {groups.map(({ title, items }) =>
+      {groups.map(({ title, items, count }) =>
         items.length > 0 ? (
           <section key={title} className="px-5 pt-4 pb-3">
             <h3 className="flex items-baseline gap-2 text-sm font-semibold">
               {title}
               <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {items.length}
+                {count}
               </span>
             </h3>
             <ul className="mt-1 divide-y divide-border">

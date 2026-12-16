@@ -6,6 +6,7 @@ use crate::{
     engine::{self, InferenceDevice, ModelEntry, ResourceState},
     tts_routing::{self as routing, Language, Observations, Purpose},
 };
+use routing::policy::{CompatibilityEvidence, PresetUse};
 use tauri::Manager;
 
 pub(crate) struct ReadyPresets {
@@ -20,7 +21,7 @@ struct PresetModel {
     default_voice: String,
     voices: Vec<VoiceRef>,
     revision: String,
-    verified: bool,
+    evidence: Option<CompatibilityEvidence>,
     eligible: bool,
     speed: Option<f64>,
     /// 手动顺序里的位次；未列入为 `u32::MAX`，排在已列入的模型之后。
@@ -28,8 +29,35 @@ struct PresetModel {
     device: InferenceDevice,
 }
 
-/// 手动顺序优先；其内按质量档位，再按起播或生成耗时。
-type SortKey = (u32, std::cmp::Reverse<i32>, bool, u64);
+impl PresetModel {
+    fn expressive(&self) -> bool {
+        self.evidence == Some(CompatibilityEvidence::Expressive)
+    }
+
+    fn is_default(&self, voice: &VoiceRef) -> bool {
+        matches!(voice, VoiceRef::Preset { voice, .. } if voice == &self.default_voice)
+    }
+
+    fn can_assign(&self, voice: &VoiceRef) -> bool {
+        self.expressive()
+            || !matches!(voice, VoiceRef::Preset { backend, model, voice }
+            if engine::role_preset(backend, model, voice).is_some())
+    }
+
+    fn preferred(&self) -> bool {
+        self.evidence.is_some_and(|e| e.preferred(self.device))
+    }
+}
+
+/// Cost breaks ties, but cannot displace a working automatic binding.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct SortKey {
+    priority: u32,
+    feedback: std::cmp::Reverse<i32>,
+    ordinary: bool,
+    unverified: bool,
+    cost: u64,
+}
 
 /// 顺序视图用的已就绪模型事实。
 pub(crate) struct ReadyModel<'a> {
@@ -73,24 +101,33 @@ impl ReadyPresets {
     }
 
     pub(crate) fn default_narrator(&self) -> Option<&VoiceRef> {
-        self.narrators()
-            .min_by_key(|(_, key, _)| *key)
+        self.narrator_avoiding(|_| false)
+    }
+
+    pub(super) fn narrator_avoiding(&self, taken: impl Fn(&VoiceRef) -> bool) -> Option<&VoiceRef> {
+        self.narrators(&taken)
+            .min_by_key(|(_, key, voice)| (taken(voice), *key))
             .map(|(_, _, voice)| voice)
     }
 
-    /// Each model contributes its best voice. The engine default only breaks
-    /// ties within that model. Across models, equal scores keep catalog order.
-    fn narrators(&self) -> impl Iterator<Item = (usize, SortKey, &VoiceRef)> {
+    /// Each model contributes its best free voice. The engine default only
+    /// breaks ties within that model. If all voices are taken we can still read.
+    fn narrators(
+        &self,
+        taken: impl Fn(&VoiceRef) -> bool,
+    ) -> impl Iterator<Item = (usize, SortKey, &VoiceRef)> {
         let rank = self.ranker("narrator");
-        self.models.iter().enumerate()
+        self.models
+            .iter()
+            .enumerate()
             .filter(|(_, model)| model.eligible)
             .filter_map(move |(index, model)| {
-                model.voices.iter()
+                model
+                    .voices
+                    .iter()
+                    .filter(|voice| model.can_assign(voice))
                     .map(|voice| (index, rank(model, voice), voice))
-                    .min_by_key(|(_, key, voice)| {
-                        let preferred = matches!(voice, VoiceRef::Preset { voice, .. } if voice == &model.default_voice);
-                        (*key, !preferred)
-                    })
+                    .min_by_key(|(_, key, voice)| (taken(voice), *key, !model.is_default(voice)))
             })
     }
 
@@ -109,18 +146,16 @@ impl ReadyPresets {
             let score = self
                 .observations
                 .quality(&self.project_id, target, voice, &entry.revision);
-            let quality = (score * 8.0).round() as i32 + i32::from(entry.verified);
-            let cost = if compare_speed {
-                entry.speed.map(|value| (value * 1000.0) as u64)
-            } else {
-                None
-            };
-            (
-                entry.priority,
-                std::cmp::Reverse(quality),
-                cost.is_none(),
-                cost.unwrap_or_default(),
-            )
+            SortKey {
+                priority: entry.priority,
+                feedback: std::cmp::Reverse((score * 8.0).round() as i32),
+                ordinary: !entry.preferred(),
+                unverified: entry.evidence.is_none(),
+                cost: entry
+                    .speed
+                    .filter(|_| compare_speed)
+                    .map_or(u64::MAX, |value| (value * 1000.0) as u64),
+            }
         }
     }
 
@@ -146,7 +181,7 @@ impl ReadyPresets {
 
     /// The settings view gets both the default and attempt order from the same ranking.
     pub(crate) fn narrator_order(&self) -> (Option<&VoiceRef>, Vec<ReadyModel<'_>>) {
-        let mut ranked: Vec<_> = self.narrators().collect();
+        let mut ranked: Vec<_> = self.narrators(|_| false).collect();
         ranked.sort_by_key(|(_, key, _)| *key);
         let default = ranked.first().map(|(_, _, voice)| *voice);
         let mut rows: Vec<_> = self
@@ -156,7 +191,7 @@ impl ReadyPresets {
                 backend: &entry.backend,
                 model: &entry.model,
                 tried: None,
-                verified: entry.verified,
+                verified: entry.evidence.is_some(),
                 device: entry.device,
                 speed: entry.speed,
             })
@@ -167,20 +202,46 @@ impl ReadyPresets {
         (default, rows)
     }
 
-    pub(super) fn for_target(
-        &self,
+    /// Preserve a working automatic match unless a strictly preferred
+    /// expressive role is available. Speed alone never recasts a character.
+    pub(super) fn best_role<'a>(
+        &'a self,
         narrator: Option<&VoiceRef>,
         target: &super::types::BindingTarget,
-    ) -> Vec<&VoiceRef> {
+        retained: Option<&'a VoiceRef>,
+        accepts: impl Fn(&VoiceRef) -> bool,
+    ) -> Option<&'a VoiceRef> {
         let target = routing::target_key(target);
         let rank = self.ranker(&target);
-        let mut ranked: Vec<_> = self
-            .ordered(narrator)
-            .filter(|entry| entry.eligible)
-            .flat_map(|entry| entry.voices.iter().map(|voice| (rank(entry, voice), voice)))
-            .collect();
-        ranked.sort_by_key(|(key, _)| *key);
-        ranked.into_iter().map(|(_, voice)| voice).collect()
+        let current = retained.and_then(|voice| {
+            self.models
+                .iter()
+                .find(|model| model.voices.contains(voice))
+                .map(|model| (model, rank(model, voice)))
+        });
+        if current.is_some_and(|(model, _)| !model.eligible || model.expressive()) {
+            return retained;
+        }
+        self.ordered(narrator)
+            .filter(|model| model.eligible)
+            .flat_map(|model| model.voices.iter().map(move |voice| (model, voice)))
+            .filter(|(model, voice)| {
+                model.can_assign(voice)
+                    && !(model.expressive() && model.is_default(voice))
+                    && accepts(voice)
+            })
+            .filter_map(|(model, voice)| {
+                let key = rank(model, voice);
+                let improves = current.is_none_or(|(_, old)| {
+                    model.expressive()
+                        && (model.preferred() || model.priority < old.priority)
+                        && key < old
+                });
+                improves.then_some((key, voice))
+            })
+            .min_by_key(|(key, _)| *key)
+            .map(|(_, voice)| voice)
+            .or(retained)
     }
 
     pub(super) fn contains(&self, voice: &VoiceRef) -> bool {
@@ -206,7 +267,7 @@ impl ReadyPresets {
                     default_voice: String::new(),
                     voices: vec![entry.clone()],
                     revision: String::new(),
-                    verified: false,
+                    evidence: None,
                     eligible: true,
                     speed: None,
                     priority: u32::MAX,
@@ -239,8 +300,7 @@ pub(crate) async fn ready_presets(
         device,
         project,
         language,
-        purpose,
-        routing::policy::available_ram().await,
+        PresetUse::Synthesize(purpose, routing::policy::available_ram().await),
     )
     .await;
     presets.set_priority(&routing::model_priority(app));
@@ -253,8 +313,7 @@ pub(crate) async fn load_presets(
     device: Option<ChapterAudioDeviceChoice>,
     project: &str,
     language: Language,
-    purpose: Purpose,
-    ram: Option<u64>,
+    usage: PresetUse,
 ) -> ReadyPresets {
     let observations = match app.try_state::<sea_orm::DatabaseConnection>() {
         Some(db) => Observations::load(db.inner(), language)
@@ -282,10 +341,10 @@ pub(crate) async fn load_presets(
                 .unwrap_or_default();
             let selected =
                 routing::synthesis_device(app, device, entry, language, &revision).ok()?;
-            let eligible = routing::policy::eligible(entry, language, selected, ram);
-            let verified = routing::verified(entry, language, selected, &revision);
-            let speed = observations.speed(entry, &revision, selected, purpose);
-            let mut voices: Vec<_> = entry
+            let eligible = usage.eligible(entry, language, selected);
+            let evidence = routing::policy::evidence_for(entry, language, selected, &revision);
+            let speed = observations.speed(entry, &revision, selected, usage.timing());
+            let voices = entry
                 .voice_catalog
                 .iter()
                 .map(|voice| VoiceRef::Preset {
@@ -294,14 +353,13 @@ pub(crate) async fn load_presets(
                     voice: voice.id.clone(),
                 })
                 .collect();
-            voices.sort_by_key(|voice| super::tags::tags(voice).priority.unwrap_or(u16::MAX));
             Some(PresetModel {
                 voices,
                 backend: entry.backend.clone(),
                 model: entry.model.clone(),
                 default_voice: entry.default_voice.clone(),
                 revision,
-                verified,
+                evidence,
                 eligible,
                 speed,
                 priority: u32::MAX,
@@ -404,11 +462,13 @@ mod tests {
         assert!(bank.contains(&retained));
         assert_eq!(bank.default_narrator(), Some(&available));
         assert_eq!(
-            bank.for_target(
+            bank.best_role(
                 Some(&retained),
-                &super::super::types::BindingTarget::Narrator
+                &super::super::types::BindingTarget::Narrator,
+                None,
+                |_| true,
             ),
-            [&available],
+            Some(&available),
         );
     }
 
@@ -472,5 +532,136 @@ mod tests {
         pool.observations = Observations::load(&db, Language::Chinese).await?;
         assert_eq!(pool.default_narrator(), Some(&fast));
         Ok(())
+    }
+    fn vox(voice: &str) -> VoiceRef {
+        VoiceRef::Preset {
+            backend: "voxcpm".into(),
+            model: "2b-q8_0".into(),
+            voice: voice.into(),
+        }
+    }
+
+    #[test]
+    fn chinese_roles_require_evidence_for_new_matches_but_remain_addressable() {
+        let narrator = vox("narrator");
+        let role = vox("cg-v1-m-clear");
+        let mut pool = ReadyPresets::from_voices(&[role.clone(), narrator.clone()]);
+        let target = super::super::types::BindingTarget::Character {
+            character_id: "a".into(),
+        };
+        assert_eq!(pool.default_narrator(), Some(&narrator));
+        assert!(pool.contains(&role));
+        assert_eq!(
+            pool.best_role(Some(&narrator), &target, None, |v| v != &narrator),
+            None
+        );
+        assert_eq!(
+            pool.best_role(Some(&narrator), &target, Some(&role), |_| true),
+            Some(&role)
+        );
+        pool.models[0].evidence = Some(CompatibilityEvidence::Expressive);
+        pool.models[0].default_voice = "narrator".into();
+        assert_eq!(
+            pool.best_role(Some(&narrator), &target, None, |_| true),
+            Some(&role)
+        );
+    }
+
+    #[test]
+    fn expressive_roles_take_precedence_over_timing_and_only_upgrade_automatic_choices() {
+        use super::super::{
+            assign::{self, CastingFacts},
+            store::BindingView,
+            types::{
+                AutomaticBasis, BindingOrigin, BindingTarget, EffectiveGender, VoiceGender,
+                VoiceGenderSource,
+            },
+        };
+        let old = voice("1.1-zh-g2pw", "zm_009");
+        let reserve = voice("1.1-zh-g2pw", "zm_010");
+        let clear = vox("cg-v1-m-clear");
+        let deep = vox("cg-v1-m-deep");
+        let warm = vox("cg-v1-f-warm");
+        let narrator = vox("narrator");
+        let mut pool = ReadyPresets::from_voices(&[
+            old.clone(),
+            reserve.clone(),
+            narrator.clone(),
+            clear.clone(),
+            deep.clone(),
+            warm.clone(),
+        ]);
+        pool.models[0].speed = Some(0.05);
+        pool.models[0].evidence = Some(CompatibilityEvidence::Compact);
+        pool.models[1].speed = Some(1.7);
+        pool.models[1].evidence = Some(CompatibilityEvidence::Expressive);
+        pool.models[1].default_voice = "narrator".into();
+        pool.models[1].device = InferenceDevice::Metal;
+        let role = |id: &str| BindingTarget::Character {
+            character_id: id.into(),
+        };
+        let targets = [
+            BindingTarget::Narrator,
+            role("a"),
+            role("b"),
+            role("c"),
+            role("d"),
+        ];
+        let genders = ["a", "b", "c", "d"]
+            .into_iter()
+            .map(|id| {
+                (
+                    id.to_owned(),
+                    EffectiveGender {
+                        value: if id == "c" {
+                            VoiceGender::Female
+                        } else {
+                            VoiceGender::Male
+                        },
+                        source: VoiceGenderSource::Analysis,
+                    },
+                )
+            })
+            .collect();
+        let mut facts = CastingFacts {
+            genders,
+            bindings: vec![BindingView {
+                binding_id: "old".into(),
+                target: role("a"),
+                revision: 1,
+                voice: Some(old.clone()),
+                origin: Some(BindingOrigin::Automatic {
+                    run_id: "r".into(),
+                    basis: AutomaticBasis::Matched,
+                    reason: None,
+                }),
+                updated_at: "1".into(),
+            }],
+        };
+        let changes = assign::assign(&targets, &facts, &pool, None).unwrap();
+        assert_eq!(
+            changes.iter().map(|a| a.voice).collect::<Vec<_>>(),
+            [&narrator, &clear, &deep, &warm, &old]
+        );
+        assert_eq!(changes[1].revision, 1);
+        pool.models[0].priority = 0;
+        let changes = assign::assign(&targets, &facts, &pool, None).unwrap();
+        assert!(changes.iter().all(|a| a.target != &role("a")));
+        assert_eq!(changes[0].voice, &reserve);
+        pool.models[0].priority = u32::MAX;
+        for origin in [
+            BindingOrigin::Manual,
+            BindingOrigin::Suggestion {
+                run_id: "adopted".into(),
+            },
+        ] {
+            facts.bindings[0].origin = Some(origin);
+            let changes = assign::assign(&targets, &facts, &pool, None).unwrap();
+            assert!(
+                changes
+                    .iter()
+                    .all(|a| a.target != &role("a") && a.voice != &old)
+            );
+        }
     }
 }

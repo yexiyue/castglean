@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Toggle } from "@/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
@@ -55,17 +56,15 @@ export function TtsRatingButtons({
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
+            <Toggle
+              className="size-6 min-w-6 p-0 text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground [&_svg]:size-3"
               aria-label={t({
                 comment: "Rate this synthesized audio positively",
                 message: "赞",
               })}
-              aria-pressed={rating === "like"}
+              pressed={rating === "like"}
               disabled={pending}
-              onClick={() => onChange(rating === "like" ? null : "like")}
+              onPressedChange={(pressed) => onChange(pressed ? "like" : null)}
             />
           }
         >
@@ -78,17 +77,17 @@ export function TtsRatingButtons({
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
+            <Toggle
+              className="size-6 min-w-6 p-0 text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground [&_svg]:size-3"
               aria-label={t({
                 comment: "Rate this synthesized audio negatively",
                 message: "踩",
               })}
-              aria-pressed={disliked}
+              pressed={disliked}
               disabled={pending}
-              onClick={() => onChange(disliked ? null : "dislike")}
+              onPressedChange={(pressed) =>
+                onChange(pressed ? "dislike" : null)
+              }
             />
           }
         >

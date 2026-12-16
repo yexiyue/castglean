@@ -26,6 +26,7 @@ export const commands = {
 	chapterAnalysisProgress: (target: AnalysisProgressTarget) => __TAURI_INVOKE<Progress_Serialize>("chapter_analysis_progress", { target }),
 	chapterAnalysisJobDiagnostics: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument>("chapter_analysis_job_diagnostics", { jobId }),
 	chapterAnalysisAiReview: (jobId: string) => __TAURI_INVOKE<AnalysisDiagnosticDocument | null>("chapter_analysis_ai_review", { jobId }),
+	chapterAnalysisAuditionText: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<string>("chapter_analysis_audition_text", { projectId, chapterId, range }),
 	chapterAnalysisExcerpt: (projectId: string, chapterId: string, range: ByteRange) => __TAURI_INVOKE<Excerpt>("chapter_analysis_excerpt", { projectId, chapterId, range }),
 	chapterAnalysisDirectory: (projectId: string) => __TAURI_INVOKE<DirectorySummary[]>("chapter_analysis_directory", { projectId }),
 	chapterAnalysisSnapshot: (projectId: string, chapterId: string) => __TAURI_INVOKE<AnalysisSnapshot_Serialize>("chapter_analysis_snapshot", { projectId, chapterId }),
@@ -207,6 +208,7 @@ export const events = {
 	chapterNarrationStyleChanged: makeEvent<ChapterNarrationStyleChanged, ChapterNarrationStyleChanged>("chapter-narration-style-changed"),
 	desktopUpdateChanged: makeEvent<DesktopUpdateChanged_Serialize, DesktopUpdateChanged_Deserialize>("desktop-update-changed"),
 	desktopUpdateInstallRequested: makeEvent<DesktopUpdateInstallRequested, DesktopUpdateInstallRequested>("desktop-update-install-requested"),
+	listeningBatchChanged: makeEvent<ListeningBatchChanged, ListeningBatchChanged>("listening-batch-changed"),
 	listeningBatchRequested: makeEvent<ListeningBatchRequested, ListeningBatchRequested>("listening-batch-requested"),
 	messageQueueChanged: makeEvent<MessageQueueChanged, MessageQueueChanged>("message-queue-changed"),
 	studioUpdate: makeEvent<StudioUpdate_Serialize, StudioUpdate_Deserialize>("studio-update"),
@@ -353,6 +355,10 @@ export type AnalysisSnapshot_Deserialize = {
 	/**  待检查片段数：归属未定（未知/歧义）且未经人工处理；已明确归属不因未确认而计入。 */
 	pendingCount: number,
 	unassignedCount: number,
+	/**  本章实际出声的不同人物，不包含旁白或群体。 */
+	speakerCount: number,
+	/**  个人收听将由旁白代读的非空片段，与待检查数独立。 */
+	fallbackCount: number,
 	candidateIds: string[],
 	canUndo: boolean,
 };
@@ -367,6 +373,10 @@ export type AnalysisSnapshot_Serialize = {
 	/**  待检查片段数：归属未定（未知/歧义）且未经人工处理；已明确归属不因未确认而计入。 */
 	pendingCount: number,
 	unassignedCount: number,
+	/**  本章实际出声的不同人物，不包含旁白或群体。 */
+	speakerCount: number,
+	/**  个人收听将由旁白代读的非空片段，与待检查数独立。 */
+	fallbackCount: number,
 	candidateIds: string[],
 	canUndo: boolean,
 };
@@ -416,6 +426,12 @@ export type Artifact = {
 
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
 
+/**
+ *  An absent passage means project-wide casting. A failed read must not
+ *  replace the chosen paragraph with sample text or hide past recordings.
+ */
+export type AuditionPassage = { kind: "available"; text: string } | { kind: "unavailable" };
+
 export type AutomaticBasis = "narrator" | "matched" | "provisional" | "narrator_fallback";
 
 export type BatchAnalysisJob = {
@@ -446,7 +462,7 @@ export type BatchRequest = BatchRequest_Serialize | BatchRequest_Deserialize;
 export type BatchRequest_Deserialize = {
 	projectId: string,
 	firstChapterId: string,
-	count: number,
+	target: BatchTarget,
 	requestId: string,
 	configuration?: Configuration_Deserialize | null,
 	narrator?: VoiceRef | null,
@@ -455,13 +471,16 @@ export type BatchRequest_Deserialize = {
 export type BatchRequest_Serialize = {
 	projectId: string,
 	firstChapterId: string,
-	count: number,
+	target: BatchTarget,
 	requestId: string,
 	configuration: Configuration_Serialize | null,
 	narrator: VoiceRef | null,
 };
 
 export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
+
+/**  Selecting a chapter with character voices is explicit even on a narrator book. */
+export type BatchTarget = { kind: "multi_role_chapter" } | { kind: "book_range"; count: number };
 
 export type BindingAdoptionSource = { kind: "preview"; previewId: string } | { kind: "comparison"; comparisonId: string; side: SampleSide };
 
@@ -697,9 +716,9 @@ export type ChapterAudioError_Serialize = "not_found" | "conflict" | "busy" | "r
 
 export type ChapterAudioInput = ChapterAudioInput_Serialize | ChapterAudioInput_Deserialize;
 
-export type ChapterAudioInput_Deserialize = { mode: "narrator"; voice?: VoiceRef | null; device?: ChapterAudioDeviceChoice | null } | { mode: "listening"; device?: ChapterAudioDeviceChoice | null; narrator?: VoiceRef | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Deserialize = { mode: "narrator"; voice?: VoiceRef | null; device?: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
 
-export type ChapterAudioInput_Serialize = { mode: "narrator"; voice: VoiceRef | null; device: ChapterAudioDeviceChoice | null } | { mode: "listening"; device: ChapterAudioDeviceChoice | null; narrator: VoiceRef | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Serialize = { mode: "narrator"; voice: VoiceRef | null; device: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
 
 /**  任务种类：整章生成、按当前计划局部重做、同输入重录。 */
 export type ChapterAudioKind = "generation" | "redo" | "retake";
@@ -1379,6 +1398,11 @@ export type FilePreview = {
 	samplesOverlap: boolean,
 };
 
+export type FrozenExcerpt = {
+	source: SourceBinding,
+	range: ByteRange,
+};
+
 export type GenderSlots = GenderSlots_Serialize | GenderSlots_Deserialize;
 
 export type GenderSlots_Deserialize = {
@@ -1582,6 +1606,9 @@ export type ListedModel_Serialize = {
 
 export type ListeningBatch = ListeningBatch_Serialize | ListeningBatch_Deserialize;
 
+/**  A committed checkpoint invalidates status reads. It never grants playback. */
+export type ListeningBatchChanged = ListeningBatchRequested;
+
 export type ListeningBatchRequested = {
 	projectId: string,
 	batchId: string,
@@ -1592,6 +1619,7 @@ export type ListeningBatch_Deserialize = {
 	projectId: string,
 	status: BatchStatus,
 	mode: ChapterAudioMode,
+	settingsSaveFailed: boolean,
 	chapters: BatchChapter_Deserialize[],
 	analysisJobs: { [key in string]: BatchAnalysisJob },
 	total: number,
@@ -1604,6 +1632,7 @@ export type ListeningBatch_Serialize = {
 	projectId: string,
 	status: BatchStatus,
 	mode: ChapterAudioMode,
+	settingsSaveFailed: boolean,
 	chapters: BatchChapter_Serialize[],
 	analysisJobs: { [key in string]: BatchAnalysisJob },
 	total: number,
@@ -1933,6 +1962,8 @@ export type Preview_Deserialize = {
 	design?: DesignDraft_Deserialize | null,
 	candidate?: LibraryVoice_Deserialize | null,
 	status: PreviewStatus,
+	/**  Actual approved words of a rendered clip, including any user edits. */
+	text?: string | null,
 	feedback?: Artifact | null,
 };
 
@@ -1943,6 +1974,8 @@ export type Preview_Serialize = {
 	design: DesignDraft_Serialize | null,
 	candidate: LibraryVoice_Serialize | null,
 	status: PreviewStatus,
+	/**  Actual approved words of a rendered clip, including any user edits. */
+	text?: string,
 	feedback?: Artifact,
 };
 
@@ -2694,6 +2727,7 @@ export type SuggestionView = SuggestionView_Serialize | SuggestionView_Deseriali
 
 export type SuggestionView_Deserialize = {
 	runId: string,
+	audition?: AuditionPassage | null,
 	createdAt: string,
 	charactersStale: boolean,
 	catalogStale: boolean,
@@ -2704,6 +2738,7 @@ export type SuggestionView_Deserialize = {
 
 export type SuggestionView_Serialize = {
 	runId: string,
+	audition: AuditionPassage | null,
 	createdAt: string,
 	charactersStale: boolean,
 	catalogStale: boolean,
@@ -3022,12 +3057,16 @@ export type WorkspaceContext_Deserialize = {
 	action: WorkspaceAction,
 	chapterId?: string | null,
 	selection?: SelectionAttributionTarget | null,
+	/**  Local source for a casting preview only. Does not scope the assistant to attribution. */
+	audition?: FrozenExcerpt | null,
 };
 
 export type WorkspaceContext_Serialize = {
 	action: WorkspaceAction,
 	chapterId: string | null,
 	selection?: SelectionAttributionTarget,
+	/**  Local source for a casting preview only. Does not scope the assistant to attribution. */
+	audition?: FrozenExcerpt,
 };
 
 /* Tauri Specta runtime */

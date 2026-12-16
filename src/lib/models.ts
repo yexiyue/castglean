@@ -16,8 +16,16 @@ export function modelCategory(entry: ModelEntry): "analysis" | "speech" {
 }
 
 /** 模型条目的稳定标识：`backend/model`。 */
-export function modelId(entry: ModelEntry): string {
+export function modelId(entry: Pick<ModelEntry, "backend" | "model">): string {
   return `${entry.backend}/${entry.model}`;
+}
+
+/** Kokoro 的旧标题早于 Metal 和 CUDA 支持，实际设备由宿主单独提供。 */
+export function displayModel<
+  T extends Pick<ModelEntry, "backend" | "name"> | null,
+>(entry: T): T {
+  if (entry?.backend !== "kokoro") return entry;
+  return { ...entry, name: entry.name.replace(/ \(Candle\/ORT CPU\)$/, "") };
 }
 
 /** 合成设备的展示名：Metal 与 CUDA 用官方写法，CPU 保持大写。 */

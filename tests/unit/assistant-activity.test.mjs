@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 import {
   activitiesOf,
+  castingStepIds,
   completedTurnSummaryStart,
   latestWorkingActivityIndex,
   summarizeActivities,
   toolResultBody,
+  unresolvedTurnFailures,
 } from "../../src/components/assistant-ui/utils/activity.ts";
 
 import { taskTimingOf } from "../../src/components/assistant-ui/utils/task.ts";
@@ -27,6 +29,38 @@ test("fold only a process with a trailing answer or a reviewable result", () => 
   expect(start([text("a"), read, card], true)).toBe(3);
   expect(start([text("a"), text("b")])).toBeUndefined();
   expect(start([card], true)).toBeUndefined();
+});
+
+test("a casting plan covers only its live and accepted tools, keeping failures and other work visible", () => {
+  const proposal = (id, status, result, error) => ({
+    ...tool("propose_auditions", status, result, error), toolCallId: id,
+  });
+  const parts = [
+    proposal("generating", "running"),
+    proposal("approved", "complete", JSON.stringify({ output: { ok: true } })),
+    proposal("declined", "complete", { output: { ok: false } }),
+    proposal("interrupted", "incomplete", { output: { ok: true } }),
+    proposal("errored", "complete", { output: { ok: true } }, true),
+    { ...tool("finish_casting", "complete", { output: { ok: true } }), toolCallId: "saved" },
+    { ...tool("directory", "complete", { output: { ok: true } }), toolCallId: "elsewhere" },
+  ];
+  const hidden = castingStepIds(parts);
+  expect([...hidden]).toEqual(["generating", "approved", "saved"]);
+  expect(completedTurnSummaryStart(parts.slice(0, 2), () => false, true, hidden)).toBeUndefined();
+  expect(completedTurnSummaryStart(parts, () => false, true, hidden)).toBe(7);
+});
+
+test("only a later confirmed submission in a published chapter analysis resolves its failed attempts", () => {
+  const failed = tool("finish_analysis", "complete", {}, true);
+  const accepted = tool("finish_analysis", "complete", JSON.stringify({ output: { ok: true } }));
+  const other = tool("read_source", "complete", {}, true);
+  const parts = [failed, other, failed, accepted];
+  expect(unresolvedTurnFailures(parts, true)).toBe(1);
+  expect(unresolvedTurnFailures(parts, false)).toBe(3);
+  expect(unresolvedTurnFailures([accepted, failed], true)).toBe(1);
+  expect(unresolvedTurnFailures([failed, tool("finish_analysis", "complete", { output: { ok: false } })], true)).toBe(1);
+  expect(unresolvedTurnFailures([failed, tool("finish_analysis", "running", { output: { ok: true } })], true)).toBe(1);
+  expect(summarizeActivities(activitiesOf(parts, () => false)).failed).toBe(3);
 });
 
 test("activity preserves the order of reasoning, reads and delegations across reply text", () => {

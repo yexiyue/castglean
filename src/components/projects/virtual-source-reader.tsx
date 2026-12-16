@@ -107,7 +107,7 @@ export function VirtualSourceReader({
   } = useSourceReaderSelection(viewportRef, state.revision, display);
   const [focused, setFocused] = useState<number | null>(null);
   const anchor = useRef<Anchor | null>(null);
-  const adjustedTop = useRef<number | null>(null);
+  const observedTop = useRef(0);
   const pendingTarget = useRef<number | null>(targetLine);
   const target = useRef(targetLine);
   target.current = targetLine;
@@ -216,7 +216,7 @@ export function VirtualSourceReader({
   useEffect(() => {
     resetSelection();
     anchor.current = null;
-    adjustedTop.current = null;
+    observedTop.current = 0;
     pendingTarget.current = target.current;
     setFocused(null);
     if (viewportRef.current) viewportRef.current.scrollTop = 0;
@@ -239,6 +239,12 @@ export function VirtualSourceReader({
             `[data-source-row="${pendingTarget.current}"]`,
           );
     const before = node.scrollTop;
+    // A scroll can reach the DOM before its event, while a resize is remeasuring
+    // lines. Keep that new position. A shorter document can also clamp scrollTop.
+    const expected = Math.min(
+      observedTop.current,
+      Math.max(0, node.scrollHeight - node.clientHeight),
+    );
     if (targetRow) {
       node.scrollTop = Math.max(
         0,
@@ -248,6 +254,8 @@ export function VirtualSourceReader({
           targetOffset,
       );
       pendingTarget.current = null;
+    } else if (Math.abs(before - expected) >= 1) {
+      remember();
     } else if (anchor.current) {
       const previous = anchor.current;
       const row =
@@ -271,7 +279,7 @@ export function VirtualSourceReader({
         ? previous
         : { ...previous, top: node.scrollTop },
     );
-    if (before !== node.scrollTop) adjustedTop.current = node.scrollTop;
+    observedTop.current = node.scrollTop;
     if (targetRow || !anchor.current) remember();
   }, [
     positions,
@@ -349,8 +357,8 @@ export function VirtualSourceReader({
         onScroll={(event) => {
           const { scrollTop, clientHeight } = event.currentTarget;
           if (!clientHeight) return;
-          if (scrollTop !== adjustedTop.current) remember();
-          adjustedTop.current = null;
+          if (scrollTop !== observedTop.current) remember();
+          observedTop.current = scrollTop;
           setScroll({ top: scrollTop, height: clientHeight });
         }}
         onFocusCapture={(event) => {

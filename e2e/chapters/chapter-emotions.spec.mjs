@@ -4,6 +4,16 @@ import { openRightView } from "../chapter-task.mjs";
 const analysisUrl = "/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1";
 const audioUrl = "/project/fixture-project?fixture=desktop&analysis=1&groupSpeech=1&audio=1";
 
+async function openNarratorBook(page, url) {
+  await page.addInitScript(() => {
+    const key = "fixture-book-audio-fixture-project";
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, JSON.stringify({mode:"narrator",voice:null,device:null,autoStyle:true}));
+    }
+  });
+  await page.goto(url);
+}
+
 async function selectFirstChars(locator, count = 2) {
   await locator.evaluate((element, len) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -159,7 +169,7 @@ test("unsupported voices and save failures show honest inline feedback without h
 for (const en of [false, true]) {
   test(`changing tone on adopted audio triggers auto-redo, shows frozen unit styles, and supports undo (${en ? "en" : "zh"})`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 680 });
-    await page.goto(`${audioUrl}${en ? "&locale=en&theme=dark" : "&theme=light"}`);
+    await openNarratorBook(page, `${audioUrl}${en ? "&locale=en&theme=dark" : "&theme=light"}`);
 
     await page.evaluate(() => {
       window.fixture.unitStyles = { 0: { cue: "joy", source: "auto" } };
@@ -226,7 +236,7 @@ for (const en of [false, true]) {
 }
 
 test("host style-change events from the assistant refresh the open inspector", async ({ page }) => {
-  await page.goto(analysisUrl);
+  await openNarratorBook(page, analysisUrl);
   const segment = page.locator("[data-segment-id]").nth(1);
   await segment.click();
   const select = page.getByLabel("朗读语气", { exact: true });
@@ -256,7 +266,7 @@ test("host style-change events from the assistant refresh the open inspector", a
 });
 
 test("analyzed segment cues show in hover toolbar and inspector auto option, with unsupported voice hint", async ({ page }, testInfo) => {
-  await page.goto(`${analysisUrl}&analyzedCues=1`);
+  await openNarratorBook(page, `${analysisUrl}&analyzedCues=1`);
   // Hover the narration segment with analyzed cue "warmth" (index 1).
   const warmthSegment = page.locator("[data-segment-id]").nth(1);
   await warmthSegment.hover();

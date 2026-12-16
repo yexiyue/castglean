@@ -5,6 +5,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FieldLabel } from "@/components/ui/field";
 import {
   type Candidate,
   type Character,
@@ -176,7 +177,7 @@ export function CandidateReview({
           <>
             {candidate?.differences.map((g, index) => (
               <div key={g.id} className="flex flex-col gap-2 border-b pb-3">
-                <label
+                <FieldLabel
                   htmlFor={`difference-${g.id}`}
                   className="flex items-center gap-2 text-sm"
                 >
@@ -207,7 +208,7 @@ export function CandidateReview({
                   ) : (
                     <Trans>归属或边界变化</Trans>
                   )}
-                </label>
+                </FieldLabel>
                 <p className="text-xs text-muted-foreground">
                   {summary(g.current)} → {summary(g.suggested)}
                 </p>

@@ -288,7 +288,14 @@ async fn build_audio_input(
             };
             Ok(ChapterAudioInput::Narrator { voice, device })
         }
-        ChapterAudioMode::MultiRole => Ok(ChapterAudioInput::MultiRole { device }),
+        ChapterAudioMode::MultiRole => {
+            let input = ChapterAudioInput::MultiRole { device };
+            Ok(if valid_adopted.is_some() {
+                input.for_recording()
+            } else {
+                input
+            })
+        }
     }
 }
 

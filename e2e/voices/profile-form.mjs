@@ -1,6 +1,6 @@
 export async function openVoiceProfile(page) {
-  const summary = page.locator("summary").filter({ hasText: /^声音画像$/ });
-  if (!(await summary.evaluate((element) => element.parentElement.open))) {
-    await summary.click();
+  const trigger = page.getByRole("button", { name: "声音画像", exact: true });
+  if (await trigger.getAttribute("aria-expanded") !== "true") {
+    await trigger.click();
   }
 }

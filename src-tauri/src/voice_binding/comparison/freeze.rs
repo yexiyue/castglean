@@ -84,9 +84,14 @@ pub(super) async fn clips(
     let models = engine::commands::routing_models(app)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
-    let text = match &request.text {
-        Some(value) => value.trim().to_owned(),
-        None => default_text(app, db, request)
+    let text = match (&request.text, &suggestion.suggestion.audition) {
+        (Some(value), _) => value.trim().to_owned(),
+        (None, Some(passage)) => suggest::audition_text(app, db, &request.project_id, passage)
+            .await?
+            .chars()
+            .take(120)
+            .collect(),
+        (None, None) => default_text(app, db, request)
             .await
             .filter(|text| !text.is_empty())
             .unwrap_or_else(|| "山风吹过松林，星光照亮归途。".into()),

@@ -35,6 +35,9 @@ pub(crate) enum ChapterAudioInput {
         voice: Option<crate::voice_binding::VoiceRef>,
         device: Option<ChapterAudioDeviceChoice>,
     },
+    /// Host-only narrator substitution for listening and edits to its recordings.
+    #[serde(skip)]
+    #[specta(skip)]
     Listening {
         device: Option<ChapterAudioDeviceChoice>,
         narrator: Option<crate::voice_binding::VoiceRef>,
@@ -52,6 +55,18 @@ pub(crate) enum ChapterAudioDeviceChoice {
 }
 
 impl ChapterAudioInput {
+    /// Rebuild an existing recording with its current bindings. A newly selected
+    /// book narrator must not replace the voice frozen into an earlier take.
+    pub(crate) fn for_recording(self) -> Self {
+        match self {
+            Self::MultiRole { device } => Self::Listening {
+                device,
+                narrator: None,
+            },
+            other => other,
+        }
+    }
+
     pub(super) fn mode(&self) -> ChapterAudioMode {
         match self {
             Self::Narrator { .. } => ChapterAudioMode::Narrator,

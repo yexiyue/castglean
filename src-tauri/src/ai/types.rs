@@ -130,6 +130,9 @@ pub(crate) struct WorkspaceContext {
     pub(crate) analysis_base_revision: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<crate::chapter_analysis::SelectionAttributionTarget>,
+    /// Local source for a casting preview only. Does not scope the assistant to attribution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audition: Option<crate::chapter_analysis::FrozenExcerpt>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]

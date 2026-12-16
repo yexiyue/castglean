@@ -1,6 +1,8 @@
 // 顶层渲染异常边界：记录进宿主日志并给用户一个可恢复的界面。
+
 import { useLingui } from "@lingui/react/macro";
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { reportFrontendError } from "@/lib/frontend-log";
 
 interface Props {
@@ -21,13 +23,14 @@ function BoundaryFallback() {
           message: "界面出现错误，已记录到诊断日志。",
         })}
       </p>
-      <button
+      <Button
+        variant="link"
         type="button"
-        className="text-sm text-primary underline underline-offset-4"
+        className="h-auto p-0 underline"
         onClick={() => window.location.reload()}
       >
         {t({ comment: "顶层渲染崩溃后的重新加载入口", message: "重新加载" })}
-      </button>
+      </Button>
     </div>
   );
 }

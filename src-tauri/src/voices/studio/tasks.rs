@@ -1,5 +1,6 @@
 //! Bounded authority for job identity, replay and cancellation.
 use super::*;
+use crate::engine::cancelled;
 use std::collections::{BTreeMap, HashSet};
 use tokio::sync::watch;
 
@@ -197,20 +198,10 @@ where
     work(cancel).await
 }
 
-pub(super) async fn cancelled(cancel: &mut watch::Receiver<bool>) {
-    if *cancel.borrow() {
-        return;
-    }
-    while cancel.changed().await.is_ok() {
-        if *cancel.borrow() {
-            break;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cancelled;
     #[tokio::test]
     async fn cancelling_work_holds_slot_until_backend_teardown_finishes() {
         use std::sync::{

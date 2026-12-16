@@ -77,6 +77,9 @@ pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result
     });
     static PLURAL: LazyLock<Result<Regex, regex::Error>> =
         LazyLock::new(|| Regex::new(r"(?i)\bchapters\b"));
+    static CURRENT: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:本|这|这一|当前(?:这一?)?)章|\b(?:this|current|selected) chapter\b")
+    });
     static APPROXIMATE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
         Regex::new(
             r"(?i)大概|大约|差不多|至少|最多|至多|不少于|不超过|\b(about|around|approximately|at (least|most)|more than|less than|or (more|less|so))\b",
@@ -112,10 +115,13 @@ pub(crate) fn tool_chapter_count(message: &str, proposed: Option<u32>) -> Result
             }) && !plural.is_match(quantity.as_str()))
         });
     let Some(capture) = quantities.next() else {
-        return if proposed.is_none() && !plural.is_match(message) {
-            Ok(None)
-        } else {
-            Err(())
+        if plural.is_match(message) {
+            return Err(());
+        }
+        return match proposed {
+            None => Ok(None),
+            Some(1) if CURRENT.as_ref().map_err(|_| ())?.is_match(message) => Ok(Some(1)),
+            _ => Err(()),
         };
     };
     let quantity = capture.get(0).ok_or(())?;
@@ -175,6 +181,16 @@ mod count_tests {
             Ok(Some(23))
         );
         assert_eq!(tool_chapter_count("Play this chapter", None), Ok(None));
+        for message in [
+            "自动配好音色，直接用多角色朗读当前这一章，只听本章。",
+            "我想听这章的多角色版",
+            "Play the current chapter with character voices",
+        ] {
+            assert_eq!(tool_chapter_count(message, Some(1)), Ok(Some(1)));
+            assert_eq!(tool_chapter_count(message, Some(3)), Err(()));
+        }
+        assert_eq!(tool_chapter_count("分析归属", Some(1)), Err(()));
+        assert_eq!(tool_chapter_count("不要播放本章", Some(1)), Err(()));
         for message in [
             "请从当前这一章起，把接下来三章连续读给我听。",
             "From this chapter, play the next three chapters.",

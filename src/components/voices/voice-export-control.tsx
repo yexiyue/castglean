@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { CheckIcon, RotateCwIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { CircularProgress } from "@/components/ui/progress";
 import {
   activeVoiceTask,
   type VoiceTransfers,
@@ -111,37 +112,27 @@ export function VoiceExportControl({
   return (
     <div className="w-52 max-w-full min-w-0" data-slot="voice-export-control">
       <div className="relative">
+        {active && (
+          <CircularProgress
+            className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2"
+            aria-label={t`音色包导出进度`}
+            getAriaValueText={() => progressText}
+            value={count?.completed ?? null}
+            max={count?.total}
+          />
+        )}
         <Button
           ref={actionRef}
           type="button"
           size="sm"
           variant={variant}
-          className="w-full justify-start pr-9 aria-disabled:cursor-default"
+          className={cn(
+            "w-full justify-start pr-9 aria-disabled:cursor-default",
+            active && "pl-8",
+          )}
           aria-disabled={disabled}
           onClick={() => void activate()}
         >
-          {active && (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className={
-                count ? "size-4 -rotate-90" : "size-4 motion-safe:animate-spin"
-              }
-            >
-              <circle cx="12" cy="12" r="9" opacity="0.35" />
-              <circle
-                cx="12"
-                cy="12"
-                r="9"
-                pathLength="100"
-                strokeLinecap="round"
-                strokeDasharray={`${count ? (count.completed / count.total) * 100 : 23} 100`}
-              />
-            </svg>
-          )}
           {saved && <CheckIcon aria-hidden="true" />}
           <span className="min-w-0 truncate" title={primaryLabel}>
             {primaryLabel}
@@ -182,15 +173,6 @@ export function VoiceExportControl({
           </Button>
         )}
       </div>
-      {active && (
-        <progress
-          className="sr-only"
-          aria-label={t`音色包导出进度`}
-          aria-valuetext={progressText}
-          value={count?.completed}
-          max={count?.total}
-        />
-      )}
       <p
         role="status"
         className={

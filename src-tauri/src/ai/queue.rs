@@ -313,6 +313,7 @@ mod tests {
                 workspace_context: WorkspaceContext {
                     action: WorkspaceAction::Auto,
                     chapter_id: None,
+                    audition: None,
                     selection: None,
                     analysis_base_revision: None,
                 },

@@ -35,6 +35,7 @@ const presentations = {
   set_narration_style: { title: msg`调整朗读语气`, icon: PencilLineIcon },
   patch_annotations: { title: msg`调整片段归属`, icon: PencilLineIcon },
   finish_analysis: { title: msg`提交分析结果`, icon: SquareCheckIcon },
+  propose_auditions: { title: msg`提交试听方案`, icon: UserVoiceIcon },
   finish_casting: { title: msg`提交选角建议`, icon: SquareCheckIcon },
 };
 

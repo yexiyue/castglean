@@ -10,7 +10,7 @@ use super::{
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
-use crate::engine::{EmotionSession, InferenceDevice};
+use crate::engine::{EmotionSession, InferenceDevice, PcmBudget, SynthVoice, cancelled};
 use sea_orm::DatabaseConnection;
 use std::{rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
@@ -18,8 +18,6 @@ use tauri::Manager;
 use tokio::sync::{Semaphore, watch};
 
 pub(super) mod memory;
-mod pcm;
-use pcm::collect;
 
 /// 宿主生成的稳定失败码；界面按码映射文案，不展示底层异常原文。
 pub(super) mod code {
@@ -60,36 +58,34 @@ trait UnitSynth {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String>;
 }
 
-async fn cancelled(cancel: &mut watch::Receiver<bool>) {
-    if *cancel.borrow() {
-        return;
-    }
-    while cancel.changed().await.is_ok() {
-        if *cancel.borrow() {
-            break;
-        }
-    }
-}
-
 #[cfg(test)]
 struct EngineSynth<'a>(&'a Engine);
 
 #[cfg(test)]
 impl UnitSynth for EngineSynth<'_> {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
-        synthesize_preset(self.0, utterance).await
+        let (_tx, mut cancel) = watch::channel(false);
+        synthesize_preset(self.0, utterance, &mut cancel, Default::default()).await
     }
 }
 
 async fn synthesize_preset(
     engine: &Engine,
     Utterance { text, voice, style }: Utterance<'_>,
+    cancel: &mut watch::Receiver<bool>,
+    options: talechime::SynthesisOptions,
 ) -> Result<Pcm, String> {
-    let stream = engine
-        .synthesize(text.to_owned(), voice, style.map(str::to_owned))
+    SynthVoice::preset(engine, voice, cancel, || {})
+        .await?
+        .synthesize(
+            engine,
+            text,
+            style.map(str::to_owned),
+            options,
+            PcmBudget::Unit,
+            cancel,
+        )
         .await
-        .map_err(|e| e.to_string())?;
-    collect(stream).await
 }
 
 enum LoadedModel {
@@ -267,25 +263,15 @@ impl UnitSynth for ChapterSynth {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
         match self.loaded.as_mut().map(|(_, model)| model) {
             Some(LoadedModel::Local(engine)) => {
+                let options = talechime::SynthesisOptions::default();
                 #[cfg(test)]
-                if let Some(seed) = self.benchmark_seed {
-                    let options = talechime::SynthesisOptions {
+                let options = self.benchmark_seed.map_or_else(Default::default, |seed| {
+                    talechime::SynthesisOptions {
                         seed: talechime::SeedPolicy::Pinned(seed),
-                        ..Default::default()
-                    };
-                    let Utterance { text, voice, style } = utterance;
-                    let stream = engine
-                        .synthesize_with_options(
-                            text.to_owned(),
-                            voice,
-                            style.map(str::to_owned),
-                            options,
-                        )
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    return collect(stream).await;
-                }
-                synthesize_preset(engine, utterance).await
+                        ..options
+                    }
+                });
+                synthesize_preset(engine, utterance, &mut self.cancel, options).await
             }
             #[cfg(windows)]
             Some(LoadedModel::Cuda(client)) => {
@@ -441,7 +427,9 @@ async fn drive<S: UnitSynth>(
             }
         }
         let engine = &config.engine;
-        let instruction = config.style.instruction(&engine.backend);
+        let instruction = config
+            .style
+            .instruction(&engine.backend, &engine.model, &unit.voice);
         // Device routing samples measure speech synthesis only.
         let unit_started = std::time::Instant::now();
         let result = synth

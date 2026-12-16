@@ -40,7 +40,7 @@ export function ChapterNarrationStyleField({
   useAnalysis,
   model,
 }: Props) {
-  const { i18n } = useLingui();
+  const { i18n, t } = useLingui();
   const styleSelectId = useId();
   const styleFeedbackId = useId();
   const { entries } = useModelResources();
@@ -54,12 +54,11 @@ export function ChapterNarrationStyleField({
     narrationStyles.notice?.rangeKey === styleRangeKey(styleTargetRange)
       ? narrationStyles.notice
       : null;
-  const styleStatusMessage = formatNarrationStyleNotice(
-    notice,
-    i18n,
-    support,
-    hasDirection,
-  );
+  const styleStatusMessage =
+    formatNarrationStyleNotice(notice, i18n, support, hasDirection) ??
+    (useAnalysis && !analyzedCue && !explicitStyle
+      ? t`未标注，按默认语气朗读。`
+      : null);
   const styleDescribedBy =
     narrationStyles.error || styleStatusMessage ? styleFeedbackId : undefined;
   const analysisLabel =
