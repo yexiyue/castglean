@@ -23,13 +23,9 @@ async fn resolve_narrator(
     else {
         return Ok(input);
     };
-    let pool = crate::voice_binding::casting_pool(app, device, project, chapter, purpose)
-        .await
-        .map_err(|_| ChapterAudioError::ReadFailed)?;
-    Ok(ChapterAudioInput::Narrator {
-        voice: pool.default_narrator().cloned(),
-        device,
-    })
+    let voice =
+        crate::voice_binding::single_narrator(app, device, project, chapter, purpose).await?;
+    Ok(ChapterAudioInput::Narrator { voice, device })
 }
 
 /// 生成前检查：只读，不产生任务；阻塞带定位信息。给出沿用来源时同时报告重做范围。
@@ -48,6 +44,10 @@ pub(crate) async fn chapter_audio_check(
         crate::tts_routing::Purpose::Listening
     };
     let input = resolve_narrator(&app, &project_id, &chapter_id, input, purpose).await?;
+    let narrator = match &input {
+        ChapterAudioInput::Narrator { voice, .. } => voice.clone(),
+        _ => None,
+    };
     let db = db(&app)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<ChapterAudioState>();
@@ -77,12 +77,14 @@ pub(crate) async fn chapter_audio_check(
     Ok(match outcome {
         (super::plan::Outcome::Blocked(blockers), _) => ChapterAudioCheck {
             ready: false,
+            narrator,
             blockers,
             plan: None,
             redo: None,
         },
         (super::plan::Outcome::Ready(plan), redo) => ChapterAudioCheck {
             ready: true,
+            narrator,
             blockers: vec![],
             plan: Some(plan.summary()),
             redo,

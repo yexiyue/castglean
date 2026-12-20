@@ -208,10 +208,10 @@ pub(crate) async fn build(
     if let ChapterAudioInput::Narrator { voice, .. } = input {
         let facts = model_facts(engine, voice.iter().collect(), style_start, &select).await?;
         let choices = if matches!(voice, Some(VoiceRef::Library { .. })) {
-            let bindings = crate::voice_binding::project_bindings(db, project_id).await?;
+            let narrator = crate::voice_binding::narrator_binding(db, project_id).await?;
             library::resolve(
                 engine,
-                &bindings,
+                narrator.as_slice(),
                 &HashSet::from([BindingTarget::Narrator]),
                 |_, e, r| select(e, r),
             )

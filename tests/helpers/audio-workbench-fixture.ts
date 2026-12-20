@@ -126,6 +126,9 @@ function register(entry: Entry) {
 
 export function audioMock(command: string, args: any, models: FixtureModel[]): { handled: boolean; value?: any } {
   const fixture = (window as any).fixture;
+  const projectNarrator = new URLSearchParams(location.search).has("boundNarrator")
+    ? fixture.projectNarrator ?? { kind: "library", id: "fixture-voice" }
+    : null;
   if (command === "chapter_narration_styles") {
     if (fixture.failStyleRead) throw "read_failed";
     return {
@@ -297,7 +300,8 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
     const redo = args.inheritFrom && fixture.redo
       ? { inheritableUnits: fixture.redo.inheritable ?? 2, redoUnits: fixture.redo.units.length, redoIndexes: fixture.redo.units }
       : null;
-    return { handled: true, value: { ready: blockers.length === 0, blockers, plan: fixture.generationPlan ?? null, redo } };
+    const narrator = args.input.mode === "narrator" ? args.input.voice ?? projectNarrator : null;
+    return { handled: true, value: { ready: blockers.length === 0, blockers, plan: fixture.generationPlan ?? null, redo, narrator } };
   }
   if (command === "chapter_audio_start") {
     const request = args.request;
@@ -327,12 +331,13 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
       : undefined;
     const defaultVoice = narrator?.voice_catalog.find((voice) => voice.id === narrator.default_voice)
       ?? narrator?.voice_catalog[0];
+    const selected = args.input.voice ?? (mode === "narrator" ? projectNarrator : null);
     const model = {
-      backend: args.input.voice?.backend ?? narrator?.backend ?? "kokoro",
-      model: args.input.voice?.model ?? narrator?.model ?? "1.1-zh",
+      backend: selected?.kind === "library" ? "qwen" : selected?.backend ?? narrator?.backend ?? "kokoro",
+      model: selected?.kind === "library" ? "1.7b-base" : selected?.model ?? narrator?.model ?? "1.1-zh",
       device: args.input.device ?? "cpu",
     };
-    const voice = args.input.voice ?? {
+    const voice = selected ?? {
       kind: "preset", backend: model.backend, model: model.model, voice: defaultVoice?.id ?? "zf_001",
     };
     const overrides = readNarrationStyles("fixture-project", args.chapterId);

@@ -18,6 +18,44 @@ pub(crate) async fn casting_pool(
     chapter: &str,
     purpose: Purpose,
 ) -> Result<CastingPool, BindingError> {
+    chapter_pool(app, device, project, chapter, purpose, PoolScope::Casting).await
+}
+
+/// A preset can be used directly. A library voice needs a confirmed clone route
+/// for this project's narrator, which plan preflight will validate again.
+pub(crate) async fn single_narrator(
+    app: &tauri::AppHandle,
+    device: Option<ChapterAudioDeviceChoice>,
+    project: &str,
+    chapter: &str,
+    purpose: Purpose,
+) -> Result<Option<VoiceRef>, BindingError> {
+    let db = app
+        .try_state::<sea_orm::DatabaseConnection>()
+        .ok_or(BindingError::ReadFailed)?;
+    if let Some(voice) = crate::voice_binding::narrator_binding(db.inner(), project)
+        .await?
+        .and_then(|binding| binding.voice)
+    {
+        return Ok(Some(voice));
+    }
+    let pool = chapter_pool(app, device, project, chapter, purpose, PoolScope::Presets).await?;
+    Ok(pool.default_narrator().cloned())
+}
+
+enum PoolScope {
+    Casting,
+    Presets,
+}
+
+async fn chapter_pool(
+    app: &tauri::AppHandle,
+    device: Option<ChapterAudioDeviceChoice>,
+    project: &str,
+    chapter: &str,
+    purpose: Purpose,
+    scope: PoolScope,
+) -> Result<CastingPool, BindingError> {
     let language = routing::chapter_language(app, project, chapter).await;
     let models = engine::commands::routing_models(app)
         .await
@@ -25,7 +63,7 @@ pub(crate) async fn casting_pool(
     let usage = PresetUse::Synthesize(purpose, routing::policy::available_ram().await);
     let mut pool = load_presets(app, &models, device, project, language, usage).await;
     let preferences = routing::policy::preferences(app);
-    if language == Language::Chinese {
+    if matches!(scope, PoolScope::Casting) && language == Language::Chinese {
         let references = crate::voices::casting_references(app).await;
         if !references.is_empty() {
             let mut routes = ready_clones(app, &models, device, usage);

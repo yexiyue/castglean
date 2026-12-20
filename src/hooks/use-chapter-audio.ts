@@ -316,10 +316,16 @@ export function useChapterAudio(
     setFailure(null);
   }, [inputKey]);
 
-  const frozenNarrator =
+  const recordedNarrator =
     settledScope === key && mode === "narrator" && status
       ? frozenNarratorVoice(status.units)
       : null;
+  // A replaced library binding invalidates the old synthesis plan. The
+  // recording is still playable, but a new take needs today's binding.
+  const frozenNarrator =
+    status?.arrangement.stale && recordedNarrator?.kind === "library"
+      ? null
+      : recordedNarrator;
   // An analyzed chapter suggests a cast only after checking for an existing recording.
   // The saved book mode changes only when the host accepts the listening request.
   const suggestCast =
@@ -564,6 +570,7 @@ export function useChapterAudio(
     mode: suggestCast ? ("multi_role" as const) : mode,
     device: input.device ?? null,
     frozenNarrator,
+    checkedNarrator: preflight?.narrator ?? null,
     restartRequired,
     redo: preflight?.redo ?? null,
     inheritFrom,

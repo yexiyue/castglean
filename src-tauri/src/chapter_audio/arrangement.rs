@@ -344,10 +344,7 @@ pub(crate) async fn valid(
                 continue;
             }
             if narrator.is_none() {
-                narrator = crate::voice_binding::project_bindings(db, &row.project_id)
-                    .await?
-                    .into_iter()
-                    .find(|b| b.target == BindingTarget::Narrator);
+                narrator = crate::voice_binding::narrator_binding(db, &row.project_id).await?;
             }
             if !narrator.as_ref().is_some_and(|b| config.matches_binding(b)) {
                 return Ok(false);

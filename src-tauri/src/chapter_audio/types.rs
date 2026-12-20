@@ -212,6 +212,8 @@ pub(crate) struct ChapterAudioPlanSummary {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChapterAudioCheck {
     pub ready: bool,
+    /// Actual single-voice selection, including blocked bindings that need repair.
+    pub narrator: Option<crate::voice_binding::VoiceRef>,
     pub blockers: Vec<ChapterAudioBlocker>,
     pub plan: Option<ChapterAudioPlanSummary>,
     /// 仅在给出沿用来源且计划就绪时返回。

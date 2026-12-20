@@ -65,4 +65,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
 
 ## 桌面接入
 
-在 macOS 隔离目录用本期目录实测[取消、恢复、全量安装与试听](../../../docs/desktop-studio/voice-center-validation.md#macos-原生窗口)。远川搭配 Qwen 1.7B Base 在 Metal 完成[两章连续播放和库旁白重录](../../../docs/desktop-studio/chapter-audio-validation.md#2026-12-20-官方库旁白重录)。这些结果来自调试包，公开安装包的复核单列在[应用发行记录](../release-desktop-app/validation.md)。
+在 macOS 隔离目录用本期目录实测[取消、恢复、全量安装与试听](../../../docs/desktop-studio/voice-center-validation.md#macos-原生窗口)。远川搭配 Qwen 1.7B Base 在 Metal 完成[两章连续播放和库旁白重录](../../../docs/desktop-studio/chapter-audio-validation.md#2026-12-20-官方库旁白重录)。晴汀另在不同工程完成[跨进程续录和两章批量制作](../../../docs/desktop-studio/chapter-audio-validation.md#2026-12-20-工程旁白与跨进程续录)。这些结果来自调试包，公开安装包的复核单列在[应用发行记录](../release-desktop-app/validation.md)。

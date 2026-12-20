@@ -8,7 +8,7 @@ use crate::{
     engine::{self, InferenceDevice},
     tts_routing::{self as routing, Language, Observations},
 };
-pub(crate) use load::{casting_pool, load_presets};
+pub(crate) use load::{casting_pool, load_presets, single_narrator};
 use routing::policy::CompatibilityEvidence;
 use routing::preference::{self, Metrics, Rank, SpeechReason};
 use std::collections::BTreeMap;

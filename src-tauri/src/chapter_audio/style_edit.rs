@@ -270,16 +270,16 @@ async fn build_audio_input(
                 Some(voice) => Some(voice.clone()),
                 None => match valid_adopted {
                     Some(row) => narrator_voice_from_run(database, row).await?,
-                    None => crate::voice_binding::casting_pool(
-                        app,
-                        device,
-                        target.project_id,
-                        target.chapter_id,
-                        crate::tts_routing::Purpose::Production,
-                    )
-                    .await
-                    .ok()
-                    .and_then(|pool| pool.default_narrator().cloned()),
+                    None => {
+                        crate::voice_binding::single_narrator(
+                            app,
+                            device,
+                            target.project_id,
+                            target.chapter_id,
+                            crate::tts_routing::Purpose::Production,
+                        )
+                        .await?
+                    }
                 },
             };
             Ok(ChapterAudioInput::Narrator { voice, device })

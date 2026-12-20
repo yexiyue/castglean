@@ -106,6 +106,19 @@ async fn find_row(
         .map_err(|_| BindingError::ReadFailed)
 }
 
+/// A single-voice chapter may reuse a binding, but cannot create one by ranking
+/// unbound references. Keep the original choice even when it needs repair.
+pub(crate) async fn narrator_binding(
+    db: &impl ConnectionTrait,
+    project_id: &str,
+) -> Result<Option<BindingView>, BindingError> {
+    find_row(db, project_id, &BindingTarget::Narrator)
+        .await?
+        .as_ref()
+        .map(row_view)
+        .transpose()
+}
+
 /// Confirm the target is bindable now: character targets must reference an
 /// existing validated identity of this project; narrator always binds.
 pub(super) async fn ensure_target(

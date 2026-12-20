@@ -114,20 +114,15 @@ test("nothing to inherit is reported as a full new version", async ({ page }) =>
   await expect(bar.getByText("生成中 2/4", { exact: true })).toBeVisible();
 });
 
-test("a narrator frozen from a library binding stays a library voice on retake", async ({ page }) => {
+test("the checked project narrator outranks preset suggestions and survives a retake", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await stubAudio(page);
-  await page.goto(workspace);
+  await page.goto(workspace + "&boundNarrator=1");
+  const settings = page.getByRole("button", { name: "本书音频设置", exact: true });
+  await settings.click();
+  await expect(page.getByRole("combobox", { name: "选择音色" })).toContainText("山风");
+  await page.keyboard.press("Escape");
   const bar = await startNarration(page);
-  // The book has no explicit preset. The host resolved a confirmed project binding.
-  await page.evaluate(() => {
-    const { run, units } = window.fixture.audio;
-    const model = { backend: "qwen", model: "1.7b-base", device: "metal" };
-    run.models = [model];
-    for (const unit of units)
-      Object.assign(unit, { voice: { kind: "library", id: "fixture-voice" }, model });
-    run.revision++;
-  });
   await finish(page);
   await expandChapterTrack(page);
   await openRightView(page, "inspector");
@@ -141,6 +136,34 @@ test("a narrator frozen from a library binding stays a library voice on retake",
       input: { mode: "narrator", voice: { kind: "library", id: "fixture-voice" } },
     });
   await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
+});
+
+test("resuming keeps a confirmed library narrator but a changed binding rechecks the project", async ({ page }) => {
+  await stubAudio(page);
+  await page.goto(workspace + "&boundNarrator=1");
+  const bar = await startNarration(page);
+  await bar.getByRole("button", { name: "停止生成", exact: true }).click();
+  await bar.getByRole("button", { name: "继续生成", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(c => c.command === "chapter_audio_start").at(-1)?.args))
+    .toMatchObject({
+      request: { kind: "resume", run_id: "narrator-run" },
+      input: { mode: "narrator", voice: { kind: "library", id: "fixture-voice" } },
+    });
+  await finish(page);
+  await page.evaluate(() => {
+    window.fixture.projectNarrator = { kind: "preset", backend: "kokoro", model: "1.1-zh", voice: "zf_001" };
+    window.fixture.audio.arrangement.stale = true;
+    window.fixture.audio.run.revision++;
+  });
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(c => c.command === "chapter_audio_check").at(-1)?.args))
+    .toMatchObject({
+      input: { mode: "narrator", voice: null },
+      inheritFrom: "narrator-run",
+    });
+  expect(await page.evaluate(() => window.fixture.audio.units[0].voice))
+    .toEqual({ kind: "library", id: "fixture-voice" });
 });
 
 test("retakes wait for an explicit decision and are adopted or discarded in place", async ({ page }) => {

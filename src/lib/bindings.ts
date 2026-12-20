@@ -709,6 +709,8 @@ export type ChapterAudioCheck = ChapterAudioCheck_Serialize | ChapterAudioCheck_
 
 export type ChapterAudioCheck_Deserialize = {
 	ready: boolean,
+	/**  Actual single-voice selection, including blocked bindings that need repair. */
+	narrator?: VoiceRef | null,
 	blockers: ChapterAudioBlocker_Deserialize[],
 	plan?: ChapterAudioPlanSummary | null,
 	/**  仅在给出沿用来源且计划就绪时返回。 */
@@ -717,6 +719,8 @@ export type ChapterAudioCheck_Deserialize = {
 
 export type ChapterAudioCheck_Serialize = {
 	ready: boolean,
+	/**  Actual single-voice selection, including blocked bindings that need repair. */
+	narrator: VoiceRef | null,
 	blockers: ChapterAudioBlocker_Serialize[],
 	plan: ChapterAudioPlanSummary | null,
 	/**  仅在给出沿用来源且计划就绪时返回。 */

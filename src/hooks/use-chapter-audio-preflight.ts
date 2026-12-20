@@ -11,6 +11,7 @@ import {
   type ChapterAudioPlanSummary,
   type ChapterAudioRedo,
   commands,
+  type VoiceRef,
 } from "@/lib/bindings";
 
 /** Preflight results apply only to the exact input and generation plan that requested them. */
@@ -42,6 +43,7 @@ export function useChapterAudioPreflight({
     blockers?: ChapterAudioBlocker[];
     redo?: ChapterAudioRedo | null;
     plan?: ChapterAudioPlanSummary | null;
+    narrator?: VoiceRef | null;
   } | null>(null);
   const checkSerial = useRef(0);
   const validationScope = useRef(validationKey);
@@ -78,6 +80,7 @@ export function useChapterAudioPreflight({
           blockers: next.blockers.length ? next.blockers : undefined,
           redo: next.redo ?? null,
           plan: next.plan ?? null,
+          narrator: next.narrator,
         });
       }
     } catch (error) {

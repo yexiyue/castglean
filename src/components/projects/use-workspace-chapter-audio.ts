@@ -108,7 +108,10 @@ export function useWorkspaceChapterAudio({
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}:${prepared ?? ""}`,
   });
   const currentNarrator =
-    selectedNarrator ?? audio.frozenNarrator ?? narratorVoice;
+    selectedNarrator ??
+    audio.frozenNarrator ??
+    audio.checkedNarrator ??
+    narratorVoice;
   const {
     player,
     setInlineControls,

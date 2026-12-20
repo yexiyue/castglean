@@ -208,7 +208,7 @@ async fn chapter(
         return checkpoint(app, db, batch, index, ChapterStage::Reused).await;
     }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
-        let choices = voice_binding::casting_pool(
+        batch.narrator = voice_binding::single_narrator(
             app,
             batch.device,
             &batch.project,
@@ -216,7 +216,6 @@ async fn chapter(
             batch.purpose(),
         )
         .await?;
-        batch.narrator = choices.default_narrator().cloned();
         anyhow::ensure!(batch.narrator.is_some(), "voice_required");
         batch.save(db).await?;
     }

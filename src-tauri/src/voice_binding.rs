@@ -7,7 +7,7 @@ pub(crate) use automatic::fill_missing;
 pub(crate) use automatic::{CastingScope, casting_needed, commit_cast};
 mod pool;
 pub(crate) use pool::ReadyModel;
-pub(crate) use pool::{casting_pool, load_presets};
+pub(crate) use pool::{casting_pool, load_presets, single_narrator};
 mod catalog;
 pub(crate) mod commands;
 pub(crate) mod comparison;
@@ -29,7 +29,7 @@ pub(crate) use catalog::{
 };
 pub(crate) use profile::{character_genders, save_analyzed_genders};
 pub(crate) use query::{VoiceReferenceView, references_with_titles};
-pub(crate) use store::{BindingView, bindings as project_bindings};
+pub(crate) use store::{BindingView, bindings as project_bindings, narrator_binding};
 pub(crate) use types::{
     BindingError, BindingTarget, CatalogSnapshot, CloneRoute, EffectiveGender, VoiceGender,
     VoiceRef,

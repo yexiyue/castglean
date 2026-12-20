@@ -122,6 +122,44 @@ async fn automatic_cast_commits_the_full_chapter_and_preserves_existing_choices(
 }
 
 #[tokio::test]
+async fn single_narration_only_reads_its_own_binding_and_preserves_missing_routes() {
+    let (_root, db) = fixture_with_character("confirmed").await;
+    let target = BindingTarget::Narrator;
+    assert_eq!(narrator_binding(&db, "project").await.unwrap(), None);
+    for (expected, edit) in [
+        BindingEdit::Bind {
+            clone_route: None,
+            voice: library_voice(),
+            origin: BindingOrigin::Manual,
+        },
+        BindingEdit::Unbind {
+            origin: BindingOrigin::Manual,
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        apply(
+            &db,
+            "project",
+            &target,
+            &uuid::Uuid::new_v4().to_string(),
+            1,
+            expected as u32,
+            &catalog(),
+            edit,
+        )
+        .await
+        .unwrap();
+        let current = narrator_binding(&db, "project").await.unwrap().unwrap();
+        assert_eq!(current.voice, (expected == 0).then(library_voice));
+        assert_eq!(current.clone_route, None);
+        assert_eq!(narrator_binding(&db, "another").await.unwrap(), None);
+        assert_eq!(bindings(&db, "project").await.unwrap(), [current]);
+    }
+}
+
+#[tokio::test]
 async fn library_only_cast_persists_one_clone_route_for_narration_and_fallback() {
     use crate::voice_binding::{CastingScope, casting_needed, commit_cast, pool::CastingPool};
     let (_root, db) = fixture_with_character("confirmed").await;
@@ -159,6 +197,9 @@ async fn library_only_cast_persists_one_clone_route_for_narration_and_fallback()
         .unwrap();
     let rows = bindings(&db, "project").await.unwrap();
     assert_eq!(rows.len(), 2);
+    let narrator = narrator_binding(&db, "project").await.unwrap().unwrap();
+    assert_eq!(narrator.target, BindingTarget::Narrator);
+    assert!(rows.contains(&narrator));
     for row in &rows {
         assert_eq!(row.voice, Some(library_voice()));
         assert_eq!(row.clone_route.as_ref().unwrap().backend, "qwen");
@@ -490,6 +531,7 @@ async fn bind_unbind_rebind_with_revisions_audit_and_replay() {
     let bound = bindings(&db, "project").await.unwrap();
     assert_eq!(bound.len(), 1);
     assert_eq!(bound[0].target, target);
+    assert_eq!(narrator_binding(&db, "project").await.unwrap(), None);
     assert_eq!(bound[0].voice, Some(library_voice()));
     // Wrong expected binding revision is rejected without changes.
     let stale = apply(
