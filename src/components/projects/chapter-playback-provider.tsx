@@ -10,18 +10,18 @@ import {
   useState,
 } from "react";
 import { useVoicePlayer } from "@/components/voices/voice-player";
+import { useBatchPlayback } from "@/hooks/use-batch-playback";
 import { useBufferedPlayback } from "@/hooks/use-buffered-playback";
 import {
   type ChapterPlayerSession,
   useChapterPlayer,
 } from "@/hooks/use-chapter-player";
-import { useBatchPlayback } from "@/hooks/use-batch-playback";
 import { useListeningBookmark } from "@/hooks/use-listening-bookmark";
-import { chapterPlaybackIntent } from "@/lib/chapter-playback";
 import {
-  commands,
   type ChapterAudioStatusView_Serialize,
+  commands,
 } from "@/lib/bindings";
+import { chapterPlaybackIntent } from "@/lib/chapter-playback";
 
 type Source = ChapterAudioStatusView_Serialize | null;
 type ReturnTarget = {
@@ -34,6 +34,7 @@ type ChapterPlaybackContextValue = {
   player: ChapterPlayerSession;
   inlineControls: boolean;
   setInlineControls: (visible: boolean) => void;
+  sourceRunId: string | undefined;
   setSource: (source: Source) => void;
   returnTarget: ReturnTarget | null;
   requestReturn: (target: Omit<ReturnTarget, "id">) => void;
@@ -143,6 +144,7 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
     player,
     inlineControls,
     setInlineControls,
+    sourceRunId: source?.run.id,
     setSource,
     returnTarget,
     requestReturn,

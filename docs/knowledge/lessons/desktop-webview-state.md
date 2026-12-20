@@ -27,3 +27,11 @@
 [弹层测试](../../../e2e/controls/overlay-motion.spec.mjs)在常规和减少动态效果两种模式下检查初始透明度、动画和关闭行为。[紧凑标题与焦点](../../../e2e/controls/dialog-layout.spec.mjs)覆盖键盘、窄窗、长标题和回到原筛选项。[共享控件](../../../e2e/controls/shared-controls.spec.mjs)核对进度宽度与开关动效各自的规则。[模型检查](../../../e2e/settings/model-inventory.spec.mjs)覆盖短检查、无总量、跨页、重试、刷新和换缓存。[试听测试](../../../tests/unit/voice-playback.test.mjs)覆盖异步返回次序与媒体释放。
 
 真实桌面复验还需要在遮挡期间取样。浏览器冻结帧只复现一部分条件，不能代表其他操作系统的窗口调度、设备播放或主观听感。
+
+## 开始听与首段自动播放
+
+2026-12-20，CastGlean 0.1.0。macOS 调试包使用 Qwen 1.7B Base 和本地参考音色时，第二章从发出请求到看到「等待引擎」用了 4.79 秒。这段时间任务还没有编号，左侧仍然显示章名。现在[章节状态](../../../src/hooks/use-chapter-audio.ts)按工程、章节和朗读模式记录请求归属，播放栏在等待受理期间显示「正在准备收听」。禁用按钮还可能表示设置未保存，不能据此推断任务已启动。
+
+在 Chromium 中让 `chapter_audio_start` 延迟返回并在回执里带上可播片段，可复现第二个问题。工作台拿到了任务编号，共享播放器还没接到新的音源。播放计划回来时，播放器发现当前编号与请求起点不同，按过期请求丢弃。界面出现「试听已生成片段」，却没有自动开播。
+
+[工作台](../../../src/components/projects/use-workspace-chapter-audio.ts)等[共享播放器](../../../src/components/projects/chapter-playback-provider.tsx)选中对应任务才启动首段，保留播放意图、切章和版本检查。[回归测试](../../../e2e/chapters/playback-bar-zones.spec.mjs)分别控制受理成功、失败和切章后才返回的顺序，核对只播放一次、失败可重试、迟到的任务不会接管播放。浏览器用例构造了首段随回执到达的顺序，原生实测单独记录。

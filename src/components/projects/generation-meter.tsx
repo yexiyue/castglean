@@ -40,12 +40,28 @@ export function GenerationMeter({
   else if (run.stage === "loading") label = t`加载模型中`;
   else if (run.stage === "queued") label = t`等待引擎`;
   return (
+    <GenerationStatus
+      name={elsewhere ? t`「${run.chapterTitle}」的生成进度` : t`生成进度`}
+      label={label}
+      value={ratio == null ? null : ratio * 100}
+    />
+  );
+}
+
+export function GenerationStatus({
+  label,
+  name = label,
+  value,
+}: {
+  label: string;
+  name?: string;
+  value: number | null;
+}) {
+  return (
     <div className="flex min-w-0 items-center gap-1.5">
       <CircularProgress
-        aria-label={
-          elsewhere ? t`「${run.chapterTitle}」的生成进度` : t`生成进度`
-        }
-        value={ratio == null ? null : ratio * 100}
+        aria-label={name}
+        value={value}
         getAriaValueText={() => label}
         className="size-5 text-muted-foreground"
       />

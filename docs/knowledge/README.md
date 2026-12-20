@@ -13,7 +13,7 @@
 | 记录 | 状态与用途 |
 | --- | --- |
 | [音色目录与应用发行的信任边界](decisions/voice-and-desktop-release.md) | 2026-12-20，音色非商业许可、目录原始字节、逐设备验证及应用更新与系统签名。 |
-| [后台窗口下的操作与焦点](lessons/desktop-webview-state.md) | 2026-12-19，macOS WKWebView 和浏览器。弹层、选中态、折叠与真实进度在暂停动画帧时的复现与处理，还包括试听切换和末尾书签。 |
+| [桌面窗口的操作、焦点与开播时序](lessons/desktop-webview-state.md) | 2026-12-20，macOS WKWebView 和浏览器。涵盖后台窗口的弹层、折叠与进度，试听切换、末尾书签和首段随任务回执到达时的自动播放。 |
 | [32 角色候选制作与听评](../../openspec/changes/add-official-voice-packs/candidate-round.md) | 194 条原创参考、776 对同稿克隆，覆盖统一离线听评和回读复核。[首期定稿](../../openspec/changes/add-official-voice-packs/first-edition.md)按发行人选择交付 22 声，保留设备差异与疑点。 |
 | [工程助手与章节任务](decisions/assistant-chapter-jobs.md) | 2026-12-12，主助手、固定章节列表和收听后台补分析的职责，SQLite v25 所有权、取消与恢复 |
 | [Rust 宿主审计与测试拆分](../../openspec/changes/refactor-rust-audio-host/validation.md#第二轮宿主审计) | 2026-12-12，ohmyrust 0.2.1 无豁免复查方法、测试路径识别、跨任务所有权与 macOS 验证范围 |

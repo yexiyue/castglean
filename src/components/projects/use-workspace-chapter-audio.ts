@@ -112,6 +112,7 @@ export function useWorkspaceChapterAudio({
   const {
     player,
     setInlineControls,
+    sourceRunId,
     setSource,
     returnTarget,
     returnToPlayback,
@@ -170,6 +171,9 @@ export function useWorkspaceChapterAudio({
       setListenRequest(null);
       return;
     }
+    // The first clip can arrive in the start reply, one render before the
+    // shared player receives this run. Keep its stale-playback guard intact.
+    if (sourceRunId !== listenRequest.runId) return;
     const first = unitTimeline(status.units)[0];
     if (first) {
       setListenRequest(null);
@@ -178,7 +182,7 @@ export function useWorkspaceChapterAudio({
         continueBook: true,
       });
     }
-  }, [listenRequest, visible, audio.status, player.start]);
+  }, [listenRequest, visible, audio.status, sourceRunId, player.start]);
   function startChapterAudio(restart?: boolean) {
     if (!visible || readOnly || !settingsReady) return;
     void afterPauseExit(async () => {

@@ -49,6 +49,58 @@ function expectStableBar(state) {
   expect(state.actions.some((action) => action.clipped)).toBe(false);
 }
 
+async function holdFirstStart(page) {
+  await page.evaluate(() => {
+    const ipc = window.__TAURI_INTERNALS__;
+    const invoke = ipc.invoke;
+    ipc.invoke = async (command, args, options) => {
+      if (command === "chapter_audio_start") {
+        ipc.invoke = invoke;
+        await new Promise((resolve, reject) => {
+          window.finishStart = (ok) => ok ? resolve() : reject("busy");
+        });
+      }
+      return invoke(command, args, options);
+    };
+  });
+}
+
+test("a late start after leaving the chapter cannot take over playback", async ({ page }) => {
+  await stubAudio(page);
+  await page.goto(workspace);
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  await holdFirstStart(page);
+  await bar.getByRole("button", { name: "开始听", exact: true }).click();
+  const preparing = bar.getByRole("progressbar", { name: "正在准备收听" });
+  await expect(preparing).toBeVisible();
+  await page.getByRole("button", { name: "下一章", exact: true }).click();
+  await expect(preparing).toHaveCount(0);
+  await page.evaluate(() => window.finishStart(true));
+  await expect(bar.getByRole("progressbar", { name: /的生成进度/ })).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "chapter_audio_playback"))).toHaveLength(0);
+});
+
+test("a pending start belongs to its chapter and clears after failure", async ({ page }) => {
+  await stubAudio(page);
+  await page.goto(workspace);
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  const play = bar.getByRole("button", { name: "开始听", exact: true });
+  const preparing = bar.getByRole("progressbar", { name: "正在准备收听" });
+  await expect(play).toBeEnabled();
+  await holdFirstStart(page);
+  await play.click();
+  await expect(preparing).toBeVisible();
+  await page.getByRole("button", { name: "下一章", exact: true }).click();
+  await expect(preparing).toHaveCount(0);
+  await page.getByRole("button", { name: "上一章", exact: true }).click();
+  await expect(preparing).toBeVisible();
+  await page.evaluate(() => window.finishStart(false));
+  await expect(preparing).toHaveCount(0);
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+});
+
 for (const locale of ["zh", "en"]) {
   for (const width of [1440, 900]) {
     test(`status stays read-only on the left while controls gather on the right (${locale}, ${width}px)`, async ({ page }) => {
@@ -68,9 +120,23 @@ for (const locale of ["zh", "en"]) {
       ]);
       expectStableBar(idle);
 
+      // 命令已发出、任务尚未受理，不能用禁用按钮代替进度。
+      const play = bar.getByRole("button", { name: text(locale, "开始听", "Start listening"), exact: true });
+      const label = text(locale, "正在准备收听", "Preparing playback");
+      const preparing = bar.getByRole("progressbar", { name: label });
+      await holdFirstStart(page);
+      await play.click();
+      await expect(play).toBeDisabled();
+      await expect(preparing).toBeVisible();
+      await expect(preparing).not.toHaveAttribute("aria-valuenow", /.+/);
+      const waiting = await layout(bar);
+      expect(waiting.statusText).toContain(label);
+      expectStableBar(waiting);
+      await page.evaluate(() => window.finishStart(true));
       // 首段已能播放后，计时优先，制作计数放进播放列表。
-      await bar.getByRole("button", { name: text(locale, "开始听", "Start listening"), exact: true }).click();
       await expect(bar.getByRole("button", {name: text(locale,"暂停","Pause"),exact:true})).toBeVisible();
+      await expect(preparing).toHaveCount(0);
+      expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "chapter_audio_playback"))).toHaveLength(1);
       const generating = await layout(bar);
       expect(generating.statusText).toMatch(/0:00\s*\/\s*0:02/);
       expect(generating.actions.map((action) => action.label)).toEqual([

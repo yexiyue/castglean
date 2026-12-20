@@ -12,7 +12,10 @@ import {
   SquareCheckIcon,
   SquareIcon,
 } from "@/components/icons";
-import { GenerationMeter } from "@/components/projects/generation-meter";
+import {
+  GenerationMeter,
+  GenerationStatus,
+} from "@/components/projects/generation-meter";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -1109,7 +1112,8 @@ export function ChapterAudioControls({
   else if (!browsing && !queue.waiting && recoveryShown && recovery.status)
     summary = recovery.status;
   else if (!sessionClock && !queue.waiting) {
-    if (listening.preparing) summary = t`正在准备收听`;
+    if (listening.preparing || (audio.startingHere && !active))
+      summary = <GenerationStatus label={t`正在准备收听`} value={null} />;
     else if (listeningIssue)
       summary = <span role="alert">{listeningIssue}</span>;
     else if (needsCheck)

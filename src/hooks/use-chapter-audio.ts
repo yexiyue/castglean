@@ -151,7 +151,7 @@ export function useChapterAudio(
   const [failure, setFailure] = useState<"busy" | "failed" | "changed" | null>(
     null,
   );
-  const [starting, setStarting] = useState(false);
+  const [startingScope, setStartingScope] = useState<string | null>(null);
   const [decision, setDecision] = useState<"failed" | "conflict" | null>(null);
   const [deciding, setDeciding] = useState(false);
   const [versions, setVersions] = useState<ChapterAudioRunView[] | null>(null);
@@ -388,7 +388,7 @@ export function useChapterAudio(
       )
         return undefined;
       pendingStart.current = true;
-      setStarting(true);
+      setStartingScope(key);
       setFailure(null);
       setDecision(null);
       try {
@@ -432,7 +432,7 @@ export function useChapterAudio(
         return undefined;
       } finally {
         pendingStart.current = false;
-        setStarting(false);
+        setStartingScope(null);
       }
     },
     [
@@ -582,7 +582,9 @@ export function useChapterAudio(
     plan: preflight?.plan ?? null,
     applyArrangement,
     failure,
-    starting: starting || !canGenerate,
+    starting: startingScope !== null || !canGenerate,
+    // A disabled action can also mean unsaved settings or a different chapter.
+    startingHere: startingScope === key,
     checking,
     preflight: preflight?.state ?? "unchecked",
     start,
