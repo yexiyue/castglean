@@ -1,5 +1,7 @@
 # CastGlean 桌面有声书工作台企划
 
+[CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 已公开。首版的系统拦截风险与平台范围见[发布说明](../../.github/release-notes/v0.1.0.md)。
+
 官方音色可以按需下载，也可在「音色中心 → 导入音色包」多选从同一发行取得的原包。[离线导入](voice-center-validation.md#离线原包导入)按宿主验过的内容显示使用条件，导入成功后可直接选声。模型与试听样音另行准备。
 
 2026-12-19 [桌面操作与验收](../../openspec/changes/streamline-desktop-listening/validation.md)覆盖书架、工作台、助手、角色、制作结果、模型、音色和设置。资源表格将阶段与进度环放在同一列，独立任务和详情用进度条。弹窗标题与关闭按钮同排，技术信息、动态进度和错误跟随操作对象。

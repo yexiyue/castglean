@@ -2,13 +2,24 @@
 
 ## 2026-12-20 首个稳定版 0.1.0
 
+### 公开交付
+
+[0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 于 2026-12-20 06:05 UTC 公开，发行提交为 [`0c58e118`](https://github.com/yexiyue/castglean/commit/0c58e11807954e759116ca5500473f38e1e46462)。[发布流水线](https://github.com/yexiyue/castglean/actions/runs/50584016601) 构建两平台成品，汇总时验证两个更新签名，发布前检查草稿文件和摘要，发布后匿名回读 Latest 更新清单与公开资产。见[构建清单](https://github.com/yexiyue/castglean/releases/download/v0.1.0/build-manifest.json)和[摘要](https://github.com/yexiyue/castglean/releases/download/v0.1.0/SHA256SUMS)。
+
+| 平台 | 本次发布流水线覆盖 | 尚未验收 |
+| --- | --- | --- |
+| macOS Apple Silicon | DMG、临时签名、更新归档和正式更新签名 | 未做 Developer ID 签名或公证。首版成品的 Gatekeeper 提示、干净安装、更新和章节制作未另测 |
+| Windows x64 | 托管 Windows 2022 将当批 NSIS 安装到临时目录，检查桌面宿主、CUDA worker 和许可，启动 WebView2 打开 22 声目录，更新签名通过 | 无平台签名。SmartScreen、缺少 WebView2、真实 CUDA 设备与首版成品的章节制作未另测 |
+
+最后一次修改让同章旁白预检随工程绑定更新。修正测试桩后，Chromium 先复现旧音色，修复后 Chromium 与 WebKit 专项通过。上一提交的完整浏览器套件在 238 项通过后主动停止，未跑完。首发仅跟随发布流水线，没有追加独立的安装、试听或更新实测。下个稳定版从 0.1.0 验证原位升级、工程数据回读、运行库复用与异常恢复。
+
 ### 发行前验证
 
 - 应用、前端、Tauri 配置和 Cargo 锁文件均为 0.1.0。[引擎提交](https://github.com/yexiyue/talechime/commit/98d3f3870d385d214ebba2603b6c82eeeb0a721b)通过 [CI](https://github.com/yexiyue/talechime/actions/runs/50571437868) 与 [macOS、Ubuntu、Windows 性能契约测试](https://github.com/yexiyue/talechime/actions/runs/50571437796)。性能契约不包含本批听感验收。
 - 稳定环境的标签准入仅为 `v0.1.0`。正式更新公钥摘要固定于 [desktop-build.json](../../../.github/desktop-build.json)，与候选公钥不同。两个更新目标均要求签名版本匹配。首版平台签名例外、安装拦截风险及未测范围见[发布说明](../../../.github/release-notes/v0.1.0.md)。
 - Python 发布脚本共 11 项测试通过，包含调试配置隔离、测试密钥的原件与改动件检查、错误版本、错平台、缺失或改变的文件、跨渠道公钥、错误目标链接、签名不符及首版后的平台证书恢复。actionlint 检查通过，1.7.12 对已有并发字段 `queue` 的诊断单独排除。
-- 浏览器夹具 476 项、前端单元测试 181 项通过。中文和英文各 2,962 条文案，英文缺译为零。类型、构建与界面边界检查通过。实际参考音色、回读分歧和设备限制单列于[音色发行核验](../add-official-voice-packs/first-edition.md)。
-- 固定正式目录后 macOS 上 Rust 宿主库 704 项通过、26 项默认忽略。另显式运行真实目录下载与缓存复用。格式、Specta 绑定、模型注册、全目标 Clippy 与 rustdoc 均通过。Windows 装包的目录检查脚本已在 Chromium 测试宿主通过，实际 WebView2 验证单列。
+- 首发准备期间，前端单元测试 181 项通过。中文和英文各 2,981 条文案，英文缺译为零。离线导入相关的 Chromium 与 WebKit 各 13 项通过。实际参考音色、回读分歧和设备限制单列于[音色发行核验](../add-official-voice-packs/first-edition.md)。
+- 离线导入修复后 macOS 上 Rust 宿主库 710 项通过、26 项默认忽略。另显式运行真实目录下载与缓存复用。格式、Specta 绑定、模型注册、全目标 Clippy 与 rustdoc 均通过。Windows 装包的目录检查脚本已在 Chromium 测试宿主通过，实际 WebView2 验证单列。
 
 ### 开发桥隔离
 

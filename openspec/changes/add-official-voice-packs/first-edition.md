@@ -65,6 +65,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
 
 ## 桌面接入
 
+[桌面稳定版 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 内置本期 22 声的固定目录。应用按需获取音色包和试听，合成模型另行下载。打包和安装范围见[发行记录](../release-desktop-app/validation.md)。
+
 [离线原包导入](../../../docs/desktop-studio/voice-center-validation.md#离线原包导入)在空库通过。使用系统选择器批量导入改名的 22 个 `.voice`，移走原文件后重启，全部保留本机身份并在官方目录显示已安装。
 
 在 macOS 隔离目录用本期目录实测[取消、恢复、全量安装与试听](../../../docs/desktop-studio/voice-center-validation.md#macos-原生窗口)。远川搭配 Qwen 1.7B Base 在 Metal 完成[两章连续播放和库旁白重录](../../../docs/desktop-studio/chapter-audio-validation.md#2026-12-20-官方库旁白重录)。晴汀另在不同工程完成[跨进程续录和两章批量制作](../../../docs/desktop-studio/chapter-audio-validation.md#2026-12-20-工程旁白与跨进程续录)。这些结果来自调试包，公开安装包的复核单列在[应用发行记录](../release-desktop-app/validation.md)。

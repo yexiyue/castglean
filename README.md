@@ -1,8 +1,20 @@
 # CastGlean
 
-章节交互简化（2026-11-13）：已接当前章右侧角色归属与声音设置，AI 校验结果直接可用，下拉修改立即保存，失败可重试并沿用宿主撤销；音色搜索/模型筛选、共享资源订阅、停顿失焦或回车保存和底部单一主要播放器已接入。导入改为先选 TXT、文件名预填名称、同屏编码预览后提交。原文、稳定身份、人工保护及历史音频保持；来源范围变化的重分析仍保留独立候选。自动化和原生验证边界见 `openspec/changes/archive/2026-11-19-simplify-chapter-workflow/validation.md`。
+用本地语音模型把 TXT 做成有声书。可以直接听第一章，也可以给角色分配声音、重录台词，最后导出整章 WAV。
 
-面向个人的桌面有声书制作应用：从本地小说原文完成章节分析、角色与音色绑定、顺序生成和试听。模型提出建议，宿主验证结果，用户保留制作决定权。
+**[下载 CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0)** · [macOS Apple Silicon](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.1.0/SHA256SUMS)
+
+首版 Mac 应用使用临时签名，未经 Apple 公证。Windows 应用和安装器未签名。Gatekeeper 或 SmartScreen 可能拦截安装。两个平台的应用内更新均使用正式渠道的独立密钥签名。候选版工程不会自动迁移，请先备份数据。
+
+### 用官方音色朗读
+
+1. 在「音色中心 → 官方音色」试听并下载喜欢的声音。已有官方原包时，可在「导入音色包」里多选 `.voice` 文件。模型权重需单独准备。
+2. 导入 TXT，打开「工程角色 → 旁白」，选择本地音色并绑定。将朗读模型设为「Qwen3 1.7B · 克隆音色」。其他角色也可以分别选声。
+3. 回到「章节制作」点「开始听」。本书单独指定的旁白优先于工程绑定，已采用的录音会保留。要导出当前版本，在「制作结果」点「导出 WAV」。
+
+[首批 22 个中文音色](https://huggingface.co/datasets/yexiyue/castglean-voices)只允许非商业用途。公开分发、试听、参考克隆与合成须署名 CastGlean 并标明 AI 合成。请阅读[使用条件与适配记录](openspec/changes/add-official-voice-packs/first-edition.md)。
+
+### 功能概览
 
 普通 UTF-8 单本 TXT 可从首页拖入，自动进入首章。默认「开始听」使用可用旁白，首段生成后开始播放；书架可恢复上次播放位置。缺少可用旁白时根据正文语言和本机设备提供模型准备建议。角色选角可对同一段文字盲听两个候选；试听和章节重录的本地反馈用于后续自动选择。自动选择朗读模型的顺序可在设置的「朗读」分区查看、拖动调整或恢复为系统排序，默认旁白、未绑定角色与首次准备推荐共用这一顺序。[个性化路由规格](openspec/changes/personalize-tts-routing/design.md)
 
@@ -159,7 +171,8 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] 章节音频工作台：可直接用单音色朗读整章，也可直接请求多角色收听，由宿主按需准备角色与音色。播放栏中央可直接开始听、继续、暂停或重试。本书音频设置保存旁白音色、语音模型（随音色选择）、朗读模式及合成设备，切章和重启后沿用。合成设备默认自动，结合当前模型、正文语言和本机设备证据选择 CPU、Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。「制作结果」按工程展示最多五条最近任务，活动任务优先。打开记录只切换章节。WAV 导出保留在宿主，页面导出入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
-- [ ] 首个桌面安装包与自动更新。RC 11 完成 Apple Silicon DMG 与统一 Windows x64 NSIS 的构建和 Tauri 签名草稿汇总，此后由版本标签自动发布；[RC 16](https://github.com/yexiyue/castglean/releases/tag/v0.1.0-rc.16)（2026-12-12）已公开为预发布，双平台构建、更新签名、草稿复验和公开资产匿名下载校验均通过。Windows 默认使用 CPU，模型中心可为受支持的 Kokoro 模型按需启用 CUDA。RTX 5070 已用调试包验证 CUDA 生成、播放与 WAV 导出。签名候选包的装包、更新和运行库复用，以及稳定平台签名仍待验收。首个稳定版 0.1.0 例外采用 macOS 临时签名、无公证和 Windows 未签名，保留独立正式更新签名。[构建](https://github.com/yexiyue/castglean/actions/runs/48928616984) · [验收记录](openspec/changes/release-desktop-app/validation.md)
+- [x] [首个桌面稳定版 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。
+- [ ] 后续正式版的平台证书签名、Apple 公证、全新环境安装与稳定版跨版本升级待验收。见[发行记录](openspec/changes/release-desktop-app/validation.md)。
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
 - [x] 助手结果卡就地领域操作（`agent-card-direct-operations`）：统一三段式工具卡（展示行/进度/结果面，结果区折叠态外可见），选角建议卡内逐目标试听与采用绑定/画像（复用角色中心面板）、分章候选卡内整套采用/放弃、归属候选卡内采用/放弃并保留检查器段级修正；全部走既有幂等命令、宿主零改动。浏览器已覆盖归属候选原命令重试、选角进度锚定、选角卡内采用和分章整套采用；桌面真窗口验收待做，见[验证](openspec/changes/agent-card-direct-operations/validation.md)
