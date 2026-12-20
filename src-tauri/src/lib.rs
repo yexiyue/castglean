@@ -251,7 +251,7 @@ pub fn run() {
 
     let invoke_handler = specta.invoke_handler();
     let builder = tauri::Builder::default();
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, feature = "mcp-development"))]
     let builder = builder.plugin(
         tauri_plugin_mcp_bridge::Builder::new()
             .bind_address("127.0.0.1")

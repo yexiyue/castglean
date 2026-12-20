@@ -22,6 +22,8 @@ Windows 签名需要能在 runner 上由 SignTool 使用的受信任签名身份
 
 ## 发布前自检
 
+发行时不合并 `tauri.mcp.conf.json`，也不启用 `mcp-development` 或 `--all-features`。分别检查默认宿主和 Windows 的 `cuda-worker` 依赖树，确认未引入 `tauri-plugin-mcp-bridge`。从更新包和安装器检查主程序及 worker 的桥接命令与插件标记，启动实物后用系统控件复核常用操作。
+
 先在仓库根执行 `python3 -B -m unittest discover -s .github/scripts`。安装 `minisign` 时还会用临时测试密钥验证签名原件可读、文件替换后拒绝。CI 的草稿任务安装校验工具后会单独复跑该项。使用 `RELEASE_TAG=v0.1.0 python3 -B .github/scripts/desktop_release.py certificates` 核对版本与本次平台策略。该命令只读取标签、包版本、锁文件与发布说明。
 
 汇总任务核对应用和引擎提交、同一工作流运行、标签、目标三元组、完整文件集合和摘要，生成更新清单后从磁盘复读。只有两项平台的公开下载地址都指向该标签的指定 HTTPS 文件、清单签名和旁边的签名文件一致、签名版本和实际文件相符时才生成总校验表。

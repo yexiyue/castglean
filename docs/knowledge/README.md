@@ -50,7 +50,7 @@
 | [首次使用引导](decisions/first-run-onboarding.md) | 桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化。2026-12-02 移除设置内「使用指南」。真实导入后自动收尾未在原生窗口走完 |
 | [Tauri 2 拖放导入链路与事件模拟](lessons/tauri-drag-drop-import.md) | 已实现（macOS 实证）：onDragDropEvent 四事件 + 全窗口接收；宿主校验收敛 `select_many`；e2e 用 fixture `fireDragEvent`，真实验收在 webview；2026-12-08 补充：原生拖放下没有现成的拖放组件，拖放区只做外观层 内 emit 对象 payload（tauri-mcp `ipc-emit-event` 会把 payload 字符串化导致监听器静默失效） |
 | [组件内变体覆盖需提升特异性](lessons/tailwind-variant-specificity.md) | 已验证；2026-12-08 更正：`cn` 0.5.1 会合并同名的标准工具类，但认不出 `rounded-surface` 这类自定义命名，两者并存时仍靠 CSS 源顺序；变体类挂 `data-[variant=…]` 属性选择器；当时的 Card `variant="section"` 已随官方基线删除，做法仍适用于现行共享组件 |
-| [tauri-mcp 验证的连接前提与截图伪影](lessons/tauri-mcp-bridge-verification.md) | 已验证（Windows）：桥接需 `withGlobalTauri` 与 `mcp-bridge:default` 同时配置，缺一则 webview 侧命令全超时；html2canvas 对 input 占位文字失真，像素判断用 PrintWindow 对照 |
+| [桌面调试桥隔离与截图核验](lessons/tauri-mcp-bridge-verification.md) | 2026-12-20，macOS 实测专用开发窗口与常规窗口。Windows 开发调试需同时启用全局 API 和桥权限，输入框像素用原生截图复核 |
 | [设置浮层的浏览器验证与 Playwright 定位器](lessons/settings-panel-browser-verification.md) | 已验证（Windows）：隐藏分区常驻挂载使宽定位器严格模式歧义，优先 `getByLabel`/`:visible` 限定；`isTauri()` 查 `window.isTauri`；`?theme=`/`?locale=` 仅 fixture 服务器生效；tailwind-rules 测试在 Windows 平台性失败 |
 | [静阅青设计系统方案](../desktop-studio/design-system-proposal.md) | 视觉部分为历史方案，2026-11-18 被官方基线取代；表单接线、共享控件封装与恢复动作等工程交付仍在生效。2026-11-23 对账：剩余文档回写、`manual-attribution-dialog` 统一接线与真实窗口验收，见[对账说明](../../openspec/changes/unify-forms-theme-and-interactions/tasks.md)；[Tailwind 纪律调研](../research/tailwind-design-system-governance.md)含 Biome 本机探针，[表单调研](../research/form-components-and-state.md)记录选型依据 |
 | [音色包导出原位反馈](../desktop-studio/voice-center-validation.md#2026-11-30-音色包导出原位反馈) | 导出控件绑定真实任务，打包计数与保存阶段分别呈现。脱离触发位置后通过任务入口回看。 |

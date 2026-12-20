@@ -6,9 +6,14 @@
 
 - 应用、前端、Tauri 配置和 Cargo 锁文件均为 0.1.0。[引擎提交](https://github.com/yexiyue/talechime/commit/98d3f3870d385d214ebba2603b6c82eeeb0a721b)通过 [CI](https://github.com/yexiyue/talechime/actions/runs/50571437868) 与 [macOS、Ubuntu、Windows 性能契约测试](https://github.com/yexiyue/talechime/actions/runs/50571437796)。性能契约不包含本批听感验收。
 - 稳定环境的标签准入仅为 `v0.1.0`。正式更新公钥摘要固定于 [desktop-build.json](../../../.github/desktop-build.json)，与候选公钥不同。两个更新目标均要求签名版本匹配。首版平台签名例外、安装拦截风险及未测范围见[发布说明](../../../.github/release-notes/v0.1.0.md)。
-- Python 发布脚本共 10 项测试通过，包含测试密钥的原件与改动件检查、错误版本、错平台、缺失或改变的文件、跨渠道公钥、错误目标链接、签名不符及首版后的平台证书恢复。actionlint 检查通过，1.7.12 对已有并发字段 `queue` 的诊断单独排除。
+- Python 发布脚本共 11 项测试通过，包含调试配置隔离、测试密钥的原件与改动件检查、错误版本、错平台、缺失或改变的文件、跨渠道公钥、错误目标链接、签名不符及首版后的平台证书恢复。actionlint 检查通过，1.7.12 对已有并发字段 `queue` 的诊断单独排除。
 - 浏览器夹具 476 项、前端单元测试 181 项通过。中文和英文各 2,962 条文案，英文缺译为零。类型、构建与界面边界检查通过。实际参考音色、回读分歧和设备限制单列于[音色发行核验](../add-official-voice-packs/first-edition.md)。
 - 固定正式目录后 macOS 上 Rust 宿主库 704 项通过、26 项默认忽略。另显式运行真实目录下载与缓存复用。格式、Specta 绑定、模型注册、全目标 Clippy 与 rustdoc 均通过。Windows 装包的目录检查脚本已在 Chromium 测试宿主通过，实际 WebView2 验证单列。
+
+### 开发桥隔离
+
+- macOS arm64、Windows x64 默认目标以及 Windows 的 `cuda-worker` 依赖树均无调试桥。开发配置单独启用插件。两平台 RC.16 曾包含调试权限字符串，未据此推断存在监听。
+- macOS 26.6.2 隔离目录下以同一前端分别构建两份调试包，均通过本机签名结构检查。开发窗口的回环监听 PID 与启动进程一致，能连接并通过页面执行读取 22 声。常规窗口未发现 TCP 监听、桥命令或插件实现标记。用系统辅助功能进入官方音色，核对 22 个试听入口、非商业用途提示，再打开「晚风」制作结果并确认当前版本与导出 WAV 入口。
 
 ## 历次本地检查
 

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,33 @@ import desktop_release as release
 
 class StopBeforeBuild(Exception):
     pass
+
+
+class DevelopmentConfig(unittest.TestCase):
+    def test_debug_bridge_is_opt_in(self):
+        cargo = tomllib.loads((release.TAURI / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertTrue(cargo["dependencies"]["tauri-plugin-mcp-bridge"]["optional"])
+        self.assertEqual(cargo["features"]["mcp-development"], ["dep:tauri-plugin-mcp-bridge"])
+        for feature in ("default", "cuda-worker"):
+            self.assertNotIn("mcp-development", cargo["features"].get(feature, []))
+
+        for name in ("tauri.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json"):
+            config = release.read_json(release.TAURI / name)
+            self.assertFalse(config.get("app", {}).get("withGlobalTauri", False), name)
+            self.assertNotIn("mcp-development", config.get("build", {}).get("features", []), name)
+        for path in (release.TAURI / "capabilities").glob("*.json"):
+            self.assertNotIn("mcp-bridge:", path.read_text(encoding="utf-8"), path.name)
+
+        dev = release.read_json(release.TAURI / "tauri.mcp.conf.json")
+        self.assertIn("mcp-development", dev["build"]["features"])
+        self.assertTrue(dev["app"]["withGlobalTauri"])
+        capabilities = dev["app"]["security"]["capabilities"]
+        self.assertIn("default", capabilities)
+        self.assertIn("windows-frame", capabilities)
+        self.assertTrue(any(
+            isinstance(c, dict) and "mcp-bridge:default" in c["permissions"]
+            for c in capabilities
+        ))
 
 
 class DesktopPolicy(unittest.TestCase):

@@ -1,9 +1,13 @@
 {
+  "build": {
+    "features": ["mcp-development"]
+  },
   "app": {
     "withGlobalTauri": true,
     "security": {
       "capabilities": [
         "default",
+        "windows-frame",
         {
           "identifier": "mcp-development",
           "windows": [

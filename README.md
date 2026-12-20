@@ -68,7 +68,8 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 ```bash
 pnpm install        # 安装前端依赖
-pnpm desktop:dev    # 桌面开发模式，启用仅本机的 MCP 调试桥
+pnpm tauri dev      # 常规桌面窗口
+pnpm desktop:dev    # 加载专用开发配置，启用仅本机的 MCP 调试桥
 pnpm build          # 前端类型检查与构建
 cd src-tauri && cargo check   # 校验 Rust 宿主
 ```

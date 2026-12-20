@@ -1,6 +1,8 @@
 # 桌面 MCP 调试
 
-使用 `pnpm desktop:dev` 启动真实 CastGlean 开发窗口。命令合并 `src-tauri/tauri.mcp.conf.json`，在该开发运行启用全局 Tauri API 和 `mcp-bridge:default` 权限；插件只在 `debug_assertions` 构建注册，监听 `127.0.0.1`，默认端口 9223（占用时顺延）。常规发布配置不启用全局 API 或桥权限。
+使用 `pnpm desktop:dev` 启动开发窗口。命令合并 [tauri.mcp.conf.json](../../src-tauri/tauri.mcp.conf.json)，启用 Cargo 特性 `mcp-development`、全局 Tauri API 和主窗口的 `mcp-bridge:default` 权限，并保留默认权限和 Windows 窗口命中测试。插件注册还要求 `debug_assertions`。它只监听 `127.0.0.1`，默认端口 9223，遇占用时顺延。
+
+`pnpm tauri dev` 使用常规配置，可用于验证无桥窗口。发行构建保持默认配置，禁止合并开发配置或启用全部 Cargo 特性。参见[隔离与核验记录](../knowledge/lessons/tauri-mcp-bridge-verification.md)。
 
 ```sh
 tauri-mcp driver-session start --port 9223
