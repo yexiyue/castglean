@@ -593,8 +593,8 @@ msgstr "TXT import mode"
 #~ msgstr "WAV export cancelled"
 
 #: src/components/projects/chapter-wav-export.tsx
-#~ msgid "WAV 导出进度"
-#~ msgstr "WAV export progress"
+msgid "WAV 导出进度"
+msgstr "WAV export progress"
 
 #: src/routes/new.tsx
 #~ msgid "一个完整 TXT 按标题自动分章，导入后可再手动调整。"
@@ -1857,8 +1857,8 @@ msgid "再次导出"
 msgstr "Export again"
 
 #: src/components/projects/chapter-wav-export.tsx
-#~ msgid "再次导出 WAV"
-#~ msgstr "Export WAV again"
+msgid "再次导出 WAV"
+msgstr "Export WAV again"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "再次核对后停止恢复"
@@ -2814,6 +2814,7 @@ msgstr "Cancel preparation"
 msgid "取消发送"
 msgstr "Cancel sending"
 
+#: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/voice-export-control.tsx
 msgid "取消导出"
 msgstr "Cancel export"
@@ -2847,6 +2848,10 @@ msgstr "Cancel track drag"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "受理章节分析"
 #~ msgstr "Request chapter analysis"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "另有任务正在进行，请稍后重试。"
+msgstr "Another task is running. Try again shortly."
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "只会处理本章尚未标注的原文，已有归属会保留。"
@@ -3107,6 +3112,11 @@ msgstr "Place the cursor in the source, or use arrow keys to choose a split posi
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "在文件夹中显示"
 msgstr "Show in folder"
+
+#. placeholder {0}: job.filename
+#: src/components/projects/chapter-wav-export.tsx
+msgid "在文件夹中显示 {0}"
+msgstr "Show {0} in folder"
 
 #: src/components/models/model-center.tsx
 #~ msgid "在本地分析中文段落的情绪。在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
@@ -3650,8 +3660,13 @@ msgid "导入音色包"
 msgstr "Import voice bundle"
 
 #: src/components/projects/chapter-wav-export.tsx
-#~ msgid "导出 WAV"
-#~ msgstr "Export WAV"
+msgid "导出 WAV"
+msgstr "Export WAV"
+
+#. placeholder {0}: Math.floor(value)
+#: src/components/projects/chapter-wav-export.tsx
+msgid "导出中 {0}%"
+msgstr "Exporting {0}%"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "导出为 Markdown"
@@ -3666,6 +3681,10 @@ msgstr "Export tasks"
 #: src/components/settings/about-settings.tsx
 msgid "导出最近日志与应用信息，用于问题排查；不包含小说正文与密钥。"
 msgstr "Export recent logs and app info for troubleshooting; no novel text or secrets included."
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "导出失败，请检查录音和保存位置。"
+msgstr "Export failed. Check the recording and destination."
 
 #. 诊断导出失败提示
 #: src/components/settings/about-settings.tsx
@@ -4142,6 +4161,10 @@ msgstr "Cancelled. Voices already imported are kept."
 msgid "已取消删除，音色仍保留在库中。"
 msgstr "Deletion cancelled. The voice remains in your library."
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "已取消导出"
+msgstr "Export cancelled"
+
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "已取消生成"
 #~ msgstr "Generation cancelled"
@@ -4214,8 +4237,13 @@ msgid "已导入的音色会保留。重新检查原音色包后，可跳过已�
 msgstr "Imported voices are kept. Check the original package again and skip voices already in your library."
 
 #: src/components/projects/chapter-wav-export.tsx
-#~ msgid "已导出"
-#~ msgstr "Exported"
+msgid "已导出"
+msgstr "Exported"
+
+#. placeholder {0}: job.filename
+#: src/components/projects/chapter-wav-export.tsx
+msgid "已导出 {0}"
+msgstr "Exported {0}"
 
 #. placeholder {0}: exportState.path
 #: src/components/settings/about-settings.tsx
@@ -4930,6 +4958,10 @@ msgstr "Recording"
 #~ msgid "录音大小"
 #~ msgstr "Recording size"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "录音已变化，请打开章节核对当前版本。"
+msgstr "The recording changed. Open the chapter to check the current version."
+
 #. 音色原始录音长度
 #: src/components/voices/voice-detail-content.tsx
 #~ msgid "录音时长"
@@ -5335,6 +5367,10 @@ msgstr "Execution steps"
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #~ msgid "批准选角试听"
 #~ msgstr "Approve casting previews"
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "找不到已保存的文件。"
+msgstr "Couldn’t locate the saved file."
 
 #: src/lib/llm.ts
 msgid "找不到模型，请检查模型 ID 和服务地址。"
@@ -6382,6 +6418,10 @@ msgstr "Could not read source text for the audition."
 msgid "无法读取声音工作室状态"
 msgstr "Could not read voice studio status"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "无法读取导出进度。"
+msgstr "Couldn’t check export progress."
+
 #. 读取音色使用记录失败，当前工程引用数量未知
 #: src/components/voices/voice-binding-usage.tsx
 msgid "无法读取工程引用"
@@ -7024,6 +7064,10 @@ msgstr "Couldn’t stop this subagent. Select Stop to try again."
 #~ msgid "未能停止情绪分析，可再次点击停止。"
 #~ msgstr "Could not stop emotion analysis. Try Stop again."
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "未能取消导出。"
+msgstr "Couldn’t cancel the export."
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "未能安装更新，请重试。"
 msgstr "Couldn't install the update. Try again."
@@ -7275,6 +7319,10 @@ msgstr "This chapter needs analysis"
 #~ msgid "本章情绪"
 #~ msgstr "Chapter emotions"
 
+#: src/components/projects/production-results.tsx
+msgid "本章成品"
+msgstr "Chapter recordings"
+
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "本章没有可朗读的内容"
 #~ msgstr "This chapter has no text to read aloud"
@@ -7290,6 +7338,10 @@ msgstr "This chapter needs analysis"
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "本章还不能生成，先处理以下问题"
 #~ msgstr "This chapter cannot be generated yet. Resolve the following first"
+
+#: src/components/projects/production-results.tsx
+msgid "本章还没有可导出的录音"
+msgstr "No recordings to export yet"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "本章音频"
@@ -7346,6 +7398,10 @@ msgstr "Drop to import the novel"
 #: src/components/models/model-properties.tsx
 msgid "构建支持"
 msgstr "Build support"
+
+#: src/components/projects/production-results.tsx
+msgid "查找章节"
+msgstr "Find a chapter"
 
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "查找章节标题"
@@ -7942,6 +7998,10 @@ msgid "正在下载更新…"
 msgstr "Downloading the update…"
 
 #: src/components/projects/chapter-wav-export.tsx
+msgid "正在保存"
+msgstr "Saving"
+
+#: src/components/projects/chapter-wav-export.tsx
 #~ msgid "正在保存 WAV"
 #~ msgstr "Saving WAV"
 
@@ -8117,6 +8177,7 @@ msgstr "Cancelling, please wait…"
 
 #. 等待模型准备 worker 停止
 #. 等待语音模型安全停止
+#: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/import-voice-dialog.tsx
 #: src/components/voices/studio-job-feedback.tsx
 #: src/lib/models.ts
@@ -8164,6 +8225,15 @@ msgstr "Importing…"
 #: src/components/projects/novel-import-page.tsx
 msgid "正在导入文件，当前批次完成后即可离开。"
 msgstr "Importing files. You can leave once this batch finishes."
+
+#: src/components/projects/chapter-wav-export.tsx
+msgid "正在导出"
+msgstr "Exporting"
+
+#. placeholder {0}: active.filename
+#: src/components/projects/production-results.tsx
+msgid "正在导出 {0}"
+msgstr "Exporting {0}"
 
 #: src/components/projects/chapter-wav-export.tsx
 #~ msgid "正在导出 WAV"
@@ -8718,9 +8788,9 @@ msgstr "No matching voices"
 msgid "没有匹配的音色。"
 msgstr "No matching voices."
 
-#: src/components/projects/chapter-directory.tsx
-#~ msgid "没有匹配的章节"
-#~ msgstr "No matching chapters"
+#: src/components/projects/production-results.tsx
+msgid "没有匹配的章节"
+msgstr "No matching chapters"
 
 #: src/components/projects/project-search.tsx
 msgid "没有匹配结果"
@@ -10839,6 +10909,10 @@ msgstr "Prepare the selected engine resources first."
 msgid "请先准备支持声音克隆的模型"
 msgstr "Prepare a voice cloning model first"
 
+#: src/components/projects/production-results.tsx
+msgid "请先在章节制作中完成录音并确认采用。"
+msgstr "Finish and adopt a recording in Chapter production first."
+
 #: src/lib/voice-messages.ts
 msgid "请先完成或取消当前音色任务，再继续操作。"
 msgstr "Finish or cancel the current voice task before continuing."
@@ -11825,6 +11899,10 @@ msgstr "Choose location and export"
 msgid "选择供应商"
 msgstr "Choose a provider"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "选择保存位置"
+msgstr "Choose where to save"
+
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #~ msgid "选择全部可试听项"
 #~ msgstr "Select all available previews"
@@ -12222,6 +12300,10 @@ msgstr "Import again"
 msgid "重新尝试"
 msgstr "Try again"
 
+#: src/components/projects/chapter-wav-export.tsx
+msgid "重新查询"
+msgstr "Check again"
+
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/imported-workspace.tsx
 msgid "重新检查"
@@ -12568,14 +12650,15 @@ msgstr "Retry original voice edit"
 msgid "重试定位"
 msgstr "Retry locating passage"
 
+#: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/voice-export-control.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "重试导出"
 msgstr "Retry export"
 
 #: src/components/projects/chapter-wav-export.tsx
-#~ msgid "重试导出 WAV"
-#~ msgstr "Retry WAV export"
+msgid "重试导出 WAV"
+msgstr "Retry WAV export"
 
 #: src/components/models/open-model-cache-button.tsx
 msgid "重试打开目录"

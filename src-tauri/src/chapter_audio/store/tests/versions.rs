@@ -1,6 +1,48 @@
 use super::*;
 
 #[tokio::test]
+async fn export_checks_the_recording_and_pause_revision_again_after_the_picker() {
+    use crate::chapter_audio::{
+        arrangement::{self, ChapterPauseEdit},
+        export::confirm_selection,
+    };
+    let (root, db) = db().await;
+    let state = audio_state(&root);
+    current_plan(&db, 12).await;
+    insert(&db, "base", "p", "c", &plan(4), SourceCheck::Fixture)
+        .await
+        .unwrap();
+    let selected = generated(&db, &state, "base").await;
+    confirm_selection(&db, &selected, 0).await.unwrap();
+    arrangement::edit(
+        &db,
+        "p",
+        "base",
+        0,
+        "pause-during-save",
+        ChapterPauseEdit::Set {
+            after_index: 1,
+            duration_ms: 500,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        confirm_selection(&db, &selected, 0).await,
+        Err(ChapterAudioError::Conflict)
+    );
+    let current = find(&db, "base").await.unwrap();
+    confirm_selection(&db, &current, 1).await.unwrap();
+    db.execute_unprepared("UPDATE chapter_audio_runs SET adoption='none' WHERE id='base'")
+        .await
+        .unwrap();
+    assert_eq!(
+        confirm_selection(&db, &current, 1).await,
+        Err(ChapterAudioError::Conflict)
+    );
+}
+
+#[tokio::test]
 async fn derived_runs_inherit_identical_units_and_only_redo_changed_ones() {
     let (root, db) = db().await;
     let state = audio_state(&root);

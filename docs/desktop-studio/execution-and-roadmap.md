@@ -6,7 +6,7 @@
 
 2026-12-08，书架与章节标题菜单的导入入口统一进入独立页面。文件选择与编码确认在页内进行。删除小说经弹窗确认后，由顶部短暂提示回执。[目录内管理小说](../../openspec/changes/import-novel-as-page/specs/personal-listening/spec.md)
 
-2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内。制作结果已支持最近任务与章节定位，页面 WAV 导出待接入。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
+2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内。制作结果已支持最近任务与章节定位。2026-12-20 增加按章查找与已采用录音的单章 WAV 导出，保存中可取消，完成后可定位或再次导出。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
 
 2026-11-24 单章实测已走通局部重做、同音色重录、试听、采用、重启和导出。macOS 窗口实测使用 Kokoro CPU 与独立短篇工程，主观听感留待人工评价。见[章节音频验收](chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验)。
 

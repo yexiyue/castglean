@@ -318,6 +318,8 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 `chapter_audio_recent_tasks(projectId)` 只读返回宿主已有的 `ChapterAudioTaskView`，按工程隔离，活动任务优先，合计最多五条。制作结果页根据任务变化刷新。打开记录只切换至仍存在的章节，沿用已有播放和采用语义。没有新的历史索引、自动采用标记或额外工程文件。
 
+从制作结果查找某一章时，按两种朗读方式分别读取 `chapter_audio_status(projectId, chapterId, mode, null, true)`，只显示完整、已采用且编排有效的成品。单章导出复用 `chapter_audio_export(projectId, runId)`。确认保存时在同一个读事务内复核任务修订、采用状态、来源、配音有效性和停顿修订，拒绝写出选择路径期间已失效的版本。窗口内按任务 ID 查询写入进度、取消和定位文件。最近一次回执只在本次会话内按工程保留。
+
 ## 直接章节编辑（2026-11-13）
 
 `character.status=candidate` 继续表示 AI 来源，不再限制配音绑定、声音画像、选角输入或后续分析上下文；不得批量改成 confirmed 来伪造人工确认。下拉修改仍通过带修订和幂等身份的 `chapter_analysis_edit` 提交并产生人工保护。同来源重分析保存原始模型版本后，自动发布未受保护差异的合并版本；原始版本唯一关联 run_id，合并版本 run_id 为空，`analysis_edits.operation=auto_analysis` 支持单步撤销。人工保护差异保持原值；来源范围变化继续保存独立候选。没有数据删除或旧音频迁移。

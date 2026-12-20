@@ -55,7 +55,8 @@ for (const locale of ["zh", "en"]) {
     await expect(list.getByRole("progressbar")).toHaveAttribute("aria-valuenow","25");
     await expect(list).toContainText("2:03");
     await expect(list).not.toContainText("internal exception");
-    await expect(list.getByRole("button")).toHaveCount(4);
+    await expect(list.getByRole("button",{name: en ? /Open chapter/ : /打开章节/})).toHaveCount(4);
+    await expect(list.getByRole("button",{name:en ? "Export WAV":"导出 WAV",exact:true})).toHaveCount(1);
     await expect(list.getByText(en ? "Chapter removed" : "章节已移除")).toBeVisible();
     expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.evaluate(() => {
@@ -95,4 +96,178 @@ test("production errors are retryable and a failed refresh retains the visible r
   await retry.click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
+});
+
+async function openExports(page, locale = "zh") {
+  const open = await recentTasks(page, locale);
+  await page.evaluate(async () => {
+    const {commands} = await import("/src/lib/bindings.ts");
+    const h = window.historyTest;
+    h.exports = [];
+    h.lookups = [];
+    h.cancels = [];
+    h.reveals = [];
+    h.job = { id: "wav-1", runId: "final", revision: 4, status: "running", progress: null, completed: 0, total: 2, filename: "河上.wav" };
+    commands.chapterAudioExport = async (projectId, runId) => {
+      h.exports.push([projectId,runId]);
+      if (h.startError) throw h.startError;
+      if (h.dismiss) return null;
+      h.job.runId = runId;
+      return structuredClone(h.job);
+    };
+    commands.chapterAudioExportStatus = async (id) => {
+      h.lookups.push(id);
+      if (h.readError) throw new Error("private IPC failure");
+      return structuredClone(h.job);
+    };
+    commands.chapterAudioExportCancel = async (id) => {
+      h.cancels.push(id);
+      h.job.status = "cancelled";
+    };
+    commands.chapterAudioExportReveal = async (id) => {
+      h.reveals.push(id);
+      if (h.revealError) throw "not_found";
+    };
+  });
+  await open.click();
+  const root = page.getByRole("main");
+  await expect(root.getByRole("listitem")).toHaveCount(5);
+  return root;
+}
+
+test("WAV export checks a running receipt on return and never writes again on status retry", async ({page}) => {
+  const root = await openExports(page);
+  const row = root.getByRole("listitem").nth(2);
+  const button = row.getByRole("button", {name:"导出 WAV",exact:true});
+  await page.evaluate(() => { window.historyTest.dismiss = true; });
+  await button.click();
+  await expect(button).toBeEnabled();
+  await expect(row.getByRole("progressbar")).toHaveCount(0);
+  await page.evaluate(() => { window.historyTest.dismiss = false; });
+  await button.press("Enter");
+  const meter = row.getByRole("progressbar", {name:"WAV 导出进度"});
+  await expect(meter).toBeVisible();
+  await expect(meter).not.toHaveAttribute("aria-valuenow",/.+/);
+  await page.evaluate(() => { window.historyTest.job.progress = 0.37; });
+  await expect(meter).toHaveAttribute("aria-valuenow", "37");
+  await root.getByRole("button",{name:"返回章节制作"}).click();
+  await page.evaluate(() => { window.historyTest.readError = true; });
+  await page.getByRole("button",{name:"制作结果",exact:true}).click();
+  await expect(row.getByRole("alert")).toContainText("无法读取导出进度");
+  await expect(root).not.toContainText("private IPC failure");
+  await page.evaluate(() => {
+    window.historyTest.readError = false;
+    Object.assign(window.historyTest.job, {progress:1,completed:2});
+  });
+  await row.getByRole("button",{name:"重新查询"}).click();
+  await expect(meter).toHaveAttribute("aria-valuetext","正在保存");
+  await expect(row.getByRole("button",{name:/在文件夹中显示/})).toHaveCount(0);
+  await page.evaluate(() => { window.historyTest.job.status = "succeeded"; });
+  const reveal = row.getByRole("button", {name:"在文件夹中显示 河上.wav"});
+  await expect(reveal).toBeVisible();
+  await page.evaluate(() => { window.historyTest.revealError = true; });
+  await reveal.click();
+  await expect(row.getByRole("alert")).toContainText("找不到已保存的文件");
+  await page.evaluate(() => { window.historyTest.revealError = false; });
+  await reveal.click();
+  await expect(row.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => window.historyTest.exports)).toEqual(Array(2).fill(["fixture-project","final"]));
+  expect(await page.evaluate(() => [...new Set(window.historyTest.lookups)])).toEqual(["wav-1"]);
+  expect(await page.evaluate(() => window.historyTest.reveals)).toEqual(["wav-1","wav-1"]);
+});
+
+test("WAV export cancels or retries in the adopted row and hides internal errors", async ({page}) => {
+  await page.setViewportSize({width:548,height:550});
+  const root = await openExports(page, "en");
+  await root.getByRole("button",{name:"Export WAV",exact:true}).click();
+  await root.getByRole("button",{name:"Cancel export"}).click();
+  const retry = root.getByRole("button",{name:"Retry WAV export"});
+  await expect(retry).toBeVisible();
+  expect(await page.evaluate(() => window.historyTest.cancels)).toEqual(["wav-1"]);
+  await page.evaluate(() => {window.historyTest.startError="conflict";});
+  await retry.click();
+  await expect(root.getByRole("alert")).toContainText("The recording changed");
+  await page.evaluate(() => {window.historyTest.startError="raw_error_103";});
+  await retry.click();
+  await expect(root.getByRole("alert")).toContainText("Export failed");
+  await expect(root).not.toContainText("raw_error_103");
+  expect(await root.evaluate(el => [...el.querySelectorAll("li")].every(item => item.scrollWidth <= item.clientWidth))).toBe(true);
+  await page.evaluate(() => {window.historyTest.startError=null;window.historyTest.job.status="succeeded";});
+  await retry.click();
+  await expect(root.getByRole("button",{name:"Export WAV again"})).toBeVisible();
+});
+
+test("find chapter recordings outside recent tasks, excluding stale, missing and pending takes",async ({page}) => {
+  const root = await openExports(page);
+  const {id,title} = await page.evaluate(async () => {
+    const {commands} = await import("/src/lib/bindings.ts");
+    const h=window.historyTest;
+    h.inspect = [];
+    const project=await commands.localProjectSnapshot("fixture-project");
+    const selected=project.chapters.at(-1);
+    const status=commands.chapterAudioStatus;
+    commands.chapterAudioStatus=async (projectId,chapterId,mode,runId,completeOnly)=>{
+      if(chapterId!==selected.id || runId || !completeOnly)return status(projectId,chapterId,mode,runId,completeOnly);
+      h.inspect.push([chapterId,mode]);
+      return {
+        run:{...h.run,chapterId,mode,status:"succeeded",id:"older-"+mode,adoption:mode==="narrator"?"adopted":"pending"},
+        arrangement:{runId:"older-"+mode,revision:0,pauses:[],canUndo:false,stale:h.disallow==="stale"},
+        units:[{index:0,status:"done",durationMs:1700,mediaId:h.disallow==="gap"?null:"media-01"}],
+      };
+    };
+    return selected;
+  });
+  const input=root.getByRole("combobox",{name:"查找章节"});
+  const find=async()=>{
+    await input.fill(title);
+    await page.getByRole("option",{name:title,exact:true}).first().click();
+    await expect(root.getByRole("heading")).toHaveText("本章成品");
+  };
+  const clear=async()=>{
+    await root.getByRole("button",{name:"清除选择"}).click();
+    await expect(root.getByRole("listitem")).toHaveCount(5);
+  };
+  await find();
+  await expect(root.getByRole("listitem")).toHaveCount(1);
+  await root.getByRole("button",{name:"导出 WAV",exact:true}).click();
+  await expect(root.getByRole("button",{name:"取消导出"})).toBeVisible();
+  await root.getByRole("button",{name:"取消导出"}).click();
+  await expect(root.getByRole("button",{name:"重试导出 WAV"})).toBeVisible();
+  expect(await page.evaluate(() => window.historyTest.exports)).toEqual([["fixture-project","older-narrator"]]);
+  expect(await page.evaluate(() => [...new Set(window.historyTest.inspect.map(JSON.stringify))].map(s=>JSON.parse(s)))).toEqual([[id,"narrator"],[id,"multi_role"]]);
+  for (const reason of ["gap","stale"]) {
+    await clear();
+    await page.evaluate(reason=>{window.historyTest.disallow=reason;},reason);
+    await find();
+    await expect(root.getByText("本章还没有可导出的录音")).toBeVisible();
+    await expect(root.getByRole("button",{name:/导出 WAV/})).toHaveCount(0);
+  }
+  await clear();
+});
+
+test("a running export remains cancellable while another chapter is selected", async ({page}) => {
+  const root = await openExports(page);
+  await page.evaluate(async () => {
+    const {commands} = await import("/src/lib/bindings.ts");
+    const h = window.historyTest;
+    const status=commands.chapterAudioStatus;
+    const project=await commands.localProjectSnapshot("fixture-project");
+    const filterId=project.chapters.at(-1).id;
+    commands.chapterAudioStatus = async (...args) => args[1]===filterId && args[4] ? null : status(...args);
+    commands.chapterAudioExportCancel = async (id) => { h.cancels.push(id); };
+  });
+  await root.getByRole("button",{name:"导出 WAV", exact:true}).click();
+  await expect(root.getByRole("button",{name:"取消导出"})).toBeVisible();
+  await root.getByRole("combobox",{name:"查找章节"}).click();
+  await page.getByRole("option").last().click();
+  await expect(root.getByText("本章还没有可导出的录音")).toBeVisible();
+  await expect(root.getByText("正在导出 河上.wav")).toBeVisible();
+  await root.getByRole("button",{name:"取消导出"}).click();
+  await expect(root.getByRole("button",{name:"正在取消…"})).toBeDisabled();
+  await root.getByRole("button",{name:"清除选择"}).click();
+  await expect(root.getByRole("listitem")).toHaveCount(5);
+  await expect(root.getByRole("button",{name:"正在取消…"})).toBeDisabled();
+  await page.evaluate(() => {window.historyTest.job.status = "cancelled";});
+  await expect(root.getByRole("button",{name:"重试导出 WAV"})).toBeVisible();
+  expect(await page.evaluate(() => window.historyTest.cancels)).toEqual(["wav-1"]);
 });

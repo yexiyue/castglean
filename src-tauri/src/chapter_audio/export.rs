@@ -1,6 +1,7 @@
 //! Frozen composition export, independent of synthesis and source files.
 use super::{ChapterAudioError, ChapterAudioState, arrangement, playback, store};
 use crate::database::entity::chapter_audio_run as run;
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -338,10 +339,35 @@ fn convert_unit<R: std::io::Read, W: std::io::Write + std::io::Seek>(
 
 /// 只有当前采用版本可以导出；历史版本与待采用版本须先采用，采用前不写出文件。
 pub(crate) fn require_adopted(row: &run::Model) -> Result<(), ChapterAudioError> {
-    if row.adoption == super::types::ChapterAudioAdoption::Adopted.as_str() {
+    if row.status == "succeeded"
+        && row.adoption == super::types::ChapterAudioAdoption::Adopted.as_str()
+    {
         return Ok(());
     }
     Err(ChapterAudioError::Conflict)
+}
+
+/// The native picker can stay open while another operation changes the book.
+/// Check the recording and its pause revision in one snapshot before admission.
+pub(super) async fn confirm_selection(
+    db: &DatabaseConnection,
+    selected: &run::Model,
+    pause_revision: u32,
+) -> Result<(), ChapterAudioError> {
+    let tx = db
+        .begin()
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed)?;
+    let current = store::find(&tx, &selected.id).await?;
+    require_adopted(&current)?;
+    if current.project_id != selected.project_id || current.revision != selected.revision {
+        return Err(ChapterAudioError::Conflict);
+    }
+    let arrangement = arrangement::read(&tx, &current).await?;
+    if arrangement.stale || arrangement.revision != pause_revision {
+        return Err(ChapterAudioError::Conflict);
+    }
+    tx.commit().await.map_err(|_| ChapterAudioError::ReadFailed)
 }
 
 pub(crate) fn start(
@@ -349,7 +375,7 @@ pub(crate) fn start(
     project_id: String,
     run_id: String,
 ) -> Result<Option<ChapterExportView>, ChapterAudioError> {
-    let db = app.state::<sea_orm::DatabaseConnection>();
+    let db = app.state::<DatabaseConnection>();
     let state = app.state::<ChapterAudioState>();
     let row = tauri::async_runtime::block_on(store::find(&*db, &run_id))?;
     if row.project_id != project_id {
@@ -431,9 +457,8 @@ pub(crate) fn start(
     {
         return Ok(None);
     }
-    // A book may be deleted while the native destination picker is open.
     let _admission = state.starting.blocking_lock();
-    tauri::async_runtime::block_on(store::find(&*db, &run_id))?;
+    tauri::async_runtime::block_on(confirm_selection(&db, &row, plan.revision))?;
     let view = ChapterExportView {
         id: uuid::Uuid::new_v4().to_string(),
         run_id,

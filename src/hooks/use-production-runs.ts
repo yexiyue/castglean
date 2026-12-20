@@ -4,10 +4,32 @@ import {
   events,
   type ChapterAudioRunView_Serialize as Run,
 } from "@/lib/bindings";
-import { chapterAudioActive } from "@/lib/chapter-audio";
+import { chapterAudioActive, hasCompleteAudio } from "@/lib/chapter-audio";
+
+async function readRuns(projectId: string, chapterId?: string) {
+  if (!chapterId) {
+    const tasks = await commands.chapterAudioRecentTasks(projectId);
+    return tasks.map(({ run }) => run);
+  }
+  // Only inspect the chosen chapter. Older adopted takes can be outside the
+  // recent task window and need not be the newest attempt for either mode.
+  const statuses = await Promise.all(
+    (["narrator", "multi_role"] as const).map((mode) =>
+      commands.chapterAudioStatus(projectId, chapterId, mode, null, true),
+    ),
+  );
+  return statuses.flatMap((status) =>
+    status?.run.chapterId === chapterId &&
+    status.run.adoption === "adopted" &&
+    !status.arrangement.stale &&
+    hasCompleteAudio(status)
+      ? [status.run]
+      : [],
+  );
+}
 
 /** Only mounted while results are visible. The host owns membership and order. */
-export function useRecentProduction(projectId: string) {
+export function useProductionRuns(projectId: string, chapterId?: string) {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [failed, setFailed] = useState(false);
   const reload = useRef<() => void>(() => {});
@@ -26,11 +48,11 @@ export function useRecentProduction(projectId: string) {
       reading = true;
       dirty = false;
       try {
-        const tasks = await commands.chapterAudioRecentTasks(projectId);
+        const tasks = await readRuns(projectId, chapterId);
         if (!live) return;
         const snapshot = tasks
-          .filter(({ run }) => run.projectId === projectId)
-          .map(({ run }) => {
+          .filter((run) => run.projectId === projectId)
+          .map((run) => {
             const current = seen.get(run.id);
             return current && current.revision > run.revision ? current : run;
           });
@@ -62,6 +84,13 @@ export function useRecentProduction(projectId: string) {
     const subscription = events.chapterAudioUpdate.listen(
       ({ payload: run }) => {
         if (!live || run.projectId !== projectId) return;
+        if (chapterId) {
+          if (run.chapterId === chapterId && !chapterAudioActive(run.status)) {
+            if (reading) dirty = true;
+            else void read();
+          }
+          return;
+        }
         const previous = seen.get(run.id);
         if (previous && previous.revision > run.revision) return;
         seen.set(run.id, run);
@@ -74,6 +103,7 @@ export function useRecentProduction(projectId: string) {
         // New, resumed and finished tasks can change the five rows in the snapshot.
         if (
           !previous ||
+          previous.adoption !== run.adoption ||
           chapterAudioActive(previous.status) !== chapterAudioActive(run.status)
         ) {
           if (reading) dirty = true;
@@ -97,7 +127,7 @@ export function useRecentProduction(projectId: string) {
       clearTimeout(timer);
       stop?.();
     };
-  }, [projectId]);
+  }, [projectId, chapterId]);
 
   return { runs, failed, refresh: () => reload.current() };
 }
