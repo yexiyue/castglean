@@ -729,7 +729,7 @@ pub(crate) async fn status_view(
                 target_kind: u.target_kind,
                 character_name: name,
                 character_id,
-                voice: u.voice,
+                voice: config.map(|config| config.voice_ref(&u.voice)),
                 model,
                 style,
                 status: ChapterAudioUnitStatus::parse(&u.status),

@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
@@ -107,7 +108,7 @@ export function ChapterVoicePanel({
     voice?.kind === "preset"
       ? (model?.voice_catalog.find((item) => item.id === voice.voice)?.name ??
         voice.voice)
-      : voice?.id;
+      : voice && <LibraryVoiceName id={voice.id} />;
   const readyTarget = bindingsKnown && !attributionPending ? target : null;
   const canBind = readyTarget?.kind === "character";
   const needsVoice = !voice || binding?.validity !== "valid";

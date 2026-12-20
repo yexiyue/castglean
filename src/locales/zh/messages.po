@@ -7146,6 +7146,7 @@ msgstr "本地音色：{0}"
 
 #: src/components/projects/character-voice-picker.tsx
 #: src/components/voices/audition-recovery.tsx
+#: src/components/voices/library-voice-name.tsx
 msgid "本地音色库"
 msgstr "本地音色库"
 

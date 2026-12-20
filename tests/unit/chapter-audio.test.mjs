@@ -99,11 +99,11 @@ test("active statuses are exactly the ones the host can still act on", () => {
 });
 
 test("the frozen narrator comes only from the first nonempty unit", () => {
-  const blank = { status: "empty", model: null, voice: "" };
+  const blank = { status: "empty", model: null, voice: null };
   const unit = {
     status: "pending",
     model: { backend: "kokoro", model: "1.1-zh-g2pw", device: "cpu" },
-    voice: "zf_001",
+    voice: { kind: "preset", backend: "kokoro", model: "1.1-zh-g2pw", voice: "zf_001" },
   };
   assert.deepEqual(frozenNarratorVoice([blank, unit]), {
     kind: "preset",
@@ -113,7 +113,11 @@ test("the frozen narrator comes only from the first nonempty unit", () => {
   });
   assert.equal(frozenNarratorVoice([blank]), null);
   assert.equal(frozenNarratorVoice([{ ...unit, model: null }, unit]), null);
-  assert.equal(frozenNarratorVoice([{ ...unit, voice: "" }, unit]), null);
+  assert.equal(frozenNarratorVoice([{ ...unit, voice: null }, unit]), null);
+  // The same ID can belong to a library voice. Its synthesis model does not
+  // turn the reference into a preset, even while the recording is pending.
+  const library = { kind: "library", id: "zf_001" };
+  assert.deepEqual(frozenNarratorVoice([blank, { ...unit, voice: library }, unit]), library);
 });
 
 test("pending scope flags only unresolved attribution awaiting human handling", () => {

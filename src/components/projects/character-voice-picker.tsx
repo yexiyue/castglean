@@ -17,6 +17,7 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
 } from "@/components/ui/combobox";
+import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
@@ -206,9 +207,17 @@ export function CharacterVoicePicker({
             }
           >
             <span className="min-w-0 truncate">
-              {!selectImmediately && current && (!selected || alreadyBound)
-                ? t`更换音色`
-                : (selected?.name ?? t`选择音色`)}
+              {production &&
+              selectImmediately &&
+              current?.kind === "library" ? (
+                <LibraryVoiceName id={current.id} />
+              ) : !selectImmediately &&
+                current &&
+                (!selected || alreadyBound) ? (
+                t`更换音色`
+              ) : (
+                (selected?.name ?? t`选择音色`)
+              )}
             </span>
           </ComboboxTrigger>
           {production && selectImmediately && selected && (

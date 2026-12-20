@@ -333,7 +333,7 @@ pub(crate) struct ChapterAudioUnitView {
     pub target_kind: String,
     pub character_id: Option<String>,
     pub character_name: Option<String>,
-    pub voice: String,
+    pub voice: Option<crate::voice_binding::VoiceRef>,
     pub model: Option<ChapterAudioModel>,
     pub style: Option<ChapterAudioUnitStyle>,
     pub status: ChapterAudioUnitStatus,

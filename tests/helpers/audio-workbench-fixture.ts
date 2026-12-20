@@ -332,6 +332,9 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
       model: args.input.voice?.model ?? narrator?.model ?? "1.1-zh",
       device: args.input.device ?? "cpu",
     };
+    const voice = args.input.voice ?? {
+      kind: "preset", backend: model.backend, model: model.model, voice: defaultVoice?.id ?? "zf_001",
+    };
     const overrides = readNarrationStyles("fixture-project", args.chapterId);
     const fresh: Entry = {
       run: { id: mode === "narrator" ? "narrator-run" : "audio-run", mode, projectId: "fixture-project", chapterId: args.chapterId, chapterTitle: "山雨", status: "running", stage: "generating", models: [model], analysisVersionId: mode === "narrator" ? null : snapshot0.versionId, unitCount: 4, completedUnits: 2, currentIndex: 2, revision: 3, failedIndex: null, error: null, finalMediaId: null, finalDurationMs: null, createdAt: String(Math.floor(Date.now() / 1000)), finishedAt: null },
@@ -342,7 +345,7 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
         const style = matchedOverride
           ? { cue: matchedOverride.cue, source: "explicit" }
           : (fixture.unitStyles?.[index] ?? null);
-        return { index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice: args.input.voice?.voice ?? defaultVoice?.id ?? "zf_001", model, status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null, style };
+        return { index, range: { start: line.start, end: line.end }, line: line.line, segmentId: segments.find((s: any) => s.range.start <= line.start && line.start < s.range.end)?.id ?? `segment-${index}`, targetKind: "narrator", characterId: null, characterName: null, voice, model, status: index < 2 ? "done" : "pending", mediaId: index < 2 ? `unit-${index}` : null, durationMs: index < 2 ? 1000 : null, style };
       }),
       arrangement: { runId: mode === "narrator" ? "narrator-run" : "audio-run", revision: 0, pauses: [], canUndo: false, stale: false },
     };

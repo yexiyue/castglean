@@ -1113,7 +1113,16 @@ export function ChapterAudioControls({
     summary = recovery.status;
   else if (!sessionClock && !queue.waiting) {
     if (listening.preparing || (audio.startingHere && !active))
-      summary = <GenerationStatus label={t`正在准备收听`} value={null} />;
+      summary = (
+        <GenerationStatus
+          label={
+            listening.preparing || firstListen
+              ? t`正在准备收听`
+              : t`正在检查制作条件`
+          }
+          value={null}
+        />
+      );
     else if (listeningIssue)
       summary = <span role="alert">{listeningIssue}</span>;
     else if (needsCheck)

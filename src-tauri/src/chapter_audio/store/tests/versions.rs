@@ -690,6 +690,18 @@ async fn clone_snapshot_survives_reload_and_invalidates_only_changed_audio() {
         .unwrap();
     let row = generated(&db, &state, "base").await;
     assert_eq!(row.adoption, "adopted");
+    let status = status_view(&db, &state, &row).await.unwrap();
+    assert!(status.units[0].voice.is_none());
+    assert_eq!(
+        serde_json::to_value(&status.units[1].voice).unwrap(),
+        serde_json::json!({
+            "kind":"preset", "backend":"kokoro", "model":"1.1-zh-g2pw", "voice":"zf_001"
+        })
+    );
+    assert_eq!(
+        serde_json::to_value(&status.units[2].voice).unwrap(),
+        serde_json::json!({"kind":"library","id":"voice-a"})
+    );
     db.execute_unprepared("UPDATE voice_bindings SET revision=2 WHERE id='binding'")
         .await
         .unwrap();

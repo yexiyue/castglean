@@ -114,6 +114,35 @@ test("nothing to inherit is reported as a full new version", async ({ page }) =>
   await expect(bar.getByText("生成中 2/4", { exact: true })).toBeVisible();
 });
 
+test("a narrator frozen from a library binding stays a library voice on retake", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await stubAudio(page);
+  await page.goto(workspace);
+  const bar = await startNarration(page);
+  // The book has no explicit preset. The host resolved a confirmed project binding.
+  await page.evaluate(() => {
+    const { run, units } = window.fixture.audio;
+    const model = { backend: "qwen", model: "1.7b-base", device: "metal" };
+    run.models = [model];
+    for (const unit of units)
+      Object.assign(unit, { voice: { kind: "library", id: "fixture-voice" }, model });
+    run.revision++;
+  });
+  await finish(page);
+  await expandChapterTrack(page);
+  await openRightView(page, "inspector");
+  await page.locator('[data-unit-index="2"]').click();
+  await expect(page.getByText("山风", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "重录此段", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls
+    .filter(c => c.command === "chapter_audio_start").at(-1)?.args))
+    .toMatchObject({
+      request: { kind: "retake", run_id: "narrator-run", units: [2] },
+      input: { mode: "narrator", voice: { kind: "library", id: "fixture-voice" } },
+    });
+  await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
+});
+
 test("retakes wait for an explicit decision and are adopted or discarded in place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await stubAudio(page);

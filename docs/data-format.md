@@ -217,6 +217,7 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 ```
 
 - 单元 `config.reference` 缺省时按预置读取。库音色冻结 id、fingerprint、binding_id 和 binding_revision，并与同一单元的 engine 一起验证。模型、设备、参考与绑定变化时重新检查受影响单元。新生成需要有效参考，历史录音可独立回听。克隆路径的语气状态为 off。
+- 只读的 `ChapterAudioUnitView.voice` 来自宿主已校验的单元配置，返回 `VoiceRef`（库音色用 `library` 和 id，预置用 `preset` 和后端、模型及预置标识）。空片段或无法解析的配置返回 `null`。界面回传原引用，显示名只用于展示。指纹、绑定修订与路径不随此字段返回。该投影不改变录音的持久化格式。
 - `style.state` 为 `off`、`pending`、`resolved` 或 `explicit`。`pending` 携带 `context`（`policy` 包含映射版本与分类模型修订，`chapter_start` 必须匹配录音首单元的起始字节）；`resolved` 携带 `cue`，来源于合成期本地推断时带 `context`，来源于章节分析 `Segment.cue` 时 `context` 省略；`explicit` 表示来自 `chapter_emotions` v2 的显式语气覆盖。`plain` 表示已判定无需指令，其他值见[后端映射](../src-tauri/src/chapter_audio/style/cue.rs)。合成期本地分类失败或音色不支持语气时写入 `off`。模型目录的 `capabilities.narration_style` 由宿主结合预置音色、SDK 风格能力和适配范围计算，与通用 `style` 区分。决定在合成前落库，已完成单元不能为 `pending`。不保存分数或自由文本提示。
 
 - 只读取当前格式。旧格式、缺失或损坏的配置不能用于续跑、重录或逐段沿用。局部重做会重新合成这些单元。来源一致、文件完整的已有录音仍可播放。多角色录音在重新采用、调整停顿或导出时要校验当前配音，旧配置无法通过时需要生成新版本。原生单元音频可具有不同采样率和声道，整章物化与导出按正文顺序使用同一格式转换规则。

@@ -6,6 +6,7 @@ import { AppState } from "@/components/app-state";
 import { ScanTextIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterNarrationStyles } from "@/hooks/use-chapter-narration-styles";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
@@ -166,7 +167,16 @@ export function ChapterInspector({
             <p className="text-xs wrap-anywhere text-muted-foreground">
               {inspectedUnit.model &&
                 `${inspectedUnit.model.backend}/${inspectedUnit.model.model} · `}
-              {inspectedUnit.voice} ·{" "}
+              {inspectedUnit.voice && (
+                <>
+                  {inspectedUnit.voice.kind === "library" ? (
+                    <LibraryVoiceName id={inspectedUnit.voice.id} />
+                  ) : (
+                    inspectedUnit.voice.voice
+                  )}
+                  {" · "}
+                </>
+              )}
               {inspectedUnit.mediaId
                 ? t`音频已生成`
                 : inspectedUnit.status === "failed"

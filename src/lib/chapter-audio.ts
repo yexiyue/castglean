@@ -34,9 +34,7 @@ export function frozenNarratorVoice(
   units: ChapterAudioStatusView["units"],
 ): VoiceRef | null {
   const unit = units.find((item) => item.status !== "empty");
-  if (!unit?.model || !unit.voice) return null;
-  const { backend, model } = unit.model;
-  return { kind: "preset", backend, model, voice: unit.voice };
+  return unit?.model ? unit.voice : null;
 }
 
 export function hasCompleteAudio(status: ChapterAudioStatusView): boolean {
