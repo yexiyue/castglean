@@ -138,6 +138,19 @@ export function useChapterListening({
   }
   return {
     label: actionLabel(),
+    // Keep the action here when the transport belongs to another chapter.
+    playbackInBar:
+      listening ||
+      (recording && !player.state.active && !failed && !preparing && !state),
+    canStartListening:
+      !listening &&
+      !failed &&
+      !inProgress &&
+      !preparing &&
+      !needsModel &&
+      !error &&
+      !state &&
+      !recording,
     disabled: disabled || (listening && player.state.playing),
     preparing,
     running,

@@ -2,7 +2,7 @@
 use super::{
     assign::{self, CastingFacts},
     catalog::CatalogView,
-    presets::ReadyPresets,
+    pool::CastingPool,
     profile, store,
     types::*,
 };
@@ -26,7 +26,7 @@ pub(crate) async fn casting_needed(
     db: &DatabaseConnection,
     project_id: &str,
     scope: &CastingScope,
-    pool: &ReadyPresets,
+    pool: &CastingPool,
     narrator: Option<&VoiceRef>,
 ) -> Result<bool, BindingError> {
     let facts = facts(db, project_id).await?;
@@ -35,10 +35,24 @@ pub(crate) async fn casting_needed(
 
 /// The caller supplies the locked transaction when calculating a write.
 async fn facts(db: &impl ConnectionTrait, project_id: &str) -> Result<CastingFacts, BindingError> {
-    Ok(CastingFacts {
+    let profiles = profile::profiles(db, project_id).await?;
+    let mut facts = CastingFacts {
         bindings: store::bindings(db, project_id).await?,
-        genders: profile::character_genders(db, project_id).await?,
-    })
+        ..Default::default()
+    };
+    for entry in profiles {
+        if !entry.text.is_empty() {
+            facts
+                .profiles
+                .insert(crate::tts_routing::target_key(&entry.target), entry.text);
+        }
+        if let (BindingTarget::Character { character_id }, Some(gender)) =
+            (entry.target, entry.effective_gender)
+        {
+            facts.genders.insert(character_id, gender);
+        }
+    }
+    Ok(facts)
 }
 
 pub(crate) async fn commit_cast(
@@ -46,7 +60,7 @@ pub(crate) async fn commit_cast(
     source: &SourceBinding,
     run_id: &str,
     scope: &CastingScope,
-    pool: &ReadyPresets,
+    pool: &CastingPool,
     narrator: Option<&VoiceRef>,
 ) -> Result<(), BindingError> {
     let project_id = &source.project_id;
@@ -69,7 +83,10 @@ pub(crate) async fn commit_cast(
     let facts = facts(&tx, project_id).await?;
     let changes = assign::assign(&scope.targets, &facts, pool, narrator)?;
     let catalog = CatalogView::from_parts(
-        [],
+        pool.choices(None).filter_map(|v| match v {
+            VoiceRef::Library { id } => Some(id.clone()),
+            _ => None,
+        }),
         pool.choices(None).filter_map(|voice| match voice {
             VoiceRef::Preset {
                 backend,
@@ -80,8 +97,16 @@ pub(crate) async fn commit_cast(
         }),
     );
     for change in changes {
-        validate_voice_ref(change.voice)?;
+        let saved = facts
+            .bindings
+            .iter()
+            .find(|binding| {
+                &binding.target == change.target && binding.voice.as_ref() == Some(change.voice)
+            })
+            .and_then(|binding| binding.clone_route.as_ref());
+        let clone_route = pool.selected_route(change.voice, saved)?;
         let edit = store::BindingEdit::Bind {
+            clone_route,
             voice: change.voice.clone(),
             origin: BindingOrigin::Automatic {
                 run_id: run_id.into(),
@@ -89,24 +114,16 @@ pub(crate) async fn commit_cast(
                 reason: change.reason,
             },
         };
-        let fingerprint = store::binding_fingerprint(
+        let command_id = uuid::Uuid::new_v4().to_string();
+        let write = store::BindingWrite::new(
             project_id,
             change.target,
+            &command_id,
             revision,
             change.revision,
             &edit,
         )?;
-        store::apply_locked(
-            &tx,
-            project_id,
-            change.target,
-            &uuid::Uuid::new_v4().to_string(),
-            change.revision,
-            &catalog,
-            edit,
-            &fingerprint,
-        )
-        .await?;
+        write.apply_locked(&tx, &catalog, edit).await?;
     }
     tx.commit().await.map_err(|_| BindingError::WriteFailed)
 }
@@ -132,7 +149,7 @@ pub(crate) async fn fill_missing(
             version_id,
             targets,
         },
-        &ReadyPresets::from_voices(choices),
+        &CastingPool::from_voices(choices),
         narrator,
     )
     .await

@@ -9,10 +9,7 @@ import {
   SkipForwardIcon,
   VolumeIcon,
 } from "@/components/icons";
-import {
-  BatchCount,
-  BatchSummary,
-} from "@/components/listening/batch-progress";
+import { BatchCount } from "@/components/listening/batch-progress";
 import { ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import {
@@ -149,7 +146,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
               data-chapter-id={chapter.id}
               aria-current={current || undefined}
               title={chapter.title}
-              className="group/row flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="group/row flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={() => void choose(chapter.id)}
             >
               {current ? (
@@ -174,7 +171,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
               {item && batch && (
                 <span
                   className={cn(
-                    "shrink-0 text-xs text-muted-foreground",
+                    "max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground",
                     item.stage === "failed" && "text-destructive",
                   )}
                 >
@@ -247,7 +244,8 @@ export function PlaybackQueue({
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
   const openingAnalysis = useRef(false);
-  const { projectId, batch, failed, refresh, open, setOpen, workspace } = queue;
+  const returningFocus = useRef(false);
+  const { projectId, open, setOpen, workspace } = queue;
   if (!projectId) return null;
   function viewAnalysis(projectId: string, batchId: string) {
     const destination = {
@@ -278,12 +276,26 @@ export function PlaybackQueue({
   return (
     <Popover
       open={open}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
+        returningFocus.current = !next && details.reason === "escape-key";
         if (next) openingAnalysis.current = false;
         setOpen(next);
       }}
     >
-      <Tooltip>
+      <Tooltip
+        disabled={open}
+        onOpenChange={(next, details) => {
+          // Returning focus after Escape must not create another layer to dismiss.
+          if (
+            next &&
+            returningFocus.current &&
+            details.reason === "trigger-focus"
+          ) {
+            details.cancel();
+          }
+          if (next) returningFocus.current = false;
+        }}
+      >
         <TooltipTrigger
           render={
             <PopoverTrigger
@@ -330,40 +342,11 @@ export function PlaybackQueue({
             {progress}
           </div>
         )}
-        {batch && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t px-3.5 py-2">
-            <BatchSummary batch={batch} />
-            {batch.settingsSaveFailed && (
-              <p role="status" className="text-xs text-muted-foreground">
-                <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
-              </p>
-            )}
-            {Object.keys(batch.analysisJobs).length > 0 && (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => viewAnalysis(batch.projectId, batch.id)}
-              >
-                <Trans comment="Opens the continuous listening batch's speaker analysis in the project assistant">
-                  查看分析
-                </Trans>
-              </Button>
-            )}
-          </div>
-        )}
-        {failed && (
-          <Button size="xs" variant="ghost" onClick={() => void refresh()}>
-            <Trans>重读章节进度</Trans>
-          </Button>
-        )}
-        {workspace && (
-          <QueueProduction
-            key={workspace.chapterId}
-            workspace={workspace}
-            batch={batch}
-            refresh={refresh}
-          />
-        )}
+        <QueueProduction
+          key={workspace?.chapterId}
+          queue={queue}
+          viewAnalysis={viewAnalysis}
+        />
       </PopoverContent>
     </Popover>
   );

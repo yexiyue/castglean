@@ -1,23 +1,52 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { InspectorHeader } from "@/components/inspector-header";
 import { cn } from "@/lib/utils";
 
 const nestedOverlaySelector =
   '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="combobox-content"], [data-slot="select-content"]';
 
-/**
- * 音色中心的主从分栏壳：未选中音色时列表占满全宽；选中后在宽窗（>=1024px）
- * 与右侧非模态检查器并排显示，在窄窗下检查器贴右滑出且不锁死底部播放器。
- */
+/** Keep the search and pagination mounted when the inspector covers a narrow list. */
 export function VoiceInspectorSplit({
+  activeId,
   inspector,
   children,
 }: {
+  activeId?: string;
   inspector?: ReactNode;
   children: ReactNode;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const root = list.current;
+    if (!root) return;
+    if (activeId) {
+      opener.current = root.querySelector('button[aria-current="true"]');
+      return;
+    }
+    if (!opener.current) return;
+    // Preserve focus if the user closed the inspector by filtering the list.
+    if (document.activeElement === document.body) {
+      const button = opener.current;
+      const target =
+        button.isConnected && !button.closest("[inert]")
+          ? button
+          : root.querySelector<HTMLElement>('input[type="search"]');
+      target?.focus({ preventScroll: true });
+    }
+    opener.current = null;
+  }, [activeId]);
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+    <div className="@container/voice-split relative flex min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={list}
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 flex-col",
+          activeId && "invisible @min-[48rem]/voice-split:visible",
+        )}
+      >
+        {children}
+      </div>
       {inspector}
     </div>
   );
@@ -34,6 +63,10 @@ export function VoiceInspector({
   children: ReactNode;
   className?: string;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -55,10 +88,11 @@ export function VoiceInspector({
       data-slot="voice-inspector"
       tabIndex={-1}
       className={cn(
-        "absolute inset-y-0 right-0 z-20 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-card shadow-lg outline-none lg:static lg:z-auto lg:w-[26rem] lg:max-w-none lg:shrink-0 lg:shadow-none xl:w-[28rem]",
+        "absolute inset-0 flex min-w-0 flex-col overflow-hidden bg-card outline-none @min-[48rem]/voice-split:static @min-[48rem]/voice-split:w-[22rem] @min-[48rem]/voice-split:shrink-0 @min-[48rem]/voice-split:border-l @min-[60rem]/voice-split:w-[26rem] @min-[74rem]/voice-split:w-[28rem]",
         className,
       )}
     >
+      <InspectorHeader headingRef={heading} title={title} onClose={onClose} />
       {children}
     </section>
   );

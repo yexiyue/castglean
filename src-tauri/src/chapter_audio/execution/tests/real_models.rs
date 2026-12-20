@@ -249,7 +249,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
         ).await?;
         store::insert(&fx.db, "base", "p", "c", &plan, store::SourceCheck::Fixture).await?;
         let (_signal, mut cancel) = idle();
-        let mut synth = ChapterSynth::new(registry, cancel.clone());
+        let mut synth = ChapterSynth::new(registry.clone(), registry.root().join(talechime::VOICE_LIBRARY_DIR), cancel.clone());
         let start = std::time::Instant::now();
         drive(fx.job("base"), TEXT, || None, &mut synth, &mut cancel, &|_| {}).await?;
         synth.close().await.map_err(anyhow::Error::msg)?;
@@ -368,7 +368,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                     BindingTarget::Narrator
                 }).into(),
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
-                config: Some(UnitConfig {
+                config: Some(UnitConfig { reference:None,
                     engine: if alternate { other.clone() } else { kokoro.clone() },
                     style: NarrationStyle::Off {},
                 }),
@@ -380,7 +380,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
         }
 
         let (_sender, mut cancel) = idle();
-        let mut synth = ChapterSynth::new(registry, cancel.clone());
+        let mut synth = ChapterSynth::new(registry.clone(), registry.root().join(talechime::VOICE_LIBRARY_DIR), cancel.clone());
         synth.memory_override = memory_override;
         synth.benchmark_seed = Some(42);
         let first = std::cell::Cell::new(None);
@@ -440,7 +440,11 @@ async fn exercise_cpu_cache_lifecycle(
 ) -> anyhow::Result<()> {
     const RUN: &str = "cpu-cache-bench";
     let make_synth = |cancel| {
-        let mut synth = ChapterSynth::new(registry.clone(), cancel);
+        let mut synth = ChapterSynth::new(
+            registry.clone(),
+            registry.root().join(talechime::VOICE_LIBRARY_DIR),
+            cancel,
+        );
         synth.memory_override = Some(Box::new(|| 16 << 30));
         synth.benchmark_seed = Some(42);
         synth

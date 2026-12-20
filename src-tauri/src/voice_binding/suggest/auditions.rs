@@ -12,6 +12,7 @@ pub(super) use execution::{Resume, resume};
 
 use super::super::{catalog::CatalogView, types::*};
 use crate::engine::{InferenceDevice, ModelEntry, ResourceState, designs::DesignEngineEntry};
+use crate::tts_routing::cloning::ClonePolicy;
 use crate::voices::studio::{StudioRequest, commands::validate_text};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -127,6 +128,8 @@ pub(super) struct Attempt {
 }
 
 pub(super) struct Inventory<'a> {
+    /// Only used to propose a new path. Approval rechecks the frozen tuple.
+    pub clones: ClonePolicy,
     pub character_digest: &'a str,
     pub catalog: &'a CatalogSnapshot,
     pub models: &'a [ModelEntry],
@@ -331,18 +334,13 @@ fn prepare(
             _ => return Err(InvalidPlan::Item),
         };
         let source = if let Some(candidate) = entry.voice_candidates.first() {
-            let eligible = inventory.models.iter().filter(|model| {
-                !model.available_devices.is_empty() && candidate.voice.supported_by(model)
-            });
-            let model = eligible
-                .min_by_key(|model| {
-                    (
-                        model.resource != ResourceState::Ready,
-                        &model.backend,
-                        &model.model,
-                    )
-                })
-                .ok_or(InvalidPlan::Resource)?;
+            let model = match &candidate.voice {
+                VoiceRef::Library { id } => inventory.clones.library(inventory.models, id, true),
+                VoiceRef::Preset { .. } => inventory.models.iter().find(|model| {
+                    !model.available_devices.is_empty() && candidate.voice.supported_by(model)
+                }),
+            }
+            .ok_or(InvalidPlan::Resource)?;
             Source::Directory {
                 voice: candidate.voice.clone(),
                 label: candidate.label.clone(),
@@ -447,6 +445,7 @@ pub(crate) async fn approval_receipt(
         .authorize(
             decision,
             &Inventory {
+                clones: ClonePolicy::default(),
                 character_digest: &digest,
                 catalog: &resources.catalog,
                 models: &resources.models,
@@ -702,11 +701,20 @@ impl rig_core::tool::Tool for ApprovalTool {
         let app = self.app.as_ref().ok_or(AiError::ConfigurationUnavailable)?;
         let cached =
             crate::engine::catalog::cached_for_casting(&app.state::<crate::engine::EngineState>());
+        let needs = InventoryNeeds::for_proposal(&proposal);
+        let needs_clones = needs.library;
         let ApprovalInventory {
             models,
             designers,
             catalog,
-        } = read_inventory(app, InventoryNeeds::for_proposal(&proposal), cached).await?;
+        } = read_inventory(app, needs, cached).await?;
+        let clones = if needs_clones {
+            ClonePolicy::for_library(app, &models)
+                .await
+                .map_err(|_| AiError::StorageFailed)?
+        } else {
+            ClonePolicy::default()
+        };
         let cast = crate::database::entity::casting_input::Entity::find_by_id(self.lease.run_id())
             .one(&self.db)
             .await?
@@ -715,6 +723,7 @@ impl rig_core::tool::Tool for ApprovalTool {
             .await
             .map_err(|_| AiError::StorageFailed)?;
         let inventory = Inventory {
+            clones,
             character_digest: &digest,
             catalog: &catalog,
             models: &models,

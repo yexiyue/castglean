@@ -18,7 +18,12 @@ export function useTheme() {
     if (value !== "dark" && value !== "light") return;
     const root = document.documentElement;
     if (root.classList.contains("dark") === (value === "dark")) return;
+    root.dataset.switchingTheme = "";
     root.classList.toggle("dark", value === "dark");
+    // Commit both palettes together, even when a covered WebView has no frames.
+    // Restore normal hover and focus transitions before the next interaction.
+    void root.offsetWidth;
+    delete root.dataset.switchingTheme;
   }
   return { theme, setTheme };
 }

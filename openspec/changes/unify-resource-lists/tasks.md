@@ -5,7 +5,7 @@
 - [x] 1.1 用项目锁定的 CLI 新增官方 `toggle-group`，阅读新增文件并确认单项选择的受控用法。`ListView` 类型与切换入口迁到 `src/components/resource-list.tsx` 的 `ListViewToggle`（`ToggleGroup variant="outline"` + `Tooltip`，名称「表格视图」「卡片视图」），删除 `list-view-menu.tsx`。验证：两页各只有一个切换控件，单击切换，按下态可见，键盘与读屏名称正确
 - [x] 1.2 `resource-list.tsx` 的 `ListPage`（统一内容列宽与内边距，底部为常驻播放器留白）、`ListToolbar`（左搜索与筛选，右批量操作与视图切换）、`ListTable`（描边容器、内部滚动、粘性表头、等高 `scroll-padding`、最小高度、整行吸附）。验证：模型中心由 `fill="scroll"` 改为 `fill` 后，长列表只在表格内滚动，页头、工具栏和底栏不动
 - [x] 1.3 `src/hooks/use-list-pagination.ts`（页长、页码、筛选变化回第一页的渲染期比较）与 `ListPagination`（计数、每页行数、数字页码）。每页行数用官方 `Select` 小号并向上展开，页长 20/50/100；`pageList` 保持首页与末页恒可见、当前页前后各一页；单页只留计数，每页行数只在条目数超过 20 时出现；翻页后列表滚回顶部并播报范围。删除 `voice-table-pagination.tsx`。验证：新增 `pageList` 单测；e2e 在 150 条上检查首页与末页页码可达，3 条时不出现翻页与每页行数
-- [x] 1.4 `ui/table.tsx`：`TableRow` 增加 `progress`（行底 3px 进度，用行背景渐变绘制，不使用行内定位）；`TableHead` 与 `TableCell` 增加 `alignText` 变体供数值右对齐。验证：`voice-list-row-click` 守卫通过；Chromium 与无头 WebKit 截图核对进度条和整行点击
+- [x] 1.4 `TableHead` 与 `TableCell` 支持数值右对齐，行点击与内嵌控件各自响应。原行底进度方案已由[桌面进度规范](../streamline-desktop-listening/specs/desktop-interface-consistency/spec.md)替代，表格使用状态列进度环。
 - [x] 1.5 `ListCard`：官方 `Item`，统一最小宽度 15rem、内距与悬停；整卡是唯一打开入口（覆盖层按钮），标题行含图标与名称，状态徽章与箭头在右，勾选框在最左，说明独占一行。验证：模型、设计引擎、预置音色、我的音色四种卡片规格一致
 
 ## 2. 接入四处列表

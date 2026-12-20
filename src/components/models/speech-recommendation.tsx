@@ -1,6 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Badge } from "@/components/ui/badge";
-import type { InferenceDevice, RecommendationBlocker } from "@/lib/bindings";
+import type {
+  InferenceDevice,
+  RecommendationBlocker,
+  SpeechReason,
+} from "@/lib/bindings";
 import { synthesisDeviceLabel } from "@/lib/models";
 
 export function ModelRecommendationBlockers({
@@ -40,14 +44,33 @@ export function RecommendationBadge({ kind }: { kind: RecommendationKind }) {
 }
 
 /** 推荐依据，写在状态列的次要文字里。 */
-export function useRecommendationReason() {
+export function useSpeechReasons() {
+  const { t } = useLingui();
+  const reasons = {
+    manual: t`按手动顺序选择，偏好仅用于未排序的模型。`,
+    feedback: t`已考虑你对旁白音色的反馈。`,
+    quality: t`按听评分选择，分数相同时优先支持语气控制的模型。`,
+    realtime: t`在能跟上播放的模型中优先考虑听评分。`,
+    speed: t`按实测实时率选择，生成耗时越短越优先。`,
+    compact: t`测评数据不足，优先使用兼容的轻量模型。`,
+    expressive: t`测评数据不足，优先使用支持语气控制的兼容模型。`,
+    compatible: t`测评数据不足，按设备和语言兼容性选择。`,
+    unverified: t`暂无匹配的测评，使用本机可用的模型。`,
+  };
+  return reasons;
+}
+
+export function useRecommendationReason(reason?: SpeechReason | null) {
+  const reasons = useSpeechReasons();
   const { t } = useLingui();
   return (kind: RecommendationKind, device: InferenceDevice) =>
     kind === "primary"
-      ? t({
-          comment: "推荐依据：已在本机的该设备上验证可合成",
-          message: `已验证可在本机 ${synthesisDeviceLabel(device)} 合成`,
-        })
+      ? reason
+        ? reasons[reason]
+        : t({
+            comment: "推荐依据：目标推理设备",
+            message: `使用 ${synthesisDeviceLabel(device)} 合成`,
+          })
       : t({
           comment: "推荐依据：比首选更轻量的备选",
           message: "比首选更轻量的备选",

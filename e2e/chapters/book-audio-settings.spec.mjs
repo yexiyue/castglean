@@ -1,26 +1,24 @@
 import { expect, test } from "@playwright/test";
+import { openRightView, rightPanelToggle } from "../chapter-task.mjs";
 
-async function expectHintOnIcon(page, guide, button) {
-  const icon = button.locator("svg");
-  for (const width of [1280, 900]) {
+async function expectFullHitArea(page, button) {
+  for (const width of [1280, 900, 500]) {
     await page.setViewportSize({ width, height: 720 });
-    await expect.poll(async () => {
-      const [dot, glyph] = await Promise.all([guide.boundingBox(), icon.boundingBox()]);
-      if (!dot || !glyph) return Infinity;
-      return Math.hypot(dot.x + dot.width / 2 - glyph.x - glyph.width,
-        dot.y + dot.height / 2 - glyph.y);
-    }).toBeLessThan(2);
+    await expect.poll(() => button.evaluate((el) => {
+      const {left,top,right,bottom} = el.getBoundingClientRect();
+      return [left + 5, right - 5].every((x) => [top + 5, bottom - 5].every(
+        (y) => el.contains(document.elementFromPoint(x,y))
+      ));
+    })).toBe(true);
   }
 }
 
 test("book narration settings follow chapters and survive reopening the book", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
-  const guide = page.getByRole("button", { name: "选择朗读方式" });
   const settings = page.getByRole("button", { name: "本书音频设置", exact: true });
-  await expect(guide).toBeVisible();
-  await expectHintOnIcon(page, guide, settings);
-  await guide.click();
-  await expect(page.getByRole("dialog", { name: "选择朗读方式" })).toBeVisible();
+  await settings.hover();
+  await expect(page.getByRole("tooltip")).toContainText("选择旁白音色，或切换多角色朗读。");
+  await expect(settings).toHaveAccessibleDescription("选择旁白音色，或切换多角色朗读。");
   await settings.click();
   const dialog = page.getByRole("region", { name: "本书音频设置" });
   const style = dialog.getByRole("switch", { name: "自动朗读风格" });
@@ -29,24 +27,48 @@ test("book narration settings follow chapters and survive reopening the book", a
   await expect(style).not.toBeChecked();
   await style.press("Space");
   await expect(style).toBeChecked();
-  await expect(dialog.getByRole("radio", { name: "连续播放" })).toBeChecked();
+  await expect(dialog.getByRole("switch", { name: "自动播放下一章" })).toBeChecked();
   await expect(dialog).not.toContainText("山海之间");
-  await dialog.getByRole("radio", { name: "播完本章停止" }).check();
+  await dialog.getByRole("switch", { name: "自动播放下一章" }).click();
+  await expect(dialog.getByRole("switch", { name: "自动播放下一章" })).not.toBeChecked();
+  const device = dialog.getByRole("button", { name: /^合成设备/ });
+  await expect(device).toContainText("自动（推荐）");
+  await expect(dialog.getByRole("radio", { name: "Metal" })).toHaveCount(0);
+  // A hidden WebView can suspend the animation timeline indefinitely.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches('[data-slot="collapsible-content"]')) animation.pause();
+      return animation;
+    };
+  });
+  await device.click();
+  const deviceOptions = dialog.locator('[data-slot="collapsible-content"]');
+  await expect(deviceOptions).toBeVisible();
+  expect(await deviceOptions.evaluate(node => ({
+    visible: node.clientHeight > 0 && node.clientHeight >= node.scrollHeight,
+    opacity: getComputedStyle(node).opacity,
+    animations: node.getAnimations().length,
+  }))).toEqual({ visible: true, opacity: "1", animations: 0 });
   await dialog.getByRole("radio", { name: "Metal" }).check();
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: /Bella/ }).last().click();
   await dialog.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/章节分析时标注语气.*保持原声/);
+  await expect(page.getByRole("button", {name:"分析角色并播放",exact:true})).toHaveCount(1);
+  await expect(style).toHaveAccessibleDescription(/按章节分析标注的语气.*保持原声/);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "下一章", exact: true }).click();
   await settings.click();
   await expect(dialog.getByRole("radio", { name: "多角色" })).toBeChecked();
+  await expect(device).toContainText("Metal");
+  await device.click();
   await expect(dialog.getByRole("radio", { name: "Metal" })).toBeChecked();
   await page.reload();
   await settings.click();
-  await expect(dialog.getByRole("radio", { name: "播完本章停止" })).toBeChecked();
-  await expect(guide).toHaveCount(0);
+  await expect(dialog.getByRole("switch", { name: "自动播放下一章" })).not.toBeChecked();
+  expect(await page.evaluate(() => sessionStorage.getItem("fixture-audio-guide"))).toBe("seen");
   await expect(dialog.getByRole("radio", { name: "多角色" })).toBeChecked();
   await expect(style).toBeChecked();
   await dialog.getByRole("radio", { name: "单音色旁白" }).check();
@@ -65,7 +87,7 @@ test("automatic style links to the shared model center without starting download
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const prepare = settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/单音色旁白只用本地 Liudev.*不调用 LLM/);
+  await expect(style).toHaveAccessibleDescription(/只用本地 Liudev.*不调用 LLM/);
   await expect(prepare).toBeVisible();
   await expect(settings.getByRole("button", { name: "调整分析方式" })).toHaveCount(0);
   await settings.getByText("自动朗读风格", { exact: true }).click();
@@ -87,28 +109,38 @@ test("automatic style links to the shared model center without starting download
   expect(calls).not.toContain("listening_batch_start");
 });
 
-test("the first-use hint can be dismissed without changing narration", async ({ page }) => {
+test("first-use help and activation share a keyboard target and preserve narration", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&locale=en&theme=dark");
-  await page.getByRole("button", { name: "Choose narration" }).click();
-  await page.getByRole("button", { name: "Got it", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Choose narration" })).toHaveCount(0);
+  const settings = page.getByRole("button", { name: "Book audio settings", exact: true });
+  await page.keyboard.press("Tab");
+  await settings.focus();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText("Choose a narrator or switch to multiple characters.");
+  expect(await page.evaluate(() => sessionStorage.getItem("fixture-audio-guide"))).toBeNull();
+  await settings.press("Enter");
+  const panel = page.getByRole("region", { name: "Book audio settings" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", {name: "Book audio settings"})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
   await page.reload();
   await expect(page.getByRole("button", { name: "Start listening" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Choose narration" })).toHaveCount(0);
+  await settings.hover();
+  await expect(tooltip).toHaveText("Book audio settings");
 });
 
-
-test("the track opens directly while the only hint stays on audio settings", async ({ page }) => {
+test("the audio settings button is fully clickable before and after track expansion", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  const settings = page.getByRole("button", { name: "本书音频设置", exact: true });
+  await expectFullHitArea(page,settings);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "开始听", exact: true }).click();
   const toggle = page.getByRole("button", { name: "更多播放与制作操作", exact: true });
-  await expect(toggle).toBeVisible();
-  await expect(page.locator(".chapter-feature-beacon")).toHaveCount(1);
-  await expectHintOnIcon(page, page.getByRole("button", { name: "选择朗读方式" }),
-    page.getByRole("button", { name: "本书音频设置", exact: true }));
   await toggle.click();
   await expect(page.locator('[data-slot="audio-track-scroll"]')).toBeVisible();
-  await expect(page.getByRole("button", { name: "选择朗读方式" })).toBeVisible();
+  await expectFullHitArea(page,settings);
+  await settings.click({position: {x:22,y:5}});
+  await expect(page.getByRole("region",{name:"本书音频设置"})).toBeVisible();
 });
 
 test("an open book follows host mode changes while keeping its device override", async ({ page }) => {
@@ -121,7 +153,7 @@ test("an open book follows host mode changes while keeping its device override",
   const narrator = settings.getByRole("radio", { name: "Single narrator" });
   const style = settings.getByRole("switch", { name: "Automatic narration style" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/Single narrator mode uses only local Liudev.*No LLM is used/);
+  await expect(style).toHaveAccessibleDescription(/Only local Liudev.*No LLM is used/);
   await page.evaluate(() => window.fixture.changeBookAudio("other", { kind: "auto_style", value: false }));
   await expect(style).toBeChecked();
   await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "auto_style", value: false }));
@@ -131,6 +163,7 @@ test("an open book follows host mode changes while keeping its device override",
   await expect(settings.getByRole("link", { name: /Liudev RoBERTa/ })).toHaveCount(0);
   await style.click();
   await expect(style).not.toBeChecked();
+  await settings.getByRole("button", { name: /^Synthesis device/ }).click();
   await expect(automatic).toBeChecked();
   await expect(settings.getByRole("radio", { name: "Metal" })).toHaveCount(0);
   await cpu.check();
@@ -145,6 +178,7 @@ test("an open book follows host mode changes while keeping its device override",
   await automatic.check();
   await page.reload();
   await page.getByRole("button", { name: "Book audio settings", exact: true }).click();
+  await settings.getByRole("button", { name: /^Synthesis device/ }).click();
   await expect(automatic).toBeChecked();
   await expect(settings.getByRole("radio", { name: "Multiple characters" })).toBeChecked();
   await expect(style).toBeChecked();
@@ -183,17 +217,25 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await expect(settings.getByRole("radio", { name: "单音色旁白" })).toBeDisabled();
   await expect(listen).toBeDisabled();
   const primary = page.locator('[data-action="chapter-audio-primary"]');
+  await expect(primary).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(primary).toBeDisabled();
+  await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
+  await expect(listen).toBeDisabled();
   await page.getByRole("button", { name: "播放列表", exact: true }).click();
   const batch = page.getByRole("button", { name: "生成并连播" });
   await expect(batch).toBeDisabled();
   await page.evaluate(() => window.releaseStyleSave());
   await expect(batch).toBeEnabled();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", {name:"播放列表",exact:true})).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(style).not.toBeChecked();
   await expect(listen).toBeEnabled();
+  await expect(primary).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(primary).toBeEnabled();
-  await listen.click();
+  await primary.click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls
     .filter(({command}) => command === "listening_batch_start").map(({args}) => args.request.target))).toEqual([{kind:"multi_role_chapter"}]);
 });
@@ -241,12 +283,19 @@ for (const { mode, start, runId, fixture } of [
       const { run, units } = window.fixture.audio;
       for (const unit of units)
         Object.assign(unit, { status: "done", mediaId: "complete-" + unit.index, durationMs: 1000 });
-      Object.assign(run, { status: "succeeded", completedUnits: units.length, currentIndex: null,
+      Object.assign(run, { status: "succeeded", adoption:"adopted", completedUnits: units.length, currentIndex: null,
         finalDurationMs: units.length * 1000, revision: run.revision + 1 });
     });
     await open.click();
     const regenerate = settings.getByRole("button", { name: "生成新版本" });
     await expect(regenerate).toBeEnabled();
+    if (mode === "多角色") {
+      await expect(settings.getByRole("button", { name: /^(播放多角色版|正在播放|继续播放)$/ })).toHaveCount(0);
+      // The fixture has no native media protocol, so playback can already be in recovery.
+      const transport = page.locator('[data-slot="chapter-playback-bar"]');
+      await expect(transport.getByRole("button", { name: /^(播放整章|继续播放|暂停|重试播放)$/ })).toBeEnabled();
+    }
+    await expect(settings.getByText(/^当前版本使用/)).toHaveCount(0);
     await deferStyleSave(page);
     await settings.getByRole("switch", { name: "自动朗读风格" }).click();
     await expect(regenerate).toBeDisabled();
@@ -265,7 +314,7 @@ test("book audio settings show style analysis mode, hide local prepare link in l
   await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "本书音频设置" });
-  await expect(settings).toContainText("单音色旁白只用本地 Liudev");
+  await expect(settings).toContainText("只用本地 Liudev");
   await expect(settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toBeVisible();
   await expect(settings).not.toContainText("始终由 LLM 分析");
   await settings.getByRole("radio", { name: "多角色" }).check();
@@ -288,3 +337,58 @@ test("a failed mode read offers retry without claiming a default analysis mode",
   await expect(settings).toContainText("分析方式：始终由 LLM 分析");
   await expect(settings.getByRole("alert")).toHaveCount(0);
 });
+
+for (const language of ["zh", "en"]) {
+  test("book audio settings share space with the reader and restore drafts in " + language, async ({ page }) => {
+    const en = language === "en";
+    const name = en ? "Book audio settings" : "本书音频设置";
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&locale=" + language + (en ? "&theme=dark" : ""));
+    const settings = page.getByRole("button", { name, exact: true });
+    const panel = page.getByRole("region", { name, exact: true });
+    const reader = page.locator('[data-slot="chapter-reader"]');
+    const directory = page.getByRole("button", {name: en ? "Directory" : "目录", exact: true});
+    const draft = page.getByRole("textbox", {name: en ? "Project question or additional details" : "工程问题或补充说明"});
+    await openRightView(page, "assistant");
+    await draft.fill("先看声音");
+    await settings.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel.getByRole("heading", { name, exact: true })).toBeFocused();
+    await expect(draft).toBeHidden();
+    for (const width of [1280, 1024, 840, 768, 640, 380, 1280]) {
+      await page.setViewportSize({width, height: 620});
+      await expect(settings).toBeVisible();
+      await expect(directory).toHaveAttribute("aria-expanded", String(width === 1280));
+      await expect(panel).toBeVisible();
+      await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+      if (width >= 768) {
+        await expect(reader).toBeVisible();
+        await expect.poll(async () => {
+          const [text, controls] = await Promise.all([reader.boundingBox(), panel.boundingBox()]);
+          return Boolean(text && controls && text.width >= 304 && text.x + text.width <= controls.x + 1);
+        }).toBe(true);
+      } else {
+        await expect(reader).toBeHidden();
+        await expect(reader).toHaveAttribute("inert", "");
+      }
+    }
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeFocused();
+    await expect(draft).toHaveValue("先看声音");
+    await expect(draft).toBeVisible();
+    await expect(directory).toHaveAttribute("aria-expanded", "true");
+    await page.setViewportSize({width:1024,height:660});
+    await settings.click();
+    await directory.click();
+    await expect(panel).toBeHidden();
+    await expect(directory).toHaveAttribute("aria-expanded", "true");
+    await settings.click();
+    await rightPanelToggle(page).click();
+    await expect(panel).toBeHidden();
+    await expect(draft).toBeVisible();
+    await expect(draft).toHaveValue("先看声音");
+    expect(await page.evaluate(() => window.fixture.calls.some(({command}) =>
+      ["agent_start","chapter_audio_start","listening_batch_start"].includes(command)
+    ))).toBe(false);
+  });
+}

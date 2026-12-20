@@ -20,6 +20,8 @@ export type ModelResources = {
 };
 // One application-wide subscription. View unmounts must not restart integrity scans.
 const listeners = new Set<() => void>();
+type Inventory = Extract<ModelResourceMessage, { type: "inventory" }>;
+let inventory: Inventory | null = null;
 let state: ModelResources = {
   entries: [],
   catalogRevision: 0,
@@ -32,9 +34,13 @@ let pending: Promise<void> | null = null;
 let subscription: number | null = null;
 let initialized = false;
 let generation = 0;
-function publish(next: Partial<ModelResources>) {
-  state = { ...state, ...next };
+function notify() {
   for (const listener of listeners) listener();
+}
+function publish(next: Partial<ModelResources>) {
+  if (next.loading !== undefined) inventory = null;
+  state = { ...state, ...next };
+  notify();
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -42,6 +48,12 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
+
+/** Keep scan ticks separate from the catalog used for routing and casting. */
+export function useModelInventory() {
+  return useSyncExternalStore(subscribe, () => inventory);
+}
+
 function refresh(): Promise<void> {
   return pending ?? readResources(false);
 }
@@ -75,6 +87,13 @@ function readResources(cacheChanged: boolean): Promise<void> {
     const channel = new Channel<ModelResourceMessage>();
     channel.onmessage = (message) => {
       if (current !== generation) return;
+      if (message.type === "inventory") {
+        if (!state.loading) return;
+        inventory =
+          message.total > 0 && message.checked < message.total ? message : null;
+        notify();
+        return;
+      }
       if (message.type === "snapshot") {
         for (const update of message.updates)
           latest.set(modelId(update), update);

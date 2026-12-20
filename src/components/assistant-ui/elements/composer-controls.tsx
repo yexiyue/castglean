@@ -1,5 +1,6 @@
 // Adapted from the assistant-ui elements-composer registry item.
 import type { ReactNode } from "react";
+import { InfoIcon } from "@/components/icons";
 import {
   Popover,
   PopoverContent,
@@ -32,6 +33,7 @@ export function ComposerContext({
             : "text-primary",
         )}
       >
+        {pressure == null ? <InfoIcon aria-hidden className="size-4 text-muted-foreground" /> : (
         <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
           <circle
             cx="8"
@@ -40,9 +42,8 @@ export function ComposerContext({
             fill="none"
             strokeWidth="2.5"
             className="stroke-muted-foreground/40"
-            strokeDasharray={pressure == null ? "2 2" : undefined}
           />
-          {pressure != null && pressure > 0 && (
+          {pressure > 0 && (
             <circle
               cx="8"
               cy="8"
@@ -56,6 +57,7 @@ export function ComposerContext({
             />
           )}
         </svg>
+        )}
       </PopoverTrigger>
       <PopoverContent side="top" align="end">
         {children}

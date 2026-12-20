@@ -22,7 +22,6 @@ import {
   SquareIcon,
   XIcon,
 } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -88,11 +87,7 @@ export function SessionInput({
   reference,
   recipient,
   focusToken,
-  answering,
-  answerTarget,
 }: {
-  answering?: boolean;
-  answerTarget?: string;
   label: string;
   placeholder: string;
   commands?: readonly Unstable_SlashCommand[];
@@ -129,6 +124,7 @@ export function SessionInput({
   const composing = useRef(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const answer = useContext(SessionAnswer);
+  const answering = !!answer;
   const previousAnswering = useRef(answering);
   useEffect(() => {
     if (previousAnswering.current && !answering)
@@ -158,25 +154,7 @@ export function SessionInput({
       setRequestingStop(false);
     }
   }
-  if (answering && answer) return answer;
-  if (answering && !active)
-    return (
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          <Trans>普通草稿已保留</Trans>
-        </span>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            focusSessionAnswer(answerTarget);
-          }}
-        >
-          <Trans>返回回答</Trans>
-        </Button>
-      </div>
-    );
+  if (answer) return answer;
   return (
     <ComposerPrimitive.TriggerPopoverRoot>
       <ComposerPrimitive.Root
@@ -266,7 +244,7 @@ export function SessionInput({
         )}
         <InputGroup
           data-assistant-composer
-          className="rounded-xl bg-background"
+          className="rounded-lg bg-background has-[[data-slot=input-group-control]:focus-visible]:border-foreground/55 has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-foreground/15"
         >
           {reference && (
             <QuoteBlock
@@ -333,12 +311,12 @@ export function SessionInput({
               composing.current = false;
             }}
             rows={2}
-            className="max-h-40 overflow-y-auto leading-relaxed"
+            className="max-h-40 min-h-12 overflow-y-auto leading-5"
           />
           <InputGroupAddon
             align="block-end"
             data-composer-toolbar
-            className="gap-1 px-2.5"
+            className="gap-1 px-2 pb-2"
           >
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {toolbar}

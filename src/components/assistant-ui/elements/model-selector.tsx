@@ -105,40 +105,32 @@ export function ModelSelector({
         {note && (
           <p className="px-2 py-1 text-xs text-muted-foreground">{note}</p>
         )}
-        {models.length > 0 ? (
-          <>
-            <ComboboxInput
-              showTrigger={false}
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-            />
-            <ComboboxEmpty className="px-2">
-              <Trans>没有匹配的模型</Trans>
-            </ComboboxEmpty>
-            <ComboboxList>
-              {(group: ModelGroup) => (
-                <ComboboxGroup key={group.connection} items={group.items}>
-                  <ComboboxLabel>{group.connection}</ComboboxLabel>
-                  <ComboboxCollection>
-                    {(model: ModelOption) => (
-                      <ComboboxItem
-                        key={model.key}
-                        value={model}
-                        title={model.name}
-                      >
-                        <span className="min-w-0 truncate">{model.short}</span>
-                      </ComboboxItem>
-                    )}
-                  </ComboboxCollection>
-                </ComboboxGroup>
-              )}
-            </ComboboxList>
-          </>
-        ) : (
-          <p className="p-2 text-xs text-muted-foreground">
-            <Trans>无可用模型，先在服务连接中配置。</Trans>
-          </p>
-        )}
+        <ComboboxInput
+          showTrigger={false}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+        />
+        <ComboboxEmpty className="px-2">
+          <Trans>没有匹配的模型</Trans>
+        </ComboboxEmpty>
+        <ComboboxList>
+          {(group: ModelGroup) => (
+            <ComboboxGroup key={group.connection} items={group.items}>
+              <ComboboxLabel>{group.connection}</ComboboxLabel>
+              <ComboboxCollection>
+                {(model: ModelOption) => (
+                  <ComboboxItem
+                    key={model.key}
+                    value={model}
+                    title={model.name}
+                  >
+                    <span className="min-w-0 truncate">{model.short}</span>
+                  </ComboboxItem>
+                )}
+              </ComboboxCollection>
+            </ComboboxGroup>
+          )}
+        </ComboboxList>
         <div className="border-t p-1">
           <Button
             size="sm"

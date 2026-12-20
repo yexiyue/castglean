@@ -1,5 +1,5 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AudioSeekBar } from "@/components/audio-seek-bar";
 import {
   type AppIcon,
@@ -12,6 +12,7 @@ import {
   SquareCheckIcon,
   SquareIcon,
 } from "@/components/icons";
+import { GenerationMeter } from "@/components/projects/generation-meter";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -27,7 +28,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { CircularProgress } from "@/components/ui/progress";
 import {
   Tooltip,
   TooltipContent,
@@ -48,7 +48,7 @@ import {
 import {
   chapterAudioActive,
   chapterAudioModelList,
-  derivedProgress,
+  chapterVersionTime,
   hasCompleteAudio,
   playablePreview,
   versionRole,
@@ -205,7 +205,9 @@ function AudioIconButton({
   disabled,
   action,
   expanded,
+  hint,
 }: {
+  hint?: string;
   action?: string;
   icon: AppIcon;
   label: string;
@@ -213,6 +215,7 @@ function AudioIconButton({
   disabled?: boolean;
   expanded?: boolean;
 }) {
+  const tipId = useId();
   return (
     <Tooltip>
       <TooltipTrigger
@@ -226,6 +229,8 @@ function AudioIconButton({
               expanded && "bg-accent text-foreground",
             )}
             aria-label={label}
+            aria-description={hint}
+            aria-describedby={hint ? tipId : undefined}
             aria-haspopup={
               action === "chapter-audio-check" ? "dialog" : undefined
             }
@@ -237,7 +242,18 @@ function AudioIconButton({
       >
         <Icon />
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent id={tipId}>
+        {hint ? (
+          <span className="flex flex-col gap-0.5">
+            <span aria-hidden="true" className="font-medium">
+              {label}
+            </span>
+            {hint}
+          </span>
+        ) : (
+          label
+        )}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -283,51 +299,9 @@ function GenerationProgress({
   /** 左区只显示进度时关闭，操作由右区单独渲染。 */
   controls?: boolean;
 }) {
-  const { t } = useLingui();
-  const cancelling = run.status === "cancelling";
-  // 派生任务只统计实际处理的单元：沿用的音频在建立时即为已定，不进入进度。
-  const derived = derivedProgress(run);
-  const counted =
-    run.unitCount > 0 &&
-    run.stage === "generating" &&
-    (derived.total > 0 || run.inheritedUnits === 0);
-  const ratio = counted
-    ? Math.min(
-        (run.inheritedUnits > 0 ? derived.done : run.completedUnits) /
-          (run.inheritedUnits > 0 ? derived.total : run.unitCount),
-        1,
-      )
-    : null;
-  const redoing = run.inheritedUnits > 0;
-  let label = redoing
-    ? t`重做中 ${derived.done}/${derived.total}`
-    : t`生成中 ${run.completedUnits}/${run.unitCount}`;
-  if (cancelling)
-    label =
-      ratio == null
-        ? t`停止中`
-        : redoing
-          ? t`停止中 ${derived.done}/${derived.total}`
-          : t`停止中 ${run.completedUnits}/${run.unitCount}`;
-  else if (run.stage === "concatenating") label = t`拼接中`;
-  else if (run.stage === "loading") label = t`加载模型中`;
-  else if (run.stage === "queued") label = t`等待引擎`;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <CircularProgress
-        aria-label={
-          elsewhere ? t`「${run.chapterTitle}」的生成进度` : t`生成进度`
-        }
-        value={ratio == null ? null : Math.round(ratio * 100)}
-        getAriaValueText={() => label}
-        className="size-5 text-muted-foreground"
-      />
-      <span
-        className="min-w-0 truncate text-muted-foreground tabular-nums"
-        title={label}
-      >
-        {label}
-      </span>
+      <GenerationMeter run={run} elsewhere={elsewhere} />
       {elsewhere && (
         <span className="min-w-0 truncate" title={run.chapterTitle}>
           {run.chapterTitle}
@@ -558,18 +532,6 @@ function RetakeRatings({ status }: { status: ChapterAudioStatusView }) {
     });
 }
 
-function versionTime(createdAt: string, locale: string): string | null {
-  const seconds = Number(createdAt);
-  if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  return new Intl.DateTimeFormat(locale, {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(new Date(seconds * 1000));
-}
-
 function VersionDescription({ run }: { run: ChapterAudioRunView }) {
   const { t } = useLingui();
   switch (versionRole(run)) {
@@ -624,7 +586,7 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
       </Tooltip>
       <DropdownMenuContent className="data-[slot=dropdown-menu-content]:min-w-48">
         {audio.versions?.map((run) => {
-          const time = versionTime(run.createdAt, i18n.locale);
+          const time = chapterVersionTime(run.createdAt, i18n.locale);
           return (
             <DropdownMenuItem
               key={run.id}
@@ -870,6 +832,7 @@ export function ChapterAudioControls({
   narratorSelected,
   settingsFailed,
   settingsOpen,
+  showSettingsHint,
   onOptions,
   onStart,
   onCheck,
@@ -888,6 +851,7 @@ export function ChapterAudioControls({
   narratorSelected: boolean;
   settingsFailed?: boolean;
   settingsOpen?: boolean;
+  showSettingsHint?: boolean;
   onOptions: () => void;
   onStart: (restart?: boolean) => void;
   onCheck?: (trigger: HTMLButtonElement) => void;
@@ -949,9 +913,11 @@ export function ChapterAudioControls({
     : !!target &&
       sessionClock &&
       (target.projectId !== audio.projectId || target.chapterId !== chapterId);
-  const selectedTitle = browsing
-    ? queueWorkspace?.chapters.find((c) => c.id === chapterId)?.title
-    : null;
+  const chapterTitle = useMemo(
+    () => queueWorkspace?.chapters.find((c) => c.id === chapterId)?.title,
+    [chapterId, queueWorkspace?.chapters],
+  );
+  const selectedTitle = browsing ? chapterTitle : null;
   const playbackNotice = retry
     ? t`播放失败`
     : state.gapIndex == null && queue.rowError?.message;
@@ -1030,8 +996,10 @@ export function ChapterAudioControls({
     audio.restartRequired &&
     status?.run.status === "succeeded" &&
     audio.preflight === "ready";
+  const listen = multiRole && !showNewVersion;
   const showStart =
     audio.desktop &&
+    !(settingsOpen && listen) &&
     !activeHere &&
     !listening.preparing &&
     !needsCheck &&
@@ -1042,7 +1010,6 @@ export function ChapterAudioControls({
     (!status ||
       showNewVersion ||
       (multiRole && !preview && status.run.status !== "succeeded"));
-  const listen = multiRole && !showNewVersion;
   const startLabel = listen
     ? listening.label
     : needsNarrator
@@ -1061,6 +1028,21 @@ export function ChapterAudioControls({
       (!needsNarrator && audio.preflight !== "ready");
   const listeningIssue =
     multiRole && !listening.preparing && !preview && listening.issue;
+  // 只有全新收听占用播放位。已有录音、恢复和另一章的会话继续使用原走带。
+  const firstListen =
+    showStart &&
+    !status &&
+    !active &&
+    !preview &&
+    !sessionClock &&
+    !player.continuousControl &&
+    !buffering &&
+    state.gapIndex == null &&
+    (multiRole ? listening.canStartListening : !needsNarrator && !narrator);
+  // The headphones already open the voice picker. Keep just the recovery action
+  // while the suggested model is being prepared.
+  const startOnRight =
+    showStart && !firstListen && !(needsNarrator && narrator?.action);
   const showVersions =
     audio.desktop &&
     !!status &&
@@ -1141,7 +1123,9 @@ export function ChapterAudioControls({
     else if (!status && !audio.failure && !narrator?.status)
       summary = (
         <span role={audio.readState === "failed" ? "alert" : "status"}>
-          {idleLabel}
+          {firstListen && !audio.checking && chapterTitle
+            ? chapterTitle
+            : idleLabel}
         </span>
       );
   }
@@ -1157,7 +1141,7 @@ export function ChapterAudioControls({
     !!narrator?.action ||
     (recoveryShown && !!(recovery.locate || recovery.action)) ||
     (showCheck && needsCheck) ||
-    showStart ||
+    startOnRight ||
     (audio.desktop && audio.readState === "failed");
 
   return (
@@ -1174,7 +1158,7 @@ export function ChapterAudioControls({
           onSeek={sessionClock ? player.seek : startCurrent}
         />
       )}
-      {/* 左区只读：章名、就绪章数、制作状态与时间。可点击的控件都在右区。 */}
+      {/* 左区只读，播放与开听在中央，其他操作留在右区。 */}
       <div
         data-slot="playback-status"
         className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3"
@@ -1231,6 +1215,11 @@ export function ChapterAudioControls({
         player={player}
         queue={queue}
         primaryButton={primaryButton}
+        firstListen={
+          firstListen
+            ? { label: startLabel, start: startAction, disabled: startDisabled }
+            : undefined
+        }
         versionId={viewing ? (current?.run.id ?? null) : undefined}
         preview={
           preview ? { label: previewLabel, start: startCurrent } : undefined
@@ -1288,7 +1277,7 @@ export function ChapterAudioControls({
             <Trans>查看模型中心</Trans>
           </Button>
         )}
-        {showStart && (
+        {startOnRight && (
           <Button
             size="sm"
             data-action="chapter-audio-primary"
@@ -1337,6 +1326,11 @@ export function ChapterAudioControls({
               icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
               action="book-audio-settings"
               expanded={settingsOpen}
+              hint={
+                showSettingsHint
+                  ? t`选择旁白音色，或切换多角色朗读。`
+                  : undefined
+              }
               label={
                 settingsFailed
                   ? t`无法读取或保存本书的音频设置。`

@@ -441,7 +441,6 @@ export function StructureActions({
       >
         <DialogContent
           scrollable={open === "rules" ? "large" : undefined}
-          padding="none"
           className={
             open === "rules"
               ? "sm:data-[scrollable=large]:max-w-3xl"

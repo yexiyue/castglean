@@ -35,6 +35,23 @@ impl StudioState {
     }
 }
 
+/// Lease a verified sample through the same player as local references.
+pub(crate) async fn preview_audio(app: tauri::AppHandle, wav: Vec<u8>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<StudioState>();
+        let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
+        let id = store.audio(&wav, None)?;
+        store
+            .media
+            .get_mut(&id)
+            .ok_or("studio audio unavailable")?
+            .retained = false;
+        Ok(id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Reclaim only stale session directories whose lease is not held.
 pub(crate) fn clear_stale_cache(root: &std::path::Path) -> std::io::Result<usize> {
     store::recover(

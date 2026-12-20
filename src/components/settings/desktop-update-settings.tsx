@@ -2,8 +2,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
+import { TaskProgress } from "@/components/task-progress";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { commands, type DesktopUpdateStatus, events } from "@/lib/bindings";
 
 export function DesktopUpdateSettings() {
@@ -94,7 +94,6 @@ export function DesktopUpdateSettings() {
             {status.status === "ready" && (
               <Trans>更新已下载，可以稍后安装。</Trans>
             )}
-            {status.status === "downloading" && <Trans>正在下载更新…</Trans>}
           </p>
         </div>
         {install ? (
@@ -123,14 +122,12 @@ export function DesktopUpdateSettings() {
         )}
       </div>
       {status.status === "downloading" && (
-        <Progress
-          aria-label={t({
-            comment: "下载桌面应用更新包的进度",
-            message: "更新下载进度",
-          })}
-          className="w-full"
-          value={status.total ? status.received : null}
-          max={status.total || undefined}
+        <TaskProgress
+          unit="bytes"
+          name={t`更新下载进度`}
+          label={t`正在下载更新…`}
+          current={status.received}
+          total={status.total}
         />
       )}
       {message && (

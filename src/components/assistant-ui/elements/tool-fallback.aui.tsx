@@ -1,6 +1,5 @@
 "use client";
 
-import { useLiveActivity } from "./live-activity";
 import {
   type ToolApprovalAnswer,
   type ToolApprovalOption,
@@ -32,13 +31,14 @@ import {
   WrenchIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import {
-  CollapsibleRoot as Collapsible,
+  Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "./collapsible-root";
+} from "@/components/ui/collapsible";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { useLiveActivity } from "./live-activity";
 
 const ANIMATION_DURATION = 200;
 

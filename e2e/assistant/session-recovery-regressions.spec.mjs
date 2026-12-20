@@ -791,3 +791,38 @@ for (const locale of ["zh", "en"]) {
     expect(requests[1]).toMatchObject({ messages: [], forwardedProps: { compact: true } });
   });
 }
+
+for (const [kind, scenario, action] of [
+  ["analysis", "agentScenario=analysis-result&analysisTaskDelegated=1&candidateState=pending", "放弃候选"],
+  ["split", "agentScenario=result&proposalState=pending", "放弃"],
+]) {
+  test(kind + " result menu works by keyboard, restores focus and never writes on Escape", async ({page}) => {
+    await page.setViewportSize({width: 1000, height: 612});
+    await openDesktop(page, scenario);
+    await openRightView(page, "assistant");
+    const input = page.getByRole("textbox", {name:"工程问题或补充说明"});
+    await input.fill(kind === "analysis" ? "分析当前章" : "检查分章");
+    await input.press("Enter");
+    const result = page.locator('[data-slot="assistant-result"]');
+    const more = result.getByRole("button",{name:"更多结果操作"});
+    const item = page.getByRole("menuitem",{name:action, exact:true});
+    await more.press("Enter");
+    await expect(item).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(item).toHaveCount(0);
+    await expect(more).toBeFocused();
+    const saved = () => page.evaluate(() => (window.fixture.splitWrites ?? 0)
+      + window.fixture.calls.filter(call => call.command === "chapter_analysis_candidate_process").length);
+    expect(await saved()).toBe(0);
+    await more.press("Enter");
+    if (kind === "analysis") {
+      await expect(page.getByRole("menuitem", { name: "重新分析" })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(saved).toBe(1);
+    await expect(result).toContainText("已放弃");
+    await expect(more).toHaveCount(0);
+  });
+}

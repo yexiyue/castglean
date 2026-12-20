@@ -15,6 +15,7 @@ use crate::engine::InferenceDevice;
 use crate::voice_binding::{BindingTarget, BindingView, VoiceRef};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub(super) mod library;
 mod preflight;
 mod segmentation;
 pub(super) use preflight::casting_scope;
@@ -51,19 +52,47 @@ impl EngineConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Reference {
+    pub binding_id: String,
+    pub binding_revision: u32,
+    /// TaleChime reference/2 includes exact WAV bytes, transcript and description.
+    pub id: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct UnitConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<Reference>,
     pub engine: EngineConfig,
     pub style: NarrationStyle,
 }
 
 impl UnitConfig {
+    pub(super) fn voice_ref(&self, voice: &str) -> VoiceRef {
+        match &self.reference {
+            Some(reference) => VoiceRef::Library {
+                id: reference.id.clone(),
+            },
+            None => VoiceRef::Preset {
+                backend: self.engine.backend.clone(),
+                model: self.engine.model.clone(),
+                voice: voice.into(),
+            },
+        }
+    }
+
     pub(super) fn matches_plan(&self, planned: &Self) -> bool {
-        self.engine == planned.engine && self.style.matches_plan(&planned.style)
+        self.reference == planned.reference
+            && self.engine == planned.engine
+            && self.style.matches_plan(&planned.style)
     }
 
     #[cfg(test)]
     pub(super) fn fixture() -> Self {
         Self {
+            reference: None,
             engine: EngineConfig {
                 backend: "kokoro".into(),
                 model: "1.1-zh-g2pw".into(),
@@ -212,7 +241,8 @@ struct Casting<'a> {
 }
 
 #[derive(Clone, Copy)]
-struct StyleOptions<'a> {
+struct PlanOptions<'a> {
+    choices: &'a library::Choices,
     overrides: &'a BTreeMap<ByteRange, NarrationCue>,
     auto_style: bool,
 }
@@ -226,7 +256,7 @@ fn assemble_multirole(
     segments: &[Segment],
     casting: Casting<'_>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
-    style: StyleOptions<'_>,
+    style: PlanOptions<'_>,
 ) -> Outcome {
     let Casting {
         characters,
@@ -252,6 +282,7 @@ fn assemble_multirole(
             text,
             source,
             version_id: Some(version_id),
+            groups: group_settings,
             style,
         },
         &spans,
@@ -277,7 +308,8 @@ struct AssemblyInput<'a> {
     text: &'a str,
     source: &'a crate::chapter_analysis::SourceBinding,
     version_id: Option<&'a str>,
-    style: StyleOptions<'a>,
+    style: PlanOptions<'a>,
+    groups: &'a [GroupVoiceSetting],
 }
 
 struct Span<'a> {
@@ -319,7 +351,7 @@ fn assemble_spans<'a>(
     let lines = LineIndex::new(input.text);
     let (used, mut blockers) = collect_occurrences(input.text, segments, &lines);
     let names = names_of(characters);
-    let voices = resolve_voices(&used, &names, &voice_for, facts_of, &mut blockers);
+    let voices = resolve_voices(&used, &names, &voice_for, facts_of, &input, &mut blockers);
     if !blockers.is_empty() {
         return Outcome::Blocked(blockers);
     }
@@ -432,6 +464,7 @@ fn resolve_voices<'a>(
     names: &HashMap<&str, &str>,
     voice_for: impl Fn(&PlanTarget) -> Option<&'a VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
+    input: &AssemblyInput<'_>,
     blockers: &mut Vec<ChapterAudioBlocker>,
 ) -> HashMap<PlanTarget, ResolvedVoice<'a>> {
     let mut facts = HashMap::new();
@@ -455,10 +488,48 @@ fn resolve_voices<'a>(
         match voice_for(target) {
             None => blockers.push(blocker(ChapterAudioBlockerKind::MissingBinding, None)),
             Some(VoiceRef::Library { id }) => {
-                blockers.push(blocker(
-                    ChapterAudioBlockerKind::VoiceNotPreset,
-                    Some(id.clone()),
-                ));
+                let owner = match target {
+                    PlanTarget::Binding(owner) => owner,
+                    PlanTarget::Group {
+                        id: group,
+                        override_range,
+                        ..
+                    } if group_voices::effective(
+                        input.groups,
+                        group,
+                        override_range.as_ref(),
+                        None,
+                    )
+                    .0
+                    .is_some() =>
+                    {
+                        blockers.push(blocker(
+                            ChapterAudioBlockerKind::VoiceNotPreset,
+                            Some(format!("{id}（群体音色缺少已确认的克隆组合）")),
+                        ));
+                        continue;
+                    }
+                    PlanTarget::Group { .. } => &BindingTarget::Narrator,
+                };
+                match input.style.choices.get(owner) {
+                    Some(Ok(config)) if config.reference.as_ref().is_some_and(|r| r.id == *id) => {
+                        voices.insert(
+                            target.clone(),
+                            ResolvedVoice {
+                                voice: id,
+                                supports_style: false,
+                                config: config.clone(),
+                            },
+                        );
+                    }
+                    Some(Err((kind, detail))) => {
+                        model_blockers.push(blocker(*kind, Some(detail.clone())))
+                    }
+                    _ => blockers.push(blocker(
+                        ChapterAudioBlockerKind::VoiceMissing,
+                        Some(format!("{id}（请先试听并确认克隆模型）")),
+                    )),
+                }
             }
             Some(VoiceRef::Preset {
                 backend,
@@ -493,6 +564,7 @@ fn resolve_voices<'a>(
                                 voice,
                                 supports_style: *supports_style,
                                 config: UnitConfig {
+                                    reference: None,
                                     engine: EngineConfig {
                                         backend: backend.clone(),
                                         model: model.clone(),
@@ -571,9 +643,10 @@ fn build_units(
     lines: &LineIndex,
 ) -> Vec<PlannedUnit> {
     let text = input.text;
-    let StyleOptions {
+    let PlanOptions {
         overrides,
         auto_style,
+        ..
     } = input.style;
     let mut units = Vec::new();
     for segment in segments {
@@ -634,7 +707,7 @@ fn assemble_narrator(
     source: &crate::chapter_analysis::SourceBinding,
     voice: Option<VoiceRef>,
     facts_of: impl Fn(&str, &str) -> Option<ModelFacts>,
-    style: StyleOptions<'_>,
+    style: PlanOptions<'_>,
 ) -> Outcome {
     let id = format!(
         "narrator:{}:{}:{}",
@@ -660,6 +733,7 @@ fn assemble_narrator(
             text,
             source,
             version_id: None,
+            groups: &[],
             style,
         },
         &spans,

@@ -87,6 +87,16 @@ if (params.get("fixture") === "desktop") {
   if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
+  if (params.has("deferNarratorDownload")) {
+    let sequence = 0;
+    window.fixture.setNarratorResource = (state) => {
+      const model = entries[0];
+      model.resource = state;
+      window.fixture.modelChannel.onmessage({ type: "update", update: {
+        backend:model.backend, model:model.model, task_id:19, sequence: ++sequence, state,
+      }});
+    };
+  }
   window.fixture.failModelRead = params.has("modelListFailure");
   window.fixture.delayNextModelRead = params.has("holdModelList");
   const emotionTransfer = { current_file: "model.safetensors", total_bytes: 1000, downloaded_bytes: 500 };
@@ -124,6 +134,15 @@ if (params.get("fixture") === "desktop") {
       voices: 2,
     });
     window.fixture.speechOrder = [{ backend: "voxcpm", model: "2b-q8_0" }];
+  }
+  if (params.has("jointPreparation")) {
+    const model = entries.find(m=>m.backend==="voxcpm");
+    model.resource = {Missing:{missing_bytes:1000000}};
+    const voice = (id,name) => ({id,name,group:"narrator",gender:"male",description:"沉稳",terms:"仅供本地测试",attribution:"测试录音",models:["voxcpm/2b-q8_0"],preview_model:"voxcpm/2b-q8_0",bytes:64000,installed:false});
+    window.fixture.castSuggestion = {runId:"resource-test",createdAt:"",charactersStale:false,catalogStale:false,audition:null,rejected:[],previews:[],targets:[
+      {target:{kind:"narrator"},profile:"沉稳",voiceCandidates:[],design:null,missingVoices:[voice("narrator-01","山风")]},
+      {target:{kind:"character",character_id:"character-a"},profile:"青年",voiceCandidates:[],design:null,missingVoices:[voice("narrator-02","海潮")]},
+    ]};
   }
   if (params.has("duplicateVoiceNames")) entries[0].voice_catalog = [{ id: "one", name: "同名声音" }, { id: "two", name: "同名声音" }];
   // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
@@ -166,6 +185,10 @@ if (params.get("fixture") === "desktop") {
   });
   window.fixture.llmWrites = 0;
   const voiceBindings = [];
+  if (params.has("libraryNarrator")) voiceBindings.push({
+    target: {kind: "narrator"}, validity: "valid", revision: 1,
+    voice: {kind: "library", id: "fixture-voice"}, origin: {origin: "manual"},
+  });
   if (params.has("paragraphAuditions")) {
     const { backend, model, voice_catalog } = entries[0];
     voiceBindings.push({
@@ -228,7 +251,8 @@ if (params.get("fixture") === "desktop") {
 
   let candidatePresent = true;
   window.fixture.auditionStarts = 0;
-  const libraryVoices = [{ id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, ...(params.has("manyVoices") ? [{ id: "fixture-voice-2", name: "海潮", transcript: "海潮涌来。", description: "低沉的声音", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, { id: "fixture-voice-3", name: "山雨", transcript: "山雨将至。", description: "清亮的声音", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }] : [])];
+  let personalMode = "Off";
+  const libraryVoices = [{ id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, ...(params.has("manyVoices") ? [{ id: "fixture-voice-2", name: "海潮", transcript: "海潮涌来。", description: "低沉的声音", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, { id: "fixture-voice-3", name: "山雨", transcript: "山雨将至。", description: "清亮的声音", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }] : [])];
   window.fixture.changeVoiceDescription = (id, description) => { libraryVoices.find(voice => voice.id === id).description = description; };
   window.fixture.changeVoiceName = (id, name) => { libraryVoices.find(voice => voice.id === id).name = name; };
   const voiceEditReceipts = new Map();
@@ -378,6 +402,7 @@ if (params.get("fixture") === "desktop") {
       const targetKey = t => t.kind === "narrator" ? "narrator" : t.character_id;
       const previous = voiceBindings.find(b => targetKey(b.target) === targetKey(args.target));
       const next = { target: args.target, revision: (previous?.revision ?? 0) + 1, voice: args.edit.type === "unbind" ? null : args.edit.voice, validity: "valid", origin: { origin: "manual" } };
+      next.cloneRoute = args.edit.type === "bind_clone" ? { backend: args.edit.backend, model: args.edit.model, revision: "fixture", fingerprint: "a".repeat(64) } : undefined;
       if (previous) Object.assign(previous, next); else voiceBindings.push(next);
       analysisProject.revision++;
       window.fixture.bindingWrites++;
@@ -452,14 +477,85 @@ if (params.get("fixture") === "desktop") {
       if (!selected) throw "not_found";
       return { ...selected, encoding: args.encoding };
     }
+    if (command === "official_voice_catalog") {
+      if (!params.has("officialFixture")) return null;
+      const voice = (id, name, installed) => ({ id, name, group: "narrator", description: "沉稳", terms: "仅供本地测试", attribution: "测试录音", models: params.has("jointPreparation") ? ["voxcpm/2b-q8_0"] : ["Qwen Base"], preview_model: params.has("jointPreparation") ? "voxcpm/2b-q8_0" : "Qwen Base", bytes: 64000, installed });
+      if (params.has("voiceEdition")) {
+        const voices = Array.from({ length: 22 }, (_, index) => ({
+          ...voice("test-"+index, "配音 "+(index+1), false),
+          terms: "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。",
+          attribution: "CastGlean",
+          models: ["qwen/1.7b-base", "voxcpm/2b-q8_0"],
+          preview_model: "qwen/1.7b-base",
+        }));
+        return { release: "fixture", voices };
+      }
+      const voices = [voice("narrator-01","山风",!!window.fixture.officialImported),voice("narrator-02","海潮",false),voice("narrator-03","晚钟",true)];
+      if (params.has("mixedTerms")) voices[1].attribution = "第二来源";
+      return {release: "fixture", voices};
+    }
+    if (command === "cancel_official_voice_download") {
+      window.fixture.cancelOfficial?.(args.request);
+      return null;
+    }
+    if (command === "official_voice_packages") {
+      if (params.has("offlineOfficial") && !window.fixture.downloadFailed) {
+        window.fixture.downloadFailed = true;
+        throw "official_io";
+      }
+      const packages = args.ids.length;
+      const total = packages * 64000;
+      args.progress.onmessage({ stage: "retrieving", index: 1, packages, bytes: 0, total });
+      const finish = () => {
+        args.progress.onmessage({ stage: "retrieving", index: packages, packages, bytes: total, total });
+        args.progress.onmessage({ stage: "verifying", checked: 0, packages });
+        args.progress.onmessage({ stage: "verifying", checked: packages, packages });
+        window.fixture.officialSelection = args.ids;
+        return {id:7,files:args.ids.map((id,index) => ({index,name:id+".voice"}))};
+      };
+      if (params.has("streamOfficial")) {
+        window.fixture.officialChannels ??= [];
+        window.fixture.officialChannels.push(args.progress);
+        return new Promise((resolve, reject) => {
+          window.fixture.finishOfficial = resolve;
+          window.fixture.cancelOfficial = id => {
+            if (id === args.request) {
+              if (params.has("cachedOfficial")) resolve();
+              else reject("official_cancelled");
+            }
+          };
+        }).then(finish);
+      }
+      if (params.has("holdOfficial") && !window.fixture.cancelOfficial) {
+        return new Promise((_, reject) => {
+          window.fixture.cancelOfficial = id => { if (id === args.request) reject("official_cancelled"); };
+        });
+      }
+      return finish();
+    }
+    if (command === "official_voice_preview") return "synthetic-voice-reference";
     if (command === "dismiss_voice_transfer") { if (voiceInspection?.id === args.id) voiceInspection = null; return null; }
     if ((params.has("voiceInspect") || params.has("voiceImportForm")) && command === "select_voice_packages") return { id: 7, files: [{ index: 0, name: "好.voice" }, { index: 1, name: "坏.voice" }, { index: 2, name: "另一坏.voice" }] };
     if (params.has("voiceImportForm") && command === "inspect_voice_packages") {
-      const voice = (id, name, description) => ({ id, name, description, transcript: "公开参考文本", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 });
+      const voice = (id, name, description) => ({ id, name, description, transcript: "公开参考文本", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 });
       voiceInspection = { id: 11, sequence: 1, kind: "Inspect", state: "Completed", stage: "Completed", completed: 3, total: 3, bytes: 0, items: [], filename: null, error: null, preview: { id: 11, entries: [{ index: 0, voice: voice("a", "山风", null), existing_voice: null, existing_id: null, sources: [0], conflicts: ["IdentityConflict"] }, { index: 1, voice: voice("b", "海潮", "低沉"), existing_voice: null, existing_id: null, sources: [1], conflicts: [] }] } };
+      if (window.fixture.officialSelection) {
+        const entries = window.fixture.officialSelection.map((id,index) => ({
+          index,voice:voice(id,id.endsWith("01") ? "山风" : "海潮","沉稳"),existing_voice:null,existing_id:null,sources:[index],conflicts:[]
+        }));
+        voiceInspection = {...voiceInspection,total:entries.length,completed:entries.length,preview:{id:11,entries}};
+      }
       return 11;
     }
     if (params.has("voiceImportForm") && command === "import_voice_entries") {
+      if (params.has("partialOfficial")) {
+        window.fixture.officialImported = true;
+        voiceInspection = {...voiceInspection,sequence:2,kind:"Import",state:"Failed",preview:null,items:[
+          {entry:0,name:"山风",status:"Imported",local_id:"local-01",files:["narrator-01.voice"],error:null},
+          {entry:1,name:"海潮",status:"Failed",local_id:null,files:["narrator-02.voice"],error:{code:"Unavailable",input_index:null}},
+        ]};
+        return 11;
+      }
       if (params.has("rejectVoiceImport") && !window.fixture.voiceImportRejected) {
         window.fixture.voiceImportRejected = true;
         throw { code: "Busy", input_index: null };
@@ -472,13 +568,17 @@ if (params.get("fixture") === "desktop") {
       return 12;
     }
     if (params.has("voiceInspect") && command === "inspect_voice_packages") {
-      voiceInspection = { id: ++voiceInspectionId, sequence: 1, kind: "Inspect", state: "Failed", stage: "Completed", completed: 0, total: args.indices.length, bytes: 0, preview: null, items: [], filename: null, error: { code: "InvalidPackage", input_index: args.indices.indexOf(args.indices.includes(1) ? 1 : 2) } };
+      const legacy = args.indices.includes(1);
+      voiceInspection = { id: ++voiceInspectionId, sequence: 1, kind: "Inspect", state: "Failed", stage: "Completed", completed: 0, total: args.indices.length, bytes: 0, preview: null, items: [], filename: null, error: { code: legacy ? "UnsupportedFormat" : "InvalidPackage", input_index: args.indices.indexOf(legacy ? 1 : 2) } };
       return voiceInspection.id;
     }
     if ((params.has("voiceInspect") || params.has("voiceImportForm")) && command === "release_voice_selection") return null;
     if (command === "local_project_snapshot" && args.id === "fixture-project") {
       const size = params.has("veryLargeDirectory") ? 10000 : params.has("largeDirectory") ? 2335 : 12;
-      const snapshot = { id: "fixture-project", title: "山海之间", description: "", revision: 1, sources: [{ id: "source", filename: "山海之间.txt", sha256: "a".repeat(64), bytes: params.has("veryLargeDirectory") ? 1000000 : 2400 }], chapters: Array.from({ length: size }, (_, i) => ({ id: `chapter-${i}`, sourceId: "source", title: `第 ${i + 1} 章 山海之间的来客与归途`, heading: i * 10, start: i * 100, end: (i + 1) * 100, volumeId: null, predecessorIds: [] })), volumes: [], rules: [], corrections: [], issues: [], canUndo: true };
+      const snapshot = { id: "fixture-project", title: "山海之间", description: "", revision: 1, sources: [{ id: "source", filename: "山海之间.txt", sha256: "a".repeat(64), bytes: params.has("veryLargeDirectory") ? 1000000 : 2400 }], chapters: Array.from({ length: size }, (_, i) => ({ id: `chapter-${i}`, sourceId: "source", title: `第 ${i + 1} 章 山海之间的来客与归途`, heading: i * 10, start: i * 100, end: (i + 1) * 100, volumeId: null, predecessorIds: [] })), volumes: [], rules: [], corrections: [], issues: [], canUndo: true,
+        // Mirror LocalProjectSnapshot for the numbered headings above.
+        chapterNumbers: Object.fromEntries(Array.from({length:size}, (_, i) => [`chapter-${i}`, i+1])),
+      };
       if (params.has("grouped")) {
         const perVolume = params.has("veryLargeDirectory") ? 1000 : 500;
         snapshot.volumes = Array.from({ length: params.has("veryLargeDirectory") ? 10 : 5 }, (_, i) => ({ id: `volume-${i}`, sourceId: "source", title: `第 ${i + 1} 卷 山海之间`, line: i * perVolume * 10, manual: false }));
@@ -613,8 +713,9 @@ if (params.get("fixture") === "desktop") {
       const snapshot = structuredClone({ type: "snapshot", entries: resources, updates });
       if (window.fixture.delayNextModelRead) {
         window.fixture.delayNextModelRead = false;
-        return new Promise((resolve) => {
-          window.fixture.releaseModelRead = () => {
+        return new Promise((resolve, reject) => {
+          window.fixture.releaseModelRead = (failed = false) => {
+            if (failed) return reject("read_failed");
             args.onEvent.onmessage(snapshot);
             resolve(id);
           };
@@ -625,6 +726,17 @@ if (params.get("fixture") === "desktop") {
     }
     if (command === "unsubscribe_model_resources") return null;
     if (command === "list_models") return entries;
+    if (command === "recommend_clone_model") {
+      if (params.has("cloneUnavailable")) return null;
+      if (params.has("cloneReadError")) throw "unavailable";
+      const choice = entries.find(e => e.capabilities.reference_cloning &&
+        e.resource === "Ready" && (!params.has("preferSecond") || e.model === "other"));
+      const recommendation = choice ? { backend: choice.backend, model: choice.model } : null;
+      if (params.has("delayedClone")) return new Promise((resolve) => {
+        window.fixture.releaseCloneRecommendation = () => resolve(recommendation);
+      });
+      return recommendation;
+    }
     if (command === "tts_recommend") {
       if (params.has("recommendationDiskBlock")) {
         return { language: "chinese", readyVoice: null, primary: null, lighter: null, blockers: ["disk"] };
@@ -634,6 +746,8 @@ if (params.get("fixture") === "desktop") {
       const ready = model?.resource === "Ready";
       return {
         language: args.language ?? "chinese",
+        preference: window.fixture.speechPreference ?? "balanced",
+        reason: model ? "compact" : null,
         readyVoice: ready && model ? { kind: "preset", backend: model.backend, model: model.model, voice: model.default_voice } : null,
         primary: model ? { backend: model.backend, model: model.model, name: model.name, device: "Cpu",
           ready, missingBytes: ready ? 0 : 1000 } : null,
@@ -644,8 +758,11 @@ if (params.get("fixture") === "desktop") {
     if (command === "speech_model_order" || command === "speech_model_order_save") {
       if (params.has("speechOrderFailure") || window.fixture.failSpeechOrder) throw "read_failed";
       if (command === "speech_model_order_save") {
-        if (!Array.isArray(args.order)) throw "invalid_order";
-        window.fixture.speechOrder = args.order;
+        if (args.preference) window.fixture.speechPreference = args.preference;
+        else {
+          if (!Array.isArray(args.order)) throw "invalid_order";
+          window.fixture.speechOrder = args.order;
+        }
       }
       const saved = window.fixture.speechOrder ?? [];
       const rankOf = (entry) => { const index = saved.findIndex((key) => key.backend === entry.backend && key.model === entry.model); return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
@@ -661,7 +778,7 @@ if (params.get("fixture") === "desktop") {
       });
       narrating.sort((a, b) => Number(b.automatic) - Number(a.automatic) || a.rank - b.rank || a.position - b.position);
       const first = narrating.find((row) => row.automatic);
-      return { language: args.language ?? "chinese", customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
+      return { language: args.language ?? "chinese", preference: window.fixture.speechPreference ?? "balanced", reason: first ? (saved.length ? "manual" : "compact") : null, customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
     }
     if (command === "style_analysis_mode") {
       if (args.mode == null) {
@@ -686,11 +803,11 @@ if (params.get("fixture") === "desktop") {
       if (window.fixture.failDesignRead) throw "read_failed";
       return structuredClone(engines);
     }
-    if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
+    if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
     if (params.has("referenceRecovery") && command === "select_voice_reference") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));
       window.fixture.referenceSelections++;
-      const candidate = window.fixture.cancelReference ? null : { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: null, source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
+      const candidate = window.fixture.cancelReference ? null : { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: null, source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
       if (candidate) referenceCandidates.push(candidate);
       referenceReceipts.set(args.key, candidate?.id ?? null);
       if (window.fixture.failStudioReadAfterReference) window.fixture.failStudioRead = true;
@@ -723,14 +840,15 @@ if (params.get("fixture") === "desktop") {
     if (command === "voice_transfer_tasks") {
       if (params.has("voiceInspect") || params.has("voiceImportForm")) return voiceInspection ? [voiceInspection] : [];
       if (!params.has("inspectors")) return [];
-      const voice = { id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: "recording", created_at: null, imported_at: null, bytes: 32000, duration: 1 };
+      const voice = { id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 };
       const task = { id: 1, sequence: 1, kind: "Import", state: "Completed", stage: "Completed", completed: 1, total: 1, bytes: 32000, preview: null, items: [{ name: "山风", entry: 1, files: ["公开样本.voice"], status: "Imported", local_id: voice.id, error: null }], error: null, filename: "公开样本.voice" };
       return [task, { ...task, id: 2, kind: "Inspect", items: [], preview: { id: 2, entries: [{ index: 1, voice, existing_voice: voice, existing_id: voice.id, sources: [0], conflicts: ["SameName"] }] } }];
     }
+    if (command === "set_personal_casting") { personalMode = args.permission.mode; return null; }
     if (command === "list_library_voices") {
       const read = () => {
         if (window.fixture.failVoiceRead) throw "read_failed";
-        return { voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
+        return { personal_casting: params.has("personal") ? [{id:"fixture-voice",fingerprint:"fixture",mode:personalMode}] : [], voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
       };
       if (params.has("holdVoiceRead"))
         return new Promise<void>((resolve) => { window.fixture.releaseVoiceRead = resolve; }).then(read);
@@ -895,6 +1013,22 @@ if (params.get("fixture") === "desktop") {
     if (command === "get_storage_status") return { cache_dir: "/synthetic/cache", available_bytes: 10000000000 };
     const emotionRequest = includeEmotion && args?.backend === emotion.backend && args.model === emotion.model;
     const paused = typeof emotion.resource === "string" ? undefined : emotion.resource.Paused;
+    if (params.has("jointPreparation") && command === "prepare_model") {
+      entries.find(m=>m.backend===args.backend && m.model===args.model).resource="Ready";
+      return "Started";
+    }
+    if (params.has("jointPreparation") && command === "model_preparation_plan") {
+      return {fingerprint:"plan-test",download_bytes:1000000,peak_additional_bytes:1000000,cache_dir:"/fixture",available_bytes:9000000};
+    }
+    if (command === "model_preparation_plan" && (params.has("listenDownload") || params.has("modelSpaceFailure"))) {
+      const reads = window.fixture.calls.filter(c => c.command === command).length;
+      if (params.has("planReadFailure") && reads === 1) throw new Error("plan read failed");
+      const changed = params.has("planChange") && reads > 1;
+      const bytes = changed ? 2500000 : 1000;
+      return { fingerprint: changed ? "new-plan" : "fixture", download_bytes: bytes,
+        cache_dir: "/synthetic/cache", available_bytes: params.has("planShort") ? 500 : 10000000000,
+        peak_additional_bytes: bytes };
+    }
     if (command === "model_preparation_plan") {
       const downloaded = paused?.downloaded_bytes ?? 0;
       const remaining = emotionRequest ? emotionTransfer.total_bytes - downloaded : 0;
@@ -920,6 +1054,14 @@ if (params.get("fixture") === "desktop") {
       }
     }
     if (command === "prepare_model" && params.has("listenDownload")) {
+      if (params.has("planChange") && args.fingerprint === "fixture") return "PlanChanged";
+      if (params.has("deferNarratorDownload")) {
+        window.fixture.setNarratorResource({Downloading:{
+          downloaded_bytes: 250, total_bytes: 1000, stalled:false, current_file:"audio.bin",
+          bytes_per_second:60, remaining_seconds:13,
+        }});
+        return "Started";
+      }
       entries[0].resource = "Ready";
       return "Started";
     }

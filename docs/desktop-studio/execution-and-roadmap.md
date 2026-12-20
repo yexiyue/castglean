@@ -1,10 +1,12 @@
 # 执行边界与实施路线
 
+2026-12-19 [桌面听书流程](../../openspec/changes/streamline-desktop-listening/validation.md)已接入单一导入入口、居中开听、本书音频侧栏和最近制作。助手在消息内处理试听、确认和重试。大模型下载仍需确认，首次本地检查的计数与网络传输分开。原生验收使用隔离的 macOS 工程，Windows、CUDA 与真人听评另行验证。
+
 2026-12-15，单章收听统一由宿主受理。助手与工作台共用收听批次，分析结果、播放列表、音频设置和播放栏读取同一任务。收听时可由旁白代读，角色归属仍可编辑。首段开播后继续生成，暂停期间同步已可播放的时间。单章行为与历史阶段说明冲突时，以[本次变更](../../openspec/changes/unify-chapter-listening/design.md)与[验收范围](../../openspec/changes/unify-chapter-listening/validation.md)为准。
 
 2026-12-08，书架与章节标题菜单的导入入口统一进入独立页面。文件选择与编码确认在页内进行。删除小说经弹窗确认后，由顶部短暂提示回执。[目录内管理小说](../../openspec/changes/import-novel-as-page/specs/personal-listening/spec.md)
 
-2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内，导出入口规划在制作结果页。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
+2026-11-30 个人听书流程已接入书架。普通单个 UTF-8 TXT 导入后进入首章，默认使用旁白，生成首段即可播放。版本和停顿收在播放栏的更多操作内。制作结果已支持最近任务与章节定位，页面 WAV 导出待接入。macOS 原生首段、连续播放和重启续听的实测见[验证记录](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/validation.md)。
 
 2026-11-24 单章实测已走通局部重做、同音色重录、试听、采用、重启和导出。macOS 窗口实测使用 Kokoro CPU 与独立短篇工程，主观听感留待人工评价。见[章节音频验收](chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验)。
 
@@ -137,11 +139,11 @@ flowchart TD
 
 验收：修正一处错误后能听见对应变化，无关已完成单元不重复执行，旧满意版本可保留；导出采用集合完整且顺序正确；关闭重开后文件与采用关系一致。
 
-### 下一阶段：GitHub Actions 发首个桌面安装包
+### 桌面稳定版与自动更新
 
 首发采用 Apple Silicon DMG 和一个 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 CastGlean 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
-RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。接下来用实际签名候选验收干净安装、应用内签名更新、数据回读和运行库复用。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[候选验收记录](../../openspec/changes/release-desktop-app/validation.md)
+RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。首个稳定版 v0.1.0 采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。后续稳定版恢复平台证书要求。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[候选验收记录](../../openspec/changes/release-desktop-app/validation.md)
 
 ### 音频制作页与多章批量生成
 
@@ -205,3 +207,5 @@ RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试
 
 
 分章与归属不再提供两套页面/助手，统一目录、原文、工程级会话和按需检查器。宿主冻结每次任务的上下文；同一 Agent 使用结构工具或受理章节分析，再复用原有归属流水线与人工候选保护。旧会话只读保留，SQLite v3 事务升级。实现和证据边界见[融合验收](project-assistant-validation.md)，不沿用上一轮双模式验收作为新交互的证明。
+
+2026-12-19 [中文选角与官方音色包](../../openspec/changes/add-official-voice-packs/tasks.md)。已接入经过核对的 Qwen 中文预置、朗读偏好、库音色组合确认、章节计划与官方目录导入。AI 候选和自动分配按同一参考身份识别占用。换声后逐项核对原建议，保留其他候选和历史录音。音色库与音色包统一使用 v3，原目录保留。录音与逐字稿共同确定参考身份，编辑说明不影响已确认的组合。工程角色已接入待安装提示、联合准备和导入预览，个人音色支持逐声临时授权。[两组四声试样](../../openspec/changes/add-official-voice-packs/pilot-screening.md)已完成三轮 macOS 宿主验证，覆盖本机候选、自动绑定、试听、两章克隆、离线新进程重开与 SenseVoice 辅助回读。已完成 104 对克隆对照、四种预置五句测试、离线混排辨声工具及原生窗口试听，统一了新参考的默认模型选择。[原生两章试验](chapter-audio-validation.md)已复测 v3 试样编辑说明、重启后保留原组合、跨章合成与空模型空库回听。试听偏好切换的实测使用重构前的试样。[32 个角色首轮候选](../../openspec/changes/add-official-voice-packs/candidate-round.md)已完成 194 条原创参考、776 对克隆和 1,746 条离线解码与回读检查。首期采用发行人单人盲听定稿，另行核对授权，已完成 [22 声的制作与隔离试装](../../openspec/changes/add-official-voice-packs/first-edition.md)。双人质量评分、首期桌面两章和跨平台验收单独记录。[音色 Dataset](../../openspec/changes/add-official-voice-packs/production.md#公开目录与权限)已建立，分组目录和整库核验已通过隔离测试。客户端未启用官方音色下载。

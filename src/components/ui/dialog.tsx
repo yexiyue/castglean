@@ -1,4 +1,4 @@
-import { Dialog as DialogPrimitive } from "@animate-ui/react/primitives/base-ui/dialog";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Trans } from "@lingui/react/macro";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { cn } from "cn";
@@ -59,7 +59,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs",
+        "fixed inset-0 isolate z-50 bg-black/25 dark:bg-black/50 data-closed:invisible",
         className,
       )}
       {...props}
@@ -73,13 +73,11 @@ function DialogContent({
   showCloseButton = true,
   keepMounted,
   scrollable,
-  padding = "default",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   keepMounted?: boolean;
   scrollable?: "standard" | "large";
-  padding?: "default" | "none";
 }) {
   return (
     <DialogPortal keepMounted={keepMounted}>
@@ -87,10 +85,9 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         data-scrollable={scrollable}
-        data-padding={padding}
         className={cn(
-          "group/dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-1/2 auto-rows-max gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-          "data-[padding=none]:flex data-[padding=none]:flex-col data-[padding=none]:gap-0 data-[padding=none]:overflow-hidden data-[padding=none]:p-0 data-[scrollable]:flex data-[scrollable]:flex-col data-[scrollable=large]:max-h-[85vh] data-[scrollable=standard]:max-h-[80vh] sm:data-[scrollable=large]:max-w-2xl sm:data-[scrollable=standard]:max-w-lg",
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-1/2 flex-col overflow-hidden rounded-lg bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-closed:invisible",
+          "data-[scrollable=large]:max-h-[85dvh] data-[scrollable=standard]:max-h-[80dvh] sm:data-[scrollable=large]:max-w-2xl sm:data-[scrollable=standard]:max-w-lg",
           className,
         )}
         {...props}
@@ -102,10 +99,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className={cn(
-                  "absolute",
-                  padding === "none" ? "top-3.5 right-3.5" : "top-2 right-2",
-                )}
+                className="absolute top-2 right-2.5"
                 size="icon-sm"
               />
             }
@@ -126,7 +120,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-header"
       className={cn(
-        "flex shrink-0 flex-col gap-1.5 pr-8 group-data-[padding=none]/dialog-content:border-b group-data-[padding=none]/dialog-content:border-border group-data-[padding=none]/dialog-content:px-5 group-data-[padding=none]/dialog-content:py-4 group-data-[padding=none]/dialog-content:pr-12",
+        "flex min-w-0 shrink-0 flex-col gap-1 border-b px-5 py-2.5 pr-12",
         className,
       )}
       {...props}
@@ -134,30 +128,36 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function DialogFooter({
+function DialogBody({
   className,
-  showCloseButton = false,
   children,
-  ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean;
+}: {
+  className?: string;
+  children: React.ReactNode;
 }) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[padding=none]/dialog-content:m-0 group-data-[padding=none]/dialog-content:px-5 group-data-[padding=none]/dialog-content:py-3.5 sm:flex-row sm:items-center sm:justify-end",
+        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-2.5",
         className,
       )}
       {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
-          <Trans comment="关闭对话框">关闭</Trans>
-        </DialogPrimitive.Close>
-      )}
-    </div>
+    />
   );
 }
 
@@ -165,7 +165,10 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-heading text-base leading-6 font-medium", className)}
+      className={cn(
+        "max-h-[30dvh] min-w-0 overflow-y-auto font-heading text-dialog-title leading-6 font-semibold wrap-anywhere",
+        className,
+      )}
       {...props}
     />
   );
@@ -179,7 +182,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm leading-5 wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}
@@ -189,6 +192,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

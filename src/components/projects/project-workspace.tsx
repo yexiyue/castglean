@@ -1,12 +1,12 @@
-import { ActionFeedback } from "@/components/action-feedback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/action-feedback";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppState } from "@/components/app-state";
-import { HeadphonesIcon } from "@/components/icons";
 import { ImportedWorkspace } from "@/components/projects/imported-workspace";
+import { ProductionResults } from "@/components/projects/production-results";
 import {
   type ReadingLocation,
   WorkspaceModeContext,
@@ -17,6 +17,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import type { LocalProjectSnapshot_Serialize } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { useLocalProjects } from "@/lib/local-projects";
+import { chapterReadingRange } from "@/lib/projects/chapter-reading";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
 
 export function ProjectWorkspace({
@@ -158,25 +159,22 @@ export function ProjectWorkspace({
         className="isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden workspace-surface"
       >
         {results && (
-          <main className="flex min-h-0 flex-1 flex-col">
-            <AppState
-              icon={HeadphonesIcon}
-              title={t`音频制作`}
-              description={
-                reader.readOnly
-                  ? t`示例不含音频。导入小说后即可生成音频并试听。`
-                  : t`在章节制作中选择声音、生成和试听音频。跨章节结果列表尚未提供。`
-              }
-              actions={
-                <Button
-                  variant="outline"
-                  onClick={() => void navigateSection("chapters")}
-                >
-                  <Trans>返回章节制作</Trans>
-                </Button>
-              }
-            />
-          </main>
+          <ProductionResults
+            project={project}
+            example={reader.readOnly}
+            onReturn={() => void navigateSection("chapters")}
+            onOpen={(chapter) => {
+              const range = chapterReadingRange(project.chapters, chapter);
+              setLocation({
+                chapterId: chapter.id,
+                sourceId: chapter.sourceId,
+                line: range.startLine,
+                byte: range.startByte,
+                offset: 44,
+              });
+              void navigateSection("chapters");
+            }}
+          />
         )}
         <div
           className={results ? "hidden" : "flex min-h-0 flex-1 flex-col"}

@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
+import { TaskProgress } from "@/components/task-progress";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { type CudaStatus, commands } from "@/lib/bindings";
 import { formatBytes } from "@/lib/models";
 
@@ -70,9 +70,8 @@ export function CudaRuntimeControl() {
               <Trans comment="total 是从 NVIDIA 下载的运行库压缩包总大小">
                 为 Kokoro 章节生成启用 CUDA，需先下载 {total}。
               </Trans>
-            ) : status.kind === "downloading" ? (
-              <Trans>正在准备 CUDA 运行库…</Trans>
-            ) : status.kind === "failed" || failed ? (
+            ) : status.kind === "downloading" ? null : status.kind ===
+                "failed" || failed ? (
               <Trans>CUDA 准备失败，可重试或切回 CPU。</Trans>
             ) : enabled ? (
               <Trans>新的 Kokoro 章节生成任务将使用 CUDA。</Trans>
@@ -126,13 +125,12 @@ export function CudaRuntimeControl() {
         )}
       </div>
       {status.kind === "downloading" && (
-        <Progress
-          value={status.received}
-          max={status.total}
-          aria-label={t({
-            comment: "模型中心可访问性名称，下载 CUDA 运行库时的进度条",
-            message: "CUDA 下载进度",
-          })}
+        <TaskProgress
+          unit="bytes"
+          name={t`CUDA 下载进度`}
+          label={t`正在准备 CUDA 运行库…`}
+          current={status.received}
+          total={status.total}
         />
       )}
     </section>

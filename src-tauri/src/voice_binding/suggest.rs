@@ -3,6 +3,12 @@ pub(crate) mod auditions;
 mod draft;
 mod publication;
 mod query;
+mod shortlist;
+#[cfg(all(test, target_os = "macos"))]
+mod trial;
+pub(super) use shortlist::missing;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use trial::cast_trial;
 
 use publication::publish;
 pub(crate) use query::{current_character_digest, suggested_entry, suggestion};
@@ -126,6 +132,11 @@ pub(crate) async fn freeze(
         .all(tx)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
+    let profiles = profile::profiles(tx, project_id).await?;
+    let genders: std::collections::BTreeMap<_, _> = profiles
+        .iter()
+        .filter_map(|p| Some((p.target.character_id()?, p.effective_gender?)))
+        .collect();
     let mut inputs = Vec::new();
     for row in &characters {
         let mut names: Vec<String> = aliases
@@ -135,6 +146,7 @@ pub(crate) async fn freeze(
             .collect();
         names.sort();
         inputs.push(CastingCharacterInput {
+            voice_gender: genders.get(row.id.as_str()).copied(),
             character_id: row.id.clone(),
             display_name: row.display_name.clone(),
             aliases: names,
@@ -147,14 +159,16 @@ pub(crate) async fn freeze(
         .await?
         .into_iter()
         .filter_map(|binding| {
-            binding.voice.map(|voice| BindingSnapshot {
-                target_key: binding.target.storage_key(),
-                voice_key: voice.key(),
-            })
+            let voice = binding.voice?;
+            Some(BindingSnapshot::freeze(
+                &binding.target,
+                &voice,
+                binding.clone_route.map(|route| route.fingerprint),
+                &catalog,
+            ))
         })
         .collect();
-    let profiles = profile::profiles(tx, project_id)
-        .await?
+    let profiles = profiles
         .into_iter()
         .filter(|profile| !profile.text.is_empty())
         .map(|profile| ProfileSnapshot {

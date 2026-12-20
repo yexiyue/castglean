@@ -1,3 +1,5 @@
+use super::preference::{self, Metrics, SpeechReason};
+use crate::app_state::speech::{SpeechPreference, SpeechPreferences};
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
     chapter_audio::{ChapterAudioBlockerKind, ChapterAudioDeviceChoice},
@@ -87,6 +89,8 @@ pub(crate) enum Purpose {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Recommendation {
+    pub preference: SpeechPreference,
+    pub reason: Option<SpeechReason>,
     pub language: Language,
     pub ready_voice: Option<VoiceRef>,
     pub primary: Option<RecommendedModel>,
@@ -104,6 +108,8 @@ pub(crate) enum RecommendationBlocker {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RecommendedModel {
+    #[serde(skip)]
+    pub(super) metrics: Metrics,
     pub backend: String,
     pub model: String,
     pub name: String,
@@ -172,14 +178,30 @@ pub(crate) fn evidence_for(
     // precise text front end. A new revision needs fresh evidence.
     if entry.backend == "voxcpm"
         && entry.model == "2b-q8_0"
-        && revision
-            == "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3"
+        && revision == crate::voice_binding::VOXCPM_Q8_REVISION
         && language == Language::Chinese
         && matches!(device, InferenceDevice::Metal | InferenceDevice::Cpu)
         && entry.capabilities.narration_style
         && entry.capabilities.reference_cloning
     {
         return Some(CompatibilityEvidence::Expressive);
+    }
+    // The offline Chinese baseline and the four-voice trial cover synthesis
+    // and style input on Metal only. They do not establish a listener score.
+    if entry.backend == "qwen"
+        && entry.model == crate::voice_binding::QWEN_MODEL
+        && revision == crate::voice_binding::QWEN_REVISION
+        && language == Language::Chinese
+        && device == InferenceDevice::Metal
+        && entry.capabilities.preset
+        && entry.capabilities.narration_style
+    {
+        return Some(CompatibilityEvidence::Expressive);
+    }
+    // Full acceptance on this exact combination also qualifies new backends.
+    let reviewed = preference::metrics(entry, revision, device, language, Purpose::Listening);
+    if reviewed.score.is_some() && reviewed.rtf.is_some() {
+        return Some(CompatibilityEvidence::Standard);
     }
     let revision = revision.split(':').nth(1)?;
     match (
@@ -250,6 +272,10 @@ pub(super) fn fits_memory(entry: &ModelEntry, device: InferenceDevice, ram: Opti
     let required = match (entry.backend.as_str(), entry.model.as_str(), device) {
         (_, _, InferenceDevice::Cuda) => return true,
         ("voxcpm", "2b-q8_0", _) => 6,
+        // Peak footprint on unified memory, not the RSS of the first sentence.
+        // Five preset lines reached 9.27 GiB and four cloned voices reached 11.87 GiB.
+        ("qwen", crate::voice_binding::QWEN_MODEL, InferenceDevice::Metal) => 10,
+        ("qwen", "1.7b-base", InferenceDevice::Metal) => 12,
         ("moss", "nano-candle", _) => 3,
         _ => return true,
     };
@@ -371,6 +397,7 @@ fn prepare_entry(
         return None;
     }
     Some(RecommendedModel {
+        metrics: Metrics::default(),
         backend: entry.backend.clone(),
         model: entry.model.clone(),
         name: entry.name.clone(),
@@ -378,6 +405,50 @@ fn prepare_entry(
         ready: entry.resource == ResourceState::Ready,
         missing_bytes: missing,
     })
+}
+
+pub(super) fn preparation_candidates(
+    app: &tauri::AppHandle,
+    models: &[ModelEntry],
+    language: Language,
+    device: Option<ChapterAudioDeviceChoice>,
+    ram: Option<u64>,
+    bytes: Option<f64>,
+) -> (
+    Vec<(RecommendedModel, CompatibilityEvidence)>,
+    Vec<RecommendationBlocker>,
+) {
+    let registry = app.state::<engine::EngineState>().registry().ok();
+    let mut blockers = Vec::new();
+    let candidates: Vec<_> = models
+        .iter()
+        .filter(|entry| entry.capabilities.preset && !entry.voice_catalog.is_empty())
+        .filter_map(|entry| {
+            let revision =
+                engine::catalog::text_revision(registry.as_ref()?, &entry.backend, &entry.model)?;
+            let device = synthesis_device(app, device, entry, language, &revision).ok()?;
+            if !language_supported(entry, language) {
+                return None;
+            }
+            let evidence = evidence_for(entry, language, device, &revision)?;
+            if !fits_memory(entry, device, ram) {
+                if !blockers.contains(&RecommendationBlocker::Memory) {
+                    blockers.push(RecommendationBlocker::Memory);
+                }
+                return None;
+            }
+            let Some(mut candidate) = prepare_entry(entry, device, bytes) else {
+                if !blockers.contains(&RecommendationBlocker::Disk) {
+                    blockers.push(RecommendationBlocker::Disk);
+                }
+                return None;
+            };
+            candidate.metrics =
+                preference::metrics(entry, &revision, device, language, Purpose::Listening);
+            Some((candidate, evidence))
+        })
+        .collect();
+    (candidates, blockers)
 }
 
 async fn recommend(
@@ -393,7 +464,8 @@ async fn recommend(
         _ => Language::Unknown,
     };
     let models = engine::commands::routing_models(app).await?;
-    let priority = model_priority(app);
+    let saved = preferences(app);
+    let priority = saved.model_priority;
     let (storage, ram) = tokio::join!(
         engine::commands::get_storage_status(app.clone()),
         available_ram(),
@@ -408,34 +480,28 @@ async fn recommend(
     )
     .await;
     pool.set_priority(&priority);
-    let ready_voice = pool.default_narrator().cloned();
+
     let bytes = storage.ok().and_then(|status| status.available_bytes);
-    let registry = app.state::<engine::EngineState>().registry().ok();
-    let mut blockers = Vec::new();
-    let mut candidates: Vec<_> = models
-        .iter()
-        .filter(|entry| entry.capabilities.preset && !entry.voice_catalog.is_empty())
-        .filter_map(|entry| {
-            let revision =
-                engine::catalog::text_revision(registry.as_ref()?, &entry.backend, &entry.model)?;
-            let device = synthesis_device(app, device, entry, language, &revision).ok()?;
-            let evidence = evidence_for(entry, language, device, &revision)?;
-            if !fits_memory(entry, device, ram) {
-                if !blockers.contains(&RecommendationBlocker::Memory) {
-                    blockers.push(RecommendationBlocker::Memory);
-                }
-                return None;
+    let (mut candidates, blockers) =
+        preparation_candidates(app, &models, language, device, ram, bytes);
+    if pool.default_narrator().is_some() {
+        pool.set_preference(saved.preference);
+    } else {
+        pool.preference =
+            preference::resolve(saved.preference, candidates.iter().map(|(c, _)| c.metrics));
+    }
+    let preference = pool.preference;
+    let ready_voice = pool.default_narrator().cloned();
+    rank_recommendations(&mut candidates, &priority, ready_voice.as_ref(), preference);
+    let reason = pool.reason().or_else(|| {
+        candidates.first().map(|(c, e)| {
+            if priority_rank(&priority, &c.backend, &c.model) != u32::MAX {
+                SpeechReason::Manual
+            } else {
+                c.metrics.evaluate(preference, Some(*e), c.device).1
             }
-            let Some(candidate) = prepare_entry(entry, device, bytes) else {
-                if !blockers.contains(&RecommendationBlocker::Disk) {
-                    blockers.push(RecommendationBlocker::Disk);
-                }
-                return None;
-            };
-            Some((candidate, evidence))
         })
-        .collect();
-    rank_recommendations(&mut candidates, &priority, ready_voice.as_ref());
+    });
     let mut candidates = candidates.into_iter();
     let primary = candidates.next().map(|(candidate, _)| candidate);
     let lighter = primary.as_ref().and_then(|primary| {
@@ -450,6 +516,8 @@ async fn recommend(
             .map(|(candidate, _)| candidate)
     });
     Ok(Recommendation {
+        preference,
+        reason,
         language,
         ready_voice,
         primary,
@@ -458,11 +526,12 @@ async fn recommend(
     })
 }
 
-/// 手动顺序和可直接开听的选择优先，首次下载优先考虑已验证的语气表现。
+/// 手动顺序和可直接开听的选择优先，首次下载与就绪选声共用偏好排序。
 fn rank_recommendations(
     candidates: &mut [(RecommendedModel, CompatibilityEvidence)],
     priority: &[SpeechModelKey],
     ready_voice: Option<&VoiceRef>,
+    preference: SpeechPreference,
 ) {
     candidates.sort_by_key(|(candidate, evidence)| {
         let selected = matches!(ready_voice,
@@ -473,17 +542,24 @@ fn rank_recommendations(
             priority_rank(priority, &candidate.backend, &candidate.model),
             !selected,
             !candidate.ready,
-            !evidence.preferred(candidate.device),
-            *evidence != CompatibilityEvidence::Compact,
+            candidate
+                .metrics
+                .evaluate(preference, Some(*evidence), candidate.device)
+                .0,
+            candidate.backend.clone(),
+            candidate.model.clone(),
         )
     });
 }
 
 /// 已保存的自动选择顺序；状态不可读时按未调整处理，自动选择照常进行。
 pub(crate) fn model_priority(app: &tauri::AppHandle) -> Vec<SpeechModelKey> {
+    preferences(app).model_priority
+}
+
+pub(crate) fn preferences(app: &tauri::AppHandle) -> SpeechPreferences {
     app.try_state::<Arc<AppState>>()
         .and_then(|state| state.speech(None).ok())
-        .map(|preferences| preferences.model_priority)
         .unwrap_or_default()
 }
 
@@ -667,6 +743,7 @@ mod tests {
             model: model.into(),
         };
         let recommendation = |backend: &str, model: &str, ready| RecommendedModel {
+            metrics: Metrics::default(),
             backend: backend.into(),
             model: model.into(),
             name: model.into(),
@@ -685,7 +762,7 @@ mod tests {
             ),
         ];
         assert_eq!(priority_rank(&[], "kokoro", "1.1-zh-g2pw"), u32::MAX);
-        rank_recommendations(&mut candidates, &[], None);
+        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
         assert_eq!(candidates[0].0.backend, "kokoro");
 
         candidates.push((
@@ -695,7 +772,7 @@ mod tests {
         for (model, _) in &mut candidates {
             model.ready = false;
         }
-        rank_recommendations(&mut candidates, &[], None);
+        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
         assert_eq!(candidates[0].0.backend, "kokoro");
         candidates
             .iter_mut()
@@ -703,20 +780,84 @@ mod tests {
             .unwrap()
             .0
             .device = InferenceDevice::Metal;
-        rank_recommendations(&mut candidates, &[], None);
+        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
         assert_eq!(candidates[0].0.backend, "voxcpm");
         assert_eq!(candidates[1].0.backend, "kokoro");
 
         // 把 MOSS 排到前面后，首次准备推荐随之改变；未列入的模型保持在后。
         let priority = [key("moss", "nano-candle")];
         assert_eq!(priority_rank(&priority, "moss", "nano-candle"), 0);
-        rank_recommendations(&mut candidates, &priority, None);
+        rank_recommendations(&mut candidates, &priority, None, SpeechPreference::Balanced);
         assert_eq!(candidates[0].0.backend, "moss");
+        candidates[0].0.metrics = Metrics {
+            score: Some(85),
+            rtf: Some(400),
+            style: false,
+        };
+        candidates[1].0.metrics = Metrics {
+            score: Some(95),
+            rtf: Some(800),
+            style: true,
+        };
+        for mode in [SpeechPreference::Quality, SpeechPreference::Balanced] {
+            rank_recommendations(&mut candidates, &[], None, mode);
+            assert_eq!(candidates[0].0.metrics.score, Some(95));
+        }
+        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Speed);
+        assert_eq!(candidates[0].0.metrics.rtf, Some(400));
+        candidates[0].0.metrics.rtf = Some(1200);
+        candidates[1].0.metrics.rtf = Some(1700);
+        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
+        assert_eq!(candidates[0].0.metrics.rtf, Some(1200));
     }
+    #[test]
+    fn qwen_qualification_is_scoped_to_the_measured_chinese_metal_path() {
+        use crate::voice_binding::{QWEN_MODEL, QWEN_REVISION};
+        use InferenceDevice::*;
+        let mut entry = model("qwen", QWEN_MODEL, ResourceState::Ready);
+        entry.capabilities.preset = true;
+        entry.capabilities.narration_style = true;
+        assert_eq!(
+            evidence_for(&entry, Language::Chinese, Metal, QWEN_REVISION),
+            Some(CompatibilityEvidence::Expressive)
+        );
+        assert!(!verified(&entry, Language::English, Metal, QWEN_REVISION));
+        assert!(!verified(&entry, Language::Chinese, Cpu, QWEN_REVISION));
+        assert!(!verified(&entry, Language::Chinese, Metal, "new"));
+        entry.capabilities.narration_style = false;
+        assert!(!verified(&entry, Language::Chinese, Metal, QWEN_REVISION));
+    }
+
+    #[test]
+    fn qwen_metal_budgets_distinguish_presets_and_clones_for_immediate_work() {
+        use InferenceDevice::*;
+        for (name, gib) in [(crate::voice_binding::QWEN_MODEL, 10), ("1.7b-base", 12)] {
+            let entry = model("qwen", name, ResourceState::Ready);
+            assert!(PresetUse::Suggest.eligible(&entry, Language::Chinese, Metal));
+            for purpose in [Purpose::Listening, Purpose::Production] {
+                let eligible = |ram| {
+                    PresetUse::Synthesize(purpose, ram).eligible(&entry, Language::Chinese, Metal)
+                };
+                assert!(!eligible(None));
+                assert!(!eligible(Some((gib << 30) - 1)));
+                assert!(eligible(Some(gib << 30)));
+            }
+            for device in [Cpu, Cuda] {
+                assert!(fits_memory(&entry, device, None));
+            }
+        }
+        let light = model("kokoro", "1.1-zh-g2pw", ResourceState::Ready);
+        assert!(PresetUse::Synthesize(Purpose::Listening, None).eligible(
+            &light,
+            Language::Chinese,
+            Metal
+        ));
+    }
+
     #[test]
     fn vox_evidence_requires_the_verified_front_end_capabilities_and_memory() {
         let mut vox = model("voxcpm", "2b-q8_0", ResourceState::Ready);
-        let rev = "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3";
+        let rev = crate::voice_binding::VOXCPM_Q8_REVISION;
         use InferenceDevice::*;
         assert!(!verified(&vox, Language::Chinese, Metal, rev));
         vox.capabilities.narration_style = true;

@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CheckIcon } from "@/components/icons";
+import { AudioWaveformIcon, CheckIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { AuditionText } from "@/components/voices/audition-text";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
@@ -69,16 +69,23 @@ export function CastingVoiceOption({
   const canSynthesize = models && presetPlayable(models, voice);
   const model =
     voice.kind === "preset" && inline
-      ? (models?.find(
+      ? models?.find(
           (item) =>
             item.backend === voice.backend && item.model === voice.model,
-        )?.name ?? voice.backend)
+        )
+      : undefined;
+  const modelName =
+    voice.kind === "preset" && inline
+      ? model?.name || voice.backend
       : undefined;
   let loadAudio: (() => Promise<string>) | undefined;
   if (audio)
     loadAudio = () => commands.castingPreviewAudio(projectId, runId, audio.id);
   else if (voice.kind === "library")
     loadAudio = () => commands.voiceReferenceAudio(voice.id);
+  const notReady =
+    inline && !!models && !invalid && !canSynthesize && !loadAudio && !hasJob;
+  const note = !hasJob && match && match.status !== "available" ? match : null;
   const playback = loadAudio ? (
     <InlineVoicePreview
       variant={inline ? "row" : "compact"}
@@ -88,16 +95,17 @@ export function CastingVoiceOption({
       loadAudio={loadAudio}
     />
   ) : (
-    !hasJob && (
+    !hasJob &&
+    !notReady &&
+    !invalid && (
       <Button
         size="sm"
         className="self-start"
-        variant="ghost"
+        variant={inline ? "secondary" : "ghost"}
         disabled={
           disabled ||
           studio.pending ||
           passage?.kind === "unavailable" ||
-          invalid ||
           !canSynthesize
         }
         onClick={() =>
@@ -112,6 +120,7 @@ export function CastingVoiceOption({
           })
         }
       >
+        <AudioWaveformIcon aria-hidden />
         {inline ? <Trans>生成试听</Trans> : <Trans>试听</Trans>}
       </Button>
     )
@@ -120,16 +129,18 @@ export function CastingVoiceOption({
     <li className="flex min-w-0 flex-col gap-1.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 wrap-anywhere">
-          <span>{name}</span>
-          {model && (
-            <span className="block text-xs text-muted-foreground">{model}</span>
-          )}
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            <span>{name}</span>
+            {modelName && (
+              <span className="text-xs text-muted-foreground">{modelName}</span>
+            )}
+          </div>
           {invalid && (
             <p className="text-xs text-warning-foreground">
-              <Trans>当前目录已缺失</Trans>
+              <Trans>原音色已移除或更换，请重新选声。</Trans>
             </p>
           )}
-          {view !== "summary" && (
+          {view !== "summary" && candidate.reason && (
             <p className="text-xs leading-5 text-muted-foreground">
               {candidate.reason}
             </p>
@@ -155,19 +166,17 @@ export function CastingVoiceOption({
           </Button>
         )}
       </div>
-      {inline && playback}
-      {inline &&
-        models &&
-        !disabled &&
-        !invalid &&
-        !canSynthesize &&
-        !loadAudio &&
-        !hasJob && (
-          <p className="text-xs text-muted-foreground">
-            <Trans>此模型尚未就绪</Trans>
-          </p>
-        )}
-      {inline && match && !hasJob && <PreviewStatusNote preview={match} />}
+      {inline && (playback || notReady || note) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {playback}
+          {notReady && (
+            <p className="text-xs text-muted-foreground">
+              <Trans>此模型尚未就绪</Trans>
+            </p>
+          )}
+          {note && <PreviewStatusNote preview={note} />}
+        </div>
+      )}
       {audio?.text && audio.text !== sharedText && (
         <AuditionText text={audio.text} />
       )}

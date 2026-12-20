@@ -9,6 +9,7 @@ const wavUrl = `data:audio/wav;base64,${wav.toString("base64")}`;
 
 test("library reference retry keeps the temporary WAV until the player stops", async ({ page }) => {
   await page.goto("/voices?fixture=desktop&library=mine&audio=1&auditionMedia=1");
+  await page.getByRole("button", { name: "表格视图", exact: true }).click();
   await page.getByRole("searchbox", { name: "搜索我的音色" }).waitFor();
   await page.evaluate(async url => {
     const { commands } = await import("/src/lib/bindings.ts");
@@ -135,4 +136,44 @@ try {
   await page.getByText("原试听任务已经移除，不会重复创建；可重新读取后停止恢复。").waitFor({ state: "hidden" });
   console.log("PASS audition receipt recovery, read-only retry and real browser WAV playback");
 } catch (error) { console.error((await page.locator("body").innerText()).slice(0, 2600)); console.error(await page.evaluate(() => window.fixture?.unexpected)); throw error; } finally { await browser.close(); }
+});
+
+test("switching library recordings during a read keeps only the latest intent and cleans up unclaimed media", async ({ page }) => {
+  await page.goto("/voices?fixture=desktop&library=mine&manyVoices=1&audio=1&auditionMedia=1");
+  const clips = page.getByRole("button", { name: /播放音色「.*」的原始录音/ });
+  await clips.nth(2).waitFor();
+  await page.evaluate(async (url) => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    window.pendingRequests = [];
+    window.leases = [];
+    commands.voiceReferenceAudio = () => new Promise((resolve, reject) => {
+      window.pendingRequests.push({ resolve, reject });
+    });
+    commands.voiceAudioLease = async (id, playing) => window.leases.push({ id, playing });
+    window.__TAURI_INTERNALS__.convertFileSrc = () => url;
+  }, wavUrl);
+  for (const index of [0, 1, 2]) {
+    await clips.nth(index).click();
+    await page.waitForFunction((i) => window.pendingRequests.length > i, index);
+  }
+  await page.evaluate(() => {
+    window.pendingRequests[0].resolve("late");
+    window.pendingRequests[1].reject(new Error("retired"));
+  });
+  await page.waitForFunction(() => window.leases.length === 1);
+  assert.ok(await clips.nth(2).isDisabled());
+  await page.evaluate(() => window.pendingRequests[2].resolve("current"));
+  await page.waitForFunction(() => window.leases.some(({ playing }) => playing));
+  assert.deepEqual(await page.evaluate(() => window.leases.slice(0, 2)), [
+    { id: "late", playing: false }, { id: "current", playing: true },
+  ]);
+  assert.equal(await page.getByText(/无法读取原始录音/).count(), 0);
+  await clips.first().click();
+  await page.waitForFunction(() => window.pendingRequests.length === 4);
+  await page.getByRole("tab", { name: "预置音色" }).click();
+  await page.getByRole("searchbox", { name: "搜索预置音色" }).waitFor();
+  await page.evaluate(() => window.pendingRequests[3].resolve("unmounted"));
+  await page.waitForFunction(() => window.leases.some(({ id }) => id === "unmounted"));
+  assert.deepEqual(await page.evaluate(() => window.leases.filter(({ id }) => id === "unmounted")),
+    [{ id: "unmounted", playing: false }]);
 });

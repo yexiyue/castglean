@@ -112,7 +112,7 @@ Switch 的标准高度和选中滑块位移在主题与共享原语中定义；�
 
 工具栏中空间受限的原生选择器使用 `NativeSelect size="sm"`；调用方只负责宽度与排列，不重写字号和内边距。
 
-真实 `<table>` 列表用共享 `ui/table` 原语：`TableHead`/`TableCell` 以 `width`/`tone`/`truncate`/`numeric`/`alignText` 变体提供视觉策略，调用方不传视觉 className；数量、时长、大小和时间用 `numeric` 加 `alignText="end"` 右对齐（变体不叫 `align`，避免与单元格的废弃 HTML 属性撞名）。粘性表头由 `TableHeader sticky` 配合使用方的内部滚动容器提供，粘性表头用不透明底（`bg-muted`），避免滚动内容从表头下方透出。行底进度用 `TableRow` 的 `progress` 属性，由 `list-progress` 工具类以行背景渐变绘制并读取 `--list-progress` 变量（表格行与卡片共用，已登记为几何变量），不用行内绝对定位的子元素。分页状态用「渲染期比较 resetKey/行数并重置页码」的派生模式，不写重置副作用。
+真实 `<table>` 列表用共享 `ui/table` 原语：`TableHead`/`TableCell` 以 `width`/`tone`/`truncate`/`numeric`/`alignText` 变体提供视觉策略，调用方不传视觉 className；数量、时长、大小和时间用 `numeric` 加 `alignText="end"` 右对齐（变体不叫 `align`，避免与单元格的废弃 HTML 属性撞名）。粘性表头由 `TableHeader sticky` 配合使用方的内部滚动容器提供，粘性表头用不透明底（`bg-muted`），避免滚动内容从表头下方透出。表格在状态列用 `TaskRing` 展示阶段与真实进度。资源卡、详情和独立任务用 `TaskProgress`。两者共用数值与无障碍语义，未知总量不展示百分比。分页状态用「渲染期比较 resetKey/行数并重置页码」的派生模式，不写重置副作用。
 
 资源列表的分页由 `useListPagination` 管理：页长经 `useWorkspaceState` 记在列表作用域的 `rowsPerPage`，筛选摘要（`resetKey`）或页长变化时在渲染期回到第一页，页码收敛到最后一页；页码序列由 `lib/list-pagination.ts` 的 `pageList` 生成，首页与末页恒在、当前页前后各一页。底栏由 `ListPagination` 渲染：只有一页时只留条数，条数超过最小页长才出现每页行数，用官方 `Select size="sm"` 并向上展开（底栏贴近窗口下沿）。页码贴齐内容列右缘：`ui/pagination` 的 `Pagination` 默认 `mx-auto w-full justify-center`（整块居中的示例形态），放在左右分栏的底栏里要传 `className="mr-0 w-auto"`；只改成内容宽度而不收掉居中，页码会落在计数右侧剩余空间的正中，既不居中也不靠右。底栏容器带 `flex-wrap`，计数与页码放不下同一行时页码整组换行（`mr-0` 让换行后仍贴右），不横向溢出。
 
@@ -344,9 +344,9 @@ Rig 阶段间先写入有序转录，后续工具在各自事务写入调用事�
 
 ## 朗读模型的自动选择顺序（2026-12-09）
 
-自动选择朗读模型的顺序只有一处事实：`app_state::speech`（`app-state.json` 的 `speech.modelPriority`）。`tts_routing::policy::model_priority` 在每次排序时读取，不做缓存；`voice_binding::presets::ReadyPresets::sort_key` 把手动位次放在质量档位、设备代价和耗时之前，未列入的模型位次为 `u32::MAX`，按系统顺序跟在后面，之后才就绪的排在末尾。首次准备推荐（`rank_recommendations`）与设置里的顺序视图（`speech_rows`）共用 `priority_rank`。保存与恢复都经 `speech_model_order_save`，成功后发 `tts-preferences-changed`，前端据此重读；读取用 `speech_model_order`，只传书籍语言。
+自动选择朗读模型的顺序只有一处事实：`app_state::speech`（`app-state.json` 的 `speech.modelPriority` 和 `speech.preference`）。`tts_routing::policy::model_priority` 在每次排序时读取，不做缓存；`voice_binding::pool::CastingPool::ranker` 把手动位次放在质量档位、设备代价和耗时之前，未列入的模型位次为 `u32::MAX`，按系统顺序跟在后面，之后才就绪的排在末尾。首次准备推荐（`rank_recommendations`）与设置里的顺序视图（`speech_rows`）共用 `priority_rank`。顺序和偏好都经 `speech_model_order_save` 分别保存，传 `order: []` 恢复顺序，传 `order: null` 和 `preference` 仅调整偏好，成功后发 `tts-preferences-changed`，前端据此重读；读取用 `speech_model_order`，只传书籍语言。
 
-某个模型是否参与自动选择（资源就绪、设备可用、语言适用、内存足够）由宿主判定，界面只展示宿主给出的 `blockers` 与依据字段，不自行推断。`ReadyModel` 是给策略层看的就绪模型摘要（尝试位次、是否可用、设备、验证情况、起播耗时），策略层不直接访问 `ReadyPresets` 的私有字段。规格与取舍见 [personalize-tts-routing](../openspec/changes/personalize-tts-routing/design.md)。
+某个模型是否参与自动选择（资源就绪、设备可用、语言适用、内存足够）由宿主判定，界面只展示宿主给出的 `blockers` 与依据字段，不自行推断。`ReadyModel` 是给策略层看的就绪模型摘要（尝试位次、是否可用、设备、验证情况、起播耗时），策略层不直接访问 `CastingPool` 的私有字段。规格与取舍见 [personalize-tts-routing](../openspec/changes/personalize-tts-routing/design.md)。
 
 ## OpenSpec 归档与规格同步（2026-12-07）
 

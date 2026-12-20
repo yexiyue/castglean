@@ -32,8 +32,13 @@ try {
   assert.equal(await name.inputValue(), "测试连接");
   assert.equal(await key.inputValue(), "fixture-secret");
   await endpoint.fill("https://user:example@example.org/v1");
+  const advanced = page.getByRole("button", { name: "高级设置", exact: true });
+  await advanced.click();
+  await endpoint.waitFor({state:"hidden"});
   await page.getByRole("button", { name: "保存连接" }).click();
   assert.equal(await endpoint.getAttribute("aria-invalid"), "true");
+  assert.equal(await endpoint.evaluate((element) => document.activeElement === element), true);
+  await page.getByRole("button", { name: "保存连接" }).click();
   assert.equal(await endpoint.evaluate((element) => document.activeElement === element), true);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "llm_update_connection").length), 0);
   await endpoint.fill("http://localhost:1234/v1");

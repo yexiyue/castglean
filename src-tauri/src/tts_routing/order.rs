@@ -1,6 +1,8 @@
 //! 本机朗读模型的手动顺序、适用性和设置页视图。
 use super::policy::{PresetUse, available_ram, fits_memory, language_supported};
+use super::preference::SpeechReason;
 use super::{Language, Purpose, priority_rank, synthesis_device, verified};
+use crate::app_state::speech::SpeechPreference;
 use crate::{
     app_state::{AppState, speech::SpeechModelKey},
     engine::{self, InferenceDevice, ModelEntry, ResourceState},
@@ -45,6 +47,8 @@ pub(crate) struct SpeechModelOrder {
     pub language: Language,
     /// 已保存手动顺序。
     pub customized: bool,
+    pub preference: SpeechPreference,
+    pub reason: Option<SpeechReason>,
     pub default_voice: Option<VoiceRef>,
     /// 参与自动选择的模型在前，即尝试顺序；其余在后。
     pub rows: Vec<SpeechModelRow>,
@@ -138,9 +142,16 @@ async fn speech_order(
     app: &tauri::AppHandle,
     language: Language,
     order: Option<Vec<SpeechModelKey>>,
+    preference: Option<SpeechPreference>,
 ) -> Result<SpeechModelOrder, SpeechOrderError> {
-    let models = engine::commands::routing_models(app).await?;
-    let saving = order.is_some();
+    // A preference changes ranking only. Editing the priority list also
+    // validates the submitted model keys against current resources.
+    let models = if order.is_some() {
+        engine::commands::routing_models(app).await?
+    } else {
+        engine::commands::casting_models(app).await?
+    };
+    let saving = order.is_some() || preference.is_some();
     let ram = available_ram().await;
     let mut ready = crate::voice_binding::load_presets(
         app,
@@ -157,11 +168,27 @@ async fn speech_order(
         .ok_or(SpeechOrderError::Preferences)?
         .inner()
         .clone();
-    let priority = tauri::async_runtime::spawn_blocking(move || state.speech(order))
-        .await
-        .map_err(|_| SpeechOrderError::Preferences)??
-        .model_priority;
+    let saved = tauri::async_runtime::spawn_blocking(move || match preference {
+        Some(mode) => state.save_preference(mode),
+        None => state.speech(order),
+    })
+    .await
+    .map_err(|_| SpeechOrderError::Preferences)??;
+    let priority = saved.model_priority;
+    ready.set_preference(saved.preference);
+    let preference = if saved.preference.is_none() && ready.default_narrator().is_none() {
+        let bytes = engine::commands::get_storage_status(app.clone())
+            .await
+            .ok()
+            .and_then(|s| s.available_bytes);
+        let (candidates, _) =
+            super::policy::preparation_candidates(app, &models, language, None, ram, bytes);
+        super::preference::resolve(None, candidates.iter().map(|(c, _)| c.metrics))
+    } else {
+        ready.preference
+    };
     ready.set_priority(&priority);
+    let reason = ready.reason();
     let (narrator, ready) = ready.narrator_order();
     let registry = app
         .try_state::<engine::EngineState>()
@@ -179,6 +206,8 @@ async fn speech_order(
     Ok(SpeechModelOrder {
         language,
         customized: !priority.is_empty(),
+        preference,
+        reason,
         default_voice: narrator.cloned(),
         rows,
     })
@@ -190,7 +219,7 @@ pub(crate) async fn speech_model_order(
     app: tauri::AppHandle,
     language: Language,
 ) -> Result<SpeechModelOrder, SpeechOrderError> {
-    speech_order(&app, language, None).await
+    speech_order(&app, language, None, None).await
 }
 
 #[tauri::command]
@@ -199,9 +228,10 @@ pub(crate) async fn speech_model_order_save(
     app: tauri::AppHandle,
     language: Language,
     // 完整顺序；传空表示恢复自动排序。
-    order: Vec<SpeechModelKey>,
+    order: Option<Vec<SpeechModelKey>>,
+    preference: Option<SpeechPreference>,
 ) -> Result<SpeechModelOrder, SpeechOrderError> {
-    speech_order(&app, language, Some(order)).await
+    speech_order(&app, language, order, preference).await
 }
 
 #[cfg(test)]

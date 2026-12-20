@@ -10,8 +10,6 @@ import {
 import { Controller, useForm } from "react-hook-form";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
-import { DetailHero } from "@/components/detail-hero";
-import { AudioLinesIcon } from "@/components/icons";
 import {
   ListPage,
   ListRefreshError,
@@ -20,17 +18,17 @@ import {
   ListToolbar,
   type ListView,
 } from "@/components/resource-list";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SearchInput } from "@/components/ui/search-input";
 import { toast } from "@/components/ui/toast";
 import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
-import { commands } from "@/lib/bindings";
+import { commands, type PersonalCasting } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 import { voiceFailureMessages } from "@/lib/voice-messages";
-import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";
 import { LibraryVoiceActions } from "./library-voice-actions";
 import { VoiceExportControl } from "./voice-export-control";
 import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
@@ -82,6 +80,7 @@ export function MyVoiceLibrary({
     voiceId: string;
     audioId: string;
   } | null>(null);
+  const quickRequest = useRef(0);
   const [quickLoadingId, setQuickLoadingId] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -101,6 +100,26 @@ export function MyVoiceLibrary({
   const selectedIds = library.voices
     .filter((voice) => selected.has(voice.id))
     .map((voice) => voice.id);
+  const [savingPermission, setSavingPermission] = useState(false);
+  const permission = library.personal_casting?.find(
+    (item) => item.id === detail,
+  );
+  async function changePermission(mode: PersonalCasting) {
+    if (!permission) return;
+    setSavingPermission(true);
+    try {
+      await commands.setPersonalCasting({ ...permission, mode });
+      await library.refresh(true);
+    } catch {
+      toast.add({
+        type: "error",
+        title: t`无法确认自动配音权限，请刷新音色库。`,
+      });
+      await library.refresh();
+    } finally {
+      setSavingPermission(false);
+    }
+  }
   const voice = library.voices.find((item) => item.id === detail);
   const playingVoiceId =
     quickPlay && player.playingId === quickPlay.audioId
@@ -109,24 +128,32 @@ export function MyVoiceLibrary({
 
   function handleQuickPlay(voiceId: string) {
     const target = library.voices.find((item) => item.id === voiceId);
-    if (!target || quickLoadingId) return;
+    if (!target || quickLoadingId === voiceId) return;
+    const request = ++quickRequest.current;
     if (playingVoiceId === voiceId) {
+      setQuickLoadingId(null);
       void player.stop();
       return;
     }
     setQuickLoadingId(voiceId);
     void (async () => {
       try {
-        const audioId = await commands.voiceReferenceAudio(target.id);
-        setQuickPlay({ voiceId: target.id, audioId });
-        await player.play(audioId, target.name, target.transcript);
+        await player.playReference(
+          target.id,
+          target.name,
+          target.transcript,
+          (audioId) => {
+            setQuickPlay({ voiceId: target.id, audioId });
+          },
+        );
       } catch {
+        if (request !== quickRequest.current) return;
         toast.add({
           type: "error",
           title: t`无法读取原始录音，请检查音色文件是否仍可访问后重试。`,
         });
       } finally {
-        setQuickLoadingId(null);
+        if (request === quickRequest.current) setQuickLoadingId(null);
       }
     })();
   }
@@ -207,6 +234,7 @@ export function MyVoiceLibrary({
             resetKey={query.trim()}
             items={visible.map((item) => ({
               ...item,
+              source: item.source ? t`文字设计` : t`导入录音`,
               sourceDetail: importedDate(item.imported_at),
             }))}
             view={view}
@@ -231,51 +259,48 @@ export function MyVoiceLibrary({
   }
   return (
     <VoiceInspectorSplit
+      activeId={voice?.id}
       inspector={
         voice ? (
-          <VoiceInspector title={voice.name} onClose={() => setDetail(null)}>
-            <DetailHero
-              surface="panel"
-              onClose={() => setDetail(null)}
-              icon={
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <AudioLinesIcon aria-hidden="true" className="size-5" />
-                </div>
-              }
-              title={voice.name}
-              badge={
-                <Badge variant="outline" className="bg-background/80">
-                  <Trans comment="用户保存到本机音色库的模型无关资产">
-                    库内音色
+          <VoiceInspector
+            key={voice.id}
+            title={voice.name}
+            onClose={() => setDetail(null)}
+          >
+            {permission && (
+              <div className="space-y-1 px-5 py-3 text-sm">
+                <FieldLabel className="flex flex-wrap items-center justify-between gap-2">
+                  <Trans>自动配音</Trans>
+                  <NativeSelect
+                    value={permission.mode}
+                    disabled={
+                      savingPermission || library.loading || !!library.error
+                    }
+                    onChange={(e) =>
+                      void changePermission(e.target.value as PersonalCasting)
+                    }
+                  >
+                    <option value="Off">
+                      <Trans>不允许</Trans>
+                    </option>
+                    <option value="Unspecified">
+                      <Trans>允许 · 未标性别</Trans>
+                    </option>
+                    <option value="Female">
+                      <Trans>允许 · 女声</Trans>
+                    </option>
+                    <option value="Male">
+                      <Trans>允许 · 男声</Trans>
+                    </option>
+                  </NativeSelect>
+                </FieldLabel>
+                <p className="text-xs text-muted-foreground">
+                  <Trans>
+                    本次运行期间对所有工程生效。关闭后保留已有绑定。
                   </Trans>
-                </Badge>
-              }
-              description={
-                <Trans>模型无关的音色资产，实际兼容性在使用时验证。</Trans>
-              }
-              meta={
-                <>
-                  {voice.source?.trim() ? (
-                    <>
-                      <span className="wrap-anywhere">
-                        {voice.source.trim()}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="text-muted-foreground/60"
-                      >
-                        ·
-                      </span>
-                    </>
-                  ) : null}
-                  <span>
-                    {`${
-                      formatVoiceDuration(voice.duration, i18n.locale) ?? "—"
-                    } s · ${formatVoiceSize(voice.bytes, i18n.locale)}`}
-                  </span>
-                </>
-              }
-            />
+                </p>
+              </div>
+            )}
             <LibraryVoiceActions
               key={voice.id}
               voice={voice}
@@ -322,7 +347,7 @@ export function MyVoiceLibrary({
           leading={
             <SearchInput
               ref={searchInput}
-              className="w-64 max-w-full"
+              className="w-44 max-w-full @min-[34rem]/list:w-64"
               aria-label={t({
                 comment: "真实音色库搜索框",
                 message: "搜索我的音色",
@@ -348,23 +373,26 @@ export function MyVoiceLibrary({
                       />
                     </span>
                   ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={initialLoading}
-                    onClick={() =>
-                      selection.setValue("ids", [
-                        ...new Set([
-                          ...selection.getValues("ids"),
-                          ...visible.map((item) => item.id),
-                        ]),
-                      ])
-                    }
-                  >
-                    <Trans comment="只选择当前搜索结果中的全部音色">
-                      全选搜索结果
-                    </Trans>
-                  </Button>
+                  {(initialLoading ||
+                    visible.some((item) => !selected.has(item.id))) && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={initialLoading}
+                      onClick={() =>
+                        selection.setValue("ids", [
+                          ...new Set([
+                            ...selection.getValues("ids"),
+                            ...visible.map((item) => item.id),
+                          ]),
+                        ])
+                      }
+                    >
+                      <Trans comment="只选择当前搜索结果中的全部音色">
+                        全选搜索结果
+                      </Trans>
+                    </Button>
+                  )}
                   {selectedIds.length > 0 ? (
                     <Button
                       size="sm"

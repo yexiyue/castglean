@@ -1,5 +1,7 @@
 # 资源列表的排版、表格与分页：设计方案调研
 
+> 2026-12-19 更新。以下保留当时的界面记录。行底进度已由[状态列进度环和详情进度条](../../openspec/changes/streamline-desktop-listening/research.md)替代。
+
 日期：2026-12-09。背景：模型中心（语音合成模型、音色设计引擎）与音色中心（预置音色、我的音色）是同一类共享资源目录，但由三套写法拼成，表格、工具栏、底栏和卡片互不一致。本调研记录现状审计、可复用的官方组件、主流设计系统与同类产品的做法，作为变更 [`unify-resource-lists`](../../openspec/changes/unify-resource-lists/proposal.md) 的依据。
 
 **状态**：调研完成，方案已由用户拍板并于 2026-12-09 实现（Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验），见文末「实现与验证」。设计取舍见 [design.md](../../openspec/changes/unify-resource-lists/design.md)，沉淀后的规则见[决定记录](../knowledge/decisions/resource-list-layout.md)。

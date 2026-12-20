@@ -19,15 +19,50 @@ impl From<&talechime::VoiceAsset> for LibraryVoice {
     }
 }
 impl VoiceState {
+    // The SDK uses a non-waiting filesystem lock even for inventory reads.
+    pub(super) fn lock_catalog(&self) -> Result<std::sync::MutexGuard<'_, ()>, VoiceError> {
+        self.catalog_reads
+            .lock()
+            .map_err(|_| VoiceError::new(VoiceFailure::Unavailable))
+    }
+
+    /// Read-only host view. Matching and routing do not need the UI's permission rows.
+    pub(crate) fn catalog_voices(&self) -> Result<Vec<talechime::VoiceAsset>, VoiceError> {
+        let _read = self.lock_catalog()?;
+        Ok(self.library.inventory().map_err(VoiceError::from)?.assets)
+    }
+
     pub(super) fn inventory(&self) -> Result<VoiceInventory, VoiceError> {
-        // The SDK takes a non-waiting filesystem lock even for inventory reads.
-        // Concurrent IPC projections must queue locally instead of reporting Busy.
-        let _read = self
-            .catalog_reads
+        let _read = self.lock_catalog()?;
+        let inventory = self.library.inventory().map_err(VoiceError::from)?;
+        let mut permissions = self
+            .permissions
             .lock()
             .map_err(|_| VoiceError::new(VoiceFailure::Unavailable))?;
-        let inventory = self.library.inventory().map_err(VoiceError::from)?;
+        let mut personal_casting = Vec::new();
+        for asset in inventory
+            .assets
+            .iter()
+            .filter(|a| !a.transcript().trim().is_empty())
+        {
+            let mode = permissions
+                .get(asset.id())
+                .filter(|(fp, _)| fp == asset.fingerprint())
+                .map(|(_, mode)| *mode)
+                .unwrap_or(PersonalCasting::Off);
+            personal_casting.push(PersonalPermission {
+                id: asset.id().into(),
+                fingerprint: asset.fingerprint().into(),
+                mode,
+            });
+        }
+        permissions.retain(|id, _| {
+            personal_casting
+                .iter()
+                .any(|p| &p.id == id && p.mode != PersonalCasting::Off)
+        });
         Ok(VoiceInventory {
+            personal_casting,
             voices: inventory.assets.iter().map(LibraryVoice::from).collect(),
             diagnostics: inventory
                 .diagnostics
@@ -74,9 +109,40 @@ pub(super) fn preview(id: u32, p: &talechime::ImportPreview) -> VoiceImportPrevi
     }
 }
 
+impl VoiceState {
+    pub(super) fn set_permission(&self, permission: PersonalPermission) -> Result<(), VoiceError> {
+        let _read = self.lock_catalog()?;
+        let asset = self.library.get(&permission.id).map_err(VoiceError::from)?;
+        if asset.fingerprint() != permission.fingerprint || asset.transcript().trim().is_empty() {
+            return Err(VoiceError::new(VoiceFailure::StalePreview));
+        }
+        let mut grants = self
+            .permissions
+            .lock()
+            .map_err(|_| VoiceError::new(VoiceFailure::Unavailable))?;
+        if permission.mode == PersonalCasting::Off {
+            grants.remove(&permission.id);
+        } else {
+            grants.insert(permission.id, (permission.fingerprint, permission.mode));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qwen_automatic_and_manual_casting_share_reference_limits() {
+        for seconds in [0.99, 15.01] {
+            assert!(!supports_duration("qwen", seconds));
+        }
+        for seconds in [1.0, 15.0] {
+            assert!(supports_duration("qwen", seconds));
+        }
+        assert!(supports_duration("voxcpm", 15.01));
+    }
+
     #[test]
     fn concurrent_catalog_readers_do_not_report_a_busy_library() {
         let root = tempfile::tempdir().unwrap();
@@ -107,10 +173,34 @@ mod tests {
                 talechime::VoiceSource::Imported,
             )
             .unwrap();
+        let read_mode = || state.inventory().unwrap().personal_casting.remove(0);
+        let mut item = read_mode();
+        assert_eq!(item.mode, PersonalCasting::Off);
+        item.mode = PersonalCasting::Female;
+        state.set_permission(item.clone()).unwrap();
+        assert_eq!(read_mode().mode, PersonalCasting::Female);
+        let mut stale = item.clone();
+        stale.fingerprint.push('x');
+        assert!(state.set_permission(stale).is_err());
+        item.mode = PersonalCasting::Off;
+        state.set_permission(item).unwrap();
+        assert_eq!(read_mode().mode, PersonalCasting::Off);
         let start = std::sync::Arc::new(std::sync::Barrier::new(8));
         let readers: Vec<_> = (0..8)
             .map(|_| {
                 let state = state.clone();
+                let read_mode = || state.inventory().unwrap().personal_casting.remove(0);
+                let mut item = read_mode();
+                assert_eq!(item.mode, PersonalCasting::Off);
+                item.mode = PersonalCasting::Female;
+                state.set_permission(item.clone()).unwrap();
+                assert_eq!(read_mode().mode, PersonalCasting::Female);
+                let mut stale = item.clone();
+                stale.fingerprint.push('x');
+                assert!(state.set_permission(stale).is_err());
+                item.mode = PersonalCasting::Off;
+                state.set_permission(item).unwrap();
+                assert_eq!(read_mode().mode, PersonalCasting::Off);
                 let start = start.clone();
                 std::thread::spawn(move || {
                     start.wait();

@@ -10,7 +10,7 @@ import {
 import { formatClock } from "@/lib/chapter-playback";
 import { cn } from "@/lib/utils";
 import { AuditionIcon } from "./audition-icon";
-import { useVoicePlayer } from "./voice-player";
+import { discardUnusedAudio, useVoicePlayer } from "./voice-player";
 
 function PlaybackTime({
   media,
@@ -79,7 +79,7 @@ export function InlineVoicePreview({
   loadAudio?: () => Promise<string>;
   onStarted?: (audioId: string) => void;
   disabled?: boolean;
-  variant?: "player" | "compact" | "row";
+  variant?: "player" | "compact" | "row" | "icon";
   showLabel?: boolean;
   className?: string;
 }) {
@@ -88,7 +88,7 @@ export function InlineVoicePreview({
     activeId,
     playingId,
     loadingId,
-    reserveInline,
+    reservePlayback,
     toggleInline,
     stopInline,
     inlineOwner,
@@ -121,14 +121,18 @@ export function InlineVoicePreview({
 
   async function toggle() {
     if (isLoading || disabled || (!audioId && !loadAudio)) return;
-    const isCurrentRequest = reserveInline();
+    const isCurrentRequest = reservePlayback();
     if (!recording) setLoading(true);
     setFailed(false);
     try {
       // A released reference may already have expired. Only the active
       // playback session still owns a reusable media lease.
       const id = audioId ?? (recording ? current : await loadAudio?.());
-      if (!mounted.current || !isCurrentRequest() || !id) return;
+      if (!id) return;
+      if (!mounted.current || !isCurrentRequest()) {
+        if (!audioId && !recording) await discardUnusedAudio(id);
+        return;
+      }
       if (!audioId) setResolved(id);
       await toggleInline(
         owner,
@@ -179,9 +183,10 @@ export function InlineVoicePreview({
     );
   }
 
+  const icon = variant === "icon";
   const row = variant === "row";
-  const showActionLabel = !recording && !needsRetry;
-  const iconVariant = playing ? "default" : "outline";
+  const showActionLabel = !icon && !recording && !needsRetry;
+  const iconVariant = playing ? "default" : icon ? "secondary" : "outline";
   const controlLabel =
     recording &&
     !playing &&
@@ -195,12 +200,14 @@ export function InlineVoicePreview({
       data-playing={playing ? "true" : "false"}
       className={cn(
         "flex min-w-0 items-center",
-        row
-          ? "w-full max-w-68 gap-1.5"
-          : "gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
-        !row && "border-border/70 bg-muted/35",
-        !row && isActive && "border-primary/30 bg-muted/60",
-        !row && needsRetry && "border-destructive/30 bg-destructive/5",
+        icon
+          ? "gap-1"
+          : row
+            ? "w-full max-w-68 gap-1.5"
+            : "gap-2.5 rounded-lg border px-2.5 py-2 transition-colors",
+        !icon && !row && "border-border/70 bg-muted/35",
+        !icon && !row && isActive && "border-primary/30 bg-muted/60",
+        !icon && !row && needsRetry && "border-destructive/30 bg-destructive/5",
         className,
       )}
     >
@@ -210,7 +217,7 @@ export function InlineVoicePreview({
             <Button
               type="button"
               data-static-press=""
-              size={showActionLabel ? "sm" : "icon-sm"}
+              size={showActionLabel ? "sm" : icon ? "icon" : "icon-sm"}
               variant={showActionLabel ? "secondary" : iconVariant}
               className={
                 showActionLabel
@@ -227,6 +234,7 @@ export function InlineVoicePreview({
             loading={isLoading}
             retry={needsRetry}
             playing={playing}
+            iconOnly={icon}
           />
           {showActionLabel && <span className="truncate">{label}</span>}
         </TooltipTrigger>
@@ -240,7 +248,7 @@ export function InlineVoicePreview({
           {t`播放失败`}
         </span>
       )}
-      {recording && (
+      {!icon && recording && (
         <>
           {showLabel && (
             <span className="shrink-0 text-xs font-medium text-foreground">

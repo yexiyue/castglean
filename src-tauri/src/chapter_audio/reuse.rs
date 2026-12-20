@@ -120,7 +120,7 @@ pub(super) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model])
 /// preference or classifier availability changed. New recordings compare style.
 pub(super) fn listening_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
     matches_units(row, plan, units, |saved, planned| {
-        saved.engine == planned.engine
+        saved.engine == planned.engine && saved.reference == planned.reference
     })
 }
 

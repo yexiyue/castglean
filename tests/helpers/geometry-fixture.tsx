@@ -15,7 +15,7 @@ import { Input } from "../../src/components/ui/input";
 import { Textarea } from "../../src/components/ui/textarea";
 import { NativeSelect } from "../../src/components/ui/native-select";
 import { Card } from "../../src/components/ui/card";
-import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "../../src/components/ui/dialog";
+import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogBody, DialogTitle, DialogDescription, DialogFooter } from "../../src/components/ui/dialog";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../../src/components/ui/select";
 import { Popover, PopoverTrigger, PopoverContent } from "../../src/components/ui/popover";
 import { Slider } from "../../src/components/ui/slider";
@@ -72,7 +72,7 @@ function Geometry() {
    <Card className="p-4">Surface</Card>
    <Popover><PopoverTrigger render={<Button />}>Popover</PopoverTrigger><PopoverContent>Popover content</PopoverContent></Popover>
    <DropdownMenu><DropdownMenuTrigger render={<Button />}>Menu</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem>Menu item</DropdownMenuItem><DropdownMenuSub><DropdownMenuSubTrigger>Submenu</DropdownMenuSubTrigger><DropdownMenuSubContent><DropdownMenuItem>Sub item</DropdownMenuItem></DropdownMenuSubContent></DropdownMenuSub></DropdownMenuContent></DropdownMenu>
-   <Dialog><DialogTrigger render={<Button />}>Dialog</DialogTrigger><DialogContent><DialogTitle>Geometry</DialogTitle><DialogDescription>Acceptance fixture</DialogDescription><DialogFooter><Button>Done</Button></DialogFooter></DialogContent></Dialog>
+   <Dialog><DialogTrigger render={<Button />}>Dialog</DialogTrigger><DialogContent><DialogHeader><DialogTitle>Geometry</DialogTitle></DialogHeader><DialogBody><DialogDescription>Acceptance fixture</DialogDescription></DialogBody><DialogFooter><Button>Done</Button></DialogFooter></DialogContent></Dialog>
    <Sheet><SheetTrigger render={<Button />}>Sheet</SheetTrigger><SheetContent><SheetTitle>Sheet test</SheetTitle><SheetDescription>Sheet description</SheetDescription></SheetContent></Sheet>
    <AlertDialog><AlertDialogTrigger render={<Button />}>Alert</AlertDialogTrigger><AlertDialogContent><AlertDialogTitle>Alert test</AlertDialogTitle><AlertDialogDescription>Alert description</AlertDialogDescription><AlertDialogCancel>Cancel</AlertDialogCancel></AlertDialogContent></AlertDialog>
    <TooltipProvider><Tooltip><TooltipTrigger render={<Button />}>Tooltip</TooltipTrigger><TooltipContent>Tooltip text</TooltipContent></Tooltip></TooltipProvider>

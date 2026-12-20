@@ -7,12 +7,14 @@ export function CharacterDetailSection({
   title,
   children,
 }: {
-  title: string;
+  title?: string;
   children: ReactNode;
 }) {
   return (
     <section className={characterSectionClassName}>
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      {title && (
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      )}
       {children}
     </section>
   );

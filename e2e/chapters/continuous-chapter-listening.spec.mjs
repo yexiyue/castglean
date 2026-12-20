@@ -130,6 +130,17 @@ for (const [locale, theme, width] of [["zh", "light", 1440], ["en", "dark", 1024
     await expect(panel).toBeVisible();
     await expect(ready).toBeHidden();
     await expect(panel.getByRole("status")).toContainText("1/3");
+    const ring = panel.locator('[data-slot="circular-progress"]');
+    await expect(ring).toHaveAttribute("aria-valuenow", "1");
+    await expect(ring).toHaveAttribute("aria-valuemax", "3");
+    await expect(ring).toHaveAttribute("aria-hidden", "true");
+    const stop = panel.getByRole("button", {name: zh ? "停止生成" : "Stop generating"});
+    const center = async element => element.evaluate(node => {
+      const { top, height } = node.getBoundingClientRect();
+      return top + height / 2;
+    });
+    await expect.poll(async () => Math.abs(await center(ring) - await center(stop))).toBeLessThan(2);
+    expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     await expect(panel.getByRole("list")).toHaveCount(1);
     await expect(panel.getByRole("combobox")).toHaveCount(0);
     await expect(panel.getByRole("listitem")).toHaveCount(3);
@@ -237,4 +248,23 @@ test("transport follows the listening chapter and scrubs only on release", async
   await previous.click();
   await expect(nowPlaying).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", reading);
+});
+
+test("a finished single chapter only reports completion in its own row", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&holdListening=1&groupSpeech=1");
+  const bar = page.locator('[data-slot="chapter-playback-bar"]');
+  await bar.getByRole("button", {name:"本书音频设置"}).click();
+  const settings = page.getByRole("region", {name:"本书音频设置"});
+  await settings.getByRole("radio", {name:"多角色",exact:true}).check();
+  await settings.getByRole("button", {name:"自动配音并播放"}).click();
+  await expect.poll(() => page.evaluate(() => Boolean(window.fixture.singleBatch?.id))).toBe(true);
+  if (await settings.isVisible()) await page.keyboard.press("Escape");
+  await bar.getByRole("button", {name:"播放列表"}).click();
+  const panel = page.locator('[data-slot="playback-queue-panel"]');
+  await expect(panel.getByRole("status")).toContainText("0/1");
+  await page.evaluate(() => window.fixture.checkpointListening("completed"));
+  await expect(panel.getByRole("listitem").first()).toContainText("已生成");
+  await expect(panel).not.toContainText("1/1");
+  await expect(panel.getByRole("button", {name:"生成并连播"})).toBeEnabled();
+  await expect(panel.getByRole("button", {name:"停止生成"})).toHaveCount(0);
 });

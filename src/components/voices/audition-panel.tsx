@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SectionTag } from "@/components/detail-properties";
@@ -26,7 +26,7 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
-import { useModelResources } from "@/hooks/use-model-resources";
+import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice, VoiceSelection } from "@/lib/bindings";
@@ -50,7 +50,9 @@ type Draft = z.infer<typeof schema>;
 type Props = {
   studio: VoiceStudio;
   voice: VoiceSelection;
+  duration?: number | null;
   fixedModel?: string;
+  context?: ReactNode;
   /**
    * - `dialog`: 独立试听弹窗（如预置音色），自带滚动正文与底部操作栏。
    * - `panel`: 独立非模态右侧检查器（如预置音色），自带滚动正文与吸底操作栏。
@@ -68,7 +70,9 @@ export function AuditionPanel(props: Props) {
 function AuditionForm({
   studio,
   voice,
+  duration,
   fixedModel,
+  context,
   identity,
   layout = "embedded",
 }: Props & { identity: string }) {
@@ -87,12 +91,6 @@ function AuditionForm({
       void studio.refresh().catch(() => {});
     }
   }, [operations.completion, studio.refresh]);
-  const resources = useModelResources();
-  const models = resources.entries.filter((model) =>
-    fixedModel
-      ? modelId(model) === fixedModel
-      : model.capabilities.reference_cloning,
-  );
   const [baseline] = useWorkspaceState<Draft>(
     "voices",
     `auditionBaseline:${identity}`,
@@ -117,15 +115,26 @@ function AuditionForm({
     reValidateMode: "onChange",
   });
   const values = form.watch();
-  const model =
-    !fixedModel && values.model
-      ? models.find((entry) => modelId(entry) === values.model)
-      : models[0];
+  const explicitModel = fixedModel || values.model;
+  const resources = useCloneRecommendation(
+    studio.desktop && !explicitModel ? duration : null,
+  );
+  const models = resources.entries.filter((entry) =>
+    fixedModel
+      ? modelId(entry) === fixedModel
+      : entry.capabilities.reference_cloning,
+  );
+  const model = models.find(
+    (entry) =>
+      modelId(entry) === (explicitModel || resources.recommended) &&
+      (explicitModel ||
+        (entry.resource === "Ready" && entry.available_devices.length > 0)),
+  );
   const device = values.device
     ? model?.available_devices.find((entry) => entry === values.device)
     : model?.available_devices[0];
   const showDevice =
-    !fixedModel ||
+    (!fixedModel && !!model) ||
     (model?.available_devices.length ?? 0) > 1 ||
     (!!values.device && !device && !!model?.available_devices.length);
   const blocked =
@@ -327,7 +336,11 @@ function AuditionForm({
                       label: synthesisDeviceLabel(entry),
                       icon: entry === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
                     }))}
-                    onValueChange={(next) => update("device", next)}
+                    onValueChange={(next) => {
+                      if (!values.model && model)
+                        update("model", modelId(model));
+                      update("device", next);
+                    }}
                   />
                 )}
               />
@@ -426,28 +439,47 @@ function AuditionForm({
           <Trans>正在读取模型目录…</Trans>
         </p>
       )}
-      {resources.error && (
+      {!resources.loading && resources.pending && (
+        <p role="status" className="text-xs text-muted-foreground">
+          <Trans>正在推荐试听模型…</Trans>
+        </p>
+      )}
+      {(resources.error || resources.failed) && (
         <div role="alert" className="text-xs text-destructive">
-          <Trans>模型目录读取失败。</Trans>{" "}
+          {resources.error ? (
+            <Trans>模型目录读取失败。</Trans>
+          ) : (
+            <Trans>无法推荐试听模型，请手动选择。</Trans>
+          )}{" "}
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => void resources.refresh()}
+            onClick={resources.retry}
           >
-            <Trans>重试读取模型</Trans>
+            {resources.error ? (
+              <Trans>重试读取模型</Trans>
+            ) : (
+              <Trans>重试</Trans>
+            )}
           </Button>
         </div>
       )}
-      {!resources.loading && !resources.error && !model && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {values.model && models.length > 0 ? (
-            <Trans>已选模型不可用，请重新选择。</Trans>
-          ) : (
-            <Trans>没有可用的试听模型，请选择或准备模型。</Trans>
-          )}
-        </p>
-      )}
+      {!resources.loading &&
+        !resources.pending &&
+        !resources.error &&
+        !resources.failed &&
+        !model && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {values.model && models.length > 0 ? (
+              <Trans>已选模型不可用，请重新选择。</Trans>
+            ) : !fixedModel && models.length ? (
+              <Trans>暂无合适的默认模型，请手动选择。</Trans>
+            ) : (
+              <Trans>没有可用的试听模型，请选择或准备模型。</Trans>
+            )}
+          </p>
+        )}
       {model && model.resource !== "Ready" && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
           <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -526,6 +558,7 @@ function AuditionForm({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          {context}
           <form
             id={formId}
             className="flex flex-col gap-4"
@@ -544,7 +577,7 @@ function AuditionForm({
         ) : (
           <div
             data-slot="panel-footer"
-            className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-muted/50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-end"
+            className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3"
           >
             {resetButton}
             {submitButton}

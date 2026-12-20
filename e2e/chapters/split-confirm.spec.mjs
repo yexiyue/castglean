@@ -16,7 +16,7 @@ try {
  assert.equal(await adoptNode.evaluate(el=>el.getBoundingClientRect().top),adoptTop);
  await page.keyboard.press('Escape');
  await page.getByRole('dialog',{name:'分章规则'}).waitFor({state:'hidden'});
- assert.equal(await rules.evaluate(el=>el===document.activeElement),true);
+ await page.waitForFunction(el=>el===document.activeElement,await rules.elementHandle());
  assert.equal(await page.evaluate(()=>window.fixture.calls.length),0);
  const changes=review.getByRole('checkbox',{name:'仅看变化'});
  assert.equal(await changes.isChecked(),true); await changes.uncheck(); await changes.check();

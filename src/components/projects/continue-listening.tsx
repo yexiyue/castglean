@@ -1,13 +1,16 @@
 import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { LocateFixedIcon, PlayIcon, RotateCcwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   type ByteRange,
   commands,
   type ListeningBookmark,
 } from "@/lib/bindings";
+import { hasCompleteAudio } from "@/lib/chapter-audio";
 import {
+  bookmarkStart,
   chapterPlaybackIntent,
   requestChapterPlayback,
 } from "@/lib/chapter-playback";
@@ -71,25 +74,39 @@ export function ContinueListening({
     setPending(request);
     setLocalFailure(null);
     try {
+      let { chapterId, runId } = bookmark;
       let range =
         shelfError?.range ?? (current && playing ? unit?.range : null);
       if (!range) {
-        const status = await commands.chapterAudioStatus(
+        let status = await commands.chapterAudioStatus(
           bookmark.projectId,
           bookmark.chapterId,
           null,
           bookmark.runId,
           false,
         );
-        const unit = status?.units.find(
-          (unit) => unit.index === bookmark.unitIndex && unit.mediaId,
-        );
         if (!allowed()) return;
-        if (!status || !unit) throw new Error("Bookmark unavailable");
-        const started = await player.start(unit.index, status, {
+        let point = status && bookmarkStart(status, bookmark);
+        if (!status || !point) throw new Error("Bookmark unavailable");
+        if (point.atEnd && hasCompleteAudio(status)) {
+          const next = await commands.chapterAudioNext(
+            bookmark.projectId,
+            bookmark.chapterId,
+            status.run.mode,
+          );
+          if (!allowed()) return;
+          const first = next?.units.find((item) => item.status !== "empty");
+          if (next && first?.mediaId) {
+            status = next;
+            point = { unit: first, offsetMs: 0, atEnd: false };
+            chapterId = next.run.chapterId;
+            runId = next.run.id;
+          }
+        }
+        const started = await player.start(point.unit.index, status, {
           follow: true,
           continueBook: true,
-          offsetMs: bookmark.offsetMs,
+          offsetMs: point.offsetMs,
           allowed,
         });
         if (!started) {
@@ -99,13 +116,13 @@ export function ContinueListening({
           return;
         }
         if (!live.current) return;
-        range = unit.range;
+        range = point.unit.range;
       }
       // Starting the media claims a new intent. Navigation belongs to that claim.
       const navigationIntent = chapterPlaybackIntent();
       const location = {
         projectId: bookmark.projectId,
-        chapterId: bookmark.chapterId,
+        chapterId,
         range,
       };
       requestReturn(location);
@@ -116,7 +133,7 @@ export function ContinueListening({
       }).catch(() => {
         if (live.current && chapterPlaybackIntent() === navigationIntent)
           setLocalFailure({
-            runId: bookmark.runId,
+            runId,
             intent: navigationIntent,
             range: location.range,
           });
@@ -129,20 +146,41 @@ export function ContinueListening({
         setPending((active) => (active === request ? null : active));
     }
   }
+  const retry = shelfError || playbackError;
+  const returning = !!current && playing && !retry;
+  const Icon = retry ? RotateCcwIcon : returning ? LocateFixedIcon : PlayIcon;
+  const action = shelfError?.range
+    ? t`重试定位`
+    : retry
+      ? t`重试播放`
+      : returning
+        ? t`返回播放位置`
+        : t`继续听`;
   return (
-    <section>
-      <Button
-        disabled={pending === intent}
-        onClick={() => void resume(bookmark)}
-      >
-        {shelfError?.range
-          ? t`重试定位`
-          : shelfError || playbackError
-            ? t`重试播放《${project.title}》· ${bookmark.chapterTitle}`
-            : t`继续听《${project.title}》· ${bookmark.chapterTitle}`}
-      </Button>
+    <section className="border-b px-3 pt-1 pb-5">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-semibold" title={project.title}>
+            {project.title}
+          </h2>
+          <p
+            className="mt-1 truncate text-sm text-muted-foreground"
+            title={bookmark.chapterTitle}
+          >
+            {bookmark.chapterTitle}
+          </p>
+        </div>
+        <Button
+          disabled={pending === intent}
+          aria-label={t`${action}《${project.title}》· ${bookmark.chapterTitle}`}
+          onClick={() => void resume(bookmark)}
+        >
+          <Icon data-icon="inline-start" />
+          {action}
+        </Button>
+      </div>
       {shelfError && (
-        <span className="sr-only" role="status">
+        <span className="mt-2 block text-sm text-destructive" role="status">
           {shelfError.range
             ? t`无法定位这段原文。`
             : t`未能读取章节音频，请重试`}

@@ -7,20 +7,13 @@ import {
 } from "@/components/assistant-ui/tools/casting-design";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
-import { AuditionText } from "@/components/voices/audition-text";
 import {
   ChevronDownIcon,
   ExternalLinkIcon,
   UsersRoundIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AuditionText } from "@/components/voices/audition-text";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
@@ -33,6 +26,7 @@ import {
   type SuggestionView_Serialize,
 } from "@/lib/bindings";
 import { sameTarget } from "@/lib/voice-audition";
+import { AssistantResult } from "./result";
 
 /**
  * Keep the lead voice playable while the user compares other candidates.
@@ -103,33 +97,28 @@ export function CastingResultSurface({
     : false;
   const sharedText = suggestion && commonRecordingText(suggestion.previews);
   return (
-    <Card size="sm" data-casting-review={reference.id} variant="muted">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 font-semibold">
-          <UsersRoundIcon
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
-          <Trans>选角建议</Trans>
-        </CardTitle>
-        {suggestion && context.onReview ? (
-          <CardAction>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="text-muted-foreground"
-              aria-label={t`在角色中心打开`}
-              onClick={(event) =>
-                context.onReview?.(reference, event.currentTarget)
-              }
-            >
-              <Trans>角色中心</Trans>
-              <ExternalLinkIcon data-icon="inline-end" />
-            </Button>
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent className="space-y-2">
+    <AssistantResult
+      data-casting-review={reference.id}
+      icon={UsersRoundIcon}
+      title={t`选角建议`}
+      action={
+        suggestion && context.onReview ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label={t`在角色中心打开`}
+            onClick={(event) =>
+              context.onReview?.(reference, event.currentTarget)
+            }
+          >
+            <Trans>角色中心</Trans>
+            <ExternalLinkIcon data-icon="inline-end" />
+          </Button>
+        ) : null
+      }
+    >
+      <div className="space-y-2.5">
         {suggestion?.audition?.kind === "unavailable" && (
           <p role="alert" className="text-xs text-destructive">
             <Trans>无法读取可用于试听的原文。</Trans>
@@ -217,41 +206,42 @@ export function CastingResultSurface({
                 entry.voiceCandidates.some((item) => item.reason) ||
                 entry.profile ||
                 entry.design ||
+                (entry.missingVoices?.length ?? 0) > (hasLead ? 0 : 1) ||
                 preview?.feedback;
               return (
                 <section
                   key={targetKey(entry.target)}
                   data-slot="casting-target"
                   aria-label={name}
-                  className="min-w-0 space-y-1 border-t border-border/70 pt-2"
+                  className="min-w-0 space-y-0.5 border-t pt-1.5"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <h4 className="min-w-0 flex-1 font-semibold wrap-anywhere">
-                      {name}
-                    </h4>
+                  <h4 className="min-w-0 font-semibold wrap-anywhere">
                     {hasDetails ? (
                       <Button
-                        size="xs"
+                        size="sm"
                         variant="ghost"
-                        className="group/casting-target text-xs text-muted-foreground"
+                        className="group/casting-target -mx-1.5 h-auto min-h-7 w-[calc(100%+0.75rem)] justify-start gap-1.5 px-1.5 text-left text-sm whitespace-normal"
                         aria-label={
                           open ? t`${name}，收起详情` : t`${name}，更多选项`
                         }
                         aria-expanded={open}
                         onClick={() => setExpanded(open ? null : entry.target)}
                       >
-                        {open
-                          ? t`收起`
-                          : candidateCount > 1
-                            ? t`${candidateCount} 个候选`
-                            : t`更多`}
+                        <span className="min-w-0 flex-1 font-semibold wrap-anywhere">
+                          {name}
+                        </span>
+                        {candidateCount > 1 && (
+                          <span className="shrink-0 text-xs font-normal text-muted-foreground">{t`${candidateCount} 个候选`}</span>
+                        )}
                         <ChevronDownIcon
-                          data-icon="inline-end"
-                          className="group-aria-expanded/casting-target:rotate-180"
+                          aria-hidden
+                          className="size-3.5 text-muted-foreground group-aria-expanded/casting-target:rotate-180"
                         />
                       </Button>
-                    ) : null}
-                  </div>
+                    ) : (
+                      name
+                    )}
+                  </h4>
                   <CastingSuggestionPanel
                     projectId={context.projectId}
                     projectRevision={context.projectRevision ?? 0}
@@ -291,8 +281,8 @@ export function CastingResultSurface({
               );
             })
           : null}
-      </CardContent>
-    </Card>
+      </div>
+    </AssistantResult>
   );
 }
 

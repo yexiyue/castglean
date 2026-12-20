@@ -33,19 +33,26 @@ pub(super) struct CatalogMemo<T> {
 
 /// 模型中心快照：真实构建支持 + 盘点状态 + 进行中任务叠加。
 pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    Ok(catalog_snapshot(state, SNAPSHOT_TTL).await?.to_vec())
+    Ok(catalog_snapshot(state, SNAPSHOT_TTL, |_, _| {})
+        .await?
+        .to_vec())
 }
 
 /// Only the shared resource stream includes text analysis. Voice routing,
 /// diagnostics and casting keep their existing speech-only catalog.
-pub(super) async fn resource_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
+pub(super) async fn resource_entries(
+    state: &EngineState,
+    report: impl FnMut(usize, usize),
+) -> anyhow::Result<Vec<ModelEntry>> {
     let analysis = memoized(
         state,
         &state.analysis_memo,
         SNAPSHOT_TTL,
         super::emotion::entry(state),
     );
-    let (mut entries, mut entry) = tokio::try_join!(list_models(state), analysis)?;
+    let speech = catalog_snapshot(state, SNAPSHOT_TTL, report);
+    let (entries, mut entry) = tokio::try_join!(speech, analysis)?;
+    let mut entries = entries.to_vec();
     overlay_task(state, &mut entry);
     entries.push(entry);
     Ok(entries)
@@ -54,7 +61,7 @@ pub(super) async fn resource_entries(state: &EngineState) -> anyhow::Result<Vec<
 /// Recommendation reuses a recently verified full catalog. Synthesis
 /// admission and resource preparation still validate their actual inputs.
 pub(crate) async fn routing_models(state: &EngineState) -> anyhow::Result<Arc<[ModelEntry]>> {
-    catalog_snapshot(state, Duration::from_secs(60)).await
+    catalog_snapshot(state, Duration::from_secs(60), |_, _| {}).await
 }
 
 /// Suggestions need the last complete inventory, not a new integrity scan.
@@ -70,9 +77,13 @@ pub(crate) fn cached_for_casting(state: &EngineState) -> Option<Arc<[ModelEntry]
 async fn catalog_snapshot(
     state: &EngineState,
     max_age: Duration,
+    report: impl FnMut(usize, usize),
 ) -> anyhow::Result<Arc<[ModelEntry]>> {
     memoized(state, &state.catalog_memo, max_age, async {
-        Ok(list_matching_models(state, |_, _, _| true).await?.into())
+        let registry = state.registry()?;
+        Ok(scan_models(state, &registry, registry.catalog()?, report)
+            .await?
+            .into())
     })
     .await
 }
@@ -124,16 +135,30 @@ pub(crate) async fn scan_matching_models(
     registry: &talechime::Registry,
     includes: impl Fn(&str, &str, bool) -> bool,
 ) -> anyhow::Result<Vec<ModelEntry>> {
-    let started = std::time::Instant::now();
-    let mut entries = Vec::new();
-    for capabilities in registry.catalog()? {
-        if !includes(
+    let mut models = registry.catalog()?;
+    models.retain(|capabilities| {
+        includes(
             &capabilities.backend,
             capabilities.model.as_deref().unwrap_or_default(),
             capabilities.cloning,
-        ) {
-            continue;
-        }
+        )
+    });
+    scan_models(state, registry, models, |_, _| {}).await
+}
+
+async fn scan_models(
+    state: &EngineState,
+    registry: &talechime::Registry,
+    models: Vec<Capabilities>,
+    mut report: impl FnMut(usize, usize),
+) -> anyhow::Result<Vec<ModelEntry>> {
+    let started = std::time::Instant::now();
+    let total = models.len();
+    let mut entries = Vec::with_capacity(total);
+    if total > 0 {
+        report(0, total);
+    }
+    for capabilities in models {
         let resource = inventory::from_scan(
             registry
                 .resource_status(&capabilities.backend, capabilities.model.as_deref())
@@ -152,6 +177,7 @@ pub(crate) async fn scan_matching_models(
         };
         overlay_task(state, &mut entry);
         entries.push(entry);
+        report(entries.len(), total);
     }
     tracing::info!(
         event = "model_inventory_complete",
@@ -272,6 +298,34 @@ mod tests {
         assert!(can_direct(capabilities.clone()));
         capabilities.voices.clear();
         assert!(!can_direct(capabilities));
+    }
+
+    #[tokio::test]
+    async fn subscription_counts_speech_checks_once_without_counting_analysis_or_cache_hits() {
+        let root = tempfile::tempdir().unwrap();
+        let state = EngineState::new(
+            root.path().join("settings.json"),
+            root.path().join("hub"),
+            root.path().join("data"),
+            root.path().join("app-cache"),
+        );
+        let mut progress = Vec::new();
+        let entries = resource_entries(&state, |checked, total| progress.push((checked, total)))
+            .await
+            .unwrap();
+        let speech = catalog_snapshot(&state, Duration::from_secs(60), |_, _| {
+            panic!("a cache hit must not produce another inventory")
+        })
+        .await
+        .unwrap();
+        let total = speech.len();
+        assert!(total > 0);
+        assert_eq!(entries.len(), total + 1);
+        assert_eq!(
+            progress,
+            (0..=total).map(|n| (n, total)).collect::<Vec<_>>()
+        );
+        assert_eq!(state.active_preparations(), Ok(0));
     }
 
     #[tokio::test]

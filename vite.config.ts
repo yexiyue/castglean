@@ -13,7 +13,22 @@ export default defineConfig(() => ({
   optimizeDeps: {
     // Keep generated Rust docs out of dependency discovery.
     entries: ["index.html"],
-    include: ["@base-ui/react/slider", "@base-ui/react/tabs", "@lobehub/icons"],
+    // Load shared controls together so opening a lazy route cannot replace
+    // React's optimized module graph underneath the running WebView.
+    include: [
+      "@base-ui/react/alert-dialog",
+      "@base-ui/react/collapsible",
+      "@base-ui/react/combobox",
+      "@base-ui/react/dialog",
+      "@base-ui/react/menu",
+      "@base-ui/react/popover",
+      "@base-ui/react/progress",
+      "@base-ui/react/select",
+      "@base-ui/react/slider",
+      "@base-ui/react/tabs",
+      "@base-ui/react/tooltip",
+      "@lobehub/icons",
+    ],
   },
   resolve: {
     alias: {

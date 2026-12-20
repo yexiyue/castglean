@@ -12,6 +12,7 @@ import { Button, PlainButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -379,7 +380,6 @@ export function SplitProposal({
       >
         <DialogContent
           scrollable="standard"
-          padding="none"
           initialFocus={cancelAdopt}
           showCloseButton={!busy}
         >
@@ -388,7 +388,7 @@ export function SplitProposal({
               <Trans>确认采用分章方案</Trans>
             </DialogTitle>
           </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-5 py-4">
+          <DialogBody className="gap-3.5">
             <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-5">
               <p className="font-medium wrap-break-word text-foreground">
                 <Trans>工程：{project.title}</Trans>
@@ -442,7 +442,7 @@ export function SplitProposal({
                 <Trans>方案状态未能保存，请重新读取并检查工程修订。</Trans>
               </p>
             )}
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button
               ref={cancelAdopt}

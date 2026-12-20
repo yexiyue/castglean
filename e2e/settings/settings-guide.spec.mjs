@@ -25,10 +25,27 @@ try {
   await dialog.getByRole("combobox", { name: "主题" }).click();
   await page.getByRole("option", { name: "深色" }).click();
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
+  // The previous foreground must not linger on a freshly switched background.
+  assert.deepEqual(await dialog.evaluate(root =>
+    root.getAnimations({ subtree: true })
+      .filter(a => a instanceof CSSTransition && a.transitionProperty === "color")
+      .map(a => a.effect.target.innerText.trim()),
+  ), []);
   await dialog.getByRole("link", { name: "语言", exact: true }).click();
+  const active = dialog.getByRole("link", { name: "语言", exact: true });
+  assert.equal(await active.getAttribute("aria-current"), "page");
+  assert.equal(await active.evaluate(el => getComputedStyle(el).transitionProperty), "none");
   await dialog.getByRole("combobox", { name: "界面语言" }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.locator('[data-slot="settings-layout"]').waitFor();
+  const englishPicker = dialog.getByRole("combobox", { name: "Interface language" });
+  await englishPicker.click();
+  await page.getByRole("option", { name: "简体中文" }).click();
+  await dialog.getByRole("combobox", { name: "界面语言" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh");
+  await page.getByRole("option", { name: "English" }).click();
+  await englishPicker.waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
   await page.getByRole("button", { name: "Exit settings", exact: true }).click();
   await page.locator('main[data-chapter-id="chapter-1"]').waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Settings");

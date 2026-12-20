@@ -353,7 +353,7 @@ export function VirtualSourceReader({
         aria-label={t`原文阅读区`}
         aria-busy={state.busy}
         data-slot="source-scroll"
-        className="min-h-0 flex-1 overflow-y-auto px-2 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="min-h-0 flex-1 overflow-y-auto px-[clamp(0.5rem,3%,2rem)] pt-4 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onScroll={(event) => {
           const { scrollTop, clientHeight } = event.currentTarget;
           if (!clientHeight) return;

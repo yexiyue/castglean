@@ -54,6 +54,7 @@ test("resource lists share one frame", async ({ flowBrowser: browser }) => {
     await page.getByRole("button", { name: /Qwen Voice Design/ }).waitFor();
     await capture("design");
     await page.goto(base + PRESET);
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     await page.getByRole("button", { name: /^打开音色「公开音色 0」/ }).waitFor();
     await capture("preset");
     await page.getByRole("tab", { name: "我的音色" }).click();
@@ -97,6 +98,7 @@ test("resource list pagination keeps both ends reachable and resets on filters",
     assert.equal(await exact(page, "共 3 项").count(), 1);
 
     await page.goto(base + PRESET);
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     const nav = page.getByRole("navigation", { name: "预置音色列表的分页导航" });
     await nav.waitFor();
     const pageButton = (number) => nav.getByRole("button", { name: `第 ${number} 页`, exact: true });
@@ -197,6 +199,7 @@ test("resource list pagination sits flush with the right edge", async ({ flowBro
   };
   try {
     await page.goto(base + PRESET);
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     const nav = page.getByRole("navigation", { name: "预置音色列表的分页导航" });
     await nav.waitFor();
     await check("first page");
@@ -252,13 +255,13 @@ test("resource list view toggle switches on one click and keeps the choice", asy
     await page.getByRole("tab", { name: "音色设计" }).click();
     await cards().waitFor();
     await page.getByRole("link", { name: "音色中心", exact: true }).click();
-    await table().waitFor();
-    assert.equal(await tableButton().getAttribute("aria-pressed"), "true", "the two pages keep separate view choices");
-    await cardsButton().click();
     await cards().waitFor();
+    assert.equal(await cardsButton().getAttribute("aria-pressed"), "true", "voices start in card view");
+    await tableButton().click();
+    await table().waitFor();
     await page.getByRole("tab", { name: "我的音色" }).click();
     await page.getByRole("checkbox", { name: "选择音色「山风」", exact: true }).waitFor();
-    assert.equal(await cards().count(), 1, "the view choice carries over to the other library");
+    assert.equal(await table().count(), 1, "the view choice carries over to the other library");
     await page.getByRole("link", { name: "模型中心", exact: true }).click();
     await page.locator('[data-slot="list-card-open"][aria-label="Kokoro"]').waitFor();
     assert.equal(await cardsButton().getAttribute("aria-pressed"), "true", "the model page remembers its own choice");
@@ -303,39 +306,47 @@ test("resource lists align numbers to the right and grade resource states", asyn
     // 没有预置音色能力的模型不显示「0」，用占位符。
     assert.equal(await row("IndexTTS 1.9").locator("td").nth(countIndex).innerText(), "—");
 
-    // 状态分级：常态用文字，需要注意的才用徽章。
+    // 常态显示文字，需要关注的状态才用徽章。进度单独使用圆环。
     const stateOf = (name) => row(name).locator("td").nth(-2).evaluate((cell) => {
       const badge = cell.querySelector("[data-slot=badge]");
       return { badge: badge?.getAttribute("data-variant") ?? null, text: (badge ?? cell.querySelector("span")).textContent.trim() };
     });
     assert.deepEqual(await stateOf("Kokoro"), { badge: null, text: "已就绪" });
     assert.deepEqual(await stateOf("IndexTTS 1.9"), { badge: null, text: "未下载" });
-    assert.deepEqual(await stateOf("Qwen3-TTS 12Hz"), { badge: "secondary", text: "下载中" });
-    assert.deepEqual(await stateOf("OmniVoice"), { badge: "secondary", text: "转换中" });
     assert.deepEqual(await stateOf("CosyVoice 3"), { badge: "warning", text: "部分就绪" });
-    assert.deepEqual(await stateOf("MOSS-TTSD"), { badge: "warning", text: "已暂停" });
     assert.deepEqual(await stateOf("VoxCPM 0.5B"), { badge: "destructive", text: "网络失败" });
+    for (const [name, phase, value, max, text] of [
+      ["Qwen3-TTS 12Hz", "下载中", 21e9, 62e9, "33.9%"],
+      ["OmniVoice", "转换中", 3, 8, "37.5%"],
+      ["MOSS-TTSD", "已暂停", 3.3e9, 8.9e9, "37.1%"],
+    ]) {
+      const current = row(name);
+      const ring = current.getByRole("progressbar", { name: name + " · " + phase });
+      await ring.waitFor();
+      assert.equal(await ring.getAttribute("data-slot"), "circular-progress");
+      assert.equal(await ring.getAttribute("aria-valuenow"), String(value));
+      assert.equal(await ring.getAttribute("aria-valuemax"), String(max));
+      assert.equal(await ring.getAttribute("aria-valuetext"), text);
+      assert.equal(await ring.getAttribute("data-paused"), phase === "已暂停" ? "true" : null);
+      assert.equal(await current.evaluate(el => getComputedStyle(el).backgroundImage), "none");
+      assert.equal(await current.locator("[data-slot=task-ring]").getByText(text, {exact:true}).count(), 1);
+    }
+    assert.ok((await row("Qwen3-TTS 12Hz").innerText()).includes("23.6 MB/s"));
+    assert.equal(await row("Kokoro").getByRole("progressbar").count(), 0);
 
-    // 行内进度：以行背景绘制，暂停用弱化色；没有进行中传输的行没有进度。
-    const progress = (name) => row(name).evaluate((element) => ({
-      value: element.getAttribute("data-progress"),
-      paused: element.hasAttribute("data-progress-paused"),
-      image: getComputedStyle(element).backgroundImage,
-    }));
-    const downloading = await progress("Qwen3-TTS 12Hz");
-    assert.ok(Number(downloading.value) > 30 && Number(downloading.value) < 40 && downloading.image.includes("gradient"), downloading.image);
-    assert.equal((await progress("MOSS-TTSD")).paused, true);
-    assert.equal((await progress("Kokoro")).value, null);
-
-    // 详情弹窗与卡片沿用同一分级。
+    // 同一阶段在有足够空间的详情与卡片中使用条形进度。
     await row("Qwen3-TTS 12Hz").getByRole("button", { name: "Qwen3-TTS 12Hz", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
-    assert.equal(await dialog.locator("[data-slot=badge]").first().getAttribute("data-variant"), "secondary");
+    assert.equal(await dialog.getByRole("progressbar").getAttribute("data-slot"), "progress");
+    assert.equal(await dialog.getByRole("progressbar").getAttribute("aria-valuetext"), "33.9%");
+    assert.ok((await dialog.innerText()).includes("model.safetensors"));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "卡片视图", exact: true }).click();
     const card = (name) => page.locator('[data-slot="list-card"]').filter({ has: page.locator(`[data-slot="list-card-open"][aria-label="${name}"]`) });
+    assert.equal(await card("Qwen3-TTS 12Hz").getByRole("progressbar").getAttribute("data-slot"), "progress");
+    assert.equal(await card("Qwen3-TTS 12Hz").getByRole("progressbar").getAttribute("aria-valuetext"), "33.9%");
     assert.equal(await card("VoxCPM 0.5B").locator("[data-slot=badge]").getAttribute("data-variant"), "destructive");
     assert.equal(await card("Kokoro").locator("[data-slot=badge]").count(), 0);
     assert.equal(await card("IndexTTS 1.9").getByText("0 个音色", { exact: true }).count(), 0, "cards omit a meaningless zero count");
@@ -390,6 +401,7 @@ test("resource list selection reports one count and marks the header checkbox in
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   try {
     await page.goto(base + MINE);
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     const header = page.getByRole("checkbox", { name: "选择本页全部音色" });
     const first = page.getByRole("checkbox", { name: "选择音色「海潮」", exact: true });
     await first.waitFor();
@@ -434,6 +446,7 @@ test("resource lists fit zh and en in light and dark at 1024 and 520 wide", asyn
       const presetRows = () => page.locator('[data-slot="list-table"] tbody tr');
 
       await page.goto(base + PRESET + suffix);
+      await page.getByRole("button", { name: en ? "Table view" : "表格视图", exact: true }).click();
       await presetRows().first().waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), theme === "dark");
       assert.equal(await nav().count(), 1);
@@ -459,6 +472,7 @@ test("resource lists fit zh and en in light and dark at 1024 and 520 wide", asyn
       assert.equal(await designTab().isVisible(), true);
       assert.equal(await noOverflow(page), true, `${label}: no horizontal overflow at 520`);
       await page.goto(base + PRESET + suffix);
+      await page.getByRole("button", { name: en ? "Table view" : "表格视图", exact: true }).click();
       await presetRows().first().waitFor();
       await nav().waitFor();
       assert.equal(await noOverflow(page), true, `${label}: preset voices fit at 520`);
@@ -567,4 +581,23 @@ test("wide desktop keeps page headers aligned with full-width content across lib
   } finally {
     await browser.close();
   }
+});
+
+test("searching a duplicate preset by ID keeps the visible and accessible distinction", async ({ flowBrowser: browser }) => {
+  const page = await browser.newPage({viewport:{width:930,height:645}});
+  await page.goto("/voices?fixture=desktop&duplicateVoiceNames=1");
+  const all = page.getByRole("button",{name:/打开音色「同名声音」/});
+  await all.first().waitFor();
+  assert.equal(await all.count(), 2);
+  const search = page.getByRole("searchbox").first();
+  await search.fill("two");
+  for (const view of ["表格视图", "卡片视图"]) {
+    await page.getByRole("button",{name:view}).click();
+    const only = page.getByRole("button",{name:/打开音色「同名声音」.*two/});
+    await only.waitFor();
+    assert.equal(await all.count(), 1);
+    const row = page.locator('[data-slot="list-card"],tr').filter({has:only});
+    assert.match(await row.innerText(),/two/);
+  }
+  await page.close();
 });

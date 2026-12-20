@@ -65,12 +65,6 @@ export function variantOf(state: ResourceState): ResourceVariant {
   return "Failed";
 }
 
-/** 是否处于有字节进度的传输态（下载中/已暂停）；准备转换阶段无百分比，不在此列。 */
-export function transferActive(state: ResourceState): boolean {
-  const variant = variantOf(state);
-  return variant === "Downloading" || variant === "Paused";
-}
-
 /** 字节量的紧凑显示（pretty-bytes）；无效值显示占位符，零字节如实显示。 */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
@@ -102,28 +96,6 @@ export function missingBytes(state: ResourceState): number {
     );
   }
   return 0;
-}
-
-/** 下载进度与宿主估算的速率/剩余时间；不在前端重复采样。 */
-export function downloadProgress(state: ResourceState): {
-  downloaded: number;
-  total: number;
-  currentFile: string | null;
-  bytesPerSecond: number | null;
-  remainingSeconds: number | null;
-  stalled: boolean;
-} | null {
-  if (typeof state === "string") return null;
-  const payload = state.Downloading ?? state.Paused;
-  if (!payload) return null;
-  return {
-    downloaded: payload.downloaded_bytes ?? 0,
-    total: payload.total_bytes ?? 0,
-    currentFile: payload.current_file ?? null,
-    bytesPerSecond: state.Downloading?.bytes_per_second ?? null,
-    remainingSeconds: state.Downloading?.remaining_seconds ?? null,
-    stalled: state.Downloading?.stalled ?? false,
-  };
 }
 
 export const resourceStateLabels = {
@@ -200,36 +172,6 @@ export function stateLabel(state: ResourceState): {
   }
 }
 
-/** 下载进度百分比（0-100）；未知总量返回 null。 */
-export function downloadPercent(state: ResourceState): number | null {
-  const progress =
-    typeof state === "string" ? null : (state.Downloading ?? state.Paused);
-  if (
-    progress?.downloaded_bytes == null ||
-    progress.total_bytes == null ||
-    progress.total_bytes <= 0
-  )
-    return null;
-  return Math.min(
-    100,
-    Math.max(0, (progress.downloaded_bytes / progress.total_bytes) * 100),
-  );
-}
-
-/** InsufficientSpace 结果的负载（其余结果是裸字符串）。 */
-export function insufficientSpace(
-  outcome: PrepareOutcome,
-): { available: number; required: number } | null {
-  if (typeof outcome !== "string" && "InsufficientSpace" in outcome) {
-    const payload = outcome.InsufficientSpace;
-    return {
-      available: payload.available ?? 0,
-      required: payload.required ?? 0,
-    };
-  }
-  return null;
-}
-
 export const preparationPhaseLabels = {
   Downloading: msg({ comment: "模型准备阶段", message: "下载中" }),
   Converting: msg({
@@ -246,3 +188,61 @@ export const preparationPhaseLabels = {
     message: "正在取消…",
   }),
 };
+
+/** Model state for both resource lists and detail views. Only the host estimates throughput. */
+export function resourceProgress(state: ResourceState) {
+  if (typeof state === "string") return null;
+  if (state.Preparing) {
+    const { phase, component, completed, total } = state.Preparing;
+    return {
+      unit: "items" as const,
+      label: preparationPhaseLabels[phase],
+      current: completed,
+      total,
+      file: component,
+      paused: false,
+      stalled: false,
+      speed: null,
+      remaining: null,
+    };
+  }
+  const transfer = state.Downloading ?? state.Paused;
+  if (!transfer) return null;
+  const {
+    downloaded_bytes: current,
+    total_bytes: total,
+    current_file: file,
+  } = transfer;
+  const paused = Boolean(state.Paused);
+  const finishing =
+    !paused &&
+    current != null &&
+    total != null &&
+    total > 0 &&
+    current === total;
+  const stalled = !finishing && !!state.Downloading?.stalled;
+  const active = !paused && !finishing && !stalled;
+  const speed = state.Downloading?.bytes_per_second;
+  const eta = state.Downloading?.remaining_seconds;
+  return {
+    unit: "bytes" as const,
+    label: paused
+      ? resourceStateLabels.paused
+      : finishing
+        ? msg`正在完成下载…`
+        : stalled
+          ? msg`等待数据`
+          : resourceStateLabels.downloading,
+    current,
+    total,
+    file: file?.split(/[\\/]/).pop(),
+    paused,
+    stalled,
+    speed:
+      active && speed != null && Number.isFinite(speed) && speed > 0
+        ? speed
+        : null,
+    remaining:
+      active && eta != null && Number.isFinite(eta) && eta >= 0 ? eta : null,
+  };
+}

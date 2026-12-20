@@ -47,6 +47,9 @@ fn restore_frozen_settings(
             continue;
         };
         let frozen = store::unit_config(source, unit, start).ok_or(ChapterAudioError::Conflict)?;
+        if config.reference != frozen.reference {
+            return Err(ChapterAudioError::Conflict);
+        }
         config.engine.device = frozen.engine.device;
         if config.engine != frozen.engine {
             return Err(ChapterAudioError::Conflict);
@@ -79,6 +82,7 @@ async fn persist(
     mut plan: Plan,
     request: ChapterAudioStart,
 ) -> Result<run::Model, ChapterAudioError> {
+    let engine = app.state::<crate::engine::EngineState>();
     let derive = async |plan: &Plan, source: &run::Model, scope: reuse::RedoScope<'_>, kind| {
         let run_id = uuid::Uuid::new_v4().to_string();
         store::derive(
@@ -91,7 +95,7 @@ async fn persist(
                 plan,
                 parent: source,
                 kind,
-                source_check: SourceCheck::Current,
+                source_check: SourceCheck::Live(&engine, plan),
             },
             &scope,
         )
@@ -105,7 +109,7 @@ async fn persist(
             if !reuse::resumable(&source, &plan, &units) {
                 return Err(ChapterAudioError::Conflict);
             }
-            store::resume(db, &source.id, SourceCheck::Current).await?
+            store::resume(db, &source.id, SourceCheck::Live(&engine, &plan)).await?
         }
         ChapterAudioStart::Fresh { inherit_from } => {
             let source = match inherit_from {
@@ -135,7 +139,7 @@ async fn persist(
                         &project_id,
                         &chapter_id,
                         &plan,
-                        SourceCheck::Current,
+                        SourceCheck::Live(&engine, &plan),
                     )
                     .await?
                 }

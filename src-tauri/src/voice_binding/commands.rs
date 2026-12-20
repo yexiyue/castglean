@@ -1,26 +1,21 @@
 //! Thin IPC boundary: binding queries and commands, composed with the live catalog.
+use super::selection::{self, BindingAdoptionSource, ManualBindingEdit};
 use super::{
     catalog::{self, CatalogView},
     query, store,
     types::*,
 };
 use crate::project::receipts::CommandResult;
-use sea_orm::{DatabaseConnection, TransactionTrait};
-use serde::{Deserialize, Serialize};
+use sea_orm::DatabaseConnection;
+use serde::Serialize;
 use tauri::Manager;
-
-/// Manual binding command payload; suggestion adoption is a separate command.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub(crate) enum ManualBindingEdit {
-    Bind { voice: VoiceRef },
-    Unbind,
-}
 
 /// A binding with its live validity against the current catalog.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BindingStateView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clone_route: Option<CloneRoute>,
     pub binding_id: String,
     pub target: BindingTarget,
     pub revision: u32,
@@ -71,9 +66,13 @@ pub(crate) async fn voice_binding_bindings(
             let validity = binding
                 .voice
                 .as_ref()
-                .map(|voice| view.evaluate(voice))
+                .map(|voice| match &binding.clone_route {
+                    Some(route) => view.evaluate_frozen(voice, Some(&route.fingerprint)),
+                    None => view.evaluate(voice),
+                })
                 .unwrap_or(super::catalog::VoiceValidity::Valid);
             BindingStateView {
+                clone_route: binding.clone_route,
                 binding_id: binding.binding_id,
                 target: binding.target,
                 revision: binding.revision,
@@ -97,30 +96,15 @@ pub(crate) async fn voice_binding_edit(
     expected_binding_revision: u32,
     edit: ManualBindingEdit,
 ) -> Result<CommandResult, BindingError> {
-    let db = app.state::<DatabaseConnection>().inner();
-    let voices = app.state::<crate::voices::VoiceState>();
-    let _guard = voices.binding_changes.lock().await;
-    let catalog = CatalogView::from_snapshot(&catalog::read(app.clone()).await?);
-    let edit = match edit {
-        ManualBindingEdit::Bind { voice } => store::BindingEdit::Bind {
-            voice,
-            origin: BindingOrigin::Manual,
-        },
-        ManualBindingEdit::Unbind => store::BindingEdit::Unbind {
-            origin: BindingOrigin::Manual,
-        },
-    };
-    store::apply(
-        db,
+    let write = store::BindingWrite::new(
         &project_id,
         &target,
         &command_id,
         expected_project_revision,
         expected_binding_revision,
-        &catalog,
-        edit,
-    )
-    .await
+        &("manual", &edit),
+    )?;
+    selection::manual(&app, write, edit).await
 }
 
 #[tauri::command]
@@ -248,6 +232,8 @@ pub(crate) struct SuggestionTargetView {
     pub target: BindingTarget,
     pub profile: Option<String>,
     pub voice_candidates: Vec<SuggestedVoiceView>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing_voices: Vec<crate::voices::OfficialVoice>,
     pub design: Option<DesignDraft>,
 }
 
@@ -305,6 +291,20 @@ pub(crate) async fn voice_binding_suggestion(
     } else {
         None
     };
+    // Resolve install suggestions locally at read time. They cannot be submitted
+    // to the adoption endpoint or become references in the frozen AI catalog.
+    let official = if snapshot.characters_stale || snapshot.catalog_stale {
+        None
+    } else {
+        crate::voices::available_catalog(app.clone())
+            .await
+            .unwrap_or_default()
+    };
+    let profiles = if official.is_some() {
+        super::profile::profiles(db, &project_id).await?
+    } else {
+        Vec::new()
+    };
     Ok(Some(SuggestionView {
         audition,
         run_id: snapshot.run_id,
@@ -316,13 +316,28 @@ pub(crate) async fn voice_binding_suggestion(
             .targets
             .into_iter()
             .map(|entry| SuggestionTargetView {
+                missing_voices: official.as_ref().map_or_else(Vec::new, |catalog| {
+                    let profile = profiles.iter().find(|p| p.target == entry.target);
+                    let text = profile
+                        .map(|p| p.text.trim())
+                        .filter(|s| !s.is_empty())
+                        .or(entry.profile.as_deref())
+                        .unwrap_or_default();
+                    super::suggest::missing(
+                        &catalog.voices,
+                        &entry.target,
+                        text,
+                        profile.and_then(|p| p.effective_gender).map(|g| g.value),
+                    )
+                }),
                 target: entry.target,
                 profile: entry.profile,
                 voice_candidates: entry
                     .voice_candidates
                     .into_iter()
                     .map(|candidate| SuggestedVoiceView {
-                        validity: view.evaluate(&candidate.voice),
+                        validity: view
+                            .evaluate_frozen(&candidate.voice, candidate.fingerprint.as_deref()),
                         voice: candidate.voice,
                         label: candidate.label,
                         reason: candidate.reason,
@@ -349,22 +364,6 @@ pub(crate) async fn voice_binding_suggestion(
     }))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-#[serde(
-    tag = "kind",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum BindingAdoptionSource {
-    Preview {
-        preview_id: String,
-    },
-    Comparison {
-        comparison_id: String,
-        side: super::comparison::SampleSide,
-    },
-}
-
 #[tauri::command]
 #[specta::specta]
 #[expect(
@@ -382,118 +381,15 @@ pub(crate) async fn voice_binding_adopt_binding(
     expected_binding_revision: u32,
     source: Option<BindingAdoptionSource>,
 ) -> Result<CommandResult, BindingError> {
-    use crate::project::receipts;
-    let db = app.state::<DatabaseConnection>().inner();
-    let voices = app.state::<crate::voices::VoiceState>();
-    let _guard = voices.binding_changes.lock().await;
-    let edit = store::BindingEdit::Bind {
-        voice: voice.clone(),
-        origin: BindingOrigin::Suggestion {
-            run_id: run_id.clone(),
-        },
-    };
-    let binding_hash = store::binding_fingerprint(
-        &project_id,
-        &target,
-        expected_project_revision,
-        expected_binding_revision,
-        &edit,
-    )?;
-    let fingerprint = match &source {
-        Some(source) => {
-            receipts::fingerprint("voice_binding_adopt_binding", &(binding_hash, source))
-                .map_err(|_| BindingError::InvalidData)?
-        }
-        None => binding_hash,
-    };
-    if let Some(result) = receipts::replay(db, &command_id, "voice_binding", &fingerprint)
-        .await
-        .map_err(|_| BindingError::Conflict)?
-    {
-        return Ok(result);
-    }
-    let catalog = catalog::read(app.clone()).await?;
-    let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
-    if crate::project::store::lock(&tx, &project_id)
-        .await
-        .map_err(|_| BindingError::NotFound)?
-        != expected_project_revision
-    {
-        return Err(BindingError::Conflict);
-    }
-    let characters = super::suggest::current_character_digest(&tx, &project_id).await?;
-    let snapshot = super::suggest::suggestion(
-        &tx,
-        &project_id,
-        Some(&run_id),
-        &characters,
-        &catalog.digest(),
-    )
-    .await?
-    .filter(|suggestion| !suggestion.characters_stale)
-    .ok_or(BindingError::NotFound)?;
-    let entry =
-        super::suggest::suggested_entry(&snapshot, &target).ok_or(BindingError::NotFound)?;
-    if !entry
-        .voice_candidates
-        .iter()
-        .any(|candidate| candidate.voice == voice)
-    {
-        return Err(BindingError::InvalidData);
-    }
-    let artifact = match source {
-        Some(BindingAdoptionSource::Comparison {
-            comparison_id,
-            side,
-        }) => Some(
-            super::comparison::adoption_artifact(
-                &tx,
-                &project_id,
-                &run_id,
-                &target,
-                &voice,
-                &comparison_id,
-                side,
-            )
-            .await?,
-        ),
-        Some(BindingAdoptionSource::Preview { preview_id }) => {
-            snapshot
-                .suggestion
-                .previews
-                .into_iter()
-                .find(|preview| {
-                    preview.id == preview_id
-                        && preview.target == target
-                        && preview.voice.as_ref() == Some(&voice)
-                        && preview.status == super::suggest::auditions::PreviewStatus::Available
-                })
-                .ok_or(BindingError::InvalidData)?
-                .feedback
-        }
-        None => None,
-    };
-    let result = store::apply_locked(
-        &tx,
+    let write = store::BindingWrite::new(
         &project_id,
         &target,
         &command_id,
+        expected_project_revision,
         expected_binding_revision,
-        &CatalogView::from_snapshot(&catalog),
-        edit,
-        &fingerprint,
-    )
-    .await?;
-    if let Some(artifact) = &artifact {
-        crate::tts_routing::adoption(&tx, artifact)
-            .await
-            .map_err(|_| BindingError::WriteFailed)?;
-    }
-    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
-    if artifact.is_some() {
-        crate::tts_routing::preferences_changed(&app);
-    }
-    Ok(result)
+        &("suggestion", &run_id, &voice, &source),
+    )?;
+    selection::adopt(&app, write, run_id, voice, source).await
 }
 
 #[tauri::command]

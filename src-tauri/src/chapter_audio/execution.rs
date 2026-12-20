@@ -12,7 +12,7 @@ use super::{
 use crate::database::entity::chapter_audio_run as run;
 use crate::engine::{EmotionSession, InferenceDevice, PcmBudget, SynthVoice, cancelled};
 use sea_orm::DatabaseConnection;
-use std::{rc::Rc, sync::Arc};
+use std::{collections::HashMap, rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
 use tauri::Manager;
 use tokio::sync::{Semaphore, watch};
@@ -39,6 +39,7 @@ fn brief(detail: &str) -> String {
 struct Utterance<'a> {
     text: &'a str,
     voice: &'a str,
+    reference: Option<&'a super::plan::Reference>,
     style: Option<&'a str>,
 }
 
@@ -65,18 +66,59 @@ struct EngineSynth<'a>(&'a Engine);
 impl UnitSynth for EngineSynth<'_> {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
         let (_tx, mut cancel) = watch::channel(false);
-        synthesize_preset(self.0, utterance, &mut cancel, Default::default()).await
+        synthesize_unit(
+            self.0,
+            &mut HashMap::new(),
+            utterance,
+            &mut cancel,
+            Default::default(),
+        )
+        .await
     }
 }
 
-async fn synthesize_preset(
+async fn synthesize_unit(
     engine: &Engine,
-    Utterance { text, voice, style }: Utterance<'_>,
+    installed: &mut HashMap<String, String>,
+    Utterance {
+        text,
+        voice,
+        style,
+        reference,
+    }: Utterance<'_>,
     cancel: &mut watch::Receiver<bool>,
     options: talechime::SynthesisOptions,
 ) -> Result<Pcm, String> {
-    SynthVoice::preset(engine, voice, cancel, || {})
-        .await?
+    if *cancel.borrow() {
+        return Err("cancelled".into());
+    }
+    let selected = match reference {
+        None => SynthVoice::preset(engine, voice, cancel, || {}).await?,
+        Some(reference) => {
+            let caps = engine.capabilities().map_err(|e| e.to_string())?;
+            if !caps.cloning || reference.id != voice || style.is_some() {
+                return Err("invalid clone configuration".into());
+            }
+            // The cache belongs to this loaded engine. A different reference, or
+            // re-opening an evicted model, goes through verified installation.
+            if let Some(id) = installed
+                .get(&reference.fingerprint)
+                .filter(|id| caps.voices.contains(id))
+            {
+                SynthVoice::Direct(id.clone())
+            } else {
+                let studio = engine.voices().ok_or("missing voice library")?;
+                let candidate = reference.candidate(studio.library())?;
+                let id = engine
+                    .install_candidate(&candidate)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                installed.insert(reference.fingerprint.clone(), id.clone());
+                SynthVoice::Direct(id)
+            }
+        }
+    };
+    selected
         .synthesize(
             engine,
             text,
@@ -89,7 +131,7 @@ async fn synthesize_preset(
 }
 
 enum LoadedModel {
-    Local(Box<Engine>),
+    Local(Box<Engine>, HashMap<String, String>),
     #[cfg(windows)]
     Cuda(Box<crate::engine::cuda::Client>),
 }
@@ -102,6 +144,7 @@ struct ChapterSynth {
     #[cfg(windows)]
     app: tauri::AppHandle,
     registry: talechime::Registry,
+    voices: std::path::PathBuf,
     cancel: watch::Receiver<bool>,
     loaded: Option<(EngineConfig, LoadedModel)>,
     standby: Option<(EngineConfig, LoadedModel)>,
@@ -117,11 +160,13 @@ struct ChapterSynth {
 impl ChapterSynth {
     fn new(
         registry: talechime::Registry,
+        voices: std::path::PathBuf,
         #[cfg(windows)] app: tauri::AppHandle,
         cancel: watch::Receiver<bool>,
     ) -> Self {
         Self {
             registry,
+            voices,
             #[cfg(windows)]
             app,
             cancel,
@@ -151,7 +196,7 @@ impl ChapterSynth {
 
     async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> Result<(), String> {
         match model {
-            Some((_, LoadedModel::Local(mut engine))) => {
+            Some((_, LoadedModel::Local(mut engine, _))) => {
                 engine.close().await.map_err(|e| e.to_string())
             }
             #[cfg(windows)]
@@ -203,6 +248,7 @@ impl ChapterSynth {
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
         options.model = Some(config.model.clone());
+        options.voices = Some(self.voices.clone());
         options.device = config.device.into();
         #[cfg(test)]
         {
@@ -211,7 +257,7 @@ impl ChapterSynth {
         Engine::load(&self.registry, options, |_| {})
             .await
             .map(Box::new)
-            .map(LoadedModel::Local)
+            .map(|engine| LoadedModel::Local(engine, HashMap::new()))
             .map_err(|e| e.to_string())
     }
 }
@@ -262,7 +308,7 @@ impl UnitSynth for ChapterSynth {
 
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
         match self.loaded.as_mut().map(|(_, model)| model) {
-            Some(LoadedModel::Local(engine)) => {
+            Some(LoadedModel::Local(engine, installed)) => {
                 let options = talechime::SynthesisOptions::default();
                 #[cfg(test)]
                 let options = self.benchmark_seed.map_or_else(Default::default, |seed| {
@@ -271,11 +317,14 @@ impl UnitSynth for ChapterSynth {
                         ..options
                     }
                 });
-                synthesize_preset(engine, utterance, &mut self.cancel, options).await
+                synthesize_unit(engine, installed, utterance, &mut self.cancel, options).await
             }
             #[cfg(windows)]
             Some(LoadedModel::Cuda(client)) => {
                 // The Windows worker currently serves only Kokoro.
+                if utterance.reference.is_some() {
+                    return Err("CUDA cloning unavailable".into());
+                }
                 debug_assert!(utterance.style.is_none());
                 tokio::select! {
                     result = client.synthesize(utterance.text.to_owned(), utterance.voice.to_owned()) =>
@@ -436,6 +485,7 @@ async fn drive<S: UnitSynth>(
             .synthesize(Utterance {
                 text: slice,
                 voice: &unit.voice,
+                reference: config.reference.as_ref(),
                 style: instruction,
             })
             .await;
@@ -718,6 +768,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         let cache = registry.downloads().cache_dir().to_owned();
         let mut synth = ChapterSynth::new(
             registry,
+            engine_state.voice_library_root(),
             #[cfg(windows)]
             app.clone(),
             cancel.clone(),

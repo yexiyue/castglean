@@ -23,7 +23,7 @@ async fn resolve_narrator(
     else {
         return Ok(input);
     };
-    let pool = crate::voice_binding::ready_presets(app, device, project, chapter, purpose)
+    let pool = crate::voice_binding::casting_pool(app, device, project, chapter, purpose)
         .await
         .map_err(|_| ChapterAudioError::ReadFailed)?;
     Ok(ChapterAudioInput::Narrator {
@@ -125,14 +125,9 @@ pub(crate) async fn chapter_audio_start(
                 .into_iter()
                 .find(|unit| unit.status != "empty")
                 .ok_or(ChapterAudioError::Conflict)?;
-            let engine = store::unit_config(&previous, &unit, start)
-                .ok_or(ChapterAudioError::Conflict)?
-                .engine;
-            let voice = Some(crate::voice_binding::VoiceRef::Preset {
-                backend: engine.backend,
-                model: engine.model,
-                voice: unit.voice,
-            });
+            let config =
+                store::unit_config(&previous, &unit, start).ok_or(ChapterAudioError::Conflict)?;
+            let voice = Some(config.voice_ref(&unit.voice));
             ChapterAudioInput::Narrator {
                 voice,
                 device: *device,

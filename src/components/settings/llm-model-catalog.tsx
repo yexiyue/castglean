@@ -90,7 +90,6 @@ export function LlmModelCatalog({
     >
       <DialogContent
         scrollable="large"
-        padding="none"
         initialFocus={search}
         finalFocus={returnFocus}
       >
@@ -103,15 +102,13 @@ export function LlmModelCatalog({
               选择模型
             </Trans>
           </DialogTitle>
-          <DialogDescription>
-            {fromPreset ? (
-              <Trans>预设候选来自厂商文档，实际可用性取决于套餐和账号。</Trans>
-            ) : (
-              <Trans>勾选要加入此连接的模型。</Trans>
-            )}
-          </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+          {fromPreset && (
+            <DialogDescription>
+              <Trans>预设候选来自厂商文档，实际可用性取决于套餐和账号。</Trans>
+            </DialogDescription>
+          )}
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <SearchInput
               ref={search}

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>独立听评 · CastGlean</title>
+<style>
+:root{font:15px/1.6 system-ui,sans-serif;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 17%,Canvas);--muted:color-mix(in srgb,CanvasText 71%,Canvas);--soft:color-mix(in srgb,CanvasText 5%,Canvas)}
+*{box-sizing:border-box}body{max-width:790px;margin:auto;padding:36px 22px;color:CanvasText}
+h1,h2,p,ol{margin:0}h1{font-size:24px;margin:4px 0 10px}h2{font-size:16px}p,small,#count{color:var(--muted)}
+header,footer,section,.name{display:flex;gap:8px 18px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+section{margin:28px 0 9px}ol{list-style:none;padding:0;border-bottom:1px solid var(--line)}
+a{padding:14px 9px;display:grid;grid-template-columns:28px minmax(0,1fr) auto 20px;align-items:center;gap:10px;
+color:inherit;text-decoration:none;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+a:hover,button:hover{background:var(--soft)}a:focus-visible,button:focus-visible{outline:2px solid Highlight}
+strong{font-size:16px;font-weight:540}a:hover strong{text-decoration:underline;text-underline-offset:4px}
+small{display:block;font-size:13px}.number{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+output{font-size:14px}button{background:Canvas;border:1px solid var(--line);border-radius:6px;color:inherit;padding:6px 13px;font:inherit;cursor:pointer}
+footer{margin:24px 0 10px}#status{font-size:14px}details{margin:24px 0;border-top:1px solid var(--line);padding:14px 0}
+#bundle{background:CanvasText;color:Canvas}#bundle:hover{opacity:.85}
+summary{cursor:pointer;font-size:14px}details p{font-size:14px;margin-top:8px}
+@media(max-width:530px){body{padding:20px 14px}a{grid-template-columns:21px 1fr auto 12px;gap:4px;padding:12px 0}
+strong{font-size:15px}small{font-size:12px}output{font-size:13px}footer{margin-top:16px}section{margin-top:20px}}
+</style>
+</head>
+<body>
+<header><small>CastGlean　/　中文试音</small><small>内部材料 · 仅限本机</small></header>
+<h1>独立听评</h1>
+<p>六份记录请用同一代号。每份关闭前导出 JSON，下次可在原页面导入进度。全部填完后，回到这里合并导出一份。</p>
+<main>
+<section><h2>听评清单</h2><span id="count">6 份</span></section>
+<ol id="rows"></ol>
+<footer>
+<h2>核对与合并</h2>
+<div class="name">
+<button id="choose">选择 JSON 文件</button>
+<input id="files" hidden type="file" accept=".json" multiple>
+<button id="clear" hidden>清除进度显示</button>
+<button id="bundle" hidden>合并导出</button>
+</div>
+</footer>
+<p id="status" role="status">一次选择自己的最新文件，最多六份。仅在此页核对，关闭后不会保留。</p>
+<details>
+<summary>评分与辨声提示</summary>
+<p>先听短对白和参考，再辨认 X。辨认后，可以对照两侧的数字人名。按自然度、声音是否稳定、是否符合角色各打 1 至 5 分。分不清时直接选「分不清」，有读错、重复或声音变化时记下原句与时间点。</p>
+<p>两轮对照都包含四位角色，补样各一组。最后单独做混排辨声，换组后字母会重新分配。核对进度时有缺项，可回到对应页面导入并补全。</p>
+<p>听评完成前，请勿查看回读、来源或他人的评价。每位评审单独保存六份最终记录。只有制作人需要解盲表和制作工具。</p>
+</details>
+</main>
+<script>
+"use strict";
+const batches=/*BATCHES*/;
+const $=id=>document.getElementById(id);
+const element=(parent,tag,value="")=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el};
+const empty=$("status").textContent;
+const stats=batches.map((b,i)=>{
+  const link=element(element($("rows"),"li"),"a");
+  link.href=(i+1)+"/index.html";link.target="_blank";link.rel="noopener";
+  element(link,"span",String(i+1).padStart(2,"0")).className="number";
+  const text=element(link,"div");element(text,"strong",b.title);
+  const time=b.seconds?" · "+Math.floor(b.seconds/60)+":"+String(Math.floor(b.seconds%60)).padStart(2,"0"):"";
+  element(text,"small",b.ids.length+(b.mix?" 题":" 组")+" · "+b.clips+" 条录音"+time+" · "+b.batch.slice(0,8));
+  const result=element(link,"output");
+  element(link,"span","↗").setAttribute("aria-hidden","true");
+  return result;
+});
+async function check(b,data){
+  const rows=b.mix?data.answers:data.reviews;
+  if(data.version!==1||!Array.isArray(rows)||b.ids.length!==rows.length||!rows.every((r,i)=>(b.mix?r.id:r.x)===b.ids[i]))throw Error("文件中的题目与当前批次不一致。");
+  if(b.mix)return rows.filter(r=>["A","B","C","D","unsure"].includes(r.choice)&&typeof r.note==="string"&&r.note.length<=300).length;
+  const layout=rows.map(r=>[r.take,Object.keys(r.clips).sort().flatMap(side=>
+    Object.keys(r.clips[side]).sort().map(k=>[side,k,r.clips[side][k].sha256]))]);
+  if(!globalThis.crypto?.subtle)throw Error("当前浏览器无法核对音频摘要，可直接保留六份原始文件。");
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(layout)));
+  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("")!==b.order)throw Error("听评组或录音摘要与当前批次不一致。");
+  return rows.filter(r=>["A","B","unsure"].includes(r.identity)&&["A","B","tie","neither"].includes(r.preference)&&["A","B"].every(s=>{
+    const vote=r[s];
+    return vote.checked===true&&Array.isArray(vote.scores)&&vote.scores.length===3&&vote.scores.every(x=>Number.isInteger(x)&&x>0&&x<=5)
+      &&Array.isArray(vote.flags)&&vote.flags.every(f=>b.flags.includes(f))&&new Set(vote.flags).size===vote.flags.length
+      &&typeof vote.note==="string"&&vote.note.length<=1000&&(!vote.flags.length||vote.note.trim());
+  })).length;
+}
+let generation=0, bundle=null;
+function discard(){
+  ++generation;
+  bundle=null;
+  $("bundle").hidden=true;
+}
+function update(progress,name,reports){
+  let count=0;
+  batches.forEach((b,i)=>{
+    const n=progress.get(b.batch);
+    if(n===b.ids.length)count++;
+    stats[i].textContent=n==null?"":n===b.ids.length?"已填完":n+" / "+b.ids.length;
+  });
+  $("count").textContent=name?"已填完 "+count+" / 6 份":"6 份";
+  $("clear").hidden=!name;
+  if(count===batches.length){
+    bundle={kind:"castglean_listening_set",version:1,reviewer:name,reports};
+    $("bundle").hidden=false;
+  }
+  $("status").textContent=name?"已核对「"+name+"」的 "+progress.size+" 份文件。"+(bundle?"六份已填完，可合并导出。":"未填完的记录可在对应页面继续。"):empty;
+}
+$("choose").onclick=()=>$("files").click();
+$("clear").onclick=()=>{discard();update(new Map(),"",[])};
+$("bundle").onclick=()=>{
+  if(!bundle)return;
+  // Keep only the anonymous answer schema. Do not copy arbitrary file metadata.
+  const fields=["kind","version","reviewer","reports","batch","reviews","answers","id","choice",
+    "take","x","identity","preference","clips","A","B","scores","flags","note","checked",
+    "reference","short","long","numbers","emotion","sha256","ms","rmsDb"];
+  const file=new Blob([JSON.stringify(bundle,fields)],{type:"application/json"});
+  const url=URL.createObjectURL(file);
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="castglean-review-"+batches[0].batch.slice(0,8)+"-"+bundle.reviewer.replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]/g,"_")+".json";
+  link.hidden=true;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+$("files").onchange=async e=>{
+  const files=[...e.target.files];e.target.value="";if(!files.length)return;
+  discard();
+  const current=generation, progress=new Map(), reports=[];let name="";
+  try{
+    if(files.length>6)throw Error("请为每个批次只选择最新的一份记录。");
+    for(const file of files){
+      if(file.size>1000000)throw Error("文件过大，请核对是否为听评记录。");
+      const data=JSON.parse(await file.text());
+      const b=batches.find(b=>b.batch===data.batch);
+      if(!b)throw Error("包含其他批次的文件。");
+      const code=typeof data.reviewer==="string"?data.reviewer.trim():"";
+      if(!code||code.length>40||name&&name!==code)throw Error("请只选择同一位评审的记录。");
+      if(progress.has(b.batch))throw Error("同一批次有多份记录，请只选择最新一份。");
+      name=code;progress.set(b.batch,await check(b,data));
+      reports.push(data);
+    }
+    if(current===generation)update(progress,name,reports);
+  }catch(error){
+    if(current===generation)$("status").textContent=(error?.constructor===Error?error.message:"文件格式有误。")+" 本次未更新进度。";
+  }
+};
+</script>
+</body>
+</html>

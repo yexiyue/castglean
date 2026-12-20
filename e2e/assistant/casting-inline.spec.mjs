@@ -257,7 +257,7 @@ for (const locale of ["zh", "en"]) {
     });
     await page.getByRole("button", { name: english ? "Project characters" : "工程角色", exact: true }).click();
     const directory = page.locator('[data-slot="character-directory"]');
-    await expect(directory.getByRole("button", { name: /kokoro \/ nano \/ weiguo/ })).toBeVisible();
+    await expect(directory.getByRole("button", { name: /weiguo · nano/ })).toBeVisible();
     await expect(directory.getByRole("button", { name: english ? /阿岚.*Not bound/ : /阿岚.*未绑定/ })).toBeVisible();
     await expect(directory.getByText(english ? "To review" : "待审", { exact: true })).toHaveCount(0);
     await openRightView(page, "assistant");
@@ -441,9 +441,10 @@ test("a late casting preview cannot replace a newer playback selection", async (
   await expect(older).toBeEnabled();
   await expect(newer.getByRole("button", { name: "暂停" })).toBeVisible();
   const calls = await page.evaluate(() => window.fixture.calls);
-  expect(calls.some(({ command, args }) =>
+  // Late media must be released without ever taking a playback lease.
+  expect(calls.filter(({ command, args }) =>
     command === "voice_audio_lease" && args.id === "synthetic-casting-audio"
-  )).toBe(false);
+  ).map(({ args }) => args.playing)).toEqual([false]);
 });
 
 test("shared audition words appear once and the active timer does not move actions", async ({ page }) => {
@@ -695,4 +696,27 @@ test("an approved directory recording is directly playable and retains its exact
     voice: { kind: "preset", voice: "af_bella" },
     source: { kind: "preview", previewId: "cast-preview" },
   });
+});
+
+test("uninstalled official suggestions cannot be adopted or disclose project details", async ({page}) => {
+  const {result} = await openCasting(page, "missingOfficial=1&officialFixture=1");
+  const missing = result.getByRole("region",{name:"待安装的官方音色"});
+  await expect(missing).toContainText("海潮");
+  await expect(missing.getByRole("button",{name:/采用|绑定/})).toHaveCount(0);
+  await missing.getByRole("button",{name:"试听「海潮」"}).click();
+  await expect.poll(() => page.evaluate(() => window.fixture.calls.filter(c=>c.command.startsWith("official_voice_")).map(c=>[c.command,c.args]))).toEqual([["official_voice_preview",{id:"narrator-02"}]]);
+  const link = missing.getByRole("link",{name:"查看安装选项"});
+  await expect(link).toHaveAttribute("href",/officialId=narrator-02/);
+  await expect(link).not.toHaveAttribute("href",/fixture-project|cast-run|character-a/);
+});
+
+test("a role with only uninstalled voices offers a preview and an install path before expansion", async ({ page }) => {
+  const { result, narrator } = await openCasting(page, "missingOfficial=only&officialFixture=1&castingDesign=off", false);
+  await expect(narrator).toHaveAttribute("aria-expanded","false");
+  const lead = result.getByRole("region", { name: "待安装的官方音色" });
+  await expect(lead.getByRole("button",{name:"试听「海潮」"})).toBeVisible();
+  await expect(lead.getByRole("link",{name:"查看安装选项"})).toBeVisible();
+  await expect(lead.getByRole("button",{name:/采用|绑定/})).toHaveCount(0);
+  await narrator.press("Enter");
+  await expect(lead).toHaveCount(1);
 });

@@ -295,6 +295,7 @@ pub(crate) async fn tts_comparison_generate(
             mark_played(db.inner(), &project_id, uuid, side, false).await?;
             if routing::revision(&app, &clip.artifact.backend, &clip.artifact.model).as_deref()
                 != Some(clip.artifact.revision.as_str())
+                || !clip.artifact.reference_matches(&app).await
             {
                 continue;
             }
@@ -543,6 +544,7 @@ mod tests {
                 style: None,
             },
             artifact: Artifact {
+                reference_fingerprint: None,
                 id: voice.into(),
                 project: "project".into(),
                 target: "narrator".into(),

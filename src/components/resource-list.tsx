@@ -1,6 +1,5 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import {
-  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   useEffect,
@@ -65,7 +64,7 @@ export function ListPage({ children }: { children: ReactNode }) {
   return (
     <div
       data-slot="list-page"
-      className="flex min-h-0 w-full flex-1 flex-col gap-4 px-5 pt-5 pb-8"
+      className="@container/list flex min-h-0 w-full flex-1 flex-col gap-4 px-5 pt-5 pb-8"
     >
       {children}
     </div>
@@ -231,13 +230,6 @@ export function openFromRow(
 }
 
 /**
- * 行底进度条：表格行与卡片共用 `list-progress`，以背景渐变在底边画 3px
- * 细条。表格行在 WebKit 不可定位，不能靠行内绝对定位的子元素来画。
- */
-const progressClass = (progress: { value: number } | null | undefined) =>
-  progress ? "list-progress" : undefined;
-
-/**
  * 滚动归零：key 变化（如翻页）时把容器滚回顶部。key 只是触发条件，
  * 不参与计算。
  */
@@ -325,6 +317,8 @@ export function ListCards({
  * 进度与表格行共用背景细条。
  */
 export function ListCard({
+  showChevron = true,
+  className,
   icon,
   title,
   description,
@@ -333,10 +327,12 @@ export function ListCard({
   leading,
   action,
   active = false,
-  progress,
+  footer,
   openLabel,
   onOpen,
 }: {
+  showChevron?: boolean;
+  className?: string;
   icon: ReactNode;
   title: ReactNode;
   description?: ReactNode;
@@ -345,7 +341,7 @@ export function ListCard({
   leading?: ReactNode;
   action?: ReactNode;
   active?: boolean;
-  progress?: { value: number; paused?: boolean } | null;
+  footer?: ReactNode;
   openLabel?: string;
   onOpen?: () => void;
 }) {
@@ -356,20 +352,12 @@ export function ListCard({
       variant="outline"
       data-slot="list-card"
       data-selected={active || undefined}
-      data-progress-paused={progress?.paused || undefined}
       className={cn(
         "relative min-w-0 flex-col flex-nowrap items-stretch gap-2 rounded-xl p-3",
         openLabel && "hover:bg-muted/50",
         active && "border-foreground/20 bg-muted/60",
-        progressClass(progress),
+        className,
       )}
-      style={
-        {
-          "--list-progress": progress
-            ? `${Math.min(100, Math.max(0, progress.value))}%`
-            : undefined,
-        } as CSSProperties
-      }
     >
       <div className="flex min-w-0 items-start gap-2.5">
         {leading ? (
@@ -377,6 +365,17 @@ export function ListCard({
             {leading}
           </div>
         ) : null}
+        {openLabel && (
+          <PlainButton
+            type="button"
+            data-slot="list-card-open"
+            aria-label={openLabel}
+            aria-current={active ? "true" : undefined}
+            disabled={!onOpen}
+            onClick={onOpen}
+            className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+          />
+        )}
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle className="line-clamp-none wrap-anywhere">
@@ -390,7 +389,7 @@ export function ListCard({
             </div>
           ) : null}
           {status}
-          {openLabel && (
+          {showChevron && openLabel && (
             <ChevronRightIcon
               aria-hidden="true"
               className="size-4 shrink-0 text-muted-foreground"
@@ -411,16 +410,8 @@ export function ListCard({
           <div className="min-w-0 truncate tabular-nums">{meta}</div>
         </ItemFooter>
       ) : null}
-      {openLabel && (
-        <PlainButton
-          type="button"
-          data-slot="list-card-open"
-          aria-label={openLabel}
-          aria-current={active ? "true" : undefined}
-          disabled={!onOpen}
-          onClick={onOpen}
-          className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
-        />
+      {footer && (
+        <ItemFooter className="mt-auto basis-auto pt-1">{footer}</ItemFooter>
       )}
     </Item>
   );

@@ -65,7 +65,7 @@ function ModelFacts({
   }
   if (row.device) facts.push(synthesisDeviceLabel(row.device));
   if (row.automatic) {
-    facts.push(row.verified ? t`已验证` : t`暂无验证`);
+    facts.push(row.verified ? t`兼容性已验证` : t`兼容性未验证`);
     if (row.entry.capabilities.narration_style) facts.push(t`支持朗读语气`);
     if (row.startupMs != null)
       facts.push(t`起播 ${(row.startupMs / 1000).toFixed(1)} 秒`);
@@ -74,10 +74,10 @@ function ModelFacts({
     row.blockers.length === 1 &&
     row.blockers[0] === "not_ready"
   ) {
-    facts.push(t`已验证，准备后可自动使用`);
+    facts.push(t`兼容性已验证，准备后可自动使用`);
   }
   return (
-    <p className="truncate text-xs text-muted-foreground tabular-nums">
+    <p className="text-xs leading-5 wrap-anywhere text-muted-foreground tabular-nums">
       {facts.join(" · ")}
     </p>
   );
@@ -126,7 +126,9 @@ function OrderRow({
       </span>
       <ModelLogo backend={row.backend} size="sm" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name}</p>
+        <p className="truncate text-sm font-medium" title={name}>
+          {name}
+        </p>
         <ModelFacts row={row} languageLabel={languageLabel} />
       </div>
       <DropdownMenu>
@@ -266,9 +268,7 @@ export function SpeechModelOrder({
   return (
     <div className="flex flex-col gap-1">
       <p id={hintId} className="sr-only">
-        <Trans>
-          聚焦某一行后按空格抓取，用上下方向键移动；也可以用每行末尾的菜单上移、下移或置顶。
-        </Trans>
+        <Trans>按空格选中，用上下键移动。行尾菜单也可调整顺序。</Trans>
       </p>
       <p role="status" aria-live="polite" className="sr-only">
         {notice}
@@ -315,7 +315,10 @@ export function SpeechModelOrder({
                 <span className="w-6 shrink-0" aria-hidden="true" />
                 <ModelLogo backend={row.backend} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
+                  <p
+                    className="truncate text-sm font-medium"
+                    title={row.entry.name}
+                  >
                     {row.entry.name}
                   </p>
                   <ModelFacts row={row} languageLabel={languageLabel} />

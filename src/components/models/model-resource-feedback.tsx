@@ -1,17 +1,17 @@
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { TriangleAlertIcon } from "@/components/icons";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
+import { TaskProgress, TaskRing } from "@/components/task-progress";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import type { ResourceState } from "@/lib/bindings";
 import {
-  downloadPercent,
-  downloadProgress,
   type FailureKind,
   formatBytes,
+  missingBytes,
   preparationPhaseLabels,
-  transferActive,
-  variantOf,
+  resourceProgress,
 } from "@/lib/models";
 
 const failureGuidance = {
@@ -84,264 +84,144 @@ export function ModelFailureNotice({
   const { t } = useLingui();
   const guidance = failureGuidance[failure];
   return (
-    <div
-      role="alert"
-      data-slot="model-failure"
-      className="flex items-start gap-3 rounded-xl border border-destructive/25 p-3"
-    >
-      <TriangleAlertIcon className="mt-1 size-4 shrink-0 text-destructive" />
-      <div className="min-w-0 space-y-2">
-        <p className="text-sm font-medium">{t(guidance.title)}</p>
-        <p className="text-sm leading-6 text-muted-foreground">
-          {t(guidance.description)}
-        </p>
+    <Alert data-slot="model-failure" variant="destructive">
+      <TriangleAlertIcon aria-hidden="true" />
+      <AlertTitle>{t(guidance.title)}</AlertTitle>
+      <AlertDescription>
+        <p>{t(guidance.description)}</p>
         {guidance.settings && onOpenSettings && (
           <Button variant="link" size="xs" onClick={onOpenSettings}>
-            <Trans comment="打开模型缓存目录与下载源设置以修复失败">
-              检查存储与下载源
-            </Trans>
+            <Trans>检查存储与下载源</Trans>
           </Button>
         )}
-      </div>
-    </div>
+      </AlertDescription>
+    </Alert>
   );
 }
 
-function RemainingTime({
-  progress,
-}: {
-  progress: ReturnType<typeof downloadProgress>;
-}) {
-  if (!progress || progress.remainingSeconds === null || progress.stalled)
-    return <Trans comment="尚无可靠的剩余下载时间">估算中</Trans>;
-  if (progress.total > 0 && progress.downloaded >= progress.total)
-    return <Trans>正在完成下载…</Trans>;
-  if (progress.remainingSeconds < 60) return <Trans>不足 1 分钟</Trans>;
-  const minutes = Math.ceil(progress.remainingSeconds / 60);
+function RemainingTime({ seconds }: { seconds: number }) {
+  if (seconds < 60) return <Trans>剩余不足 1 分钟</Trans>;
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return <Trans>约剩 {minutes} 分钟</Trans>;
   const hours = Math.floor(minutes / 60);
-  const extraMinutes = minutes % 60;
-  return hours > 0 ? (
+  const extra = minutes % 60;
+  if (!extra) return <Trans>约剩 {hours} 小时</Trans>;
+  return (
     <Trans>
-      约 {hours} 小时 {extraMinutes} 分钟
+      约剩 {hours} 小时 {extra} 分钟
     </Trans>
-  ) : (
-    <Trans>约 {minutes} 分钟</Trans>
+  );
+}
+
+/** Use a ring in a status column and a line below the full-width card title. */
+export function ResourceStatus({
+  resource,
+  name,
+  layout = "row",
+}: {
+  resource: ResourceState;
+  name: string;
+  layout?: "row" | "card" | "compact";
+}) {
+  const { t } = useLingui();
+  const progress = resourceProgress(resource);
+  if (progress) {
+    const label = t(progress.label);
+    const { speed, current, unit, total } = progress;
+    const detail =
+      speed != null
+        ? `${formatBytes(speed)}/s`
+        : current != null && total == null && unit === "bytes"
+          ? formatBytes(current)
+          : null;
+    const Meter = layout === "card" ? TaskProgress : TaskRing;
+    return (
+      <Meter
+        name={`${name} · ${label}`}
+        label={label}
+        current={current}
+        total={total}
+        paused={progress.paused || progress.stalled}
+        detail={layout === "compact" ? null : detail}
+      />
+    );
+  }
+  const missing = missingBytes(resource);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <ResourceStateBadge resource={resource} />
+      {missing > 0 && (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {formatBytes(missing)}
+        </span>
+      )}
+    </div>
   );
 }
 
 export function ResourceProgressPanel({
-  resource: state,
+  resource,
 }: {
   resource: ResourceState;
 }) {
-  const { t, i18n } = useLingui();
-  const resource = typeof state === "string" ? null : state;
-  if (!resource) return null;
-  const interrupted = resource.Interrupted;
-  if (interrupted) {
+  const { t } = useLingui();
+  if (typeof resource === "string") return null;
+  if (resource.Interrupted) {
     return (
       <div
         role="status"
-        className="space-y-2 text-sm"
+        className="flex flex-col gap-1 text-sm"
         data-slot="model-progress"
       >
         <p className="font-medium">
-          <Trans>准备已中断</Trans>
-        </p>
-        <p className="leading-6 text-muted-foreground">
-          <Trans>继续准备前会重新确认资源需求。</Trans>
+          <Trans>准备已中断</Trans> ·{" "}
+          {t(preparationPhaseLabels[resource.Interrupted.phase])}
         </p>
         <p className="text-xs text-muted-foreground">
-          {t(preparationPhaseLabels[interrupted.phase])}
+          <Trans>继续准备前会重新确认资源需求。</Trans>
         </p>
       </div>
     );
   }
-  const stage = resource.Preparing;
-  if (stage) {
-    const percent =
-      stage.completed !== null && stage.total !== null && stage.total > 0
-        ? Math.min(100, Math.max(0, (stage.completed / stage.total) * 100))
-        : null;
-    return (
-      <div className="space-y-3" data-slot="model-progress">
-        <p role="status" className="text-sm font-medium">
-          {t(preparationPhaseLabels[stage.phase])}
-        </p>
-        <Progress
-          value={percent}
-          aria-label={t(preparationPhaseLabels[stage.phase])}
-        />
-        <p
-          className="truncate text-xs text-muted-foreground"
-          title={stage.component}
-        >
-          {stage.component}
-        </p>
-      </div>
-    );
-  }
-  const transfer = resource.Downloading ?? resource.Paused;
-  if (!transfer) return null;
-  const progress = downloadProgress(state);
-  const percent = downloadPercent(state);
-  const paused = variantOf(state) === "Paused";
-  const completed =
-    transfer.total_bytes !== null &&
-    transfer.total_bytes > 0 &&
-    transfer.downloaded_bytes !== null &&
-    transfer.downloaded_bytes >= transfer.total_bytes;
-  const stalled = !paused && !completed && !!progress?.stalled;
-  const file = transfer.current_file?.split(/[\\/]/).pop();
+  const progress = resourceProgress(resource);
+  if (!progress) return null;
+  const { current, total, file, paused, stalled, speed, remaining, unit } =
+    progress;
+  const label = t(progress.label);
+  const detail =
+    speed != null || remaining != null ? (
+      <>
+        {speed != null && `${formatBytes(speed)}/s`}
+        {speed != null && remaining != null && " · "}
+        {remaining != null && <RemainingTime seconds={remaining} />}
+      </>
+    ) : null;
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-slot="model-progress">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="font-medium">
-          {paused ? (
-            <Trans>已暂停</Trans>
-          ) : completed ? (
-            <Trans>正在完成下载…</Trans>
-          ) : (
-            <Trans>下载中</Trans>
-          )}
-        </span>
-        <span className="shrink-0 tabular-nums">
-          {percent === null
-            ? "—"
-            : percent > 0 && percent < 0.1
-              ? "<0.1%"
-              : `${new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }).format(percent)}%`}
-        </span>
-      </div>
-      <Progress
-        value={percent}
-        aria-label={t({ comment: "模型实际下载字节进度", message: "下载进度" })}
-        tone={paused || stalled ? "muted" : "default"}
+    <div data-slot="model-progress" className="flex min-w-0 flex-col gap-2">
+      <TaskProgress
+        label={label}
+        name={unit === "bytes" ? t`下载进度` : label}
+        current={current}
+        total={total}
+        unit={unit}
+        paused={paused || stalled}
+        detail={detail}
       />
-      <dl className="grid gap-2 text-xs tabular-nums">
-        <div className="flex flex-wrap justify-between gap-2">
-          <dt className="text-muted-foreground">
-            <Trans comment="实际接收的模型资源大小">已下载</Trans>
-          </dt>
-          <dd>
-            {formatBytes(transfer.downloaded_bytes)} /{" "}
-            {formatBytes(transfer.total_bytes)}
-          </dd>
-        </div>
-        {!paused && !completed && (
-          <>
-            <div className="flex flex-wrap justify-between gap-2">
-              <dt className="text-muted-foreground">
-                <Trans comment="实际模型资源下载速度">下载速度</Trans>
-              </dt>
-              <dd>
-                {stalled || progress?.bytesPerSecond == null
-                  ? "—"
-                  : `${formatBytes(progress.bytesPerSecond)}/s`}
-              </dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <dt className="text-muted-foreground">
-                <Trans comment="根据宿主近期速率估算的剩余下载时间">
-                  预计剩余
-                </Trans>
-              </dt>
-              <dd>
-                <RemainingTime progress={progress} />
-              </dd>
-            </div>
-          </>
-        )}
-      </dl>
       {file && (
-        <p className="truncate text-xs text-muted-foreground" title={file}>
+        <p title={file} className="truncate text-xs text-muted-foreground">
           {file}
         </p>
       )}
       {paused && (
-        <p role="status" className="text-xs leading-5 text-muted-foreground">
-          <Trans>进度已保留，点击“继续下载”可恢复。</Trans>
+        <p className="text-xs text-muted-foreground">
+          <Trans>已保留下载进度。</Trans>
         </p>
       )}
       {stalled && (
-        <p
-          role="status"
-          className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground"
-        >
-          <Trans>
-            暂未收到新数据，任务仍在运行。可继续等待，或暂停后再继续下载。
-          </Trans>
+        <p className="text-xs text-muted-foreground">
+          <Trans>暂时没有新数据。可以等待，或暂停后继续下载。</Trans>
         </p>
       )}
     </div>
   );
-}
-
-const transferFallback = {
-  paused: msg`已暂停`,
-  downloading: msg`下载中`,
-};
-
-/**
- * 进行中传输的一行小字（速度与百分比）；其余状态返回 null。
- * 表格的状态列与卡片的次级说明共用。
- */
-export function listTransferLabel(
-  state: ResourceState,
-  t: ReturnType<typeof useLingui>["t"],
-): string | null {
-  if (!transferActive(state)) return null;
-  const variant = variantOf(state);
-  const percent = downloadPercent(state);
-  const rate = variant === "Downloading" ? downloadProgress(state) : null;
-  const parts: string[] = [];
-  if (rate?.bytesPerSecond) parts.push(`${formatBytes(rate.bytesPerSecond)}/s`);
-  if (percent != null) parts.push(`${Math.floor(percent)}%`);
-  if (!parts.length)
-    parts.push(
-      t(
-        variant === "Paused"
-          ? transferFallback.paused
-          : transferFallback.downloading,
-      ),
-    );
-  return parts.join(" · ");
-}
-
-/**
- * 列表用紧凑传输指示：不改变卡片/行高——速度与百分比是一行小字，
- * 进度是贴底边的 3px 细条；详细信息仍进详情弹窗。
- */
-export function ListTransferText({
-  state,
-  className,
-}: {
-  state: ResourceState;
-  className?: string;
-}) {
-  const { t } = useLingui();
-  const text = listTransferLabel(state, t);
-  if (text === null) return null;
-  return (
-    <span className={className}>
-      {text}
-      <span className="sr-only">
-        {t({ comment: "列表传输指示前的状态词", message: "传输状态" })}
-      </span>
-    </span>
-  );
-}
-
-/**
- * 列表里的行内进度：进行中的传输返回 0–100 的百分比与暂停标记，由表格行
- * 与卡片的背景细条（`list-progress`）绘制，不改变行高与卡片内距；
- * 详细信息仍进详情弹窗。
- */
-export function listProgress(
-  state: ResourceState,
-): { value: number; paused: boolean } | null {
-  if (!transferActive(state)) return null;
-  const value = downloadPercent(state);
-  if (value == null) return null;
-  return { value, paused: variantOf(state) === "Paused" };
 }

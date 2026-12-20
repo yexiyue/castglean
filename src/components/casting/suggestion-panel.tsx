@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { CastingBlindComparison } from "@/components/casting/blind-comparison";
 import { InfoIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { AuditionText } from "@/components/voices/audition-text";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
@@ -17,7 +18,12 @@ import {
   type SuggestionView_Serialize,
   type VoiceRef,
 } from "@/lib/bindings";
-import { presetPlayable, sameTarget, sameVoice } from "@/lib/voice-audition";
+import {
+  isBoundCandidate,
+  presetPlayable,
+  sameTarget,
+  sameVoice,
+} from "@/lib/voice-audition";
 import { useCastingAdoption } from "./use-casting-adoption";
 import {
   CastingVoiceOption,
@@ -104,6 +110,13 @@ export function CastingSuggestionPanel({
     return [first, ...options.filter((item) => item !== first)];
   }
   const visible = visibleOptions();
+  const missing = entry?.missingVoices ?? [];
+  // A result may only have installable voices. Leave its first preview in reach.
+  const installable = summary
+    ? hasDesignAudio || first
+      ? []
+      : missing.slice(0, 1)
+    : missing;
   const allowBlind =
     !summary && (inline ? comparable.length >= 2 : options.length > 0);
 
@@ -241,7 +254,7 @@ export function CastingSuggestionPanel({
       ) : null}
       {!inline && suggestion.catalogStale ? (
         <p className="text-xs text-warning-foreground">
-          <Trans>音色目录在建议生成后有变化，缺失条目已标注。</Trans>
+          <Trans>生成建议后音色目录有变化，已标出失效的音色。</Trans>
         </p>
       ) : null}
       {!entry ? (
@@ -291,7 +304,7 @@ export function CastingSuggestionPanel({
             />
           ) : (
             visible.length > 0 && (
-              <ul className="flex min-w-0 flex-col gap-2">
+              <ul className="flex min-w-0 flex-col gap-2 divide-y [&>li:not(:last-child)]:pb-2">
                 {visible.map((candidate) => (
                   <CastingVoiceOption
                     key={voiceKey(candidate.voice)}
@@ -307,10 +320,7 @@ export function CastingSuggestionPanel({
                     candidate={candidate}
                     preview={preview}
                     sharedText={sharedText}
-                    bound={
-                      !!binding?.voice &&
-                      sameVoice(binding.voice, candidate.voice)
-                    }
+                    bound={isBoundCandidate(binding, candidate)}
                     view={view}
                     disabled={busy}
                     models={models}
@@ -321,6 +331,45 @@ export function CastingSuggestionPanel({
                 ))}
               </ul>
             )
+          )}
+          {!blind && installable.length > 0 && (
+            <section
+              aria-label={t`待安装的官方音色`}
+              className={summary ? "space-y-1" : "space-y-2 border-t pt-2"}
+            >
+              <h4 className="text-xs font-medium">
+                <Trans>待安装的官方音色</Trans>
+              </h4>
+              {installable.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex min-w-0 flex-wrap items-center gap-2"
+                >
+                  <div className="min-w-36 flex-1 text-sm wrap-anywhere">
+                    {item.name}
+                    <p className="text-xs text-muted-foreground">
+                      {item.description} · {item.preview_model}
+                    </p>
+                  </div>
+                  <InlineVoicePreview
+                    variant="compact"
+                    name={item.name}
+                    label={t`试听「${item.name}」`}
+                    loadAudio={() => commands.officialVoicePreview(item.id)}
+                  />
+                  <Link
+                    className={buttonVariants({
+                      size: "sm",
+                      variant: "outline",
+                    })}
+                    to="/voices"
+                    search={{ library: "official", officialId: item.id }}
+                  >
+                    <Trans>查看安装选项</Trans>
+                  </Link>
+                </div>
+              ))}
+            </section>
           )}
           {preview && (!inline || !preview.voice) && (
             <PreviewStatusNote preview={preview} />

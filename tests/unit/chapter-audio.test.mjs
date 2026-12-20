@@ -11,6 +11,7 @@ import {
   versionRole,
 } from "../../src/lib/chapter-audio.ts";
 import {
+  bookmarkStart,
   claimChapterPlayback,
   formatClock,
   pauseChapterPlayback,
@@ -224,4 +225,29 @@ test("version roles follow the adoption state", () => {
   assert.equal(versionRole(version().run), "current");
   assert.equal(versionRole(version({ adoption: "pending" }).run), "pending");
   assert.equal(versionRole(version({ adoption: "none" }).run), "history");
+});
+
+
+test("bookmark boundaries honor silence and never skip a missing unit", () => {
+  const first = {index:0, status:"done", mediaId:"a", durationMs:2000};
+  const second = {index:2, status:"done", mediaId:"b", durationMs:1400};
+  const empty = {index:1, status:"empty", mediaId:null};
+  const status = {
+    units:[first, empty, second, {...empty,index:3}],
+    arrangement:{pauses:[{afterIndex:0,durationMs:500}]},
+  };
+  for (const ms of [0,1999,2000,2499]) {
+    assert.deepEqual(bookmarkStart(status, {unitIndex:0,offsetMs:ms}), {unit:first,offsetMs:ms,atEnd:false});
+  }
+  const boundary = {unitIndex:0,offsetMs:2500};
+  assert.deepEqual(bookmarkStart(status, boundary), {unit:second,offsetMs:0,atEnd:false});
+  for (const offsetMs of [1400, 2000]) {
+    assert.deepEqual(bookmarkStart(status, {unitIndex:2,offsetMs}), {unit:second,offsetMs:0,atEnd:true});
+  }
+  for (const item of ["pending","failed"]) {
+    const blocked = {...status,units:[first,{...empty,status:item},second]};
+    assert.deepEqual(bookmarkStart(blocked, boundary), {unit:first,offsetMs:0,atEnd:false});
+    assert.equal(bookmarkStart(blocked,{ unitIndex:1,offsetMs:0 }),null);
+  }
+  assert.equal(bookmarkStart(status,{unitIndex:9,offsetMs:1}),null);
 });

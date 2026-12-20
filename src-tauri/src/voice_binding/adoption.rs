@@ -62,22 +62,21 @@ pub(super) async fn adopt_design(
         id: candidate.id.clone(),
     };
     let edit = store::BindingEdit::Bind {
+        clone_route: None,
         voice,
         origin: BindingOrigin::Suggestion {
             run_id: run_id.clone(),
         },
     };
-    if let Some(binding) = store::replay_binding(
-        db.inner(),
+    let write = store::BindingWrite::new(
         &project_id,
         &target,
         &command_id,
         expected_project_revision,
         expected_binding_revision,
-        &edit,
-    )
-    .await?
-    {
+        &("design", &run_id, &preview_id, &edit),
+    )?;
+    if let Some(binding) = write.replay(db.inner()).await? {
         return Ok(CastingAdoption {
             voice_id: candidate.id,
             binding: Ok(binding),
@@ -126,17 +125,9 @@ pub(super) async fn adopt_design(
     .map_err(|_| BindingError::WriteFailed)?;
     let binding = async {
         let current = catalog::read(app.clone()).await?;
-        store::apply(
-            db.inner(),
-            &project_id,
-            &target,
-            &command_id,
-            expected_project_revision,
-            expected_binding_revision,
-            &CatalogView::from_snapshot(&current),
-            edit,
-        )
-        .await
+        write
+            .apply(db.inner(), &CatalogView::from_snapshot(&current), edit)
+            .await
     }
     .await;
     Ok(CastingAdoption { voice_id, binding })

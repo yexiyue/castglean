@@ -258,9 +258,8 @@ pub(in crate::chapter_audio) async fn retake_artifact(
                 && state.readable_unit(unit)
         })
         .ok_or(ChapterAudioError::NotFound)?;
-    let engine = unit_config(row, &unit, start)
-        .ok_or(ChapterAudioError::InvalidData)?
-        .engine;
+    let config = unit_config(row, &unit, start).ok_or(ChapterAudioError::InvalidData)?;
+    let engine = config.engine;
     let language = if let Some(root) = root {
         let root = root.to_owned();
         let digest = row.source_sha256.clone();
@@ -280,6 +279,7 @@ pub(in crate::chapter_audio) async fn retake_artifact(
         format!("{}:{}", unit.target_kind, unit.character_id)
     };
     Ok(Artifact {
+        reference_fingerprint: None,
         id: format!("retake:{}", unit.id),
         project: row.project_id.clone(),
         target,
@@ -287,7 +287,11 @@ pub(in crate::chapter_audio) async fn retake_artifact(
         backend: engine.backend,
         model: engine.model,
         revision: engine.text_semantics,
-        voice: unit.voice,
+        voice: if config.reference.is_some() {
+            format!("library:{}", unit.voice)
+        } else {
+            unit.voice
+        },
     })
 }
 
@@ -431,7 +435,7 @@ async fn done_units(db: &impl ConnectionTrait, run_id: &str) -> Result<u32, Chap
 pub(crate) async fn resume(
     db: &DatabaseConnection,
     run_id: &str,
-    source_check: SourceCheck,
+    source_check: SourceCheck<'_>,
 ) -> Result<run::Model, ChapterAudioError> {
     let transaction = db.begin().await.map_err(write_failed)?;
     transaction
@@ -446,7 +450,10 @@ pub(crate) async fn resume(
     if ChapterAudioStatus::parse(&current.status).is_some_and(ChapterAudioStatus::active) {
         return Err(ChapterAudioError::Busy);
     }
-    if matches!(source_check, SourceCheck::Current) {
+    if source_check.current() {
+        source_check
+            .references(&transaction, &current.project_id, &current.chapter_id)
+            .await?;
         let project_id = &current.project_id;
         let chapter_id = &current.chapter_id;
         let source = admission_source(&transaction, project_id, chapter_id, run_id).await?;

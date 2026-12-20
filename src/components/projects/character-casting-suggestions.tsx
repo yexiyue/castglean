@@ -1,4 +1,6 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
+import { Disclosure } from "@/components/disclosure";
 import { ChevronRightIcon } from "@/components/icons";
 import {
   Collapsible,
@@ -11,11 +13,12 @@ import type {
   BindingTarget,
   ModelEntry,
   ProfileView_Serialize,
+  RejectedEntry_Serialize,
   SuggestionView_Serialize,
 } from "@/lib/bindings";
 import { cn } from "@/lib/utils";
-import { sameTarget, sameVoice } from "@/lib/voice-audition";
-import { CastingSuggestionPanel } from "@/components/casting/suggestion-panel";
+import { isBoundCandidate, sameTarget } from "@/lib/voice-audition";
+import { voiceRejectionMessage } from "@/lib/voice-messages";
 import {
   characterSectionClassName,
   CharacterDetailSection as Section,
@@ -55,14 +58,15 @@ export function CharacterCastingSuggestions({
   const suggestionEntry = suggestion.targets.find((item) =>
     sameTarget(item.target, target),
   );
-  const candidateCount = suggestionEntry?.voiceCandidates.length ?? 0;
-  const boundInSuggestions =
-    voice && suggestionEntry
-      ? suggestionEntry.voiceCandidates.some((candidate) =>
-          sameVoice(voice, candidate.voice),
-        )
-      : false;
-  const hasSuggestionEntry = !!suggestionEntry && candidateCount > 0;
+  const candidates = suggestionEntry?.voiceCandidates ?? [];
+  const candidateCount = candidates.filter(
+    (v) => v.validity === "valid",
+  ).length;
+  const boundInSuggestions = candidates.some((candidate) =>
+    isBoundCandidate(binding, candidate),
+  );
+  const hasMissing = !!suggestionEntry?.missingVoices?.length;
+  const hasSuggestionEntry = candidates.length > 0 || hasMissing;
   const suggestionContent = (
     <CastingSuggestionPanel
       projectId={projectId}
@@ -100,15 +104,23 @@ export function CharacterCastingSuggestions({
               <Trans>选角建议</Trans>
             </span>
             <span className="text-xs font-normal text-muted-foreground">
-              {boundInSuggestions ? (
+              {candidateCount === 0 && hasMissing ? (
+                <Trans>有待安装音色</Trans>
+              ) : candidateCount === 0 ? (
+                <Trans>需重新选声</Trans>
+              ) : boundInSuggestions ? (
                 <Trans>与当前绑定一致</Trans>
               ) : (
-                <Trans>候选 {candidateCount} 个</Trans>
+                <Plural
+                  value={candidateCount}
+                  one="候选 # 个"
+                  other="候选 # 个"
+                />
               )}
             </span>
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent className="h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0">
+        <CollapsibleContent className="min-w-0 overflow-hidden">
           {suggestionContent}
         </CollapsibleContent>
       </Collapsible>
@@ -116,4 +128,40 @@ export function CharacterCastingSuggestions({
       <Section title={t`选角建议`}>{suggestionContent}</Section>
     )
   ) : null;
+}
+
+export function RejectedCastingEntries({
+  target,
+  rejected,
+}: {
+  target: BindingTarget;
+  rejected: RejectedEntry_Serialize[];
+}) {
+  const { t } = useLingui();
+  // A key can now refer to a different recording. Never label past rejections
+  // with the current library's name or display raw model-supplied keys.
+  const groups = new Map<string, Set<string>>();
+  let count = 0;
+  for (const item of rejected) {
+    if (item.target && !sameTarget(target, item.target)) continue;
+    const keys = groups.get(item.reason) ?? new Set<string>();
+    if (keys.has(item.voiceKey)) continue;
+    keys.add(item.voiceKey);
+    groups.set(item.reason, keys);
+    count++;
+  }
+  if (!count) return null;
+  return (
+    <Disclosure
+      className="py-2 text-xs text-muted-foreground"
+      title={<Trans>已剔除条目（{count}）</Trans>}
+    >
+      {Array.from(groups, ([reason, keys]) => (
+        <p key={reason} className="pt-1 wrap-anywhere">
+          {t(voiceRejectionMessage(reason))}
+          {keys.size > 1 && ` × ${keys.size}`}
+        </p>
+      ))}
+    </Disclosure>
+  );
 }

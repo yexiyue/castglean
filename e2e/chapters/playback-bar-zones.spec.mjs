@@ -19,7 +19,7 @@ async function stubAudio(page) {
   });
 }
 
-/** 播放栏三区的实测几何与控件分布：左区只读，操作全部落在右区。 */
+/** 播放栏三区的实测几何与控件分布：左区只读，主要收听动作居中。 */
 const layout = (bar) => bar.evaluate((node) => {
   const rect = (element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
@@ -29,7 +29,8 @@ const layout = (bar) => bar.evaluate((node) => {
   const actions = node.querySelector('[data-slot="playback-actions"]');
   return {
     bar: rect(node),
-    play: rect(node.querySelector(".col-start-2 button:nth-child(2)")),
+    play: rect(node.querySelector("[data-transport-primary]")),
+    center: node.querySelector("[data-transport-primary]")?.textContent.trim(),
     statusText: status.textContent.trim(),
     statusControls: status.querySelectorAll("button, a, input, select, textarea, [role=button], [role=slider]").length,
     actions: [...actions.querySelectorAll("button")].map((button) => ({
@@ -57,11 +58,11 @@ for (const locale of ["zh", "en"]) {
       const bar = page.getByRole("region", { name: text(locale, "章节播放控制", "Chapter playback controls") });
       await expect(bar).toBeVisible();
 
-      // 空闲：左区只有一句说明，右区依次是主操作和播放器工具图标。
+      // 空闲时章名、开始听、工具从左到右排列。
       const idle = await layout(bar);
-      expect(idle.statusText).toContain(text(locale, "暂无音频", "No audio yet"));
+      expect(idle.statusText).toContain("第1章 山雨");
+      expect(idle.center).toBe(text(locale, "开始听", "Start listening"));
       expect(idle.actions.map((action) => action.label)).toEqual([
-        text(locale, "开始听", "Start listening"),
         text(locale, "播放列表", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
       ]);
@@ -101,16 +102,16 @@ for (const locale of ["zh", "en"]) {
       await expect(bar).not.toContainText(/缺少音色|voice assignments missing/);
       await expect(bar.getByRole("button", {name:text(locale,"自动配音并播放","Assign voices and play")})).toBeEnabled();
       const state = await layout(bar);
+      expect(state.center).toBe(text(locale, "自动配音并播放", "Assign voices and play"));
       expect(state.actions.map((action) => action.label)).toEqual([
-        text(locale, "自动配音并播放", "Assign voices and play"),
         text(locale, "生成前检查", "Generation check"),
         text(locale, "播放列表", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
       ]);
       expectStableBar(state);
 
-      expect(state.actions[1].width).toBeLessThan(48);
-      expect(state.actions[0].width).toBeGreaterThan(60);
+      expect(state.actions[0].width).toBeLessThan(48);
+      expect(state.play.width).toBeGreaterThan(60);
       await bar.getByRole("button", { name: text(locale, "生成前检查", "Generation check"), exact: true }).press("Enter");
       const dialog = page.getByRole("dialog", { name: text(locale, "生成前检查", "Generation check") });
       await expect(dialog).toBeVisible();

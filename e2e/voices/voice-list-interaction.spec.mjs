@@ -6,6 +6,7 @@ test("voice-list-interaction", async ({ flowBrowser: browser }) => {
   page.setDefaultTimeout(15000);
   try {
     await page.goto("http://localhost:1437/voices?fixture=desktop&manyVoices=1&library=mine&auditionMedia=1");
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     await page.getByRole("searchbox", { name: "搜索我的音色" }).waitFor();
     const inspector = page.locator('[data-slot="voice-inspector"]');
     // 勾选框是行内控件：只切换选择，不打开音色详情。

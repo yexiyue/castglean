@@ -42,13 +42,13 @@ test("speech settings list the automatic order with the narrator it selects", as
   await expect(page.getByText("已手动排序", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "恢复自动顺序", exact: true })).toHaveCount(0);
   // 每行写明依据：设备、验证情况与起播耗时。
-  await expect(rows(page).nth(0)).toContainText("CPU · 已验证 · 起播 2.1 秒");
-  await expect(rows(page).nth(1)).toContainText("CPU · 已验证 · 起播 0.9 秒");
-  await expect(rows(page).nth(2)).toContainText("CPU · 暂无验证 · 起播 3.4 秒");
+  await expect(rows(page).nth(0)).toContainText("CPU · 兼容性已验证 · 起播 2.1 秒");
+  await expect(rows(page).nth(1)).toContainText("CPU · 兼容性已验证 · 起播 0.9 秒");
+  await expect(rows(page).nth(2)).toContainText("CPU · 兼容性未验证 · 起播 3.4 秒");
   // 不参与自动选择的模型列在后方并说明原因。
   await expect(section(page).getByRole("heading", { name: "尚不参与自动选择" })).toBeVisible();
   await expect(section(page).getByText("CosyVoice 3", { exact: true })).toBeVisible();
-  await expect(section(page).getByText("需下载 4.1 GB · 已验证，准备后可自动使用")).toBeVisible();
+  await expect(section(page).getByText("需下载 4.1 GB · 兼容性已验证，准备后可自动使用")).toBeVisible();
   const prepare = section(page).getByRole("link", { name: "前往准备", exact: true });
   await expect(prepare).toHaveAttribute("href", /\/models\?model=cosyvoice3%2Fcosyvoice-0\.5b/);
   // 行菜单通向模型中心里对应的模型。
@@ -191,7 +191,7 @@ test("the model center and narration settings lead to the speech section and ret
   await book.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   await book.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const dialog = book.getByRole("region", { name: "本书音频设置" });
-  await dialog.getByRole("button", { name: "调整自动选择的顺序", exact: true }).click();
+  await dialog.getByRole("button", { name: "模型优先级", exact: true }).click();
   await expect(book).toHaveURL(inSpeech);
   await expect(book.locator('[data-slot="settings-content"]').getByRole("heading", { name: "朗读", exact: true })).toBeFocused();
   await book.getByRole("button", { name: "退出设置", exact: true }).click();
@@ -211,13 +211,13 @@ test("the model center marks the recommended model in its row instead of a top p
   await expect(badge).toHaveCount(1);
   await expect(badge).toHaveText("推荐先准备");
   const row = page.getByRole("row", { name: /Kokoro/ });
-  await expect(row).toContainText("已验证可在本机 CPU 合成");
+  await expect(row).toContainText("测评数据不足，优先使用兼容的轻量模型。");
   await expect(page.locator('[data-slot="model-recommendation-blocked"]')).toHaveCount(0);
   // 卡片视图里标记与依据跟在状态后面。
   await page.getByRole("button", { name: "卡片视图", exact: true }).click();
   const card = page.locator('[data-slot="list-cards"] li').filter({ hasText: "Kokoro" });
   await expect(card.locator('[data-slot="model-recommendation"]')).toHaveText("推荐先准备");
-  await expect(card).toContainText("已验证可在本机 CPU 合成");
+  await expect(card).toContainText("测评数据不足，优先使用兼容的轻量模型。");
 
   // 推荐被阻碍时说明原因，不再给任何模型加标记。
   await page.goto(`${MODELS}&listenDownload=1&recommendationDiskBlock=1`);
@@ -328,5 +328,27 @@ test("tone preferences recover from a failed read without displaying the default
   await expect(settings).not.toContainText("自动由 LLM");
   await settings.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("style-mode-retry.png"), animations: "disabled" });
+  await page.close();
+});
+
+test("reading preference preserves manual order and rolls back a failed save", async ({ flowBrowser }) => {
+  const page = await flowBrowser.newPage({ viewport: { width: 800, height: 600 } });
+  await page.goto(SPEECH);
+  const mode = page.getByRole("radiogroup", { name: "朗读偏好" });
+  const speed = mode.getByRole("radio", { name: "速度优先" });
+  await expect(mode.getByRole("radio", { name: "均衡" })).toBeChecked();
+  await expect(section(page)).toContainText("测评数据不足");
+  await openMenu(page, MOSS, "上移");
+  await expect.poll(() => names(page)).toEqual([MOSS, "Kokoro", QWEN]);
+  await speed.check();
+  await expect(speed).toBeChecked();
+  await expect(section(page)).toContainText("按手动顺序选择");
+  await page.getByRole("button", { name: "恢复自动顺序", exact: true }).click();
+  await expect.poll(() => names(page)).toEqual(AUTOMATIC);
+  await expect(speed).toBeChecked();
+  await page.evaluate(() => { window.fixture.failSpeechOrder = true; });
+  await mode.getByRole("radio", { name: "音质优先" }).click();
+  await expect(section(page)).toContainText("朗读偏好保存失败");
+  await expect(speed).toBeChecked();
   await page.close();
 });

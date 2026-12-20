@@ -1,30 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorState } from "@/components/assistant-ui/elements/error-state";
-import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import type { DomainToolContextValue } from "@/components/assistant-ui/tools/domain-tool-context";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
-import {
-  CheckIcon,
-  FileSplitIcon,
-  SlidersHorizontalIcon,
-  TrashIcon,
-} from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { FileSplitIcon, TrashIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   commands,
   type ProposalInfo_Serialize,
   type ResultReference,
 } from "@/lib/bindings";
+import { AssistantResult, ResultActions, ResultMenu } from "./result";
 
 /**
  * In-card split proposal: the difference summary plus whole-proposal
@@ -93,44 +80,43 @@ export function SplitResultSurface({
   const stale =
     !!proposal &&
     (proposal.stale || proposal.baseRevision !== context.projectRevision);
-  const statusBadge = proposal
+  const status = proposal
     ? proposal.status === "adopted"
-      ? { label: t`已采用`, variant: "secondary" as const }
+      ? t`已采用`
       : proposal.status === "discarded"
-        ? { label: t`已放弃`, variant: "outline" as const, muted: true }
+        ? t`已放弃`
         : stale
-          ? { label: t`已过期`, variant: "warning" as const }
-          : { label: t`待审阅`, variant: "outline" as const }
-    : null;
+          ? t`已过期`
+          : t`待审阅`
+    : undefined;
   const canDecide = proposal?.status === "pending" && !stale && !!operations;
   const addedCount = proposal?.content.addedLines.length ?? 0;
   const removedCount = proposal?.content.removedLines.length ?? 0;
   const showFooter = canDecide || !!context.onReview;
   return (
-    <Card size="sm" data-split-review-card={reference.id} variant="muted">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 font-semibold">
-          <FileSplitIcon
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
-          <Trans>候选分章方案</Trans>
-        </CardTitle>
-        {statusBadge ? (
-          <CardAction>
-            <Badge
-              role="status"
-              variant={statusBadge.variant}
-              className={
-                statusBadge.muted ? "text-muted-foreground" : undefined
-              }
+    <AssistantResult
+      data-split-review-card={reference.id}
+      title={t`分章建议`}
+      icon={FileSplitIcon}
+      status={status}
+      warning={stale && proposal?.status === "pending"}
+      action={
+        canDecide &&
+        !confirming && (
+          <ResultMenu>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!!operation || reading || failed}
+              onClick={() => decide("discard")}
             >
-              {statusBadge.label}
-            </Badge>
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent className="space-y-2.5">
+              <TrashIcon />
+              <Trans>放弃</Trans>
+            </DropdownMenuItem>
+          </ResultMenu>
+        )
+      }
+    >
+      <div className="space-y-2 empty:hidden">
         {reading && !proposal ? (
           <p role="status" className="py-1 text-xs text-muted-foreground">
             <Trans>正在读取分章方案…</Trans>
@@ -152,32 +138,10 @@ export function SplitResultSurface({
         )}
         {proposal ? (
           <>
-            <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
-              <Trans>
-                <span className="font-semibold text-foreground">
-                  {proposal.content.chapters.length}
-                </span>{" "}
-                章 · 新增{" "}
-                <span
-                  className={
-                    addedCount > 0
-                      ? "font-semibold text-foreground"
-                      : "font-medium"
-                  }
-                >
-                  {addedCount}
-                </span>{" "}
-                · 移除{" "}
-                <span
-                  className={
-                    removedCount > 0
-                      ? "font-semibold text-foreground"
-                      : "font-medium"
-                  }
-                >
-                  {removedCount}
-                </span>
-              </Trans>
+            <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
+              <Trans>共 {proposal.content.chapters.length} 章</Trans>
+              {addedCount > 0 && <Trans> · 新增 {addedCount}</Trans>}
+              {removedCount > 0 && <Trans> · 移除 {removedCount}</Trans>}
             </p>
             {proposal.status === "pending" && stale ? (
               <p className="text-xs text-warning-foreground">
@@ -186,9 +150,9 @@ export function SplitResultSurface({
             ) : null}
           </>
         ) : null}
-      </CardContent>
+      </div>
       {showFooter ? (
-        <CardFooter className="justify-between gap-2 border-border/50 bg-background/55 py-2">
+        <ResultActions>
           {canDecide ? (
             confirming ? (
               <>
@@ -215,35 +179,22 @@ export function SplitResultSurface({
               </>
             ) : (
               <>
-                <div className="flex items-center gap-1">
-                  {context.onReview ? (
-                    <TooltipIconButton
-                      tooltip={t`审阅调整`}
-                      side="top"
-                      className="size-7 text-muted-foreground hover:text-foreground"
-                      onClick={(event) =>
-                        context.onReview?.(reference, event.currentTarget)
-                      }
-                    >
-                      <SlidersHorizontalIcon className="size-3.5" />
-                    </TooltipIconButton>
-                  ) : null}
-                  <TooltipIconButton
-                    tooltip={t`放弃`}
-                    side="top"
-                    className="size-7 text-muted-foreground hover:text-destructive"
-                    disabled={!!operation || reading || failed}
-                    onClick={() => decide("discard")}
+                {context.onReview && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(event) =>
+                      context.onReview?.(reference, event.currentTarget)
+                    }
                   >
-                    <TrashIcon className="size-3.5" />
-                  </TooltipIconButton>
-                </div>
+                    <Trans>审阅调整</Trans>
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   disabled={!!operation || reading || failed}
                   onClick={() => setConfirming(true)}
                 >
-                  <CheckIcon data-icon="inline-start" />
                   <Trans>采用方案</Trans>
                 </Button>
               </>
@@ -261,13 +212,12 @@ export function SplitResultSurface({
                 context.onReview?.(reference, event.currentTarget)
               }
             >
-              <SlidersHorizontalIcon data-icon="inline-start" />
               <Trans>审阅调整</Trans>
             </Button>
           ) : null}
-        </CardFooter>
+        </ResultActions>
       ) : null}
-    </Card>
+    </AssistantResult>
   );
 
   function decide(action: "adopt" | "discard") {

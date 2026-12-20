@@ -23,6 +23,7 @@ export function VoiceCandidate({
   );
   return (
     <VoiceCandidateCard
+      studioLayout
       candidate={candidate}
       busy={
         studio.pending ||
@@ -44,7 +45,11 @@ export function VoiceCandidate({
       onSave={mutation.save}
       onRemove={mutation.remove}
     >
-      <AuditionPanel studio={studio} voice={voice} />
+      <AuditionPanel
+        studio={studio}
+        voice={voice}
+        duration={candidate.voice.duration}
+      />
     </VoiceCandidateCard>
   );
 }

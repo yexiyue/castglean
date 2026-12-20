@@ -1,16 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
-import { DetailHero } from "@/components/detail-hero";
-import { Property, PropertyGroup } from "@/components/detail-properties";
-import { ChevronRightIcon, SlidersHorizontalIcon } from "@/components/icons";
+import { Property } from "@/components/detail-properties";
+import { Disclosure } from "@/components/disclosure";
+import { ChevronRightIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
 import {
-  ListTransferText,
-  listProgress,
-  listTransferLabel,
   ModelFailureNotice,
   ResourceProgressPanel,
+  ResourceStatus,
 } from "@/components/models/model-resource-feedback";
 import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import {
@@ -29,6 +27,7 @@ import {
 import { Button, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -49,13 +48,14 @@ import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   commands,
   type DesignEngineEntry,
+  type ResourceState,
   type StorageStatus,
 } from "@/lib/bindings";
 import {
   failureKind,
   formatBytes,
+  resourceProgress,
   synthesisDeviceLabel,
-  variantOf,
 } from "@/lib/models";
 import { StudioJobs } from "./studio-jobs";
 
@@ -63,32 +63,52 @@ function preparationScope(engineId: string): string {
   return JSON.stringify(["design-engine-resource", engineId]);
 }
 
-/** 引擎属性瓦片：与模型属性一致的双列“标签在上、值在下”排布。 */
-function EngineProperties({ engine }: { engine: DesignEngineEntry }) {
+function EngineProperties({
+  engine,
+  resource,
+}: {
+  engine: DesignEngineEntry;
+  resource: ResourceState;
+}) {
+  const { t } = useLingui();
   return (
-    <PropertyGroup
-      title={<Trans comment="设计引擎的设备与输入限制分组">模型属性</Trans>}
-      icon={SlidersHorizontalIcon}
-    >
-      {!engine.ready && (
-        <Property label={<Trans>待下载体积</Trans>}>
-          <span className="tabular-nums">
-            {formatBytes(engine.missing_bytes)}
-          </span>
+    <>
+      <dl className="flex flex-col gap-2">
+        {!resourceProgress(resource) && (
+          <Property label={<Trans>资源状态</Trans>}>
+            <ResourceStateBadge resource={resource} />
+          </Property>
+        )}
+        <Property label={<Trans>本机可用</Trans>}>
+          {engine.devices.map(synthesisDeviceLabel).join(" · ") ||
+            t({ message: "本机没有可用设备" })}
         </Property>
-      )}
-      <Property label={<Trans>试听文本上限</Trans>}>
-        <span className="tabular-nums">{engine.text_max_chars}</span>
-      </Property>
-      <Property secondary label={<Trans>声音描述上限（字节）</Trans>}>
-        <span className="tabular-nums">{engine.description_max_bytes}</span>
-      </Property>
-      <Property secondary label={<Trans>声音描述上限（字符）</Trans>}>
-        <span className="tabular-nums">
-          {engine.description_max_chars ?? "—"}
-        </span>
-      </Property>
-    </PropertyGroup>
+        {!engine.ready && !resourceProgress(resource) && (
+          <Property label={<Trans>待下载体积</Trans>}>
+            <span className="tabular-nums">
+              {formatBytes(engine.missing_bytes)}
+            </span>
+          </Property>
+        )}
+      </dl>
+      <Disclosure title={<Trans>输入限制</Trans>} className="border-t pt-2">
+        <dl className="mt-2 flex flex-col gap-2">
+          <Property label={<Trans>试听文本上限</Trans>}>
+            <span className="tabular-nums">{engine.text_max_chars}</span>
+          </Property>
+          <Property secondary label={<Trans>声音描述上限（字节）</Trans>}>
+            <span className="tabular-nums">{engine.description_max_bytes}</span>
+          </Property>
+          {engine.description_max_chars != null && (
+            <Property secondary label={<Trans>声音描述上限（字符）</Trans>}>
+              <span className="tabular-nums">
+                {engine.description_max_chars}
+              </span>
+            </Property>
+          )}
+        </dl>
+      </Disclosure>
+    </>
   );
 }
 
@@ -189,9 +209,13 @@ export function DesignResources({
                   engine.devices.map(synthesisDeviceLabel).join(" · ") ||
                   t({ message: "本机没有可用设备" })
                 }
-                meta={listTransferLabel(resource, t) ?? undefined}
-                status={<ResourceStateBadge resource={resource} />}
-                progress={listProgress(resource)}
+                footer={
+                  <ResourceStatus
+                    layout="card"
+                    resource={resource}
+                    name={engine.name}
+                  />
+                }
                 openLabel={engine.name}
                 onOpen={() => openEngine(engine)}
               />
@@ -253,7 +277,6 @@ export function DesignResources({
                 <TableRow
                   key={engine.id}
                   interactive
-                  progress={listProgress(resource)}
                   onClick={(event) =>
                     openFromRow(event, () => openEngine(engine))
                   }
@@ -281,13 +304,7 @@ export function DesignResources({
                       t({ message: "本机没有可用设备" })}
                   </TableCell>
                   <TableCell truncate="md">
-                    <div className="flex flex-col items-start gap-1">
-                      <ResourceStateBadge resource={resource} />
-                      <ListTransferText
-                        state={resource}
-                        className="text-xs text-muted-foreground tabular-nums"
-                      />
-                    </div>
+                    <ResourceStatus resource={resource} name={engine.name} />
                   </TableCell>
                   <TableCell width="icon" tone="muted">
                     <ChevronRightIcon aria-hidden="true" className="size-4" />
@@ -358,16 +375,18 @@ export function DesignResources({
           if (!open) setConfirming(null);
         }}
       >
-        <DialogContent padding="none" className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               <Trans>准备音色设计资源</Trans>
             </DialogTitle>
-            <DialogDescription>{confirming?.engine.name}</DialogDescription>
           </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          <DialogBody>
+            <DialogDescription className="font-medium text-foreground">
+              {confirming?.engine.name}
+            </DialogDescription>
             {confirming && (
-              <dl className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3.5 text-sm">
+              <dl className="flex flex-col gap-2.5 text-sm">
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-muted-foreground">
                     <Trans>待下载体积</Trans>
@@ -397,7 +416,7 @@ export function DesignResources({
                     <Trans comment="下载缓存所在目录">存储位置</Trans>
                   </dt>
                   <dd
-                    className="truncate text-xs text-muted-foreground"
+                    className="text-xs wrap-anywhere text-muted-foreground"
                     title={confirming.storage.cache_dir}
                   >
                     {confirming.storage.cache_dir}
@@ -405,7 +424,7 @@ export function DesignResources({
                 </div>
               </dl>
             )}
-          </div>
+          </DialogBody>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
               <Trans comment="关闭资源准备确认，不发起下载">取消</Trans>
@@ -454,7 +473,6 @@ const DesignEngineDetails = ({
   onClose: () => void;
   onPrepare: () => void;
 }) => {
-  const { t } = useLingui();
   const resource = preparation?.resource ?? engine?.resource;
   const failure = resource != null ? failureKind(resource) : null;
   const scope = engine ? preparationScope(engine.id) : "";
@@ -462,41 +480,25 @@ const DesignEngineDetails = ({
     !!scope && studio.jobs.some((job) => studio.scopeForJob(job.id) === scope);
   return (
     <Dialog open={!!engine} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        padding="none"
-        className="flex flex-col overflow-hidden sm:max-w-lg"
-      >
+      <DialogContent className="sm:max-w-lg">
         {engine && resource != null && (
           <>
-            <DetailHero
-              icon={<ModelLogo backend={engine.id} size="lg" />}
-              title={engine.name}
-              description={
-                engine.devices.map(synthesisDeviceLabel).join(" · ") ||
-                t({ message: "本机没有可用设备" })
-              }
-              meta={<ResourceStateBadge resource={resource} />}
-            />
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+            <DialogHeader>
+              <DialogTitle>{engine.name}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
               {hasScopedJob && <StudioJobs studio={studio} scope={scope} />}
-              {!hasScopedJob &&
-                ["Downloading", "Preparing", "Paused"].includes(
-                  variantOf(resource),
-                ) && (
-                  <div className="rounded-xl bg-muted/40 p-4">
-                    <ResourceProgressPanel resource={resource} />
-                  </div>
-                )}
+              {!hasScopedJob && <ResourceProgressPanel resource={resource} />}
               {!hasScopedJob && failure && (
                 <ModelFailureNotice failure={failure} />
               )}
-              <EngineProperties engine={engine} />
+              <EngineProperties engine={engine} resource={resource} />
               {!engine.ready && (
                 <p className="text-xs leading-5 text-muted-foreground">
                   <Trans>准备资源不影响已保存的音色和工程。</Trans>
                 </p>
               )}
-            </div>
+            </DialogBody>
             {!engine.ready && (
               <DialogFooter>
                 <Button

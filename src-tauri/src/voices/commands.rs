@@ -170,3 +170,19 @@ pub(crate) async fn release_voice_selection(
         .release_selection(id);
     Ok(())
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_personal_casting(
+    app: tauri::AppHandle,
+    permission: PersonalPermission,
+) -> Result<(), VoiceError> {
+    let state = app.state::<VoiceState>();
+    let _guard = state.binding_changes.lock().await;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        handle.state::<VoiceState>().set_permission(permission)
+    })
+    .await
+    .map_err(|_| unavailable())?
+}

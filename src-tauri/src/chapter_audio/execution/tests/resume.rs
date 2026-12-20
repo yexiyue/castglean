@@ -136,7 +136,9 @@ struct Fake {
 
 impl UnitSynth for Fake {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
-        let Utterance { text, voice, style } = utterance;
+        let Utterance {
+            text, voice, style, ..
+        } = utterance;
         self.instructions.push(style.map(str::to_owned));
         let call = self.calls.len();
         self.calls.push((text.to_owned(), voice.to_owned()));
@@ -535,3 +537,6 @@ async fn resume_refuses_when_frozen_inputs_changed() {
 
 mod narration;
 mod real_models;
+
+#[cfg(target_os = "macos")]
+mod library_chapters;

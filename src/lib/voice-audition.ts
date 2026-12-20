@@ -1,11 +1,12 @@
 import type {
+  BindingStateView_Serialize,
   BindingTarget,
   Character,
   ModelEntry,
   StudioRequest,
+  SuggestedVoiceView,
   VoiceRef,
 } from "@/lib/bindings";
-import { commands } from "@/lib/bindings";
 
 /** Shared audition text for preset voices across the character center. */
 export const AUDITION_TEXT =
@@ -46,6 +47,18 @@ export function sameVoice(a: VoiceRef, b: VoiceRef): boolean {
         a.voice === b.voice;
 }
 
+export function isBoundCandidate(
+  binding: BindingStateView_Serialize | null | undefined,
+  candidate: SuggestedVoiceView,
+): boolean {
+  return (
+    binding?.validity === "valid" &&
+    !!binding.voice &&
+    candidate.validity === "valid" &&
+    sameVoice(binding.voice, candidate.voice)
+  );
+}
+
 function modelEntry(models: ModelEntry[], voice: VoiceRef) {
   if (voice.kind !== "preset") return undefined;
   return models.find(
@@ -83,16 +96,13 @@ export function playVoiceRef({
       scope?: string,
     ) => void;
   };
-  player: { play: (id: string, label: string) => Promise<void> };
+  player: { playReference: (id: string, label: string) => Promise<void> };
   models: ModelEntry[];
   text?: string;
   scope?: string;
 }): void {
   if (voice.kind === "library") {
-    void studio.run(async () => {
-      const audio = await commands.voiceReferenceAudio(voice.id);
-      await player.play(audio, voice.id);
-    });
+    void studio.run(() => player.playReference(voice.id, voice.id));
     return;
   }
   const entry = modelEntry(models, voice);

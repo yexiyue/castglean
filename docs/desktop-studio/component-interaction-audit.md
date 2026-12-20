@@ -1,5 +1,7 @@
 # 组件与交互审计
 
+> 2026-12-19 更新。本文保留此前审计时的观察。制作结果、弹窗层级、资源进度和助手交互以[当前桌面验收](../../openspec/changes/streamline-desktop-listening/validation.md)为准。
+
 日期：2026-11-13。状态：当时的源码首轮盘点，真实窗口和逐控件键盘验收未完成；条目保留历史观察，不代表当前实现。后续已选择静阅青并实施部分整改，最新状态见[统一表单、主题和交互验收](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。交互方案和先前验证进度见[制作体验设计](production-experience-design.md)与[重设计变更](../../openspec/changes/redesign-production-experience/)。
 
 ## 现有基础

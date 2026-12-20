@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,7 +21,6 @@ import {
   type ManualAttributionRequest,
 } from "@/components/analysis/manual-attribution-dialog";
 import { VersionHistory } from "@/components/analysis/version-history";
-import { AppState } from "@/components/app-state";
 import { AgentWorkspace } from "@/components/assistant-ui/thread/agent-workspace";
 import { SessionPalette } from "@/components/assistant-ui/thread/session-palette";
 import { StructureRecovery } from "@/components/chapter-structure/recovery";
@@ -38,8 +38,8 @@ import {
   SlidersHorizontalIcon,
   UsersRoundIcon,
   UserVoiceIcon,
-  XIcon,
 } from "@/components/icons";
+import { InspectorHeader } from "@/components/inspector-header";
 import { BatchResult } from "@/components/listening/batch-progress";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
@@ -48,7 +48,6 @@ import { ChapterAudioTrack } from "@/components/projects/chapter-audio-track";
 import { ChapterCleanupReview } from "@/components/projects/chapter-cleanup-review";
 import { ChapterDirectory } from "@/components/projects/chapter-directory";
 import { ChapterGenerationCheck } from "@/components/projects/chapter-generation-check";
-import { ChapterPlaybackHint } from "@/components/projects/chapter-playback-hint";
 import {
   type ChapterBoundaryRequest,
   ChapterStructureConfirm,
@@ -79,6 +78,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -133,6 +133,7 @@ import { useWorkspaceReader } from "@/lib/workspace/reader";
 import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
 import { PanelToggleIcon } from "./panel-toggle-icon";
+import { useWorkspaceAudioDialogs } from "./use-workspace-audio-dialogs";
 import { useWorkspacePaneGeometry } from "./use-workspace-pane-geometry";
 import { useWorkspacePanes } from "./use-workspace-panes";
 import {
@@ -234,10 +235,26 @@ export function ImportedWorkspace({
   const mode = useWorkspaceMode();
   const visible = mode?.active ?? true;
   const inCharacterCenter = mode?.section === "characters";
+  const [chapterId, setChapterIdValue] = useWorkspaceState(
+    project.id,
+    "chapterId",
+    project.chapters[0].id,
+  );
+  const chapter =
+    project.chapters.find((c) => c.id === chapterId) ?? project.chapters[0];
+  const dialogs = useWorkspaceAudioDialogs(chapter.id, visible);
+  const {
+    activeAudioDialog,
+    audioDialogTrigger,
+    setAudioDialog,
+    showAudioDialog,
+    closeAudioDialogFor,
+  } = dialogs;
   const {
     panelId,
     directoryButton,
     rightPanelButton,
+    settingsOnly,
     inspectorPanel,
     small,
     inspectorOpen,
@@ -264,6 +281,7 @@ export function ImportedWorkspace({
     visible,
     reader.readOnly,
     inCharacterCenter,
+    dialogs.dismissSettings,
   );
   const inspectorTab = useRef<HTMLButtonElement>(null);
   const assistantTab = useRef<HTMLButtonElement>(null);
@@ -288,13 +306,6 @@ export function ImportedWorkspace({
     if (listeningDetails)
       listeningHeading.current?.focus({ preventScroll: true });
   }, [listeningDetails]);
-  const [chapterId, setChapterIdValue] = useWorkspaceState(
-    project.id,
-    "chapterId",
-    project.chapters[0].id,
-  );
-  const chapter =
-    project.chapters.find((c) => c.id === chapterId) ?? project.chapters[0];
   const index = project.chapters.indexOf(chapter);
   const source = project.sources.find((s) => s.id === chapter.sourceId);
   const [display, setDisplay] = useWorkspaceState<"compact" | "original">(
@@ -543,14 +554,10 @@ export function ImportedWorkspace({
     returnToPlayback,
     clearReturn,
     segmentPlayback,
-    activeAudioDialog,
-    audioDialogTrigger,
-    setAudioDialog,
-    showAudioDialog,
     openChapterAudioSettings,
-    closeAudioDialogFor,
     startChapterAudio,
   } = useWorkspaceChapterAudio({
+    dialogs,
     project,
     chapterId: chapter.id,
     visible,
@@ -854,6 +861,7 @@ export function ImportedWorkspace({
     visibleInspectorWidth,
     headerGeometry,
   } = useWorkspacePaneGeometry({
+    settingsColumn: activeAudioDialog === "settings" && !settingsOnly,
     inCharacterCenter,
     small,
     directoryColumnOpen,
@@ -1573,30 +1581,50 @@ export function ImportedWorkspace({
         execute: listening.start,
       }
     : analyzeCommand;
-  const suggestedActions = inCharacterCenter
-    ? castingCommands
-    : [chapterCommand, splitCommand];
+  const suggestedActions = selectedModel
+    ? inCharacterCenter
+      ? castingCommands
+      : [chapterCommand, splitCommand]
+    : !inCharacterCenter && analysisVersion
+      ? [chapterCommand]
+      : [];
+  const modelHint = {
+    loading: null,
+    error: t`未能读取助手模型。`,
+    empty: inCharacterCenter
+      ? t`连接模型后，即可推荐或设计音色。`
+      : t`连接模型后，即可分析角色、检查分章。`,
+    choose: t`先在输入框下方选择助手模型。`,
+    ready: null,
+  }[assistant.modelState];
   const assistantSuggestions = (
     <div
       data-slot={
         inCharacterCenter ? "casting-suggestions" : "chapter-suggestions"
       }
-      className="flex flex-wrap gap-2"
+      className="mx-auto flex w-full max-w-80 flex-col gap-1"
     >
+      <p className="mb-1.5 line-clamp-2 px-2.5 text-sm font-medium wrap-anywhere">
+        {inCharacterCenter ? t`角色配音` : chapter.title || t`本章`}
+      </p>
+      {modelHint && (
+        <p className="px-2.5 text-sm leading-6 text-muted-foreground">
+          {modelHint}
+        </p>
+      )}
       {suggestedActions.map(({ id, label, Icon, disabled, execute }) => (
         <Button
           key={id}
-          variant={
-            id === "split" || inCharacterCenter ? "outline" : "secondary"
-          }
-          size="sm"
+          variant="ghost"
+          className="h-auto min-h-9 w-full justify-start gap-2 rounded-md px-2.5 py-2 text-left whitespace-normal [&>svg]:text-muted-foreground"
           disabled={disabled}
           data-action={id === "analyze" ? "analyze-chapter" : undefined}
           title={id === "analyze" ? reanalysisWarning : undefined}
           onClick={execute}
         >
           <Icon />
-          {label}
+          <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+          <ChevronRightIcon aria-hidden className="size-3.5" />
         </Button>
       ))}
     </div>
@@ -1746,11 +1774,9 @@ export function ImportedWorkspace({
     }
   }, [audioDialogTrigger, setAudioDialog]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (activeAudioDialog !== "settings") return;
-    requestAnimationFrame(() =>
-      audioDialogHeading.current?.focus({ preventScroll: true }),
-    );
+    audioDialogHeading.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
@@ -2099,7 +2125,11 @@ export function ImportedWorkspace({
         <div
           ref={readerLayout}
           data-slot="chapter-reader"
-          className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col"
+          inert={settingsOnly}
+          className={cn(
+            "col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col",
+            settingsOnly && "invisible",
+          )}
         >
           {visible && (
             <div className="max-h-[25%] shrink-0 overflow-y-auto empty:hidden">
@@ -2192,6 +2222,7 @@ export function ImportedWorkspace({
                 <WorkspaceSourceLine
                   key={line.line}
                   line={line}
+                  heading={chapter.heading === line.line}
                   projectId={project.id}
                   chapterId={chapter.id}
                   playback={player.state}
@@ -2567,14 +2598,7 @@ export function ImportedWorkspace({
                                 (item) => item.id === target.character_id,
                               )?.displayName,
                       }}
-                      welcome={
-                        <AppState
-                          anchored
-                          icon={AiChatIcon}
-                          title={<Trans>今天想做什么？</Trans>}
-                          actions={assistantSuggestions}
-                        />
-                      }
+                      welcome={assistantSuggestions}
                       composer={
                         <>
                           {feedback("assistant")}
@@ -2608,7 +2632,6 @@ export function ImportedWorkspace({
           >
             <DialogContent
               scrollable="large"
-              padding="none"
               className="gap-0 sm:data-[scrollable=large]:max-w-xl"
               initialFocus={audioDialogHeading}
               finalFocus={() => {
@@ -2630,11 +2653,18 @@ export function ImportedWorkspace({
                 );
               }}
             >
-              <DialogHeader>
-                <DialogTitle ref={audioDialogHeading} tabIndex={-1}>
+              <DialogHeader className="flex-row items-baseline gap-3">
+                <DialogTitle
+                  className="shrink-0"
+                  ref={audioDialogHeading}
+                  tabIndex={-1}
+                >
                   {t`生成前检查`}
                 </DialogTitle>
-                <DialogDescription className="truncate text-xs">
+                <DialogDescription
+                  className="truncate text-xs"
+                  title={chapter.title}
+                >
                   {chapter.title}
                 </DialogDescription>
               </DialogHeader>
@@ -2730,61 +2760,50 @@ export function ImportedWorkspace({
           </Dialog>
         )}
         {!reader.readOnly && activeAudioDialog === "settings" && (
-          <div className="pointer-events-none relative z-30 col-span-full row-start-1 min-h-0">
-            <section
-              aria-label={t`本书音频设置`}
-              data-slot="book-audio-settings-panel"
-              tabIndex={-1}
-              className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-card shadow-lg outline-none"
-            >
-              <header className="relative flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/50 px-5 py-4 pr-12">
-                <h2
-                  ref={audioDialogHeading}
-                  tabIndex={-1}
-                  className="text-base leading-6 font-semibold tracking-tight outline-none"
+          <section
+            aria-label={t`本书音频设置`}
+            data-slot="book-audio-settings-panel"
+            tabIndex={-1}
+            className={cn(
+              "row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden bg-card outline-none",
+              settingsOnly
+                ? "col-span-full"
+                : "col-start-3 w-96 border-l xl:w-md",
+            )}
+          >
+            <InspectorHeader
+              headingRef={audioDialogHeading}
+              title={t`本书音频设置`}
+              onClose={closeBookAudioSettings}
+            />
+            {bookSettingsError}
+            {audioSettingsFeedback}
+            {listening.settingsSaveFailed &&
+              settingsReady &&
+              bookSettings.snapshot?.preferences.mode !== "multi_role" && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 px-5 py-2 text-xs"
                 >
-                  <Trans>本书音频设置</Trans>
-                </h2>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-3.5 right-3.5"
-                  aria-label={t`关闭`}
-                  onClick={closeBookAudioSettings}
-                >
-                  <XIcon />
-                </Button>
-              </header>
-              {bookSettingsError}
-              {audioSettingsFeedback}
-              {listening.settingsSaveFailed &&
-                settingsReady &&
-                bookSettings.snapshot?.preferences.mode !== "multi_role" && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 px-5 py-2 text-xs"
+                  <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setAudioMode("multi_role")}
                   >
-                    <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => setAudioMode("multi_role")}
-                    >
-                      <Trans>设为默认</Trans>
-                    </Button>
-                  </div>
-                )}
-              <ChapterAudioSettings
-                key={chapter.id}
-                {...audioSettingsProps}
-                listening={{
-                  ...listening,
-                  start: () => closeAudioDialogFor(listening.start),
-                }}
-              />
-            </section>
-          </div>
+                    <Trans>设为默认</Trans>
+                  </Button>
+                </div>
+              )}
+            <ChapterAudioSettings
+              key={chapter.id}
+              {...audioSettingsProps}
+              listening={{
+                ...listening,
+                start: () => closeAudioDialogFor(listening.start),
+              }}
+            />
+          </section>
         )}
         {!reader.readOnly && (
           <div
@@ -2813,16 +2832,6 @@ export function ImportedWorkspace({
                 <Trans>返回章节状态</Trans>
               </Button>
             )}
-            {visible &&
-              !inCharacterCenter &&
-              !activeAudioDialog &&
-              showSettingsHint && (
-                <ChapterPlaybackHint
-                  key={audio.status ? "track-controls" : "standalone-controls"}
-                  footer={chapterAudioFooter}
-                  save={bookSettings.request}
-                />
-              )}
             {(!audio.desktop || bookSettings.snapshot) && (
               <ChapterAudioTrack
                 chapterId={chapter.id}
@@ -2848,6 +2857,7 @@ export function ImportedWorkspace({
                 narratorSelected={!!currentNarrator}
                 settingsFailed={bookSettings.failed}
                 settingsOpen={activeAudioDialog === "settings"}
+                showSettingsHint={!!showSettingsHint}
                 onOptions={openChapterAudioSettings}
                 onReturn={() =>
                   returnToPlayback(inCharacterCenter ? undefined : project.id)
@@ -2942,17 +2952,16 @@ export function ImportedWorkspace({
       >
         <DialogContent
           scrollable="large"
-          padding="none"
           className="sm:data-[scrollable=large]:max-w-4xl"
         >
           <DialogHeader>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex min-w-0 items-center justify-between gap-2">
               <DialogTitle>
                 <Trans>分章方案</Trans>
               </DialogTitle>
               <Button
-                variant="outline"
-                size="sm"
+                variant="ghost"
+                size="xs"
                 onClick={() => {
                   cleanupTrigger.current = rightPanelButton.current;
                   setSplitReference(null);
@@ -2963,7 +2972,7 @@ export function ImportedWorkspace({
               </Button>
             </div>
           </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+          <DialogBody>
             {splitReference ? (
               <>
                 {feedback("split")}
@@ -2979,7 +2988,7 @@ export function ImportedWorkspace({
                 />
               </>
             ) : null}
-          </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
       <Dialog
@@ -2990,7 +2999,6 @@ export function ImportedWorkspace({
       >
         <DialogContent
           scrollable="large"
-          padding="none"
           finalFocus={() =>
             cleanupTrigger.current?.isConnected ? cleanupTrigger.current : true
           }
@@ -2999,9 +3007,6 @@ export function ImportedWorkspace({
             <DialogTitle>
               <Trans>检查分章</Trans>
             </DialogTitle>
-            <DialogDescription>
-              <Trans>审阅广告、重复章与已排除内容。</Trans>
-            </DialogDescription>
           </DialogHeader>
           {(inCleanupOperation ||
             cleanup.review === "loading" ||

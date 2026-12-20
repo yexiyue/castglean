@@ -65,17 +65,12 @@ test("resource list rows use a row-level click instead of a stretched overlay", 
   );
 });
 
-test("row progress is painted as a row background so it survives WebKit", () => {
-  // 表格行在 WebKit 不可定位，不能靠行内绝对定位的子元素画进度条。
-  const table = source("src/components/ui/table.tsx");
-  const row = table.slice(table.indexOf("function TableRow"), table.indexOf("const headVariants"));
-  assert.match(row, /"list-progress"/);
-  assert.match(row, /"--list-progress":/);
-  const skeleton = source("src/components/resource-list.tsx");
-  assert.match(skeleton, /progressClass\(progress\)/);
-  const css = source("src/index.css");
-  const utility = css.slice(css.indexOf("@utility list-progress"));
-  assert.match(utility.slice(0, 400), /background-image: linear-gradient/);
+test("status cells use compact progress and leave the row and selection background intact", () => {
+  const feedback = source("src/components/models/model-resource-feedback.tsx");
+  assert.match(feedback, /layout === "card" [?] TaskProgress : TaskRing/);
+  for (const path of ["src/components/ui/table.tsx", "src/components/resource-list.tsx", "src/index.css"]) {
+    assert.doesNotMatch(source(path), /list-progress|progressClass\(progress\)/);
+  }
 });
 
 test("the voice creation page embeds the design engine list in its named, natural-height mode", () => {

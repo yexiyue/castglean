@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import type { AppIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-/** 属性分区的小标签胶囊：图标 + 11px 文字，自带底色，作为分组锚点。 */
 export function SectionTag({
   icon: Icon,
   children,
@@ -11,19 +10,13 @@ export function SectionTag({
   children: ReactNode;
 }) {
   return (
-    <h3>
-      <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-        <Icon aria-hidden="true" className="size-3" />
-        {children}
-      </span>
+    <h3 className="flex items-center gap-1.5 text-sm font-medium">
+      <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+      {children}
     </h3>
   );
 }
 
-/**
- * 属性瓦片：标签在上、值在下，双列排布形成节奏。
- * primary/secondary 区分主次：关键值加重，技术细节弱化为弱灰。
- */
 export function Property({
   label,
   secondary = false,
@@ -34,11 +27,11 @@ export function Property({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-baseline gap-4">
+      <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "min-w-0 text-sm wrap-break-word",
+          "min-w-0 text-right text-sm wrap-anywhere",
           secondary ? "text-muted-foreground" : "font-medium",
         )}
       >
@@ -58,9 +51,9 @@ export function PropertyGroup({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-2">
       <SectionTag icon={Icon}>{title}</SectionTag>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3">{children}</dl>
+      <dl className="flex flex-col gap-2">{children}</dl>
     </section>
   );
 }

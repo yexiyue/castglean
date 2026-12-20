@@ -441,3 +441,44 @@ async fn recovery_marks_inflight_runs_interrupted_and_rebuilds_media() {
     assert!(state.media_path("media-missing").is_none());
     assert!(!any_active(&db).await.unwrap());
 }
+
+#[tokio::test]
+async fn stale_clone_choice_rolls_back_before_dispatch() {
+    let (root, db) = db().await;
+    current_plan(&db, 6).await;
+    let engine = crate::engine::EngineState::new(
+        root.path().join("settings.json"),
+        root.path().join("hub"),
+        root.path().join("data"),
+        root.path().join("cache"),
+    );
+    let mut stale = plan(2);
+    stale.units[1].voice = "voice-a".into();
+    let config = stale.units[1].config.as_mut().unwrap();
+    config.engine.backend = "qwen".into();
+    config.engine.model = "1.7b-base".into();
+    config.reference = Some(plan::Reference {
+        binding_id: "b".into(),
+        binding_revision: 1,
+        id: "voice-a".into(),
+        fingerprint: "a".repeat(64),
+    });
+    // The narrator is a preset by the time the writer lock is acquired.
+    assert_eq!(
+        insert(
+            &db,
+            "stale",
+            "p",
+            "c",
+            &stale,
+            SourceCheck::Live(&engine, &stale)
+        )
+        .await
+        .unwrap_err(),
+        ChapterAudioError::Conflict
+    );
+    assert_eq!(
+        find(&db, "stale").await.unwrap_err(),
+        ChapterAudioError::NotFound
+    );
+}

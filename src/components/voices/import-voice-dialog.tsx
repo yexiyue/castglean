@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -23,18 +24,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
+  type CastingPreparation,
+  useVoicePackageSource,
+} from "@/hooks/use-voice-package-source";
+import {
   activeVoiceTask,
   type VoiceTransfers,
 } from "@/hooks/use-voice-transfers";
 import {
   commands,
+  type OfficialVoice,
   type VoiceFileSelection,
   type VoiceImportAction,
   type VoiceImportDecision_Deserialize,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { formatBytes } from "@/lib/models";
 import { voiceConflictMessages } from "@/lib/voice-messages";
 import { importDraftSchema, importEntriesSchema } from "./import-validation";
+import { sharedLicense, VoiceTerms } from "./official-voice-details";
+import { PackageProgress } from "./package-progress";
 import {
   VoiceTransferFailure,
   VoiceTransferFeedback,
@@ -42,14 +51,19 @@ import {
 
 export function ImportVoiceDialog({
   open,
+  official = [],
+  preparation,
   onOpenChange,
   transfers,
 }: {
   open: boolean;
+  official?: OfficialVoice[];
+  preparation?: CastingPreparation;
   onOpenChange: (open: boolean) => void;
   transfers: VoiceTransfers;
 }) {
   const { t } = useLingui();
+  const license = sharedLicense(official);
   const [selection, setSelection] =
     useWorkspaceState<VoiceFileSelection | null>(
       "voices",
@@ -139,9 +153,15 @@ export function ImportVoiceDialog({
     ),
   );
   const unresolved = !validation.success;
+  const source = useVoicePackageSource(official, preparation, () =>
+    onOpenChange(false),
+  );
+  const starting = !selection && !preview && !submission;
+  const progress = source.progress;
+
   async function choose() {
     await transfers.run(async () => {
-      const next = await commands.selectVoicePackages();
+      const next = await source.choose();
       if (!next) return;
       if (inspection && !activeVoiceTask(inspection))
         await transfers.dismiss(inspection.id);
@@ -175,6 +195,7 @@ export function ImportVoiceDialog({
   }
   async function close(next: boolean) {
     if (!next && transfers.pending) return;
+    source.clearError();
     onOpenChange(next);
   }
   async function discard() {
@@ -209,18 +230,17 @@ export function ImportVoiceDialog({
   }
   return (
     <Dialog open={open} onOpenChange={(next) => void close(next)}>
-      <DialogContent scrollable="large" padding="none">
+      <DialogContent scrollable="large" showCloseButton={!transfers.pending}>
         <DialogHeader>
           <DialogTitle>
-            <Trans comment="批量导入音色资产的对话框标题">导入音色包</Trans>
+            {preparation && starting ? (
+              <Trans>核对下载内容</Trans>
+            ) : (
+              <Trans comment="批量导入音色资产的对话框标题">导入音色包</Trans>
+            )}
           </DialogTitle>
-          <DialogDescription>
-            <Trans>
-              一次选择多个 .voice 文件，检查后选择要导入的音色。无需下载模型。
-            </Trans>
-          </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+        <DialogBody>
           {!transfers.desktop ? (
             <p className="text-sm text-muted-foreground">
               <Trans>
@@ -229,20 +249,56 @@ export function ImportVoiceDialog({
             </p>
           ) : (
             <>
-              <div>
-                <Button
-                  variant="outline"
-                  disabled={
-                    transfers.busy || !!selection || !!preview || !!submission
-                  }
-                  onClick={() => void choose()}
-                >
-                  <Trans comment="系统文件选择器支持选择多个音色包">
-                    选择音色包
-                  </Trans>
-                </Button>
-              </div>
-              {selection && (
+              {starting && !progress && (
+                <DialogDescription>
+                  {preparation ? (
+                    <Trans>
+                      同一资源只下载一次。音色包检查后可逐项确认导入。
+                    </Trans>
+                  ) : official.length ? (
+                    <Trans>下载后可逐项选择导入，无需下载模型。</Trans>
+                  ) : (
+                    <Trans>
+                      可多选 .voice 文件，检查后再导入，无需下载模型。
+                    </Trans>
+                  )}
+                </DialogDescription>
+              )}
+              {preparation && starting && (
+                <div className="space-y-1 text-sm">
+                  {preparation.plan.plans.map(({ model, plan }) => (
+                    <p key={JSON.stringify([model.backend, model.model])}>
+                      {model.name} · {formatBytes(plan.download_bytes)}
+                    </p>
+                  ))}
+                  {preparation.plan.bytes === null ? (
+                    <Trans>部分下载大小未知</Trans>
+                  ) : (
+                    <Trans>
+                      合计下载 {formatBytes(preparation.plan.bytes)}
+                    </Trans>
+                  )}
+                </div>
+              )}
+              {starting && license && <VoiceTerms license={license} />}
+              {official.length > 0 && starting && (
+                <ul className="divide-y text-sm">
+                  {official.map((v) => (
+                    <li key={v.id} className="py-2">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 font-medium wrap-anywhere">
+                          {v.name}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(v.bytes)}
+                        </span>
+                      </div>
+                      {!license && <VoiceTerms license={v} />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {selection && !preview && (
                 <FieldSet className="min-w-0 gap-1">
                   <FieldLegend
                     variant="label"
@@ -273,20 +329,6 @@ export function ImportVoiceDialog({
                       <span className="truncate">{file.name}</span>
                     </FieldLabel>
                   ))}
-                  {!preview && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={
-                        transfers.busy || !!submission || included.length === 0
-                      }
-                      onClick={() => void inspect()}
-                    >
-                      <Trans comment="排除问题文件后重新校验剩余音色包">
-                        重新检查所选文件
-                      </Trans>
-                    </Button>
-                  )}
                 </FieldSet>
               )}
               {inspection && !preview && (
@@ -592,8 +634,36 @@ export function ImportVoiceDialog({
               </Trans>
             </p>
           )}
-        </div>
+        </DialogBody>
+        {source.error && (
+          <p
+            role="alert"
+            className="shrink-0 px-5 pb-3 text-sm text-destructive"
+          >
+            {source.error}
+          </p>
+        )}
         <DialogFooter>
+          {progress && (
+            <>
+              <div className="min-w-0 flex-1 sm:mr-3">
+                <PackageProgress progress={progress} />
+              </div>
+              <Button
+                variant="outline"
+                disabled={source.cancelling}
+                onClick={source.cancel}
+              >
+                {source.cancelling ? (
+                  <Trans>正在取消…</Trans>
+                ) : progress.stage === "models" ? (
+                  <Trans>取消准备</Trans>
+                ) : (
+                  <Trans>取消下载</Trans>
+                )}
+              </Button>
+            </>
+          )}
           {submission && (
             <Button
               variant="ghost"
@@ -614,68 +684,98 @@ export function ImportVoiceDialog({
               <Trans>放弃本次导入</Trans>
             </Button>
           )}
-          <Button
-            variant="outline"
-            disabled={transfers.pending}
-            onClick={() => void close(false)}
-          >
-            <Trans comment="关闭音色导入预览">关闭</Trans>
-          </Button>
-          <Button
-            disabled={
-              !transfers.desktop ||
-              (submission
-                ? transfers.pending
-                : !preview || transfers.busy || chosen.length === 0)
-            }
-            onClick={() => {
-              if (submission) {
-                void submitImport(submission);
-                return;
+          {!progress && (
+            <Button
+              variant="outline"
+              disabled={transfers.pending}
+              onClick={() => void close(false)}
+            >
+              <Trans comment="关闭音色导入预览">关闭</Trans>
+            </Button>
+          )}
+          {starting && !progress && transfers.desktop && (
+            <Button disabled={transfers.busy} onClick={() => void choose()}>
+              {preparation ? (
+                <Trans>确认准备</Trans>
+              ) : official.length > 0 ? (
+                <Trans>
+                  下载并检查（
+                  {formatBytes(official.reduce((sum, v) => sum + v.bytes, 0))}）
+                </Trans>
+              ) : (
+                <Trans comment="系统文件选择器支持选择多个音色包">
+                  选择音色包
+                </Trans>
+              )}
+            </Button>
+          )}
+          {selection && !preview && !submission && !transfers.busy && (
+            <Button
+              disabled={included.length === 0}
+              onClick={() => void inspect()}
+            >
+              <Trans comment="排除问题文件后重新校验剩余音色包">
+                重新检查所选文件
+              </Trans>
+            </Button>
+          )}
+          {(preview || submission) && (
+            <Button
+              disabled={
+                !transfers.desktop ||
+                (submission
+                  ? transfers.pending
+                  : !preview || transfers.busy || chosen.length === 0)
               }
-              void form.handleSubmit(() => {
-                if (!preview) return;
-                setAttempted(true);
-                if (unresolved) {
-                  const firstChoice = chosen.find(
-                    (entry) => !actionFor(entry.index),
-                  );
-                  const firstMissing = missingDescription[0];
-                  document
-                    .getElementById(
-                      firstChoice
-                        ? `voice-action-${firstChoice.index}`
-                        : firstMissing
-                          ? `voice-description-${firstMissing.index}`
-                          : "voice-import-conflict",
-                    )
-                    ?.focus();
+              onClick={() => {
+                if (submission) {
+                  void submitImport(submission);
                   return;
                 }
-                void submitImport({
-                  preview: preview.id,
-                  decisions: chosen.map((entry) => ({
-                    entry: entry.index,
-                    action: actionFor(entry.index) as VoiceImportAction,
-                    description:
-                      actionFor(entry.index) === "Skip" ||
-                      (entry.voice.description ?? "").trim()
-                        ? null
-                        : (descriptions[keyFor(entry.index)] ?? "").trim() ||
-                          null,
-                  })),
-                });
-              })();
-            }}
-          >
-            {submission ? (
-              <Trans>重试原导入请求</Trans>
-            ) : (
-              <Trans comment="把勾选并解决冲突的音色写入真实库">
-                导入所选音色
-              </Trans>
-            )}
-          </Button>
+                void form.handleSubmit(() => {
+                  if (!preview) return;
+                  setAttempted(true);
+                  if (unresolved) {
+                    const firstChoice = chosen.find(
+                      (entry) => !actionFor(entry.index),
+                    );
+                    const firstMissing = missingDescription[0];
+                    document
+                      .getElementById(
+                        firstChoice
+                          ? `voice-action-${firstChoice.index}`
+                          : firstMissing
+                            ? `voice-description-${firstMissing.index}`
+                            : "voice-import-conflict",
+                      )
+                      ?.focus();
+                    return;
+                  }
+                  void submitImport({
+                    preview: preview.id,
+                    decisions: chosen.map((entry) => ({
+                      entry: entry.index,
+                      action: actionFor(entry.index) as VoiceImportAction,
+                      description:
+                        actionFor(entry.index) === "Skip" ||
+                        (entry.voice.description ?? "").trim()
+                          ? null
+                          : (descriptions[keyFor(entry.index)] ?? "").trim() ||
+                            null,
+                    })),
+                  });
+                })();
+              }}
+            >
+              {submission ? (
+                <Trans>重试原导入请求</Trans>
+              ) : (
+                <Trans comment="把勾选并解决冲突的音色写入真实库">
+                  导入所选音色
+                </Trans>
+              )}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

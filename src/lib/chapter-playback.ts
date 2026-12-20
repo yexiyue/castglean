@@ -1,5 +1,7 @@
 import type {
+  ChapterAudioStatusView_Serialize,
   ChapterAudioUnitView_Serialize,
+  ListeningBookmark,
   Playback_Serialize,
 } from "./bindings";
 
@@ -96,6 +98,28 @@ export function bookmarkOffset(
   localSeconds: number,
 ) {
   return Math.round(entry.unit.bookmarkBaseMs + localSeconds * 1000);
+}
+
+/** Use the next contiguous clip at an exact boundary. A missing clip is not a skip. */
+export function bookmarkStart(
+  status: ChapterAudioStatusView_Serialize,
+  { unitIndex, offsetMs }: Pick<ListeningBookmark, "unitIndex" | "offsetMs">,
+) {
+  const index = status.units.findIndex((item) => item.index === unitIndex);
+  const unit = status.units[index];
+  if (!unit?.mediaId || unit.status !== "done" || !unit.durationMs) return null;
+  const pause = status.arrangement.pauses.find(
+    (item) => item.afterIndex === unitIndex,
+  );
+  if (offsetMs < unit.durationMs + (pause?.durationMs ?? 0))
+    return { unit, offsetMs, atEnd: false };
+  const following = status.units
+    .slice(index + 1)
+    .find((item) => item.status !== "empty");
+  if (following?.status === "done" && following.mediaId)
+    return { unit: following, offsetMs: 0, atEnd: false };
+  // If there is no playable successor, replay the last spoken unit.
+  return { unit, offsetMs: 0, atEnd: !following };
 }
 
 function playbackTimeline(

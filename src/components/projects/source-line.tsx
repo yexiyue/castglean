@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 /** Unanalysed source remains compact and keeps its original line coordinates. */
 export function SourceLine({
   line,
+  heading = false,
   highlight,
   showLineNumbers = false,
   located = false,
@@ -14,6 +15,7 @@ export function SourceLine({
   children,
 }: {
   line: TextLine;
+  heading?: boolean;
   highlight?: { start: number; end: number } | null;
   showLineNumbers?: boolean;
   located?: boolean;
@@ -31,6 +33,7 @@ export function SourceLine({
     // biome-ignore lint/a11y/useSemanticElements: This group contains selectable manuscript text and its actions, not form fields.
     <div
       data-source-row={line.line}
+      data-source-heading={heading || undefined}
       data-source-byte={line.start}
       role="group"
       aria-label={focusRow ? label : undefined}
@@ -99,7 +102,10 @@ export function SourceLine({
             onSelect?.(null);
           }
         }}
-        className="min-w-0 flex-1 font-sans text-sm leading-7 wrap-break-word whitespace-pre-wrap select-text"
+        className={cn(
+          "min-w-0 flex-1 font-sans leading-7 wrap-break-word whitespace-pre-wrap select-text",
+          heading ? "pb-3 text-xl font-semibold" : "text-base",
+        )}
       >
         {children ??
           (start < end ? (

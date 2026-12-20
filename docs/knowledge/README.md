@@ -12,6 +12,9 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [音色目录与应用发行的信任边界](decisions/voice-and-desktop-release.md) | 2026-12-20，音色非商业许可、目录原始字节、逐设备验证及应用更新与系统签名。 |
+| [后台窗口下的操作与焦点](lessons/desktop-webview-state.md) | 2026-12-19，macOS WKWebView 和浏览器。弹层、选中态、折叠与真实进度在暂停动画帧时的复现与处理，还包括试听切换和末尾书签。 |
+| [32 角色候选制作与听评](../../openspec/changes/add-official-voice-packs/candidate-round.md) | 194 条原创参考、776 对同稿克隆，覆盖统一离线听评和回读复核。[首期定稿](../../openspec/changes/add-official-voice-packs/first-edition.md)按发行人选择交付 22 声，保留设备差异与疑点。 |
 | [工程助手与章节任务](decisions/assistant-chapter-jobs.md) | 2026-12-12，主助手、固定章节列表和收听后台补分析的职责，SQLite v25 所有权、取消与恢复 |
 | [Rust 宿主审计与测试拆分](../../openspec/changes/refactor-rust-audio-host/validation.md#第二轮宿主审计) | 2026-12-12，ohmyrust 0.2.1 无豁免复查方法、测试路径识别、跨任务所有权与 macOS 验证范围 |
 | [音色选择器刷新后搜索词丢失](lessons/voice-picker-query.md) | 2026-12-12，Base UI 1.9.0 弹层输入框在章节刷新时保留查询的条件与回归方法 |
@@ -84,7 +87,7 @@
 | [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表。2026-12-15 [试听方案移到输入区](lessons/assistant-auditions.md)，步骤只展示进度。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
-| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-15 更新。独立角色声线和旁白占用规则，新章升级普通自动绑定，保留人工选择、代读与历史录音。固定参考配合短语气词，降低对白串读风险 |
+| [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-19 更新。Qwen 与 VoxCPM 共用预置画像，记录本机 19 个选角场景、个人音色临时授权和官方快照边界。[原创四声试验](../../openspec/changes/add-official-voice-packs/pilot-screening.md)覆盖双引擎同稿对照、跨进程合成、本机回读和混排辨声工具。[制作与分发](../../openspec/changes/add-official-voice-packs/production.md)记录独立音色 Dataset、分组路径、整库校验与正式发布条件。新增克隆模型顺序、连续合成内存预算、原包重发、重启后旧旁白沿用及 v3 库与包共用参考指纹的依据。AI 推荐按参考去重并保留其他角色的占用，改说明不换声，同 ID 换录音只使对应候选失效。新章升级普通自动绑定，保留人工选择、代读与历史录音。固定参考配合短语气词，降低对白串读风险 |
 | [本机模型推荐与个性化选角](../../openspec/changes/personalize-tts-routing/design.md) | 2026-12-09：本机兼容性与已有合成证据决定准备建议，盲听和单条评价按实际产物影响后续自动选择。涉及角色一致性、冷／热耗时与验证范围。评审修正记录和当前验证见[验收记录](../../openspec/changes/personalize-tts-routing/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
 | [声音绑定与会话配置审查](decisions/voice-binding-review.md) | 目录校验/删除竞争、选角工具注册与互斥、冻结证据与推理覆盖；领域查询与发布拆分，清理失效翻译和重复生成物，原生验收单列 |
@@ -121,7 +124,7 @@
 | [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
-| [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-15 更新。中文表达型模型的实测依据、资源门槛与 CPU 取舍，区分 AI 选角和即时合成的内存条件 |
+| [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-19 更新。中文预置与参考克隆分开选择，记录 Qwen 1.7B 和 VoxCPM 的适用条件、连续合成峰值与 CPU 取舍，区分 AI 选角和即时合成的内存条件 |
 | [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型。2026-12-15 补充按钮反馈后的最终几何断言 |
 | [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |

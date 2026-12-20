@@ -956,3 +956,53 @@ test("subagent directory loads an older transcript without starting work", async
   await expect(page.getByRole("button", { name: "子任务目录" })).toBeFocused();
   expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "agent_start").length)).toBe(1);
 });
+
+test("assistant distinguishes a failed connection read from an empty account, and retries without sending", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&holdLlmSnapshot=1");
+  await openRightView(page, "assistant");
+  const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  const setup = page.getByRole("button", { name: "配置助手模型" });
+  await expect(page.getByText("正在读取模型…", { exact: true })).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  await input.fill("保留我的问题");
+  await page.evaluate(() => window.fixture.finishLlmRead(true));
+  await expect(page.getByText("未能读取助手模型。")).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole("button", { name: "重新读取模型" }).press("Enter");
+  await expect(page.getByText("正在读取模型…", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.fixture.finishLlmRead(false));
+  await expect(setup).toBeVisible();
+  await expect(input).toHaveValue("保留我的问题");
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => window.fixture.unexpected)).toEqual([]);
+});
+
+test("switching assistant and properties never divides the pane, even before the exit frame", async ({ page }) => {
+  await page.goto(projectUrl);
+  await openRightView(page, "assistant");
+  const draft = page.getByRole("textbox", { name: "工程问题或补充说明" });
+  await draft.fill("还没发出去");
+  const hosts = page.locator(".workspace-pane [role=tabpanel]").filter({ hasNot: page.locator("[role=tabpanel]") });
+  // An outgoing, still-mounted panel must stop occupying space immediately.
+  await openRightView(page, "inspector");
+  await openRightView(page, "assistant");
+  await expect(draft).toHaveValue("还没发出去");
+  const underline = await page.getByRole("tab", { name: "AI 助手", exact: true }).evaluate((tab) => {
+    const style = getComputedStyle(tab, "::after");
+    return [style.opacity, style.transitionDuration];
+  });
+  expect(underline).toEqual(["1", "0s"]);
+  const visible = await hosts.evaluateAll((nodes) => {
+    const leaving = nodes.find((node) => node.inert);
+    if (!leaving) throw new Error("Expected a mounted inactive panel");
+    const wasHidden = leaving.hidden;
+    leaving.hidden = false;
+    leaving.setAttribute("data-ending-style", "");
+    const sizes = nodes.map((node) => node.offsetHeight);
+    leaving.hidden = wasHidden;
+    leaving.removeAttribute("data-ending-style");
+    return sizes.filter(Boolean);
+  });
+  expect(visible).toHaveLength(1);
+  expect(visible[0]).toBeGreaterThan(350);
+});

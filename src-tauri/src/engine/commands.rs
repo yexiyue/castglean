@@ -49,6 +49,17 @@ pub(crate) async fn list_models(
     .map_err(EngineCommandError::from)
 }
 
+/// Suggestions can reuse the full inventory already shown in the workspace.
+/// Never use this shortcut to admit a download, audition or chapter synthesis.
+pub(crate) async fn casting_models(
+    app: &tauri::AppHandle,
+) -> Result<std::sync::Arc<[ModelEntry]>, EngineCommandError> {
+    if let Some(entries) = catalog::cached_for_casting(&app.state::<EngineState>()) {
+        return Ok(entries);
+    }
+    routing_models(app).await
+}
+
 pub(crate) async fn routing_models(
     app: &tauri::AppHandle,
 ) -> Result<std::sync::Arc<[ModelEntry]>, EngineCommandError> {
@@ -216,7 +227,15 @@ pub(crate) async fn subscribe_model_resources(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
         let since = state.model_stream.sequence().map_err(anyhow::Error::msg)?;
-        let entries = tauri::async_runtime::block_on(catalog::resource_entries(&state))?;
+        let entries =
+            tauri::async_runtime::block_on(catalog::resource_entries(&state, |checked, total| {
+                let (Ok(checked), Ok(total)) = (u32::try_from(checked), u32::try_from(total))
+                else {
+                    return;
+                };
+                let _ = on_event
+                    .send(super::events::ModelResourceMessage::Inventory { checked, total });
+            }))?;
         state
             .model_stream
             .subscribe(owner, on_event, entries, since)

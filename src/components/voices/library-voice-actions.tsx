@@ -188,6 +188,7 @@ export function LibraryVoiceActions({
         <AuditionPanel
           layout="section"
           studio={studio}
+          duration={voice.duration}
           voice={{ kind: "library", id: voice.id }}
         />
       }

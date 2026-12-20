@@ -90,6 +90,7 @@ async fn automatic_cast_commits_the_full_chapter_and_preserves_existing_choices(
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -118,6 +119,77 @@ async fn automatic_cast_commits_the_full_chapter_and_preserves_existing_choices(
             reason: None,
         })
         && row.voice.as_ref() == choices.first()));
+}
+
+#[tokio::test]
+async fn library_only_cast_persists_one_clone_route_for_narration_and_fallback() {
+    use crate::voice_binding::{CastingScope, casting_needed, commit_cast, pool::CastingPool};
+    let (_root, db) = fixture_with_character("confirmed").await;
+    let source = crate::chapter_analysis::analysis_binding(&db, "project", "chapter")
+        .await
+        .unwrap();
+    let scope = CastingScope {
+        version_id: None,
+        targets: vec![
+            BindingTarget::Narrator,
+            BindingTarget::Character {
+                character_id: "hero".into(),
+            },
+        ],
+    };
+    let mut pool = CastingPool::from_voices(&[]);
+    for backend in ["qwen", "voxcpm"] {
+        pool.add_role(crate::voice_binding::LibraryRole {
+            narrator: None,
+            description: None,
+            id: "voice-abc_1".into(),
+            gender: None,
+            device: crate::engine::InferenceDevice::Cpu,
+
+            route: crate::voice_binding::CloneRoute {
+                fingerprint: "a".repeat(64),
+                backend: backend.into(),
+                model: "base".into(),
+                revision: "r1".into(),
+            },
+        });
+    }
+    commit_cast(&db, &source, "listen", &scope, &pool, None)
+        .await
+        .unwrap();
+    let rows = bindings(&db, "project").await.unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(row.voice, Some(library_voice()));
+        assert_eq!(row.clone_route.as_ref().unwrap().backend, "qwen");
+    }
+    assert!(rows.iter().any(|row| matches!(
+        row.origin,
+        Some(BindingOrigin::Automatic {
+            basis: AutomaticBasis::NarratorFallback,
+            ..
+        })
+    )));
+    // The next process starts with no personal casting permissions. Both
+    // existing bindings must survive the batch check and any racing commit.
+    let empty = CastingPool::from_voices(&[]);
+    assert!(
+        !casting_needed(&db, "project", &scope, &empty, None)
+            .await
+            .unwrap()
+    );
+    commit_cast(&db, &source, "reopened", &scope, &empty, None)
+        .await
+        .unwrap();
+    let restored = bindings(&db, "project").await.unwrap();
+    assert_eq!(restored.len(), rows.len());
+    for row in &rows {
+        let saved = restored.iter().find(|v| v.target == row.target).unwrap();
+        assert_eq!(saved.binding_id, row.binding_id);
+        assert_eq!(saved.revision, row.revision);
+        assert_eq!(saved.clone_route, row.clone_route);
+        assert_eq!(saved.origin, row.origin);
+    }
 }
 
 #[tokio::test]
@@ -182,7 +254,7 @@ fn v1_automatic_bindings_read_as_provisional() {
 
 #[tokio::test]
 async fn casting_needed_reports_missing_and_rematchable_bindings() {
-    use super::super::{CastingScope, presets::ReadyPresets};
+    use super::super::{CastingScope, pool::CastingPool};
     let preset = |voice: &str| VoiceRef::Preset {
         backend: "kokoro".into(),
         model: "zh".into(),
@@ -192,10 +264,10 @@ async fn casting_needed_reports_missing_and_rematchable_bindings() {
     let hero = BindingTarget::Character {
         character_id: "hero".into(),
     };
-    let two = ReadyPresets::from_voices(&[preset("one"), preset("two")]);
+    let two = CastingPool::from_voices(&[preset("one"), preset("two")]);
     async fn needed(
         db: &DatabaseConnection,
-        pool: &ReadyPresets,
+        pool: &CastingPool,
         targets: &[BindingTarget],
     ) -> bool {
         super::super::casting_needed(
@@ -280,6 +352,7 @@ async fn book_narrator_replaces_only_automatic_choices_and_reserves_its_voice_fi
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: old.clone(),
                 origin: origin.clone(),
             },
@@ -349,6 +422,7 @@ async fn missing_catalog_entries_are_rejected_but_receipts_survive_catalog_chang
                 0,
                 &empty,
                 BindingEdit::Bind {
+                    clone_route: None,
                     voice,
                     origin: BindingOrigin::Manual
                 }
@@ -368,6 +442,7 @@ async fn missing_catalog_entries_are_rejected_but_receipts_survive_catalog_chang
     );
     let command = uuid::Uuid::new_v4().to_string();
     let edit = BindingEdit::Bind {
+        clone_route: None,
         voice: library_voice(),
         origin: BindingOrigin::Manual,
     };
@@ -404,6 +479,7 @@ async fn bind_unbind_rebind_with_revisions_audit_and_replay() {
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -425,6 +501,7 @@ async fn bind_unbind_rebind_with_revisions_audit_and_replay() {
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -441,6 +518,7 @@ async fn bind_unbind_rebind_with_revisions_audit_and_replay() {
         1,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: VoiceRef::Preset {
                 backend: "cpu".into(),
                 model: "kokoro-zh".into(),
@@ -511,6 +589,7 @@ async fn command_replay_returns_original_receipt_once() {
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -526,6 +605,7 @@ async fn command_replay_returns_original_receipt_once() {
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -545,6 +625,7 @@ async fn command_replay_returns_original_receipt_once() {
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: VoiceRef::Library {
                     id: "voice-other".into()
                 },
@@ -574,6 +655,7 @@ async fn project_revision_and_target_guards_reject_stale_commands() {
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: library_voice(),
                 origin: BindingOrigin::Manual
             }
@@ -617,6 +699,7 @@ async fn project_revision_and_target_guards_reject_stale_commands() {
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: library_voice(),
                 origin: BindingOrigin::Manual
             }
@@ -634,6 +717,7 @@ async fn project_revision_and_target_guards_reject_stale_commands() {
         0,
         &catalog(),
         BindingEdit::Bind {
+            clone_route: None,
             voice: library_voice(),
             origin: BindingOrigin::Manual,
         },
@@ -658,6 +742,7 @@ async fn invalid_voice_refs_are_rejected_before_any_write() {
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: VoiceRef::Library { id: String::new() },
                 origin: BindingOrigin::Manual
             }
@@ -720,6 +805,7 @@ async fn references_span_projects_and_match_exact_voices() {
             0,
             &catalog(),
             BindingEdit::Bind {
+                clone_route: None,
                 voice: voice.clone(),
                 origin: BindingOrigin::Manual,
             },
@@ -767,4 +853,141 @@ async fn references_span_projects_and_match_exact_voices() {
     let after_unbind = references(&db, &voice).await.unwrap();
     assert_eq!(after_unbind.len(), 1);
     assert_eq!(after_unbind[0].project_id, "p2");
+}
+
+#[tokio::test]
+async fn library_route_is_explicit_persistent_and_revision_guarded() -> anyhow::Result<()> {
+    let (root, db) = fixture_with_character("confirmed").await;
+    let route = CloneRoute {
+        fingerprint: "c".repeat(64),
+        backend: "qwen".into(),
+        model: "1.7b-base".into(),
+        revision: "frozen-revision".into(),
+    };
+    let edit = |clone_route| BindingEdit::Bind {
+        voice: library_voice(),
+        origin: BindingOrigin::Manual,
+        clone_route,
+    };
+    let target = BindingTarget::Narrator;
+    let command = || uuid::Uuid::new_v4().to_string();
+    apply(
+        &db,
+        "project",
+        &target,
+        &command(),
+        1,
+        0,
+        &catalog(),
+        edit(None),
+    )
+    .await?;
+    let old = bindings(&db, "project").await?.remove(0);
+    assert_eq!(old.clone_route, None);
+    let confirm = command();
+    apply(
+        &db,
+        "project",
+        &target,
+        &confirm,
+        1,
+        1,
+        &catalog(),
+        edit(Some(route.clone())),
+    )
+    .await?;
+    assert_eq!(
+        apply(
+            &db,
+            "project",
+            &target,
+            &confirm,
+            1,
+            1,
+            &catalog(),
+            edit(None)
+        )
+        .await
+        .unwrap_err(),
+        BindingError::Conflict
+    );
+    db.close().await?;
+    let db = crate::database::open(&root.path().join("app.sqlite3")).await?;
+    let current = bindings(&db, "project").await?.remove(0);
+    assert_eq!(current.voice, old.voice);
+    assert_eq!(current.clone_route, Some(route));
+    assert_eq!(current.origin, Some(BindingOrigin::Manual));
+    assert_eq!(current.revision, 2);
+    apply(
+        &db,
+        "project",
+        &target,
+        &command(),
+        1,
+        2,
+        &catalog(),
+        BindingEdit::Unbind {
+            origin: BindingOrigin::Manual,
+        },
+    )
+    .await?;
+    assert!(bindings(&db, "project").await?[0].clone_route.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn binding_rows_use_one_format_and_reverse_queries_reject_corrupt_routes()
+-> anyhow::Result<()> {
+    let (_root, db) = fixture_with_character("confirmed").await;
+    let command = uuid::Uuid::new_v4().to_string();
+    let target = BindingTarget::Narrator;
+    let write = BindingWrite::new("project", &target, &command, 1, 0, &("manual", "test"))?;
+    let result = write
+        .apply(
+            &db,
+            &catalog(),
+            BindingEdit::Bind {
+                voice: library_voice(),
+                origin: BindingOrigin::Manual,
+                clone_route: None,
+            },
+        )
+        .await?;
+    assert_eq!(write.replay(&db).await?, Some(result));
+    let different = BindingWrite::new("project", &target, &command, 1, 0, &("suggestion", "test"))?;
+    assert_eq!(
+        different.replay(&db).await.unwrap_err(),
+        BindingError::Conflict
+    );
+    let row = find_row(&db, "project", &target).await?.unwrap();
+    assert_eq!(row.content["formatVersion"], 3);
+    assert!(row.content.get("cloneRoute").is_none());
+    assert_eq!(references(&db, &library_voice()).await?.len(), 1);
+    for invalid in [
+        serde_json::json!({"formatVersion": 4}),
+        serde_json::json!({"formatVersion": 2, "cloneRoute": {
+            "fingerprint": "a".repeat(64), "backend": "qwen", "model": "1.7b-base", "revision": "r"
+        }}),
+        serde_json::json!({"cloneRoute": {
+            "fingerprint":"broken", "backend":"qwen", "model":"1.7b-base", "revision":"r"
+        }}),
+        serde_json::json!({"voice": {"kind":"library", "id":"../file"}}),
+    ] {
+        let mut data = row.content.clone();
+        data.as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        let mut update = row.clone().into_active_model();
+        update.content = Set(data);
+        update.update(&db).await?;
+        assert_eq!(
+            bindings(&db, "project").await.unwrap_err(),
+            BindingError::InvalidData
+        );
+        assert_eq!(
+            references(&db, &library_voice()).await.unwrap_err(),
+            BindingError::InvalidData
+        );
+    }
+    Ok(())
 }

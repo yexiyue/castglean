@@ -8,17 +8,24 @@ export const locales = {
 
 export type LocaleKey = keyof typeof locales;
 
-export const defaultLocale: LocaleKey = "zh";
+export const defaultLocale = "zh" satisfies LocaleKey;
+
+// main.tsx registers the source catalog before rendering the first route.
+const lazyCatalogs = {
+  en: () => import("../locales/en/messages.po"),
+};
 
 /** 收窄任意字符串（如持久化偏好读出的值）到受支持的语言。 */
 export function isLocaleKey(value: string): value is LocaleKey {
-  return value in locales;
+  return Object.hasOwn(locales, value);
 }
 
-/** 动态加载并激活指定语言；Vite 插件负责把 .po 编译为可导入模块。 */
+/** Switching back to the source language never depends on a network request. */
 export async function dynamicActivate(locale: LocaleKey) {
-  const { messages } = await import(`../locales/${locale}/messages.po`);
-  i18n.load(locale, messages);
+  if (locale !== defaultLocale) {
+    const { messages } = await lazyCatalogs[locale]();
+    i18n.load(locale, messages);
+  }
   i18n.activate(locale);
   document.documentElement.lang = locale;
 }

@@ -17,12 +17,14 @@ export function ChapterTransport({
   queue,
   versionId,
   preview,
+  firstListen,
   primaryButton,
 }: {
   player: ChapterPlayerSession;
   queue: PlaybackQueueState;
   versionId?: string | null;
   preview?: { label: string; start: () => void };
+  firstListen?: { label: string; start: () => void; disabled: boolean };
   primaryButton?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useLingui();
@@ -58,27 +60,46 @@ export function ChapterTransport({
     <div
       className={cn(
         "col-start-2 flex h-11 items-center gap-1.5",
-        !action && !queue.previous && !queue.next && "invisible",
+        !firstListen &&
+          !action &&
+          !queue.previous &&
+          !queue.next &&
+          "invisible",
       )}
     >
       <ChapterSkipButton queue={queue} direction="previous" />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              ref={primaryButton}
-              size="icon"
-              className="rounded-full"
-              aria-label={label}
-              disabled={!action}
-              onClick={() => action?.()}
-            />
-          }
+      {firstListen && !action ? (
+        <Button
+          ref={primaryButton}
+          data-action="chapter-audio-primary"
+          data-transport-primary=""
+          disabled={firstListen.disabled}
+          onClick={firstListen.start}
+          className="px-4"
         >
-          <Icon />
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+          <PlayIcon data-icon="inline-start" />
+          {firstListen.label}
+        </Button>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                ref={primaryButton}
+                data-transport-primary=""
+                size="icon"
+                className="rounded-full"
+                aria-label={label}
+                disabled={!action}
+                onClick={() => action?.()}
+              />
+            }
+          >
+            <Icon />
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      )}
       <ChapterSkipButton queue={queue} direction="next" />
     </div>
   );

@@ -195,16 +195,7 @@ pub(crate) enum NarratorFallbackReason {
     NoVoice,
 }
 
-/// `voice_bindings.content`. `voice: None` marks an unbound target whose row and
-/// history are kept.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct StoredBinding {
-    pub format_version: u32,
-    pub voice: Option<VoiceRef>,
-    pub origin: Option<BindingOrigin>,
-    pub updated_at: String,
-}
+pub(crate) use super::route::CloneRoute;
 
 /// How the current profile text came to be; suggestion adoption never overwrites
 /// human edits.
@@ -215,14 +206,7 @@ pub(crate) enum ProfileProvenance {
     Suggestion { run_id: String },
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum VoiceGender {
-    Female,
-    Male,
-}
+pub(crate) use crate::voices::VoiceGender;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -284,6 +268,15 @@ pub(crate) struct StoredProfile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CatalogVoice {
+    /// Local only. Used to distinguish references from their display labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Frozen hints from a verified installation or a personal choice.
+    /// Neither changes the resolving identity of a library voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gender: Option<VoiceGender>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narrator: Option<bool>,
     pub id: String,
     pub name: String,
     pub description: Option<String>,
@@ -293,6 +286,11 @@ pub(crate) struct CatalogVoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PresetCatalogEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    /// Frozen matching guidance, excluded from the live catalog identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub backend: String,
     pub model: String,
     pub voice: String,
@@ -318,6 +316,7 @@ impl CatalogSnapshot {
             .map(|voice| {
                 (
                     voice.id.as_str(),
+                    voice.fingerprint.as_deref(),
                     voice.name.as_str(),
                     voice.description.as_deref(),
                 )
@@ -355,6 +354,8 @@ pub(crate) struct CastingEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CastingCharacterInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_gender: Option<EffectiveGender>,
     pub character_id: String,
     pub display_name: String,
     pub aliases: Vec<String>,
@@ -366,8 +367,39 @@ pub(crate) struct CastingCharacterInput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct BindingSnapshot {
+    /// The reference confirmed by the user may no longer have the same local ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
     pub target_key: String,
     pub voice_key: String,
+}
+
+impl BindingSnapshot {
+    /// A confirmed recording retains its identity when its ID is absent. An
+    /// ID-only selection reserves what the catalog had when the task started.
+    pub(super) fn freeze(
+        target: &BindingTarget,
+        voice: &VoiceRef,
+        confirmed: Option<String>,
+        catalog: &CatalogSnapshot,
+    ) -> Self {
+        let fingerprint = confirmed.or_else(|| {
+            let VoiceRef::Library { id } = voice else {
+                return None;
+            };
+            catalog
+                .library
+                .iter()
+                .find(|item| item.id == *id)?
+                .fingerprint
+                .clone()
+        });
+        Self {
+            target_key: target.storage_key(),
+            voice_key: voice.key(),
+            fingerprint,
+        }
+    }
 }
 
 /// A current profile as frozen for a casting run.
@@ -423,6 +455,9 @@ pub(crate) fn character_digest(characters: &[(String, u32)]) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SuggestedVoice {
+    /// Taken from the frozen catalog, never from a model response.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
     pub voice: VoiceRef,
     pub label: String,
     pub reason: String,
@@ -658,17 +693,25 @@ mod tests {
         let left = CatalogSnapshot {
             library: vec![
                 CatalogVoice {
+                    fingerprint: None,
+                    gender: None,
+                    narrator: None,
                     id: "voice-a".to_owned(),
                     name: "A".to_owned(),
                     description: Some("低沉男声".to_owned()),
                 },
                 CatalogVoice {
+                    fingerprint: None,
+                    gender: None,
+                    narrator: None,
                     id: "voice-b".to_owned(),
                     name: "B".to_owned(),
                     description: None,
                 },
             ],
             presets: vec![PresetCatalogEntry {
+                ready: None,
+                description: None,
                 backend: "cpu".to_owned(),
                 model: "kokoro".to_owned(),
                 voice: "zf_1".to_owned(),
@@ -689,6 +732,9 @@ mod tests {
     fn catalog_digest_preserves_metadata_field_boundaries() {
         let left = CatalogSnapshot {
             library: vec![CatalogVoice {
+                fingerprint: None,
+                gender: None,
+                narrator: None,
                 id: "voice-a".into(),
                 name: "a|b".into(),
                 description: Some("c".into()),
@@ -719,6 +765,8 @@ mod tests {
         let first = CatalogSnapshot {
             library: vec![],
             presets: vec![PresetCatalogEntry {
+                ready: None,
+                description: None,
                 backend: "a/b".into(),
                 model: "c".into(),
                 voice: "d".into(),

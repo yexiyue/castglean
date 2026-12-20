@@ -1,11 +1,14 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Property, PropertyGroup } from "@/components/detail-properties";
-import { AudioWaveformIcon, CpuIcon } from "@/components/icons";
+import { Disclosure } from "@/components/disclosure";
+import { AudioWaveformIcon } from "@/components/icons";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import type { ModelEntry } from "@/lib/bindings";
 import {
   formatBytes,
   missingBytes,
   modelCategory,
+  resourceProgress,
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
@@ -19,18 +22,11 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
       : (entry.resource.Missing ??
         entry.resource.Partial ??
         entry.resource.Failed);
-  const transfer =
-    typeof entry.resource === "string"
-      ? null
-      : (entry.resource.Downloading ?? entry.resource.Paused);
   const remaining =
     pendingResource?.missing_bytes === null ||
-    (state === "Failed" && pendingResource?.missing_bytes === 0) ||
-    transfer?.total_bytes === null ||
-    (transfer !== null && transfer?.downloaded_bytes === null)
+    (state === "Failed" && pendingResource?.missing_bytes === 0)
       ? null
       : missingBytes(entry.resource);
-  const showPendingSize = !["Ready", "Preparing"].includes(state);
   const supported = (value: boolean) =>
     value ? (
       <span className="font-medium text-foreground">
@@ -42,11 +38,18 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
       </span>
     );
   return (
-    <div className="flex flex-col gap-5" data-slot="model-properties">
-      <PropertyGroup
-        title={<Trans comment="模型计算后端与可用设备分组">运行设备</Trans>}
-        icon={CpuIcon}
-      >
+    <div className="flex flex-col gap-4" data-slot="model-properties">
+      <dl className="flex flex-col gap-2">
+        {modelCategory(entry) === "analysis" && (
+          <Property label={<Trans>能力</Trans>}>
+            <Trans>情绪分类</Trans>
+          </Property>
+        )}
+        {!resourceProgress(entry.resource) && (
+          <Property label={<Trans>资源状态</Trans>}>
+            <ResourceStateBadge resource={entry.resource} />
+          </Property>
+        )}
         <Property
           label={
             <Trans comment="当前机器能用于此模型的计算设备">本机可用</Trans>
@@ -57,28 +60,14 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
             .join(" / ") ||
             t({ comment: "没有可用的模型计算设备", message: "无可用设备" })}
         </Property>
-        <Property
-          secondary
-          label={<Trans comment="此应用构建支持的计算设备">构建支持</Trans>}
-        >
-          {entry.compiled_devices
-            .map((device) => synthesisDeviceLabel(device))
-            .join(" / ") || "—"}
-        </Property>
-        {showPendingSize && (
+        {pendingResource && (
           <Property
             label={<Trans comment="尚需准备的模型资源大小">待准备资源</Trans>}
           >
-            <span className="tabular-nums">
-              {state === "Paused" &&
-              typeof entry.resource !== "string" &&
-              entry.resource.Interrupted
-                ? "—"
-                : formatBytes(remaining)}
-            </span>
+            <span className="tabular-nums">{formatBytes(remaining)}</span>
           </Property>
         )}
-      </PropertyGroup>
+      </dl>
       {modelCategory(entry) === "speech" && (
         <div className="border-t border-border pt-4">
           <PropertyGroup
@@ -113,6 +102,21 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
           </PropertyGroup>
         </div>
       )}
+      <Disclosure title={<Trans>技术详情</Trans>} className="border-t pt-2">
+        <dl className="mt-2 flex flex-col gap-2">
+          <Property secondary label={<Trans>模型标识</Trans>}>
+            {entry.backend}/{entry.model || "—"}
+          </Property>
+          <Property
+            secondary
+            label={<Trans comment="此应用构建支持的计算设备">构建支持</Trans>}
+          >
+            {entry.compiled_devices
+              .map((device) => synthesisDeviceLabel(device))
+              .join(" / ") || "—"}
+          </Property>
+        </dl>
+      </Disclosure>
     </div>
   );
 }

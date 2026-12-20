@@ -90,7 +90,7 @@ try {
   assert.equal(await voiceDetail.getByRole("combobox", { name: "模型", exact: true }).count(), 0);
   assert.equal(await voiceDetail.getByRole("textbox", { name: "试听文本" }).isVisible(), true);
   assert.equal(await voiceDetail.getByText("很长的模型名称用于区分不同来源和确认可访问名称", { exact: true }).count(), 1);
-  for (const node of [voiceTitle, voiceDetail.locator('[data-slot="detail-hero-panel"]').getByText("很长的模型名称用于区分不同来源和确认可访问名称", { exact: true })]) {
+  for (const node of [voiceTitle, voiceDetail.locator('[data-slot="preset-source"]').getByText("很长的模型名称用于区分不同来源和确认可访问名称", { exact: true })]) {
     assert.equal(await node.evaluate(el => getComputedStyle(el).textOverflow), "clip");
     assert.equal(await node.evaluate(el => el.scrollWidth <= el.clientWidth), true);
   }

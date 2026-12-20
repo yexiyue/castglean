@@ -551,7 +551,7 @@ const ThreadScrollToBottom: FC<{ running?: boolean }> = ({
         variant="outline"
         data-running={active ? "true" : undefined}
         className={cn(
-          "aui-thread-scroll-to-bottom absolute bottom-full left-1/2 z-30 mb-2.5 size-8 -translate-x-1/2 rounded-full border-border/80 bg-card/90 bg-clip-border shadow-xs backdrop-blur-md hover:bg-accent disabled:invisible",
+          "aui-thread-scroll-to-bottom absolute bottom-full left-1/2 z-30 mb-2.5 size-8 -translate-x-1/2 rounded-full border-border bg-card shadow-xs hover:bg-accent disabled:invisible",
           active && "aui-thread-scroll-to-bottom-running",
         )}
       >
@@ -1012,7 +1012,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="grid auto-rows-auto grid-cols-[minmax(36px,1fr)_minmax(0,max-content)] content-start gap-y-2 [&:where(>*)]:col-start-2"
+      className="grid auto-rows-auto grid-cols-[minmax(36px,1fr)_minmax(0,max-content)] content-start gap-y-0.5 [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">

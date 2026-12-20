@@ -1,9 +1,9 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
-import { useListeningBatch } from "@/hooks/use-listening-batch";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
+import { useListeningBatch } from "@/hooks/use-listening-batch";
 import {
   type ChapterAudioDeviceChoice,
   type ChapterAudioInput,
@@ -15,6 +15,7 @@ import {
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
 import { useChapterPlayback } from "./chapter-playback-provider";
 import { useSegmentPlayback } from "./use-segment-playback";
+import type { useWorkspaceAudioDialogs } from "./use-workspace-audio-dialogs";
 
 /** Owns chapter audio preferences and publishes the selected chapter to the desktop player. */
 export function useWorkspaceChapterAudio({
@@ -24,6 +25,7 @@ export function useWorkspaceChapterAudio({
   readOnly,
   analysisVersion,
   analysisRevision,
+  dialogs: { activeAudioDialog, setAudioDialog, showAudioDialog },
   afterPauseExit,
   isCurrentChapter,
 }: {
@@ -33,6 +35,7 @@ export function useWorkspaceChapterAudio({
   readOnly: boolean;
   analysisVersion: string | null | undefined;
   analysisRevision: number | undefined;
+  dialogs: ReturnType<typeof useWorkspaceAudioDialogs>;
   afterPauseExit: (action: () => void | Promise<void>) => Promise<boolean>;
   isCurrentChapter: () => boolean;
 }) {
@@ -92,18 +95,6 @@ export function useWorkspaceChapterAudio({
         : { mode: "multi_role", device: audioDevice },
     [audioMode, selectedNarrator, audioDevice],
   );
-  const audioDialogTrigger = useRef<HTMLElement | false | null>(null);
-  const [audioDialog, setAudioDialog] = useState<{
-    chapterId: string;
-    view: "settings" | "check";
-  } | null>(null);
-  const activeAudioDialog =
-    audioDialog &&
-    visible &&
-    (audioDialog.view === "settings" || audioDialog.chapterId === chapterId)
-      ? audioDialog.view
-      : null;
-
   const { prepared } = useListeningBatch(readOnly ? undefined : project.id);
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
@@ -147,18 +138,6 @@ export function useWorkspaceChapterAudio({
     audio.status,
     player,
   );
-  function showAudioDialog(
-    view: "settings" | "check",
-    trigger = document.activeElement,
-  ) {
-    if (!activeAudioDialog)
-      audioDialogTrigger.current =
-        trigger instanceof HTMLElement && trigger !== document.body
-          ? trigger
-          : null;
-    setAudioDialog({ chapterId: chapterId, view });
-  }
-
   function openChapterAudioSettings() {
     void afterPauseExit(() => {
       if (activeAudioDialog === "settings") {
@@ -170,12 +149,6 @@ export function useWorkspaceChapterAudio({
         settings.request({ kind: "dismiss_guide" });
       showAudioDialog("settings");
     });
-  }
-
-  function closeAudioDialogFor(action: () => void) {
-    audioDialogTrigger.current = false;
-    setAudioDialog(null);
-    action();
   }
 
   const [listenRequest, setListenRequest] = useState<{
@@ -246,12 +219,7 @@ export function useWorkspaceChapterAudio({
     returnToPlayback,
     clearReturn,
     segmentPlayback,
-    activeAudioDialog,
-    audioDialogTrigger,
-    setAudioDialog,
-    showAudioDialog,
     openChapterAudioSettings,
-    closeAudioDialogFor,
     startChapterAudio,
   };
 }

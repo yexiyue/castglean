@@ -65,7 +65,6 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
 function TableRow({
   className,
   interactive = false,
-  progress,
   ...props
 }: React.ComponentProps<"tr"> & {
   /**
@@ -75,31 +74,16 @@ function TableRow({
    * 逃出整行、铺满窗口，导致点击任何位置都触发行内操作。
    */
   interactive?: boolean;
-  /**
-   * 行底进度条（0–100）。由 `list-progress` 以行背景的渐变在底边画 3px 细条：
-   * 表格行在 WebKit 不可定位，不能靠行内绝对定位的子元素来画。paused 用弱化色。
-   */
-  progress?: { value: number; paused?: boolean } | null;
 }) {
-  const percent =
-    progress == null ? null : Math.min(100, Math.max(0, progress.value));
   return (
     <tr
       data-slot="table-row"
       data-interactive={interactive || undefined}
-      data-progress={percent === null ? undefined : percent}
-      data-progress-paused={progress?.paused || undefined}
       className={cn(
         "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
         interactive && "cursor-pointer",
-        percent === null ? undefined : "list-progress",
         className,
       )}
-      style={
-        percent === null
-          ? undefined
-          : ({ "--list-progress": `${percent}%` } as React.CSSProperties)
-      }
       {...props}
     />
   );

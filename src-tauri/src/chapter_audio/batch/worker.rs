@@ -208,7 +208,7 @@ async fn chapter(
         return checkpoint(app, db, batch, index, ChapterStage::Reused).await;
     }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
-        let choices = voice_binding::ready_presets(
+        let choices = voice_binding::casting_pool(
             app,
             batch.device,
             &batch.project,

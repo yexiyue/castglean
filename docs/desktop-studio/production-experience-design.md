@@ -1,5 +1,7 @@
 # 制作体验设计规范（候选）
 
+> 2026-12-19 更新。本文记录候选方案。收听入口、本书音频设置、助手与制作结果的现行行为见[桌面流程](../../openspec/changes/streamline-desktop-listening/design.md)。
+
 日期：2026-11-13。状态：设计中，尚未在产品实现或完成原生验收。执行项和行为契约见 [重设计变更](../../openspec/changes/redesign-production-experience/)。
 
 2026-11-13 后续决定：用户已选择[静阅青设计系统方向](design-system-proposal.md)，并要求通过语义 token、共享组件和 Tailwind 约束保持一致。下文视觉数值仍为早期候选，后续以静阅青方案及实际组件验证收敛，不把本页候选表当作已批准或已实现 token。

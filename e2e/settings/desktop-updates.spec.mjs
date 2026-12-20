@@ -13,10 +13,16 @@ test("update download progress only reports a fraction after the total is known"
   await expect(progress).toBeVisible();
   await expect(progress).not.toHaveAttribute("aria-valuenow");
   await expect(progress).toHaveAttribute("aria-valuetext", "进行中");
+  const ratio = () => progress.locator("[data-slot=progress-indicator]").evaluate((el) => el.offsetWidth / el.parentElement.offsetWidth);
+  await expect.poll(ratio).toBeCloseTo(1 / 3, 2);
   await report(2048);
   await expect(progress).toHaveAttribute("aria-valuenow", "512");
   await expect(progress).toHaveAttribute("aria-valuemax", "2048");
   await expect(progress).toHaveAttribute("aria-valuetext", "25%");
+  await expect.poll(ratio).toBeCloseTo(0.25, 2);
+  await report(null);
+  await expect(progress).not.toHaveAttribute("aria-valuenow");
+  await expect.poll(ratio).toBeCloseTo(1 / 3, 2);
 });
 
 test("a downloaded desktop update waits for active tasks before installation", async ({ page }) => {

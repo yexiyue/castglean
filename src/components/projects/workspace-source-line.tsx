@@ -7,6 +7,7 @@ import { SourceLine } from "./source-line";
 
 export function WorkspaceSourceLine({
   line,
+  heading,
   projectId,
   chapterId,
   playback,
@@ -24,6 +25,7 @@ export function WorkspaceSourceLine({
   onSegmentSelect,
 }: {
   line: TextLine;
+  heading: boolean;
   projectId: string;
   chapterId: string;
   playback: Pick<ChapterPlayerSession["state"], "target" | "unit">;
@@ -60,6 +62,7 @@ export function WorkspaceSourceLine({
   return (
     <SourceLine
       line={line}
+      heading={heading}
       highlight={highlight}
       showLineNumbers={showLineNumbers}
       located={located}

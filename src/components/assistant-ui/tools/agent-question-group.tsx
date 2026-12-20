@@ -5,6 +5,7 @@ import {
 } from "@assistant-ui/react-ag-ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -20,6 +21,7 @@ type Props = {
   projectId: string;
   sessionId: string;
   interrupts: readonly unknown[];
+  recovery?: ReactNode;
   blocked: boolean;
   accept: (submit: () => Promise<void>) => Promise<void>;
 };
@@ -29,6 +31,7 @@ export function AgentQuestionGroup({
   projectId,
   sessionId,
   interrupts,
+  recovery,
   blocked,
   accept,
 }: Props) {
@@ -64,7 +67,8 @@ export function AgentQuestionGroup({
       ref={form}
       id={`agent-answers-${sessionId}`}
       aria-label={t`任务回答`}
-      className="space-y-3 py-3"
+      data-slot="session-questions"
+      className="flex max-h-[min(48dvh,24rem)] min-h-0 flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (
@@ -110,76 +114,85 @@ export function AgentQuestionGroup({
         )(event);
       }}
     >
-      {questions.map((question, index) => (
-        <Field key={question.id}>
-          <FieldLabel
-            htmlFor={`${id}-${index}`}
-            className="wrap-anywhere whitespace-pre-wrap"
+      <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-1">
+        {questions.map((question, index) => (
+          <Field key={question.id}>
+            <FieldLabel
+              htmlFor={`${id}-${index}`}
+              className="wrap-anywhere whitespace-pre-wrap"
+            >
+              {question.message ?? t`任务需要你的回答`}
+            </FieldLabel>
+            {supported ? (
+              <Controller
+                control={fields.control}
+                name={`answers.${index}`}
+                render={({ field }) => (
+                  <Textarea
+                    id={`${id}-${index}`}
+                    name={field.name}
+                    ref={field.ref}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    aria-required="true"
+                    aria-invalid={!!fields.formState.errors.answers?.[index]}
+                    aria-describedby={
+                      fields.formState.errors.answers?.[index]
+                        ? `${id}-error`
+                        : undefined
+                    }
+                    disabled={sending || blocked}
+                    className="max-h-32 min-h-16 resize-none"
+                    onCompositionStart={() => {
+                      composing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      composing.current = false;
+                    }}
+                    onChange={(event) => {
+                      field.onChange(event);
+                      const value = event.target.value;
+                      setDrafts((current) => ({
+                        ...current,
+                        [question.id]: value,
+                      }));
+                    }}
+                  />
+                )}
+              />
+            ) : null}
+          </Field>
+        ))}
+        {!supported ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            <Trans>此问题的回答形式暂不支持，已保留任务。</Trans>
+          </p>
+        ) : null}
+        {invalid ? (
+          <p
+            id={`${id}-error`}
+            role="alert"
+            className="text-xs text-destructive"
           >
-            {question.message ?? t`任务需要你的回答`}
-          </FieldLabel>
-          {supported ? (
-            <Controller
-              control={fields.control}
-              name={`answers.${index}`}
-              render={({ field }) => (
-                <Textarea
-                  id={`${id}-${index}`}
-                  name={field.name}
-                  ref={field.ref}
-                  value={field.value}
-                  onBlur={field.onBlur}
-                  aria-required="true"
-                  aria-invalid={!!fields.formState.errors.answers?.[index]}
-                  aria-describedby={
-                    fields.formState.errors.answers?.[index]
-                      ? `${id}-error`
-                      : undefined
-                  }
-                  disabled={sending || blocked}
-                  className="max-h-40 min-h-20"
-                  onCompositionStart={() => {
-                    composing.current = true;
-                  }}
-                  onCompositionEnd={() => {
-                    composing.current = false;
-                  }}
-                  onChange={(event) => {
-                    field.onChange(event);
-                    const value = event.target.value;
-                    setDrafts((current) => ({
-                      ...current,
-                      [question.id]: value,
-                    }));
-                  }}
-                />
-              )}
-            />
-          ) : null}
-        </Field>
-      ))}
-      {!supported ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          <Trans>此问题的回答形式暂不支持，已保留任务。</Trans>
-        </p>
-      ) : null}
-      {invalid ? (
-        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
-          <Trans>请填写全部回答后继续。</Trans>
-        </p>
-      ) : null}
-      {failed ? (
-        <p role="alert" className="text-xs text-destructive">
-          <Trans>回答未能提交，输入已保留。受理未确认时请先核对原请求。</Trans>
-        </p>
-      ) : null}
-      {supported && !ready ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          <Trans>正在恢复回答入口…</Trans>
-        </p>
-      ) : null}
+            <Trans>请填写全部回答后继续。</Trans>
+          </p>
+        ) : null}
+        {failed ? (
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>
+              回答未能提交，输入已保留。受理未确认时请先核对原请求。
+            </Trans>
+          </p>
+        ) : null}
+        {supported && !ready ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            <Trans>正在恢复回答入口…</Trans>
+          </p>
+        ) : null}
+        {recovery}
+      </div>
       {supported ? (
-        <ApprovalActions>
+        <ApprovalActions className="shrink-0 justify-end px-1">
           <Button
             type="submit"
             size="sm"

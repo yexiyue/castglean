@@ -37,8 +37,8 @@ import type { SettingsSection } from "@/lib/settings-navigation";
 import { LlmSettings } from "./llm-settings";
 import { SettingsColumns } from "./settings-columns";
 import { SettingsPageHeader } from "./settings-page-header";
-import { SpeechSettings } from "./speech-settings";
 import { ShortcutHelp } from "./shortcut-help";
+import { SpeechSettings } from "./speech-settings";
 
 export function SettingsPanel({
   active,
@@ -189,7 +189,7 @@ export function SettingsPanel({
                     category.id === activeSection ? "secondary" : "ghost",
                   size: null,
                   className:
-                    "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left aria-[current=page]:bg-foreground/8",
+                    "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left transition-none aria-[current=page]:bg-foreground/8",
                 })}
                 aria-current={
                   category.id === activeSection ? "page" : undefined

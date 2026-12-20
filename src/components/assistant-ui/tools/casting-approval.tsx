@@ -152,7 +152,7 @@ export function CastingApproval({
       ref={panel}
       id={id}
       data-slot="casting-approval"
-      className="mb-1 min-w-0 rounded-xl border bg-background text-sm"
+      className="mb-1 min-w-0 rounded-lg border bg-background text-sm"
     >
       <FieldSet
         className="block min-w-0"

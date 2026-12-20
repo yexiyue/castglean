@@ -2,9 +2,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::{
-    presets::ReadyPresets,
+    pool::CastingPool,
     store::BindingView,
-    tags::gender as voice_gender,
     types::{
         AutomaticBasis::{self, Matched, Narrator, NarratorFallback, Provisional},
         BindingError, BindingOrigin, BindingTarget, EffectiveGender, NarratorFallbackReason,
@@ -13,7 +12,9 @@ use super::{
 };
 
 /// Bindings and effective genders of one project.
+#[derive(Default)]
 pub(super) struct CastingFacts {
+    pub profiles: BTreeMap<String, String>,
     pub bindings: Vec<BindingView>,
     pub genders: BTreeMap<String, EffectiveGender>,
 }
@@ -60,7 +61,7 @@ impl<'a> OpenTarget<'a> {
     fn resolve(
         target: &BindingTarget,
         facts: &'a CastingFacts,
-        pool: &ReadyPresets,
+        pool: &CastingPool,
     ) -> Option<Self> {
         let gender = target
             .character_id()
@@ -73,7 +74,9 @@ impl<'a> OpenTarget<'a> {
             _ if old.is_some() => return None,
             _ => (Provisional, None),
         };
-        if old.is_some_and(|voice| !pool.contains(voice)) {
+        if let (Some(binding), Some(voice)) = (row, old)
+            && !pool.can_reuse(voice, binding.clone_route.as_ref())
+        {
             return None;
         }
         Some(Self {
@@ -97,7 +100,8 @@ fn narrator_voice<'a>(
     row: Option<&'a BindingView>,
     occupied: &Occupied<'_>,
     preferred: Option<&'a VoiceRef>,
-    pool: &'a ReadyPresets,
+    profile: &str,
+    pool: &'a CastingPool,
 ) -> Option<&'a VoiceRef> {
     let current = row.and_then(|row| row.voice.as_ref());
     let chosen_by_person = row.is_some_and(|row| {
@@ -108,18 +112,22 @@ fn narrator_voice<'a>(
     }
     preferred
         .or(current)
-        .or_else(|| pool.narrator_avoiding(|voice| occupied.count(voice) > 0))
+        .or_else(|| pool.narrator_avoiding(profile, |voice| occupied.count(voice) > 0))
 }
 
 /// The current voice when it already serves the target.
-fn retained<'a>(open: &OpenTarget<'a>, occupied: &Occupied<'_>) -> Option<&'a VoiceRef> {
+fn retained<'a>(
+    open: &OpenTarget<'a>,
+    occupied: &Occupied<'_>,
+    pool: &CastingPool,
+) -> Option<&'a VoiceRef> {
     let voice = open.distinct_old()?;
     let serves = match open.gender {
         None => true,
         // A known gender keeps a voice of that gender which is confirmed, or
         // which no other binding shares.
         Some(gender) => {
-            voice_gender(voice) == Some(gender)
+            pool.gender(voice) == Some(gender)
                 && (open.basis == Matched || occupied.count(voice) == 1)
         }
     };
@@ -129,7 +137,7 @@ fn retained<'a>(open: &OpenTarget<'a>, occupied: &Occupied<'_>) -> Option<&'a Vo
 pub(super) fn assign<'a>(
     targets: &'a [BindingTarget],
     facts: &'a CastingFacts,
-    pool: &'a ReadyPresets,
+    pool: &'a CastingPool,
     preferred: Option<&'a VoiceRef>,
 ) -> Result<Vec<Assignment<'a>>, BindingError> {
     let narrator_row = facts
@@ -155,25 +163,43 @@ pub(super) fn assign<'a>(
             && !fallbacks.contains(&binding.target)
             && let Some(voice) = &binding.voice
         {
-            occupied.claim(voice);
+            occupied.claim(pool.reservation(voice, binding.clone_route.as_ref()));
         }
     }
-    let narrator = narrator_voice(narrator_row, &occupied, preferred, pool);
-    let ready_narrator = narrator.filter(|voice| pool.contains(voice));
+    let profile = |key: &str| facts.profiles.get(key).map_or("", String::as_str);
+    let narrator = narrator_voice(
+        narrator_row,
+        &occupied,
+        preferred,
+        profile("narrator"),
+        pool,
+    );
+    let current_narrator = narrator_row.filter(|row| row.voice.as_ref() == narrator);
+    let saved_narrator = current_narrator.and_then(|row| row.clone_route.as_ref());
+    let ready_narrator = narrator.filter(|voice| match current_narrator {
+        Some(_) => pool.can_reuse(voice, saved_narrator),
+        None => pool.contains(voice),
+    });
     if let Some(voice) = narrator {
-        occupied.claim(voice);
+        occupied.claim(pool.reservation(voice, saved_narrator));
     }
     let mut changes = Vec::new();
     let mut narrator_required = targets.contains(&BindingTarget::Narrator);
     // Known genders choose first. Each group keeps the chapter's first-appearance order.
     for (target, open) in known.into_iter().chain(unknown) {
         let own_claim = open.distinct_old();
-        let choice = pool.best_role(narrator, target, retained(&open, &occupied), |voice| {
-            let free = occupied.count(voice) <= usize::from(own_claim == Some(voice));
-            free && open
-                .gender
-                .is_none_or(|gender| voice_gender(voice) == Some(gender))
-        });
+        let choice = pool.best_role(
+            narrator,
+            target,
+            profile(&crate::tts_routing::target_key(target)),
+            retained(&open, &occupied, pool),
+            |voice| {
+                let free = occupied.count(voice) <= usize::from(own_claim == Some(voice));
+                free && open
+                    .gender
+                    .is_none_or(|gender| pool.gender(voice) == Some(gender))
+            },
+        );
         let (voice, basis, reason) = if let Some(voice) = choice {
             let basis = if open.gender.is_some() {
                 Matched
@@ -208,7 +234,10 @@ pub(super) fn assign<'a>(
             revision: open.revision,
         });
     }
-    if narrator_required {
+    // Preflight validates the saved route independently. Closing personal casting
+    // removes a voice from new choices, not from a book that already uses it.
+    // New fallback assignments above still require a current pool entry.
+    if narrator_required && saved_narrator.is_none() {
         let voice = ready_narrator.ok_or(BindingError::InvalidVoiceRef)?;
         if narrator_row.and_then(|row| row.voice.as_ref()) != Some(voice) {
             changes.insert(
@@ -247,6 +276,7 @@ mod tests {
 
     fn automatic(target: BindingTarget, voice: VoiceRef, basis: AutomaticBasis) -> BindingView {
         BindingView {
+            clone_route: None,
             binding_id: "binding".into(),
             target,
             revision: 7,
@@ -274,7 +304,95 @@ mod tests {
         genders: BTreeMap<String, EffectiveGender>,
         bindings: Vec<BindingView>,
     ) -> CastingFacts {
-        CastingFacts { bindings, genders }
+        CastingFacts {
+            bindings,
+            genders,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_saved_recording_claims_its_alias_even_when_the_local_id_or_model_differs() {
+        use crate::engine::InferenceDevice;
+        use crate::voice_binding::{CloneRoute, LibraryRole};
+        let alias = |id: &str, hash: &str| LibraryRole {
+            id: id.into(),
+            route: CloneRoute {
+                backend: "qwen".into(),
+                model: "1.7b-base".into(),
+                revision: "r1".into(),
+                fingerprint: hash.repeat(64),
+            },
+            gender: Some(VoiceGender::Male),
+            narrator: None,
+            description: None,
+            device: InferenceDevice::Metal,
+        };
+        let mut pool = CastingPool::from_voices(&[]);
+        pool.add_role(alias("duplicate", "a"));
+        pool.add_role(alias("free", "b"));
+        let targets = [role("new")];
+        for target in [BindingTarget::Narrator, role("absent")] {
+            let mut saved = automatic(
+                target,
+                VoiceRef::Library {
+                    id: "manual-id".into(),
+                },
+                Matched,
+            );
+            saved.origin = Some(BindingOrigin::Manual);
+            saved.clone_route = Some(CloneRoute {
+                backend: "voxcpm".into(),
+                model: "2b-q8_0".into(),
+                revision: "r2".into(),
+                fingerprint: "a".repeat(64),
+            });
+            let current = facts(male("new"), vec![saved]);
+            // With no narrator binding a book preference is needed to avoid
+            // reserving another voice for narration in this fixture.
+            let external = preset("zf_001");
+            let changes = assign(&targets, &current, &pool, Some(&external)).unwrap();
+            assert_eq!(changes.len(), 1);
+            assert_eq!(changes[0].voice, &VoiceRef::Library { id: "free".into() });
+        }
+    }
+
+    #[test]
+    fn a_saved_clone_can_continue_but_cannot_be_lent_to_another_role() {
+        let narrator = VoiceRef::Library {
+            id: "private-id".into(),
+        };
+        let mut row = automatic(BindingTarget::Narrator, narrator, Narrator);
+        let empty = CastingPool::from_voices(&[]);
+        let targets = [BindingTarget::Narrator, role("new")];
+        let unconfirmed = facts(BTreeMap::new(), vec![row.clone()]);
+        assert!(assign(&targets[..1], &unconfirmed, &empty, None).is_err());
+        row.clone_route = Some(super::super::types::CloneRoute {
+            backend: "qwen".into(),
+            model: "1.7b-base".into(),
+            revision: "r1".into(),
+            fingerprint: "a".repeat(64),
+        });
+        let saved = facts(BTreeMap::new(), vec![row]);
+        assert!(
+            assign(&targets[..1], &saved, &empty, None)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(matches!(
+            assign(&targets, &saved, &empty, None),
+            Err(BindingError::InvalidVoiceRef)
+        ));
+        let alternative = preset("zf_001");
+        let pool = CastingPool::from_voices(std::slice::from_ref(&alternative));
+        let changes = assign(&targets, &saved, &pool, None).unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].target, &targets[1]);
+        assert_eq!(changes[0].voice, &alternative);
+        let replacement = assign(&targets[..1], &saved, &pool, Some(&alternative)).unwrap();
+        assert_eq!(replacement.len(), 1);
+        assert_eq!(replacement[0].voice, &alternative);
+        assert!(assign(&targets[..1], &saved, &empty, Some(&alternative)).is_err());
     }
 
     #[test]
@@ -282,7 +400,7 @@ mod tests {
         let female = preset("zf_001");
         let other = preset("zf_002");
         let male_voice = preset("zm_001");
-        let pool = ReadyPresets::from_voices(&[female.clone(), male_voice.clone(), other.clone()]);
+        let pool = CastingPool::from_voices(&[female.clone(), male_voice.clone(), other.clone()]);
         let targets = [role("unknown"), role("known"), BindingTarget::Narrator];
         let facts = facts(male("known"), vec![]);
         let changes = assign(&targets, &facts, &pool, None).unwrap();
@@ -307,14 +425,14 @@ mod tests {
         let male_voice = preset("zm_001");
         let targets = [role("known"), role("unknown")];
         let previous = [automatic(targets[0].clone(), old.clone(), Provisional)];
-        let pool = ReadyPresets::from_voices(&[narrator.clone(), old.clone(), male_voice.clone()]);
+        let pool = CastingPool::from_voices(&[narrator.clone(), old.clone(), male_voice.clone()]);
         let facts = facts(male("known"), previous.to_vec());
         let changes = assign(&targets, &facts, &pool, None).unwrap();
         assert_eq!(changes[0].voice, &male_voice);
         assert_eq!(changes[0].revision, 7);
         assert_eq!(changes[1].voice, &old);
 
-        let limited = ReadyPresets::from_voices(&[narrator.clone(), old]);
+        let limited = CastingPool::from_voices(&[narrator.clone(), old]);
         let changes = assign(&targets, &facts, &limited, None).unwrap();
         assert!(changes.iter().all(|change| change.target != &targets[0]));
         assert_eq!(changes[1].voice, &narrator);
@@ -326,7 +444,7 @@ mod tests {
         let voice = preset("zm_001");
         let targets = [role("known")];
         let previous = [automatic(targets[0].clone(), voice.clone(), Provisional)];
-        let pool = ReadyPresets::from_voices(&[preset("zf_001"), voice.clone(), preset("zm_002")]);
+        let pool = CastingPool::from_voices(&[preset("zf_001"), voice.clone(), preset("zm_002")]);
         let known = facts(male("known"), previous.to_vec());
         let changes = assign(&targets, &known, &pool, None).unwrap();
         assert_eq!(changes.len(), 1);
@@ -341,9 +459,10 @@ mod tests {
     fn switching_narrator_frees_its_old_voice_for_a_known_character_first() {
         let old = preset("zm_001");
         let new = preset("zf_001");
-        let pool = ReadyPresets::from_voices(&[old.clone(), new.clone()]);
+        let pool = CastingPool::from_voices(&[old.clone(), new.clone()]);
         let targets = [role("unknown"), role("hero"), BindingTarget::Narrator];
         let facts = CastingFacts {
+            profiles: Default::default(),
             bindings: vec![
                 automatic(
                     BindingTarget::Narrator,
@@ -372,7 +491,7 @@ mod tests {
     fn narrator_fallback_is_reassessed_and_off_chapter_voices_remain_occupied() {
         let narrator = preset("zf_001");
         let male_voice = preset("zm_001");
-        let pool = ReadyPresets::from_voices(&[narrator.clone(), male_voice.clone()]);
+        let pool = CastingPool::from_voices(&[narrator.clone(), male_voice.clone()]);
         let targets = [role("hero")];
         let fallback = automatic(targets[0].clone(), narrator, NarratorFallback);
         let occupied = automatic(role("elsewhere"), male_voice.clone(), Matched);
@@ -402,13 +521,13 @@ mod tests {
         );
 
         let full =
-            ReadyPresets::from_voices(&[narrator.clone(), female.clone(), male_voice.clone()]);
+            CastingPool::from_voices(&[narrator.clone(), female.clone(), male_voice.clone()]);
         let changes = assign(&targets, &facts, &full, None).unwrap();
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].voice, &male_voice);
         assert_eq!(changes[0].basis, Matched);
 
-        let limited = ReadyPresets::from_voices(&[narrator, female.clone()]);
+        let limited = CastingPool::from_voices(&[narrator, female.clone()]);
         let changes = assign(&targets, &facts, &limited, None).unwrap();
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].voice, &female);
@@ -423,7 +542,7 @@ mod tests {
             male("known"),
             vec![automatic(targets[0].clone(), voice.clone(), Matched)],
         );
-        let pool = ReadyPresets::from_voices(&[preset("zf_001"), voice, preset("zm_002")]);
+        let pool = CastingPool::from_voices(&[preset("zf_001"), voice, preset("zm_002")]);
         assert!(assign(&targets, &facts, &pool, None).unwrap().is_empty());
     }
 }

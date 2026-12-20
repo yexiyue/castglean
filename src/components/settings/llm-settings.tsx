@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -36,7 +37,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -242,7 +242,7 @@ export function LlmSettings({
   const { t, i18n } = useLingui();
   const formId = useId();
   const connectionSection = useRef<HTMLElement>(null);
-  const snapshot = useLlmConnections();
+  const { snapshot } = useLlmConnections();
   const [readingConnections, setReadingConnections] = useState(isTauri);
   const [connectionReadError, setConnectionReadError] = useState<ReturnType<
     typeof llmErrorKey
@@ -254,10 +254,8 @@ export function LlmSettings({
     : null;
   const { workspace } = useDesktopSession();
   const setSnapshot = publishLlmSnapshot;
-  const [{ view, focus }, setNavigation] = useState<{
-    view: ConnectionView;
-    focus: string | null;
-  }>({ view: { kind: "list" }, focus: null });
+  const [view, setView] = useState<ConnectionView>({ kind: "list" });
+  const [pendingFocus, requestFocus] = useState<string | null>(null);
   const detail =
     view.kind === "detail"
       ? snapshot?.connections.find((connection) => connection.id === view.id)
@@ -347,7 +345,6 @@ export function LlmSettings({
   const [probeRun, setProbeRun] = useState<ProbeRun | null>(null);
   const activeProbe = useRef<{ id: string; stopping: boolean } | null>(null);
   const mounted = useRef(true);
-  const pendingFocus = useRef(false);
   const saving = useRef(false);
   const draftDirty = form.formState.isDirty;
   const unsavedConnection =
@@ -409,11 +406,12 @@ export function LlmSettings({
     };
   }, [readConnections]);
 
-  useEffect(() => {
-    if (busy || !focus || !pendingFocus.current) return;
-    pendingFocus.current = false;
-    document.getElementById(`${formId}-${focus}`)?.focus();
-  }, [busy, focus, formId]);
+  // Apply navigation and validation focus after the target input is mounted.
+  useLayoutEffect(() => {
+    if (busy || !pendingFocus) return;
+    document.getElementById(`${formId}-${pendingFocus}`)?.focus();
+    requestFocus(null);
+  }, [busy, pendingFocus, formId]);
 
   function show(next: ConnectionView, focus: string | null) {
     if (view.kind !== next.kind) {
@@ -422,9 +420,9 @@ export function LlmSettings({
       );
       if (content) content.scrollTop = 0;
     }
-    pendingFocus.current = !!focus;
     setError(null);
-    setNavigation({ view: next, focus });
+    setView(next);
+    requestFocus(focus);
   }
 
   function showList(connectionId?: string) {
@@ -739,9 +737,8 @@ export function LlmSettings({
     const { protocol, endpoint, removeKey } = form.getValues();
     if (!connectionSchema.shape.endpoint.safeParse(endpoint).success) {
       setAdvancedOpen(true);
-      void form
-        .trigger("endpoint")
-        .then(() => requestAnimationFrame(() => form.setFocus("endpoint")));
+      void form.trigger("endpoint");
+      requestFocus("endpoint");
       return "empty";
     }
     const matchingPreset = matchesPreset(selectedPreset, protocol, endpoint)
@@ -1236,7 +1233,7 @@ export function LlmSettings({
                     : null;
                 if (connectionField) {
                   setAdvancedOpen(true);
-                  requestAnimationFrame(() => form.setFocus(connectionField));
+                  requestFocus(connectionField);
                   return;
                 }
                 const index = Array.isArray(errors.models)
@@ -1245,14 +1242,13 @@ export function LlmSettings({
                     )
                   : -1;
                 if (index < 0) return;
+                const id = models[index].id;
                 const field = errors.models?.[index]?.contextWindow
-                  ? "contextWindow"
-                  : "maxOutputTokens";
-                setModelOptions(models[index].id);
+                  ? "context"
+                  : "output";
+                setModelOptions(id);
                 setModelQuery("");
-                requestAnimationFrame(() =>
-                  form.setFocus(`models.${index}.${field}`),
-                );
+                requestFocus(`${id}-${field}`);
               },
             )}
           >
@@ -1837,17 +1833,11 @@ export function LlmSettings({
           )}
           {active && (
             <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-              <DialogContent padding="none" className="sm:max-w-md">
+              <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle>
                     <Trans comment="手动添加模型弹窗标题">添加模型</Trans>
                   </DialogTitle>
-                  <DialogDescription>
-                    <Trans>
-                      填入服务商提供的模型 ID；显示名称可留空，留空时以 ID
-                      显示。
-                    </Trans>
-                  </DialogDescription>
                 </DialogHeader>
                 <form
                   className="flex min-h-0 flex-1 flex-col"
@@ -1916,6 +1906,7 @@ export function LlmSettings({
                       <Input
                         id={`${formId}-new-model-name`}
                         {...manualModel.register("modelName")}
+                        placeholder={t`留空时显示模型 ID`}
                         aria-invalid={!!manualModel.formState.errors.modelName}
                         aria-describedby={
                           manualModel.formState.errors.modelName

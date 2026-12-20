@@ -12,8 +12,8 @@ import {
 import { commands } from "@/lib/bindings";
 import { pauseChapterPlayback } from "@/lib/chapter-playback";
 import {
-  VoicePlayback,
   type VoiceAudioSource,
+  VoicePlayback,
   type VoicePlaybackSnapshot,
 } from "@/lib/voice-playback";
 
@@ -31,7 +31,7 @@ const PlayerContext = createContext<{
   inlineOwner: string | null;
   inlineError: boolean;
   audio: VoiceAudioSource["playback"];
-  reserveInline: () => () => boolean;
+  reservePlayback: () => () => boolean;
   toggleInline: (
     owner: string,
     id: string,
@@ -49,13 +49,55 @@ const PlayerContext = createContext<{
   inlineOwner: null,
   inlineError: false,
   audio: undefined,
-  reserveInline: () => () => false,
+  reservePlayback: () => () => false,
   toggleInline: async () => {},
   stopInline: () => {},
   stop: async () => {},
 });
+// An unclaimed temporary WAV has no player lease. Releasing a fresh token
+// permits host cleanup without touching the token of any other consumer.
+export async function discardUnusedAudio(id: string) {
+  await commands
+    .voiceAudioLease(id, false, crypto.randomUUID())
+    .catch(() => {});
+}
+
 export function useVoicePlayer() {
-  return useContext(PlayerContext);
+  const player = useContext(PlayerContext);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return useMemo(
+    () => ({
+      ...player,
+      async playReference(
+        id: string,
+        label: string,
+        transcript?: string,
+        onResolved?: (audio: string) => void,
+      ) {
+        const current = player.reservePlayback();
+        let audio: string;
+        try {
+          audio = await commands.voiceReferenceAudio(id);
+        } catch (error) {
+          if (mounted.current && current()) throw error;
+          return;
+        }
+        if (!mounted.current || !current()) {
+          await discardUnusedAudio(audio);
+          return;
+        }
+        onResolved?.(audio);
+        await player.play(audio, label, transcript);
+      },
+    }),
+    [player],
+  );
 }
 export function VoicePlayerProvider({ children }: { children: ReactNode }) {
   // The same asset can appear in several messages. Only the initiating
@@ -129,7 +171,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         pauseChapterPlayback();
         await playback.toggle(id, label, transcript, true);
       },
-      reserveInline: () => {
+      reservePlayback: () => {
         const request = ++playbackRequest.current;
         return () => request === playbackRequest.current;
       },

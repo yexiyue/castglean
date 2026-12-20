@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -43,17 +44,13 @@ export function ChapterStructureConfirm({
         if (!open) onCancel();
       }}
     >
-      <DialogContent
-        padding="none"
-        className="sm:max-w-md"
-        initialFocus={cancel}
-      >
+      <DialogContent className="sm:max-w-md" initialFocus={cancel}>
         <DialogHeader>
           <DialogTitle>
             {request?.include ? t`从此行分章` : t`合并此章`}
           </DialogTitle>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-5 py-4">
+        <DialogBody className="gap-3.5">
           {request && (
             <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-xs leading-5 text-foreground">
               <p className="wrap-break-word">
@@ -81,7 +78,7 @@ export function ChapterStructureConfirm({
               </Trans>
             </p>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button ref={cancel} variant="outline" onClick={onCancel}>
             <Trans>取消</Trans>

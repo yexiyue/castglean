@@ -34,6 +34,7 @@ fn malformed_and_unknown_voice_proposals_share_the_repair_budget() {
     let input = fixtures::input();
     let mut draft = Draft::new(input.clone());
     let inventory = Inventory {
+        clones: ClonePolicy::default(),
         character_digest: &input.character_digest,
         catalog: &input.catalog,
         models: &[],
@@ -201,10 +202,12 @@ async fn configured_model_proposes_valid_auditions() {
     preset.backend.clone_from(&preset_entry.backend);
     preset.capabilities.reference_cloning = false;
     preset.capabilities.preset = true;
+    let models = [model("clone-test", ResourceState::Ready), preset];
     let inventory = Inventory {
+        clones: ClonePolicy::fixture(&models, "voice-a"),
         character_digest: &input.character_digest,
         catalog: &input.catalog,
-        models: &[model("clone-test", ResourceState::Ready), preset],
+        models: &models,
         designers: &[],
     };
     let plan = draft.plan_auditions(proposal, &inventory).unwrap();
@@ -298,7 +301,8 @@ fn library_and_design_proposals_preserve_only_eligible_engines() {
 
 #[test]
 fn library_preview_freezes_ready_clone_model_and_evidence() {
-    let input = fixtures::input();
+    let mut input = fixtures::input();
+    input.catalog.library[0].fingerprint = Some("a".repeat(64));
     let mut draft = Draft::new(input.clone());
     let models = [
         model(
@@ -310,6 +314,7 @@ fn library_preview_freezes_ready_clone_model_and_evidence() {
         model("ready", ResourceState::Ready),
     ];
     let mut inventory = Inventory {
+        clones: ClonePolicy::fixture(&models, "voice-a"),
         character_digest: &input.character_digest,
         catalog: &input.catalog,
         models: &models,
@@ -375,6 +380,16 @@ fn library_preview_freezes_ready_clone_model_and_evidence() {
         InvalidPlan::Item
     );
 
+    let mut replaced = input.catalog.clone();
+    replaced.library[0].fingerprint = Some("b".repeat(64));
+    inventory.catalog = &replaced;
+    assert_eq!(
+        plan.approved_requests(&answer(&item.id), &inventory)
+            .unwrap_err(),
+        InvalidPlan::Stale
+    );
+    inventory.catalog = &input.catalog;
+
     let unavailable = [model(
         "ready",
         ResourceState::Missing {
@@ -403,10 +418,12 @@ fn selected_paragraph_wins_over_character_evidence_without_entering_model_payloa
     assert!(!serde_json::to_string(&input).unwrap().contains(paragraph));
     let mut draft = Draft::new(input.clone());
     assert!(!draft.payload().to_string().contains(paragraph));
+    let models = [model("ready", ResourceState::Ready)];
     let inventory = Inventory {
+        clones: ClonePolicy::fixture(&models, "voice-a"),
         character_digest: &input.character_digest,
         catalog: &input.catalog,
-        models: &[model("ready", ResourceState::Ready)],
+        models: &models,
         designers: &[],
     };
     let plan = draft
@@ -437,6 +454,7 @@ fn design_limits_apply_to_edited_text_and_description() {
     let mut input = fixtures::input();
     input.audition_text = Some("段🪶落内容".into());
     let inventory = Inventory {
+        clones: ClonePolicy::default(),
         character_digest: &input.character_digest,
         catalog: &input.catalog,
         models: &[],

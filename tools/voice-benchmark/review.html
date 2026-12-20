@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中文音色盲听 · CastGlean</title>
+<style>
+:root{font:15px/1.6 system-ui;color-scheme:light dark;--line:color-mix(in srgb,currentColor 18%,transparent)}
+body{max-width:900px;margin:0 auto;padding:24px 18px 72px}
+header,footer,nav,.ratings{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:21px;margin:0 auto 0 0}h2{font-size:18px;margin:24px 0 6px}
+p,small{color:color-mix(in srgb,currentColor 75%,transparent)}
+button,input,select,textarea{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;color:inherit;background:Canvas}
+button{cursor:pointer}button[aria-pressed=true],#save{background:CanvasText;color:Canvas}
+.row{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(260px,42%);align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+audio{width:100%;height:38px}textarea{box-sizing:border-box;width:100%;margin:14px 0}
+.ratings{margin-top:16px}label{display:flex;align-items:center;gap:8px}input{width:130px}footer{justify-content:space-between}
+@media(max-width:610px){.row{grid-template-columns:1fr}}
+</style>
+<header><h1>中文音色盲听</h1><small>CastGlean · 内部试样</small></header>
+<p>先比较同一句话，再听四组参考与克隆。每项 1–5 分，5 分最好。记录漏读、串读、声音变化或难以区分的角色。评分只保存在当前页面，离开前请导出。</p>
+<nav aria-label="试听组"></nav>
+<main></main>
+<footer><label>评审代号<input id="reviewer" autocomplete="off"></label><button id="save">导出评分</button></footer>
+<script>
+const rows=/*CLIPS*/;
+const panels=[],tabs=[];
+const make=(tag,parent,text="")=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el};
+function show(i){panels.forEach((p,j)=>{p.hidden=i!==j;tabs[j].setAttribute('aria-pressed',String(i===j))});document.querySelectorAll('audio').forEach(el=>el.pause())}
+rows.forEach(({label,clips},i)=>{
+ const b=make('button',document.querySelector('nav'),label);tabs.push(b);b.onclick=()=>show(i);
+ const section=make('section',document.querySelector('main'));panels.push(section);
+ make('h2',section,label);
+ clips.forEach(({text,audio},j)=>{
+   if(j===5) make('h2',section,'同声线的三次演绎');
+   const row=make('div',section);row.className='row';make('span',row,text);
+   const a=make('audio',row);a.controls=true;a.preload='metadata';a.setAttribute('aria-label',label+' '+text);
+   a.src='data:audio/wav;base64,'+audio;
+   a.onplay=()=>document.querySelectorAll('audio').forEach(x=>{if(x!==a)x.pause()});
+ });
+ const ratings=make('div',section);ratings.className='ratings';
+ for(const field of clips.length===1?['自然度']:['自然度','身份稳定性','角色适配','偏好备选']){
+   const select=make('select',make('label',ratings,field));select.name=field;
+   make('option',select,'未评').value='';
+   for(let j=1;j<=(field==='偏好备选'?3:5);j++)make('option',select,String(j));
+ }
+ const note=make('textarea',section);note.rows=2;note.placeholder='记录听到的问题及对应句子';note.setAttribute('aria-label','听评备注');
+});
+show(0);
+document.querySelector('#save').onclick=()=>{
+ const reviewer=document.querySelector('#reviewer').value.trim();
+ if(!reviewer){document.querySelector('#reviewer').focus();return}
+ const reviews=rows.map(({label,clips},i)=>({label,clips:clips.map(c=>c.digest),ratings:Object.fromEntries([...panels[i].querySelectorAll('select')].map(el=>[el.name,Number(el.value)||null])),notes:panels[i].querySelector('textarea').value}));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({reviewer,reviews},null,2)],{type:'application/json'}));a.download='castglean-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+};
+</script></html>

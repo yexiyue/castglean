@@ -1,5 +1,3 @@
-import type { ChapterListening } from "@/hooks/use-chapter-listening";
-import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
@@ -27,7 +25,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
+import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
+import type { QueueWorkspace } from "@/hooks/use-playback-queue";
 import {
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
   type ChapterPauseEdit,
@@ -75,6 +75,7 @@ export function ChapterAudioTrack({
   narratorSelected,
   settingsFailed,
   settingsOpen,
+  showSettingsHint,
   onOptions,
   onReturn,
   player,
@@ -101,6 +102,7 @@ export function ChapterAudioTrack({
   narratorSelected: boolean;
   settingsFailed?: boolean;
   settingsOpen?: boolean;
+  showSettingsHint?: boolean;
   onOptions: () => void;
   onReturn: () => void;
   player: ChapterPlayerSession;
@@ -510,6 +512,7 @@ export function ChapterAudioTrack({
       narratorSelected={narratorSelected}
       settingsFailed={settingsFailed}
       settingsOpen={settingsOpen}
+      showSettingsHint={showSettingsHint}
       onOptions={onOptions}
       onStart={onStart}
       onCheck={onCheck}

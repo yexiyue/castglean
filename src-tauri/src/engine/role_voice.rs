@@ -12,6 +12,9 @@ pub(crate) struct Role {
     id: &'static str,
     name: &'static str,
     pub(crate) gender: VoiceGender,
+    /// Public matching hints only. The private synthesis prompt and seed
+    /// determine the cached recording and never enter casting requests.
+    pub(crate) profile: &'static str,
     description: &'static str,
     seed: u64,
 }
@@ -21,6 +24,7 @@ pub(crate) struct Role {
 const ROLES: &[Role] = &[
     Role {
         id: "cg-v1-m-clear",
+        profile: "普通话，青年男声，清朗自然",
         name: "清朗男声 · Clear",
         gender: Male,
         description: "年轻成年男性，清亮自然的中音，普通话，语速适中",
@@ -28,6 +32,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-f-warm",
+        profile: "普通话，青年女声，温柔清澈",
         name: "温柔女声 · Warm",
         gender: Female,
         description: "年轻成年女性，温柔清澈的嗓音，普通话，语速适中",
@@ -35,6 +40,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-m-deep",
+        profile: "普通话，中年男声，浑厚低沉，沉稳",
         name: "浑厚男声 · Deep",
         gender: Male,
         description: "中年男性，浑厚低沉的男低音，胸腔共鸣明显，沉稳的普通话",
@@ -42,6 +48,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-f-bright",
+        profile: "普通话，青年女声，明亮轻快",
         name: "明快女声 · Bright",
         gender: Female,
         description: "年轻成年女性，明亮偏高的女声，吐字轻快，标准普通话",
@@ -49,6 +56,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-m-rough",
+        profile: "普通话，老年男声，略带沙哑，语速舒缓",
         name: "沙哑男声 · Gravelly",
         gender: Male,
         description: "年长男性，略带沙哑和颗粒感的低音，缓慢从容的普通话",
@@ -56,6 +64,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-f-low",
+        profile: "普通话，成熟女声，沉静清晰",
         name: "沉静女声 · Low",
         gender: Female,
         description: "成熟女性，沉静有磁性的女低音，咬字清晰，标准普通话",
@@ -63,6 +72,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-m-brisk",
+        profile: "普通话，男声，爽朗利落",
         name: "爽朗男声 · Brisk",
         gender: Male,
         description: "成年男性，爽朗有力的男中音，干脆利落，普通话",
@@ -70,6 +80,7 @@ const ROLES: &[Role] = &[
     },
     Role {
         id: "cg-v1-f-rich",
+        profile: "普通话，老年女声，醇厚慈祥",
         name: "醇厚女声 · Rich",
         gender: Female,
         description: "年长女性，醇厚慈祥的女中音，语速稍慢，普通话",
@@ -255,6 +266,9 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for role in ROLES {
             let id = role.reference_id();
+            assert_ne!(role.profile, role.description);
+            assert!(!role.profile.contains(REFERENCE));
+            assert!(!role.profile.contains(&role.seed.to_string()));
             assert!(id.parse::<talechime::VoiceId>().is_ok());
             assert_ne!(role.id, id);
             assert!(ids.insert(id));

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -200,7 +201,7 @@ function GroupEditor({
   }
 
   return (
-    <DialogContent scrollable="large" padding="none">
+    <DialogContent scrollable="large">
       <form
         className="flex min-h-0 flex-1 flex-col"
         aria-labelledby={`${fieldId}-title`}
@@ -213,11 +214,11 @@ function GroupEditor({
           <DialogTitle id={`${fieldId}-title`}>
             <Trans>归属到群体</Trans>
           </DialogTitle>
+        </DialogHeader>
+        <DialogBody>
           <DialogDescription>
             <Trans>选择同一场景的台词。</Trans>
           </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
           <FieldSet
             disabled={busy || pending !== null}
             className="grid min-w-0 gap-2"
@@ -413,7 +414,7 @@ function GroupEditor({
               <Trans>章节归属已更新，请重新打开后再提交。</Trans>
             </p>
           )}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button
             type="button"

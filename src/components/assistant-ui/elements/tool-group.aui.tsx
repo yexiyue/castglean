@@ -4,12 +4,12 @@ import { Plural } from "@lingui/react/macro";
 import { cva, type VariantProps } from "class-variance-authority";
 import { useCallback, useState } from "react";
 import { ChevronDownIcon, LoaderIcon } from "@/components/icons";
-import { cn } from "@/lib/utils";
 import {
-  CollapsibleRoot as Collapsible,
+  Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "./collapsible-root";
+} from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 
 const ANIMATION_DURATION = 200;
 

@@ -141,3 +141,19 @@ export function chapterAudioModelList(models: ChapterAudioModel[]): string {
     )
     .join(" / ");
 }
+
+export function chapterVersionTime(
+  createdAt: string,
+  locale: string,
+): string | null {
+  const seconds = Number(createdAt);
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 8.64e12)
+    return null;
+  return new Intl.DateTimeFormat(locale, {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(seconds * 1000));
+}

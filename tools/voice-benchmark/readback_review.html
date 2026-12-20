@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; base-uri 'none'">
+<title>盲听后复核 · CastGlean 制作端</title>
+<style>
+  :root {color-scheme:light dark; --line:light-dark(#dededb,#41413f); --muted:light-dark(#636360,#b0b0aa); --select:light-dark(#ecece8,#32322f)}
+  * {box-sizing:border-box}
+  body {font:15px/1.55 system-ui,sans-serif;max-width:1120px;margin:auto;padding:24px;color:light-dark(#1c1c19,#eaeae7);background:light-dark(#fefefd,#1e1e1c)}
+  h1 {font-size:20px;margin:0}
+  h2 {font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}
+  p {margin:4px 0 16px}
+  p,small,label {color:var(--muted);font-size:13px}
+  select,button {color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;font:inherit;padding:6px 10px;cursor:pointer}
+  button:hover,button[aria-current=true] {background:var(--select)}
+  button:disabled {opacity:.45;cursor:default}
+  select {display:block;max-width:100%;min-height:37px;font-size:14px;color:CanvasText;background:Canvas}
+  header,footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header {padding:0 0 16px;border-bottom:1px solid var(--line);align-items:end}
+  output {margin-left:auto;align-self:center;font-variant-numeric:tabular-nums}
+  main {display:grid;grid-template-columns:minmax(230px,30%) minmax(0,1fr);gap:28px}
+  nav {display:grid;align-content:start;max-height:calc(100dvh - 200px);overflow-y:auto;padding:8px 12px 8px 0;border-right:1px solid var(--line)}
+  nav button {text-align:left;display:grid;border:0;overflow-wrap:anywhere;gap:2px;padding-block:9px;font-size:14px}
+  nav button:focus-visible {outline-offset:-3px}
+  article {padding-top:20px;min-width:0}
+  audio {width:100%;margin:6px 0}
+  dl {margin:16px 0;overflow-wrap:anywhere}
+  dt {font-size:13px;color:var(--muted);margin-top:14px}
+  dd {font-size:17px;margin:4px 0}
+  dd:last-child {font-size:14px}
+  footer {border-top:1px solid var(--line);padding-top:14px}
+  footer button:last-child {margin-left:auto}
+  [hidden] {display:none}
+  @media (max-width:700px) {
+    body {padding:16px}
+    main {display:flex;flex-direction:column-reverse;gap:0}
+    nav {border:0;max-height:18rem;padding:0;margin-top:18px}
+    output {margin:0}
+  }
+</style>
+<h1>盲听后复核</h1>
+<p>仅供制作团队。机器标记可能来自同音字、识别偏差或录音本身，请对照原稿复听。此页不记录评分。</p>
+<header>
+  <label>回读结果<select id="level"></select></label>
+  <label>角色<select id="slot"></select></label>
+  <label>音源<select id="voice"></select></label>
+  <label>稿件<select id="script"></select></label>
+  <output id="count"></output>
+</header>
+<main>
+  <nav aria-label="待复核录音" id="list"></nav>
+  <article id="focus">
+    <h2 id="heading"></h2>
+    <p id="context"></p>
+    <audio controls preload="metadata" aria-label="复听当前录音"></audio>
+    <p id="error" role="alert" hidden>未能读取录音，请在原制作目录打开复核页。</p>
+    <dl>
+      <dt>原稿</dt><dd id="expected"></dd>
+      <dt>SenseVoice 回读</dt><dd id="actual"></dd>
+      <dt>疑点位置</dt><dd id="edits"></dd>
+    </dl>
+    <footer>
+      <button id="back">上一条</button>
+      <button id="pair">同稿对照</button>
+      <button id="next">下一条</button>
+    </footer>
+  </article>
+</main>
+<p id="empty" hidden>没有符合筛选条件的录音。</p>
+<script>
+"use strict";
+const data = /*DATA*/;
+const el = id => document.getElementById(id);
+const audio = document.querySelector("audio");
+const fields = ["level","slot","voice","script"];
+let rows, index, current;
+for (const key of fields) {
+  el(key).add(new Option("全部", ""));
+  const values = key === "level" ? data.levels : new Set(data.rows.map(row => row[key]));
+  for (const value of values) el(key).add(new Option(value, value));
+  el(key).onchange = rebuild;
+}
+function pair(row) {
+  return data.rows.find(item => item.key === row.key && item.script === row.script && item.voice !== row.voice);
+}
+function show(row) {
+  current = row;
+  audio.pause();
+  el("error").hidden = true;
+  audio.src = row.src;
+  el("heading").textContent = row.slot;
+  el("context").textContent = [row.key,row.script,row.voice,row.level].join(" · ");
+  el("expected").textContent = row.expected;
+  el("actual").textContent = row.actual || "（未识别到文字）";
+  el("edits").textContent = row.edits.join("　") || "忽略标点与空白后相同";
+  el("pair").hidden = !pair(row);
+  el("pair").textContent = row === rows[index] ? "同稿对照" : "返回原录音";
+}
+function select(i) {
+  index = i;
+  el("back").disabled = i === 0;
+  el("next").disabled = i === rows.length - 1;
+  el("count").textContent = `${i+1} / ${rows.length} 条`;
+  const list = el("list");
+  list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  const target = list.children[i];
+  target.setAttribute("aria-current","true");
+  if (matchMedia("(min-width:701px)").matches) target.scrollIntoView({block:"nearest"});
+  show(rows[i]);
+}
+function rebuild() {
+  audio.pause();
+  rows = data.rows.filter(row => fields.every(key => !el(key).value || el(key).value === row[key]));
+  el("focus").hidden = !rows.length;
+  el("empty").hidden = !!rows.length;
+  el("count").textContent = "0 条";
+  el("list").replaceChildren(...rows.map((row,i) => {
+    const button = document.createElement("button");
+    button.textContent = row.key;
+    const caption = document.createElement("small");
+    caption.textContent = row.script+" · "+row.voice;
+    button.append(caption);
+    button.onclick = () => select(i);
+    return button;
+  }));
+  if (rows.length) select(0);
+}
+audio.onerror = () => {el("error").hidden=false};
+el("back").onclick = () => select(index-1);
+el("next").onclick = () => select(index+1);
+el("pair").onclick = () => show(pair(current));
+el("level").value = data.levels[0];
+rebuild();
+</script>
+</html>

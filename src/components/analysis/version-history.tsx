@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -172,16 +173,16 @@ export function VersionHistory({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scrollable="standard" padding="none">
+      <DialogContent scrollable="standard">
         <DialogHeader>
           <DialogTitle>
             <Trans>分析版本历史</Trans>
           </DialogTitle>
-          <DialogDescription>
-            <Trans>历史仅供查看，不覆盖当前分析或人工修改。</Trans>
-          </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4">
+        <DialogBody className="gap-3">
+          <DialogDescription>
+            <Trans>仅供查看，当前分析和人工修改会保留。</Trans>
+          </DialogDescription>
           <div className={selected ? "hidden" : "flex flex-col gap-1"}>
             {versions.map((v) => (
               <Button
@@ -309,7 +310,7 @@ export function VersionHistory({
               </Button>
             </div>
           ) : null}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

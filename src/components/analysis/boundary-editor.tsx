@@ -7,6 +7,7 @@ import { useWorkspaceMode } from "@/components/projects/workspace-mode";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -204,7 +205,6 @@ export function BoundaryEditor({
     >
       <DialogContent
         scrollable="standard"
-        padding="none"
         className="sm:data-[scrollable=standard]:max-w-xl"
         showCloseButton={!busy && !operation.current}
       >
@@ -212,13 +212,11 @@ export function BoundaryEditor({
           <DialogTitle>
             <Trans>调整片段边界</Trans>
           </DialogTitle>
-          <DialogDescription>
-            <Trans>
-              只调整标注范围，不修改原文。拆分或合并后沿用当前片段的类型和归属，再分别检查。
-            </Trans>
-          </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+        <DialogBody>
+          <DialogDescription>
+            <Trans>只调整标注范围。拆分或合并后，片段沿用原类型和归属。</Trans>
+          </DialogDescription>
           <Field>
             <FieldLabel htmlFor={`${formId}-boundary-source`}>
               <Trans>在原文中点击拆分位置，也可使用方向键定位</Trans>
@@ -251,7 +249,7 @@ export function BoundaryEditor({
               )}
             </p>
           ) : null}
-        </div>
+        </DialogBody>
         <DialogFooter>
           {failed && operation.current ? (
             <>

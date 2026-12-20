@@ -1,10 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
-import { DetailHero } from "@/components/detail-hero";
 import {
   AudioWaveformIcon,
   ChevronRightIcon,
@@ -16,17 +15,18 @@ import {
   SquareIcon,
 } from "@/components/icons";
 import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
+import {
+  ModelInventoryProgress,
+  ModelInventoryRefresh,
+} from "@/components/models/model-inventory-progress";
 import { ModelLogo } from "@/components/models/model-logo";
+import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { ModelProperties } from "@/components/models/model-properties";
 import {
-  ListTransferText,
-  listProgress,
-  listTransferLabel,
   ModelFailureNotice,
   ResourceProgressPanel,
+  ResourceStatus,
 } from "@/components/models/model-resource-feedback";
-import { OpenModelCacheButton } from "@/components/models/open-model-cache-button";
-import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import {
   ModelRecommendationBlockers,
   RecommendationBadge,
@@ -53,9 +53,8 @@ import {
 import { Button, buttonVariants, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
+  DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -75,15 +74,13 @@ import { useListPagination } from "@/hooks/use-list-pagination";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
-import type { InferenceDevice, ModelPreparationPlan } from "@/lib/bindings";
+import type { InferenceDevice } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
 import type { ModelEntry } from "@/lib/models";
 import {
   failureKind,
   findModel,
-  formatBytes,
-  insufficientSpace,
   modelCategory,
   modelId,
   variantOf,
@@ -121,47 +118,18 @@ export function ModelCenter(): ReactElement {
     "listView",
     "table",
   );
-  const [preparation, setPreparation] = useState<{ entry: ModelEntry } | null>(
-    null,
-  );
-  const preparationRef = useRef(preparation);
-  const preparing = preparation?.entry ?? null;
+  const [preparing, setPreparing] = useState<ModelEntry | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionIssue, setActionIssue] = useState<{
     modelId: string;
     message: string;
   } | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
-  const [storage, setStorage] = useState<ModelPreparationPlan | null>(null);
 
-  function setPreparing(entry: ModelEntry | null) {
-    const next = entry ? { entry } : null;
-    preparationRef.current = next;
-    setPreparation(next);
-    setStorage(null);
+  function requestPreparation(entry: ModelEntry) {
     setActionIssue(null);
+    setPreparing(entry);
   }
-
-  // 确认对话打开时取存储概览（缓存目录 + 可用空间）。
-  useEffect(() => {
-    if (!preparing) return;
-    let active = true;
-    commands
-      .modelPreparationPlan(preparing.backend, preparing.model || null)
-      .then((next) => {
-        if (active && preparationRef.current === preparation) setStorage(next);
-      })
-      .catch(() => {
-        if (active && preparationRef.current === preparation)
-          setActionIssue({
-            modelId: modelId(preparing),
-            message: t({ message: "无法获取资源准备计划，请关闭后重试。" }),
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [preparation, preparing, t]);
 
   const entries = resources.entries;
   const initialLoading = resources.loading && !resources.hasSnapshot;
@@ -182,10 +150,6 @@ export function ModelCenter(): ReactElement {
   const isAnalysis = category === "analysis";
   const isDesign = category === "design";
   const selectedFailure = selected ? failureKind(selected.resource) : null;
-  const prepareSpaceShort =
-    storage != null &&
-    storage.available_bytes != null &&
-    storage.available_bytes < (storage.peak_additional_bytes ?? 0);
   const capability = isAnalysis ? t`情绪分类` : "";
   const search = query.trim().toLocaleLowerCase();
   const visible = entries.filter(
@@ -213,7 +177,7 @@ export function ModelCenter(): ReactElement {
     null,
     null,
   );
-  const reasonOf = useRecommendationReason();
+  const reasonOf = useRecommendationReason(advice?.reason);
   // 一个朗读模型都没就绪时，才在推荐先准备（与轻量备选）的模型行上标记并写明依据。
   const prepare =
     advice?.primary && !advice.primary.ready
@@ -301,56 +265,6 @@ export function ModelCenter(): ReactElement {
     }
   }
 
-  const startPrepare = async (entry: ModelEntry) => {
-    if (!storage || !preparation) return;
-    const current = () => preparationRef.current === preparation;
-    const id = modelId(entry);
-    setActionIssue(null);
-    setBusy(id);
-    try {
-      const outcome = await commands.prepareModel(
-        entry.backend,
-        entry.model || null,
-        storage.fingerprint,
-      );
-      if (outcome === "PlanChanged") {
-        if (!current()) return;
-        const plan = await commands.modelPreparationPlan(
-          entry.backend,
-          entry.model || null,
-        );
-        if (!current()) return;
-        setStorage(plan);
-        reportIssue(
-          entry,
-          t({ message: "资源计划已变化，请查看更新后的需求并重新确认。" }),
-        );
-        return;
-      }
-      const space = insufficientSpace(outcome);
-      if (space) {
-        const message = t({
-          comment: "磁盘空间不足提示，后接所需/可用体积",
-          message: "可用空间不足，可调整存储位置后重试。",
-        });
-        if (current())
-          reportIssue(
-            entry,
-            `${message}（${formatBytes(space.required)} / ${formatBytes(space.available)}）`,
-          );
-        return;
-      }
-      if (current()) setPreparing(null);
-      await resources.refresh();
-    } catch (cause) {
-      if (current())
-        reportIssue(entry, t({ message: "准备任务未能发起，请重试。" }));
-      console.error("prepare failed", cause);
-    } finally {
-      setBusy((busyModel) => (busyModel === id ? null : busyModel));
-    }
-  };
-
   const startVerify = async (entry: ModelEntry) => {
     setActionIssue(null);
     setVerifying(modelId(entry));
@@ -421,7 +335,7 @@ export function ModelCenter(): ReactElement {
             </Button>
           )}
           <Button
-            variant="outline"
+            variant="ghost"
             data-settings-opener="model-storage"
             onClick={(event) => openSettings("storage", event.currentTarget)}
           >
@@ -455,7 +369,7 @@ export function ModelCenter(): ReactElement {
             trailing={
               <>
                 {!isDesign && resources.loading && resources.hasSnapshot && (
-                  <ListRefreshing label={loadingLabel} />
+                  <ModelInventoryRefresh label={loadingLabel} />
                 )}
                 {isDesign && studio.refreshing && (
                   <ListRefreshing label={t`正在读取音色设计引擎…`} />
@@ -500,6 +414,7 @@ export function ModelCenter(): ReactElement {
               <ListRefreshError message={errorTitle} action={retry} />
             )}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {initialLoading && <ModelInventoryProgress />}
               <ListResults
                 loadingLabel={initialLoading ? loadingLabel : undefined}
               >
@@ -518,11 +433,11 @@ export function ModelCenter(): ReactElement {
                       const meta = [
                         marker ? reasonOf(marker, deviceOf(marker)) : null,
                         entry.capabilities.preset &&
+                          entry.voices > 0 &&
                           `${entry.voices} ${t({
                             comment: "模型预置音色数量的单位词",
                             message: "个音色",
                           })}`,
-                        listTransferLabel(entry.resource, t),
                       ]
                         .filter(Boolean)
                         .join(" · ");
@@ -532,24 +447,28 @@ export function ModelCenter(): ReactElement {
                           icon={<ModelLogo backend={entry.backend} />}
                           title={entry.name}
                           description={<CapabilityBadges entry={entry} />}
-                          // 标题行只放名称与资源状态：推荐标记放进标题行会把名称挤成两行。
                           meta={
-                            <>
-                              {marker ? (
-                                <RecommendationBadge kind={marker} />
-                              ) : null}
-                              {meta ? (
-                                <>
-                                  {marker ? " · " : null}
-                                  {meta}
-                                </>
-                              ) : null}
-                            </>
+                            (marker || meta) && (
+                              <>
+                                {marker ? (
+                                  <RecommendationBadge kind={marker} />
+                                ) : null}
+                                {meta ? (
+                                  <>
+                                    {marker ? " · " : null}
+                                    {meta}
+                                  </>
+                                ) : null}
+                              </>
+                            )
                           }
-                          status={
-                            <ResourceStateBadge resource={entry.resource} />
+                          footer={
+                            <ResourceStatus
+                              layout="card"
+                              resource={entry.resource}
+                              name={entry.name}
+                            />
                           }
-                          progress={listProgress(entry.resource)}
                           openLabel={entry.name}
                           onOpen={open}
                         />
@@ -628,7 +547,6 @@ export function ModelCenter(): ReactElement {
                           <TableRow
                             key={id}
                             interactive
-                            progress={listProgress(entry.resource)}
                             onClick={(event) => openFromRow(event, open)}
                           >
                             <TableCell>
@@ -667,21 +585,22 @@ export function ModelCenter(): ReactElement {
                                 alignText="end"
                                 className="hidden @min-[520px]:table-cell"
                               >
-                                {entry.capabilities.preset ? entry.voices : "—"}
+                                {entry.capabilities.preset && entry.voices > 0
+                                  ? entry.voices
+                                  : "—"}
                               </TableCell>
                             )}
                             <TableCell truncate="md">
-                              <div className="flex flex-col items-start gap-1">
-                                <ResourceStateBadge resource={entry.resource} />
+                              <div className="flex min-w-36 flex-col items-start gap-1">
+                                <ResourceStatus
+                                  resource={entry.resource}
+                                  name={entry.name}
+                                />
                                 {marker ? (
                                   <span className="text-xs text-muted-foreground">
                                     {reasonOf(marker, deviceOf(marker))}
                                   </span>
                                 ) : null}
-                                <ListTransferText
-                                  state={entry.resource}
-                                  className="text-xs text-muted-foreground tabular-nums"
-                                />
                               </div>
                             </TableCell>
                             <TableCell width="icon" tone="muted">
@@ -720,55 +639,13 @@ export function ModelCenter(): ReactElement {
                   }
                 }}
               >
-                <DialogContent
-                  padding="none"
-                  className="flex flex-col overflow-hidden sm:max-w-lg"
-                >
+                <DialogContent className="sm:max-w-lg">
                   {selected && (
                     <>
-                      <DetailHero
-                        icon={
-                          <ModelLogo backend={selected.backend} size="lg" />
-                        }
-                        title={selected.name}
-                        description={`${selected.backend}/${selected.model || "—"}`}
-                        meta={
-                          <>
-                            <ResourceStateBadge resource={selected.resource} />
-                            {selected.capabilities.preset && (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-muted-foreground/60"
-                                >
-                                  ·
-                                </span>
-                                <span>
-                                  {`${selected.voices} ${t({
-                                    comment: "模型预置音色数量的单位词",
-                                    message: "个音色",
-                                  })}`}
-                                </span>
-                              </>
-                            )}
-                            {(isAnalysis ||
-                              selected.capabilities.preset ||
-                              selected.capabilities.reference_cloning ||
-                              selected.capabilities.style) && (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-muted-foreground/60"
-                                >
-                                  ·
-                                </span>
-                                <CapabilityBadges entry={selected} />
-                              </>
-                            )}
-                          </>
-                        }
-                      />
-                      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
+                      <DialogHeader>
+                        <DialogTitle>{selected.name}</DialogTitle>
+                      </DialogHeader>
+                      <DialogBody>
                         {actionIssue?.modelId === modelId(selected) &&
                           !preparing && (
                             <p
@@ -778,16 +655,7 @@ export function ModelCenter(): ReactElement {
                               {actionIssue.message}
                             </p>
                           )}
-                        {/* 状态层（最优先）：进行中的传输/准备单独成卡片，其余状态由头部徽章表达。 */}
-                        {["Downloading", "Preparing", "Paused"].includes(
-                          variantOf(selected.resource),
-                        ) && (
-                          <div className="rounded-xl bg-muted/40 p-4">
-                            <ResourceProgressPanel
-                              resource={selected.resource}
-                            />
-                          </div>
-                        )}
+                        <ResourceProgressPanel resource={selected.resource} />
                         {selectedFailure && (
                           <ModelFailureNotice
                             failure={selectedFailure}
@@ -809,31 +677,23 @@ export function ModelCenter(): ReactElement {
                             )}
                           </p>
                         )}
-                        {/* 参考层：属性直接排布，分组图标与主次分级提供层次。 */}
                         <ModelProperties entry={selected} />
-                        {(isAnalysis ||
-                          variantOf(selected.resource) !== "Ready") && (
+                        {isAnalysis && (
                           <p className="text-xs leading-5 text-muted-foreground">
-                            {isAnalysis ? (
-                              <Trans>
-                                在本地分析中文段落的情绪。在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。
-                              </Trans>
-                            ) : (
-                              <Trans>
-                                准备模型不会更改工程的模型选择，也不会替换角色音色。
-                              </Trans>
-                            )}
+                            <Trans>
+                              在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。
+                            </Trans>
                           </p>
                         )}
-                      </div>
+                      </DialogBody>
                       <DialogFooter>
                         <PrepareActions
                           entry={selected}
                           busy={busy === modelId(selected)}
                           verifying={verifying === modelId(selected)}
-                          onPrepare={() => setPreparing(selected)}
+                          onPrepare={() => requestPreparation(selected)}
                           onPause={() => stopPrepare(selected, "pause")}
-                          onResume={() => setPreparing(selected)}
+                          onResume={() => requestPreparation(selected)}
                           onCancel={() => stopPrepare(selected, "cancel")}
                           onVerify={() => void startVerify(selected)}
                         />
@@ -847,118 +707,16 @@ export function ModelCenter(): ReactElement {
         )}
       </ListPage>
 
-      <Dialog
-        open={!!preparing}
-        onOpenChange={(open) => {
-          if (!open) {
+      {preparing && (
+        <ModelPreparationDialog
+          model={preparing}
+          onClose={() => setPreparing(null)}
+          onStarted={() => {
             setPreparing(null);
-          }
-        }}
-      >
-        <DialogContent padding="none" className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              <Trans comment="模型下载前的确认对话框标题">准备模型资源</Trans>
-            </DialogTitle>
-            <DialogDescription className="wrap-break-word">
-              {preparing
-                ? `${preparing.name}（${preparing.backend}/${preparing.model}）`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
-            {preparing && actionIssue?.modelId === modelId(preparing) && (
-              <p role="alert" className="text-sm text-destructive">
-                {actionIssue.message}
-              </p>
-            )}
-            <dl className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3.5 text-sm">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">
-                  <Trans comment="该模型尚需下载的体积">待下载体积</Trans>
-                </dt>
-                <dd className="font-medium tabular-nums">
-                  {storage ? formatBytes(storage.download_bytes) : "—"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">
-                  <Trans comment="资源准备确认中的保守空间估算">
-                    峰值额外空间
-                  </Trans>
-                </dt>
-                <dd className="tabular-nums">
-                  {storage ? formatBytes(storage.peak_additional_bytes) : "—"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">
-                  <Trans comment="存储位置所在磁盘的可用空间">可用空间</Trans>
-                </dt>
-                <dd
-                  className={
-                    prepareSpaceShort
-                      ? "font-medium text-destructive tabular-nums"
-                      : "tabular-nums"
-                  }
-                >
-                  {storage ? formatBytes(storage.available_bytes) : "—"}
-                </dd>
-              </div>
-              <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
-                <dt className="text-xs text-muted-foreground">
-                  <Trans comment="下载缓存所在目录">存储位置</Trans>
-                </dt>
-                <dd className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                    title={storage?.cache_dir}
-                  >
-                    {storage?.cache_dir ?? "—"}
-                  </span>
-                  <OpenModelCacheButton variant="ghost" />
-                </dd>
-              </div>
-            </dl>
-            <p className="text-xs leading-5 text-muted-foreground">
-              <Trans>
-                将复用已校验的缓存，下载缺少的资源，完整校验后才会就绪。
-              </Trans>
-            </p>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              className="text-muted-foreground hover:text-foreground sm:mr-auto"
-              onClick={() => {
-                setPreparing(null);
-                openSettings("storage");
-              }}
-            >
-              <Trans comment="打开应用资源存储偏好">存储设置</Trans>
-            </Button>
-            <DialogClose render={<Button variant="outline" />}>
-              <Trans comment="关闭资源准备确认，不发起下载">取消</Trans>
-            </DialogClose>
-            <Button
-              disabled={
-                !preparing ||
-                busy === modelId(preparing) ||
-                !storage ||
-                prepareSpaceShort
-              }
-              onClick={() => preparing && void startPrepare(preparing)}
-            >
-              <DownloadIcon data-icon="inline-start" />
-              {busy ? (
-                <Trans comment="正在向宿主提交模型准备任务">正在提交…</Trans>
-              ) : (
-                <Trans comment="确认开始下载模型资源">开始准备</Trans>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            void resources.refresh();
+          }}
+        />
+      )}
     </PageShell>
   );
 }

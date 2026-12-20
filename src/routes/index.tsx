@@ -15,7 +15,6 @@ import { PageShell } from "@/components/page-shell";
 import { ContinueListening } from "@/components/projects/continue-listening";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
 import { ProjectCardContent } from "@/components/projects/project-card";
-import { ProjectFlowHint } from "@/components/projects/project-flow-hint";
 import { ListRefreshing, ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +24,7 @@ import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
 
 const bookActionClass =
-  "flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+  "flex min-h-20 min-w-0 flex-1 items-center gap-3 p-3 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring";
 
 function HomePage() {
   const { t } = useLingui();
@@ -89,15 +88,17 @@ function HomePage() {
           ) : loadError && hasShelf ? (
             <ActionFeedback message={errorTitle}>{retry}</ActionFeedback>
           ) : null}
-          {/* 导入是书架唯一的新增入口：放在页头右侧，网格只呈现书籍。 */}
-          <Button
-            onClick={(event) =>
-              openImport({ kind: "open" }, event.currentTarget)
-            }
-          >
-            <BookPlusIcon data-icon="inline-start" />
-            <Trans>导入小说</Trans>
-          </Button>
+          {desktop && !(showGuide && step === "new") && (
+            <Button
+              variant={projects.length ? "outline" : "default"}
+              onClick={(event) =>
+                openImport({ kind: "open" }, event.currentTarget)
+              }
+            >
+              <BookPlusIcon data-icon="inline-start" />
+              <Trans>导入小说</Trans>
+            </Button>
+          )}
         </>
       }
       fill="scroll"
@@ -122,14 +123,6 @@ function HomePage() {
             <Trans>松开以导入小说</Trans>
           </p>
         )}
-        {showGuide ? (
-          <FirstRunGuide
-            step={guideStep}
-            draftId={guideDraftId}
-            onSkip={() => void completeOnboarding()}
-          />
-        ) : null}
-
         {!desktop ? (
           // 浏览器模式整页只有引导：示例与快速上手入口已包含在引导内，
           // 不再重复渲染底部示例区块和首次使用链接。
@@ -149,13 +142,13 @@ function HomePage() {
             loadingLabel={initialLoading ? loadingLabel : undefined}
           >
             {initialLoading ? (
-              <div className="grid project-card-columns gap-4">
+              <div className="grid project-card-columns gap-x-4 gap-y-1">
                 {[1, 2, 3, 4].map((card) => (
                   <div
                     key={card}
-                    className="flex min-h-20 min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-4"
+                    className="flex min-h-20 min-w-0 items-center gap-3 p-3"
                   >
-                    <Skeleton className="size-10 shrink-0" />
+                    <Skeleton className="h-14 w-11 shrink-0" />
                     <div className="grid min-w-0 flex-1 gap-1.5">
                       <Skeleton className="h-4 w-28 max-w-full" />
                       <Skeleton className="h-3 w-16 max-w-full" />
@@ -172,6 +165,13 @@ function HomePage() {
               />
             ) : (
               <>
+                {showGuide && (
+                  <FirstRunGuide
+                    step={guideStep}
+                    draftId={guideDraftId}
+                    onSkip={() => void completeOnboarding()}
+                  />
+                )}
                 <ContinueListening projects={completed} />
                 {projects.length > 0 && (
                   <section
@@ -179,12 +179,12 @@ function HomePage() {
                       comment: "已保存工程列表",
                       message: "工程",
                     })}
-                    className="grid project-card-columns gap-4"
+                    className="grid project-card-columns gap-x-4 gap-y-1"
                   >
                     {projects.map((project) => (
                       <div
                         key={project.id}
-                        className="relative flex min-w-0 items-center rounded-xl border border-border bg-card pr-2 transition-colors hover:border-ring/50 hover:bg-accent/40"
+                        className="group/book relative flex min-w-0 items-center rounded-lg pr-2 transition-colors focus-within:bg-accent/60 hover:bg-accent/60"
                       >
                         {project.sourceCount === 0 ? (
                           <PlainButton
@@ -224,7 +224,7 @@ function HomePage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          className="relative text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          className="relative text-muted-foreground group-focus-within/book:opacity-100 group-hover/book:opacity-100 hover:bg-destructive/10 hover:text-destructive [@media(hover:hover)]:opacity-0"
                           aria-label={t`删除《${project.title}》`}
                           onClick={(event) =>
                             setDeleting({
@@ -244,15 +244,7 @@ function HomePage() {
                   <AppState
                     icon={BookOpenIcon}
                     title={<Trans>还没有工程</Trans>}
-                    description={
-                      <>
-                        <Trans>
-                          点击右上角「导入小说」，或把 TXT
-                          拖进窗口。导入后自动分章并保存在本机。
-                        </Trans>
-                        <ProjectFlowHint />
-                      </>
-                    }
+                    description={<Trans>拖入 TXT，或从右上角导入小说。书籍保存在本机。</Trans>}
                     className="min-h-0 py-8"
                     actions={
                       draft.title || draft.description ? (

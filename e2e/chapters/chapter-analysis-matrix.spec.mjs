@@ -13,10 +13,10 @@ try {
   await openRightView(page, "assistant");
   const model=page.getByRole("combobox",{name:en?"Model for the next request":"下次请求使用的模型",exact:true});
   await model.waitFor();
-  const analyze=await chapterTask(page, en ? "Analyze chapter characters" : "分析本章角色");
-  // Analysis stays disabled until a model is selected in the assistant.
-  assert.equal(await analyze.isDisabled(),true);
-  await page.keyboard.press("Escape");
+  // Offer model selection first. Analysis becomes available only after selection.
+  const suggestions = page.locator('[data-slot="chapter-suggestions"]');
+  assert.equal(await suggestions.getByRole("button").count(), 0);
+  assert.match(await suggestions.innerText(),en ? /Choose a model/ : /选择助手模型/);
   await model.click();
   await page.getByRole("option", {name:"合成模型",exact:true}).click();
   await (await chapterTask(page, en ? "Analyze chapter characters" : "分析本章角色")).click();

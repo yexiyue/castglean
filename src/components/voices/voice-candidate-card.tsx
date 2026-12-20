@@ -19,6 +19,7 @@ import {
   Card,
   CardAction,
   CardContent,
+  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -33,6 +34,7 @@ export type CandidateAction = "save" | "remove";
 
 export function VoiceCandidateCard({
   candidate,
+  studioLayout = false,
   busy = false,
   mutationDisabled = false,
   action = null,
@@ -44,6 +46,7 @@ export function VoiceCandidateCard({
   auditionResults,
 }: {
   candidate: CandidateView;
+  studioLayout?: boolean;
   busy?: boolean;
   mutationDisabled?: boolean;
   action?: CandidateAction | null;
@@ -89,14 +92,26 @@ export function VoiceCandidateCard({
       size="sm"
       role="article"
       aria-labelledby={titleId}
-      className="min-w-0"
+      className={cn(
+        "min-w-0",
+        studioLayout &&
+          "gap-3 rounded-none border-b bg-transparent pb-5 ring-0 data-[size=sm]:[--card-spacing:0px] data-[size=sm]:has-data-[slot=card-footer]:pb-5",
+      )}
     >
       <CardHeader className="min-w-0">
-        <CardTitle className="min-w-0 wrap-break-word">
+        <CardTitle className="min-w-0 wrap-anywhere">
           <h3 id={titleId} className="font-medium">
             {candidate.voice.name}
           </h3>
         </CardTitle>
+        {studioLayout && candidate.voice.description?.trim() && (
+          <CardDescription
+            className="col-start-1 line-clamp-2 text-xs wrap-anywhere"
+            title={candidate.voice.description}
+          >
+            {candidate.voice.description}
+          </CardDescription>
+        )}
         <CardAction>
           <Badge variant={saved ? "secondary" : "outline"} role="status">
             {saved ? (
@@ -111,42 +126,50 @@ export function VoiceCandidateCard({
         <p className="text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {candidate.voice.transcript}
         </p>
-        <InlineVoicePreview
-          audioId={candidate.audio}
-          name={candidate.voice.name}
-          label={t({
-            comment: "播放候选的原始音频，不运行模型",
-            message: "播放原始录音",
-          })}
-          disabled={disabled}
-        />
-        {children && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              aria-expanded={auditionOpen}
-              aria-controls={auditionPanelId}
-              onClick={() => setAuditionOpen((open) => !open)}
-            >
-              <ChevronRightIcon
-                aria-hidden="true"
-                data-icon="inline-start"
-                className={cn(
-                  "size-3.5 transition-transform",
-                  auditionOpen && "rotate-90",
+        <div
+          className={
+            studioLayout ? "flex flex-wrap items-center gap-2" : "contents"
+          }
+        >
+          <InlineVoicePreview
+            className={studioLayout ? "border-0 bg-transparent p-0" : undefined}
+            audioId={candidate.audio}
+            name={candidate.voice.name}
+            label={t({
+              comment: "播放候选的原始音频，不运行模型",
+              message: "播放原始录音",
+            })}
+            disabled={disabled}
+          />
+          {children && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={studioLayout ? "ghost" : "outline"}
+                className={studioLayout ? "text-muted-foreground" : undefined}
+                disabled={disabled}
+                aria-expanded={auditionOpen}
+                aria-controls={auditionPanelId}
+                onClick={() => setAuditionOpen((open) => !open)}
+              >
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  data-icon="inline-start"
+                  className={cn(
+                    "size-3.5 transition-transform",
+                    auditionOpen && "rotate-90",
+                  )}
+                />
+                {auditionOpen ? (
+                  <Trans comment="收起候选的模型试听设置">收起试听配置</Trans>
+                ) : (
+                  <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
                 )}
-              />
-              {auditionOpen ? (
-                <Trans comment="收起候选的模型试听设置">收起试听配置</Trans>
-              ) : (
-                <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
-              )}
-            </Button>
-          </div>
-        )}
+              </Button>
+            </div>
+          )}
+        </div>
         {children && auditionOpen && (
           <section
             id={auditionPanelId}
@@ -162,7 +185,12 @@ export function VoiceCandidateCard({
         )}
         {auditionResults}
       </CardContent>
-      <CardFooter className="flex-col items-stretch gap-3">
+      <CardFooter
+        className={cn(
+          "flex-col items-stretch gap-3",
+          studioLayout && "border-0 bg-transparent",
+        )}
+      >
         {failure && (
           <p role="alert" className="text-sm leading-6 text-destructive">
             {failure === "save" ? (
@@ -197,6 +225,7 @@ export function VoiceCandidateCard({
           ) : (
             <Button
               size="sm"
+              variant={studioLayout ? "outline" : "default"}
               disabled={disabled || mutationDisabled || !onSave}
               onClick={onSave}
             >

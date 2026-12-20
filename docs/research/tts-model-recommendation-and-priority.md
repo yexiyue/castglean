@@ -28,7 +28,7 @@
 ## 宿主现状（代码事实）
 
 - 模型层推荐在 `src-tauri/src/tts_routing/policy.rs` 的 `recommend`：只保留有预置音色且有发布验证证据的模型（`evidence_for` 是写死的白名单：`kokoro/1.1-zh-g2pw` 的指定版本，`moss/nano-candle` 的指定提交仅中文 CPU），按「当前旁白所用 > 已就绪 > 轻量」排序，没有分数；返回 `primary`、`lighter` 与 `blockers`，不返回完整候选列表。
-- 自动选择默认旁白和未绑定角色在 `src-tauri/src/voice_binding/presets.rs` 的 `ranked_presets`：只收已就绪且有预置音色的模型，排序键是质量档位（来自 `tts_feedback` 的赞踩、盲听与采用）和实测耗时（`tts_timing`，即时收听看起播、后台制作看 RTF）。本地反馈只在这一层起作用。
+- 自动选择默认旁白和未绑定角色在 当时的预置排序函数（现由 `src-tauri/src/voice_binding/pool.rs` 负责）：只收已就绪且有预置音色的模型，排序键是质量档位（来自 `tts_feedback` 的赞踩、盲听与采用）和实测耗时（`tts_timing`，即时收听看起播、后台制作看 RTF）。本地反馈只在这一层起作用。
 - 没有用户手动指定模型顺序的持久化；`tts_routing::SCHEMA` 的四张表只存评分、耗时、盲听与选票。事件 `tts-preferences-changed` 在评分、盲听投票与采用后发出。
 - 前端消费点三处：模型中心面板、播放栏 `usePrepareNarrator`、默认旁白音色 `useDefaultNarrator`。设置页现有分区为通用、服务连接、存储位置、语言、快捷键、关于，没有朗读相关分区。
 
@@ -113,4 +113,4 @@ Base UI 没有排序或拖放原语；shadcn 没有独立的 sortable 注册组�
 - [VS Code · Language models](https://code.visualstudio.com/docs/agent-customization/language-models)
 - [Refactoring UI 目录](https://www.refactoringui.com/)
 - [Radarr Settings](https://wiki.servarr.com/radarr/settings) · [Chrome 语言设置](https://support.google.com/chrome/answer/173424)
-- 本仓库：`src-tauri/src/tts_routing/policy.rs`、`src-tauri/src/voice_binding/presets.rs`、`src/components/models/tts-model-recommendation.tsx`、`src/components/casting/blind-comparison.tsx`、`src/components/voices/tts-rating.tsx`
+- 本仓库：`src-tauri/src/tts_routing/policy.rs`、`src-tauri/src/voice_binding/pool.rs`、`src/components/models/tts-model-recommendation.tsx`、`src/components/casting/blind-comparison.tsx`、`src/components/voices/tts-rating.tsx`

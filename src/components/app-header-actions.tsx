@@ -35,7 +35,7 @@ export function RailItem({
           variant: "ghost",
           size: "icon-lg",
           className: cn(
-            "text-muted-foreground transition-colors active:bg-foreground/12 aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground aria-[current=page]:hover:bg-foreground/12 aria-[current=page]:active:bg-foreground/14 motion-reduce:transition-none",
+            "text-muted-foreground transition-none active:bg-foreground/12 aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground aria-[current=page]:hover:bg-foreground/12 aria-[current=page]:active:bg-foreground/14",
             className,
           ),
         })}

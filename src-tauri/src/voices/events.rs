@@ -74,6 +74,8 @@ pub(crate) struct VoiceDiagnostic {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct VoiceInventory {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub personal_casting: Vec<PersonalPermission>,
     pub voices: Vec<LibraryVoice>,
     pub diagnostics: Vec<VoiceDiagnostic>,
 }
@@ -187,4 +189,28 @@ impl VoiceTransferEvent {
     pub(crate) fn publish(task: VoiceTaskSnapshot, app: &tauri::AppHandle) {
         let _ = Self { task }.emit(app);
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub(crate) enum PersonalCasting {
+    Off,
+    Unspecified,
+    Female,
+    Male,
+}
+impl PersonalCasting {
+    pub(crate) fn gender(self) -> Option<super::VoiceGender> {
+        use super::VoiceGender;
+        match self {
+            Self::Off | Self::Unspecified => None,
+            Self::Female => Some(VoiceGender::Female),
+            Self::Male => Some(VoiceGender::Male),
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub(crate) struct PersonalPermission {
+    pub id: String,
+    pub fingerprint: String,
+    pub mode: PersonalCasting,
 }

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
+<title>混排辨声 · CastGlean</title>
+<style>
+:root{font:15px/1.55 system-ui;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,Canvas);--dim:color-mix(in srgb,CanvasText 74%,Canvas)}
+*{box-sizing:border-box}body{max-width:870px;margin:auto;padding:22px 18px 44px}
+h1,h2,p{margin:0}h1{font-size:21px}h2{font-size:16px}p,small{color:var(--dim)}
+header,footer,nav,.bar,.clip{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+header,nav,.bar{justify-content:space-between}header,footer,section{padding:16px 0}
+section,footer{border-top:1px solid var(--line)}header+ p{margin-bottom:16px}
+#anchors{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;margin-top:12px}
+.clip{flex-wrap:nowrap;min-width:0}strong{font:600 16px system-ui;width:1em}
+audio{width:100%;min-width:0;height:42px}#question{margin:10px 0}
+button,input{border:1px solid var(--line);background:Canvas;color:CanvasText;border-radius:6px;padding:6px 12px;font:inherit;max-width:100%}
+button{cursor:pointer;min-width:48px}button:hover:not(:disabled){border-color:CanvasText}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],#save{background:CanvasText;color:Canvas;border-color:CanvasText}
+nav{margin-top:12px}label{display:flex;align-items:center;gap:8px}#note{min-width:0;flex:1}
+#message{min-height:1.6em}#reviewer{width:142px}
+@media(max-width:690px){#anchors{grid-template-columns:1fr}body{font-size:14px}header,section{padding:12px 0}.bar,nav{gap:8px}button{min-width:44px}}
+</style>
+</head>
+<body>
+<small id="batch"></small>
+<header><h1>混排辨声</h1><output id="progress"></output></header>
+<p>每组有四位声音。听完 A 到 D，再判断 X 最像谁。每位都可能重复出现。换组后请重新熟悉字母和声音。</p>
+<section>
+<div class="bar"><h2>本组样音</h2><label><input id="balance" type="checkbox" checked>匹配响度</label></div>
+<p id="anchorText"></p>
+<div id="anchors"></div>
+</section>
+<section>
+<div class="bar"><h2 id="position"></h2><small id="done"></small></div>
+<div id="question"></div>
+<p id="script"></p>
+<div id="choices" role="group" aria-label="X 最像谁" style="display:flex;flex-wrap:wrap;gap:8px;margin:14px 0"></div>
+<label>备注<input id="note" maxlength="300" placeholder="可选，记下听混的位置"></label>
+<nav><button id="prev">上一题</button><button id="next">下一题</button></nav>
+</section>
+<footer>
+<label>评审代号<input id="reviewer" autocomplete="off" maxlength="40"></label>
+<button id="loadButton">导入进度</button><input hidden type="file" id="load" accept=".json">
+<button id="save">导出进度</button>
+</footer>
+<p role="status" id="message">本页离线使用，离开前请导出。结果由制作人单独核对。</p>
+<script>
+"use strict";
+const sheet=/*SHEET*/;
+const $=id=>document.getElementById(id), letters=["A","B","C","D"], options=[...letters,"unsure"];
+const questions=sheet.groups.flatMap((g,group)=>g.questions.map((q,index)=>({...q,group,index})));
+let pos=0, active=-1, dirty=false;
+let answers=questions.map(q=>({id:q.id,choice:"",note:""}));
+$("batch").textContent="CastGlean · 内部试样 · 批次 "+sheet.batch.slice(0,12);
+$("anchorText").textContent=sheet.anchorText;
+function progress(){
+  const n=answers.filter(r=>r.choice).length;
+  $("progress").textContent="已答 "+n+" / "+answers.length;
+  $("save").textContent=n===answers.length?"导出回答":"导出进度";
+  $("done").textContent=answers[pos].choice?"本题已答":"本题未答";
+  for(const b of $("choices").children)b.setAttribute("aria-pressed",String(b.value===answers[pos].choice));
+}
+function changed(){dirty=true;progress();$("message").textContent="本次修改尚未导出。"}
+function balance(){
+  const all=[...document.querySelectorAll("audio")];
+  const quietest=Math.min(...all.map(a=>Number(a.dataset.db)));
+  for(const a of all)a.volume=$("balance").checked?10**((quietest-Number(a.dataset.db))/20):1;
+}
+function clip(parent,label,sample){
+  const row=document.createElement("div");row.className="clip";
+  const letter=document.createElement("strong");letter.textContent=label;
+  const a=document.createElement("audio");a.controls=true;a.preload="metadata";a.setAttribute("aria-label",label);
+  a.dataset.db=sample.db;a.src="data:audio/wav;base64,"+sheet.media[sample.id];
+  a.onplay=()=>{for(const other of document.querySelectorAll("audio"))if(other!==a)other.pause()};
+  row.append(letter,a);$(parent).append(row);
+}
+function show(next){
+  if(next<0||next>=questions.length)return;
+  for(const a of document.querySelectorAll("audio")){a.pause();a.currentTime=0}
+  pos=next;
+  const q=questions[pos],g=sheet.groups[q.group];
+  if(q.group!==active){
+    $("anchors").replaceChildren();active=q.group;
+    g.anchors.forEach((a,i)=>clip("anchors",letters[i],a));
+  }
+  $("position").textContent="第 "+(active+1)+" / "+sheet.groups.length+" 组 · 第 "+(q.index+1)+" / "+g.questions.length+" 题";
+  $("question").replaceChildren();clip("question","X",q);balance();
+  $("script").textContent=q.text;
+  $("note").value=answers[pos].note;
+  $("prev").disabled=!pos;
+  $("next").disabled=pos===questions.length-1;
+  $("next").textContent=q.index===g.questions.length-1&&pos<questions.length-1?"下一组":"下一题";
+  progress();
+}
+for(const option of options){
+  const b=document.createElement("button");b.value=option;b.textContent=option==="unsure"?"分不清":option;
+  b.onclick=()=>{answers[pos].choice=option;changed()};$("choices").append(b);
+}
+$("prev").onclick=()=>show(pos-1);$("next").onclick=()=>show(pos+1);
+$("balance").onchange=balance;
+$("note").oninput=()=>{answers[pos].note=$("note").value;changed()};
+$("reviewer").oninput=changed;
+$("save").onclick=()=>{
+  const reviewer=$("reviewer").value.trim();
+  if(!reviewer){$("message").textContent="请填写评审代号。";$("reviewer").focus();return}
+  const report={version:1,batch:sheet.batch,reviewer,answers};
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+  link.download="recognition-"+sheet.batch.slice(0,8)+"-"+reviewer+".json";
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  dirty=false;$("message").textContent="请确认文件已保存。下次可在本页导入。";
+};
+$("loadButton").onclick=()=>$("load").click();
+$("load").onchange=async e=>{
+  try{
+    const file=e.target.files[0];if(!file)return;if(file.size>500000)throw Error();
+    const data=JSON.parse(await file.text());
+    if(data.version!==1||data.batch!==sheet.batch||typeof data.reviewer!=="string"||!data.reviewer.trim()
+      ||data.reviewer.length>40||!Array.isArray(data.answers)||data.answers.length!==questions.length
+      ||!data.answers.every((v,i)=>v.id===questions[i].id&&["",...options].includes(v.choice)
+        &&typeof v.note==="string"&&v.note.length<=300))throw Error();
+    if(dirty&&!window.confirm("导入将替换尚未导出的回答。继续导入吗？"))return;
+    answers=data.answers.map(({id,choice,note})=>({id,choice,note}));$("reviewer").value=data.reviewer;
+    dirty=false;show(Math.max(0,answers.findIndex(r=>!r.choice)));
+    $("message").textContent="已恢复本批次进度。";
+  }catch{$("message").textContent="无法导入，请选择本批次导出的 JSON。"}
+  finally{e.target.value=""}
+};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=true}});
+show(0);
+</script>
+</body>
+</html>

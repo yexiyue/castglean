@@ -195,7 +195,9 @@ pub(crate) async fn build(
         .get(binding.start as usize..binding.end as usize)
         .filter(|chapter| !chapter.is_empty())
         .ok_or(ChapterAudioError::InvalidData)?;
-    let style = StyleOptions {
+
+    let style = |choices| PlanOptions {
+        choices,
         overrides: &overrides,
         auto_style,
     };
@@ -204,8 +206,26 @@ pub(crate) async fn build(
     let select =
         |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
     if let ChapterAudioInput::Narrator { voice, .. } = input {
-        let facts = model_facts(engine, voice.iter().collect(), style_start, select).await?;
-        return Ok(assemble_narrator(&text, &binding, voice, facts, style));
+        let facts = model_facts(engine, voice.iter().collect(), style_start, &select).await?;
+        let choices = if matches!(voice, Some(VoiceRef::Library { .. })) {
+            let bindings = crate::voice_binding::project_bindings(db, project_id).await?;
+            library::resolve(
+                engine,
+                &bindings,
+                &HashSet::from([BindingTarget::Narrator]),
+                |_, e, r| select(e, r),
+            )
+            .await?
+        } else {
+            library::Choices::new()
+        };
+        return Ok(assemble_narrator(
+            &text,
+            &binding,
+            voice,
+            facts,
+            style(&choices),
+        ));
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
     else {
@@ -272,6 +292,10 @@ pub(crate) async fn build(
         })
         .collect();
     let group_settings = group_voices::read(db, &binding).await?;
+    let used = casting_targets(&version.segments, &group_settings, &text)
+        .into_iter()
+        .collect();
+    let choices = library::resolve(engine, &bindings, &used, |_, e, r| select(e, r)).await?;
     let narrator_voice = narrator_binding(&bindings);
     let mut voices: Vec<_> = bindings
         .iter()
@@ -305,6 +329,6 @@ pub(crate) async fn build(
             group_settings: &group_settings,
         },
         facts,
-        style,
+        style(&choices),
     ))
 }

@@ -27,7 +27,7 @@ const cleanupCandidates = cleanupTitles ? [
   { chapter: chapters[2], reason: "duplicate_title" },
 ] : [];
 const cleanupExcluded = new Set<string>();
-export const analysisProject = { id: "fixture-project", title: "山海之间", description: "", revision: 1, sources: [{ id: "source", filename: "公开合成样本.txt", sha256: "a".repeat(64), bytes: offset }], chapters, volumes: [], rules: [], corrections: [], issues: [], canUndo: false };
+export const analysisProject = { id: "fixture-project", title: "山海之间", description: "", revision: 1, sources: [{ id: "source", filename: "公开合成样本.txt", sha256: "a".repeat(64), bytes: offset }], chapters, chapterNumbers: cleanupTitles ? {} : Object.fromEntries(chapters.map((c,i)=>[c.id,i+1])), volumes: [], rules: [], corrections: [], issues: [], canUndo: false };
 const versions = new Map<string, any>();
 const states = new Map<string, any>();
 const candidates = new Map<string, any>();
@@ -65,7 +65,8 @@ const castSuggestion = {
     : null,
   targets: [
     { target: { kind: "narrator" }, profile: "沉稳男声",
-      voiceCandidates: fixtureParams.get("castingDesign") === "only" ? [] : [
+      missingVoices: fixtureParams.has("missingOfficial") ? [{id:"narrator-02",name:"海潮",group:"narrator",gender:"male",description:"成熟 · 沉稳",preview_model:"Qwen Base",models:["Qwen Base"],bytes:64000,installed:false,terms:"仅供本地测试",attribution:"测试录音"}] : [],
+      voiceCandidates: fixtureParams.get("castingDesign") === "only" || fixtureParams.get("missingOfficial") === "only" ? [] : [
         ...(fixtureParams.has("castingBlind") ? [
           { voice: { kind: "preset", backend: "kokoro", model: "kokoro", voice: "af_heart" }, label: "Heart", reason: "公开试听 A", validity: "valid" },
           { voice: { kind: "preset", backend: "kokoro", model: "kokoro", voice: "af_bella" }, label: "Bella", reason: "公开试听 B", validity: "valid" },
@@ -74,7 +75,7 @@ const castSuggestion = {
           ? [{ voice: { kind: "library", id: "voice-lib-1" }, label: "库内少年", reason: "音色接近", validity: "valid" }]
           : []),
       ],
-      design: fixtureParams.has("castingDesign") ? { engine: "qwen-design", prompt: "沉稳的叙述声" } : null },
+      design: fixtureParams.has("castingDesign") && fixtureParams.get("castingDesign") !== "off" ? { engine: "qwen-design", prompt: "沉稳的叙述声" } : null },
     { target: { kind: "character", character_id: "character-a" }, profile: "清亮少年",
       voiceCandidates: [{ voice: { kind: "library", id: "voice-lib-1" }, label: "库内少年", reason: "音色接近", validity: "valid" }],
       design: null },

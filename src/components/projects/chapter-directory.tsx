@@ -438,7 +438,6 @@ export function ChapterDirectory({
           </DialogTrigger>
           <DialogContent
             scrollable="standard"
-            padding="none"
             finalFocus={() => !openingStructureFromIssues.current}
           >
             <DialogHeader>
@@ -446,9 +445,6 @@ export function ChapterDirectory({
                 <Trans>待检查</Trans> ·{" "}
                 <span className="tabular-nums">{issueCount}</span>
               </DialogTitle>
-              <DialogDescription>
-                {review?.description ?? t`章节结构问题与人物归属审阅分别记录。`}
-              </DialogDescription>
             </DialogHeader>
             {issueKindCounts.length > 1 && (
               <ToggleGroup
@@ -483,6 +479,11 @@ export function ChapterDirectory({
               </ToggleGroup>
             )}
             <div className="flex min-h-0 flex-1 flex-col px-5 py-3">
+              {review?.description && (
+                <DialogDescription className="mb-2 text-xs">
+                  {review.description}
+                </DialogDescription>
+              )}
               {filteredIssueRows.length === 0 ? (
                 <AppState
                   compact
@@ -678,11 +679,11 @@ export function ChapterDirectory({
                     paddingLeft: row.level === 2 ? 22 : 8,
                   }}
                   className={cn(
-                    "flex size-full cursor-pointer items-center gap-2 rounded-md pr-2 text-left text-sm transition-colors hover:bg-muted/70",
+                    "flex size-full cursor-pointer items-center gap-2 rounded-md pr-2 text-left text-sm hover:bg-muted/70",
                     chapter && onEdit && "pr-9",
                     !chapter && "font-medium text-muted-foreground",
                     row.key === (selectedId ?? selected) &&
-                      "bg-accent/50 font-medium text-foreground hover:bg-accent/65",
+                      "bg-accent font-medium text-foreground hover:bg-accent",
                     row.key === activeRow?.key &&
                       "group-focus-visible/directory:ring-1 group-focus-visible/directory:ring-ring group-focus-visible/directory:ring-inset",
                   )}
@@ -692,9 +693,12 @@ export function ChapterDirectory({
                   }}
                 >
                   {row.chapter ? (
-                    <span className="w-6 shrink-0 text-right text-xs text-muted-foreground/75 tabular-nums">
-                      {row.ordinal}
-                    </span>
+                    project.chapterNumbers?.[row.chapter.id] !==
+                      row.ordinal && (
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {row.ordinal}
+                      </span>
+                    )
                   ) : (
                     <ChevronRightIcon
                       className={cn(

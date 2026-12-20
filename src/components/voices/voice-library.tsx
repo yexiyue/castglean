@@ -4,22 +4,22 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
-import { DetailHero } from "@/components/detail-hero";
 import { PlusIcon, UploadIcon } from "@/components/icons";
-import { ModelLogo } from "@/components/models/model-logo";
+import {
+  ModelInventoryProgress,
+  ModelInventoryRefresh,
+} from "@/components/models/model-inventory-progress";
+import { ResourceStatus } from "@/components/models/model-resource-feedback";
 import { ModelSelect } from "@/components/models/model-select";
-import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import { PageShell } from "@/components/page-shell";
 import {
   ListPage,
   ListRefreshError,
-  ListRefreshing,
   ListResults,
   ListToolbar,
   type ListView,
   ListViewToggle,
 } from "@/components/resource-list";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,18 +27,25 @@ import { useModelResources } from "@/hooks/use-model-resources";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import { useVoiceTransfers } from "@/hooks/use-voice-transfers";
+import type { OfficialVoice } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
+import { presetVoiceCatalog } from "@/lib/voices";
 import { AuditionPanel } from "./audition-panel";
 import { ImportVoiceDialog } from "./import-voice-dialog";
 import { MyVoiceLibrary } from "./my-voice-library";
+import { OfficialVoices } from "./official-voices";
 import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
 import { VoiceLibraryRows } from "./voice-library-rows";
 import { VoiceTransferTasks } from "./voice-transfer-tasks";
 
 export function VoiceLibrary() {
   const { t } = useLingui();
-  const { library = "preset", model = "all" } = useSearch({ from: "/voices/" });
+  const {
+    library = "preset",
+    model = "all",
+    officialId,
+  } = useSearch({ from: "/voices/" });
   const navigate = useNavigate({ from: "/voices/" });
   const resources = useModelResources();
   const entries = useOrderedVoiceModels(
@@ -49,25 +56,25 @@ export function VoiceLibrary() {
   const studio = useVoiceStudio();
   const [query, setQuery] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const [official, setOfficial] = useState<OfficialVoice[]>([]);
+  function openImport(voices: OfficialVoice[] = []) {
+    setOfficial(voices);
+    setImportOpen(true);
+  }
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useWorkspaceState<ListView>(
     "voices",
     "listView",
-    "table",
+    "cards",
   );
-  const presets = entries
-    .filter((m) => model === "all" || modelId(m) === model)
-    .flatMap((m) =>
-      m.voice_catalog.map((voice) => ({
-        ...voice,
-        key: JSON.stringify([m.backend, m.model, voice.id]),
-        model: m,
-      })),
-    );
+  const presets = presetVoiceCatalog(
+    entries.filter((entry) => model === "all" || modelId(entry) === model),
+  );
+  const search = query.trim().toLocaleLowerCase();
   const visiblePresets = presets.filter((item) =>
-    `${item.name} ${item.model.name}`
+    `${item.name} ${item.model.name} ${item.id} ${item.model.backend}/${item.model.model}`
       .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
+      .includes(search),
   );
   const voice = presets.find((item) => item.key === selected);
   const browser = !isTauri();
@@ -94,7 +101,8 @@ export function VoiceLibrary() {
               void navigate({
                 search: (previous) => ({
                   ...previous,
-                  library: value === "mine" ? "mine" : "preset",
+                  library:
+                    value === "mine" || value === "official" ? value : "preset",
                 }),
               });
             }}
@@ -102,6 +110,9 @@ export function VoiceLibrary() {
             <TabsList variant="line">
               <TabsTrigger value="preset">
                 <Trans comment="当前模型真实附带的声音目录">预置音色</Trans>
+              </TabsTrigger>
+              <TabsTrigger value="official">
+                <Trans>官方音色</Trans>
               </TabsTrigger>
               <TabsTrigger value="mine">
                 <Trans comment="用户已确认保存的模型无关音色">我的音色</Trans>
@@ -113,7 +124,7 @@ export function VoiceLibrary() {
       actions={
         browser ? undefined : (
           <>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" onClick={() => openImport()}>
               <UploadIcon data-icon="inline-start" />
               <Trans comment="打开真实批量导入音色包对话框">导入音色包</Trans>
             </Button>
@@ -136,53 +147,55 @@ export function VoiceLibrary() {
             }
           />
         </ListPage>
+      ) : library === "official" ? (
+        <OfficialVoices
+          key={officialId}
+          initialId={officialId}
+          transfers={transfers}
+          openImport={openImport}
+        />
       ) : library === "mine" ? (
         <MyVoiceLibrary
           transfers={transfers}
           view={view}
           viewControl={<ListViewToggle value={view} onChange={setView} />}
-          onImport={() => setImportOpen(true)}
+          onImport={() => openImport()}
         />
       ) : (
         <VoiceInspectorSplit
+          activeId={voice?.key}
           inspector={
             voice ? (
               <VoiceInspector
+                key={voice.key}
                 title={voice.name}
                 onClose={() => setSelected(null)}
               >
-                <DetailHero
-                  surface="panel"
-                  onClose={() => setSelected(null)}
-                  icon={<ModelLogo backend={voice.model.backend} size="lg" />}
-                  title={voice.name}
-                  badge={
-                    <Badge variant="outline" className="bg-background/80">
-                      <Trans comment="模型附带的声音，不能在音色库中重命名或删除">
-                        模型预置音色
-                      </Trans>
-                    </Badge>
-                  }
-                  description={voice.model.name}
-                  meta={
-                    <>
-                      <span>{`${voice.model.backend}/${voice.model.model || "—"}`}</span>
-                      <span
-                        aria-hidden="true"
-                        className="text-muted-foreground/60"
-                      >
-                        ·
-                      </span>
-                      <ResourceStateBadge resource={voice.model.resource} />
-                    </>
-                  }
-                />
                 <AuditionPanel
                   key={voice.key}
                   layout="panel"
                   studio={studio}
                   voice={{ kind: "preset", voice: voice.id }}
                   fixedModel={modelId(voice.model)}
+                  context={
+                    <div
+                      className="flex flex-col gap-1"
+                      data-slot="preset-source"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="min-w-0 flex-1 text-sm wrap-anywhere">
+                          {voice.model.name}
+                        </span>
+                        <ResourceStatus
+                          name={voice.model.name}
+                          resource={voice.model.resource}
+                        />
+                      </div>
+                      <span className="text-xs wrap-anywhere text-muted-foreground">
+                        {modelId(voice.model)} · {voice.id}
+                      </span>
+                    </div>
+                  }
                 />
               </VoiceInspector>
             ) : null
@@ -191,20 +204,15 @@ export function VoiceLibrary() {
           <ListPage>
             <ListToolbar
               leading={
-                <SearchInput
-                  className="w-64 max-w-full"
-                  aria-label={t`搜索预置音色`}
-                  placeholder={t`搜索音色或模型…`}
-                  value={query}
-                  onValueChange={setQuery}
-                />
-              }
-              trailing={
                 <>
-                  {resources.loading && resources.hasSnapshot && (
-                    <ListRefreshing label={loadingLabel} />
-                  )}
-                  <div className="w-56 max-w-full">
+                  <SearchInput
+                    className="w-44 max-w-full @min-[34rem]/list:w-64"
+                    aria-label={t`搜索预置音色`}
+                    placeholder={t`搜索音色或模型…`}
+                    value={query}
+                    onValueChange={setQuery}
+                  />
+                  <div className="w-44 max-w-full">
                     <ModelSelect
                       allowAll
                       disabled={!resources.hasSnapshot}
@@ -220,17 +228,25 @@ export function VoiceLibrary() {
                       }}
                     />
                   </div>
+                </>
+              }
+              trailing={
+                <>
+                  {resources.loading && resources.hasSnapshot && (
+                    <ModelInventoryRefresh label={loadingLabel} />
+                  )}
                   <ListViewToggle value={view} onChange={setView} />
                 </>
               }
             />
             <VoiceTransferTasks
               transfers={transfers}
-              onPreview={() => setImportOpen(true)}
+              onPreview={() => openImport()}
             />
             {resources.error && resources.hasSnapshot && (
               <ListRefreshError message={errorTitle} action={retry} />
             )}
+            {initialLoading && <ModelInventoryProgress />}
             <ListResults
               loadingLabel={initialLoading ? loadingLabel : undefined}
             >
@@ -252,8 +268,8 @@ export function VoiceLibrary() {
                   items={visiblePresets.map((item) => ({
                     id: item.key,
                     name: item.name,
-                    backend: item.model.backend,
                     detail: item.id,
+                    showId: item.showId,
                     source: item.model.name,
                     sourceDetail: `${item.model.backend}/${item.model.model || "—"}`,
                   }))}
@@ -303,6 +319,7 @@ export function VoiceLibrary() {
         </VoiceInspectorSplit>
       )}
       <ImportVoiceDialog
+        official={official}
         open={importOpen}
         onOpenChange={setImportOpen}
         transfers={transfers}

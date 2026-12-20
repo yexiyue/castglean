@@ -160,11 +160,15 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
 
 Hub 目录与下载源在没有模型任务时保存生效；应用数据和应用缓存目录在重启后整体切换，当前进程继续使用启动时的目录。切换不迁移或删除旧数据。数据库、工程来源、音色库和章节音频属于应用数据；引擎校准和试听临时文件属于应用缓存。设置可清理设备校准记录及失去租约的旧试听临时文件，不删除共享 Hub 资源或持久音色；本次不提供共享模型文件删除。旧 Hub 缓存下的 `castglean/` 原样保留，不自动迁移或读取。
 
-## 音色资产与多音色包 v2
+## 音色资产与多音色包 v3
 
-音色资产由 TaleChime 的无模型 `VoiceLibrary` 管理，CastGlean 显式传入应用数据目录 `voices-v2/`，与工程文件及可切换的模型缓存目录分离。音色身份不绑定某个后端；模型专用参考编码是可再生缓存，不进入包。
+音色资产由 TaleChime 的无模型 `VoiceLibrary` 管理，CastGlean 显式传入应用数据目录 `voices-v3/`，与工程文件及可切换的模型缓存目录分离。试听、章节预检和章节合成都读取当前生效的数据根下的同一份库。引擎数据在同级 `engine/`，不从 `engine/voices-v3/` 查找用户资产。切换数据目录后重启生效。音色身份不绑定某个后端；模型专用参考编码是可再生缓存，不进入包。
 
-当前只支持记录 `talechime/voice/2` 与包 `talechime/voice-bundle/2`。不读旧格式、不转换或删除历史目录；旧包报版本错误，输入保持原样。记录目录内包含原始 `reference.wav` 与 `voice.json`。记录的私有 DTO 包含格式标识、资产信息、本机导入时间和本地导入来源键；调用方经只读资产访问器消费，不依赖这个磁盘布局。
+当前只支持记录 `talechime/voice/3` 与包 `talechime/voice-bundle/3`。不读旧格式、不转换或删除历史目录；旧包报版本错误，输入保持原样。记录目录内包含原始 `reference.wav` 与 `voice.json`。记录的私有 DTO 包含格式标识、资产信息、本机导入时间和本地导入来源键；调用方经只读资产访问器消费，不依赖这个磁盘布局。
+
+`fingerprint` 只标识录音及其精确逐字稿。SDK 使用 `talechime/reference/3`、转写 UTF-8 字节长度、转写字节和原始 WAV 计算指纹。`asset_digest` 另行覆盖名称、来源、说明、ID、创建时间、指纹、转写、字节数和时长。编辑前核验原录音，修改说明或重命名不改变参考指纹。记录和包只含当前说明，记录按实际写出的 JSON 限制为 128 KiB。由 `load_reference(id, expected_fingerprint)` 返回已核验的候选，模型缓存按该指纹区分。
+
+旧 `voices-v2/` 不在盘点范围。输入非 v3 包时拒绝导入，已有目录与工程选择原样保留。需要继续生成时，用原始参考和转写重建资产，重新选择声音及模型。已采用的录音可以直接回听。
 
 `.voice` 是自包含 ZIP：`manifest.json` 的 `assets` 数组列出音色；`voices/<id>/reference.wav` 存放精确录音。资产包含稳定 ID、名称、准确转写、可选描述、来源、原始创建时间、声音内容摘要、完整资产摘要、录音大小与时长。包不包含本机导入时间、本机路径、凭据、模型权重、模型专用缓存、任务或角色绑定。摘要证明一致性，不证明发布者身份。
 
@@ -172,7 +176,7 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 
 导入先解决本地与批内冲突，再逐项暂存、同步与原子发布。完全重复返回已有本地 ID；同 ID 不同声音仅允许跳过或以新 ID 导入，默认不覆盖元数据。内部来源键保证作为新音色导入后重试不连续复制。取消保留已完成项，报告列出每一选择项的真实结果；应用重启重新读取资产，不自动恢复内存任务。
 
-导出先冻结所有选中资产，再在目标同目录生成完整包，完成后才原子发布；替换已有目标需要明确确认，禁止把导出目标放在音色库内部。失败或取消不发布部分包，不破坏原目标。当前格式的暂存目录用租约避免清理活动写入；旧的当前格式 scratch 文件仅在超过五分钟且没有活动租约时回收，不扫描历史音色数据。
+导出先冻结所有选中资产，再在目标同目录生成完整包，完成后才原子发布；替换已有目标需要明确确认，禁止把导出目标放在音色库内部。失败或取消不发布部分包，不破坏原目标。当前格式的暂存目录用租约避免清理活动写入；当前格式的临时文件仅在超过五分钟且没有活动租约时回收，不扫描历史音色数据。
 
 ## 资源准备任务记录 v1
 
@@ -182,13 +186,19 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 `{ "kind": "design", "engine": "qwen-voicedesign" }` 和
 `{ "kind": "emotion" }`（当前唯一的本地情绪分类器）。重启后未完成的下载恢复为暂停，继续前重新盘点。此记录不包含模型文件、凭据或正文。
 
+### 资源进度消息（仅运行时）
+
+`subscribe_model_resources` 的通道在完整快照前可以发出 `{type: "inventory", checked, total}`。两个整数只计算本次完整检查的语音模型，不含并行检查的文本分析模型。`checked` 包括检查后发现文件缺失的模型。缓存命中、等待另一项检查或过滤后的局部查询可能没有计数。`snapshot` 仍是更新完整目录和目录修订的依据，资源变更按原有 `update` 处理。更换订阅或读取失败后丢弃之前的进度。
+
+`official_voice_packages` 使用单次请求的 `Channel<OfficialPackageProgress>`。`retrieving` 提供当前包序号 `index`、包数 `packages` 和当前包 `bytes/total`。`verifying` 提供 `checked/packages`。传输结束后仍需校验与用户确认导入。上述消息不写入任务记录、音色包或用户工程。
+
 ## 章节音频
 
 从 v26 开始，单音色和多角色共用同一种[单元配置](../src-tauri/src/chapter_audio/plan.rs)。预检和任务接口的 `models` 仅供展示。还原旁白音色时从首个有声单元取模型和音色。
 
 - `chapter_audio_runs` 每次生成一行：工程与章节、冻结的 `analysis_version_id` 与 `source_sha256`、任务模型摘要 `models`（按首次发声顺序去重的后端、模型、设备 JSON 数组，设备用小写）、`status`（`queued` / `running` / `cancelling` / `cancelled` / `failed` / `interrupted` / `succeeded`）、`stage`（`queued` / `loading` / `generating` / `concatenating` / `finished`）、`unit_count` 与 `completed_units`、可空的 `failed_index`、`error`、`final_media_id`、`final_duration_ms` 及起止时间。`error` 是宿主的稳定失败码（如 `unit_synthesis_failed`）；`error_detail` 保存引擎/IO 原始信息截断（500 字符），仅用于诊断，不进入界面。部分唯一索引 `chapter_audio_single_active` 保证全局至多一个 `queued` / `running` / `cancelling` 任务。
 - `mode`（`narrator` / `multi_role`）和 `source_id` 都是必填。旁白任务的 `analysis_version_id` 为空，身份仍由来源及章范围、实际声音、执行配置与单元计划确定。按方式读取任务，续跑与播放通过具体 run id 核对。
-- `chapter_audio_units` 每个合成单元一行，`(run_id, index)` 唯一：所属分析片段 `segment_id`、源文件内的绝对 UTF-8 字节范围 `range_start` / `range_end`、起点行号 `line`、目标 `target_kind`（`narrator` / `character` / `group_chorus` / `group_anonymous`）与目标 ID 列 `character_id`（群体填群体 ID，旁白为空串）、计划时解析出的预置音色 `voice`、冻结配置 `config`（空白占位为 SQL NULL，有声单元为 JSON 对象）、`status`（`pending` / `done` / `failed` / `empty`）、可空的 `media_id`、`duration_ms`、`error` 与 `error_detail`（同上，仅诊断）。同一任务的单元范围首尾相接并恰好覆盖章节；不保存正文，文本始终按范围从不可变来源读取。`empty` 表示该范围只有空白，不合成但保留覆盖。
+- `chapter_audio_units` 每个合成单元一行，`(run_id, index)` 唯一：所属分析片段 `segment_id`、源文件内的绝对 UTF-8 字节范围 `range_start` / `range_end`、起点行号 `line`、目标 `target_kind`（`narrator` / `character` / `group_chorus` / `group_anonymous`）与目标 ID 列 `character_id`（群体填群体 ID，旁白为空串）、计划时解析出的预置音色或本机库 ID `voice`、冻结配置 `config`（空白占位为 SQL NULL，有声单元为 JSON 对象）、`status`（`pending` / `done` / `failed` / `empty`）、可空的 `media_id`、`duration_ms`、`error` 与 `error_detail`（同上，仅诊断）。同一任务的单元范围首尾相接并恰好覆盖章节；不保存正文，文本始终按范围从不可变来源读取。`empty` 表示该范围只有空白，不合成但保留覆盖。
 - 产物位于应用数据目录 `chapter-audio/<run_id>/`：单元 `unit-<四位序号>.wav`，全部必要单元成功后拼接的 `chapter.wav`。均为 16-bit PCM WAV，采样率与声道取自模型输出（Kokoro 为 24 kHz 单声道）。文件先写入 `.wav.tmp`，同步后改名发布；记录只在文件发布后更新。
 - 媒体身份是宿主签发的 32 位十六进制串，随单元或任务持久保存。`chapter-audio` 协议只解析已签发且文件仍存在的身份；映射在启动时从数据库重建，文件缺失时查询结果不返回该身份。
 - 启动时把上次进程遗留的活动任务标为 `interrupted`，保留各单元状态。用户显式继续时，宿主按任务 ID 核对制作方式、来源与范围、适用的分析版本、后端与模型、资源和文本语义版本及逐单元计划；一致时复用已完成单元。不一致时提示用户生成新版本，每次新生成使用独立任务。现有任务和文件保留。
@@ -206,6 +216,7 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 }
 ```
 
+- 单元 `config.reference` 缺省时按预置读取。库音色冻结 id、fingerprint、binding_id 和 binding_revision，并与同一单元的 engine 一起验证。模型、设备、参考与绑定变化时重新检查受影响单元。新生成需要有效参考，历史录音可独立回听。克隆路径的语气状态为 off。
 - `style.state` 为 `off`、`pending`、`resolved` 或 `explicit`。`pending` 携带 `context`（`policy` 包含映射版本与分类模型修订，`chapter_start` 必须匹配录音首单元的起始字节）；`resolved` 携带 `cue`，来源于合成期本地推断时带 `context`，来源于章节分析 `Segment.cue` 时 `context` 省略；`explicit` 表示来自 `chapter_emotions` v2 的显式语气覆盖。`plain` 表示已判定无需指令，其他值见[后端映射](../src-tauri/src/chapter_audio/style/cue.rs)。合成期本地分类失败或音色不支持语气时写入 `off`。模型目录的 `capabilities.narration_style` 由宿主结合预置音色、SDK 风格能力和适配范围计算，与通用 `style` 区分。决定在合成前落库，已完成单元不能为 `pending`。不保存分数或自由文本提示。
 
 - 只读取当前格式。旧格式、缺失或损坏的配置不能用于续跑、重录或逐段沿用。局部重做会重新合成这些单元。来源一致、文件完整的已有录音仍可播放。多角色录音在重新采用、调整停顿或导出时要校验当前配音，旧配置无法通过时需要生成新版本。原生单元音频可具有不同采样率和声道，整章物化与导出按正文顺序使用同一格式转换规则。
@@ -221,12 +232,16 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 ## 声音绑定与选角建议
 
 - `voice_bindings` 每目标一行（`project_id` + `target_kind`(`narrator`/`character`) + `character_id`，旁白用空 character_id 保证 SQLite 唯一性）；`content` 为版本化 JSON：音色引用（`{"kind":"library","id"}` 或 `{"kind":"preset","backend","model","voice"}`）、来源（manual/建议 run）、时间戳，`voice: null` 表示保留历史的解绑状态。行内 `revision` 递增；`voice_binding_edits` 记录 before/after 与操作（bind/rebind/unbind），命令走 `command_receipts`（操作名 `voice_binding`、`voice_binding_profile`），携带期望工程修订与期望行修订，冲突即拒绝。
-- `voice_bindings.content` 写入版本 2，仍可读取版本 1。自动来源含 `run_id`、`basis`（`narrator`、`matched`、`provisional`、`narrator_fallback`）和可空的 `reason`（`no_matching_voice`、`no_voice`）。旧记录没有依据时按待定读取。
+- `voice_bindings.content` 统一写 `formatVersion: 3`，包括预置、仅指定库 ID、已确认组合及解绑。旧工程行 v1/v2 可原样读取，不能携带 `cloneRoute`。这是工程绑定的版本，与音色资产版本独立。当前仅库音色可有 `cloneRoute`，包含 `backend`、`model`、`revision`（模型及文本语义修订）和 `fingerprint`（转写及 WAV）。仅保存库 ID 时，首次生成前必须确认模型。明确采用试听时，按选中录音的工程、目标、声音、模型、修订及参考指纹校验，缺少证据不写入。正向和反向查询共用同一校验。
+- 自动来源含 `run_id`、`basis`（`narrator`、`matched`、`provisional`、`narrator_fallback`）和可空的 `reason`（`no_matching_voice`、`no_voice`）。旧记录没有依据时按待定读取。
 - 2026-12-15 新增宿主预置角色音色，沿用既有 `preset` 身份。VoxCPM `2b-q8_0` 的 `voice` 为稳定的 `cg-v1-*` 逻辑标识，原生 `narrator` 仍独立。绑定、选角快照及 `chapter_audio_units` 都保留该逻辑标识。首次试听或生成时，宿主按逻辑标识、种子、描述和公共短句计算本地参考键，按型号与修订隔离。私有 `custom:cg-*` 键、文件路径和参考音频不写入工程或个人音色库。声线定义发生变化须更换逻辑标识版本，已有录音的标识和媒体保持原状。[定义](../src-tauri/src/engine/role_voice.rs)
 - `character_voice_profiles.content` 是画像建议层。版本 2 在文字和来源之外增加 `gender.analysis`（`value` 和原始归属 `versionId`）及 `gender.human`（可空取值），人工设置优先。版本 1 缺省为两者皆空。人工修改配音性别走 `voice_binding_gender` 回执，沿用画像行修订及工程修订。画像文字的来源独立维护，文字保存携带原有配音性别。
-- `casting_inputs` 以 run_id 为主键存冻结输入（已校验入库角色及别名（包括保留 AI 来源的 candidate）、`evidenceSources`（按角色保存原分析版本来源摘要与 UTF-8 字节范围）、当前绑定/画像快照、音色目录快照、角色摘要）；重试复用原冻结内容；证据文本在执行时从冻结坐标对应的不可变正文校验读取，不重新采样当前归属。旧中断输入缺少必要字段时明确失败，不迁移或删除记录。`casting_suggestions` 以 run_id 为主键存不可变建议记录（逐目标画像建议/候选音色排序/设计草稿、宿主剔除清单、角色与目录摘要），读取时按当前目录与角色摘要计算 stale，不存储失效状态。发布事务含 run 结果引用与 `casting_publish` 回执。
+- `casting_inputs` 以 run_id 为主键存冻结输入（已校验入库角色及别名（包括保留 AI 来源的 candidate）、`evidenceSources`（按角色保存原分析版本来源摘要与 UTF-8 字节范围）、当前绑定和画像快照、音色目录快照、角色摘要）。重试复用原冻结内容。证据文本在执行时从冻结坐标对应的不可变正文校验读取，不重新采样当前归属。旧中断输入缺少必要字段时明确失败，不迁移或删除记录。`casting_suggestions` 以 run_id 为主键存不可变建议记录（逐目标画像建议/候选音色排序/设计草稿、宿主剔除清单、角色与目录摘要），读取时按当前目录与角色摘要计算 stale，不存储失效状态。发布事务含 run 结果引用与 `casting_publish` 回执。
+- `casting_inputs` 的库音色与绑定、`casting_suggestions` 的候选可带本机 `fingerprint`。库音色从 v3 参考读取，绑定优先使用已确认组合里的指纹，未确认时按冻结目录解析。候选指纹由宿主从冻结目录填入。选角模型只收到允许的字段，不接收指纹，也不能指定指纹。目录摘要包含库音色 ID、指纹、名称和说明。目录变化只提示复核，审阅、采用和盲听逐项查验原引用。改名、编辑说明或无关项变化不阻止采用。同 ID 换录音、参考丢失或无法验证原指纹时，该候选失效，保留历史试听。
 - `chapter_analysis_audition_text` 根据工程、章节与 UTF-8 字节范围读取实际试听段落，复用选角取文规则。定位用的 `chapter_analysis_excerpt` 仍只返回 8192 字节以内的摘录。
+- 新选角输入包含角色有效配音性别 `voiceGender` 及预置的可选 `description`、`ready`。宿主按后端、型号、修订和注册 ID 获取公开描述，选角请求不含预置的内部合成指令或种子。就绪状态与预置提示不参与目录身份摘要，旧输入缺失时仍能读取。试听与盲听生成保存可选 `referenceFingerprint`。盲听解析实际参考后再次核对，采用时若参考已变化须重新选声和试听。
 - `casting_inputs.audition` 与 `casting_suggestions.audition` 可选，保存上述来源和范围。选角执行时在写事务外取首个非空自然段，按引擎上限截取，最多 500 个 Unicode 字符。原文不会作为新增字段发给选角模型。读取建议时 `SuggestionView.audition` 为 `null`（未指定）、`{ kind: "available", text }` 或 `{ kind: "unavailable" }`。来源失效不隐藏既有录音，也不换用其他例句。盲听默认最多使用同一段前 120 个字符，自定义文本优先。
+- [官方快照](../openspec/changes/add-official-voice-packs/official.md)按 `voices/<group>/<id>.voice`、`.wav`、`.license.json` 提供单声包、试听和许可。组名由 ID 最后一段前的部分决定，客户端按完整路径核对。下载后仅使用文件名，在缓存根按试听文件摘要、在数据根按单声包文件摘要使用 `official-voices-v1/<文件 SHA-256>/`。数据根中的安装回执单独保存在 `official-voices-v1/<目录 SHA-256>/`，切版时按新目录核验包和实际入库内容再对账。回执 v1 的 local 是导入后实际库 ID，工程只引用本机身份。自动选角仅考虑本机对账通过且当前组合已通过兼容检查的官方参考。目录 v1 的 `stage` 允许 `pilot`、`full` 和 `selected`。入选发行按实际位置分组，矩阵用 `tested` 及参考采样率和时长表示已实测组合，不写评分。未通过的 `failed` 组合不进入自动推荐。[首期核验](../openspec/changes/add-official-voice-packs/first-edition.md)记录已验证的范围与疑点。
 - 音色入库要求非空描述：设计路径自动带出，导入路径逐项补填（决定携带 `description`，发布后经 `describe` 写入）；`VoiceLibrary::describe` 修改描述会重算资产摘要、不改身份。删除被工程引用的库音色在宿主侧被拒绝并返回引用清单（`voice_bindings` 全表按引用键过滤）。
 
 统一日志（`host-logging-and-diagnostics`，2026-11-11）：宿主以 tracing 为唯一门面，
@@ -298,19 +313,29 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 播放计划由宿主输出有序 audio/silence 条目及缺口位置，静音是受控媒体身份对应的真实 PCM WAV；播放和导出的有效停顿时长均按采样帧取整。静音缓存位于所属任务目录，不覆盖单元或旧整章文件。WAV 导出任务保存本进程可查询的状态与冻结编排修订，最多保留 32 项，达到上限后在下一次导出前清理终态任务；不自动重启或跨进程续写文件。进度以写入临时输出的 PCM 帧计算，完整同步并原子发布后报告成功。文件定位接受成功的导出任务 ID，由宿主解析实际输出路径。
 
+### 最近制作
+
+`chapter_audio_recent_tasks(projectId)` 只读返回宿主已有的 `ChapterAudioTaskView`，按工程隔离，活动任务优先，合计最多五条。制作结果页根据任务变化刷新。打开记录只切换至仍存在的章节，沿用已有播放和采用语义。没有新的历史索引、自动采用标记或额外工程文件。
+
 ## 直接章节编辑（2026-11-13）
 
 `character.status=candidate` 继续表示 AI 来源，不再限制配音绑定、声音画像、选角输入或后续分析上下文；不得批量改成 confirmed 来伪造人工确认。下拉修改仍通过带修订和幂等身份的 `chapter_analysis_edit` 提交并产生人工保护。同来源重分析保存原始模型版本后，自动发布未受保护差异的合并版本；原始版本唯一关联 run_id，合并版本 run_id 为空，`analysis_edits.operation=auto_analysis` 支持单步撤销。人工保护差异保持原值；来源范围变化继续保存独立候选。没有数据删除或旧音频迁移。
 
 ### 听书位置
 
-宿主将最近一次连续播放的位置原子保存到应用配置目录的 `app-state.json`。可选的 `bookmark` 包含工程、章节、章节标题、音频版本、单元序号及从该单元语音起点计算的毫秒偏移。段后停顿沿用前一单元序号，偏移包含整段语音时长及已播放的停顿时长。同一文件的 `bookmarks` 按工程 ID 保存各书最近位置，`bookmark` 提供首页最近收听入口。预览单句音色不更新书签。恢复前重新读取该版本并检查媒体。
+宿主将最近一次连续播放的位置原子保存到应用配置目录的 `app-state.json`。可选的 `bookmark` 包含工程、章节、章节标题、音频版本、单元序号及从该单元语音起点计算的毫秒偏移。段后停顿沿用前一单元序号，偏移包含整段语音时长及已播放的停顿时长。同一文件的 `bookmarks` 按工程 ID 保存各书最近位置，`bookmark` 提供首页最近收听入口。预览单句音色不更新书签。恢复前重新读取该版本并检查媒体。书签恰好到达语音及段后停顿末尾时，优先从紧接的可播单元恢复，不跨越缺口。整章已结束时由宿主判断是否可续听下一章。无法续听时从最后听过的单元起点重播。此规则只影响恢复位置，未改变书签格式。
 
 只有文件缺失时才使用初始设置。读取或版本校验失败时保留原文件，重试成功后才能更新。
 
 应用配置 `app-state.json` 的 `bookAudio` 按书籍 ID 保存朗读模式、合成设备、旁白音色引用和布尔值 `autoStyle`。未保存或旧记录缺少此字段时默认开启（显式保存的 `false` 原样保留）。开关对单音色和多角色通用，影响新建合成计划、章节分析语气标注及可选 `analyze_emotion` 工具，不改变已采用的录音。多角色已有分析语气时无需本地分类器。不支持语气的音色按原声朗读，检查器提示限制。显式保存到 `chapter_emotions` 的语气覆盖在支持的预置音色上仍会生效。设备为空表示自动，由宿主在新任务中逐模型解析。助手开始多角色朗读时只更新该书的模式。预置音色引用包含后端、模型和音色 ID。`audioGuideSeen` 记录本机是否已打开朗读设置或确认其提示。
 
-同一文件的 `speech.modelPriority` 保存本机自动选择朗读模型的顺序：每项含 `backend` 与 `model`，按先后排列；缺省或空列表表示全部沿用系统排序（按实测质量、设备代价、起播与合成耗时）。列表只列保存时已就绪且适用的模型，未列入的模型按系统顺序跟在后面，之后才准备好的模型排在末尾。默认旁白、未绑定角色和首次准备推荐共用这一顺序；设置「朗读」分区的「恢复自动顺序」清空该列表。它只记录用户给出的先后，不保存质量证据，证据仍在本地数据库。`speech.styleAnalysisMode`（缺省为 `prefer_local`，可选 `llm`、`local_only`）保存多角色章节分析产出受控 `Segment.cue` 的方式：`prefer_local` 在本地 Liudev 模型已下载时由本地批量分类以节省 LLM token，未下载时自动由归属 LLM 输出可选 `cue`；`llm` 始终由 LLM 输出可选 `cue`；`local_only` 绝不向 LLM 请求 `cue`。单音色旁白始终仅依赖本地 Liudev 模型，不调用 LLM。
+同一文件的 `speech.modelPriority` 保存本机自动选择朗读模型的顺序：每项含 `backend` 与 `model`，按先后排列；缺省或空列表表示全部沿用系统排序（见下方朗读偏好）。列表只列保存时已就绪且适用的模型，未列入的模型按系统顺序跟在后面，之后才准备好的模型排在末尾。默认旁白、未绑定角色和首次准备推荐共用这一顺序；设置「朗读」分区的「恢复自动顺序」清空该列表。它只记录用户给出的先后，不保存质量证据，证据仍在本地数据库。`speech.styleAnalysisMode`（缺省为 `prefer_local`，可选 `llm`、`local_only`）保存多角色章节分析产出受控 `Segment.cue` 的方式：`prefer_local` 在本地 Liudev 模型已下载时由本地批量分类以节省 LLM token，未下载时自动由归属 LLM 输出可选 `cue`；`llm` 始终由 LLM 输出可选 `cue`；`local_only` 绝不向 LLM 请求 `cue`。单音色旁白始终仅依赖本地 Liudev 模型，不调用 LLM。
+
+`speech.preference` 可选，取值为 `quality`、`balanced` 或 `speed`。缺省时，适用候选有同版本、设备、语言和用途的合格听评及实时率才默认音质优先，否则默认均衡。切换偏好保留 `modelPriority`，恢复自动顺序也保留偏好。兼容性验证、起播耗时与听评、实时率分开记录。
+
+音色库清单的可选字段 `personal_casting` 仅用于本机 IPC，包含可授权资产的 `id`、`fingerprint` 与 `mode`（`Off`、`Unspecified`、`Female`、`Male`）。授权属于当前宿主进程，默认关闭，不写入工程、音色包或安装回执。变更参考后须重新授权。关闭或重启只移除后续自动分配的许可，已确认的库绑定仍按原 `cloneRoute` 预检。`recommend_clone_model` 以参考时长请求本机默认试听组合，返回可空的模型标识。推荐本身不持久化，也不改写已保存的草稿、绑定或采用录音。建议视图的 `missingVoices` 是宿主按当前目录临时计算的待安装项，每目标至多三项，不进入冻结目录或绑定记录。联合准备仅在界面暂存涉及的目标与绑定版本，实际导入和采用沿用各自的宿主校验。
+
+选角输入中冻结的库音色可包含 `gender` 与 `narrator` 提示。官方安装按已核验目录填入，个人音色仅在获准且标有性别时提供性别提示。两项均可省略，老快照缺省为未知，不改变库资产身份和目录过期判定。模型请求的 `shortlists` 按目标给出冻结目录内的零基索引，库音色至多 4 个，预置至多 6 个。其他角色占用按引用和参考指纹识别。库音色先排序再按指纹去重，显式点名仍可查完整目录。模型为同一目标重复推荐同一参考或预置时，宿主保留首次推荐，并把后续重复项记为 `duplicate_voice`。
 
 个人朗读将来源哈希、章节及字节区间冻结在分析输入中。自动分配与重配在同一工程写锁和事务中持久化，角色旁白代读保存为工程绑定。普通开听优先读取与当前来源范围、模式一致的完整采用录音，显式重做使用当前合成计划。
 

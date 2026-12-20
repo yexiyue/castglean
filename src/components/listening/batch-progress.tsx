@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CircularProgress } from "@/components/ui/progress";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
 import type { ListeningBatch_Serialize as Batch } from "@/lib/bindings";
 import { listeningStage } from "@/lib/listening-status";
@@ -18,12 +18,22 @@ export function BatchCount({ batch }: { batch: Batch }) {
 export function BatchSummary({ batch }: { batch: Batch }) {
   const { t } = useLingui();
   return (
-    <span role="status" className="text-xs text-muted-foreground tabular-nums">
-      <BatchCount batch={batch} />
-      {batch.failed > 0 && ` · ${t`${batch.failed} 章失败`}`}
-      {batch.status === "stopped" && ` · ${t`已停止`}`}
-      {batch.status === "interrupted" && ` · ${t`已中断`}`}
-    </span>
+    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
+      {batch.status === "running" && batch.ready < batch.total && (
+        <CircularProgress
+          aria-hidden
+          value={batch.ready}
+          max={batch.total}
+          className="text-foreground"
+        />
+      )}
+      <span role="status">
+        <BatchCount batch={batch} />
+        {batch.failed > 0 && ` · ${t`${batch.failed} 章失败`}`}
+        {batch.status === "stopped" && ` · ${t`已停止`}`}
+        {batch.status === "interrupted" && ` · ${t`已中断`}`}
+      </span>
+    </div>
   );
 }
 
@@ -61,42 +71,47 @@ export function BatchResult({
       ? batch.analysisJobs[current.chapterId]
       : undefined;
   return (
-    <Card
+    <div
       data-slot="listening-batch-card"
       data-batch-id={batch.id}
-      size="sm"
-      variant="muted"
+      className="flex min-w-0 flex-col items-start gap-1.5 text-sm"
     >
-      <CardContent className="grid gap-1">
-        {!single && <BatchSummary batch={batch} />}
-        {failed && (
-          <Button size="xs" variant="ghost" onClick={() => void refresh()}>
-            <Trans>无法更新收听进度，点击重试</Trans>
-          </Button>
-        )}
-        {current && (
-          <>
-            <div className="text-xs wrap-break-word">
-              {current.title}
-              {!analysisJob &&
-                ` · ${listeningStage(current, batch.status, i18n)}`}
-            </div>
-            {analysisJob && (
-              <ChapterAnalysisTask
-                key={analysisJob.id}
-                jobId={analysisJob.id}
-                status={analysisJob.status}
-                chapterTitle={current.title}
-              />
+      {!single && <BatchSummary batch={batch} />}
+      {failed && (
+        <Button size="xs" variant="ghost" onClick={() => void refresh()}>
+          <Trans>无法更新收听进度，点击重试</Trans>
+        </Button>
+      )}
+      {current && (
+        <>
+          <div className="wrap-anywhere">
+            <span className="font-medium">{current.title}</span>
+            {!analysisJob && (
+              <span
+                className={
+                  current.error ? "text-destructive" : "text-muted-foreground"
+                }
+              >
+                {" · "}
+                {listeningStage(current, batch.status, i18n)}
+              </span>
             )}
-          </>
-        )}
-        {batch.settingsSaveFailed && (
-          <p role="status" className="text-xs text-muted-foreground">
-            <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
-          </p>
-        )}
-      </CardContent>
-    </Card>
+          </div>
+          {analysisJob && (
+            <ChapterAnalysisTask
+              key={analysisJob.id}
+              jobId={analysisJob.id}
+              status={analysisJob.status}
+              chapterTitle={current.title}
+            />
+          )}
+        </>
+      )}
+      {batch.settingsSaveFailed && (
+        <p role="status" className="text-xs text-muted-foreground">
+          <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
+        </p>
+      )}
+    </div>
   );
 }

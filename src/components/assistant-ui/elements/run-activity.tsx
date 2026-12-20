@@ -2,10 +2,10 @@
 import type { ReactNode } from "react";
 import { ChevronRightIcon } from "@/components/icons";
 import {
+  Collapsible,
   CollapsibleContent,
-  CollapsibleRoot as Collapsible,
   CollapsibleTrigger,
-} from "./collapsible-root";
+} from "@/components/ui/collapsible";
 
 export function RunActivity({
   active,

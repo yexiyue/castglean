@@ -163,7 +163,7 @@ try {
   await page.waitForFunction(() => window.fixture.bindingWrites === 1);
   await page.waitForFunction((button) => !button.disabled, await chooseVoice.elementHandle());
   await page.locator("[data-character-directory-row]").nth(1).click();
-  await page.getByRole("region", { name: "目标详情" }).getByText(/^kokoro \/ (Heart · Kokoro|kokoro \/ af_heart)$/).waitFor();
+  await page.getByRole("region", { name: "目标详情" }).getByText(/^Heart · Kokoro$/).waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.filter((c) => c.command === "voice_binding_edit").length), 1);
   console.log("PASS binding lost receipt, route recovery, native close guard, read-only recovery and conflict");
 } catch (error) { console.error((await page.locator("body").innerText()).slice(0, 3000)); console.error(await page.evaluate(() => ({ calls: window.fixture?.calls?.filter((c) => /voice_binding|local_project_snapshot/.test(c.command)), writes: window.fixture?.bindingWrites, lose: window.fixture?.loseBindingReply, unexpected: window.fixture?.unexpected }))); throw error; } finally { await browser.close(); }

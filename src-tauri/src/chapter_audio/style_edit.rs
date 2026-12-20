@@ -200,11 +200,7 @@ async fn narrator_voice_from_run(
     let Some(config) = store::unit_config(row, &unit, start) else {
         return Ok(None);
     };
-    Ok(Some(crate::voice_binding::VoiceRef::Preset {
-        backend: config.engine.backend,
-        model: config.engine.model,
-        voice: unit.voice,
-    }))
+    Ok(Some(config.voice_ref(&unit.voice)))
 }
 
 #[derive(Clone, Copy)]
@@ -274,7 +270,7 @@ async fn build_audio_input(
                 Some(voice) => Some(voice.clone()),
                 None => match valid_adopted {
                     Some(row) => narrator_voice_from_run(database, row).await?,
-                    None => crate::voice_binding::ready_presets(
+                    None => crate::voice_binding::casting_pool(
                         app,
                         device,
                         target.project_id,

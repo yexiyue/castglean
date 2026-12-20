@@ -12,6 +12,7 @@ import {
   FingerprintIcon,
 } from "@/components/icons";
 import type { LibraryVoice } from "@/lib/bindings";
+import { voiceRecordingSummary } from "@/lib/voices";
 import { InlineVoicePreview } from "./inline-voice-preview";
 
 export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
@@ -77,13 +78,21 @@ export function VoiceReference({
   failed?: boolean;
   onLoadAudio?: () => Promise<string>;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTag icon={FileAudioIcon}>
           <Trans comment="库内音色的原始声音及其准确参考文本">原始录音</Trans>
         </SectionTag>
+        <span className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
+          {[
+            voice.source?.trim() || t({ message: "导入录音" }),
+            voiceRecordingSummary(voice, i18n.locale),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
       </div>
       <InlineVoicePreview
         key={voice.id}

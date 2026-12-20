@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
+<title><!--TITLE--> · CastGlean</title>
+<style>
+:root{color-scheme:light dark;font:15px/1.6 system-ui;--line:color-mix(in srgb,CanvasText 16%,Canvas);--sub:color-mix(in srgb,CanvasText 70%,Canvas)}
+body{max-width:980px;margin:0 auto;padding:22px 20px 70px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1,h2,h3,p{margin:0}h1{font-size:21px}h2{font-size:18px;margin-top:22px}
+h3{font-size:15px;font-weight:600;margin-bottom:6px}
+small,header+p,footer{color:var(--sub)}header+p{margin-top:6px}
+audio{display:block;width:100%;height:36px;margin:5px 0;min-width:0}
+#chapters:not(:empty){display:block;padding:8px 0;border-bottom:1px solid var(--line)}
+#chapters h3{margin:10px 0 0}#chapters:empty{display:none}
+.pair,.data{display:grid;gap:12px 24px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pair>div{color:var(--sub);font-size:14px}.data{align-items:center;grid-template-columns:minmax(0,1fr) minmax(255px,32%)}
+.data p{display:grid;grid-template-columns:43px minmax(0,1fr)}b{font-weight:400;color:var(--sub)}
+button,select{font:inherit;color:inherit;background:Canvas;border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}
+button[aria-pressed=true]{background:CanvasText;color:Canvas}#tabs{display:flex;gap:6px;flex-wrap:wrap}label{display:flex;gap:8px;align-items:center}
+article{padding:14px 0;border-bottom:1px solid var(--line)}article[data-status="0"] .data small,[data-result="0"]{color:light-dark(#994109,#f5bd8e)}
+.comparison{margin-top:8px}.comparison p{color:CanvasText}.comparison b{font-size:14px}
+nav{margin-top:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}footer{font-size:14px;margin-top:16px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#empty{margin:22px 0;color:var(--sub)}
+@media(max-width:690px){body{padding:16px 13px}.pair,.data{grid-template-columns:minmax(0,1fr);gap:5px}button{font-size:14px;padding:5px 8px}}
+</style>
+</head>
+<body>
+<header><h1><!--TITLE--></h1><small>CastGlean · 内部复核</small></header>
+<p>本页显示<!--MODEL-->，建议完成盲听后再打开。<!--NOTE--></p>
+<section id="chapters"><!--CHAPTERS--></section>
+<main>
+<h2>SenseVoice 回读 · <!--COUNT--> <!--UNIT--></h2>
+<small>优先复听多字、少字或读音可能不同的位置。「她／他」「它／他」「舟／州／周」单列。字位按去除标点和空白后的文稿计算。回读差异需要听音确认。</small>
+<nav><div id="tabs"><!--TABS--></div>
+<div class="filters">
+<select id="role" aria-label="<!--FILTER-->"><option value="">全部<!--FILTER--></option><!--ROLES--></select>
+<select id="engine" aria-label="<!--MODEL-->"><option value="">全部<!--MODEL--></option><!--ENGINES--></select>
+</div>
+<label>复听速度<select id="speed"><option value="1">原速</option><option value=".85">0.85 倍</option><option value=".7">0.7 倍</option></select></label></nav>
+<p id="empty" hidden>当前分类没有匹配的录音，请切换分类或调整筛选。</p>
+<div id="clips"><!--CLIPS--></div>
+</main>
+<footer><!--FOOTER--><span>仅供本机复核</span></footer>
+<script>
+const tabs=[...document.querySelectorAll("[data-tab]")],rows=[...document.querySelectorAll("article")];
+const role=document.getElementById("role"),engine=document.getElementById("engine"),take=document.getElementById("take");
+const labels=tabs.map(button=>button.textContent.replace(/ \d+$/,""));
+let playing,selected=tabs[0].dataset.tab;
+function show(id=selected){
+  playing?.pause();
+  selected=id;
+  const totals=[0,0,0];
+  for(const row of rows){
+    const match=(!role.value||row.dataset.role===role.value)&&(!engine.value||row.dataset.engine===engine.value);
+    if(match)totals[row.dataset.status]++;
+    row.hidden=!match||row.dataset.status!==id;
+  }
+  tabs.forEach((b,i)=>{
+    b.setAttribute("aria-pressed",String(b.dataset.tab===id));
+    b.textContent=labels[i]+" "+totals[b.dataset.tab];
+  });
+  document.getElementById("empty").hidden=totals[id]>0;
+}
+const speed=document.getElementById("speed");
+role.onchange=engine.onchange=()=>show();
+if(take){
+  take.onchange=()=>{
+    playing?.pause();
+    for(const pair of document.querySelectorAll("[data-take]"))pair.hidden=pair.dataset.take!==take.value;
+  };
+  take.onchange();
+}
+for(const button of tabs)button.onclick=()=>show(button.dataset.tab);
+const metadata=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    entry.target.preload="metadata";
+    metadata.unobserve(entry.target);
+  }
+},{rootMargin:"300px"});
+for(const clip of document.querySelectorAll("audio")){
+  metadata.observe(clip);
+  clip.onplay=()=>{if(playing!==clip)playing?.pause();playing=clip;clip.playbackRate=Number(speed.value)};
+}
+speed.onchange=()=>{if(playing)playing.playbackRate=Number(speed.value)};
+show(tabs[0].dataset.tab);
+</script>
+</body>
+</html>

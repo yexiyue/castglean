@@ -1,5 +1,7 @@
 # 桌面界面与交互问题清单
 
+> 2026-12-19 更新。以下保留当时的界面记录。行底进度已由[状态列进度环和详情进度条](../../openspec/changes/streamline-desktop-listening/research.md)替代。
+
 记录日期：2026-11-13。本文汇总当前已发现的问题，供后续讨论和排期；不是功能规格，也不表示已修复。详细操作和组件盘点见[组件与交互审计](../desktop-studio/component-interaction-audit.md)，候选方向见[制作体验设计](../desktop-studio/production-experience-design.md)。
 
 下列问题最初映射到[静阅青设计系统方案](../desktop-studio/design-system-proposal.md)的组件与交互验收条件；该方案的视觉部分已于 2026-11-18 被[官方视觉基线](../knowledge/decisions/default-ui-baseline.md)取代，表单接线与交互交付仍在生效。[Tailwind 约束调研](../research/tailwind-design-system-governance.md)记录样式纪律的调研依据。2026-11-23 按源码与测试核对了各条状态；「已实现」只表示自动化证据存在，原生窗口与读屏验收另列。
@@ -52,7 +54,7 @@
 
 | 编号 | 问题与证据 | 用户影响及处理方向 |
 | --- | --- | --- |
-| P1-01 | **章节模型配置入口失效。** 未配置文本模型时，选择模型菜单中的“服务连接”经点击和键盘激活均只关闭菜单；右上角设置正常。Base UI 菜单项的激活事件已从 `onSelect` 改为 `onClick`。 | 已在合成宿主的分析与助手入口验证鼠标、Enter、Space、设置分区及返回焦点；真实原生窗口仍待验收。源码：[model-picker.tsx](../../src/components/assistant-ui/input/model-picker.tsx)，证据：[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
+| P1-01 | **章节模型配置入口失效。** 未配置文本模型时，选择模型菜单中的“服务连接”经点击和键盘激活均只关闭菜单；右上角设置正常。Base UI 菜单项的激活事件已从 `onSelect` 改为 `onClick`。 | 已在合成宿主的分析与助手入口验证鼠标、Enter、Space、设置分区及返回焦点；真实原生窗口仍待验收。源码：[model-selector.tsx](../../src/components/assistant-ui/elements/model-selector.tsx)，证据：[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-02 | **切章曾停止当前播放。** 原审计中，隔离样本播放约 4 秒的音频时切章，媒体在约 0.15 秒处暂停，第二章没有原播放会话的控制入口。 | 已按用户决定改为继续播放原章节，并提供唯一控制条与返回位置；macOS 隔离宿主已复验，人工听感及其他平台未验证。证据见[本次验证](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。 |
 | P1-03 | **分析失败与读取重试混淆。** 隔离服务不可达时，顶部提示“重试读取”，助手另提供“继续分析”；点击前者只移除顶部提示，任务仍未完成，恢复服务后通过后者才成功。 | 已实现：读取重试、任务重试与配置入口分别提供，不用清除提示冒充重试；合成浏览器回归见 `e2e/chapters/recovery-actions.spec.mjs`、`analysis-read-race.spec.mjs`，本机 TCP 断连恢复有宿主测试（`src-tauri/src/llm.rs`）。真实桌面断连复验未做。 |
 | P1-04 | **部分导入后返回章节的地址不稳定。** 两个文件成功、第三个重复文件失败；移除失败项并“返回章节”后显示工程，但地址仍为 `/new`，刷新回到空导入页。已提交工程仍可从最近工程打开。 | 已使用稳定工程地址，保留待处理文件并支持原身份重试；合成路由刷新和 SQLite 关闭重开验证见[验证记录](../../openspec/changes/unify-forms-theme-and-interactions/validation.md)。原生窗口重开仍待验收。源码：[导入页](../../src/components/projects/novel-import-page.tsx)（2026-12-08 由对话框改为独立页面）。 |

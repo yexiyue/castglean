@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { test } from "../managed-browser.mjs";
 
 test("reading-toolbar", async ({ flowBrowser: browser }) => {
@@ -38,7 +39,7 @@ try {
     assert.match(await panel.innerText(), /\.txt/);
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
-    assert.equal(await title.evaluate(el => el === document.activeElement), true);
+    await expect(title).toBeFocused();
     const display = page.getByRole("button", { name: zh ? "正文显示" : "Manuscript display", exact: true });
     const compact = page.getByRole("menuitemcheckbox", { name: zh ? "紧凑显示" : "Compact spacing", exact: true });
     await display.press("Enter");
@@ -48,7 +49,7 @@ try {
     assert.equal(await compact.getAttribute("aria-checked"), "false");
     await page.keyboard.press("Escape");
     await compact.waitFor({ state: "hidden" });
-    assert.equal(await display.evaluate(el => el === document.activeElement), true);
+    await expect(display).toBeFocused();
     await title.click();
     const go = page.getByRole("menuitem", { name: zh ? "转到行" : "Go to line", exact: true });
     await go.click();

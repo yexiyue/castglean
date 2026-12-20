@@ -36,7 +36,7 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   await page.getByRole("button", { name: /^切换会话：/ }).click();
   await newSession.click();
   const log = page.getByRole("log");
-  await expect(log.getByText("今天想做什么？")).toBeVisible();
+  await expect(log.locator('[data-slot="chapter-suggestions"]').getByRole("button").first()).toBeVisible();
   await expect(log.locator('[data-chapter-audio-run]')).toHaveCount(0);
   await bar.getByRole("button",{name:"播放列表",exact:true}).click();
   await expect(page.locator('[data-slot="playback-queue-panel"]').getByRole("progressbar",{name:"「山雨」的生成进度"})).toHaveAttribute("aria-valuenow", "50");
@@ -74,7 +74,7 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   await expect(play).toBeEnabled();
   await page.getByRole("button", { name: /^切换会话：/ }).click();
   await newSession.click();
-  await expect(log.getByText("今天想做什么？")).toBeVisible();
+  await expect(log.locator('[data-slot="chapter-suggestions"]').getByRole("button").first()).toBeVisible();
   await expect(log.getByRole("region", { name: "最近章节生成任务" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("new-conversation.png"), animations: "disabled" });
   await expect(play).toBeVisible();

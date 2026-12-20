@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>音色盲听 · CastGlean</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-9v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 5a1 1 0 0 1 1.5-.9l12 7a1 1 0 0 1 0 1.8l-12 7A1 1 0 0 1 7 19Z" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+  <section id="welcome" aria-labelledby="title">
+    <form id="start">
+      <svg class="logo" aria-hidden="true"><use href="#wave"/></svg>
+      <h1 id="title">音色盲听</h1>
+      <p id="scope"></p>
+      <p>听同一句话，选最贴合角色的声音。拿不准的可以留到最后再听。</p>
+      <label for="alias">你的代号</label>
+      <div class="row">
+        <input id="alias" required maxlength="24" autocomplete="off" autofocus placeholder="例如 小雨" aria-describedby="hint">
+        <button class="primary">开始盲听</button>
+      </div>
+      <p id="hint" class="muted">回到这里时输入相同代号即可续听。请使用中文、字母、数字、短横线或下划线。</p>
+      <p id="invalid" role="alert"></p>
+      <footer>AI 合成样本，限内部选声。进度仅保存在本机。</footer>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <aside>
+      <h2><svg aria-hidden="true"><use href="#wave"/></svg>音色盲听</h2>
+      <div class="row between"><span id="count"></span><button id="pending">去复听</button></div>
+      <progress id="progress" aria-label="已选进度"></progress>
+      <nav id="directory" aria-label="音色分组"></nav>
+      <footer>AI 合成 · 仅供内部选声</footer>
+    </aside>
+    <main>
+      <header class="row between">
+        <button id="switch" title="切换评审代号"></button>
+        <div class="row">
+          <span id="save" role="status"></span>
+          <button id="import">导入进度</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+          <button id="export" class="outline">导出进度</button>
+        </div>
+      </header>
+      <div id="storage" role="alert" hidden>本机无法保存进度，切换代号或离开前请导出。</div>
+      <div id="notice" role="alert"></div>
+      <div id="restore" hidden>
+        <span id="summary"></span>
+        <button id="cancel" class="outline">取消</button>
+        <button id="replace" class="primary">替换当前进度</button>
+      </div>
+      <div id="scroll">
+        <article>
+          <div class="row between">
+            <span class="eyebrow" id="position"></span>
+            <select id="jump" aria-label="切换音色"></select>
+          </div>
+          <div class="profile"><h1 id="role" tabindex="-1"></h1><span id="target"></span></div>
+          <div class="row between" id="mode">
+            <div id="samples" role="group" aria-label="试听内容">
+              <button>短句</button><button>情绪</button><button>数字</button><button>长句</button><button>原声</button>
+            </div>
+            <select id="lane" aria-label="合成对照">
+              <option value="0">读法一</option><option value="1">读法二</option>
+            </select>
+          </div>
+          <p id="script" aria-live="polite"></p>
+          <div class="row between">
+            <button id="sequence" class="outline"></button>
+            <label class="row muted"><input type="checkbox" id="match" checked>平衡音量</label>
+          </div>
+          <div id="list" role="group" aria-label="候选录音"></div>
+          <div class="row between actions">
+            <div class="row">
+              <button id="again" class="outline">稍后复听</button>
+              <button id="none" class="outline">都不合适</button>
+            </div>
+            <button id="noteToggle" aria-controls="note" aria-expanded="false">添加备注</button>
+          </div>
+          <textarea id="note" maxlength="240" aria-label="备注" placeholder="记下值得复听的地方（可选）" hidden></textarea>
+          <p class="muted shortcuts" id="shortcuts"></p>
+        </article>
+      </div>
+      <div class="row between bottom">
+        <button id="prev">上一声</button>
+        <span id="status" role="status"></span>
+        <button id="next" class="primary">下一声</button>
+      </div>
+    </main>
+  </div>
+  <script id="set" type="application/json">/*SET*/</script>
+  <script>/*SCRIPT*/</script>
+</body>
+</html>

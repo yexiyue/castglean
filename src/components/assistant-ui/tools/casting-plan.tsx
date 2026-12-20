@@ -1,10 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
-import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "@/components/assistant-ui/elements/collapsible-root";
 import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import {
   type TodoItem,
@@ -12,6 +7,11 @@ import {
   type TodoStatus,
 } from "@/components/assistant-ui/elements/todo-list";
 import { ChevronRightIcon } from "@/components/icons";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import type { CastingProgress } from "@/lib/bindings";
 
 function terminalTodoStatus(status?: string): TodoStatus | undefined {
@@ -153,7 +153,7 @@ export function CastingPlan({
   }
 
   return (
-    <CollapsibleRoot
+    <Collapsible
       open={open}
       onOpenChange={setOpen}
       data-slot="casting-plan"
@@ -186,6 +186,6 @@ export function CastingPlan({
       <CollapsibleContent keepMounted className="ps-2 pt-2 pb-1">
         <TodoList items={items} hideHeader />
       </CollapsibleContent>
-    </CollapsibleRoot>
+    </Collapsible>
   );
 }

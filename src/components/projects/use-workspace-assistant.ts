@@ -31,7 +31,7 @@ export function useWorkspaceAssistant({
   prepareRevision: () => Promise<number>;
 }) {
   const { t } = useLingui();
-  const configuration = useLlmConnections(!readOnly);
+  const { snapshot: configuration, failed } = useLlmConnections(!readOnly);
   const [modelKey, setModelKey] = useState("");
   const userModelChoice = useRef(false);
   const [confirmedModel, setConfirmedModel] = useState<string | null>(null);
@@ -148,8 +148,19 @@ export function useWorkspaceAssistant({
     setReasoningFallback(false);
     setConfirmedModel(modelConsentKey(selectedModel, setting));
   }
+  const modelState: "error" | "loading" | "empty" | "choose" | "ready" =
+    !configuration
+      ? failed
+        ? "error"
+        : "loading"
+      : !models.length
+        ? "empty"
+        : selectedModel
+          ? "ready"
+          : "choose";
   return {
     ai,
+    modelState,
     configuration,
     models,
     selectedModel,

@@ -1,4 +1,4 @@
-import { Progress as ProgressPrimitive } from "@animate-ui/react/primitives/base-ui/progress";
+import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
 import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 
@@ -15,13 +15,16 @@ function Progress({
       value={value}
       getAriaValueText={value == null ? () => t`进行中` : undefined}
       data-slot="progress"
-      className={cn("flex flex-wrap gap-3", className)}
+      className={cn("flex w-full min-w-0 flex-wrap gap-2", className)}
       {...props}
     >
       {children}
       <ProgressTrack>
         <ProgressIndicator
-          className={tone === "muted" ? "bg-muted-foreground" : undefined}
+          className={cn(
+            tone === "muted" && "bg-muted-foreground",
+            value == null && (tone === "muted" ? "w-0" : "progress-pending"),
+          )}
         />
       </ProgressTrack>
     </ProgressPrimitive.Root>
@@ -30,17 +33,27 @@ function Progress({
 
 function CircularProgress({
   value,
+  min = 0,
   max = 100,
   className,
+  paused = false,
   ...props
-}: ProgressPrimitive.Root.Props) {
+}: ProgressPrimitive.Root.Props & { paused?: boolean }) {
+  const { t } = useLingui();
   const percent =
-    value == null ? null : Math.min(100, Math.max(0, (value / max) * 100));
+    value == null || max <= min
+      ? null
+      : Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
   return (
     <ProgressPrimitive.Root
       data-slot="circular-progress"
       value={value}
+      min={min}
       max={max}
+      data-paused={paused || undefined}
+      getAriaValueText={
+        value == null ? () => (paused ? t`已暂停` : t`进行中`) : undefined
+      }
       className={cn("size-4 shrink-0", className)}
       {...props}
     >
@@ -49,18 +62,20 @@ function CircularProgress({
         viewBox="0 0 24 24"
         className={cn(
           "size-full fill-none stroke-current",
-          percent == null ? "motion-safe:animate-spin" : "-rotate-90",
+          percent == null && !paused
+            ? "motion-safe:animate-spin"
+            : "-rotate-90",
         )}
-        strokeWidth="2"
+        strokeWidth="2.5"
       >
-        <circle cx="12" cy="12" r="9" opacity="0.3" />
+        <circle cx="12" cy="12" r="9" opacity="0.18" />
         <circle
           cx="12"
           cy="12"
           r="9"
           pathLength="100"
-          strokeLinecap="round"
-          strokeDasharray={`${percent ?? 23} 100`}
+          strokeLinecap={percent === 0 ? "butt" : "round"}
+          strokeDasharray={`${percent ?? (paused ? 0 : 23)} 100`}
         />
       </svg>
     </ProgressPrimitive.Root>
@@ -71,7 +86,7 @@ function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
   return (
     <ProgressPrimitive.Track
       className={cn(
-        "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
+        "relative flex h-1.5 w-full items-center overflow-hidden rounded-full bg-foreground/10",
         className,
       )}
       data-slot="progress-track"
@@ -88,7 +103,7 @@ function ProgressIndicator({
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
       className={cn(
-        "h-full bg-primary transition-colors motion-reduce:transition-none",
+        "h-full shrink-0 rounded-full bg-primary transition-none",
         className,
       )}
       {...props}

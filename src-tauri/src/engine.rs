@@ -334,6 +334,12 @@ impl EngineState {
             Default::default(),
         )
     }
+    /// The app library is a sibling of engine data. Both roots stay fixed until restart.
+    pub(crate) fn voice_library_root(&self) -> PathBuf {
+        self.active_data_dir
+            .with_file_name(talechime::VOICE_LIBRARY_DIR)
+    }
+
     pub(crate) fn registry(&self) -> anyhow::Result<talechime::Registry> {
         self.registry_for(&self.settings()?)
     }
@@ -528,6 +534,10 @@ mod tests {
             .unwrap();
         let registry = state.registry().unwrap();
         assert_eq!(registry.root(), data);
+        assert_eq!(
+            state.voice_library_root(),
+            root.path().join("data/voices-v3")
+        );
         assert_eq!(registry.cache(), cache);
         let restarted = EngineState::new(
             root.path().join("settings.json"),
@@ -537,6 +547,10 @@ mod tests {
         );
         let registry = restarted.registry().unwrap();
         assert_eq!(registry.root(), next_data.join("engine"));
+        assert_eq!(
+            restarted.voice_library_root(),
+            next_data.join(talechime::VOICE_LIBRARY_DIR)
+        );
         assert_eq!(registry.cache(), next_cache.join("engine"));
         assert_eq!(std::fs::read(data.join("voice")).unwrap(), b"keep voice");
         assert_eq!(

@@ -162,7 +162,7 @@ type Props = {
   chapterTitle?: (chapterId: string) => string | undefined;
   /** Empty-thread content (guidance, quick actions) replacing the default welcome. */
   welcome?: ReactNode;
-  composer?: ReactNode;
+  composer: ReactNode;
 };
 
 /**
@@ -184,6 +184,36 @@ export function AgentWorkspace({
 }: Props) {
   const plans = useMemo(() => castingPlans(ai.snapshot), [ai.snapshot]);
   const approval = plans.find((plan) => plan.interrupt)?.interrupt;
+  const questions = (
+    ai.snapshot?.interrupts as readonly Interrupt[] | undefined
+  )?.filter((item) => item.id !== approval?.id);
+  const answer =
+    questions?.length || approval ? (
+      <>
+        {approval && (
+          <CastingApproval
+            key={approval.id}
+            id={`agent-answers-${ai.sessionId}-casting`}
+            interrupt={approval}
+            recovery={startNotice(ai)}
+            projectId={projectId}
+            blocked={answersBlocked(ai, retryDisabled)}
+            accept={ai.acceptAnswers}
+          />
+        )}
+        {questions?.length ? (
+          <AgentQuestionGroup
+            key={ai.sessionId}
+            projectId={projectId}
+            sessionId={ai.sessionId}
+            interrupts={questions}
+            recovery={approval ? null : startNotice(ai)}
+            blocked={answersBlocked(ai, retryDisabled)}
+            accept={ai.acceptAnswers}
+          />
+        ) : null}
+      </>
+    ) : null;
   const workspace = useMemo<WorkspaceValue>(
     () => ({
       ai,
@@ -215,21 +245,7 @@ export function AgentWorkspace({
                       <SessionPlan items={ai.snapshot?.plan} />
                       <SubagentDirectoryButton />
                     </ComposerStatusRow>
-                    <SessionAnswer.Provider
-                      value={
-                        approval ? (
-                          <CastingApproval
-                            key={approval.id}
-                            id={`agent-answers-${ai.sessionId}-casting`}
-                            interrupt={approval}
-                            recovery={startNotice(ai)}
-                            projectId={projectId}
-                            blocked={answersBlocked(ai, retryDisabled)}
-                            accept={ai.acceptAnswers}
-                          />
-                        ) : null
-                      }
-                    >
+                    <SessionAnswer.Provider value={answer}>
                       {composer}
                     </SessionAnswer.Provider>
                   </>
@@ -582,7 +598,7 @@ function startNotice(ai: Ai) {
 /** End-of-flow zone: pending answers, recovery, failures, retry. */
 function ThreadTrailing() {
   const { t } = useLingui();
-  const { ai, projectId, retryDisabled, castingPlans: plans } = useWorkspace();
+  const { ai, retryDisabled, castingPlans: plans } = useWorkspace();
   const [acting, setActing] = useState(false);
   const casting =
     plans.find((plan) => plan.interrupt) ?? plans.find((plan) => plan.active);
@@ -591,10 +607,6 @@ function ThreadTrailing() {
       !!casting?.anchor &&
       state.thread.messages.some((message) => message.id === casting.anchor),
   );
-  const questions =
-    (ai.snapshot?.interrupts as readonly Interrupt[] | undefined)?.filter(
-      (item) => item.id !== casting?.interrupt?.id,
-    ) ?? [];
   async function act(operation: () => Promise<void>) {
     setActing(true);
     try {
@@ -615,17 +627,7 @@ function ThreadTrailing() {
           awaiting={!!casting.interrupt}
         />
       )}
-      {questions.length > 0 ? (
-        <AgentQuestionGroup
-          key={ai.sessionId}
-          projectId={projectId}
-          sessionId={ai.sessionId}
-          interrupts={questions}
-          blocked={answersBlocked(ai, retryDisabled)}
-          accept={ai.acceptAnswers}
-        />
-      ) : null}
-      {!casting?.interrupt && startNotice(ai)}
+      {!ai.snapshot?.interrupts.length && startNotice(ai)}
       {failed ? (
         <ErrorState
           title={

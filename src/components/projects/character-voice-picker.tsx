@@ -21,12 +21,7 @@ import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
-import {
-  commands,
-  type LibraryVoice,
-  type ModelEntry,
-  type VoiceRef,
-} from "@/lib/bindings";
+import type { LibraryVoice, ModelEntry, VoiceRef } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { playVoiceRef, sameVoice } from "@/lib/voice-audition";
 
@@ -155,10 +150,9 @@ export function CharacterVoicePicker({
   function preview(choice: VoiceChoice) {
     if (choice.voice.kind === "library") {
       const id = choice.voice.id;
-      void studio.run(async () => {
-        const audio = await commands.voiceReferenceAudio(id);
-        await player.play(audio, choice.name, choice.transcript);
-      });
+      void studio.run(() =>
+        player.playReference(id, choice.name, choice.transcript),
+      );
     } else if (onAudition) {
       onAudition(choice.voice);
     } else {
@@ -212,7 +206,9 @@ export function CharacterVoicePicker({
             }
           >
             <span className="min-w-0 truncate">
-              {selected?.name ?? t`选择音色`}
+              {!selectImmediately && current && (!selected || alreadyBound)
+                ? t`更换音色`
+                : (selected?.name ?? t`选择音色`)}
             </span>
           </ComboboxTrigger>
           {production && selectImmediately && selected && (

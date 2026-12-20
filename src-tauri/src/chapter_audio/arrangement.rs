@@ -4,6 +4,7 @@ use crate::database::entity::{
     chapter_audio_arrangement as arrangement, chapter_audio_run as run, chapter_audio_unit as unit,
     command_receipt as receipt,
 };
+use crate::voice_binding::BindingTarget;
 use sea_orm::{
     ActiveModelTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, IntoActiveModel,
     Set, Statement, TransactionTrait,
@@ -329,8 +330,30 @@ pub(crate) async fn valid(
         && units
             .last()
             .is_some_and(|u| u.range_end as u32 == binding.end);
-    if !same_source || row.mode == super::types::ChapterAudioMode::Narrator.as_str() {
-        return Ok(same_source);
+    if !same_source {
+        return Ok(false);
+    }
+    if row.mode == super::types::ChapterAudioMode::Narrator.as_str() {
+        // Existing single-preset recordings are independent of project bindings.
+        let mut narrator = None;
+        for unit in units.iter().filter(|unit| unit.status != "empty") {
+            let Some(config) = store::unit_config(row, unit, binding.start as i32) else {
+                return Ok(false);
+            };
+            if config.reference.is_none() {
+                continue;
+            }
+            if narrator.is_none() {
+                narrator = crate::voice_binding::project_bindings(db, &row.project_id)
+                    .await?
+                    .into_iter()
+                    .find(|b| b.target == BindingTarget::Narrator);
+            }
+            if !narrator.as_ref().is_some_and(|b| config.matches_binding(b)) {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
     }
     let state =
         crate::chapter_analysis::analysis_state(db, &row.project_id, &row.chapter_id).await?;
@@ -345,7 +368,9 @@ pub(crate) async fn valid(
         return Ok(false);
     };
     let groups = super::group_voices::read(db, &binding).await?;
-    let narrator_voice = super::plan::narrator_binding(&bindings);
+    let narrator = bindings
+        .iter()
+        .find(|b| b.target == BindingTarget::Narrator);
     let segments = if units
         .iter()
         .any(|unit| unit.target_kind.starts_with("group_"))
@@ -372,28 +397,24 @@ pub(crate) async fn valid(
             let Some(config) = store::unit_config(row, unit, binding.start as i32) else {
                 return false;
             };
-            let voice = if unit.target_kind.starts_with("group_") {
-                groups_by_id
-                    .get(unit.segment_id.as_str())
-                    .and_then(|(group_id, range)| {
-                        super::group_voices::effective(
-                            &groups,
-                            group_id,
-                            Some(range),
-                            narrator_voice,
-                        )
-                        .0
-                    })
+            let owner = if unit.target_kind.starts_with("group_") {
+                let Some((id, range)) = groups_by_id.get(unit.segment_id.as_str()) else {
+                    return false;
+                };
+                if let (Some(voice), _) =
+                    super::group_voices::effective(&groups, id, Some(range), None)
+                {
+                    return config.reference.is_none() && voice == &config.voice_ref(&unit.voice);
+                }
+                narrator
             } else {
-                bindings
-                    .iter()
-                    .find(|binding| {
-                        binding.target.columns()
-                            == (unit.target_kind.as_str(), unit.character_id.as_str())
-                    })
-                    .and_then(|binding| binding.voice.as_ref())
+                bindings.iter().find(|b| {
+                    b.target.columns() == (unit.target_kind.as_str(), unit.character_id.as_str())
+                })
             };
-            matches!(voice, Some(crate::voice_binding::VoiceRef::Preset { backend, model, voice })
-            if backend == &config.engine.backend && model == &config.engine.model && voice == &unit.voice)
+            owner.is_some_and(|b| match &config.reference {
+                Some(_) => config.matches_binding(b),
+                None => b.voice.as_ref() == Some(&config.voice_ref(&unit.voice)),
+            })
         }))
 }

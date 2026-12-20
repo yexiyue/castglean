@@ -28,8 +28,12 @@ try {
     await trace.click();
     const content = page.locator('[data-slot="trace-collapsible-content"]');
     await page.getByText("Trace details").waitFor({ state: "visible" });
-    if (motion === "reduce") assert.equal(await transition(content), "none");
-    else assert.notEqual(await transition(content), "none");
+    assert.deepEqual(await content.evaluate(node => ({
+      heightFits: node.clientHeight > 0 && node.clientHeight >= node.scrollHeight,
+      opacity: getComputedStyle(node).opacity,
+      duration: getComputedStyle(node).transitionDuration,
+      animations: node.getAnimations().length,
+    })), { heightFits: true, opacity: "1", duration: "0s", animations: 0 });
     await trace.click();
     await page.getByText("Trace details").waitFor({ state: "hidden" });
     await page.close();

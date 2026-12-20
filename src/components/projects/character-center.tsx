@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionFeedback } from "@/components/action-feedback";
 import { CharacterDesignForm } from "@/components/casting/design-form";
+import { PrepareResources } from "@/components/casting/prepare-resources";
 import { Disclosure } from "@/components/disclosure";
 import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import {
   commands,
   type DesignDraft,
   type LibraryVoice,
+  type ModelEntry,
   type ProfileView_Serialize,
   type SuggestionView_Serialize,
   type VoiceRef,
@@ -84,7 +86,7 @@ function ProjectCharacterCenter({
 }) {
   const { t } = useLingui();
   const studio = useVoiceStudio();
-  const small = useMediaQuery("(max-width: 1100px)");
+  const small = useMediaQuery("(max-width: 959px)");
   const [query, setQuery] = useState("");
   const bindingOperations = useBindingOperations(projectId);
   const busy =
@@ -210,18 +212,37 @@ function ProjectCharacterCenter({
         libraryVoices.find((entry) => entry.id === voice.id)?.name ?? voice.id
       );
     }
-    return `${voice.backend} / ${voice.model} / ${voice.voice}`;
+    const model = models.find(
+      (entry) => entry.backend === voice.backend && entry.model === voice.model,
+    );
+    const preset = model?.voice_catalog.find((item) => item.id === voice.voice);
+    return preset && model
+      ? `${preset.name} · ${model.name}`
+      : `${voice.voice} · ${model?.name ?? voice.model}`;
   }
   function title(target: BindingTarget): string {
     if (target.kind === "narrator") return t`旁白`;
     return characterDisplayLabel(characters, target.character_id, t`未知角色`);
   }
-  function bind(target: BindingTarget, voice: VoiceRef | null) {
+  function bind(
+    target: BindingTarget,
+    voice: VoiceRef | null,
+    clone?: ModelEntry,
+  ) {
     if (!mounted.current || refreshing.current || !loaded || readFailed || busy)
       return;
     void bindingOperations.start(
       target,
-      voice ? { type: "bind", voice } : { type: "unbind" },
+      voice && clone
+        ? {
+            type: "bind_clone",
+            voice,
+            backend: clone.backend,
+            model: clone.model,
+          }
+        : voice
+          ? { type: "bind", voice }
+          : { type: "unbind" },
     );
   }
 
@@ -344,7 +365,7 @@ function ProjectCharacterCenter({
           await refresh();
         }}
         onLocate={onLocate}
-        onBindVoice={(target, voice) => void bind(target, voice)}
+        onBindVoice={bind}
         onProfileSave={(target, text, expected) =>
           void bindingOperations.startProfile(
             target,
@@ -435,13 +456,27 @@ function ProjectCharacterCenter({
         data-slot="character-directory"
         className={cn(
           "flex min-h-0 shrink-0 flex-col",
-          small ? "max-h-56 border-b" : "w-72 border-r",
+          small ? "max-h-56 border-b" : "w-60 border-r xl:w-72",
         )}
       >
         <header className="flex h-12 shrink-0 items-center border-b px-3">
           <h2 className="text-sm font-medium">
             <Trans>工程角色</Trans>
           </h2>
+          {suggestion && (
+            <PrepareResources
+              key={suggestion.runId}
+              projectId={projectId}
+              suggestion={suggestion}
+              bindings={bindings}
+              title={title}
+              models={models}
+              disabled={busy || loading || readFailed}
+              refresh={async () => {
+                await Promise.all([refresh(), modelResources.refresh()]);
+              }}
+            />
+          )}
           {(failed || readFailed || studio.error) && (
             <div className="ml-auto">
               <ActionFeedback

@@ -1,15 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import {
-  CpuIcon,
-  GpuCardIcon,
-  ListMusicIcon,
-  SparklesIcon,
-  StopCircleIcon,
-  UsersRoundIcon,
-  UserVoiceIcon,
-} from "@/components/icons";
+import { Disclosure } from "@/components/disclosure";
+import { UsersRoundIcon, UserVoiceIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -18,7 +11,6 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import { useModelResources } from "@/hooks/use-model-resources";
@@ -106,17 +98,6 @@ export function ChapterAudioSettings({
   const openSpeechSettings =
     onOpenSpeechSettings ??
     ((entry: HTMLElement) => openSettings("speech", entry));
-  const deviceOptions: Array<{
-    value: "auto" | ChapterAudioDeviceChoice;
-    label: string;
-    icon: ReactNode;
-  }> = [
-    { value: "auto", label: t`自动（推荐）`, icon: <SparklesIcon /> },
-    { value: "cpu", label: "CPU", icon: <CpuIcon /> },
-    ...(showMetal || device === "metal"
-      ? [{ value: "metal" as const, label: "Metal", icon: <GpuCardIcon /> }]
-      : []),
-  ];
   function renderNarratorPicker(): ReactNode {
     return (
       <>
@@ -154,7 +135,7 @@ export function ChapterAudioSettings({
   if (narratorOnly)
     return <div className="min-h-0">{renderNarratorPicker()}</div>;
 
-  const showMultiRoleAction = mode === "multi_role";
+  const showMultiRoleAction = mode === "multi_role" && !listening.playbackInBar;
   const showFooter = showMultiRoleAction || !!onRegenerate;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -170,6 +151,7 @@ export function ChapterAudioSettings({
           <SegmentedControl
             aria-labelledby={`${radioId}-mode`}
             disabled={!settingsReady}
+            fullWidth
             value={mode}
             onValueChange={onMode}
             options={[
@@ -186,57 +168,6 @@ export function ChapterAudioSettings({
             ]}
           />
         </FieldSet>
-        <FieldSet className="block">
-          <FieldLegend
-            variant="label"
-            id={`${radioId}-playback`}
-            className="mb-2 text-sm font-medium"
-          >
-            <Trans>播放方式</Trans>
-          </FieldLegend>
-          <SegmentedControl
-            aria-labelledby={`${radioId}-playback`}
-            value={playback}
-            onValueChange={onPlayback}
-            options={[
-              {
-                value: "continuous",
-                label: t`连续播放`,
-                icon: <ListMusicIcon />,
-              },
-              {
-                value: "chapter",
-                label: t`播完本章停止`,
-                icon: <StopCircleIcon />,
-              },
-            ]}
-          />
-        </FieldSet>
-        <FieldSet className="block">
-          <FieldLegend
-            variant="label"
-            id={`${radioId}-device`}
-            className="mb-2 text-sm font-medium"
-          >
-            <Trans>合成设备</Trans>
-          </FieldLegend>
-          <SegmentedControl
-            aria-labelledby={`${radioId}-device`}
-            disabled={busy}
-            value={device ?? "auto"}
-            onValueChange={(value) => {
-              if (value === "auto") onDevice(null);
-              else onDevice(value);
-            }}
-            options={deviceOptions}
-          />
-          {versionModels.length > 0 && (
-            <p className="mt-2 text-xs wrap-break-word text-muted-foreground">
-              <Trans>当前版本使用 {chapterAudioModelList(versionModels)}</Trans>
-            </p>
-          )}
-        </FieldSet>
-        {mode === "narrator" && <Separator />}
         {mode === "narrator" && (
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -249,17 +180,14 @@ export function ChapterAudioSettings({
                 variant="link"
                 type="button"
                 data-settings-opener="speech"
-                className="h-auto p-0 text-xs whitespace-normal text-muted-foreground underline underline-offset-3 hover:text-foreground"
+                className="h-auto p-0 text-xs whitespace-normal text-muted-foreground hover:text-foreground hover:underline"
                 onClick={(event) => openSpeechSettings(event.currentTarget)}
               >
                 <Trans comment="打开朗读设置，调整自动选择朗读模型的顺序">
-                  调整自动选择的顺序
+                  模型优先级
                 </Trans>
               </Button>
             </div>
-            <p className="text-xs leading-5 text-muted-foreground">
-              <Trans>旁白音色按语音模型分组，可在模型中心准备其他模型。</Trans>
-            </p>
             {renderNarratorPicker()}
           </div>
         )}
@@ -269,6 +197,28 @@ export function ChapterAudioSettings({
           disabled={busy}
           mode={mode}
           onOpenSpeechSettings={openSpeechSettings}
+        />
+        <div className="flex items-center justify-between gap-3">
+          <FieldLabel
+            htmlFor={`${radioId}-playback`}
+            className="cursor-pointer text-sm font-medium"
+          >
+            <Trans>自动播放下一章</Trans>
+          </FieldLabel>
+          <Switch
+            id={`${radioId}-playback`}
+            checked={playback === "continuous"}
+            onCheckedChange={(enabled) =>
+              onPlayback(enabled ? "continuous" : "chapter")
+            }
+          />
+        </div>
+        <SynthesisDevice
+          device={device}
+          showMetal={showMetal}
+          onDevice={onDevice}
+          busy={busy}
+          versionModels={versionModels}
         />
       </div>
       {showFooter && (
@@ -291,6 +241,60 @@ export function ChapterAudioSettings({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function SynthesisDevice({
+  device,
+  showMetal,
+  versionModels,
+  busy,
+  onDevice,
+}: {
+  device: ChapterAudioDeviceChoice | null;
+  showMetal: boolean;
+  versionModels: ChapterAudioModel[];
+  busy: boolean;
+  onDevice: (device: ChapterAudioDeviceChoice | null) => void;
+}) {
+  const { t } = useLingui();
+  const options = [
+    { value: "auto" as const, label: t`自动（推荐）` },
+    { value: "cpu" as const, label: "CPU" },
+    ...(showMetal || device === "metal"
+      ? [{ value: "metal" as const, label: "Metal" }]
+      : []),
+  ];
+  const current = device ?? "auto";
+  const title = t`合成设备`;
+  return (
+    <div className="border-t pt-3">
+      <Disclosure
+        className="-mx-1"
+        title={
+          <>
+            {title}
+            <span className="text-foreground">
+              {options.find((option) => option.value === current)?.label}
+            </span>
+          </>
+        }
+      >
+        <SegmentedControl
+          className="mx-1 mt-2"
+          aria-label={title}
+          disabled={busy}
+          value={current}
+          onValueChange={(value) => onDevice(value === "auto" ? null : value)}
+          options={options}
+        />
+        {versionModels.length > 0 && (
+          <p className="mx-1 mt-2 text-xs wrap-anywhere text-muted-foreground">
+            <Trans>当前版本使用 {chapterAudioModelList(versionModels)}</Trans>
+          </p>
+        )}
+      </Disclosure>
     </div>
   );
 }
@@ -338,12 +342,10 @@ function NarrationStyleSetting({
       >
         {narrator ? (
           <Trans>
-            单音色旁白只用本地 Liudev 分析语气。未下载时按原声朗读，不调用 LLM。
+            只用本地 Liudev 调整语气，未下载时保持原声。不调用 LLM。
           </Trans>
         ) : (
-          <Trans>
-            章节分析时标注语气。支持语气指令的音色会按标注朗读，其他音色保持原声。
-          </Trans>
+          <Trans>按章节分析标注的语气朗读，不支持的音色保持原声。</Trans>
         )}
       </p>
       {checked && !narrator && styleMode.error === "read" && (

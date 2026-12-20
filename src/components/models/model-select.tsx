@@ -52,7 +52,7 @@ export function ModelSelect({
     >
       <SelectTrigger
         id={id}
-        className="w-full min-w-0 sm:w-56"
+        className="w-full max-w-full min-w-0 sm:w-56"
         aria-label={t({
           comment: "选择音色相关的示例模型，不修改任何工程",
           message: "选择模型",

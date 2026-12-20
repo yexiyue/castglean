@@ -72,12 +72,14 @@ try {
   await finish(page);
   page = await open("/?empty=1");
   await page.getByRole("region", { name: "首次使用引导" }).waitFor();
-  await page.getByRole("region", { name: "首次使用引导" }).getByText("导入 TXT 小说，打开第一章开始听。", { exact: true }).waitFor();
-  await page.locator('[data-slot="page-heading"]').getByRole("button", { name: "导入小说", exact: true }).waitFor();
+  const guide = page.getByRole("region", { name: "首次使用引导" });
+  await guide.getByText("把 TXT 拖到这里，自动分章并保存在本机。", { exact: true }).waitFor();
+  await guide.getByRole("button", { name: "导入小说", exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "导入小说", exact: true }).count(), 1);
   await finish(page);
   page = await open("/?empty=1&onboardingCompleted=1");
   await page.getByText("还没有工程", { exact: true }).waitFor();
-  await page.getByText("导入小说 → 打开章节 → 开始听", { exact: true }).waitFor();
+  await page.getByText("拖入 TXT，或从右上角导入小说。书籍保存在本机。", { exact: true }).waitFor();
   // 没有工程时不渲染空网格；导入入口只在页头。
   assert.equal(await page.getByRole("region", { name: "工程", exact: true }).count(), 0);
   await page.locator('[data-slot="page-heading"]').getByRole("button", { name: "导入小说", exact: true }).waitFor();
@@ -99,7 +101,7 @@ try {
   await page.getByRole("button", { name: "全选搜索结果", exact: true }).click();
   await page.getByText("已选择 1 个音色", { exact: true }).waitFor();
   await page.getByRole("button", { name: "取消全选", exact: true }).click();
-  await page.getByRole("button", { name: /山风/ }).first().click();
+  await page.getByRole("button", { name: "查看音色「山风」", exact: true }).click();
   await page.locator('[data-slot="voice-inspector"]').waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "导入音色包", exact: true }).first().click();

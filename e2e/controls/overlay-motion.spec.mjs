@@ -13,6 +13,26 @@ async function trackAnimations(page) {
   });
 }
 
+async function expectVisibleImmediately(element) {
+  await element.waitFor({ state: "visible" });
+  const styles = await element.evaluate(el => {
+    const css = getComputedStyle(el);
+    return {
+      slot: el.dataset.slot,
+      animation: css.animationName,
+      transition: css.transitionDuration,
+      opacity: css.opacity,
+      active: el.getAnimations().length,
+      animated: window.fixtureAnimatedSlots.includes(el.dataset.slot),
+    };
+  });
+  assert.equal(styles.animation, "none", styles.slot);
+  assert.equal(styles.transition, "0s", styles.slot);
+  assert.equal(styles.active, 0, styles.slot);
+  assert.equal(styles.animated, false, styles.slot);
+  assert.equal(styles.opacity, "1", styles.slot);
+}
+
 test("overlay-motion", async ({ flowBrowser: browser }) => {
 try {
   for (const motion of ["reduce", "no-preference"]) {
@@ -24,49 +44,36 @@ try {
       await trigger.click();
       const content = page.locator(`[data-slot="${slot}"]`);
       await content.waitFor({ state: "visible" });
-      if (slot === "dialog-content") assert.equal(await content.evaluate(el => getComputedStyle(el).padding), "16px");
-      for (const element of [content, ...(overlay ? [page.locator(`[data-slot="${overlay}"]`)] : [])]) {
-        const styles = await element.evaluate(el => {
-          const css = getComputedStyle(el);
-          return {
-            animation: css.animationName,
-            transition: css.transitionDuration,
-            motion: el.getAnimations().length > 0 ||
-              window.fixtureAnimatedSlots.includes(el.dataset.slot) ||
-              Boolean(el.style.transform && el.style.transform !== "none"),
-          };
-        });
-        assert.equal(styles.animation, "none", `${slot} CSS animation (${motion})`);
-        assert.equal(styles.transition, "0s", `${slot} CSS transition (${motion})`);
-        if (motion === "no-preference" && element === content)
-          assert.ok(styles.motion, `${slot} retains its Motion animation`);
+      if (slot === "dialog-content") {
+        assert.equal(await content.evaluate(el => getComputedStyle(el).padding), "0px");
+        assert.equal(await content.locator('[data-slot="dialog-body"]').evaluate(el => getComputedStyle(el).padding), "16px 20px");
       }
+      await expectVisibleImmediately(content);
+      if (overlay) await expectVisibleImmediately(page.locator(`[data-slot="${overlay}"]`));
       if (slot === "dropdown-menu-content") {
         const submenu = page.getByRole("menuitem", { name: "Submenu" });
         await submenu.focus(); await submenu.press("ArrowRight");
         const subContent = page.locator('[data-slot="dropdown-menu-sub-content"]');
-        await subContent.waitFor({ state: "visible" });
-        const subAnimation = await subContent.evaluate(el => ({ name: getComputedStyle(el).animationName, active: el.getAnimations().length, animated: window.fixtureAnimatedSlots.includes(el.dataset.slot) }));
-        assert.equal(subAnimation.name, "none");
-        if (motion === "no-preference") assert.ok(subAnimation.active > 0 || subAnimation.animated);
+        await expectVisibleImmediately(subContent);
         await page.keyboard.press("Escape");
         await subContent.waitFor({ state: "hidden" });
       }
-      await page.keyboard.press("Escape");
+      const surfaces = [content];
+      if (overlay) surfaces.push(page.locator(`[data-slot="${overlay}"]`));
+      await closeWithoutFrames(page, ...surfaces);
       await content.waitFor({ state: "hidden" });
       await page.waitForFunction(el => el === document.activeElement, await trigger.elementHandle());
     }
     const select = page.getByRole("combobox", { name: "Select", exact: true });
     await select.click();
     const content = page.locator('[data-slot="select-content"]');
-    await content.waitFor({ state: "visible" });
-    assert.equal(await content.evaluate(el => getComputedStyle(el).animationName), "none");
-    await page.keyboard.press("Escape");
+    await expectVisibleImmediately(content);
+    await closeWithoutFrames(page, content);
     await content.waitFor({ state: "hidden" });
+    await page.waitForFunction(el => el === document.activeElement, await select.elementHandle());
     await page.getByRole("button", { name: "Tooltip" }).hover();
     const tooltip = page.locator('[data-slot="tooltip-content"]');
-    await tooltip.waitFor({ state: "visible" });
-    assert.equal(await tooltip.evaluate(el => getComputedStyle(el).animationName), "none");
+    await expectVisibleImmediately(tooltip);
     await page.mouse.move(0, 0);
     const comboPage = await browser.newPage({ reducedMotion: motion });
     await trackAnimations(comboPage);
@@ -74,11 +81,8 @@ try {
     const combo = comboPage.getByRole("combobox", { name: "角色选择" });
     await combo.click();
     const comboContent = comboPage.locator('[data-slot="combobox-content"]');
-    await comboContent.waitFor({ state: "visible" });
-    const comboAnimation = await comboContent.evaluate(el => ({ name: getComputedStyle(el).animationName, active: el.getAnimations().length, animated: window.fixtureAnimatedSlots.includes(el.dataset.slot) }));
-    assert.equal(comboAnimation.name, "none");
-    if (motion === "no-preference") assert.ok(comboAnimation.active > 0 || comboAnimation.animated);
-    await combo.press("Escape");
+    await expectVisibleImmediately(comboContent);
+    await closeWithoutFrames(comboPage, comboContent);
     await comboContent.waitFor({ state: "hidden" });
     assert.equal(await combo.evaluate(el => el === document.activeElement), true);
     await comboPage.close();
@@ -92,6 +96,36 @@ try {
     }
     await page.close();
   }
-  console.log("PASS overlay and menu reduced motion, normal animation and Escape focus restoration");
+  console.log("PASS overlays render without animation frames and restore focus on Escape in both motion modes");
 } finally { await browser.close(); }
 });
+
+// WKWebView can stop delivering animation frames when the window is covered.
+// Verify that a closed surface disappears even while Base UI defers unmount.
+async function closeWithoutFrames(page, ...surfaces) {
+  await page.evaluate(() => {
+    const request = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    let id = 0;
+    const waiting = new Map();
+    window.requestAnimationFrame = callback => {
+      waiting.set(--id, callback);
+      return id;
+    };
+    window.cancelAnimationFrame = key => {
+      if (!waiting.delete(key)) cancel.call(window, key);
+    };
+    window.resumeFrames = () => {
+      window.requestAnimationFrame = request;
+      window.cancelAnimationFrame = cancel;
+      for (const cb of waiting.values()) window.requestAnimationFrame(cb);
+      delete window.resumeFrames;
+    };
+  });
+  try {
+    await page.keyboard.press("Escape");
+    for (const surface of surfaces) assert.equal(await surface.isVisible(), false, surface.toString());
+  } finally {
+    await page.evaluate(() => window.resumeFrames());
+  }
+}

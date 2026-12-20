@@ -15,6 +15,11 @@ pub(crate) struct ModelResourceUpdate {
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum ModelResourceMessage {
+    /// Local speech inventory only. No availability claim until the snapshot.
+    Inventory {
+        checked: u32,
+        total: u32,
+    },
     Snapshot {
         entries: Vec<ModelEntry>,
         updates: Vec<ModelResourceUpdate>,

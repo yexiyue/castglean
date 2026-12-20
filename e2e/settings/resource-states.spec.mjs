@@ -50,6 +50,9 @@ try {
   await loading.getByText("正在读取预置音色…", { exact: true }).waitFor();
   const results = loading.locator('[data-slot="list-page"] [data-slot="list-results"]');
   await expect(results).toHaveAttribute("aria-busy", "true");
+  await expect(results.locator("ul > li")).toHaveCount(6);
+  await expect(results.locator("button")).toHaveCount(0);
+  await loading.getByRole("button", { name: "表格视图" }).click();
   await expect(results.locator("thead")).toContainText("所属模型");
   await expect(results.locator("tbody tr")).toHaveCount(6);
   await expect(results.locator("button")).toHaveCount(0);
@@ -74,6 +77,7 @@ try {
   await filtered.close();
   const long = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   await long.goto("http://localhost:1437/voices?fixture=desktop&longVoiceNames=1");
+  await long.getByRole("button", { name:"表格视图" }).click();
   const row = long.getByRole("button", { name: "打开音色「公开音色」的试听配置，模型：非常长的公开模型名称用于键盘识别和窄窗口完整展示" });
   await row.focus();
   assert.equal(await row.evaluate((element) => element === document.activeElement), true);
@@ -126,6 +130,7 @@ test("voice results keep their layout through loading, retry and search", async 
   await search.fill("不存在的音色");
   const empty = results.locator('[data-app-state="search"]');
   await expect(empty).toBeVisible();
+  assert.equal((await results.boundingBox()).y,loadingGrid.y);
   await expect(results.locator("table, ul, [data-slot=list-pagination]")).toHaveCount(0);
   const offset = await empty.evaluate((element) => {
     const region = element.parentElement.getBoundingClientRect();

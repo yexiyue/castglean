@@ -5,7 +5,9 @@ import { ContextUsage } from "@/components/assistant-ui/input/context-usage";
 import { ReasoningPicker } from "@/components/assistant-ui/input/reasoning-picker";
 import { SessionInput } from "@/components/assistant-ui/input/session-input";
 import { FollowupQueue } from "@/components/assistant-ui/thread/message-queue";
+import { IntegrationPlugIcon, RefreshCwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { refreshLlmConnections } from "@/hooks/use-llm-connections";
 import type { SelectionAttributionTarget } from "@/lib/bindings";
 import type { useWorkspaceAssistant } from "./use-workspace-assistant";
 
@@ -40,6 +42,7 @@ export function WorkspaceAssistantComposer({
     ai,
     configuration,
     models,
+    modelState,
     selectedModel,
     effortChoices,
     effectiveEffort,
@@ -52,25 +55,16 @@ export function WorkspaceAssistantComposer({
   } = assistant;
   const run = ai.snapshot?.run;
   const { enabled: controlling, target } = ai.collaboration;
-  let placeholder = t`输入问题，或输入 / 选择命令…`;
+  let placeholder = t`提问，或按 / 选命令…`;
   if (controlling) placeholder = t`输入运行中的补充说明…`;
-  else if (requestUnavailable) placeholder = t`输入 / 选择本地命令…`;
+  else if (!selectedModel || requestUnavailable || ai.active)
+    placeholder = t`写下问题…`;
   const quotedText = (text: string) =>
     context
       ? `${text}\n\n${t`原文引用`} · ${contextTitleForDraft}（chapter_id=${context.chapterId}, ${context.line + 1}）：\n${context.text}`
       : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
-      {!selectedModel && ai.snapshot?.interrupts.length ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="w-fit"
-          onClick={(event) => onOpenSettings(event.currentTarget)}
-        >
-          <Trans>配置助手模型</Trans>
-        </Button>
-      ) : null}
       {needsModelConfirmation ? (
         <div role="alert" className="flex items-center gap-2 py-1 text-xs">
           <span className="min-w-0 flex-1">
@@ -125,8 +119,6 @@ export function WorkspaceAssistantComposer({
             onRemove: () => clearReference(ai.sessionId, context),
           }
         }
-        answering={(ai.snapshot?.interrupts.length ?? 0) > 0}
-        answerTarget={`agent-answers-${ai.sessionId}`}
         label={t`工程问题或补充说明`}
         placeholder={placeholder}
         commands={commands}
@@ -159,32 +151,64 @@ export function WorkspaceAssistantComposer({
         }}
         toolbar={
           <>
-            <ModelSelector
-              note={
-                reasoningFallback
-                  ? t`所选模型不支持原思考档位，已跟随模型默认。`
-                  : undefined
-              }
-              models={models}
-              value={selectedModel?.key ?? ""}
-              onValueChange={chooseModel}
-              label={t`下次请求使用的模型`}
-              onOpenSettings={(returnFocusTo) => onOpenSettings(returnFocusTo)}
-            />
+            {modelState === "loading" ? (
+              <span
+                role="status"
+                className="px-2 text-xs text-muted-foreground"
+              >
+                <Trans>正在读取模型…</Trans>
+              </span>
+            ) : modelState === "error" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refreshLlmConnections().catch(() => {})}
+              >
+                <RefreshCwIcon aria-hidden />
+                <Trans>重新读取模型</Trans>
+              </Button>
+            ) : modelState === "empty" ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-settings-opener="assistant-model"
+                onClick={(event) => onOpenSettings(event.currentTarget)}
+              >
+                <IntegrationPlugIcon aria-hidden />
+                <Trans>配置助手模型</Trans>
+              </Button>
+            ) : (
+              <ModelSelector
+                note={
+                  reasoningFallback
+                    ? t`所选模型不支持原思考档位，已跟随模型默认。`
+                    : undefined
+                }
+                models={models}
+                value={selectedModel?.key ?? ""}
+                onValueChange={chooseModel}
+                label={t`下次请求使用的模型`}
+                onOpenSettings={onOpenSettings}
+              />
+            )}
             <ReasoningPicker
               choices={effortChoices}
               value={effectiveEffort}
               onChange={chooseEffort}
               label={t`思考强度`}
             />
-            <ContextUsage
-              snapshot={ai.snapshot}
-              configuration={configuration}
-              compactDisabled={
-                !ai.snapshot?.messages.length || ai.active || requestUnavailable
-              }
-              onCompact={ai.compactContext}
-            />
+            {(selectedModel || run) && (
+              <ContextUsage
+                snapshot={ai.snapshot}
+                configuration={configuration}
+                compactDisabled={
+                  !ai.snapshot?.messages.length ||
+                  ai.active ||
+                  requestUnavailable
+                }
+                onCompact={ai.compactContext}
+              />
+            )}
           </>
         }
       />

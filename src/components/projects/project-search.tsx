@@ -106,7 +106,7 @@ export function ProjectSearch({
       >
         <SearchIcon />
       </DialogTrigger>
-      <DialogContent initialFocus={input} scrollable="standard" padding="none">
+      <DialogContent initialFocus={input} scrollable="standard">
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
         </DialogHeader>

@@ -3,6 +3,7 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -214,140 +215,137 @@ export function ManualAttributionDialog({
     >
       <DialogContent
         scrollable={request.kind === "assign" ? "standard" : undefined}
-        padding="none"
         className={request.kind === "assign" ? undefined : "sm:max-w-md"}
         finalFocus={() => returnFocus() ?? false}
         showCloseButton={canClose}
       >
         <DialogHeader>
           <DialogTitle>{titles[request.kind]}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
           <DialogDescription>
             {request.kind === "undo" ? (
               <Trans>恢复本章上次归属修改前的版本。</Trans>
             ) : request.kind === "fill" ? (
               <Trans>只会处理本章尚未标注的原文，已有归属会保留。</Trans>
             ) : (
-              <span className="line-clamp-4 whitespace-pre-wrap">
+              <span className="block max-h-32 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap text-foreground">
                 {request.text}
               </span>
             )}
           </DialogDescription>
-        </DialogHeader>
-        {(request.kind === "assign" || failure) && (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
-            {request.kind === "assign" && (
-              <>
-                {suggestion && (
-                  <div className="space-y-1 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs">
-                    <p className="font-medium text-foreground">
-                      <Trans>AI 建议归属</Trans>
-                    </p>
-                    <p className="wrap-break-word text-muted-foreground">
-                      {suggestion.reason}
-                    </p>
-                    {!suggestion.speaker && (
-                      <p className="text-muted-foreground">
-                        <Trans>请手动确认片段类型或说话人。</Trans>
-                      </p>
-                    )}
-                  </div>
-                )}
-                {request.replacesAttribution && (
-                  <p className="text-xs text-muted-foreground">
-                    <Trans>保存后，选区内的已有归属会更新。</Trans>
+          {request.kind === "assign" && (
+            <>
+              {suggestion && (
+                <div className="space-y-1 text-xs">
+                  <p className="font-medium text-foreground">
+                    <Trans>AI 建议归属</Trans>
                   </p>
-                )}
-                <FieldGroup>
+                  <p className="wrap-break-word text-muted-foreground">
+                    {suggestion.reason}
+                  </p>
+                  {!suggestion.speaker && (
+                    <p className="text-muted-foreground">
+                      <Trans>请手动确认片段类型或说话人。</Trans>
+                    </p>
+                  )}
+                </div>
+              )}
+              {request.replacesAttribution && (
+                <p className="text-xs text-muted-foreground">
+                  <Trans>保存后，选区内的已有归属会更新。</Trans>
+                </p>
+              )}
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor={kindId}>
+                    <Trans comment="Narration, dialogue or inner monologue for a manuscript selection">
+                      片段类型
+                    </Trans>
+                  </FieldLabel>
+                  <NativeSelect
+                    id={kindId}
+                    value={kind}
+                    disabled={busy || !!failure}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (
+                        value === "speech" ||
+                        value === "thought" ||
+                        value === "narration"
+                      )
+                        setKind(value);
+                    }}
+                  >
+                    <option value="speech">{t`台词`}</option>
+                    <option value="thought">{t`内心独白`}</option>
+                    <option value="narration">{t`旁白`}</option>
+                  </NativeSelect>
+                </Field>
+                {kind !== "narration" && characters.length > 0 && (
                   <Field>
-                    <FieldLabel htmlFor={kindId}>
-                      <Trans comment="Narration, dialogue or inner monologue for a manuscript selection">
-                        片段类型
-                      </Trans>
+                    <FieldLabel htmlFor={searchId}>
+                      <Trans>搜索角色</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={searchId}
+                      value={search}
+                      disabled={busy || !!failure}
+                      onChange={(event) => setSearch(event.target.value)}
+                    />
+                  </Field>
+                )}
+                {kind !== "narration" && (
+                  <Field>
+                    <FieldLabel htmlFor={roleId}>
+                      <Trans>说话人</Trans>
                     </FieldLabel>
                     <NativeSelect
-                      id={kindId}
-                      value={kind}
+                      id={roleId}
+                      value={role}
                       disabled={busy || !!failure}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        if (
-                          value === "speech" ||
-                          value === "thought" ||
-                          value === "narration"
-                        )
-                          setKind(value);
-                      }}
+                      onChange={(event) => setRole(event.target.value)}
                     >
-                      <option value="speech">{t`台词`}</option>
-                      <option value="thought">{t`内心独白`}</option>
-                      <option value="narration">{t`旁白`}</option>
+                      <option value="" disabled>{t`选择角色`}</option>
+                      {matchingCharacters.map((character) => (
+                        <option value={character.id} key={character.id}>
+                          {character.displayName}
+                        </option>
+                      ))}
+                      <option value="new">{t`新建角色`}</option>
                     </NativeSelect>
                   </Field>
-                  {kind !== "narration" && characters.length > 0 && (
-                    <Field>
-                      <FieldLabel htmlFor={searchId}>
-                        <Trans>搜索角色</Trans>
-                      </FieldLabel>
-                      <Input
-                        id={searchId}
-                        value={search}
-                        disabled={busy || !!failure}
-                        onChange={(event) => setSearch(event.target.value)}
-                      />
-                    </Field>
-                  )}
-                  {kind !== "narration" && (
-                    <Field>
-                      <FieldLabel htmlFor={roleId}>
-                        <Trans>说话人</Trans>
-                      </FieldLabel>
-                      <NativeSelect
-                        id={roleId}
-                        value={role}
-                        disabled={busy || !!failure}
-                        onChange={(event) => setRole(event.target.value)}
-                      >
-                        <option value="" disabled>{t`选择角色`}</option>
-                        {matchingCharacters.map((character) => (
-                          <option value={character.id} key={character.id}>
-                            {character.displayName}
-                          </option>
-                        ))}
-                        <option value="new">{t`新建角色`}</option>
-                      </NativeSelect>
-                    </Field>
-                  )}
-                  {role === "new" && kind !== "narration" && (
-                    <Field>
-                      <FieldLabel htmlFor={nameId}>
-                        <Trans>角色名称</Trans>
-                      </FieldLabel>
-                      <Input
-                        id={nameId}
-                        value={name}
-                        disabled={busy || !!failure}
-                        onChange={(event) => setName(event.target.value)}
-                        maxLength={120}
-                      />
-                      {duplicate && (
-                        <FieldDescription>
-                          <Trans>
-                            已有同名角色。保存会创建独立角色，也可以在列表中选择已有角色。
-                          </Trans>
-                        </FieldDescription>
-                      )}
-                    </Field>
-                  )}
-                </FieldGroup>
-              </>
-            )}
-            {failure && (
-              <p role="alert" className="text-sm text-destructive">
-                {failureMessages[failure]}
-              </p>
-            )}
-          </div>
-        )}
+                )}
+                {role === "new" && kind !== "narration" && (
+                  <Field>
+                    <FieldLabel htmlFor={nameId}>
+                      <Trans>角色名称</Trans>
+                    </FieldLabel>
+                    <Input
+                      id={nameId}
+                      value={name}
+                      disabled={busy || !!failure}
+                      onChange={(event) => setName(event.target.value)}
+                      maxLength={120}
+                    />
+                    {duplicate && (
+                      <FieldDescription>
+                        <Trans>
+                          已有同名角色。保存会创建独立角色，也可以在列表中选择已有角色。
+                        </Trans>
+                      </FieldDescription>
+                    )}
+                  </Field>
+                )}
+              </FieldGroup>
+            </>
+          )}
+          {failure && (
+            <p role="alert" className="text-sm text-destructive">
+              {failureMessages[failure]}
+            </p>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={!canClose} onClick={onClose}>
             <Trans>取消</Trans>

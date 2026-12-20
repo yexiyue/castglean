@@ -6,6 +6,7 @@ import {
   type ModelEntry,
   type SpeechModelKey,
   type SpeechModelOrder_Serialize as SpeechModelOrder,
+  type SpeechPreference,
 } from "@/lib/bindings";
 import { modelId } from "@/lib/models";
 import { sharedSpeechRead, useSpeechCatalog } from "./use-speech-catalog";
@@ -76,8 +77,15 @@ export function useSpeechModelOrder(enabled: boolean, language: Language) {
     failed: !!error || (fresh && settled?.failed === true),
     retry,
     /** 传完整顺序保存，传空恢复自动排序；失败时抛出，由调用方回滚。 */
-    save: async (order: SpeechModelKey[]) => {
-      const next = await commands.speechModelOrderSave(language, order);
+    save: async (
+      order: SpeechModelKey[] | null,
+      preference: SpeechPreference | null = null,
+    ) => {
+      const next = await commands.speechModelOrderSave(
+        language,
+        order,
+        preference,
+      );
       setSettled((previous) =>
         previous?.key === key
           ? { key, language, order: next, failed: false }

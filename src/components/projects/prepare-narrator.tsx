@@ -1,18 +1,23 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
+import { ResourceStatus } from "@/components/models/model-resource-feedback";
 import { ModelRecommendationBlockers } from "@/components/models/speech-recommendation";
 import { Button } from "@/components/ui/button";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
-import {
-  type ChapterAudioDeviceChoice,
-  commands,
-  type ModelPreparationPlan,
-  type RecommendedModel_Serialize as RecommendedModel,
+import type {
+  ChapterAudioDeviceChoice,
+  RecommendedModel_Serialize as RecommendedModel,
 } from "@/lib/bindings";
-import { formatBytes, synthesisDeviceLabel, variantOf } from "@/lib/models";
+import {
+  formatBytes,
+  resourceProgress,
+  synthesisDeviceLabel,
+  variantOf,
+} from "@/lib/models";
 
 type ZoneParts = {
   status?: ReactNode;
@@ -44,62 +49,70 @@ export function usePrepareNarrator({
   onListen: () => void;
 }): ZoneParts | null {
   const { t } = useLingui();
-  const { entries, refresh, error: modelError } = useModelResources();
+  const {
+    entries,
+    refresh,
+    loading: readingModels,
+    error: modelError,
+  } = useModelResources();
   const {
     recommendation,
     pending: loading,
     failed,
     retry,
   } = useTtsRecommendation(scope !== null, projectId, chapterId, device);
-  // A confirmation belongs to the model that supplied its fingerprint.
-  const [download, setDownload] = useState<{
+  const [intent, setIntent] = useState<{
+    scope: string;
     model: RecommendedModel;
-    plan: ModelPreparationPlan;
-    waiting: boolean;
+    phase: "confirm" | "starting" | "waiting" | "failed";
   } | null>(null);
-  const model = download?.model ?? recommendation?.primary;
-  const waiting = download?.waiting ?? false;
-  const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [preparation, setPreparation] = useState({ scope });
-  if (preparation.scope !== scope) {
-    setPreparation({ scope });
-    setDownload(null);
-    setError(false);
-    setBusy(false);
-  }
-  const activePreparation = useRef<typeof preparation | null>(null);
-  useLayoutEffect(() => {
-    activePreparation.current = preparation;
-    return () => {
-      activePreparation.current = null;
-    };
-  }, [preparation]);
+  // A dismissed or superseded chapter must never start playing after a download.
+  if (intent && intent.scope !== scope) setIntent(null);
+  const model = intent?.model ?? recommendation?.primary;
+  const waiting = intent?.phase === "starting" || intent?.phase === "waiting";
+  const error = intent?.phase === "failed";
   const entry = entries.find(
     (candidate) =>
       candidate.backend === model?.backend && candidate.model === model.model,
   );
   const state = entry && variantOf(entry.resource);
+  const progress = entry && resourceProgress(entry.resource);
+  const cancelling =
+    typeof entry?.resource === "object" &&
+    entry.resource.Preparing?.phase === "Cancelling";
+  const running = !!progress && !progress.paused && !cancelling;
   useEffect(() => {
-    if (scope === null || !waiting) return;
+    if (scope === null || !waiting || readingModels) return;
     if (
+      cancelling ||
+      state === "Paused" ||
+      (intent.phase === "waiting" &&
+        (state === "Missing" || state === "Partial"))
+    ) {
+      // An interrupted or cancelled download no longer authorizes autoplay.
+      setIntent(null);
+    } else if (running && intent.phase === "starting") {
+      setIntent({ ...intent, phase: "waiting" });
+    } else if (
       modelError ||
       failed ||
       (state === "Ready" &&
         !loading &&
         (blocked || !recommendation?.readyVoice)) ||
-      state === "Failed" ||
-      state === "Paused"
+      state === "Failed"
     ) {
-      setDownload(null);
-      setError(true);
+      setIntent((current) => current && { ...current, phase: "failed" });
     } else if (state === "Ready" && ready && hasVoice) {
-      setDownload(null);
+      setIntent(null);
       onListen();
     }
   }, [
     scope,
     waiting,
+    intent,
+    readingModels,
+    running,
+    cancelling,
     state,
     ready,
     hasVoice,
@@ -120,7 +133,7 @@ export function usePrepareNarrator({
         </span>
       ),
     };
-  if (failed && !download)
+  if (failed && !intent)
     return {
       action: (
         <Button size="sm" onClick={retry}>
@@ -145,75 +158,92 @@ export function usePrepareNarrator({
         </Link>
       ),
     };
-  async function prepare() {
-    if (!model || busy) return;
-    // 再次进入同一范围也会重新准备，上一轮的异步结果仍然失效。
-    const current = () => activePreparation.current === preparation;
-    setBusy(true);
-    setError(false);
-    try {
-      if (!download) {
-        const plan = await commands.modelPreparationPlan(
-          model.backend,
-          model.model,
-        );
-        if (current()) setDownload({ model, plan, waiting: false });
-      } else {
-        const result = await commands.prepareModel(
-          model.backend,
-          model.model,
-          download.plan.fingerprint,
-        );
-        if (!current()) return;
-        if (
-          result === "Started" ||
-          result === "AlreadyPreparing" ||
-          result === "AlreadyReady"
-        ) {
-          setDownload({ ...download, waiting: true });
-          await refresh();
-        } else {
-          setDownload(null);
-          setError(true);
-        }
-      }
-    } catch {
-      if (current()) setError(true);
-    } finally {
-      if (current()) setBusy(false);
-    }
-  }
+  const deviceName = synthesisDeviceLabel(model.device);
+  const amount =
+    model.missingBytes == null
+      ? t`需下载`
+      : t`需下载 ${formatBytes(model.missingBytes)}`;
+  const status = model.ready
+    ? `${model.name} · ${deviceName}`
+    : `${amount} · ${model.name} · ${deviceName}`;
+  const confirm = intent?.phase === "confirm";
+
   return {
-    status: (
-      <>
-        {!waiting && !error && (
-          <span className="min-w-0 truncate">
-            <Trans>已验证可在此设备上合成</Trans> ·{" "}
-            {synthesisDeviceLabel(model.device)}
+    status:
+      entry && !error && (progress || state === "Paused") ? (
+        <>
+          <ResourceStatus
+            layout="compact"
+            resource={entry.resource}
+            name={model.name}
+          />
+          <span className="min-w-0 truncate" title={model.name}>
+            {model.name}
           </span>
-        )}
-        {waiting && (
-          <span role="status" className="min-w-0 truncate">
-            <Trans>正在准备旁白</Trans>
-          </span>
-        )}
-        {error && (
-          <span role="alert" className="min-w-0 truncate">
-            <Trans>准备失败，请重试。</Trans>
-          </span>
-        )}
-      </>
-    ),
+        </>
+      ) : waiting ? (
+        <span role="status" className="min-w-0 truncate">
+          <Trans>正在准备旁白</Trans> · {model.name}
+        </span>
+      ) : error ? (
+        <span role="alert" className="min-w-0 truncate">
+          <Trans>准备失败，请重试。</Trans>
+        </span>
+      ) : (
+        <span className="min-w-0 truncate" title={status}>
+          {status}
+        </span>
+      ),
     action: waiting ? (
-      <Button size="sm" onClick={() => setDownload(null)}>
+      <Button
+        variant="outline"
+        size="sm"
+        title={t`取消自动开听，下载会继续。`}
+        aria-description={t`取消自动开听，下载会继续。`}
+        onClick={() => setIntent(null)}
+      >
         <Trans>取消开听</Trans>
       </Button>
-    ) : (
-      <Button size="sm" disabled={busy} onClick={() => void prepare()}>
-        {download
-          ? t`下载并开始听 · ${model.name} · ${formatBytes(download.plan.download_bytes)}`
-          : t`准备旁白 · ${model.name}`}
+    ) : cancelling ? null : running && !confirm ? (
+      <Button
+        size="sm"
+        onClick={() => setIntent({ scope, model, phase: "waiting" })}
+      >
+        <Trans>就绪后开听</Trans>
       </Button>
+    ) : (
+      <>
+        <Button
+          size="sm"
+          className="min-w-0"
+          aria-haspopup="dialog"
+          aria-label={
+            state === "Paused"
+              ? t`继续准备 · ${model.name}`
+              : t`准备旁白 · ${model.name}`
+          }
+          onClick={() => setIntent({ scope, model, phase: "confirm" })}
+        >
+          <span className="truncate">
+            {state === "Paused" ? (
+              <Trans>继续准备</Trans>
+            ) : (
+              <Trans>准备旁白</Trans>
+            )}
+          </span>
+        </Button>
+        {confirm && (
+          <ModelPreparationDialog
+            model={model}
+            listen
+            onClose={() => setIntent(null)}
+            onStarted={() => {
+              setIntent({ scope, model, phase: "starting" });
+              void refresh();
+            }}
+          />
+        )}
+      </>
     ),
   };
 }

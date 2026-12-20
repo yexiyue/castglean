@@ -1,10 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
+import { TaskProgress } from "@/components/task-progress";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { formatBytes } from "@/lib/models";
 import {
   voiceFailureMessages,
   voiceStatusMessages,
@@ -81,7 +81,6 @@ export function VoiceTransferFeedback({
   filenames?: string[];
 }) {
   const { t } = useLingui();
-  const progressId = useId();
   const running = task.state === "Running";
   const active = running || task.state === "Cancelling";
   const counts = {
@@ -94,44 +93,33 @@ export function VoiceTransferFeedback({
   };
   for (const item of task.items) counts[item.status]++;
   const failure = task.error ?? task.items.find((item) => item.error)?.error;
-  const fraction =
-    Number.isFinite(task.total) &&
-    task.total > 0 &&
-    Number.isFinite(task.completed) &&
-    task.completed >= 0 &&
-    task.completed <= task.total
-      ? (task.completed / task.total) * 100
+  const measured = running && task.stage !== "Completed";
+  const processed =
+    task.bytes != null && Number.isFinite(task.bytes) && task.bytes > 0
+      ? formatBytes(task.bytes)
       : null;
   return (
-    <section className="min-w-0 space-y-3 rounded-xl border p-4">
+    <section className="flex min-w-0 flex-col gap-3 border-y py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-medium">{t(transferTitles[task.kind])}</h3>
-        <p role="status" className="text-sm text-muted-foreground">
-          {t(transferStatus(task))}
-        </p>
-      </div>
-      {running && task.stage !== "Completed" && (
-        <div className="space-y-2">
-          <p
-            id={progressId}
-            className="text-sm text-muted-foreground tabular-nums"
-          >
-            {fraction === null ? (
-              <Trans>当前步骤尚无可用进度。</Trans>
-            ) : (
-              <Trans comment="当前处理阶段的计数，不代表整个导入导出流程的完成度">
-                当前步骤：{task.completed} / {task.total}
-              </Trans>
-            )}
+        {!measured && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t(transferStatus(task))}
           </p>
-          <Progress value={fraction} aria-labelledby={progressId} />
-        </div>
+        )}
+      </div>
+      {measured && (
+        <TaskProgress
+          unit="items"
+          label={t(transferStatus(task))}
+          current={task.completed}
+          total={task.total}
+          detail={processed ? t`已处理 ${processed}` : null}
+        />
       )}
-      {Number.isFinite(task.bytes) && (task.bytes ?? 0) > 0 && (
+      {!measured && processed && (
         <p className="text-xs text-muted-foreground tabular-nums">
-          <Trans comment="后台已报告处理的字节数，不是传输速度">
-            已处理数据：{((task.bytes ?? 0) / 1048576).toFixed(2)} MiB
-          </Trans>
+          <Trans>已处理 {processed}</Trans>
         </p>
       )}
       {failure && (

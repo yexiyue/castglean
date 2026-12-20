@@ -63,7 +63,8 @@ fn assemble(
             group_settings: &[],
         },
         facts,
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
         },
@@ -105,6 +106,7 @@ fn binding(target: BindingTarget, voice: Option<VoiceRef>) -> BindingView {
         target,
         revision: 1,
         voice,
+        clone_route: None,
         origin: None,
         updated_at: "1".into(),
     }
@@ -420,7 +422,7 @@ fn assemble_blocks_missing_and_unbound_targets_without_fallback() {
 }
 
 #[test]
-fn assemble_blocks_library_voices_and_checks_each_preset_model() {
+fn assemble_blocks_unconfirmed_clones_and_checks_each_preset_model() {
     let (text, segments, characters) = three_speakers();
     let narrator = binding(
         BindingTarget::Narrator,
@@ -445,8 +447,11 @@ fn assemble_blocks_library_voices_and_checks_each_preset_model() {
         kokoro(&["zf_001", "zm_008"]),
     ));
     assert_eq!(blockers.len(), 1);
-    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::VoiceNotPreset);
-    assert_eq!(blockers[0].detail.as_deref(), Some("voice-a"));
+    assert_eq!(blockers[0].kind, ChapterAudioBlockerKind::VoiceMissing);
+    assert_eq!(
+        blockers[0].detail.as_deref(),
+        Some("voice-a（请先试听并确认克隆模型）")
+    );
     assert_eq!(blockers[0].character_name.as_deref(), Some("甲"));
 
     let mixed = vec![
@@ -525,7 +530,8 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
         &source,
         Some(voice.clone()),
         facts,
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
         },
@@ -553,7 +559,8 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
             group_settings: &[],
         },
         facts,
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
         },
@@ -624,7 +631,8 @@ fn explicit_override_applies_without_auto_style_on_supported_models_only() {
             group_settings: &[],
         },
         facts,
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &overrides,
             auto_style: false,
         },
@@ -677,7 +685,8 @@ fn narrator_mode_matches_contained_segment_and_enclosing_overrides_deterministic
         &source,
         Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
         facts,
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &overrides,
             auto_style: true,
         },
@@ -827,7 +836,8 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
         &source,
         Some(preset("kokoro", "1.1-zh-g2pw", "a")),
         kokoro(&["a"]),
-        StyleOptions {
+        PlanOptions {
+            choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
         },
@@ -858,7 +868,8 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             &source,
             None,
             kokoro(&["a"]),
-            StyleOptions {
+            PlanOptions {
+                choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true
             },
@@ -872,7 +883,8 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             &source,
             Some(preset("kokoro", "1.1-zh-g2pw", "missing")),
             kokoro(&["a"]),
-            StyleOptions {
+            PlanOptions {
+                choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true
             },
@@ -959,7 +971,8 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
                 group_settings: settings,
             },
             kokoro(&["a", "b"]),
-            StyleOptions {
+            PlanOptions {
+                choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true,
             },
@@ -1112,7 +1125,8 @@ fn multirole_uses_analyzed_cues_and_overrides_only_on_supported_presets() {
                 group_settings: &[],
             },
             mixed_style_facts,
-            StyleOptions {
+            PlanOptions {
+                choices: &library::Choices::new(),
                 overrides: &overrides,
                 auto_style,
             },
@@ -1157,4 +1171,63 @@ fn multirole_does_not_invent_cues_for_unlabeled_segments() {
         plan.units[1].config.as_ref().unwrap().style,
         NarrationStyle::analyzed(NarrationCue::Surprise)
     );
+}
+
+#[test]
+fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
+    let (text, segments, characters) = three_speakers();
+    let bindings = [
+        binding(
+            BindingTarget::Narrator,
+            Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+        ),
+        binding(
+            role("c1"),
+            Some(VoiceRef::Library {
+                id: "voice-a".into(),
+            }),
+        ),
+        binding(role("c2"), Some(preset("kokoro", "1.1-zh-g2pw", "zm_008"))),
+    ];
+    let mut config = UnitConfig::fixture();
+    config.engine.backend = "qwen".into();
+    config.engine.model = "1.7b-base".into();
+    config.reference = Some(Reference {
+        binding_id: "binding".into(),
+        binding_revision: 1,
+        id: "voice-a".into(),
+        fingerprint: "a".repeat(64),
+    });
+    let choices = library::Choices::from([(role("c1"), Ok(config.clone()))]);
+    for chapter in ["c1", "c2"] {
+        let source = crate::chapter_analysis::SourceBinding {
+            project_id: "p".into(),
+            chapter_id: chapter.into(),
+            source_id: "s".into(),
+            sha256: "sha".into(),
+            start: 0,
+            end: text.len() as u32,
+        };
+        let plan = ready(assemble_multirole(
+            &text,
+            &source,
+            "v",
+            &segments,
+            Casting {
+                characters: &characters,
+                bindings: &bindings,
+                group_settings: &[],
+            },
+            kokoro(&["zf_001", "zm_008"]),
+            PlanOptions {
+                choices: &choices,
+                overrides: &BTreeMap::new(),
+                auto_style: true,
+            },
+        ));
+        assert_eq!(plan.units[0].config.as_ref(), Some(&config));
+        assert_eq!(plan.units[0].voice, "voice-a");
+        assert_eq!(plan.models().len(), 2);
+        assert!(plan.units[1].config.as_ref().unwrap().reference.is_none());
+    }
 }

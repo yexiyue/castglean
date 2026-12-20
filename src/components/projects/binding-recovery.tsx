@@ -192,7 +192,7 @@ export function BindingRecovery({
     op.target.kind === "narrator"
       ? t`旁白`
       : characterDisplayLabel(characters, op.target.character_id, t`未知角色`);
-  const voice = op.edit.type === "bind" ? voiceLabel(op.edit.voice) : null;
+  const voice = op.edit.type === "unbind" ? null : voiceLabel(op.edit.voice);
   return (
     <div
       className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs"

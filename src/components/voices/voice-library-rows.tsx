@@ -1,6 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AudioLinesIcon, ChevronRightIcon } from "@/components/icons";
-import { ModelLogo } from "@/components/models/model-logo";
+import {
+  ChevronRightIcon,
+  LoaderCircleIcon,
+  PlayIcon,
+  SquareIcon,
+} from "@/components/icons";
 import {
   ListCard,
   ListCardSkeletons,
@@ -21,18 +25,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { AuditionIcon } from "@/components/voices/audition-icon";
+
 import { useListPagination } from "@/hooks/use-list-pagination";
 import { cn } from "@/lib/utils";
-import { formatVoiceDuration, formatVoiceSize } from "@/lib/voices";
+import { voiceRecordingSummary } from "@/lib/voices";
+import { VoiceMark } from "./voice-mark";
 
 export type VoiceListItem = {
   id: string;
   name: string;
-  /** 预置音色所属模型的引擎标识，用于显示模型 logo。 */
-  backend?: string | null;
   /** 预置音色的稳定标识（音色 ID）。 */
   detail?: string | null;
+  showId?: boolean;
   description?: string | null;
   source?: string | null;
   /** 来源侧的次级标识（预置音色为引擎/模型，库内音色为入库时间）。 */
@@ -101,10 +105,14 @@ export function VoiceLibraryRows({
     return detail;
   };
 
+  const identifier = (item: VoiceListItem) =>
+    item.showId ? voiceId(item) : null;
+  const caption = (item: VoiceListItem) =>
+    [item.source, identifier(item)].filter(Boolean).join(" · ");
   const openLabel = (item: VoiceListItem) =>
     preset
       ? t({
-          message: `打开音色「${item.name}」的试听配置，模型：${item.source ?? "—"}`,
+          message: `打开音色「${item.name}」的试听配置，模型：${caption(item) || "—"}`,
           comment: "打开指定预置音色的试听配置，包含完整模型名称",
         })
       : t({
@@ -133,8 +141,8 @@ export function VoiceLibraryRows({
       <Button
         type="button"
         data-static-press=""
-        size="icon-xs"
-        variant={playing ? "secondary" : "ghost"}
+        size="icon"
+        variant={playing ? "default" : "secondary"}
         disabled={busy}
         aria-pressed={playing}
         aria-label={
@@ -153,44 +161,21 @@ export function VoiceLibraryRows({
           onQuickPlay(item.id);
         }}
       >
-        <AuditionIcon loading={busy} playing={playing} />
+        {busy ? (
+          <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+        ) : playing ? (
+          <SquareIcon aria-hidden />
+        ) : (
+          <PlayIcon aria-hidden />
+        )}
       </Button>
     );
   };
 
-  // 录音时长与大小的组合，库内音色的次级说明。
   const meta = (item: VoiceListItem) =>
-    !preset && (item.duration != null || item.bytes != null)
-      ? `${
-          formatVoiceDuration(item.duration, i18n.locale) ?? "—"
-        } s · ${formatVoiceSize(item.bytes, i18n.locale)}`
-      : null;
-
-  // 行首标识：预置音色用所属模型的 logo，库内音色用通用音色图标。
-  const rowIcon = (item: VoiceListItem) =>
-    preset && item.backend ? (
-      <ModelLogo backend={item.backend} size="sm" />
-    ) : (
-      <AudioLinesIcon
-        aria-hidden="true"
-        className="size-5 shrink-0 text-muted-foreground"
-      />
-    );
-  const cardIcon = (item: VoiceListItem) =>
-    preset && item.backend ? (
-      <ModelLogo backend={item.backend} />
-    ) : (
-      <span
-        aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground"
-      >
-        <AudioLinesIcon className="size-5" />
-      </span>
-    );
-
-  // 名称下方的次级文字：预置音色为音色 ID，库内音色为描述。
+    voiceRecordingSummary(item, i18n.locale);
   const secondary = (item: VoiceListItem) =>
-    preset ? voiceId(item) : item.description?.trim() || null;
+    preset ? identifier(item) : item.description?.trim() || null;
 
   // 表头勾选框：本页全选时勾选，部分选中时半选。
   const selectedOnPage = selected
@@ -226,20 +211,32 @@ export function VoiceLibraryRows({
               key={item.id}
               active={activeId === item.id}
               leading={selectBox(item.id, item.name)}
+              showChevron={preset}
               action={quickPlayButton(item)}
-              icon={cardIcon(item)}
-              title={item.name}
+              className={cn(
+                "justify-center gap-2 rounded-lg bg-card p-3 hover:border-foreground/25 [&>div:first-child]:items-center",
+                activeId === item.id && "border-foreground/30 bg-muted/70",
+              )}
+              icon={<VoiceMark name={item.name} />}
+              title={
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium">{item.name}</span>
+                  {preset && (
+                    <span
+                      className="line-clamp-2 text-xs font-normal wrap-anywhere text-muted-foreground"
+                      title={[item.source, item.sourceDetail, voiceId(item)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    >
+                      {caption(item)}
+                    </span>
+                  )}
+                </span>
+              }
               description={
                 preset ? undefined : item.description?.trim() || undefined
               }
-              meta={
-                [
-                  item.source?.trim(),
-                  preset ? item.sourceDetail?.trim() : meta(item),
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || undefined
-              }
+              meta={preset ? undefined : meta(item) || undefined}
               openLabel={openLabel(item)}
               onOpen={onOpen ? () => onOpen(item.id) : undefined}
             />
@@ -354,7 +351,7 @@ export function VoiceLibraryRows({
                   key={item.id}
                   interactive={!!onOpen}
                   data-selected={active || undefined}
-                  className={cn(active && "bg-muted/60")}
+                  className={cn(active && "bg-muted/70")}
                   onClick={(event) => openFromRow(event, open)}
                 >
                   {selected ? (
@@ -371,7 +368,7 @@ export function VoiceLibraryRows({
                       aria-label={openLabel(item)}
                       onClick={open}
                     >
-                      {rowIcon(item)}
+                      <VoiceMark name={item.name} size="sm" />
                       <span className="min-w-0">
                         <span className="block text-sm font-medium wrap-anywhere">
                           {item.name}
@@ -392,16 +389,13 @@ export function VoiceLibraryRows({
                       tone="muted"
                       truncate="md"
                       className="@min-[768px]:max-w-80"
-                      title={item.source?.trim() || undefined}
+                      title={[item.source, item.sourceDetail, voiceId(item)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     >
                       <span className="block truncate">
                         {item.source?.trim() || "—"}
                       </span>
-                      {item.sourceDetail?.trim() ? (
-                        <span className="block truncate tabular-nums">
-                          {item.sourceDetail.trim()}
-                        </span>
-                      ) : null}
                     </TableCell>
                   ) : (
                     <>
@@ -427,7 +421,7 @@ export function VoiceLibraryRows({
                         alignText="end"
                         width="time"
                       >
-                        {meta(item) ?? "—"}
+                        {meta(item) || "—"}
                       </TableCell>
                     </>
                   )}
@@ -438,10 +432,12 @@ export function VoiceLibraryRows({
                   >
                     <div className="flex items-center justify-end gap-1">
                       {quickPlayButton(item)}
-                      <ChevronRightIcon
-                        aria-hidden="true"
-                        className="size-4 shrink-0"
-                      />
+                      {preset && (
+                        <ChevronRightIcon
+                          aria-hidden="true"
+                          className="size-4 shrink-0"
+                        />
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

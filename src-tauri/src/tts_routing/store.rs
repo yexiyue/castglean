@@ -82,6 +82,8 @@ impl Rating {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Artifact {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_fingerprint: Option<String>,
     pub id: String,
     pub project: String,
     pub target: String,
@@ -93,6 +95,29 @@ pub(crate) struct Artifact {
 }
 
 impl Artifact {
+    async fn current_reference(&self, app: &tauri::AppHandle, id: &str) -> Option<String> {
+        crate::voices::VoiceState::reference(app, id)
+            .await
+            .filter(|asset| crate::voices::supports_reference(&self.backend, asset))
+            .map(|asset| asset.fingerprint().to_owned())
+    }
+
+    pub(crate) async fn freeze_reference(&mut self, app: &tauri::AppHandle) -> bool {
+        let Some(id) = self.voice.strip_prefix("library:") else {
+            return true;
+        };
+        self.reference_fingerprint = self.current_reference(app, id).await;
+        self.reference_fingerprint.is_some()
+    }
+
+    pub(crate) async fn reference_matches(&self, app: &tauri::AppHandle) -> bool {
+        let Some(id) = self.voice.strip_prefix("library:") else {
+            return true;
+        };
+        self.reference_fingerprint.is_some()
+            && self.reference_fingerprint == self.current_reference(app, id).await
+    }
+
     pub(crate) fn audition(
         app: &tauri::AppHandle,
         id: String,
@@ -117,6 +142,7 @@ impl Artifact {
             VoiceSelection::Candidate { .. } => return None,
         };
         Some(Self {
+            reference_fingerprint: None,
             id,
             project,
             target: super::target_key(target),
@@ -257,6 +283,7 @@ mod tests {
         db.close().await?;
         let db = crate::database::open(&path).await?;
         let clip = Artifact {
+            reference_fingerprint: None,
             id: "sample-a".into(),
             project: "p".into(),
             target: "narrator".into(),

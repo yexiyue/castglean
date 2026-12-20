@@ -31,7 +31,10 @@ import {
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { cn } from "@/lib/utils";
 import { CharacterAliasForm } from "./character-alias-form";
-import { CharacterCastingSuggestions } from "./character-casting-suggestions";
+import {
+  CharacterCastingSuggestions,
+  RejectedCastingEntries,
+} from "./character-casting-suggestions";
 import { CharacterDetailSection as Section } from "./character-detail-section";
 import type { CenterSelection } from "./character-target-list";
 import { CharacterVoiceAssignment } from "./character-voice-assignment";
@@ -108,7 +111,11 @@ export function CharacterTargetDetail({
     segmentId: string,
     range: ByteRange,
   ) => Promise<void>;
-  onBindVoice: (target: BindingTarget, voice: VoiceRef | null) => void;
+  onBindVoice: (
+    target: BindingTarget,
+    voice: VoiceRef | null,
+    clone?: ModelEntry,
+  ) => void;
   onProfileSave: (
     target: BindingTarget,
     text: string,
@@ -431,21 +438,9 @@ export function CharacterTargetDetail({
           </div>
         </div>
       </Disclosure>
-      {suggestion?.rejected.length ? (
-        <Disclosure
-          className="py-2 text-xs text-muted-foreground"
-          title={<Trans>已剔除条目（{suggestion.rejected.length}）</Trans>}
-        >
-          {suggestion.rejected.map((item) => (
-            <p
-              key={JSON.stringify([item.voiceKey, item.target, item.reason])}
-              className="pt-1"
-            >
-              {item.voiceKey} · {item.reason}
-            </p>
-          ))}
-        </Disclosure>
-      ) : null}
+      {suggestion && (
+        <RejectedCastingEntries target={target} rejected={suggestion.rejected} />
+      )}
     </>
   ) : null;
 

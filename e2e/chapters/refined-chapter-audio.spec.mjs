@@ -227,6 +227,7 @@ test("macOS chapter generation sends the selected device and can return to CPU",
   const bar = page.getByRole("region", { name: "章节播放控制", exact: true });
   await bar.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await page.getByRole("radio", { name: "单音色旁白" }).check();
+  await page.getByRole("button", { name: /^合成设备/ }).click();
   const cpu = page.getByRole("radio", { name: "CPU", exact: true });
   const metal = page.getByRole("radio", { name: "Metal", exact: true });
   await expect(page.getByRole("radio", { name: "自动（推荐）" })).toBeChecked();

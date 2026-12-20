@@ -155,6 +155,11 @@ export const commands = {
 	/**  打包用户刚确认的预览。旋转、追加或覆盖日志均不会更改包内容。 */
 	diagnosticsExport: (destination: string, previewId: string) => __TAURI_INVOKE<DiagnosticsExportResult>("diagnostics_export", { destination, previewId }),
 	listLibraryVoices: () => __TAURI_INVOKE<VoiceInventory_Serialize>("list_library_voices"),
+	setPersonalCasting: (permission: PersonalPermission) => __TAURI_INVOKE<null>("set_personal_casting", { permission }),
+	officialVoiceCatalog: () => __TAURI_INVOKE<OfficialCatalog_Serialize | null>("official_voice_catalog"),
+	officialVoicePreview: (id: string) => __TAURI_INVOKE<string>("official_voice_preview", { id }),
+	officialVoicePackages: (ids: string[], request: string, progress: Channel<OfficialPackageProgress>) => __TAURI_INVOKE<VoiceFileSelection>("official_voice_packages", { ids, request, progress }),
+	cancelOfficialVoiceDownload: (request: string) => __TAURI_INVOKE<null>("cancel_official_voice_download", { request }),
 	selectVoicePackages: () => __TAURI_INVOKE<VoiceFileSelection | null>("select_voice_packages"),
 	inspectVoicePackages: (selection: number, indices: number[]) => __TAURI_INVOKE<number>("inspect_voice_packages", { selection, indices }),
 	importVoiceEntries: (preview: number, decisions: VoiceImportDecision_Deserialize[]) => __TAURI_INVOKE<number>("import_voice_entries", { preview, decisions }),
@@ -166,8 +171,10 @@ export const commands = {
 	releaseVoiceSelection: (id: number) => __TAURI_INVOKE<null>("release_voice_selection", { id }),
 	listModels: (backend: string | null, model: string | null) => __TAURI_INVOKE<ModelEntry_Serialize[]>("list_models", { backend, model }),
 	ttsRecommend: (projectId: string | null, chapterId: string | null, device: ChapterAudioDeviceChoice | null, language: Language | null) => __TAURI_INVOKE<Recommendation_Serialize>("tts_recommend", { projectId, chapterId, device, language }),
+	/**  Local hint only. Studio revalidates the actual audio and model on submission. */
+	recommendCloneModel: (duration: number | null) => __TAURI_INVOKE<SpeechModelKey | null>("recommend_clone_model", { duration }),
 	speechModelOrder: (language: Language) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order", { language }),
-	speechModelOrderSave: (language: Language, order: SpeechModelKey[]) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order_save", { language, order }),
+	speechModelOrderSave: (language: Language, order: SpeechModelKey[] | null, preference: SpeechPreference | null) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order_save", { language, order, preference }),
 	listDesignEngines: () => __TAURI_INVOKE<DesignEngineEntry_Serialize[]>("list_design_engines"),
 	voiceStudioSnapshot: () => __TAURI_INVOKE<StudioSnapshot_Serialize>("voice_studio_snapshot"),
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
@@ -413,7 +420,22 @@ export type Arrangement = {
 	stale: boolean,
 };
 
-export type Artifact = {
+export type Artifact = Artifact_Serialize | Artifact_Deserialize;
+
+export type Artifact_Deserialize = {
+	referenceFingerprint?: string | null,
+	id: string,
+	project: string,
+	target: string,
+	language: Language,
+	backend: string,
+	model: string,
+	revision: string,
+	voice: string,
+};
+
+export type Artifact_Serialize = {
+	referenceFingerprint?: string,
 	id: string,
 	project: string,
 	target: string,
@@ -501,6 +523,7 @@ export type BindingStateView = BindingStateView_Serialize | BindingStateView_Des
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView_Deserialize = {
+	cloneRoute?: CloneRoute | null,
 	bindingId: string,
 	target: BindingTarget,
 	revision: number,
@@ -512,6 +535,7 @@ export type BindingStateView_Deserialize = {
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView_Serialize = {
+	cloneRoute?: CloneRoute,
 	bindingId: string,
 	target: BindingTarget,
 	revision: number,
@@ -1006,6 +1030,14 @@ export type CleanupCandidate_Serialize = {
 };
 
 export type CleanupReason = "advertisement" | "duplicate_title";
+
+/**  The exact engine used for a confirmed library voice, independent of global model order. */
+export type CloneRoute = {
+	fingerprint: string,
+	backend: string,
+	model: string,
+	revision: string,
+};
 
 export type CommandResult = CommandResult_Serialize | CommandResult_Deserialize;
 
@@ -1761,7 +1793,7 @@ export type LocalProjectSnapshot_Serialize = {
 };
 
 /**  Manual binding command payload; suggestion adoption is a separate command. */
-export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "unbind" };
+export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "bind_clone"; voice: VoiceRef; backend: string; model: string } | { type: "unbind" };
 
 export type ManualSpeaker = { type: "narrator" } | { type: "existing"; character_id: string } | { type: "new"; name: string };
 
@@ -1859,9 +1891,13 @@ export type ModelReasoning = {
 
 export type ModelResourceMessage = ModelResourceMessage_Serialize | ModelResourceMessage_Deserialize;
 
-export type ModelResourceMessage_Deserialize = { type: "snapshot"; entries: ModelEntry_Deserialize[]; updates: ModelResourceUpdate_Deserialize[] } | { type: "update"; update: ModelResourceUpdate_Deserialize };
+export type ModelResourceMessage_Deserialize =
+/**  Local speech inventory only. No availability claim until the snapshot. */
+{ type: "inventory"; checked: number; total: number } | { type: "snapshot"; entries: ModelEntry_Deserialize[]; updates: ModelResourceUpdate_Deserialize[] } | { type: "update"; update: ModelResourceUpdate_Deserialize };
 
-export type ModelResourceMessage_Serialize = { type: "snapshot"; entries: ModelEntry_Serialize[]; updates: ModelResourceUpdate_Serialize[] } | { type: "update"; update: ModelResourceUpdate_Serialize };
+export type ModelResourceMessage_Serialize =
+/**  Local speech inventory only. No availability claim until the snapshot. */
+{ type: "inventory"; checked: number; total: number } | { type: "snapshot"; entries: ModelEntry_Serialize[]; updates: ModelResourceUpdate_Serialize[] } | { type: "update"; update: ModelResourceUpdate_Serialize };
 
 export type ModelResourceUpdate = ModelResourceUpdate_Serialize | ModelResourceUpdate_Deserialize;
 
@@ -1897,9 +1933,62 @@ export type NarrationStyleOverride = {
 
 export type NarratorFallbackReason = "no_matching_voice" | "no_voice";
 
+export type OfficialCatalog = OfficialCatalog_Serialize | OfficialCatalog_Deserialize;
+
+export type OfficialCatalog_Deserialize = {
+	release: string,
+	voices: OfficialVoice_Deserialize[],
+};
+
+export type OfficialCatalog_Serialize = {
+	release: string,
+	voices: OfficialVoice_Serialize[],
+};
+
+/**  One request-scoped channel. Retrieval includes verified cache hits, never a wire-rate estimate. */
+export type OfficialPackageProgress = { stage: "retrieving"; index: number; packages: number; bytes: number; total: number } | { stage: "verifying"; checked: number; packages: number };
+
+export type OfficialVoice = OfficialVoice_Serialize | OfficialVoice_Deserialize;
+
+export type OfficialVoice_Deserialize = {
+	id: string,
+	name: string,
+	group: string,
+	gender?: VoiceGender | null,
+	description: string,
+	terms: string,
+	attribution: string,
+	models: string[],
+	preview_model: string,
+	bytes: number,
+	installed: boolean,
+};
+
+export type OfficialVoice_Serialize = {
+	id: string,
+	name: string,
+	group: string,
+	gender: VoiceGender | null,
+	description: string,
+	terms: string,
+	attribution: string,
+	models: string[],
+	preview_model: string,
+	bytes: number,
+	installed: boolean,
+};
+
 export type Pause = {
 	afterIndex: number,
 	durationMs: number,
+};
+
+export type PersonalCasting = "Off" | "Unspecified" | "Female" | "Male";
+
+export type PersonalPermission = {
+	id: string,
+	fingerprint: string,
+	mode: PersonalCasting,
 };
 
 export type PlanItem = {
@@ -1964,7 +2053,7 @@ export type Preview_Deserialize = {
 	status: PreviewStatus,
 	/**  Actual approved words of a rendered clip, including any user edits. */
 	text?: string | null,
-	feedback?: Artifact | null,
+	feedback?: Artifact_Deserialize | null,
 };
 
 export type Preview_Serialize = {
@@ -1976,7 +2065,7 @@ export type Preview_Serialize = {
 	status: PreviewStatus,
 	/**  Actual approved words of a rendered clip, including any user edits. */
 	text?: string,
-	feedback?: Artifact,
+	feedback?: Artifact_Serialize,
 };
 
 export type ProbeKind = "connection" | "tools" | "structured";
@@ -2136,6 +2225,8 @@ export type Recommendation = Recommendation_Serialize | Recommendation_Deseriali
 export type RecommendationBlocker = "memory" | "disk";
 
 export type Recommendation_Deserialize = {
+	preference: SpeechPreference,
+	reason?: SpeechReason | null,
 	language: Language,
 	readyVoice?: VoiceRef | null,
 	primary?: RecommendedModel_Deserialize | null,
@@ -2144,6 +2235,8 @@ export type Recommendation_Deserialize = {
 };
 
 export type Recommendation_Serialize = {
+	preference: SpeechPreference,
+	reason: SpeechReason | null,
 	language: Language,
 	readyVoice: VoiceRef | null,
 	primary: RecommendedModel_Serialize | null,
@@ -2497,6 +2590,8 @@ export type SpeechModelOrder_Deserialize = {
 	language: Language,
 	/**  已保存手动顺序。 */
 	customized: boolean,
+	preference: SpeechPreference,
+	reason?: SpeechReason | null,
 	defaultVoice?: VoiceRef | null,
 	/**  参与自动选择的模型在前，即尝试顺序；其余在后。 */
 	rows: SpeechModelRow_Deserialize[],
@@ -2506,6 +2601,8 @@ export type SpeechModelOrder_Serialize = {
 	language: Language,
 	/**  已保存手动顺序。 */
 	customized: boolean,
+	preference: SpeechPreference,
+	reason: SpeechReason | null,
 	defaultVoice: VoiceRef | null,
 	/**  参与自动选择的模型在前，即尝试顺序；其余在后。 */
 	rows: SpeechModelRow_Serialize[],
@@ -2540,6 +2637,10 @@ export type SpeechModelRow_Serialize = {
 };
 
 export type SpeechOrderError = "catalog" | "preferences";
+
+export type SpeechPreference = "quality" | "balanced" | "speed";
+
+export type SpeechReason = "manual" | "feedback" | "quality" | "realtime" | "speed" | "compact" | "expressive" | "compatible" | "unverified";
 
 export type StorageLocations = {
 	active_data: string,
@@ -2713,6 +2814,7 @@ export type SuggestionTargetView_Deserialize = {
 	target: BindingTarget,
 	profile?: string | null,
 	voiceCandidates: SuggestedVoiceView[],
+	missingVoices: OfficialVoice_Deserialize[],
 	design?: DesignDraft_Deserialize | null,
 };
 
@@ -2720,6 +2822,7 @@ export type SuggestionTargetView_Serialize = {
 	target: BindingTarget,
 	profile: string | null,
 	voiceCandidates: SuggestedVoiceView[],
+	missingVoices?: OfficialVoice_Serialize[],
 	design: DesignDraft_Serialize | null,
 };
 
@@ -2916,11 +3019,13 @@ export type VoiceImportPreview_Serialize = {
 export type VoiceInventory = VoiceInventory_Serialize | VoiceInventory_Deserialize;
 
 export type VoiceInventory_Deserialize = {
+	personal_casting?: PersonalPermission[],
 	voices: LibraryVoice_Deserialize[],
 	diagnostics: VoiceDiagnostic_Deserialize[],
 };
 
 export type VoiceInventory_Serialize = {
+	personal_casting?: PersonalPermission[],
 	voices: LibraryVoice_Serialize[],
 	diagnostics: VoiceDiagnostic_Serialize[],
 };

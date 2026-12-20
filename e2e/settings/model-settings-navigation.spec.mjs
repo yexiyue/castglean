@@ -9,15 +9,13 @@ try {
     const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
     await page.goto("/project/fixture-project?fixture=desktop");
     await openRightView(page, "assistant");
-    const label = "下次请求使用的模型";
-    const trigger = page.getByRole("combobox", { name: label });
+    const trigger = page.getByRole("button", { name: "配置助手模型", exact: true });
+    const input = page.getByRole("textbox", { name: "工程问题或补充说明" });
+    await expect(page.getByText("连接模型后，即可分析角色、检查分章。")).toBeVisible();
+    await expect(input).toHaveAttribute("placeholder", "写下问题…");
+    await input.fill("只保留在草稿里");
     if (activation === "mouse") await trigger.click();
     else { await trigger.focus(); await page.keyboard.press(activation); }
-    const item = page.getByRole("button", { name: "服务连接", exact: true });
-    await item.waitFor();
-    await page.getByText("无可用模型，先在服务连接中配置。").waitFor();
-    if (activation === "mouse") await item.click();
-    else { await item.focus(); await page.keyboard.press(activation); }
     const dialog = page.locator('[data-slot="settings-layout"]');
     await dialog.waitFor();
     assert.equal(new URL(page.url()).pathname, "/settings");
@@ -29,7 +27,8 @@ try {
     }
     await page.getByRole("button", { name: "退出设置", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    await page.waitForFunction((name) => document.activeElement?.getAttribute("aria-label") === name, label);
+    await expect(trigger).toBeFocused();
+    await expect(input).toHaveValue("只保留在草稿里");
     assert.equal(await page.getByRole("main", { name: "章节工作台" }).getAttribute("data-chapter-id"), "chapter-0");
     assert.equal(new URL(page.url()).searchParams.get("section") ?? "chapters", "chapters");
     if (activation === "mouse") {
@@ -43,7 +42,7 @@ try {
     assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
     await page.close();
   }
-  console.log("PASS model menu settings activation, chapter and focus restoration (mouse, Enter, Space)");
+  console.log("PASS empty assistant settings activation, chapter and focus restoration (mouse, Enter, Space)");
 } finally { await browser.close(); }
 });
 

@@ -1,6 +1,9 @@
 //! Read-time voice reference resolution against the current catalog.
 //! Validity is computed, never stored: catalog changes surface without writes.
-use super::types::{BindingError, CatalogSnapshot, CatalogVoice, PresetCatalogEntry, VoiceRef};
+use super::types::{
+    BindingError, CatalogSnapshot, CatalogVoice, PresetCatalogEntry, SuggestedVoice,
+    TargetSuggestion, VoiceRef,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use tauri::Manager;
@@ -22,7 +25,7 @@ pub(crate) enum VoiceValidity {
 /// the current library and engine build actually provide.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct CatalogView {
-    library_ids: BTreeSet<String>,
+    library: BTreeMap<String, Option<String>>,
     presets: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
 }
 
@@ -32,7 +35,7 @@ impl CatalogView {
         presets: impl IntoIterator<Item = (String, String, String)>,
     ) -> Self {
         let mut catalog = Self {
-            library_ids: library_ids.into_iter().collect(),
+            library: library_ids.into_iter().map(|id| (id, None)).collect(),
             presets: BTreeMap::new(),
         };
         for (backend, model, voice) in presets {
@@ -49,22 +52,61 @@ impl CatalogView {
 
     /// A frozen casting snapshot resolves the same way the live catalog does.
     pub(crate) fn from_snapshot(snapshot: &CatalogSnapshot) -> Self {
-        Self::from_parts(
-            snapshot.library.iter().map(|voice| voice.id.clone()),
-            snapshot.presets.iter().map(|preset| {
-                (
-                    preset.backend.clone(),
-                    preset.model.clone(),
-                    preset.voice.clone(),
-                )
-            }),
-        )
+        let mut view = Self::from_parts(
+            [],
+            snapshot
+                .presets
+                .iter()
+                .map(|p| (p.backend.clone(), p.model.clone(), p.voice.clone())),
+        );
+        view.library = snapshot
+            .library
+            .iter()
+            .map(|v| (v.id.clone(), v.fingerprint.clone()))
+            .collect();
+        view
+    }
+
+    pub(super) fn fingerprint(&self, voice: &VoiceRef) -> Option<&str> {
+        let VoiceRef::Library { id } = voice else {
+            return None;
+        };
+        self.library.get(id)?.as_deref()
+    }
+
+    /// Presets resolve by tuple. A library suggestion must still have the
+    /// recording frozen with it, even if an unrelated catalog entry changed.
+    pub(super) fn evaluate_frozen(
+        &self,
+        voice: &VoiceRef,
+        fingerprint: Option<&str>,
+    ) -> VoiceValidity {
+        if self.fingerprint(voice) != fingerprint {
+            return VoiceValidity::LibraryMissing;
+        }
+        self.evaluate(voice)
+    }
+
+    pub(super) fn offered<'a>(
+        &self,
+        entry: &'a TargetSuggestion,
+        voice: &VoiceRef,
+    ) -> Result<&'a SuggestedVoice, BindingError> {
+        let candidate = entry
+            .voice_candidates
+            .iter()
+            .find(|c| &c.voice == voice)
+            .ok_or(BindingError::InvalidData)?;
+        if self.evaluate_frozen(voice, candidate.fingerprint.as_deref()) != VoiceValidity::Valid {
+            return Err(BindingError::InvalidVoiceRef);
+        }
+        Ok(candidate)
     }
 
     pub(crate) fn evaluate(&self, voice: &VoiceRef) -> VoiceValidity {
         match voice {
             VoiceRef::Library { id } => {
-                if self.library_ids.contains(id) {
+                if self.library.contains_key(id) {
                     VoiceValidity::Valid
                 } else {
                     VoiceValidity::LibraryMissing
@@ -108,15 +150,15 @@ impl CatalogSnapshot {
         let Some(state) = app.try_state::<engine::EngineState>() else {
             return self;
         };
-        let models = match engine::catalog::cached_for_casting(&state) {
-            Some(models) => models,
-            None => match engine::commands::routing_models(app).await {
-                Ok(models) => models,
-                Err(_) => return self,
-            },
+        let Ok(models) = engine::commands::casting_models(app).await else {
+            return self;
         };
         // This catalog has no chapter. Rank suggestions for the Chinese role
         // library without granting unknown-language chapters automatic access.
+        if !self.library.is_empty() {
+            let references = crate::voices::casting_references(app).await;
+            self.describe_library(references.iter().map(|r| (r.id(), r.gender, r.narrator())));
+        }
         let mut ready = super::load_presets(
             app,
             &models,
@@ -128,7 +170,51 @@ impl CatalogSnapshot {
         .await;
         ready.set_priority(&tts_routing::model_priority(app));
         self.prioritize(&ready.narrator_order().1);
+        for preset in &mut self.presets {
+            preset.ready = Some(models.iter().any(|m| {
+                m.backend == preset.backend
+                    && m.model == preset.model
+                    && m.resource == engine::ResourceState::Ready
+                    && !m.available_devices.is_empty()
+                    && m.capabilities.preset
+            }));
+        }
+        if let Ok(registry) = state.registry() {
+            for entry in models.iter().filter(|m| !m.voice_catalog.is_empty()) {
+                if let Some(revision) =
+                    engine::catalog::text_revision(&registry, &entry.backend, &entry.model)
+                {
+                    self.describe_presets(&entry.backend, &entry.model, &revision);
+                }
+            }
+        }
         self
+    }
+
+    // Only enrich the frozen AI input. Manual labels and reference identity stay unchanged.
+    pub(super) fn describe_library<'a>(
+        &mut self,
+        references: impl Iterator<Item = (&'a str, Option<super::VoiceGender>, Option<bool>)>,
+    ) {
+        let hints: BTreeMap<_, _> = references
+            .map(|(id, gender, narrator)| (id, (gender, narrator)))
+            .collect();
+        for voice in &mut self.library {
+            if let Some(&(gender, narrator)) = hints.get(voice.id.as_str()) {
+                voice.gender = gender;
+                voice.narrator = narrator;
+            }
+        }
+    }
+
+    pub(super) fn describe_presets(&mut self, backend: &str, model: &str, revision: &str) {
+        for preset in &mut self.presets {
+            if preset.backend == backend && preset.model == model {
+                preset.description =
+                    super::tags::preset_description(backend, model, revision, &preset.voice)
+                        .map(str::to_owned);
+            }
+        }
     }
 
     fn prioritize(&mut self, rows: &[super::ReadyModel<'_>]) {
@@ -156,9 +242,12 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
         library: voices
             .into_iter()
             .map(|voice| CatalogVoice {
-                id: voice.id,
-                name: voice.name,
-                description: voice.description,
+                fingerprint: Some(voice.fingerprint().to_owned()),
+                gender: None,
+                narrator: None,
+                id: voice.id().to_owned(),
+                name: voice.name().to_owned(),
+                description: voice.description().map(str::to_owned),
             })
             .collect(),
         presets: models
@@ -167,6 +256,8 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
                 let presets = crate::engine::catalog::preset_catalog(&entry);
                 let model = entry.model.unwrap_or_default();
                 presets.into_iter().map(move |preset| PresetCatalogEntry {
+                    ready: None,
+                    description: None,
                     backend: entry.backend.clone(),
                     model: model.clone(),
                     name: preset.name,
@@ -244,8 +335,64 @@ mod tests {
     }
 
     #[test]
+    fn library_hints_are_optional_and_do_not_change_identity() {
+        use crate::voice_binding::VoiceGender::{Female, Male};
+        let mut catalog: CatalogSnapshot = serde_json::from_value(serde_json::json!({
+            "library": [{"id":"installed","name":"甲"},{"id":"allowed","name":"乙"},{"id":"other","name":"男声"}],
+            "presets": []
+        })).unwrap();
+        let before = catalog.digest();
+        catalog.describe_library(
+            [
+                ("installed", Some(Male), Some(true)),
+                ("allowed", Some(Female), None),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(catalog.library[0].gender, Some(Male));
+        assert_eq!(catalog.library[0].narrator, Some(true));
+        assert_eq!(catalog.library[1].gender, Some(Female));
+        assert_eq!(catalog.library[2].gender, None);
+        assert_eq!(catalog.digest(), before);
+        let copy =
+            serde_json::from_value::<CatalogSnapshot>(serde_json::to_value(&catalog).unwrap())
+                .unwrap();
+        assert_eq!(copy, catalog);
+    }
+
+    #[test]
+    fn qwen_guidance_does_not_stale_the_frozen_catalog() {
+        let mut catalog = CatalogSnapshot {
+            library: vec![],
+            presets: vec![PresetCatalogEntry {
+                ready: None,
+                backend: "qwen".into(),
+                model: super::super::tags::QWEN_MODEL.into(),
+                voice: "serena".into(),
+                name: "Serena".into(),
+                description: None,
+            }],
+        };
+        let digest = catalog.digest();
+        catalog.describe_presets(
+            "qwen",
+            super::super::QWEN_MODEL,
+            super::super::QWEN_REVISION,
+        );
+        assert_eq!(catalog.digest(), digest);
+        assert_eq!(catalog.presets[0].name, "Serena");
+        let json = serde_json::to_value(&catalog).unwrap();
+        assert_eq!(
+            json["presets"][0]["description"],
+            "普通话，青年女声，温暖轻柔"
+        );
+    }
+
+    #[test]
     fn casting_uses_ready_order_without_changing_identity_or_voice_order() {
         let preset = |backend: &str, id: &str| PresetCatalogEntry {
+            ready: None,
+            description: None,
             backend: backend.into(),
             model: "model".into(),
             voice: id.into(),
@@ -292,11 +439,16 @@ mod tests {
     fn snapshot_and_live_parts_agree() {
         let snapshot = CatalogSnapshot {
             library: vec![super::super::types::CatalogVoice {
+                fingerprint: None,
+                gender: None,
+                narrator: None,
                 id: "voice-a".into(),
                 name: "A".into(),
                 description: None,
             }],
             presets: vec![super::super::types::PresetCatalogEntry {
+                ready: None,
+                description: None,
                 backend: "cpu".into(),
                 model: "kokoro".into(),
                 voice: "zf_1".into(),

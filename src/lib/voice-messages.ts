@@ -1,9 +1,22 @@
 import { msg } from "@lingui/core/macro";
 
+export function voiceRejectionMessage(reason: string) {
+  switch (reason) {
+    case "duplicate_voice":
+      return msg`与前面的候选音色重复`;
+    case "unknown_voice":
+      return msg`音色不在本次选角目录中`;
+    case "invalid_engine":
+      return msg`音色设计模型无效`;
+    default:
+      return msg`该建议未通过检查`;
+  }
+}
+
 export const voiceFailureMessages = {
   UnsupportedFormat: msg({
     comment: "音色包版本不支持，当前不提供旧格式兼容",
-    message: "此音色包格式不受支持，请使用当前版本重新导出。",
+    message: "音色格式不受支持。请获取 v3 音色包，或用原始 WAV 和逐字稿重新制作。",
   }),
   InvalidPackage: msg({ message: "音色包结构或信息无效，请检查文件。" }),
   LimitExceeded: msg({ message: "超过音色数量或文件大小限制，请分批处理。" }),

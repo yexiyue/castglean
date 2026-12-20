@@ -651,3 +651,74 @@ async fn redo_preview_is_read_only_and_only_reports_compatible_sources() {
     entries.sort();
     assert_eq!(entries, vec![std::ffi::OsString::from("base")]);
 }
+
+#[tokio::test]
+async fn clone_snapshot_survives_reload_and_invalidates_only_changed_audio() {
+    let (root, db) = db().await;
+    let state = audio_state(&root);
+    current_plan(&db, 12).await;
+    let mut original = plan(4);
+    let content = serde_json::json!({
+        "formatVersion":3,
+        "voice":{"kind":"library","id":"voice-a"},
+        "cloneRoute":{"backend":"qwen","model":"1.7b-base","revision":"test-model:test-text","fingerprint":"a".repeat(64)},
+        "origin":null,"updatedAt":"1"
+    });
+    db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "INSERT INTO voice_bindings VALUES ('binding','p','character','speaker',1,?)",
+        [content.to_string().into()],
+    ))
+    .await
+    .unwrap();
+    original.units[2].target = BindingTarget::Character {
+        character_id: "speaker".into(),
+    }
+    .into();
+    original.units[2].voice = "voice-a".into();
+    let config = original.units[2].config.as_mut().unwrap();
+    config.engine.backend = "qwen".into();
+    config.engine.model = "1.7b-base".into();
+    config.reference = Some(plan::Reference {
+        binding_id: "binding".into(),
+        binding_revision: 1,
+        id: "voice-a".into(),
+        fingerprint: "a".repeat(64),
+    });
+    insert(&db, "base", "p", "c", &original, SourceCheck::Fixture)
+        .await
+        .unwrap();
+    let row = generated(&db, &state, "base").await;
+    assert_eq!(row.adoption, "adopted");
+    db.execute_unprepared("UPDATE voice_bindings SET revision=2 WHERE id='binding'")
+        .await
+        .unwrap();
+    assert!(
+        !crate::chapter_audio::arrangement::valid(&db, &row)
+            .await
+            .unwrap()
+    );
+    let saved = units(&db, "base").await.unwrap();
+    assert!(plan_matches(&row, &original, &saved));
+    assert!(crate::chapter_audio::reuse::listening_matches(
+        &row, &original, &saved
+    ));
+    for change in 0..3 {
+        let mut changed = original.clone();
+        let config = changed.units[2].config.as_mut().unwrap();
+        match change {
+            0 => config.reference.as_mut().unwrap().fingerprint = "b".repeat(64),
+            1 => config.engine.text_semantics.push_str("-updated"),
+            _ => config.reference = None,
+        }
+        assert!(!plan_matches(&row, &changed, &saved));
+        assert!(!crate::chapter_audio::reuse::listening_matches(
+            &row, &changed, &saved
+        ));
+        assert_eq!(
+            redo_scope(&row, &saved, &changed, has_audio_in(&state)).redo_indexes(),
+            &[2]
+        );
+    }
+    assert!(complete_units(&state, &saved));
+}

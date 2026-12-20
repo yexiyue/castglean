@@ -1,14 +1,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
-import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "@/components/assistant-ui/elements/collapsible-root";
 import { CharacterDesignForm } from "@/components/casting/design-form";
 import { CurrentBinding } from "@/components/casting/voice-option";
 import { ChevronRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
@@ -66,7 +66,7 @@ export function CastingDesign({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <div data-slot="casting-design" className="min-w-0 space-y-2">
-      <CollapsibleRoot open={open} onOpenChange={setOpen}>
+      <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger
           ref={trigger}
           render={<Button size="sm" variant="ghost" />}
@@ -95,7 +95,7 @@ export function CastingDesign({
             }}
           />
         </CollapsibleContent>
-      </CollapsibleRoot>
+      </Collapsible>
       <StudioJobs studio={studio} scope={scope} inline />
       {candidates.map((candidate) => (
         <CastingDesignCandidate

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { SessionInput } from "../../src/components/assistant-ui/input/session-input";
 import { ChapterAudioTrack } from "../../src/components/projects/chapter-audio-track";
 import { ChapterPlaybackControls } from "../../src/components/projects/chapter-playback-bar";
-import { Dialog, DialogContent, DialogTitle } from "../../src/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../src/components/ui/dialog";
 import { commands } from "../../src/lib/bindings";
 import { appHotkeys } from "../../src/lib/hotkeys";
 import { messages as sourceMessages } from "../../src/locales/zh/messages.po";
@@ -50,7 +50,7 @@ export async function checkHotkeys() {
     return <>
       <button type="button" data-test-outside>outside</button>
       {[0, 1].map(index => <HotkeyComposer key={index} index={index} onSend={async () => { sent[index]++; }} />)}
-      <Dialog open={open} onOpenChange={updateOpen}><DialogContent><DialogTitle>Hotkeys test</DialogTitle></DialogContent></Dialog>
+      <Dialog open={open} onOpenChange={updateOpen}><DialogContent><DialogHeader><DialogTitle>Hotkeys test</DialogTitle></DialogHeader></DialogContent></Dialog>
       <ChapterAudioTrack listening={listening} chapterId="chapter" onViewRun={() => {}} audio={{ desktop: true, projectId: "test", status, starting: false } as any} player={{ state: { active: true, playing: false, time: 0.5, duration: 2, fromIndex: 0, toIndex: 1, unit: { index: 0, range: { start: 0, end: 1 } }, failed: false }, seek: () => {} } as any} selectedSegmentId={null} pauseContainer={null} requestedPause={null} onPauseSelect={async () => true} onPauseCommitted={() => {}} onStart={() => {}} onLocate={() => {}} />
       <ChapterPlaybackControls player={{ state: { active: true, playing: false, time: 0.5, duration: 2, unit: { index: 0, range: { start: 0, end: 1 } }, target: { projectId: "test", chapterId: "chapter", chapterTitle: "Chapter", runId: "run" } }, seek: () => {}, toggle: () => {}, stop: () => {} } as any} onReturn={() => {}} />
     </>;

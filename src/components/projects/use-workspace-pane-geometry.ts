@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function useWorkspacePaneGeometry({
+  settingsColumn,
   inCharacterCenter,
   small,
   directoryColumnOpen,
@@ -10,6 +11,7 @@ export function useWorkspacePaneGeometry({
   readOnly,
   visible,
 }: {
+  settingsColumn: boolean;
   inCharacterCenter: boolean;
   small: boolean;
   directoryColumnOpen: boolean;
@@ -65,8 +67,9 @@ export function useWorkspacePaneGeometry({
         directory > 4
           ? Math.max(content.left - 2, header.left + 28)
           : header.left + 28;
-      const right =
-        assistant && assistant.width > 4
+      const right = settingsColumn
+        ? content.right
+        : assistant && assistant.width > 4
           ? Math.min(assistant.left + 2, header.right - 36)
           : header.right - (readOnly ? 0 : 36);
       const geometry = {
@@ -96,7 +99,7 @@ export function useWorkspacePaneGeometry({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [headerTarget, readOnly, visible]);
+  }, [headerTarget, readOnly, visible, settingsColumn]);
 
   return {
     paneLayout,

@@ -207,6 +207,7 @@ pub(in crate::voice_binding::suggest) async fn resume(
                 text: text.clone(),
             }],
             &Inventory {
+                clones: Default::default(),
                 character_digest: &digest,
                 catalog: &catalog,
                 models: &models,
@@ -222,6 +223,20 @@ pub(in crate::voice_binding::suggest) async fn resume(
         save_previews(db, lease, &row.id, &mut response, &previews).await?;
         let path = audio_path(app, &attempt.id).map_err(|_| RunFailure::StorageFailed)?;
         let preview = &mut previews[index];
+        let mut feedback = crate::tts_routing::Artifact::audition(
+            app,
+            format!("casting:{}", attempt.id),
+            cast.project_id.clone(),
+            &preview.target,
+            &attempt.request,
+        );
+        if let Some(clip) = &mut feedback
+            && !clip.freeze_reference(app).await
+        {
+            preview.status = PreviewStatus::Failed;
+            save_previews(db, lease, &row.id, &mut response, &previews).await?;
+            continue;
+        }
         match crate::voices::studio::casting::generate(
             app,
             &attempt.id,
@@ -235,13 +250,7 @@ pub(in crate::voice_binding::suggest) async fn resume(
                 preview.candidate = candidate;
                 preview.text = Some(text.clone());
                 preview.status = PreviewStatus::Available;
-                preview.feedback = crate::tts_routing::Artifact::audition(
-                    app,
-                    format!("casting:{}", attempt.id),
-                    cast.project_id.clone(),
-                    &preview.target,
-                    &attempt.request,
-                );
+                preview.feedback = feedback;
             }
             Err(_) => {
                 preview.status = if token.is_cancelled() {

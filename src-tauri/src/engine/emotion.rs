@@ -305,7 +305,7 @@ mod tests {
         state.persist_resource_tasks()?;
         drop(state);
         let restored = host(root.path(), "hub");
-        let entries = catalog::resource_entries(&restored).await?;
+        let entries = catalog::resource_entries(&restored, |_, _| {}).await?;
         let speech = catalog::routing_models(&restored).await?;
         assert_eq!(entries.len(), speech.len() + 1);
         assert!(speech.iter().all(|entry| entry.backend != BACKEND));

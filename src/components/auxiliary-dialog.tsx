@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -34,17 +35,11 @@ export function AuxiliaryDialog({
       >
         {title}
       </DialogTrigger>
-      <DialogContent
-        scrollable="standard"
-        padding="none"
-        keepMounted={keepMounted}
-      >
+      <DialogContent scrollable="standard" keepMounted={keepMounted}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
-          {children}
-        </div>
+        <DialogBody>{children}</DialogBody>
       </DialogContent>
     </Dialog>
   );

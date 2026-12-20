@@ -76,7 +76,7 @@ pub(super) async fn complete_cast(
         return Err(PrepareError::Cancelled);
     }
     let db = app.state::<DatabaseConnection>();
-    let pool = voice_binding::ready_presets(
+    let pool = voice_binding::casting_pool(
         app,
         batch.device,
         &source.project_id,
@@ -102,6 +102,19 @@ pub(super) async fn complete_cast(
     if token.is_cancelled() {
         return Err(PrepareError::Cancelled);
     }
+    // A library item could have been edited or deleted before the binding lock.
+    let pool = if pool.has_library() {
+        voice_binding::casting_pool(
+            app,
+            batch.device,
+            &source.project_id,
+            &source.chapter_id,
+            batch.purpose(),
+        )
+        .await?
+    } else {
+        pool
+    };
     voice_binding::commit_cast(db.inner(), source, &batch.id, &scope, &pool, narrator).await?;
     Ok(())
 }

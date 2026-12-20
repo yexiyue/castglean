@@ -1,7 +1,9 @@
 //! Local TTS preference evidence and device-aware recommendations.
+pub(crate) mod cloning;
 mod observations;
 pub(crate) mod order;
 pub(crate) mod policy;
+pub(crate) mod preference;
 pub(crate) mod store;
 
 pub(crate) use observations::Observations;

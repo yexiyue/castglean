@@ -308,6 +308,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         0,
         &catalog,
         TestBindingEdit::Bind {
+            clone_route: None,
             voice,
             origin: TestBindingOrigin::Manual,
         },

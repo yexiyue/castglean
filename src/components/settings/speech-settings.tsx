@@ -4,14 +4,16 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
 import {
-  ListRefreshError,
-  ListRefreshing,
-  ListResults,
-} from "@/components/resource-list";
+  ModelInventoryProgress,
+  ModelInventoryRefresh,
+} from "@/components/models/model-inventory-progress";
+import { useSpeechReasons } from "@/components/models/speech-recommendation";
+import { ListRefreshError, ListResults } from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -25,7 +27,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useSpeechModelOrder } from "@/hooks/use-speech-model-order";
 import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
-import type { Language, StyleAnalysisMode } from "@/lib/bindings";
+import type {
+  Language,
+  SpeechPreference,
+  StyleAnalysisMode,
+} from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
 import {
@@ -38,6 +44,15 @@ import { SpeechModelOrder } from "./speech-model-order";
 export function SpeechSettings() {
   const { t, i18n } = useLingui();
   const styleModeId = useId();
+  const preferenceId = useId();
+  const [savingPreference, setSavingPreference] = useState(false);
+  const [preferenceFailed, setPreferenceFailed] = useState(false);
+  const preferences: { value: SpeechPreference; label: string }[] = [
+    { value: "quality", label: t`音质优先` },
+    { value: "balanced", label: t`均衡` },
+    { value: "speed", label: t`速度优先` },
+  ];
+  const reasons = useSpeechReasons();
   const [stored, setStored] = useWorkspaceState<string>(
     "settings",
     "speechLanguage",
@@ -109,19 +124,16 @@ export function SpeechSettings() {
       className="flex max-w-3xl flex-col gap-6 py-2"
       data-slot="settings-speech"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         {/* 读取失败时不下「没有可朗读的模型」的结论，原因由下方读取失败的提示交代。 */}
-        <p className="min-w-72 flex-1 text-sm leading-6">
+        <p className="min-w-52 flex-1 text-sm leading-6 wrap-anywhere">
           {speech.order &&
             (entry ? (
               <Trans comment="当前默认旁白：模型名与音色名">
-                默认旁白：<strong>{entry.name}</strong> 的「{voiceName}
-                」，由下面的顺序自动选出。
+                默认旁白 <strong>{voiceName}</strong> · {entry.name}
               </Trans>
             ) : (
-              <Trans>
-                还没有可用于朗读的模型，在模型中心准备后会被自动选用。
-              </Trans>
+              <Trans>还没有可用于朗读的模型。请先在模型中心准备。</Trans>
             ))}
         </p>
         <div className="flex items-center gap-2">
@@ -158,6 +170,48 @@ export function SpeechSettings() {
         </div>
       </div>
 
+      {speech.order && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <span
+            className="text-sm font-medium"
+            id={preferenceId}
+          >{t`朗读偏好`}</span>
+          <SegmentedControl
+            aria-labelledby={preferenceId}
+            aria-describedby={`${preferenceId}-reason`}
+            options={preferences}
+            value={speech.order.preference}
+            disabled={speech.stale || savingPreference}
+            onValueChange={async (value) => {
+              if (!value || value === speech.order?.preference) return;
+              setSavingPreference(true);
+              setPreferenceFailed(false);
+              try {
+                await speech.save(null, value);
+              } catch {
+                setPreferenceFailed(true);
+              } finally {
+                setSavingPreference(false);
+              }
+            }}
+          />
+          <p
+            id={`${preferenceId}-reason`}
+            role="status"
+            className="w-full text-xs leading-5 text-muted-foreground"
+          >
+            {speech.order.reason
+              ? reasons[speech.order.reason]
+              : t`偏好也用于首次推荐下载的模型。`}
+          </p>
+          {preferenceFailed && (
+            <p
+              className="w-full text-xs text-destructive"
+              role="alert"
+            >{t`朗读偏好保存失败，请重试。`}</p>
+          )}
+        </div>
+      )}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h3 className="text-sm font-medium">
@@ -165,7 +219,7 @@ export function SpeechSettings() {
           </h3>
           <div className="flex items-center gap-2">
             {speech.pending && speech.order && (
-              <ListRefreshing label={loadingLabel} />
+              <ModelInventoryRefresh label={loadingLabel} />
             )}
             {speech.order?.customized && (
               <>
@@ -175,7 +229,7 @@ export function SpeechSettings() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={speech.stale}
+                  disabled={speech.stale || savingPreference}
                   onClick={() => {
                     setRestoreFailed(false);
                     speech.save([]).catch(() => setRestoreFailed(true));
@@ -192,6 +246,7 @@ export function SpeechSettings() {
         {speech.failed && speech.order && (
           <ListRefreshError message={errorTitle} action={retry} />
         )}
+        {initialLoading && <ModelInventoryProgress />}
         <ListResults
           scroll={false}
           loadingLabel={initialLoading ? loadingLabel : undefined}
@@ -238,7 +293,7 @@ export function SpeechSettings() {
           ) : (
             <SpeechModelOrder
               rows={rows}
-              disabled={speech.stale}
+              disabled={speech.stale || savingPreference}
               languageLabel={
                 languages.find((option) => option.value === language)?.label ??
                 ""
@@ -297,10 +352,13 @@ export function SpeechSettings() {
               </SelectContent>
             </Select>
           </div>
-          <FieldDescription id={styleDescriptionId}>
+          <FieldDescription
+            id={styleDescriptionId}
+            className="text-xs leading-5"
+          >
             <Trans>
-              此设置只影响新的多角色章节分析。使用本地 Liudev 可节省 LLM
-              用量。单音色旁白只用 Liudev，未下载时按原声朗读。
+              仅用于新的多角色分析。单音色旁白只用本地
+              Liudev，未下载时保持原声。
             </Trans>
           </FieldDescription>
           {emotionModel && emotionModel.resource !== "Ready" && (

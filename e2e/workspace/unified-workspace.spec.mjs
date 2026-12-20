@@ -34,7 +34,8 @@ try {
  const splitCard = page.locator("[data-split-review-card]");
  await splitCard.getByRole("status").filter({hasText:"待审阅"}).waitFor();
  assert.equal(await splitCard.count(), 1);
- assert.match(await splitCard.innerText(), /章 · 新增 0 · 移除 0/);
+ assert.match(await splitCard.innerText(), /共 \d+ 章/);
+ assert.doesNotMatch(await splitCard.innerText(), /新增 0|移除 0/);
  assert.equal(await page.getByText(/proposal_id/).count(), 0);
  await splitCard.getByRole("button",{name:"审阅调整",exact:true}).click();
  const proposal=page.getByRole("dialog",{name:"分章方案",exact:true});await proposal.waitFor();

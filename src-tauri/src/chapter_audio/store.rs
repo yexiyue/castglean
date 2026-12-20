@@ -55,11 +55,22 @@ pub(super) fn unit_config(run: &run::Model, unit: &unit::Model, start: i32) -> O
     // Serde also accepts positional arrays for structs. Require named fields at every level.
     let snapshot: serde_json::Value = serde_json::from_str(unit.config.as_deref()?).ok()?;
     snapshot.get("engine")?.as_object()?;
+    if let Some(reference) = snapshot.get("reference") {
+        reference.as_object()?;
+    }
     let style = snapshot.get("style")?.as_object()?;
     if let Some(context) = style.get("context") {
         context.as_object()?;
     }
     let config: UnitConfig = serde_json::from_value(snapshot).ok()?;
+    if let Some(reference) = &config.reference
+        && (reference.id != unit.voice
+            || !reference.valid()
+            || !matches!(config.style, super::style::NarrationStyle::Off {})
+            || config.engine.device == crate::engine::InferenceDevice::Cuda)
+    {
+        return None;
+    }
     let engine = &config.engine;
     config
         .style
@@ -288,7 +299,7 @@ pub(crate) async fn insert(
     project_id: &str,
     chapter_id: &str,
     plan: &Plan,
-    source_check: SourceCheck,
+    source_check: SourceCheck<'_>,
 ) -> Result<run::Model, ChapterAudioError> {
     write_run(
         db,
@@ -318,7 +329,7 @@ pub(super) struct Derivation<'a> {
     pub plan: &'a Plan,
     pub parent: &'a run::Model,
     pub kind: ChapterAudioKind,
-    pub source_check: SourceCheck,
+    pub source_check: SourceCheck<'a>,
 }
 
 /// 建立派生任务：沿用单元先落为派生目录内的独立副本，再与任务、单元和继承的停顿同事务提交。
@@ -388,14 +399,40 @@ struct Draft<'a> {
     /// 实际重新合成的单元下标。
     redo_indexes: &'a [u32],
     staged: &'a [Staged],
-    source_check: SourceCheck,
+    source_check: SourceCheck<'a>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum SourceCheck {
+pub(crate) enum SourceCheck<'a> {
+    Live(&'a crate::engine::EngineState, &'a Plan),
+    #[cfg(test)]
     Current,
     #[cfg(test)]
     Fixture,
+}
+
+impl SourceCheck<'_> {
+    fn current(self) -> bool {
+        match self {
+            #[cfg(test)]
+            Self::Fixture => false,
+            _ => true,
+        }
+    }
+    async fn references(
+        self,
+        tx: &sea_orm::DatabaseTransaction,
+        project: &str,
+        chapter: &str,
+    ) -> Result<(), ChapterAudioError> {
+        match self {
+            Self::Live(engine, plan) => {
+                plan::library::recheck(tx, project, chapter, engine, plan).await
+            }
+            #[cfg(test)]
+            _ => Ok(()),
+        }
+    }
 }
 
 async fn admission_source(
@@ -498,7 +535,7 @@ async fn write_run(
     .map_err(|_| ChapterAudioError::Busy)?;
     // The insert takes the SQLite writer lock before we re-read the chapter.
     // A stale plan rolls back this row before its units are written.
-    if matches!(source_check, SourceCheck::Current)
+    if source_check.current()
         && (!plan
             .matches_source(&admission_source(&transaction, project_id, chapter_id, run_id).await?)
             || !analysis_matches(
@@ -519,6 +556,9 @@ async fn write_run(
         );
         return Err(ChapterAudioError::Conflict);
     }
+    source_check
+        .references(&transaction, project_id, chapter_id)
+        .await?;
     // Copying precedes the writer lock. A concurrent adoption may have
     // changed which version can be retaken while the media was staged.
     if kind == ChapterAudioKind::Retake {

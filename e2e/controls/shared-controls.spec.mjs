@@ -84,7 +84,7 @@ try {
     const thumb = toggle.locator('[data-slot="switch-thumb"]');
     const progress = page.getByRole("progressbar", { name: "Active progress" }).locator('[data-slot="progress-indicator"]');
     assert.notEqual(await thumb.evaluate(el => getComputedStyle(el).transitionProperty), "none");
-    assert.notEqual(await progress.evaluate(el => getComputedStyle(el).transitionProperty), "none");
+    assert.equal(await progress.evaluate(el => getComputedStyle(el).transitionProperty), "none");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await toggle.evaluate(el => getComputedStyle(el).transitionProperty), "none");
     assert.equal(await thumb.evaluate(el => getComputedStyle(el).transitionProperty), "none");

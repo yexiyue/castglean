@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum BindingEdit {
     Bind {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clone_route: Option<CloneRoute>,
         voice: VoiceRef,
         origin: BindingOrigin,
     },
@@ -26,10 +28,44 @@ pub(crate) enum BindingEdit {
     },
 }
 
+/// `voice_bindings.content`. `voice: None` marks an unbound target whose row and
+/// history are kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredBinding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clone_route: Option<CloneRoute>,
+    format_version: u32,
+    voice: Option<VoiceRef>,
+    origin: Option<BindingOrigin>,
+    updated_at: String,
+}
+
+impl StoredBinding {
+    const VERSION: u32 = 3;
+
+    fn validate(&self) -> Result<(), BindingError> {
+        if !(1..=Self::VERSION).contains(&self.format_version) {
+            return Err(BindingError::InvalidData);
+        }
+        if let Some(voice) = &self.voice {
+            validate_voice_ref(voice).map_err(|_| BindingError::InvalidData)?;
+        }
+        if let Some(route) = &self.clone_route {
+            if self.format_version != Self::VERSION {
+                return Err(BindingError::InvalidData);
+            }
+            route.validate(self.voice.as_ref())?;
+        }
+        Ok(())
+    }
+}
+
 /// Binding row projection for reads and command snapshots.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BindingView {
+    pub clone_route: Option<CloneRoute>,
     pub binding_id: String,
     pub target: BindingTarget,
     pub revision: u32,
@@ -43,10 +79,9 @@ fn row_view(row: &voice_binding::Model) -> Result<BindingView, BindingError> {
         .ok_or(BindingError::InvalidData)?;
     let stored: StoredBinding =
         serde_json::from_value(row.content.clone()).map_err(|_| BindingError::InvalidData)?;
-    if !matches!(stored.format_version, 1 | 2) {
-        return Err(BindingError::InvalidData);
-    }
+    stored.validate()?;
     Ok(BindingView {
+        clone_route: stored.clone_route,
         binding_id: row.id.clone(),
         target,
         revision: row.revision as u32,
@@ -124,20 +159,13 @@ pub(crate) async fn references(
         .all(db)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
-    let voice_key = voice.key();
     let mut found = Vec::new();
     for row in rows {
-        let stored: StoredBinding =
-            serde_json::from_value(row.content.clone()).map_err(|_| BindingError::InvalidData)?;
-        if stored
-            .voice
-            .as_ref()
-            .is_some_and(|voice| voice.key() == voice_key)
-            && let Some(target) = BindingTarget::from_columns(&row.target_kind, &row.character_id)
-        {
+        let binding = row_view(&row)?;
+        if binding.voice.as_ref() == Some(voice) {
             found.push(VoiceReference {
                 project_id: row.project_id,
-                target,
+                target: binding.target,
             });
         }
     }
@@ -147,52 +175,226 @@ pub(crate) async fn references(
     Ok(found)
 }
 
-/// Apply one binding command atomically: replay-safe, guarded by the expected
-/// project revision and the binding row's own revision, with an audit trail.
-pub(super) fn binding_fingerprint(
-    project_id: &str,
-    target: &BindingTarget,
+/// One user intent. Replay depends only on the submitted arguments, never
+/// on a mutable recording or on whatever model is now preferred.
+pub(super) struct BindingWrite<'a> {
+    pub project_id: &'a str,
+    pub target: &'a BindingTarget,
+    command_id: &'a str,
     expected_project_revision: u32,
     expected_binding_revision: u32,
-    edit: &BindingEdit,
-) -> Result<String, BindingError> {
-    receipts::fingerprint(
-        "voice_binding",
-        &(
+    fingerprint: String,
+}
+
+impl<'a> BindingWrite<'a> {
+    pub(super) fn new(
+        project_id: &'a str,
+        target: &'a BindingTarget,
+        command_id: &'a str,
+        expected_project_revision: u32,
+        expected_binding_revision: u32,
+        request: &impl Serialize,
+    ) -> Result<Self, BindingError> {
+        validate_binding_target(target)?;
+        let fingerprint = receipts::fingerprint(
+            "voice_binding",
+            &(
+                project_id,
+                target.storage_key(),
+                expected_project_revision,
+                expected_binding_revision,
+                request,
+            ),
+        )
+        .map_err(|_| BindingError::InvalidData)?;
+        Ok(Self {
             project_id,
-            target.storage_key(),
+            target,
+            command_id,
             expected_project_revision,
             expected_binding_revision,
-            edit,
-        ),
-    )
-    .map_err(|_| BindingError::InvalidData)
-}
+            fingerprint,
+        })
+    }
 
-pub(super) async fn replay_binding(
-    db: &DatabaseConnection,
-    project_id: &str,
-    target: &BindingTarget,
-    command_id: &str,
-    expected_project_revision: u32,
-    expected_binding_revision: u32,
-    edit: &BindingEdit,
-) -> Result<Option<CommandResult>, BindingError> {
-    let fingerprint = binding_fingerprint(
-        project_id,
-        target,
-        expected_project_revision,
-        expected_binding_revision,
-        edit,
-    )?;
-    receipts::replay(db, command_id, "voice_binding", &fingerprint)
+    pub(super) async fn replay(
+        &self,
+        db: &impl ConnectionTrait,
+    ) -> Result<Option<CommandResult>, BindingError> {
+        receipts::replay(db, self.command_id, "voice_binding", &self.fingerprint)
+            .await
+            .map_err(|_| BindingError::Conflict)
+    }
+
+    pub(super) async fn begin(
+        &self,
+        db: &DatabaseConnection,
+    ) -> Result<DatabaseTransaction, BindingError> {
+        let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
+        let revision = crate::project::store::lock(&tx, self.project_id)
+            .await
+            .map_err(|_| BindingError::NotFound)?;
+        if revision != self.expected_project_revision {
+            return Err(BindingError::Conflict);
+        }
+        Ok(tx)
+    }
+
+    pub(super) async fn apply(
+        &self,
+        db: &DatabaseConnection,
+        catalog: &CatalogView,
+        edit: BindingEdit,
+    ) -> Result<CommandResult, BindingError> {
+        let tx = self.begin(db).await?;
+        let result = self.apply_locked(&tx, catalog, edit).await?;
+        tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
+        Ok(result)
+    }
+
+    /// The caller holds the project write lock throughout this edit or batch.
+    pub(super) async fn apply_locked(
+        &self,
+        tx: &DatabaseTransaction,
+        catalog: &CatalogView,
+        edit: BindingEdit,
+    ) -> Result<CommandResult, BindingError> {
+        if let Some(result) = self.replay(tx).await? {
+            return Ok(result);
+        }
+        let Self {
+            project_id,
+            target,
+            command_id,
+            expected_binding_revision,
+            ..
+        } = *self;
+        if let BindingEdit::Bind { voice, .. } = &edit {
+            validate_voice_ref(voice)?;
+        }
+        if let BindingEdit::Bind { voice, .. } = &edit
+            && catalog.evaluate(voice) != VoiceValidity::Valid
+        {
+            return Err(BindingError::InvalidVoiceRef);
+        }
+        ensure_target(tx, project_id, target).await?;
+        let row = find_row(tx, project_id, target).await?;
+        let (before, binding_id, revision) = match &row {
+            None => {
+                let BindingEdit::Bind { .. } = &edit else {
+                    return Err(BindingError::Conflict);
+                };
+                if expected_binding_revision != 0 {
+                    return Err(BindingError::Conflict);
+                }
+                (None, uuid::Uuid::new_v4().to_string(), 1)
+            }
+            Some(existing) => {
+                if existing.revision as u32 != expected_binding_revision {
+                    return Err(BindingError::Conflict);
+                }
+                let before = row_view(existing)?;
+                if matches!(edit, BindingEdit::Unbind { .. }) && before.voice.is_none() {
+                    return Err(BindingError::Conflict);
+                }
+                (
+                    before.voice,
+                    existing.id.clone(),
+                    existing
+                        .revision
+                        .checked_add(1)
+                        .ok_or(BindingError::InvalidData)? as u32,
+                )
+            }
+        };
+        let operation = match (&before, &edit) {
+            (None, BindingEdit::Bind { .. }) => "bind",
+            (Some(_), BindingEdit::Bind { .. }) => "rebind",
+            (Some(_), BindingEdit::Unbind { .. }) => "unbind",
+            (None, BindingEdit::Unbind { .. }) => return Err(BindingError::Conflict),
+        };
+        let (voice, origin, clone_route) = match edit {
+            BindingEdit::Bind {
+                voice,
+                origin,
+                clone_route,
+            } => (Some(voice), origin, clone_route),
+            BindingEdit::Unbind { origin } => (None, origin, None),
+        };
+        let stored = StoredBinding {
+            format_version: StoredBinding::VERSION,
+            clone_route,
+            voice,
+            origin: Some(origin),
+            updated_at: crate::timestamp::unix_seconds(),
+        };
+        stored.validate()?;
+        let content = serde_json::to_value(&stored).map_err(|_| BindingError::InvalidData)?;
+        match row {
+            Some(existing) => {
+                let mut update = existing.into_active_model();
+                update.revision = Set(revision as i32);
+                update.content = Set(content);
+                update
+                    .update(tx)
+                    .await
+                    .map_err(|_| BindingError::WriteFailed)?;
+            }
+            None => {
+                let (kind, character_id) = target.columns();
+                voice_binding::ActiveModel {
+                    id: Set(binding_id.clone()),
+                    project_id: Set(project_id.to_owned()),
+                    target_kind: Set(kind.to_owned()),
+                    character_id: Set(character_id.to_owned()),
+                    revision: Set(revision as i32),
+                    content: Set(content),
+                }
+                .insert(tx)
+                .await
+                .map_err(|_| BindingError::WriteFailed)?;
+            }
+        }
+        let before_value = before
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| BindingError::InvalidData)?;
+        let after_value = stored
+            .voice
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|_| BindingError::InvalidData)?;
+        voice_binding_edit::ActiveModel {
+            id: Set(command_id.to_owned()),
+            project_id: Set(project_id.to_owned()),
+            binding_id: Set(binding_id.clone()),
+            operation: Set(operation.to_owned()),
+            revision: Set(revision as i32),
+            before: Set(before_value),
+            after: Set(after_value),
+        }
+        .insert(tx)
         .await
-        .map_err(|_| BindingError::Conflict)
+        .map_err(|_| BindingError::WriteFailed)?;
+        let result = CommandResult {
+            version: 1,
+            project_id: project_id.to_owned(),
+            revision,
+            result_id: Some(binding_id),
+        };
+        receipts::record(tx, command_id, "voice_binding", &self.fingerprint, &result)
+            .await
+            .map_err(|_| BindingError::WriteFailed)?;
+        Ok(result)
+    }
 }
 
+#[cfg(test)]
 #[expect(
     clippy::too_many_arguments,
-    reason = "Revision-guarded binding command and authoritative catalog"
+    reason = "Exercise guarded edits with explicit revisions"
 )]
 pub(crate) async fn apply(
     db: &DatabaseConnection,
@@ -204,176 +406,18 @@ pub(crate) async fn apply(
     catalog: &CatalogView,
     edit: BindingEdit,
 ) -> Result<CommandResult, BindingError> {
-    validate_binding_target(target)?;
-    if let BindingEdit::Bind { voice, .. } = &edit {
-        validate_voice_ref(voice)?;
-    }
-    let fingerprint = binding_fingerprint(
+    let write = BindingWrite::new(
         project_id,
         target,
+        command_id,
         expected_project_revision,
         expected_binding_revision,
         &edit,
     )?;
-    if let Some(result) = receipts::replay(db, command_id, "voice_binding", &fingerprint)
-        .await
-        .map_err(|_| BindingError::Conflict)?
-    {
+    if let Some(result) = write.replay(db).await? {
         return Ok(result);
     }
-    let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
-    let project_revision = crate::project::store::lock(&tx, project_id)
-        .await
-        .map_err(|_| BindingError::NotFound)?;
-    if project_revision != expected_project_revision {
-        return Err(BindingError::Conflict);
-    }
-    let result = apply_locked(
-        &tx,
-        project_id,
-        target,
-        command_id,
-        expected_binding_revision,
-        catalog,
-        edit,
-        &fingerprint,
-    )
-    .await?;
-    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
-    Ok(result)
-}
-
-/// The caller holds the project write lock throughout this edit or batch.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The command shares a locked transaction with its audit and receipt"
-)]
-pub(super) async fn apply_locked(
-    tx: &DatabaseTransaction,
-    project_id: &str,
-    target: &BindingTarget,
-    command_id: &str,
-    expected_binding_revision: u32,
-    catalog: &CatalogView,
-    edit: BindingEdit,
-    fingerprint: &str,
-) -> Result<CommandResult, BindingError> {
-    if let Some(result) = receipts::replay(tx, command_id, "voice_binding", fingerprint)
-        .await
-        .map_err(|_| BindingError::Conflict)?
-    {
-        return Ok(result);
-    }
-    if let BindingEdit::Bind { voice, .. } = &edit
-        && catalog.evaluate(voice) != VoiceValidity::Valid
-    {
-        return Err(BindingError::InvalidVoiceRef);
-    }
-    ensure_target(tx, project_id, target).await?;
-    let row = find_row(tx, project_id, target).await?;
-    let (before, binding_id, revision) = match &row {
-        None => {
-            let BindingEdit::Bind { .. } = &edit else {
-                return Err(BindingError::Conflict);
-            };
-            if expected_binding_revision != 0 {
-                return Err(BindingError::Conflict);
-            }
-            (None, uuid::Uuid::new_v4().to_string(), 1)
-        }
-        Some(existing) => {
-            if existing.revision as u32 != expected_binding_revision {
-                return Err(BindingError::Conflict);
-            }
-            let before = row_view(existing)?;
-            if matches!(edit, BindingEdit::Unbind { .. }) && before.voice.is_none() {
-                return Err(BindingError::Conflict);
-            }
-            (
-                before.voice,
-                existing.id.clone(),
-                existing
-                    .revision
-                    .checked_add(1)
-                    .ok_or(BindingError::InvalidData)? as u32,
-            )
-        }
-    };
-    let operation = match (&before, &edit) {
-        (None, BindingEdit::Bind { .. }) => "bind",
-        (Some(_), BindingEdit::Bind { .. }) => "rebind",
-        (Some(_), BindingEdit::Unbind { .. }) => "unbind",
-        (None, BindingEdit::Unbind { .. }) => return Err(BindingError::Conflict),
-    };
-    let (voice, origin) = match edit {
-        BindingEdit::Bind { voice, origin } => (Some(voice), origin),
-        BindingEdit::Unbind { origin } => (None, origin),
-    };
-    let stored = StoredBinding {
-        format_version: 2,
-        voice,
-        origin: Some(origin),
-        updated_at: crate::timestamp::unix_seconds(),
-    };
-    let content = serde_json::to_value(&stored).map_err(|_| BindingError::InvalidData)?;
-    match row {
-        Some(existing) => {
-            let mut update = existing.into_active_model();
-            update.revision = Set(revision as i32);
-            update.content = Set(content);
-            update
-                .update(tx)
-                .await
-                .map_err(|_| BindingError::WriteFailed)?;
-        }
-        None => {
-            let (kind, character_id) = target.columns();
-            voice_binding::ActiveModel {
-                id: Set(binding_id.clone()),
-                project_id: Set(project_id.to_owned()),
-                target_kind: Set(kind.to_owned()),
-                character_id: Set(character_id.to_owned()),
-                revision: Set(revision as i32),
-                content: Set(content),
-            }
-            .insert(tx)
-            .await
-            .map_err(|_| BindingError::WriteFailed)?;
-        }
-    }
-    let before_value = before
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|_| BindingError::InvalidData)?;
-    let after_value = stored
-        .voice
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|_| BindingError::InvalidData)?;
-    voice_binding_edit::ActiveModel {
-        id: Set(command_id.to_owned()),
-        project_id: Set(project_id.to_owned()),
-        binding_id: Set(binding_id.clone()),
-        operation: Set(operation.to_owned()),
-        revision: Set(revision as i32),
-        before: Set(before_value),
-        after: Set(after_value),
-    }
-    .insert(tx)
-    .await
-    .map_err(|_| BindingError::WriteFailed)?;
-    let result = CommandResult {
-        version: 1,
-        project_id: project_id.to_owned(),
-        revision,
-        result_id: Some(binding_id),
-    };
-    receipts::record(tx, command_id, "voice_binding", fingerprint, &result)
-        .await
-        .map_err(|_| BindingError::WriteFailed)?;
-    Ok(result)
+    write.apply(db, catalog, edit).await
 }
 
 #[cfg(test)]

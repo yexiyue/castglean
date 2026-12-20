@@ -13,6 +13,7 @@ import {
   AudioLinesIcon,
   CpuIcon,
   GpuCardIcon,
+  RotateCcwIcon,
 } from "@/components/icons";
 import { PageShell } from "@/components/page-shell";
 import { ListRefreshing, ListResults } from "@/components/resource-list";
@@ -30,6 +31,11 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
@@ -84,7 +90,7 @@ const schema = z
   });
 
 export function VoiceStudioPage() {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const formId = useId();
   const studio = useVoiceStudio();
   const candidateLoadingLabel = t`正在读取音色候选…`;
@@ -112,6 +118,15 @@ export function VoiceStudioPage() {
     ? studio.engines.find((entry) => entry.id === draft.engine)
     : (studio.engines.find((entry) => entry.devices.length > 0) ??
       studio.engines[0]);
+  const maxBytes = Math.min(16384, engine?.description_max_bytes ?? 16384);
+  const maxChars = engine?.description_max_chars;
+  const descriptionBytes = byteLength(draft.description);
+  const descriptionChars = [...draft.description].length;
+  // One Unicode scalar takes at most four UTF-8 bytes. Only surface a second
+  // constraint when it can actually prevent this description from submitting.
+  const showBytes =
+    maxChars == null ||
+    (maxChars * 4 > maxBytes && descriptionBytes >= maxBytes * 0.8);
   const device = draft.device
     ? engine?.devices.find((entry) => entry === draft.device)
     : engine?.devices[0];
@@ -142,10 +157,8 @@ export function VoiceStudioPage() {
     if (draft.method === "design" && engine) {
       if (
         !draft.description.trim() ||
-        byteLength(draft.description) >
-          Math.min(16384, engine.description_max_bytes) ||
-        (engine.description_max_chars != null &&
-          [...draft.description].length > engine.description_max_chars) ||
+        descriptionBytes > maxBytes ||
+        (maxChars != null && descriptionChars > maxChars) ||
         (engine.forbid_parentheses && /[()（）]/.test(draft.description))
       )
         error("description", t`请输入符合引擎限制的声音描述。`);
@@ -165,7 +178,7 @@ export function VoiceStudioPage() {
   return (
     <PageShell
       active="voices"
-      fill
+      fill="scroll"
       title={t({ comment: "独立音色制作页标题", message: "创建音色" })}
       navigation={
         <div className="flex items-center gap-3">
@@ -199,434 +212,541 @@ export function VoiceStudioPage() {
           />
         </div>
       ) : (
-        <div className="grid min-h-full w-full gap-5 p-5 pb-28 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <section className="flex min-w-0 flex-col gap-4">
-            <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  form.reset(initialDraft);
-                  setDraft(initialDraft);
-                  operations.setDraftDirty("studio:creation", false);
-                }}
-              >
-                <Trans>重置创建草稿</Trans>
-              </Button>
-            </div>
-            <Tabs
-              value={draft.method}
-              onValueChange={(value) => update("method", String(value))}
-            >
-              <TabsList
-                variant="line"
-                aria-label={t({
-                  message: "创建方式",
-                  comment: "选择文字描述或已有录音创建音色",
-                })}
-              >
-                <TabsTrigger value="design">
-                  <Trans comment="从描述生成参考音色的方法">文字设计</Trans>
-                </TabsTrigger>
-                <TabsTrigger value="recording">
-                  <Trans comment="从本地录音创建音色的方法">参考录音</Trans>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {" "}
-              <Field data-invalid={!!form.formState.errors.name}>
-                <FieldLabel htmlFor={`${formId}-1`}>
-                  <Trans comment="正式入库时显示的音色名称">音色名称</Trans>
-                </FieldLabel>
-                <Input
-                  id={`${formId}-1`}
-                  ref={form.register("name").ref}
-                  aria-invalid={!!form.formState.errors.name}
-                  aria-describedby={
-                    form.formState.errors.name
-                      ? `${formId}-name-error`
-                      : undefined
-                  }
-                  value={draft.name}
-                  onChange={(e) => update("name", e.target.value)}
-                />
-                <FieldError id={`${formId}-name-error`}>
-                  {fieldError(form.formState.errors.name?.message)}
-                </FieldError>
-              </Field>
-              {draft.method === "design" && (
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-engine`}>
-                    <Trans comment="独立音色生成器选择">设计引擎</Trans>
-                  </FieldLabel>
-                  <Controller
-                    control={form.control}
-                    name="engine"
-                    render={({ field }) => (
-                      <NativeSelect
-                        id={`${formId}-engine`}
-                        ref={field.ref}
-                        onBlur={field.onBlur}
-                        value={engine?.id ?? ""}
-                        disabled={!!designCatalogStatus}
-                        onChange={(e) => {
-                          update("engine", e.target.value);
-                          update("device", "");
+        <div className="size-full px-5">
+          <div className="mx-auto grid w-full max-w-6xl lg:h-full lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <section className="flex min-w-0 flex-col gap-5 py-5 lg:-ml-1 lg:overflow-y-auto lg:pr-8 lg:pl-1 xl:pr-12">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Tabs
+                  value={draft.method}
+                  onValueChange={(value) => update("method", String(value))}
+                >
+                  <TabsList
+                    variant="line"
+                    aria-label={t({
+                      message: "创建方式",
+                      comment: "选择文字描述或已有录音创建音色",
+                    })}
+                  >
+                    <TabsTrigger value="design">
+                      <Trans comment="从描述生成参考音色的方法">文字设计</Trans>
+                    </TabsTrigger>
+                    <TabsTrigger value="recording">
+                      <Trans comment="从本地录音创建音色的方法">参考录音</Trans>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        aria-label={t`重置创建草稿`}
+                        onClick={() => {
+                          form.reset(initialDraft);
+                          setDraft(initialDraft);
+                          operations.setDraftDirty("studio:creation", false);
                         }}
-                      >
-                        {!engine && (
-                          <option value="" disabled>
-                            {designCatalogStatus ??
-                              (draft.engine
-                                ? t`已选引擎不可用`
-                                : t`暂无可用引擎`)}
-                          </option>
-                        )}
-                        {studio.engines.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    )}
-                  />
-                </Field>
-              )}
-            </div>
-            {draft.method === "design" ? (
-              <>
-                <Field data-invalid={!!form.formState.errors.description}>
-                  <FieldLabel htmlFor={`${formId}-2`}>
-                    <Trans comment="描述想设计的声音特征">声音描述</Trans>
-                  </FieldLabel>
-                  <Textarea
-                    id={`${formId}-2`}
-                    ref={form.register("description").ref}
-                    aria-invalid={!!form.formState.errors.description}
-                    aria-describedby={
-                      [
-                        engine && `${formId}-description-help`,
-                        form.formState.errors.description &&
-                          `${formId}-description-error`,
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    value={draft.description}
-                    onChange={(e) => update("description", e.target.value)}
-                  />
-                  {engine && (
-                    <FieldDescription id={`${formId}-description-help`}>
-                      <Trans>
-                        最多 {Math.min(16384, engine.description_max_bytes)}{" "}
-                        字节。
-                      </Trans>{" "}
-                      {engine.description_max_chars != null && (
-                        <Trans>
-                          最多 {engine.description_max_chars} 个字符。
-                        </Trans>
-                      )}{" "}
-                      {engine.forbid_parentheses && (
-                        <Trans>不能包含括号。</Trans>
-                      )}
-                    </FieldDescription>
-                  )}
-                  <FieldError id={`${formId}-description-error`}>
-                    {form.formState.errors.description?.message}
-                  </FieldError>
-                </Field>
-                <Field data-invalid={!!form.formState.errors.text}>
-                  <FieldLabel htmlFor={`${formId}-3`}>
-                    <Trans comment="设计结果实际朗读的文字">朗读文本</Trans>
-                  </FieldLabel>
-                  <Textarea
-                    id={`${formId}-3`}
-                    ref={form.register("text").ref}
-                    aria-invalid={!!form.formState.errors.text}
-                    aria-describedby={
-                      [
-                        engine && `${formId}-text-help`,
-                        form.formState.errors.text && `${formId}-text-error`,
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    value={draft.text}
-                    onChange={(e) => update("text", e.target.value)}
-                  />
-                  {engine && (
-                    <FieldDescription id={`${formId}-text-help`}>
-                      <Trans>
-                        最多 {Math.min(engine.text_max_chars, 500)}{" "}
-                        个字符，描述最多 {engine.description_max_bytes} 字节。
-                      </Trans>
-                    </FieldDescription>
-                  )}
-                  <FieldError id={`${formId}-text-error`}>
-                    {fieldError(form.formState.errors.text?.message)}
-                  </FieldError>
-                </Field>
-                <AuxiliaryDialog
-                  title={
-                    <>
-                      {" "}
-                      <Trans comment="音色制作中较少调整的设备与随机种子">
-                        高级选项
-                      </Trans>{" "}
-                    </>
-                  }
-                >
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldTitle
-                        id={`${formId}-device-label`}
-                        className="leading-snug"
-                      >
-                        <Trans comment="音色设计推理的计算设备">计算设备</Trans>
-                      </FieldTitle>
-                      <Controller
-                        control={form.control}
-                        name="device"
-                        render={() => (
-                          <SegmentedControl
-                            id={`${formId}-device`}
-                            aria-labelledby={`${formId}-device-label`}
-                            value={device ?? ""}
-                            disabled={
-                              !!designCatalogStatus || !engine?.devices.length
-                            }
-                            invalid={
-                              !!draft.device &&
-                              !device &&
-                              !!engine?.devices.length
-                            }
-                            emptyLabel={
-                              designCatalogStatus ??
-                              (draft.device
-                                ? t`已选设备不可用`
-                                : t`暂无可用设备`)
-                            }
-                            options={(engine?.devices ?? []).map((item) => ({
-                              value: item,
-                              label: synthesisDeviceLabel(item),
-                              icon:
-                                item === "Cpu" ? <CpuIcon /> : <GpuCardIcon />,
-                            }))}
-                            onValueChange={(next) =>
-                              update("device", next as InferenceDevice)
-                            }
-                          />
-                        )}
                       />
-                    </Field>
-                    <Field data-invalid={!validSeed}>
-                      <FieldLabel htmlFor={`${formId}-4`}>
-                        <Trans comment="可选的音色生成随机种子">
-                          随机种子（可选）
-                        </Trans>
-                      </FieldLabel>
-                      <Input
-                        id={`${formId}-4`}
-                        ref={form.register("seed").ref}
-                        value={draft.seed}
-                        inputMode="numeric"
-                        onChange={(e) => update("seed", e.target.value)}
-                        aria-invalid={!validSeed}
-                        aria-describedby={
-                          !validSeed ? `${formId}-seed-error` : undefined
-                        }
-                      />
-                      <FieldError id={`${formId}-seed-error`}>
-                        {!validSeed && (
-                          <Trans>
-                            随机种子请输入 0 到 4294967295 之间的整数。
-                          </Trans>
-                        )}
-                      </FieldError>
-                    </Field>
-                  </div>
-                </AuxiliaryDialog>
-                {!validSeed && (
-                  <p role="alert" className="mt-2 text-sm text-destructive">
-                    <Trans>随机种子请输入 0 到 4294967295 之间的整数。</Trans>
-                  </p>
-                )}
-                <Button
-                  disabled={
-                    !studio.desktop ||
-                    studio.pending ||
-                    studio.loading ||
-                    studio.loadError ||
-                    !engine?.ready ||
-                    !device ||
-                    !validSeed
-                  }
-                  onClick={() =>
-                    void form.handleSubmit(() => {
-                      if (engine && device && validate())
-                        void studio.start(
-                          {
-                            kind: "design",
-                            engine: engine.id,
-                            device,
-                            name: draft.name,
-                            description: draft.description,
-                            text: draft.text,
-                            seed: draft.seed ? Number(draft.seed) : null,
-                          },
-                          null,
-                          designScope,
-                        );
-                    })()
-                  }
-                >
-                  <Trans comment="生成待确认候选，不直接入库">
-                    生成音色候选
-                  </Trans>
-                </Button>
-                {!studio.loading && !studio.loadError && !engine && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {draft.engine ? (
-                      <Trans>已选引擎不可用，请重新选择或等待其恢复。</Trans>
-                    ) : (
-                      <Trans>暂无可用引擎，无法生成音色候选。</Trans>
-                    )}
-                  </p>
-                )}
-                {engine && !device && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {draft.device ? (
-                      <Trans>
-                        已选设备不可用，请在高级选项中重新选择或等待其恢复。
-                      </Trans>
-                    ) : (
-                      <Trans>此引擎没有可用设备。</Trans>
-                    )}
-                  </p>
-                )}
-                {(!engine?.ready || studio.loadError) && (
-                  <DesignResources
-                    studio={studio}
-                    query={engine?.name ?? ""}
-                    embedded
-                  />
-                )}
-              </>
-            ) : (
-              <>
-                <Field data-invalid={!!form.formState.errors.transcript}>
-                  <FieldLabel htmlFor={`${formId}-5`}>
-                    <Trans comment="与参考 WAV 完全对应的人工准确转写">
-                      准确转写
-                    </Trans>
+                    }
+                  >
+                    <RotateCcwIcon aria-hidden="true" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <Trans>重置创建草稿</Trans>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+              <div
+                className={
+                  draft.method === "design"
+                    ? "grid gap-4 sm:grid-cols-2"
+                    : "grid"
+                }
+              >
+                <Field data-invalid={!!form.formState.errors.name}>
+                  <FieldLabel htmlFor={`${formId}-1`}>
+                    <Trans comment="正式入库时显示的音色名称">音色名称</Trans>
                   </FieldLabel>
-                  <Textarea
-                    id={`${formId}-5`}
-                    ref={form.register("transcript").ref}
-                    aria-invalid={!!form.formState.errors.transcript}
+                  <Input
+                    id={`${formId}-1`}
+                    placeholder={t`例如，山间说书人`}
+                    ref={form.register("name").ref}
+                    aria-invalid={!!form.formState.errors.name}
                     aria-describedby={
-                      form.formState.errors.transcript
-                        ? `${formId}-transcript-error`
+                      form.formState.errors.name
+                        ? `${formId}-name-error`
                         : undefined
                     }
-                    value={draft.transcript}
-                    onChange={(e) => update("transcript", e.target.value)}
+                    value={draft.name}
+                    onChange={(e) => update("name", e.target.value)}
                   />
-                  <FieldError id={`${formId}-transcript-error`}>
-                    {fieldError(form.formState.errors.transcript?.message)}
+                  <FieldError id={`${formId}-name-error`}>
+                    {fieldError(form.formState.errors.name?.message)}
                   </FieldError>
                 </Field>
-                <p className="text-sm text-muted-foreground">
-                  <Trans>
-                    选择 25 MiB 以内的非空 WAV。试听和保存参考录音无需下载模型。
-                  </Trans>
-                </p>
-                <Button
-                  disabled={
-                    !studio.desktop || studio.pending || !!operations.reference
-                  }
-                  onClick={() =>
-                    void form.handleSubmit(() => {
-                      if (validate())
-                        void operations.startReference(
-                          draft.name,
-                          draft.transcript,
-                        );
-                    })()
-                  }
-                >
-                  <Trans comment="打开系统选择器建立录音候选">
-                    选择参考 WAV
-                  </Trans>
-                </Button>
-              </>
-            )}
-          </section>
-          <section className="flex min-w-0 flex-col gap-4 border-t border-border bg-muted/25 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-            <div className="flex items-center gap-2">
-              <h2 className="font-medium">
-                <Trans comment="尚未正式保存的声音">音色候选</Trans>
-              </h2>
-              {studio.refreshing && (
-                <ListRefreshing label={candidateLoadingLabel} />
-              )}
-            </div>
-            <StudioJobs studio={studio} scope={designScope} />
-            <ListResults
-              scroll={false}
-              className="gap-4"
-              loadingLabel={studio.loading ? candidateLoadingLabel : undefined}
-            >
-              {studio.loading ? (
-                <article className="rounded-xl border">
-                  <div className="space-y-3 p-4">
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <Skeleton className="h-5 w-24" />
-                      <Skeleton className="h-3 w-16" />
+                {draft.method === "design" && (
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-engine`}>
+                      <Trans comment="独立音色生成器选择">设计引擎</Trans>
+                    </FieldLabel>
+                    <Controller
+                      control={form.control}
+                      name="engine"
+                      render={({ field }) => (
+                        <NativeSelect
+                          className="w-full min-w-0"
+                          id={`${formId}-engine`}
+                          ref={field.ref}
+                          onBlur={field.onBlur}
+                          value={engine?.id ?? ""}
+                          disabled={!!designCatalogStatus}
+                          onChange={(e) => {
+                            update("engine", e.target.value);
+                            update("device", "");
+                          }}
+                        >
+                          {!engine && (
+                            <option value="" disabled>
+                              {designCatalogStatus ??
+                                (draft.engine
+                                  ? t`已选引擎不可用`
+                                  : t`暂无可用引擎`)}
+                            </option>
+                          )}
+                          {studio.engines.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      )}
+                    />
+                  </Field>
+                )}
+              </div>
+              {draft.method === "design" ? (
+                <>
+                  <Field data-invalid={!!form.formState.errors.description}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                      <FieldLabel htmlFor={`${formId}-2`}>
+                        <Trans comment="描述想设计的声音特征">声音描述</Trans>
+                      </FieldLabel>
+                      {engine && (
+                        <FieldDescription
+                          className="text-xs tabular-nums"
+                          id={`${formId}-description-help`}
+                        >
+                          {maxChars != null && (
+                            <span>
+                              {descriptionChars} / {maxChars}
+                            </span>
+                          )}
+                          {showBytes && (
+                            <span
+                              className={maxChars != null ? "ml-2" : undefined}
+                            >
+                              <Trans>
+                                {descriptionBytes} / {maxBytes} 字节
+                              </Trans>
+                            </span>
+                          )}{" "}
+                          {engine.forbid_parentheses && (
+                            <Trans>不能包含括号。</Trans>
+                          )}
+                        </FieldDescription>
+                      )}
                     </div>
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-8 w-24" />
-                  </div>
-                  <div className="border-t px-4 py-3">
-                    <Skeleton className="h-8 w-20" />
-                  </div>
-                </article>
-              ) : designReadFailed ? (
-                <AppState
-                  kind="error"
-                  title={<Trans>无法读取声音工作室状态</Trans>}
-                  actions={
-                    <Button variant="outline" onClick={studio.retryLoad}>
-                      <Trans comment="重新读取音色候选">重试读取</Trans>
-                    </Button>
-                  }
-                />
-              ) : !designCandidates.length ? (
-                <AppState
-                  icon={
-                    draft.method === "design" ? AiVoiceIcon : AudioLinesIcon
-                  }
-                  title={<Trans>还没有候选音色</Trans>}
-                  description={
-                    draft.method === "design" ? (
-                      <Trans>
-                        用左侧的设计引擎生成候选；候选会保留在当前应用会话中，确认保存后才能加入音色库。
+                    <Textarea
+                      id={`${formId}-2`}
+                      className="min-h-24 bg-card p-3 leading-relaxed"
+                      placeholder={t`例如，声音温暖低沉，语速舒缓，像在讲睡前故事。`}
+                      ref={form.register("description").ref}
+                      aria-invalid={!!form.formState.errors.description}
+                      aria-describedby={
+                        [
+                          engine && `${formId}-description-help`,
+                          form.formState.errors.description &&
+                            `${formId}-description-error`,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                      value={draft.description}
+                      onChange={(e) => update("description", e.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        t`温暖柔和`,
+                        t`低沉浑厚`,
+                        t`清亮通透`,
+                        t`沉稳克制`,
+                        t`轻快活泼`,
+                        t`语速舒缓`,
+                      ].map((trait) => (
+                        <Button
+                          key={trait}
+                          type="button"
+                          variant="outline"
+                          className="rounded-md text-muted-foreground shadow-none hover:text-foreground"
+                          size="xs"
+                          disabled={draft.description.includes(trait)}
+                          onClick={() => {
+                            const separator =
+                              !draft.description ||
+                              /[\s，。！？、,.!?]$/u.test(draft.description)
+                                ? ""
+                                : i18n.locale.startsWith("zh")
+                                  ? "，"
+                                  : ", ";
+                            update(
+                              "description",
+                              draft.description + separator + trait,
+                            );
+                            form.setFocus("description");
+                          }}
+                        >
+                          {trait}
+                        </Button>
+                      ))}
+                    </div>
+                    <FieldError id={`${formId}-description-error`}>
+                      {form.formState.errors.description?.message}
+                    </FieldError>
+                  </Field>
+                  <Field data-invalid={!!form.formState.errors.text}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <FieldLabel htmlFor={`${formId}-3`}>
+                        <Trans comment="设计结果实际朗读的文字">朗读文本</Trans>
+                      </FieldLabel>
+                      {engine && (
+                        <FieldDescription
+                          className="text-right text-xs tabular-nums"
+                          id={`${formId}-text-help`}
+                        >
+                          {[...draft.text].length} /{" "}
+                          {Math.min(engine.text_max_chars, 500)}
+                        </FieldDescription>
+                      )}
+                    </div>
+                    <Textarea
+                      id={`${formId}-3`}
+                      className="min-h-20 bg-card p-3 leading-relaxed"
+                      ref={form.register("text").ref}
+                      aria-invalid={!!form.formState.errors.text}
+                      aria-describedby={
+                        [
+                          engine && `${formId}-text-help`,
+                          form.formState.errors.text && `${formId}-text-error`,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                      value={draft.text}
+                      onChange={(e) => update("text", e.target.value)}
+                    />
+                    <FieldError id={`${formId}-text-error`}>
+                      {fieldError(form.formState.errors.text?.message)}
+                    </FieldError>
+                  </Field>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <AuxiliaryDialog
+                      title={
+                        <>
+                          {" "}
+                          <Trans comment="音色制作中较少调整的设备与随机种子">
+                            高级选项
+                          </Trans>{" "}
+                        </>
+                      }
+                    >
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Field>
+                          <FieldTitle
+                            id={`${formId}-device-label`}
+                            className="leading-snug"
+                          >
+                            <Trans comment="音色设计推理的计算设备">
+                              计算设备
+                            </Trans>
+                          </FieldTitle>
+                          <Controller
+                            control={form.control}
+                            name="device"
+                            render={() => (
+                              <SegmentedControl
+                                id={`${formId}-device`}
+                                aria-labelledby={`${formId}-device-label`}
+                                value={device ?? ""}
+                                disabled={
+                                  !!designCatalogStatus ||
+                                  !engine?.devices.length
+                                }
+                                invalid={
+                                  !!draft.device &&
+                                  !device &&
+                                  !!engine?.devices.length
+                                }
+                                emptyLabel={
+                                  designCatalogStatus ??
+                                  (draft.device
+                                    ? t`已选设备不可用`
+                                    : t`暂无可用设备`)
+                                }
+                                options={(engine?.devices ?? []).map(
+                                  (item) => ({
+                                    value: item,
+                                    label: synthesisDeviceLabel(item),
+                                    icon:
+                                      item === "Cpu" ? (
+                                        <CpuIcon />
+                                      ) : (
+                                        <GpuCardIcon />
+                                      ),
+                                  }),
+                                )}
+                                onValueChange={(next) =>
+                                  update("device", next as InferenceDevice)
+                                }
+                              />
+                            )}
+                          />
+                        </Field>
+                        <Field data-invalid={!validSeed}>
+                          <FieldLabel htmlFor={`${formId}-4`}>
+                            <Trans comment="可选的音色生成随机种子">
+                              随机种子（可选）
+                            </Trans>
+                          </FieldLabel>
+                          <Input
+                            id={`${formId}-4`}
+                            ref={form.register("seed").ref}
+                            value={draft.seed}
+                            inputMode="numeric"
+                            onChange={(e) => update("seed", e.target.value)}
+                            aria-invalid={!validSeed}
+                            aria-describedby={
+                              !validSeed ? `${formId}-seed-error` : undefined
+                            }
+                          />
+                          <FieldError id={`${formId}-seed-error`}>
+                            {!validSeed && (
+                              <Trans>
+                                随机种子请输入 0 到 4294967295 之间的整数。
+                              </Trans>
+                            )}
+                          </FieldError>
+                        </Field>
+                      </div>
+                    </AuxiliaryDialog>
+                    {!validSeed && (
+                      <p role="alert" className="mt-2 text-sm text-destructive">
+                        <Trans>
+                          随机种子请输入 0 到 4294967295 之间的整数。
+                        </Trans>
+                      </p>
+                    )}
+                    <Button
+                      className="w-fit"
+                      size="sm"
+                      disabled={
+                        !studio.desktop ||
+                        studio.pending ||
+                        studio.loading ||
+                        studio.loadError ||
+                        !engine?.ready ||
+                        !device ||
+                        !validSeed
+                      }
+                      onClick={() =>
+                        void form.handleSubmit(() => {
+                          if (engine && device && validate())
+                            void studio.start(
+                              {
+                                kind: "design",
+                                engine: engine.id,
+                                device,
+                                name: draft.name,
+                                description: draft.description,
+                                text: draft.text,
+                                seed: draft.seed ? Number(draft.seed) : null,
+                              },
+                              null,
+                              designScope,
+                            );
+                        })()
+                      }
+                    >
+                      <AiVoiceIcon aria-hidden="true" />
+                      <Trans comment="生成待确认候选，不直接入库">
+                        生成音色候选
                       </Trans>
-                    ) : null
-                  }
-                />
+                    </Button>
+                  </div>
+                  {!studio.loading && !studio.loadError && !engine && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {draft.engine ? (
+                        <Trans>已选引擎不可用，请重新选择或等待其恢复。</Trans>
+                      ) : (
+                        <Trans>暂无可用引擎，无法生成音色候选。</Trans>
+                      )}
+                    </p>
+                  )}
+                  {engine && !device && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {draft.device ? (
+                        <Trans>
+                          已选设备不可用，请在高级选项中重新选择或等待其恢复。
+                        </Trans>
+                      ) : (
+                        <Trans>此引擎没有可用设备。</Trans>
+                      )}
+                    </p>
+                  )}
+                  {(!engine?.ready || studio.loadError) && (
+                    <DesignResources
+                      studio={studio}
+                      query={engine?.name ?? ""}
+                      embedded
+                    />
+                  )}
+                </>
               ) : (
-                designCandidates.map((candidate) => (
-                  <VoiceCandidate
-                    key={candidate.id}
-                    candidate={candidate}
-                    studio={studio}
-                  />
-                ))
+                <>
+                  <Field data-invalid={!!form.formState.errors.transcript}>
+                    <FieldLabel htmlFor={`${formId}-5`}>
+                      <Trans comment="与参考 WAV 完全对应的人工准确转写">
+                        准确转写
+                      </Trans>
+                    </FieldLabel>
+                    <Textarea
+                      id={`${formId}-5`}
+                      className="min-h-40 bg-card p-3 leading-relaxed"
+                      placeholder={t`逐字填写录音中的内容`}
+                      ref={form.register("transcript").ref}
+                      aria-invalid={!!form.formState.errors.transcript}
+                      aria-describedby={
+                        form.formState.errors.transcript
+                          ? `${formId}-transcript-error`
+                          : undefined
+                      }
+                      value={draft.transcript}
+                      onChange={(e) => update("transcript", e.target.value)}
+                    />
+                    <FieldError id={`${formId}-transcript-error`}>
+                      {fieldError(form.formState.errors.transcript?.message)}
+                    </FieldError>
+                  </Field>
+                  <p className="-mt-4 text-xs leading-relaxed text-muted-foreground">
+                    <Trans>
+                      选择 25 MiB 以内的非空
+                      WAV。试听和保存参考录音无需下载模型。
+                    </Trans>
+                  </p>
+                  <Button
+                    size="sm"
+                    className="w-fit self-end"
+                    disabled={
+                      !studio.desktop ||
+                      studio.pending ||
+                      !!operations.reference
+                    }
+                    onClick={() =>
+                      void form.handleSubmit(() => {
+                        if (validate())
+                          void operations.startReference(
+                            draft.name,
+                            draft.transcript,
+                          );
+                      })()
+                    }
+                  >
+                    <AudioLinesIcon aria-hidden="true" />
+                    <Trans comment="打开系统选择器建立录音候选">
+                      选择参考 WAV
+                    </Trans>
+                  </Button>
+                </>
               )}
-            </ListResults>
-          </section>
+            </section>
+            <section className="flex min-w-0 flex-col gap-5 border-t py-5 lg:-mr-1 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pr-1 lg:pl-8 xl:pl-10">
+              <div className="flex min-h-8 items-center gap-2">
+                <h2 className="text-sm font-semibold">
+                  <Trans comment="尚未正式保存的声音">音色候选</Trans>
+                </h2>
+                {!studio.loading &&
+                  !designReadFailed &&
+                  designCandidates.length > 0 && (
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {designCandidates.length}
+                    </span>
+                  )}
+                {studio.refreshing && (
+                  <ListRefreshing label={candidateLoadingLabel} />
+                )}
+              </div>
+              <StudioJobs studio={studio} scope={designScope} />
+              <ListResults
+                scroll={false}
+                className="gap-4"
+                loadingLabel={
+                  studio.loading ? candidateLoadingLabel : undefined
+                }
+              >
+                {studio.loading ? (
+                  <article className="rounded-xl border">
+                    <div className="space-y-3 p-4">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <Skeleton className="h-5 w-24" />
+                        <Skeleton className="h-3 w-16" />
+                      </div>
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-8 w-24" />
+                    </div>
+                    <div className="border-t px-4 py-3">
+                      <Skeleton className="h-8 w-20" />
+                    </div>
+                  </article>
+                ) : designReadFailed ? (
+                  <AppState
+                    kind="error"
+                    title={<Trans>无法读取声音工作室状态</Trans>}
+                    actions={
+                      <Button variant="outline" onClick={studio.retryLoad}>
+                        <Trans comment="重新读取音色候选">重试读取</Trans>
+                      </Button>
+                    }
+                  />
+                ) : !designCandidates.length ? (
+                  <AppState
+                    className="min-h-40 lg:min-h-64 [&_[data-slot=empty-description]]:max-w-64"
+                    icon={
+                      draft.method === "design" ? AiVoiceIcon : AudioLinesIcon
+                    }
+                    title={<Trans>还没有候选音色</Trans>}
+                    description={
+                      draft.method === "design" ? (
+                        <Trans>
+                          生成后可试听对比。退出前请保存喜欢的音色。
+                        </Trans>
+                      ) : (
+                        <Trans>选择录音后，试听并保存到音色库。</Trans>
+                      )
+                    }
+                  />
+                ) : (
+                  designCandidates.map((candidate) => (
+                    <VoiceCandidate
+                      key={candidate.id}
+                      candidate={candidate}
+                      studio={studio}
+                    />
+                  ))
+                )}
+              </ListResults>
+            </section>
+          </div>
         </div>
       )}
     </PageShell>

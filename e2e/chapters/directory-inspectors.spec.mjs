@@ -12,6 +12,7 @@ test("directory distinguishes pointer selection from keyboard focus", async ({ f
     const tree = page.getByRole("tree");
     const selected = tree.getByRole("treeitem").nth(1);
     const next = tree.getByRole("treeitem").nth(2);
+    await expect(selected).toHaveText("第 2 章 山海之间的来客与归途");
     await selected.click();
     await expect(selected).toHaveAttribute("aria-selected", "true");
     await expect(tree).toBeFocused();
@@ -110,7 +111,7 @@ try {
  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
  await page.close();
  page = await open("/voices?fixture=desktop&library=mine", 1024);
- await page.getByRole("button", { name: /山风/ }).first().click();
+ await page.getByRole("button", { name: "查看音色「山风」", exact: true }).click();
  const management = page.getByRole("button", { name: "管理音色", exact: true });
  await management.waitFor();
  await management.click();

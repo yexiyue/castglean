@@ -1,0 +1,113 @@
+{
+  "id": "",
+  "asset": "",
+  "name": "",
+  "gender": "",
+  "age": "",
+  "pitch": "",
+  "timbre": "",
+  "tags": [],
+  "transcript": "",
+  "engine": null,
+  "license": {
+    "source": "",
+    "attribution": "",
+    "terms": ""
+  },
+  "proof": {
+    "redistribution": "",
+    "preview": "",
+    "cloning": "",
+    "synthesis": ""
+  },
+  "reviewer": "",
+  "checks": {
+    "singleSpeaker": false,
+    "noMusic": false,
+    "noNoise": false,
+    "transcript": false,
+    "sourceReviewed": false
+  },
+  "candidates": [
+    {
+      "id": "",
+      "referenceSha256": "",
+      "modelRevision": "",
+      "parameters": "",
+      "seed": null,
+      "script": "",
+      "design": "",
+      "decision": ""
+    },
+    {
+      "id": "",
+      "referenceSha256": "",
+      "modelRevision": "",
+      "parameters": "",
+      "seed": null,
+      "script": "",
+      "design": "",
+      "decision": ""
+    },
+    {
+      "id": "",
+      "referenceSha256": "",
+      "modelRevision": "",
+      "parameters": "",
+      "seed": null,
+      "script": "",
+      "design": "",
+      "decision": ""
+    }
+  ],
+  "selected": "",
+  "referenceSha256": "",
+  "previewSha256": "",
+  "previewIndex": 0,
+  "previewScript": "",
+  "matrix": [
+    {
+      "engine": "",
+      "model": "",
+      "revision": "",
+      "language": "",
+      "device": "",
+      "use": "",
+      "status": "untested",
+      "reason": "",
+      "checks": {
+        "shortDialogue": false,
+        "longNarration": false,
+        "numbersNames": false,
+        "emotionalParagraphs": false,
+        "duration": false,
+        "noLeak": false,
+        "noErrors": false,
+        "noRepeat": false,
+        "stable": false,
+        "distinct": false
+      },
+      "rates": [],
+      "minMs": 0,
+      "maxMs": 0,
+      "ratings": [
+        {
+          "reviewer": "",
+          "scores": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "reviewer": "",
+          "scores": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}
