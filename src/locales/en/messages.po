@@ -2457,7 +2457,7 @@ msgstr "When the assistant input is focused"
 
 #. 音色包中录音的参考文本
 #. placeholder {0}: entry.voice.transcript
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "包内参考文本：{0}"
 msgstr "Package transcript: {0}"
 
@@ -2679,7 +2679,7 @@ msgstr "Reference cloning"
 #. 从本地录音创建音色的方法
 #. 音色来自用户参考录音
 #: src/components/casting/voice-option.tsx
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "参考录音"
 msgstr "Reference recording"
@@ -7170,7 +7170,7 @@ msgstr "Voice for this line"
 
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "本地参考文本：{0}"
 msgstr "Local transcript: {0}"
 
@@ -7184,7 +7184,7 @@ msgstr "Local transcript: {0}"
 
 #. 冲突预览中已存在的本地音色名称
 #. placeholder {0}: entry.existing_voice?.name ?? entry.existing_id
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "本地音色：{0}"
 msgstr "Local voice: {0}"
 
@@ -7369,9 +7369,9 @@ msgstr "Source and terms of use"
 #~ msgid "来源或归属在候选生成后有变化，采用前请重新分析或逐片段核对。"
 #~ msgstr "Sources or attributions changed after the candidate was generated; re-analyze or review per segment before adopting."
 
-#. placeholder {0}: entry.sources .map( (source) => inspectionRequest.filenames[source], ) .filter(Boolean) .join("、")
 #. placeholder {0}: item.files.join("、")
-#: src/components/voices/import-voice-dialog.tsx
+#. placeholder {0}: sources.join("、")
+#: src/components/voices/import-voice-row.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "来源文件：{0}"
 msgstr "Source files: {0}"
@@ -7446,7 +7446,7 @@ msgid "查看原文上下文"
 msgstr "View source context"
 
 #. 展开导入资产与已有资产的参考文本
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "查看参考信息"
 msgstr "View reference details"
 

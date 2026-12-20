@@ -170,6 +170,19 @@ impl Snapshot {
     }
 }
 impl Voice {
+    pub(super) fn terms(&self) -> crate::voices::OfficialTerms {
+        crate::voices::OfficialTerms {
+            attribution: self.license.attribution.clone(),
+            terms: self.license.terms.clone(),
+        }
+    }
+
+    pub(super) fn matches_asset(&self, asset: &talechime::VoiceAsset) -> bool {
+        asset.id() == self.asset
+            && asset.fingerprint() == self.fingerprint
+            && asset.asset_digest() == self.asset_digest
+    }
+
     pub(super) fn voice_gender(&self) -> Option<VoiceGender> {
         match self.gender.as_str() {
             "男" | "男声" => Some(VoiceGender::Male),

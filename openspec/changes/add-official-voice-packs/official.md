@@ -8,6 +8,12 @@
 - `official_voice_preview({id})` 只返回工作室音频租约 ID，沿用原播放与释放流程。
 - `official_voice_packages({ids, request, progress})` 接受 1 至 32 个不重复的当前目录 ID。按输入顺序返回 VoiceFileSelection，后续沿用 inspect_voice_packages、冲突选择、import_voice_entries 和 release_voice_selection。制作工具把公开画像写入 v3 的描述，并在独立导入时核对，用户无需逐个补填。每次下载使用独立 UUID。cancel_official_voice_download({request}) 只终止同一请求。取消与响应竞态时客户端释放迟到的选择，不进入检查或导入。任一文件失败时不发布选择，已校验文件可重用。原导入任务支持取消和逐项结果。
 
+## 从本地文件安装
+
+也可以从 [Hugging Face 固定快照](https://huggingface.co/datasets/yexiyue/castglean-voices/tree/8f1aa0d0538c0d1eacaec98f7e10650aa83f5c2d/voices)取得单声 `.voice` 文件。在「音色中心 → 导入音色包」多选文件即可。若收到 ZIP，先解压再选择其中的 `.voice` 文件。预览时核对来源和许可，导入完成后可在「我的音色」中查看。
+
+[本地核验](../../../src-tauri/src/voices/official/import.rs)先对照 SDK 检查到的资产，再从获准的来源中找出与当前发行包大小和 SHA-256 一致的文件。宿主将已验字节暂存至同一数据盘，确认后不再读取原路径。仅已导入和确定已存在的条目保留原包，命中有效缓存时避免重复写入。放弃预览、取消或跳过会释放未提交的临时文件。若音色已入库而原包落盘失败，可重新选择原包完成核验。重打包的个人文件不会因相同名称或录音获得官方推荐权限。
+
 ## 信任与存储
 
 发布前按[制作与复验](production.md)检查授权、试验范围、许可文件及质量报告。匿名从 HF Dataset 不可变提交回下载全部文件，在干净目录独立复验。通过后将原始 catalog.json 字节通过 include_bytes! 嵌入 Pin，填写审核过的 repo、40 位 commit 和独立取得的 sha256，再启用 RELEASE。禁止使用分支名。客户端检查目录摘要、v1、最低版本、分组、权限、文件名和大小。远端路径必须逐字匹配 `voices/<group>/<id>.<后缀>`，分组取 ID 最后一个连字符以前的部分。下载与缓存分离，本机只保留摘要和文件名。试听上限 6 MiB，单声包 16 MiB。下载限 HTTPS，按声明长度限制响应，校验 SHA-256 后原子写入。包还须经 TaleChime 检查单资产 ID、指纹和资产摘要。

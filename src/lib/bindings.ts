@@ -1544,6 +1544,7 @@ export type ImportSource = {
 export type ImportVoiceEntry = ImportVoiceEntry_Serialize | ImportVoiceEntry_Deserialize;
 
 export type ImportVoiceEntry_Deserialize = {
+	official_terms?: OfficialTerms | null,
 	index: number,
 	voice: LibraryVoice_Deserialize,
 	sources: number[],
@@ -1553,6 +1554,7 @@ export type ImportVoiceEntry_Deserialize = {
 };
 
 export type ImportVoiceEntry_Serialize = {
+	official_terms: OfficialTerms | null,
 	index: number,
 	voice: LibraryVoice_Serialize,
 	sources: number[],
@@ -1951,6 +1953,11 @@ export type OfficialCatalog_Serialize = {
 
 /**  One request-scoped channel. Retrieval includes verified cache hits, never a wire-rate estimate. */
 export type OfficialPackageProgress = { stage: "retrieving"; index: number; packages: number; bytes: number; total: number } | { stage: "verifying"; checked: number; packages: number };
+
+export type OfficialTerms = {
+	attribution: string,
+	terms: string,
+};
 
 export type OfficialVoice = OfficialVoice_Serialize | OfficialVoice_Deserialize;
 

@@ -3,11 +3,11 @@ import type { OfficialVoice } from "@/lib/bindings";
 
 type License = Pick<OfficialVoice, "attribution" | "terms">;
 
-export function sharedLicense(voices: License[]) {
+export function sharedLicense(voices: (License | null | undefined)[]) {
   const first = voices[0];
   return first &&
     voices.every(
-      (v) => v.attribution === first.attribution && v.terms === first.terms,
+      (v) => v?.attribution === first.attribution && v.terms === first.terms,
     )
     ? first
     : undefined;

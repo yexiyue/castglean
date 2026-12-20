@@ -133,6 +133,13 @@ pub(super) fn read(path: &Path, file: &File) -> Result<Option<Vec<u8>>, String> 
         .map_err(|_| IO)?;
     Ok(file.matches(&bytes).then_some(bytes))
 }
+
+pub(super) fn stage(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(IO)?).map_err(|_| IO)?;
+    tmp.write_all(bytes).map_err(|_| IO)?;
+    Ok(tmp)
+}
+
 fn public_url(pin: Pin, file: &File) -> String {
     format!(
         "https://huggingface.co/datasets/{}/resolve/{}/{}",
@@ -204,10 +211,7 @@ impl Cache {
             return Err(INVALID.into());
         }
         tauri::async_runtime::spawn_blocking(move || {
-            let mut tmp =
-                tempfile::NamedTempFile::new_in(path.parent().ok_or(IO)?).map_err(|_| IO)?;
-            tmp.write_all(&bytes).map_err(|_| IO)?;
-            tmp.persist(&path).map_err(|_| IO)?;
+            stage(&path, &bytes)?.persist(&path).map_err(|_| IO)?;
             Ok((path, bytes))
         })
         .await

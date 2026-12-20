@@ -1,6 +1,7 @@
 //! Official releases are selected at build time. IPC accepts only catalog IDs.
 mod catalog;
 mod download;
+mod import;
 mod installation;
 #[cfg(test)]
 mod tests;
@@ -8,6 +9,7 @@ mod tests;
 use super::{VoiceFileSelection, VoiceState};
 use catalog::{Pin, Snapshot};
 pub(super) use download::Download;
+pub(super) use import::VerifiedPackages;
 use serde::Serialize;
 use tauri::Manager;
 

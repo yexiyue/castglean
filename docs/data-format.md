@@ -243,6 +243,7 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 - 新选角输入包含角色有效配音性别 `voiceGender` 及预置的可选 `description`、`ready`。宿主按后端、型号、修订和注册 ID 获取公开描述，选角请求不含预置的内部合成指令或种子。就绪状态与预置提示不参与目录身份摘要，旧输入缺失时仍能读取。试听与盲听生成保存可选 `referenceFingerprint`。盲听解析实际参考后再次核对，采用时若参考已变化须重新选声和试听。
 - `casting_inputs.audition` 与 `casting_suggestions.audition` 可选，保存上述来源和范围。选角执行时在写事务外取首个非空自然段，按引擎上限截取，最多 500 个 Unicode 字符。原文不会作为新增字段发给选角模型。读取建议时 `SuggestionView.audition` 为 `null`（未指定）、`{ kind: "available", text }` 或 `{ kind: "unavailable" }`。来源失效不隐藏既有录音，也不换用其他例句。盲听默认最多使用同一段前 120 个字符，自定义文本优先。
 - [官方快照](../openspec/changes/add-official-voice-packs/official.md)按 `voices/<group>/<id>.voice`、`.wav`、`.license.json` 提供单声包、试听和许可。组名由 ID 最后一段前的部分决定，客户端按完整路径核对。下载后仅使用文件名，在缓存根按试听文件摘要、在数据根按单声包文件摘要使用 `official-voices-v1/<文件 SHA-256>/`。数据根中的安装回执单独保存在 `official-voices-v1/<目录 SHA-256>/`，切版时按新目录核验包和实际入库内容再对账。回执 v1 的 local 是导入后实际库 ID，工程只引用本机身份。自动选角仅考虑本机对账通过且当前组合已通过兼容检查的官方参考。目录 v1 的 `stage` 允许 `pilot`、`full` 和 `selected`。入选发行按实际位置分组，矩阵用 `tested` 及参考采样率和时长表示已实测组合，不写评分。未通过的 `failed` 组合不进入自动推荐。[首期核验](../openspec/changes/add-official-voice-packs/first-edition.md)记录已验证的范围与疑点。
+- `inspect_voice_packages` 的预览条目用 `official_terms` 返回宿主核验过的 `{attribution, terms}` 或空值。仅与当前发行快照的包摘要、长度和资产身份均一致时返回条款。普通文件选择器导入这些文件时，按逐项结果保留已验的原包，沿用上述对账目录。包名、用户描述、外部路径和前端字段均不参与授予官方身份。
 - 音色入库要求非空描述：设计路径自动带出，导入路径逐项补填（决定携带 `description`，发布后经 `describe` 写入）；`VoiceLibrary::describe` 修改描述会重算资产摘要、不改身份。删除被工程引用的库音色在宿主侧被拒绝并返回引用清单（`voice_bindings` 全表按引用键过滤）。
 
 统一日志（`host-logging-and-diagnostics`，2026-11-11）：宿主以 tracing 为唯一门面，

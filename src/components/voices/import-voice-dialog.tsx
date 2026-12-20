@@ -2,8 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -40,8 +38,8 @@ import {
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { formatBytes } from "@/lib/models";
-import { voiceConflictMessages } from "@/lib/voice-messages";
 import { importDraftSchema, importEntriesSchema } from "./import-validation";
+import { ImportVoiceRow } from "./import-voice-row";
 import { sharedLicense, VoiceTerms } from "./official-voice-details";
 import { PackageProgress } from "./package-progress";
 import {
@@ -121,6 +119,9 @@ export function ImportVoiceDialog({
   const preview = inspection?.preview;
   const keyFor = (index: number) => `${preview?.id}:${index}`;
   const entries = preview?.entries ?? [];
+  const previewTerms = sharedLicense(
+    entries.map((entry) => entry.official_terms),
+  );
   const chosen = entries.filter((entry) => !excluded.has(keyFor(entry.index)));
   const entryByIndex = new Map(entries.map((entry) => [entry.index, entry]));
   function actionFor(index: number): VoiceImportAction | "" {
@@ -371,6 +372,7 @@ export function ImportVoiceDialog({
                       </Button>
                     </div>
                   </div>
+                  {previewTerms && <VoiceTerms license={previewTerms} />}
                   {duplicatedTargets && (
                     <p
                       id="voice-import-conflict"
@@ -383,239 +385,151 @@ export function ImportVoiceDialog({
                       </Trans>
                     </p>
                   )}
-                  <div className="flex flex-col gap-3">
+                  <ul className="divide-y border-y">
                     {entries.map((entry) => (
-                      <div
+                      <ImportVoiceRow
                         key={entry.index}
-                        className="rounded-xl border border-border bg-muted/20 p-3.5"
+                        entry={entry}
+                        filenames={inspectionRequest?.filenames}
+                        showTerms={!previewTerms}
+                        checked={!excluded.has(keyFor(entry.index))}
+                        disabled={!!submission}
+                        onCheckedChange={(checked) =>
+                          update("excluded", (previous) => {
+                            const next = new Set(previous);
+                            if (checked) next.delete(keyFor(entry.index));
+                            else next.add(keyFor(entry.index));
+                            return [...next];
+                          })
+                        }
                       >
-                        <FieldLabel
-                          htmlFor={`voice-entry-${entry.index}`}
-                          className="flex items-start gap-3"
-                        >
-                          <Checkbox
-                            id={`voice-entry-${entry.index}`}
-                            className="mt-1"
-                            checked={!excluded.has(keyFor(entry.index))}
-                            disabled={!!submission}
-                            onCheckedChange={(checked) =>
-                              update("excluded", (previous) => {
-                                const next = new Set(previous);
-                                if (checked) next.delete(keyFor(entry.index));
-                                else next.add(keyFor(entry.index));
-                                return [...next];
-                              })
-                            }
-                          />
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium wrap-break-word">
-                              {entry.voice.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {(entry.voice.duration ?? 0).toFixed(1)} s ·{" "}
-                              {((entry.voice.bytes ?? 0) / 1024).toFixed(1)} KiB
-                              ·{" "}
-                              {entry.voice.source ??
-                                t({
-                                  comment: "音色来自用户参考录音",
-                                  message: "参考录音",
-                                })}
-                            </span>
-                          </span>
-                        </FieldLabel>
-                        {inspectionRequest &&
-                          entry.sources.some(
-                            (source) => inspectionRequest.filenames[source],
-                          ) && (
-                            <p className="mt-2 text-xs wrap-break-word text-muted-foreground">
-                              <Trans>
-                                来源文件：
-                                {entry.sources
-                                  .map(
-                                    (source) =>
-                                      inspectionRequest.filenames[source],
-                                  )
-                                  .filter(Boolean)
-                                  .join("、")}
-                              </Trans>
-                            </p>
-                          )}
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {[...new Set(entry.conflicts)].map((conflict) => (
-                            <Badge variant="outline" key={conflict}>
-                              {t(voiceConflictMessages[conflict])}
-                            </Badge>
-                          ))}
-                        </div>
-                        {entry.existing_id && (
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            <Trans comment="冲突预览中已存在的本地音色名称">
-                              本地音色：
-                              {entry.existing_voice?.name ?? entry.existing_id}
+                        <Field className="gap-1">
+                          <FieldLabel
+                            className="text-xs text-muted-foreground"
+                            htmlFor={`voice-action-${entry.index}`}
+                          >
+                            <Trans comment="选择此音色的导入冲突策略">
+                              处理方式
                             </Trans>
-                          </p>
-                        )}
-                        <div className="mt-2.5">
-                          <AuxiliaryDialog
-                            title={
-                              <>
-                                {" "}
-                                <Trans comment="展开导入资产与已有资产的参考文本">
-                                  查看参考信息
-                                </Trans>{" "}
-                              </>
+                          </FieldLabel>
+                          <NativeSelect
+                            id={`voice-action-${entry.index}`}
+                            aria-label={t`处理方式：${entry.voice.name}`}
+                            aria-invalid={
+                              attempted &&
+                              !excluded.has(keyFor(entry.index)) &&
+                              !actionFor(entry.index)
+                            }
+                            aria-describedby={
+                              attempted &&
+                              !excluded.has(keyFor(entry.index)) &&
+                              !actionFor(entry.index)
+                                ? `voice-action-error-${entry.index}`
+                                : undefined
+                            }
+                            value={actionFor(entry.index)}
+                            disabled={
+                              excluded.has(keyFor(entry.index)) ||
+                              transfers.busy ||
+                              !!submission
+                            }
+                            onChange={(event) =>
+                              update("choices", (previous) => ({
+                                ...previous,
+                                [keyFor(entry.index)]: event.target.value as
+                                  | VoiceImportAction
+                                  | "",
+                              }))
                             }
                           >
-                            <p className="text-sm leading-6 whitespace-pre-wrap">
-                              <Trans comment="音色包中录音的参考文本">
-                                包内参考文本：{entry.voice.transcript}
+                            <option value="">
+                              <Trans comment="同 ID 不同声音时必须作出明确选择">
+                                请选择处理方式
                               </Trans>
-                            </p>
-                            {entry.existing_voice && (
-                              <p className="border-t border-border pt-3 text-sm leading-6 whitespace-pre-wrap">
-                                <Trans comment="已在本地保存音色的参考文本">
-                                  本地参考文本：
-                                  {entry.existing_voice.transcript}
+                            </option>
+                            {!entry.conflicts.includes("IdentityConflict") && (
+                              <option value="Import">
+                                <Trans comment="新增音色或保留已经存在的本地信息">
+                                  导入，保留已有信息
                                 </Trans>
-                              </p>
+                              </option>
                             )}
-                          </AuxiliaryDialog>
-                        </div>
-                        <div className="mt-3 grid gap-2.5 border-t border-border/60 pt-3 sm:grid-cols-2">
+                            {(!entry.existing_id ||
+                              entry.conflicts.includes("IdentityConflict")) && (
+                              <option value="ImportAsNew">
+                                <Trans comment="分配新身份导入，不覆盖旧音色">
+                                  作为新音色导入
+                                </Trans>
+                              </option>
+                            )}
+                            <option value="Skip">
+                              <Trans comment="跳过此项音色">跳过</Trans>
+                            </option>
+                          </NativeSelect>
+                          {attempted &&
+                            !excluded.has(keyFor(entry.index)) &&
+                            !actionFor(entry.index) && (
+                              <span
+                                id={`voice-action-error-${entry.index}`}
+                                role="alert"
+                                className="text-destructive"
+                              >
+                                <Trans>请选择处理方式。</Trans>
+                              </span>
+                            )}
+                        </Field>
+                        {actionFor(entry.index) !== "Skip" &&
+                        !(entry.voice.description ?? "").trim() ? (
                           <Field className="gap-1">
                             <FieldLabel
                               className="text-xs text-muted-foreground"
-                              htmlFor={`voice-action-${entry.index}`}
+                              htmlFor={`voice-description-${entry.index}`}
                             >
-                              <Trans comment="选择此音色的导入冲突策略">
-                                处理方式
+                              <Trans comment="入库必填的声音描述输入">
+                                声音描述（必填）
                               </Trans>
                             </FieldLabel>
-                            <NativeSelect
-                              id={`voice-action-${entry.index}`}
-                              aria-label={t`处理方式：${entry.voice.name}`}
-                              aria-invalid={
-                                attempted &&
-                                !excluded.has(keyFor(entry.index)) &&
-                                !actionFor(entry.index)
-                              }
-                              aria-describedby={
-                                attempted &&
-                                !excluded.has(keyFor(entry.index)) &&
-                                !actionFor(entry.index)
-                                  ? `voice-action-error-${entry.index}`
-                                  : undefined
-                              }
-                              value={actionFor(entry.index)}
+                            <Input
+                              id={`voice-description-${entry.index}`}
+                              className="h-8"
+                              value={descriptions[keyFor(entry.index)] ?? ""}
                               disabled={
                                 excluded.has(keyFor(entry.index)) ||
                                 transfers.busy ||
                                 !!submission
                               }
+                              aria-required={true}
+                              aria-label={t`声音描述：${entry.voice.name}`}
+                              aria-invalid={
+                                attempted && missingDescription.includes(entry)
+                              }
+                              aria-describedby={
+                                attempted && missingDescription.includes(entry)
+                                  ? `voice-description-error-${entry.index}`
+                                  : undefined
+                              }
                               onChange={(event) =>
-                                update("choices", (previous) => ({
+                                update("descriptions", (previous) => ({
                                   ...previous,
-                                  [keyFor(entry.index)]: event.target.value as
-                                    | VoiceImportAction
-                                    | "",
+                                  [keyFor(entry.index)]: event.target.value,
                                 }))
                               }
-                            >
-                              <option value="">
-                                <Trans comment="同 ID 不同声音时必须作出明确选择">
-                                  请选择处理方式
-                                </Trans>
-                              </option>
-                              {!entry.conflicts.includes(
-                                "IdentityConflict",
-                              ) && (
-                                <option value="Import">
-                                  <Trans comment="新增音色或保留已经存在的本地信息">
-                                    导入，保留已有信息
-                                  </Trans>
-                                </option>
-                              )}
-                              {(!entry.existing_id ||
-                                entry.conflicts.includes(
-                                  "IdentityConflict",
-                                )) && (
-                                <option value="ImportAsNew">
-                                  <Trans comment="分配新身份导入，不覆盖旧音色">
-                                    作为新音色导入
-                                  </Trans>
-                                </option>
-                              )}
-                              <option value="Skip">
-                                <Trans comment="跳过此项音色">跳过</Trans>
-                              </option>
-                            </NativeSelect>
+                            />
                             {attempted &&
-                              !excluded.has(keyFor(entry.index)) &&
-                              !actionFor(entry.index) && (
+                              missingDescription.includes(entry) && (
                                 <span
-                                  id={`voice-action-error-${entry.index}`}
+                                  id={`voice-description-error-${entry.index}`}
                                   role="alert"
                                   className="text-destructive"
                                 >
-                                  <Trans>请选择处理方式。</Trans>
+                                  <Trans>请填写声音描述。</Trans>
                                 </span>
                               )}
                           </Field>
-                          {actionFor(entry.index) !== "Skip" &&
-                          !(entry.voice.description ?? "").trim() ? (
-                            <Field className="gap-1">
-                              <FieldLabel
-                                className="text-xs text-muted-foreground"
-                                htmlFor={`voice-description-${entry.index}`}
-                              >
-                                <Trans comment="入库必填的声音描述输入">
-                                  声音描述（必填）
-                                </Trans>
-                              </FieldLabel>
-                              <Input
-                                id={`voice-description-${entry.index}`}
-                                className="h-8"
-                                value={descriptions[keyFor(entry.index)] ?? ""}
-                                disabled={
-                                  excluded.has(keyFor(entry.index)) ||
-                                  transfers.busy ||
-                                  !!submission
-                                }
-                                aria-required={true}
-                                aria-label={t`声音描述：${entry.voice.name}`}
-                                aria-invalid={
-                                  attempted &&
-                                  missingDescription.includes(entry)
-                                }
-                                aria-describedby={
-                                  attempted &&
-                                  missingDescription.includes(entry)
-                                    ? `voice-description-error-${entry.index}`
-                                    : undefined
-                                }
-                                onChange={(event) =>
-                                  update("descriptions", (previous) => ({
-                                    ...previous,
-                                    [keyFor(entry.index)]: event.target.value,
-                                  }))
-                                }
-                              />
-                              {attempted &&
-                                missingDescription.includes(entry) && (
-                                  <span
-                                    id={`voice-description-error-${entry.index}`}
-                                    role="alert"
-                                    className="text-destructive"
-                                  >
-                                    <Trans>请填写声音描述。</Trans>
-                                  </span>
-                                )}
-                            </Field>
-                          ) : null}
-                        </div>
-                      </div>
+                        ) : null}
+                      </ImportVoiceRow>
                     ))}
-                  </div>
+                  </ul>
                   <p className="text-xs text-muted-foreground">
                     <Trans>
                       不会覆盖已有声音。导入中途取消时，已完成的音色会保留。

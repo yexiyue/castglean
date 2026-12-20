@@ -539,6 +539,16 @@ if (params.get("fixture") === "desktop") {
     if (params.has("voiceImportForm") && command === "inspect_voice_packages") {
       const voice = (id, name, description) => ({ id, name, description, transcript: "公开参考文本", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 });
       voiceInspection = { id: 11, sequence: 1, kind: "Inspect", state: "Completed", stage: "Completed", completed: 3, total: 3, bytes: 0, items: [], filename: null, error: null, preview: { id: 11, entries: [{ index: 0, voice: voice("a", "山风", null), existing_voice: null, existing_id: null, sources: [0], conflicts: ["IdentityConflict"] }, { index: 1, voice: voice("b", "海潮", "低沉"), existing_voice: null, existing_id: null, sources: [1], conflicts: [] }] } };
+      const localTerms = params.get("localTerms");
+      for (const entry of voiceInspection.preview.entries) {
+        if (localTerms === "all") {
+          entry.conflicts = [];
+          entry.voice.description = "清晰";
+        }
+        entry.official_terms = localTerms === "all" || (localTerms === "mixed" && entry.index === 1)
+          ? { attribution: "测试录音", terms: "仅限离线测试" }
+          : null;
+      }
       if (window.fixture.officialSelection) {
         const entries = window.fixture.officialSelection.map((id,index) => ({
           index,voice:voice(id,id.endsWith("01") ? "山风" : "海潮","沉稳"),existing_voice:null,existing_id:null,sources:[index],conflicts:[]

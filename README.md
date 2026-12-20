@@ -185,6 +185,8 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 
 **官方音色仅限非商业用途。** 允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。
 
+已取得官方单声文件时，进入「音色中心 → 导入音色包」多选 `.voice` 文件。与本版目录一致的原包可离线安装并用于选角。试听样音和合成模型按需另行下载。
+
 当前只读写[音色库和音色包 v3](docs/data-format.md#音色资产与多音色包-v3)。旧库原样保留，不会自动迁入。旧包需从原始 WAV 与逐字稿重制。已有工程保留原选择和录音，缺少对应资产或指纹变化时需重新确认后才能继续生成。
 
 中文角色推荐与自动选角共用 Qwen 1.7B CustomVoice 和 VoxCPM 2B Q8 的[预置声线描述](openspec/changes/add-official-voice-packs/routing-validation.md#2026-12-19-真实预置目录与角色画像)。同等条件下，成熟低沉与清朗青年男声可以分别匹配不同的预置。音色中心试听、AI 试听提案、双声对照和新角色自动选角共用[克隆模型选择规则](openspec/changes/add-official-voice-packs/routing-validation.md)。在已核对的 Metal 环境下，均衡模式优先尝试满足资源条件的 Qwen 1.7B Base，手选和已确认的组合保留。只选了声音的绑定在制作前需确认模型。

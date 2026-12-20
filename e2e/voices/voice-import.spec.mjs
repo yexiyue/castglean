@@ -1,5 +1,33 @@
 import assert from "node:assert/strict";
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+for (const source of ["all", "mixed", "personal"]) {
+  test("local import shows release terms only for verified entries " + source, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 680 });
+    await page.goto("/voices?fixture=desktop&voiceImportForm=1&library=mine&localTerms=" + source);
+    await page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "导入音色包" });
+    await dialog.getByRole("button", { name: "选择音色包" }).click();
+    const mountain = dialog.getByRole("checkbox", { name: /山风/ });
+    const sea = dialog.getByRole("checkbox", { name: /海潮/ });
+    await expect(mountain).toBeVisible();
+    await expect(sea).toBeVisible();
+    const terms = dialog.getByText("测试录音 · 仅限离线测试", { exact: true });
+    await expect(terms).toHaveCount(source === "personal" ? 0 : 1);
+    await expect(dialog.getByRole("combobox", { name: /处理方式/ })).toHaveCount(
+      source === "all" ? 0 : source === "mixed" ? 1 : 2,
+    );
+    if (source === "personal") return;
+    await expect(terms).toBeVisible();
+    const order = await dialog.evaluate((node) => {
+      const s = node.innerText;
+      return [s.indexOf("山风"), s.indexOf("海潮"), s.indexOf("测试录音 · 仅限离线测试")];
+    });
+    if (source === "all") expect(order[2]).toBeLessThan(order[0]);
+    else expect(order[2]).toBeGreaterThan(order[1]);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
 
 test("import result identifies source package", async ({ page }) => {
   await page.goto("/voices?fixture=desktop&library=mine&inspectors=1");

@@ -1,4 +1,12 @@
 use super::*;
+
+fn inspected(preview: ImportPreview) -> InspectedImport {
+    InspectedImport {
+        preview,
+        packages: Default::default(),
+    }
+}
+
 /// Explicit fixture for isolated native acceptance; never touches user libraries.
 #[test]
 #[ignore = "creates public synthetic voice packages in an explicitly supplied empty directory"]
@@ -103,7 +111,7 @@ fn missing_description_keeps_real_package_preview_for_correction() {
     registry.previews.insert(
         1,
         PreviewSlot {
-            ready: Some(preview),
+            ready: Some(inspected(preview)),
             submitted: None,
             filenames: vec!["fixture.voice".into()],
         },
@@ -139,7 +147,14 @@ fn missing_description_keeps_real_package_preview_for_correction() {
         assert!(registry.previews.get(&1).unwrap().ready.is_some());
     }
     registry.validate_import_decisions(1, &[decision]).unwrap();
-    let preview = registry.previews.get_mut(&1).unwrap().ready.take().unwrap();
+    let preview = registry
+        .previews
+        .get_mut(&1)
+        .unwrap()
+        .ready
+        .take()
+        .unwrap()
+        .preview;
     let plan = target
         .plan_import(
             preview,
@@ -211,7 +226,7 @@ fn identity_conflict_keeps_preview_for_import_as_new() {
     registry.previews.insert(
         1,
         PreviewSlot {
-            ready: Some(preview),
+            ready: Some(inspected(preview)),
             submitted: None,
             filenames: vec!["fixture.voice".into()],
         },
@@ -564,7 +579,9 @@ fn late_inspection_cancel_releases_preview_instead_of_publishing_it() {
     let mut registry = Transfers::default();
     registry.tasks.insert(1, slot(1));
     registry.cancel(1).unwrap();
-    let snapshot = registry.finish(1, Ok(JobResult::Preview(preview))).unwrap();
+    let snapshot = registry
+        .finish(1, Ok(JobResult::Preview(inspected(preview))))
+        .unwrap();
     assert_eq!(snapshot.state, VoiceTaskState::Cancelled);
     assert!(snapshot.preview.is_none());
     assert!(registry.previews.is_empty());

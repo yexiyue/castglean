@@ -11,8 +11,13 @@ pub(super) struct Transfers {
     previews: HashMap<u32, PreviewSlot>,
     tasks: HashMap<u32, TaskSlot>,
 }
+struct InspectedImport {
+    preview: ImportPreview,
+    packages: official::VerifiedPackages,
+}
+
 struct PreviewSlot {
-    ready: Option<ImportPreview>,
+    ready: Option<InspectedImport>,
     submitted: Option<(Vec<VoiceImportDecision>, u32)>,
     filenames: Vec<String>,
 }
@@ -109,7 +114,7 @@ impl Transfers {
         preview_id: u32,
         decisions: &[VoiceImportDecision],
     ) -> Result<(), VoiceError> {
-        let preview = self
+        let inspected = self
             .previews
             .get(&preview_id)
             .and_then(|slot| slot.ready.as_ref())
@@ -119,7 +124,7 @@ impl Transfers {
         }
         let mut seen = std::collections::HashSet::new();
         for decision in decisions {
-            let Some(entry) = preview.entries().get(decision.entry as usize) else {
+            let Some(entry) = inspected.preview.entries().get(decision.entry as usize) else {
                 return Err(VoiceError::new(VoiceFailure::InvalidPackage));
             };
             if !seen.insert(decision.entry) {
@@ -294,11 +299,10 @@ impl VoiceState {
             registry.begin(VoiceTaskKind::Inspect, paths.len() as u32, filenames, &app)?;
         drop(registry);
         let library = self.library.clone();
-        run(app, id, move || {
-            library
-                .inspect_import(&paths, TransferLimits::default(), &control)
-                .map(JobResult::Preview)
-                .map_err(VoiceError::from)
+        run(app.clone(), id, move || {
+            let preview = library.inspect_import(&paths, TransferLimits::default(), &control)?;
+            let packages = official::VerifiedPackages::inspect(&app, &preview, &paths, &control)?;
+            Ok(JobResult::Preview(InspectedImport { preview, packages }))
         });
         Ok(id)
     }
@@ -328,7 +332,7 @@ impl VoiceState {
             &app,
         )?;
         // Validation and task allocation must succeed before consuming the preview.
-        let preview = registry
+        let InspectedImport { preview, packages } = registry
             .previews
             .get_mut(&preview_id)
             .and_then(|slot| slot.ready.take())
@@ -382,6 +386,7 @@ impl VoiceState {
                     item.error = Some(error);
                 }
             }
+            packages.publish(&mut report);
             Ok(JobResult::Import(report))
         });
         Ok(id)
@@ -429,7 +434,7 @@ impl VoiceState {
     }
 }
 enum JobResult {
-    Preview(ImportPreview),
+    Preview(InspectedImport),
     Import(talechime::ImportReport),
     Export {
         voices: u32,
@@ -475,7 +480,7 @@ impl Transfers {
             other => other,
         };
         if let Ok(JobResult::Preview(p)) = result {
-            let preview = Some(super::library::preview(id, &p));
+            let preview = Some(super::library::preview(id, &p.preview, &p.packages));
             self.previews.insert(
                 id,
                 PreviewSlot {

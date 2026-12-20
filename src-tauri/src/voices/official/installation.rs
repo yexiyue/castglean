@@ -82,11 +82,7 @@ impl Voice {
         let [entry] = preview.entries() else {
             return Err(INVALID.into());
         };
-        let asset = &entry.asset;
-        if asset.id() != self.asset
-            || asset.fingerprint() != self.fingerprint
-            || asset.asset_digest() != self.asset_digest
-        {
+        if !self.matches_asset(&entry.asset) {
             return Err(INVALID.into());
         }
         Ok(entry.existing_id.clone())

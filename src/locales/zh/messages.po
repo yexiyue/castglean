@@ -2457,7 +2457,7 @@ msgstr "助手输入框聚焦时"
 
 #. 音色包中录音的参考文本
 #. placeholder {0}: entry.voice.transcript
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "包内参考文本：{0}"
 msgstr "包内参考文本：{0}"
 
@@ -2679,7 +2679,7 @@ msgstr "参考克隆"
 #. 从本地录音创建音色的方法
 #. 音色来自用户参考录音
 #: src/components/casting/voice-option.tsx
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "参考录音"
 msgstr "参考录音"
@@ -7170,7 +7170,7 @@ msgstr "本句音色"
 
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "本地参考文本：{0}"
 msgstr "本地参考文本：{0}"
 
@@ -7184,7 +7184,7 @@ msgstr "本地参考文本：{0}"
 
 #. 冲突预览中已存在的本地音色名称
 #. placeholder {0}: entry.existing_voice?.name ?? entry.existing_id
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "本地音色：{0}"
 msgstr "本地音色：{0}"
 
@@ -7369,9 +7369,9 @@ msgstr "来源与使用条件"
 #~ msgid "来源或归属在候选生成后有变化，采用前请重新分析或逐片段核对。"
 #~ msgstr "来源或归属在候选生成后有变化，采用前请重新分析或逐片段核对。"
 
-#. placeholder {0}: entry.sources .map( (source) => inspectionRequest.filenames[source], ) .filter(Boolean) .join("、")
 #. placeholder {0}: item.files.join("、")
-#: src/components/voices/import-voice-dialog.tsx
+#. placeholder {0}: sources.join("、")
+#: src/components/voices/import-voice-row.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "来源文件：{0}"
 msgstr "来源文件：{0}"
@@ -7446,7 +7446,7 @@ msgid "查看原文上下文"
 msgstr "查看原文上下文"
 
 #. 展开导入资产与已有资产的参考文本
-#: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/import-voice-row.tsx
 msgid "查看参考信息"
 msgstr "查看参考信息"
 

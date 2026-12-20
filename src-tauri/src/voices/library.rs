@@ -75,13 +75,18 @@ impl VoiceState {
         })
     }
 }
-pub(super) fn preview(id: u32, p: &talechime::ImportPreview) -> VoiceImportPreview {
+pub(super) fn preview(
+    id: u32,
+    p: &talechime::ImportPreview,
+    packages: &super::official::VerifiedPackages,
+) -> VoiceImportPreview {
     VoiceImportPreview {
         id,
         entries: p
             .entries()
             .iter()
             .map(|e| ImportVoiceEntry {
+                official_terms: packages.terms(e.index),
                 index: e.index as u32,
                 voice: LibraryVoice::from(&e.asset),
                 sources: e.sources.iter().map(|s| s.package_index as u32).collect(),

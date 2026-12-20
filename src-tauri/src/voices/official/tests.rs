@@ -5,6 +5,7 @@ use super::{
 };
 use serde_json::{Value, json};
 
+mod local;
 mod published;
 mod rehearsal;
 
@@ -124,13 +125,8 @@ fn verified_cached_package_counts_toward_retrieval_without_network() {
     assert_eq!(data, b"test");
     assert_eq!(observed, [file.bytes]);
 }
-#[test]
-fn cancelled_selection_and_restart_after_import_as_new() {
-    use talechime::{
-        ExportTarget, ImportAction, ImportDecision, TransferControl, VoiceLibrary, VoiceSource,
-    };
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path();
+fn release_fixture(base: &std::path::Path) -> (std::path::PathBuf, Value, Vec<u8>) {
+    use talechime::{ExportTarget, TransferControl, VoiceLibrary, VoiceSource};
     let source = VoiceLibrary::open(base.join("source")).unwrap();
     let mut wav = std::io::Cursor::new(Vec::new());
     let mut writer = hound::WavWriter::new(
@@ -177,6 +173,17 @@ fn cancelled_selection_and_restart_after_import_as_new() {
     v["fingerprint"] = json!(a.fingerprint());
     v["referenceSha256"] = json!(digest(wav.get_ref()));
     v["transcriptSha256"] = json!(digest("测试".as_bytes()));
+    (package, m, wav.into_inner())
+}
+
+#[test]
+fn cancelled_selection_and_restart_after_import_as_new() {
+    use talechime::{ImportAction, ImportDecision, TransferControl, VoiceSource};
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path();
+    let (package, mut m, wav) = release_fixture(base);
+    let bytes = std::fs::read(&package).unwrap();
+    let control = TransferControl::default();
     let initial = pin(m.clone());
     m["release"] = json!("0.0.2");
     m["voices"][0]["license"]["attribution"] = json!("updated");
@@ -198,14 +205,7 @@ fn cancelled_selection_and_restart_after_import_as_new() {
     let state = open();
     state
         .library
-        .create(
-            "fixture",
-            "已有",
-            wav.get_ref(),
-            "其他",
-            None,
-            VoiceSource::Imported,
-        )
+        .create("fixture", "已有", &wav, "其他", None, VoiceSource::Imported)
         .unwrap();
     let selection = state.select_files(vec![path.clone()]).unwrap();
     state

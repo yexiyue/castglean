@@ -98,7 +98,13 @@ pub(crate) enum VoiceConflict {
     DuplicateContent,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub(crate) struct OfficialTerms {
+    pub attribution: String,
+    pub terms: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct ImportVoiceEntry {
+    pub official_terms: Option<OfficialTerms>,
     pub index: u32,
     pub voice: LibraryVoice,
     pub sources: Vec<u32>,
