@@ -126,7 +126,8 @@ function register(entry: Entry) {
 
 export function audioMock(command: string, args: any, models: FixtureModel[]): { handled: boolean; value?: any } {
   const fixture = (window as any).fixture;
-  const projectNarrator = new URLSearchParams(location.search).has("boundNarrator")
+  const binding = fixture.narratorBinding;
+  const projectNarrator = binding ? binding.voice : new URLSearchParams(location.search).has("boundNarrator")
     ? fixture.projectNarrator ?? { kind: "library", id: "fixture-voice" }
     : null;
   if (command === "chapter_narration_styles") {
@@ -301,6 +302,9 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
       ? { inheritableUnits: fixture.redo.inheritable ?? 2, redoUnits: fixture.redo.units.length, redoIndexes: fixture.redo.units }
       : null;
     const narrator = args.input.mode === "narrator" ? args.input.voice ?? projectNarrator : null;
+    if (narrator?.kind === "library" && binding?.voice?.id === narrator.id && !binding.cloneRoute) {
+      blockers.push({ kind: "voice_missing", count: 1, line: 0, characterId: null, characterName: null, segmentId: null, range: null, detail: narrator.id });
+    }
     return { handled: true, value: { ready: blockers.length === 0, blockers, plan: fixture.generationPlan ?? null, redo, narrator } };
   }
   if (command === "chapter_audio_start") {

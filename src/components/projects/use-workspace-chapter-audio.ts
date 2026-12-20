@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
+import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useBookAudioSettings } from "@/hooks/use-book-audio-settings";
 import { useChapterAudio } from "@/hooks/use-chapter-audio";
 import { useDefaultNarrator } from "@/hooks/use-default-narrator";
@@ -96,6 +97,8 @@ export function useWorkspaceChapterAudio({
     [audioMode, selectedNarrator, audioDevice],
   );
   const { prepared } = useListeningBatch(readOnly ? undefined : project.id);
+  // Committed voice edits have their own revision and do not change the book structure.
+  const { completion: bindingRevision } = useBindingOperations(project.id);
   const audio = useChapterAudio(project.id, chapterId, audioInput, {
     visible,
     displayedMode,
@@ -105,13 +108,13 @@ export function useWorkspaceChapterAudio({
     inspectProduction: !!activeAudioDialog,
     analysisVersion,
     narratorCatalogPreview: narratorVoice,
-    workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}:${prepared ?? ""}`,
+    workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}:${prepared ?? ""}:${bindingRevision}`,
   });
   const currentNarrator =
     selectedNarrator ??
     audio.frozenNarrator ??
     audio.checkedNarrator ??
-    narratorVoice;
+    (audio.checking ? null : narratorVoice);
   const {
     player,
     setInlineControls,

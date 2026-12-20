@@ -404,9 +404,10 @@ if (params.get("fixture") === "desktop") {
       const next = { target: args.target, revision: (previous?.revision ?? 0) + 1, voice: args.edit.type === "unbind" ? null : args.edit.voice, validity: "valid", origin: { origin: "manual" } };
       next.cloneRoute = args.edit.type === "bind_clone" ? { backend: args.edit.backend, model: args.edit.model, revision: "fixture", fingerprint: "a".repeat(64) } : undefined;
       if (previous) Object.assign(previous, next); else voiceBindings.push(next);
-      analysisProject.revision++;
+      if (args.target.kind === "narrator") window.fixture.narratorBinding = next;
+      // The host advances the binding revision, leaving the project structure unchanged.
       window.fixture.bindingWrites++;
-      const receipt = { version: 1, project_id: args.projectId, revision: analysisProject.revision, result_id: null };
+      const receipt = { version: 1, project_id: args.projectId, revision: next.revision, result_id: null };
       bindingReceipts.set(args.commandId, receipt);
       if (window.fixture.failBindingReadAfterWrite) window.fixture.failBindingRead = true;
       if (window.fixture.loseBindingReply) { window.fixture.loseBindingReply = false; throw new Error("binding reply lost"); }

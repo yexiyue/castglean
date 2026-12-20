@@ -379,3 +379,49 @@ test("the playback bar stays fixed and its review popover works at 1024×680", a
   expect((await measure()).centerOffset).toBeLessThanOrEqual(1);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
 });
+
+test("the same chapter follows narrator edits and clone confirmation without saving a book override", async ({ page }) => {
+  await page.goto(workspace + "&roleVoices=1");
+  const settings = page.getByRole("button", { name: "本书音频设置", exact: true });
+  const picker = page.getByRole("combobox", { name: "选择音色", exact: true });
+  const characters = page.getByRole("button", { name: "工程角色", exact: true });
+  const chapters = page.getByRole("button", { name: "章节制作", exact: true });
+  const bar = page.getByRole("region", { name: "章节播放控制" });
+  const start = bar.getByRole("button", { name: "开始听", exact: true });
+  async function checkVoice(name) {
+    await settings.click();
+    await expect(picker).toContainText(name);
+    await page.keyboard.press("Escape");
+  }
+
+  await expect(start).toBeVisible();
+  await checkVoice("Heart");
+  await characters.click();
+  await picker.click();
+  await page.getByRole("option", { name: /选择音色「山风」/ }).click();
+  await page.getByRole("button", { name: /将「山风」绑定给「旁白」/ }).click();
+  const model = page.getByRole("combobox", { name: "朗读模型" });
+  await expect(model).toHaveValue("-1");
+  await chapters.click();
+  await checkVoice("山风");
+  await expect(bar).toContainText("请检查朗读设置");
+  await expect(start).toBeHidden();
+
+  await characters.click();
+  await model.selectOption({ label: "VoxCPM 2B Q8" });
+  await expect(page.getByRole("button", { name: "重新确认", exact: true })).toBeVisible();
+  await chapters.click();
+  await expect(start).toBeVisible();
+  await checkVoice("山风");
+  await characters.click();
+  await page.getByRole("button", { name: "解绑", exact: true }).click();
+  await expect(model).toBeHidden();
+  await chapters.click();
+  await checkVoice("Heart");
+  await expect(start).toBeVisible();
+  const calls = await page.evaluate(() => window.fixture.calls);
+  expect(calls.filter(({ command }) => command === "voice_binding_edit").map(({ args }) => args.edit.type))
+    .toEqual(["bind", "bind_clone", "unbind"]);
+  expect(calls.some(({ command, args }) => command === "book_audio_settings" && args.change?.kind === "voice")).toBe(false);
+  expect(calls.some(({ command }) => /chapter_audio_start|start_voice_job|model_download/.test(command))).toBe(false);
+});
