@@ -1,0 +1,218 @@
+"""Exercise distribution policy without contacting GitHub or accessing signing keys."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import desktop_release as release
+
+
+class StopBeforeBuild(Exception):
+    pass
+
+
+class DesktopPolicy(unittest.TestCase):
+    def test_platform_exception_is_exact(self):
+        for tag, required in [
+            ("v0.1.0", False), ("v0.1.0-rc.16", False), ("v0.1.1", True),
+            ("v0.10.0", True), ("v1.0.0", True), ("v1.0.0-rc.1", False),
+        ]:
+            with self.subTest(tag=tag):
+                self.assertIs(release.requires_platform_certificate(tag), required)
+        for tag in ("v0.1.0b", "0.1.0", "v0.1.0-rc.0", "v0.1.0\n", ""):
+            with self.assertRaises(SystemExit):
+                release.requires_platform_certificate(tag)
+
+    def setUp(self):
+        self.stable = base64.b64encode(b"first-test-public").decode()
+        self.candidate = base64.b64encode(b"second-test-public").decode()
+        self.enterContext(patch.object(release, "read_json", return_value={
+            "stable_update_public_key_sha256": hashlib.sha256(self.stable.encode()).hexdigest(),
+        }))
+
+    def test_cannot_cross_update_channels(self):
+        for tag, allowed, denied in [
+            ("v0.1.0", self.stable, self.candidate),
+            ("v0.1.0-rc.1", self.candidate, self.stable),
+            ("v0.1.1", self.stable, self.candidate),
+        ]:
+            release.check_update_key(tag, allowed)
+            for invalid in (denied, ""):
+                with self.assertRaises(SystemExit):
+                    release.check_update_key(tag, invalid)
+
+    def config(self, tag, target, omit=None):
+        env = dict(TAURI_SIGNING_PRIVATE_KEY="fake", TAURI_SIGNING_PRIVATE_KEY_PASSWORD="fake",
+                   CASTGLEAN_UPDATE_PUBLIC_KEY=self.candidate if "-rc." in tag else self.stable,
+                   RC_FEED_TAG="v0.1.0-rc.16", APPLE_CERTIFICATE="")
+        if omit:
+            env.pop(omit)
+        with TemporaryDirectory() as temp, patch.dict(os.environ, env, clear=True), \
+                patch.object(release, "TAURI", Path(temp)), patch.object(release, "TAG", tag), \
+                patch.object(release, "release_version", return_value=tag[1:]), \
+                patch.object(release, "build_cuda_worker", return_value=Path("worker.exe")) as worker, \
+                patch.object(release, "command", side_effect=StopBeforeBuild) as command:
+            with self.assertRaises(StopBeforeBuild):
+                release.build(target, Path(temp)/"dist")
+            config = Path(temp)/"target/desktop-release-config"/(target+".json")
+            if target.startswith("windows"):
+                self.assertFalse(worker.call_args.args[2])
+            return json.loads(config.read_bytes()), command.call_args.kwargs["env"]
+
+    def test_first_stable_keeps_identity_feed_and_signed_version(self):
+        for target in release.TARGETS:
+            config, env = self.config("v0.1.0", target)
+            self.assertNotIn("identifier", config)
+            self.assertNotIn("productName", config)
+            self.assertNotIn("APPLE_CERTIFICATE", env)
+            self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "stable")
+            self.assertTrue(config["bundle"]["createUpdaterArtifacts"])
+            if target.startswith("darwin"):
+                self.assertEqual(config["bundle"]["macOS"]["signingIdentity"], "-")
+            else:
+                self.assertNotIn("certificateThumbprint", config["bundle"]["windows"])
+            updater = config["plugins"]["updater"]
+            self.assertEqual(updater["pubkey"], self.stable)
+            self.assertTrue(updater["requireSignedVersion"])
+            self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/latest.json"))
+        candidate, env = self.config("v0.1.0-rc.16", "darwin-aarch64")
+        self.assertEqual(candidate["identifier"], "com.yexiyue.castglean.rc")
+        self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "candidate")
+        self.assertIn("/download/v0.1.0-rc.16/", candidate["plugins"]["updater"]["endpoints"][0])
+
+    def test_missing_secrets_and_wrong_signed_version_fail_closed(self):
+        for missing in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
+            with self.assertRaises(SystemExit):
+                self.config("v0.1.0", "darwin-aarch64", omit=missing)
+        with self.assertRaisesRegex(SystemExit, "macOS signing"):
+            self.config("v0.1.1", "darwin-aarch64")
+        with self.assertRaises((KeyError, SystemExit)):
+            self.config("v0.1.1", "windows-x86_64")
+        signature = base64.b64encode(b"trusted comment: dummy\tversion:0.1.0-rc.16").decode()
+        with self.assertRaisesRegex(SystemExit, "Missing signed version"):
+            release.verify_update(Path("package"), signature, self.stable, "0.1.0")
+
+
+class ReleaseAssets(unittest.TestCase):
+    """Exercise the handoff between isolated build jobs and the public feed."""
+
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.inbox, self.out = root / "in", root / "out"
+        self.key = base64.b64encode(b"fixture updater").decode()
+        self.enterContext(patch.object(release, "ROOT", root))
+        self.enterContext(patch.object(release, "TAG", "v0.1.0"))
+        self.enterContext(patch.object(release, "release_version", return_value="0.1.0"))
+        self.enterContext(patch.dict(os.environ, GITHUB_RUN_ID="42"))
+        self.enterContext(patch.object(release, "command", side_effect=lambda *args, **kw:
+                                      "a"*40 if args[1] == "rev-parse" else "2026-12-20T00:00:00Z"))
+        self.verify = self.enterContext(patch.object(release, "verify_update"))
+        notes = root / ".github/release-notes"
+        notes.mkdir(parents=True)
+        (notes / "v0.1.0.md").write_text("Summary\n\nDetails")
+        (notes / "THIRD-PARTY.md").write_text("Notice")
+        (root / "LICENSE").write_text("License")
+        release.write_json(root / ".github/desktop-build.json", {
+            "talechime": "b"*40,
+            "stable_update_public_key_sha256": hashlib.sha256(self.key.encode()).hexdigest(),
+        })
+        for target, platform in release.TARGETS.items():
+            staging = self.inbox / target
+            staging.mkdir(parents=True)
+            installer, update = release.files_by_target("0.1.0", target)
+            files = {installer, update, update+".sig"}
+            for name in files:
+                (staging / name).write_text(name)
+            release.write_json(staging / "target.json", {
+                "tag": "v0.1.0", "commit": "a"*40, "run": "42", "talechime": "b"*40,
+                "target": target, "platform": platform, "platformCertificateRequired": False,
+                "updaterPublicKey": self.key,
+                "sha256": {name: release.digest(staging / name) for name in files},
+            })
+
+    def test_draft_has_exact_assets_and_both_update_signatures(self):
+        release.assemble(self.inbox, self.out)
+        self.assertEqual(self.verify.call_count, 2)
+        feed = release.read_json(self.out / "latest.json")
+        self.assertEqual(feed["notes"], "Summary")
+        self.assertEqual(set(feed["platforms"]), set(release.TARGETS))
+        sums = (self.out / "SHA256SUMS").read_text().splitlines()
+        self.assertEqual(len(sums), 9)
+        self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
+                                if p.name != "SHA256SUMS"])
+
+    def test_wrong_build_id_or_platform_never_assembles(self):
+        path = self.inbox / "darwin-aarch64/target.json"
+        manifest = release.read_json(path)
+        for field, value in [
+            ("commit", "c"*40), ("talechime", "d"*40), ("run", "99"), ("tag", "v0.1.1"),
+            ("target", "windows-x86_64"), ("platform", release.TARGETS["windows-x86_64"]),
+            ("platformCertificateRequired", True),
+        ]:
+            with self.subTest(field=field), self.assertRaises(SystemExit):
+                release.write_json(path, {**manifest, field: value})
+                release.assemble(self.inbox, self.out / field)
+
+    def test_incomplete_or_changed_assets_fail_before_publication(self):
+        directory = self.inbox / "windows-x86_64"
+        package, _ = release.files_by_target("0.1.0", directory.name)
+        (directory / package).write_bytes(b"changed installer")
+        with self.assertRaisesRegex(SystemExit, "Invalid or duplicate"):
+            release.assemble(self.inbox, self.out / "changed")
+        (directory / package).unlink()
+        with self.assertRaisesRegex(SystemExit, "Unexpected manifest files"):
+            release.assemble(self.inbox, self.out / "missing")
+
+    def test_invalid_update_signature_aborts_assembly(self):
+        self.verify.side_effect = subprocess.CalledProcessError(1, "minisign")
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.assemble(self.inbox, self.out)
+        self.assertFalse((self.out / "SHA256SUMS").exists())
+
+    def test_rejects_alternate_download_origins_versions_and_signatures(self):
+        release.assemble(self.inbox, self.out)
+        path = self.out / "latest.json"
+        feed = release.read_json(path)
+        platform = feed["platforms"]["windows-x86_64"]
+        url = platform["url"]
+        for field, value in (
+            ("url", url.replace("https:", "http:")),
+            ("url", url.replace("github.com", "example.invalid")),
+            ("url", url.replace("v0.1.0", "v0.1.1")),
+            ("url", feed["platforms"]["darwin-aarch64"]["url"]),
+            ("signature", "different"),
+        ):
+            with self.subTest(value=value), self.assertRaises(SystemExit):
+                release.write_json(path, {**feed, "platforms": {
+                    **feed["platforms"], "windows-x86_64": {**platform, field: value},
+                }})
+                release.verify_feed(self.out, "0.1.0", self.key)
+
+
+@unittest.skipUnless(shutil.which("minisign"), "Requires the release verifier")
+class SignedUpdate(unittest.TestCase):
+    def test_verifier_accepts_original_and_rejects_different_bytes(self):
+        with TemporaryDirectory() as temp:
+            package = Path(temp) / "demo"
+            public, secret = Path(temp) / "sample.pub", Path(temp) / "sample.key"
+            package.write_bytes(b"example")
+            subprocess.run(["minisign", "-G", "-W", "-s", secret, "-p", public],
+                           check=True, capture_output=True)
+            subprocess.run(["minisign", "-S", "-s", secret, "-t", "test\tversion:0.1.0",
+                            "-m", package], check=True, capture_output=True)
+            key = base64.b64encode(public.read_bytes()).decode()
+            signature = base64.b64encode(package.with_suffix(".minisig").read_bytes()).decode()
+            release.verify_update(package, signature, key, "0.1.0")
+            package.write_bytes(b"changed")
+            with self.assertRaises(subprocess.CalledProcessError):
+                release.verify_update(package, signature, key, "0.1.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

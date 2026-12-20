@@ -22,8 +22,13 @@ pub(crate) fn cancel_official_voice_download(
         .cancel(request.parse().map_err(|_| INVALID)?)
 }
 
-// Enable only after rights review and independent verification of the HF commit.
-const RELEASE: Option<Pin> = None;
+// Byte-identical to the anonymously verified Dataset commit. Set to None to withdraw.
+static RELEASE: Option<Pin> = Some(Pin {
+    repo: "yexiyue/castglean-voices",
+    commit: "8f1aa0d0538c0d1eacaec98f7e10650aa83f5c2d",
+    sha256: "98193cf26704452db84a02737dea32d8063004b23d49101f62fefcdf7df99f80",
+    json: include_bytes!("official/catalog.json"),
+});
 const UNPUBLISHED: &str = "official_unpublished";
 const INVALID: &str = "official_invalid";
 const IO: &str = "official_io";

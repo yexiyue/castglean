@@ -4,3 +4,5 @@
 - [Candle](https://github.com/yexiyue/candle) 来自 CastGlean 固定的 fork，适用 MIT 或 Apache-2.0。
 - Windows 统一安装包包含 CastGlean 的 CUDA 推理进程。启用 CUDA 时从 NVIDIA 下载运行库，适用 [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/archive/13.0.2/eula/index.html)。
 - UI 包含仓库 `licenses/` 下列出的第三方组件。模型权重由应用运行时准备，适用模型各自条款。
+- [CastGlean 中文参考音色](https://huggingface.co/datasets/yexiyue/castglean-voices)可选下载，安装包仅含音色目录。原声、试听和参考包采用独立的非商业条款，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。
+- 音色制作使用 [Qwen 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)、[Qwen 1.7B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) 和 [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) 的 [GGUF 量化版本](https://huggingface.co/DennisHuang648/VoxCPM2-GGUF)。模型卡标注的 Apache-2.0 与音频使用条款分开适用。具体修订见音色仓库。

@@ -1,0 +1,2156 @@
+{
+  "groups": {
+    "mature-f": [
+      "mature-f-01",
+      "mature-f-02",
+      "mature-f-03",
+      "mature-f-04",
+      "mature-f-05"
+    ],
+    "mature-m": [
+      "mature-m-01",
+      "mature-m-02",
+      "mature-m-04"
+    ],
+    "narrator": [
+      "narrator-01",
+      "narrator-02",
+      "narrator-04"
+    ],
+    "young-f": [
+      "young-f-01",
+      "young-f-02",
+      "young-f-03",
+      "young-f-04",
+      "young-f-05",
+      "young-f-06"
+    ],
+    "young-m": [
+      "young-m-01",
+      "young-m-02",
+      "young-m-03",
+      "young-m-04",
+      "young-m-05"
+    ]
+  },
+  "minClient": "0.1.0",
+  "quality": {
+    "bytes": 29695,
+    "path": "quality.json",
+    "sha256": "34b8994f5af3cbbf54e9daa1ba0b467a2212a14c39a5025309714784ac788a06"
+  },
+  "release": "1.0.0",
+  "stage": "selected",
+  "version": 1,
+  "voices": [
+    {
+      "age": "成熟",
+      "asset": "cg-narrator-01-eb2681f16c6e1f47",
+      "assetDigest": "be45fe4751ab61361a7443b0fe4d1bab88f22fec661728484f13f0494ceedd67",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/narrator/narrator-01.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 331476,
+          "path": "voices/narrator/narrator-01.voice",
+          "sha256": "c2e363c405e90f3744b7d4a39c18f06c91f0ff730b4d41d045154cf72529c21a"
+        },
+        "preview": {
+          "bytes": 447404,
+          "path": "voices/narrator/narrator-01.wav",
+          "sha256": "eb4be22a8dcd66c16b4738db10efa0139281619647159c452b1268e28f273195"
+        }
+      },
+      "fingerprint": "4abf4a50a1c4c928b7dd456b2699376f64084be31e4ad13f2dcb0737385a6ff1",
+      "gender": "男",
+      "id": "narrator-01",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "远川",
+      "pitch": "中低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "eb2681f16c6e1f472a2ccaad1e6a690090f0a1610d1eaa7a358c424b4eacf329",
+      "tags": [
+        "普通话",
+        "叙事",
+        "克制"
+      ],
+      "timbre": "沉稳温厚",
+      "transcript": "沿着河岸往北走，穿过一片老槐树，就能看见那座白色的灯塔。",
+      "transcriptSha256": "1da24470f7d119e935d9bcaef80318c23045d9f382c6b7f35b1b2651997e8fc5"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-narrator-02-b295430f043bb9c9",
+      "assetDigest": "65f26760e6cee448d8de56e4a6f8d809c7cdc7c5e5b32329a65bd22e48b6bafd",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/narrator/narrator-02.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 289232,
+          "path": "voices/narrator/narrator-02.voice",
+          "sha256": "0cbd92b567df10d0b9c3a61fedbc845f310dbffd17f348868a307073b1666659"
+        },
+        "preview": {
+          "bytes": 433004,
+          "path": "voices/narrator/narrator-02.wav",
+          "sha256": "eab997c6f26ab4d2c0664ecd01c4bf504d3e9d4e2c572ad633dbb2158d721b36"
+        }
+      },
+      "fingerprint": "5641c6a2b424069804d36a4e8b265d151ff94928ad9dd939f956d7cbcb1683cc",
+      "gender": "女",
+      "id": "narrator-02",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "晴汀",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "b295430f043bb9c9fdd0cdf93f2ba39a26ff8cbd9ba024d9bbf13de73f72375b",
+      "tags": [
+        "普通话",
+        "温暖",
+        "细腻"
+      ],
+      "timbre": "温柔清透",
+      "transcript": "清晨的阳光慢慢移过窗台，搁在杯子旁的那封信，已经拆开了。",
+      "transcriptSha256": "ef4054a0484a576281578c6655e48ddd6807754f7fffd48d1af850926edea5db"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-narrator-04-fdf9e90f5d138f13",
+      "assetDigest": "72d5196be20e4dd49b270ec3c718050bbb491535e9501ea5d2b278793a3615d6",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/narrator/narrator-04.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 277716,
+          "path": "voices/narrator/narrator-04.voice",
+          "sha256": "ddfa80c151003ae0aded8d1c9b642b22880dbc580386429a8861c46fc4c8d2d9"
+        },
+        "preview": {
+          "bytes": 390764,
+          "path": "voices/narrator/narrator-04.wav",
+          "sha256": "cf78f97f689100cc2920c2327d9c891bff081162e1b26c4abb571699b201a4b2"
+        }
+      },
+      "fingerprint": "e75e2ea567f60698596354c4cbcf7c9649524663402aa1724d93a53102f91f32",
+      "gender": "男",
+      "id": "narrator-04",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5760,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5760,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5760,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5760,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "景衡",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "fdf9e90f5d138f1337fcd8d562ee9476f020f213aa601f918f3d6f7c90c60bfb",
+      "tags": [
+        "普通话",
+        "纪实",
+        "客观"
+      ],
+      "timbre": "明晰坚实",
+      "transcript": "每年开春，冰封的湖面逐渐消融。第一群候鸟会在这里停留几天。",
+      "transcriptSha256": "046b3edddc3da54c2bbaefaf5ba9dd5ce444a06c742e98ad9cbe46f1fc054128"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-m-01-57b242fa34d0e94c",
+      "assetDigest": "663aee4d48b675a99f81c1e64bcf4cf73d04ddab08e7b588912b247aed592782",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-m/young-m-01.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 235476,
+          "path": "voices/young-m/young-m-01.voice",
+          "sha256": "8a651aa64e0c628e6c1803cc48d03ec87d0b69b90850fc752204255b6cd0f5af"
+        },
+        "preview": {
+          "bytes": 340844,
+          "path": "voices/young-m/young-m-01.wav",
+          "sha256": "123755f6c7fe2767d408ab9f29daaa1740d4d4029747f544d5954a37197f1a30"
+        }
+      },
+      "fingerprint": "72e0f7558a3710720532b0c8a9a7d94dcf31fbff96e8a0b0ec363335ae0a1c50",
+      "gender": "男",
+      "id": "young-m-01",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4880,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "时栩",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "57b242fa34d0e94c2ec81e08accd732c762ee6ce1888e367e1a380e54ecaadad",
+      "tags": [
+        "普通话",
+        "自然",
+        "爽朗"
+      ],
+      "timbre": "清朗利落",
+      "transcript": "先把地图收好吧，我记得这条路。再过两个路口，咱们就到车站了。",
+      "transcriptSha256": "44587f65dd7ff34d5bbdb4dc643495450c742a5fd5d24b0f9089d35d954bc64c"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-m-02-64347b2d360993e2",
+      "assetDigest": "33d0705d8b76e79d2d67c2486528f19da07cb8e806abbb148ded86a2bfcfff45",
+      "engine": "voxcpm",
+      "files": {
+        "license": {
+          "bytes": 419,
+          "path": "voices/young-m/young-m-02.license.json",
+          "sha256": "ad4b59bfbed59917adfa73d782f2285cc1ec100bb91d267befbbad0967e1eb69"
+        },
+        "package": {
+          "bytes": 415934,
+          "path": "voices/young-m/young-m-02.voice",
+          "sha256": "9bc35717d896c2c1a80328832c03c9c49bc15dc805043a468ef585c399268d8a"
+        },
+        "preview": {
+          "bytes": 370124,
+          "path": "voices/young-m/young-m-02.wav",
+          "sha256": "2480e94143dc7fe62bd674057b1dfa631f6a845a6e49df5050ac14eee6ffa31f"
+        }
+      },
+      "fingerprint": "1d6d7275e426dda8ea45fae057255f89266eae61e87d0c2dbe9c9bc00dfe2b50",
+      "gender": "男",
+      "id": "young-m-02",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4320,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4320,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4320,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4320,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "屿寒",
+      "pitch": "中低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "64347b2d360993e25f8226977532061f9178c4340575cd250af83f7511682f96",
+      "tags": [
+        "普通话",
+        "克制",
+        "疏离"
+      ],
+      "timbre": "冷淡清冽",
+      "transcript": "把信放在桌上就好。等天亮了，我会亲自把它送到对岸。",
+      "transcriptSha256": "f4538541126b60496978b5b88822a14eb3ad829a9eac207aaccb907de94e8aa7"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-m-03-9456c82e80615425",
+      "assetDigest": "33704fd4b55144b19750036feac2122f3a98e04540b7bba00f6d0ac16dd6731b",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-m/young-m-03.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 220116,
+          "path": "voices/young-m/young-m-03.voice",
+          "sha256": "dd337556c4fbe5b08d713bc5bbb4be538bee27128a3ae106f2f1f3355a6ae052"
+        },
+        "preview": {
+          "bytes": 353324,
+          "path": "voices/young-m/young-m-03.wav",
+          "sha256": "4998a51fddc17da2cd4143b8d1844da6cfc44fc0e620a2d867a5e8f984048e09"
+        }
+      },
+      "fingerprint": "f748b012e6be5fb549b596d02cab1c18971ad301cdf7cf1dea91261c34f57320",
+      "gender": "男",
+      "id": "young-m-03",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "向阳",
+      "pitch": "中高",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "9456c82e8061542505166c08d5bd7a1c73e70a1a85e71a469d38ef20b80b0c1b",
+      "tags": [
+        "普通话",
+        "运动感",
+        "外向"
+      ],
+      "timbre": "阳光明快",
+      "transcript": "今天的风正合适，咱们去海边吧。我刚学会了怎么把帆升起来。",
+      "transcriptSha256": "97c32993767891867000c22769dd5fb442cb251fad3caeb2578ba87021e6ed76"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-m-04-04cc5c232992b765",
+      "assetDigest": "9ab471200d1b6c691ca9ae8c13c72423e88b9a6285c8a89a06dcc96b929f6968",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-m/young-m-04.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 293061,
+          "path": "voices/young-m/young-m-04.voice",
+          "sha256": "a1aaef2d8194da7ee1761701803e32e24c9f151d54d650da345c1d88e735e45d"
+        },
+        "preview": {
+          "bytes": 378764,
+          "path": "voices/young-m/young-m-04.wav",
+          "sha256": "967d8862cc45963b35e407b18489680303d671d541058dee7ff8ee2a30457ba3"
+        }
+      },
+      "fingerprint": "e50bbe284b9d4b8ed96ff866031c42b2f59a1e01f676542ef546304c241a6387",
+      "gender": "男",
+      "id": "young-m-04",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6080,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6080,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6080,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6080,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "墨岩",
+      "pitch": "低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "04cc5c232992b76501859e8aeca5e7dee574811b11d49370185a147acd2d0670",
+      "tags": [
+        "普通话",
+        "内敛",
+        "笃定"
+      ],
+      "timbre": "低沉磁性",
+      "transcript": "别担心，绳子已经系牢了。你先上去，我在下面接着你。",
+      "transcriptSha256": "3d4c2b29aee5d8a6aeb0a9736e6bcbacda7826eed12df9e9e65b4f8a07d3748c"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-m-05-f57f4fa858b26396",
+      "assetDigest": "b10baeda93c853a38c62e86edd106f0cabbc27bd910a5fdecef6e17f03a67bb5",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-m/young-m-05.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 289226,
+          "path": "voices/young-m/young-m-05.voice",
+          "sha256": "b5959436844131f6bef99ded9b63db4688ffb449296cf6f8518a225fcac75d1d"
+        },
+        "preview": {
+          "bytes": 406124,
+          "path": "voices/young-m/young-m-05.wav",
+          "sha256": "fd09103e8cb8b61e2e39aaf1a269d29c2dddd6c39fc028cbd86c3b19c94479a4"
+        }
+      },
+      "fingerprint": "a7a7ff0201b3a9d8cb9ed6843b7a9621775c63fb04c9b433a7311c8e0b3847a9",
+      "gender": "男",
+      "id": "young-m-05",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "reason": "同稿回读存在待核对的差异，暂不自动推荐。",
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "failed",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6000,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "书言",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "f57f4fa858b26396f5b81d25913c5c2537c32cffb42afecf823a0b7a94968e95",
+      "tags": [
+        "普通话",
+        "谦和",
+        "细致"
+      ],
+      "timbre": "儒雅温润",
+      "transcript": "这幅画我见过，落款在左下角。请把灯移近些，字就清楚了。",
+      "transcriptSha256": "cb2ea971ce10cfa6772fbdea9f42d16e416ef6cf471c74478443eb80b59ae1fc"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-01-43450634e13034af",
+      "assetDigest": "c47c85a3738e9ef5773ebbe83f27572007a25e10252d77f9d409ba146606feab",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-01.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 343002,
+          "path": "voices/young-f/young-f-01.voice",
+          "sha256": "ebb2a3a44ef9f4a49bebf57da08e93994ae935c39896fbaa54ef3190bbfdda88"
+        },
+        "preview": {
+          "bytes": 384044,
+          "path": "voices/young-f/young-f-01.wav",
+          "sha256": "c0f719110def0b973fd9b79d45f145a24f1b344759f5d405404c38a4b1c06be9"
+        }
+      },
+      "fingerprint": "783460348b0b940fd4350b13969d20a1f75fe6c618242f48bfd404491840155b",
+      "gender": "女",
+      "id": "young-f-01",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 7120,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 7120,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 7120,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 7120,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "小榆",
+      "pitch": "中高",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "43450634e13034afdc6b482ef8917f8338b1c52d937c7cea04b6207914063a4d",
+      "tags": [
+        "普通话",
+        "轻快",
+        "亲切"
+      ],
+      "timbre": "清甜明亮",
+      "transcript": "你看，门口那只小猫又来了。它好像认得我，每次见面都跑得特别快。",
+      "transcriptSha256": "bfced634380700af6a1acebc59f785150b01df2daffb718a96f3b1dbe474fa47"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-02-3b1cf248676091f7",
+      "assetDigest": "e7095a0cddf8776263e7d0095397a45c89037597655be1c6a8d55e4ff4b80dda",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-02.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 296910,
+          "path": "voices/young-f/young-f-02.voice",
+          "sha256": "36670abcf4f7818a5d801c0db169f4a68d1e6faf0488ff96c29c32487404ef7d"
+        },
+        "preview": {
+          "bytes": 409964,
+          "path": "voices/young-f/young-f-02.wav",
+          "sha256": "a93b5a39676c79df4081b5dd6488b9988ee77d75dfcaec2552b650ca78db0064"
+        }
+      },
+      "fingerprint": "ccaac3d9031bf581cc42c2eecaa82315934e0c4cb87990e285d7f12d8dbe4ae2",
+      "gender": "女",
+      "id": "young-f-02",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6160,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6160,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6160,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6160,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "清和",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "3b1cf248676091f7a10573ab916969119f192927cbc43b9579682d10f4ea6425",
+      "tags": [
+        "普通话",
+        "理性",
+        "沉着"
+      ],
+      "timbre": "知性澄澈",
+      "transcript": "这一页的日期写错了，应该往前推两天。我把原稿拿来给你看。",
+      "transcriptSha256": "04d6a398f8b2e5ef68b9c66f6b550d56281752b7a8b53db6296b693af11fe4c3"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-03-f33d3f4492416889",
+      "assetDigest": "49134f6d640ecbcaedb1e2a4ddd829360b0a9389d7bb6be4f5798fbab37ebb63",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-03.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 273864,
+          "path": "voices/young-f/young-f-03.voice",
+          "sha256": "82cc9add1f1a19241ada119a5438a222d8a4d4fceec82c7c3a6957d53b76fad5"
+        },
+        "preview": {
+          "bytes": 440204,
+          "path": "voices/young-f/young-f-03.wav",
+          "sha256": "386c216a7927dd6358e1cfa21a4185ec9e3d532df779082c643e446db8ee3b97"
+        }
+      },
+      "fingerprint": "30bd947a892a48ca4830e91023d7fa6cc7d99aac58ee0661ca70ccfb441a4f19",
+      "gender": "女",
+      "id": "young-f-03",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5680,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5680,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5680,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5680,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "素雪",
+      "pitch": "中高",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "f33d3f4492416889e158d1a376959b5d532eac5e160f74a4f5ebf9a20c7e2297",
+      "tags": [
+        "普通话",
+        "淡然",
+        "疏远"
+      ],
+      "timbre": "清冷纤细",
+      "transcript": "山上的雪还没有化。你要找的那个人，昨天就已经走了。",
+      "transcriptSha256": "1539c23be853d0839aca262ebb9146cf283c1d7292ad22fbbeba1ef1a8043a23"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-04-9d8efda5ec3d4bd9",
+      "assetDigest": "33cb1789abc868313cdb1f09095225789bf8c97e6b5998d06c8e456bf40a8065",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-04.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 270026,
+          "path": "voices/young-f/young-f-04.voice",
+          "sha256": "99cabd3dd620138e9918d767453fa1e7f975c49c25c89bc6e222440b20927c80"
+        },
+        "preview": {
+          "bytes": 421004,
+          "path": "voices/young-f/young-f-04.wav",
+          "sha256": "470b7dbda7ea11857892c87d219fa8c0f1ec9392f0cd2a7dbc4e9d86f72ee810"
+        }
+      },
+      "fingerprint": "d705f9f93bb343ef335c199ca43f073b4ee4077f43a35e198e9dc0d7673653fb",
+      "gender": "女",
+      "id": "young-f-04",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5600,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5600,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5600,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5600,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "桃禾",
+      "pitch": "高",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "9d8efda5ec3d4bd9111e5301b2e999efa7b100be59ea40315ee8f4debd885b5a",
+      "tags": [
+        "普通话",
+        "俏皮",
+        "灵动"
+      ],
+      "timbre": "活泼脆亮",
+      "transcript": "快来看，屋檐下有个鸟窝！我数了好几遍，里面有四只小鸟。",
+      "transcriptSha256": "aa680b9c9ad348d3f6322dc398c41d8da05d7f19e3a6ddb38a513b8c97ca157c"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-05-be7fd49424a0dd35",
+      "assetDigest": "54ff70793862efaf4e0834029c504d9c7997be0fad618c466a7ff0dc8b7eefe4",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-05.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 316110,
+          "path": "voices/young-f/young-f-05.voice",
+          "sha256": "aa3d2750ed5da364c68a2fa9833b0832da00c050fb5ef1890afe93727fa49e89"
+        },
+        "preview": {
+          "bytes": 436844,
+          "path": "voices/young-f/young-f-05.wav",
+          "sha256": "db9e7c7e601053ca978b79adb2abf2e90829256f4fbe1b45da81fd1ee5258bea"
+        }
+      },
+      "fingerprint": "a3edcc66a590b95e693c401d5f035f6521605bbe608e92a7ccc38e54fc4cd51e",
+      "gender": "女",
+      "id": "young-f-05",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "溪宁",
+      "pitch": "中低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "be7fd49424a0dd358a541958c15abc8a9ef18136a67f6483429fba5247de3aac",
+      "tags": [
+        "普通话",
+        "体贴",
+        "安抚"
+      ],
+      "timbre": "温柔绵软",
+      "transcript": "汤还热着呢，先喝一点吧。你要是累了，我就坐在这儿陪你。",
+      "transcriptSha256": "7f7ce0f8810308edd355359d4b6e83cc2bcae54cd9b8634ff0f818df142ab5c2"
+    },
+    {
+      "age": "青年",
+      "asset": "cg-young-f-06-1f5a24760432e722",
+      "assetDigest": "3569a771bd76a8602a67e9b9837129bba07ef3e3c261d63b4ecddeef2c5ede40",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/young-f/young-f-06.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 254670,
+          "path": "voices/young-f/young-f-06.voice",
+          "sha256": "4f2a644dfeffcda8069f8e8ed4638aacfc3deacaf8e3507765e864e5d9a8afa7"
+        },
+        "preview": {
+          "bytes": 362924,
+          "path": "voices/young-f/young-f-06.wav",
+          "sha256": "283d7cfc23271ffa44b38b5d1acecddd7c2e70b5fd6e9ec69364fb7697e0d792"
+        }
+      },
+      "fingerprint": "c8df70cc116bcfa81fab6088270c1413fb7c154c4b5e1124ccca45b3972c1b15",
+      "gender": "女",
+      "id": "young-f-06",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5280,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5280,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5280,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5280,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "凌初",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "1f5a24760432e722be932a4392a5adf28bf6af4e3fdef3160143e2ecde7656e2",
+      "tags": [
+        "普通话",
+        "果断",
+        "利落"
+      ],
+      "timbre": "干练有力",
+      "transcript": "名单已经核对过了。你带第一队从东门走，我去广场接应大家。",
+      "transcriptSha256": "f8dcb6b06be59940a8defb3afcdf0eb1caa66284b356a01f6d4599c4acad388f"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-m-01-4acaff4eacd191f9",
+      "assetDigest": "db6ee87ece403f30c10ba4e1693d759b0f22ca14ef939da572fa98e2a063e235",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-m/mature-m-01.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 281547,
+          "path": "voices/mature-m/mature-m-01.voice",
+          "sha256": "9993d16df29f640302941a5a7a1be369091a1261408b0a62ad2725541b3295e9"
+        },
+        "preview": {
+          "bytes": 413804,
+          "path": "voices/mature-m/mature-m-01.wav",
+          "sha256": "7074470d685146ddf2ca81b5ba0cb01d5cdf74288dece3bd0f79967ca7669a13"
+        }
+      },
+      "fingerprint": "eba4b63e032fad0dfaf8ad1884b4d1e23121d3a96e2376c03cae03e07a924c6a",
+      "gender": "男",
+      "id": "mature-m-01",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "reason": "同稿回读存在待核对的差异，暂不自动推荐。",
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "failed",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "峻庭",
+      "pitch": "低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "4acaff4eacd191f94878f2db82ed689cb684bb4c0947149fadb84ea977f7be6e",
+      "tags": [
+        "普通话",
+        "庄重",
+        "决断"
+      ],
+      "timbre": "威严沉着",
+      "transcript": "这里的事情我来处理。请各位回到座位上，听他把话讲完。",
+      "transcriptSha256": "db62db08f6ded3e637f999c1bfd44111cde43cef4c7cef7408028bcd8d564c85"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-m-02-b55dedb04d240a92",
+      "assetDigest": "b22dc5feb497116c2d241e5508336220c51fcef1ea39ea7982ccff9ef88193f6",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-m/mature-m-02.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 412116,
+          "path": "voices/mature-m/mature-m-02.voice",
+          "sha256": "36689b480bbde2bd8bde813c002bd583925956201648b5004d4147ca8a462b6a"
+        },
+        "preview": {
+          "bytes": 413804,
+          "path": "voices/mature-m/mature-m-02.wav",
+          "sha256": "d2d384ead3954a2a40124d83d7cd2e04494d403a8b1f0b1ae19f878051967c41"
+        }
+      },
+      "fingerprint": "2b0945b2ba3e719771e888b4729ef5e5aa32aeedcbb70dad25c7b034cbe188cc",
+      "gender": "男",
+      "id": "mature-m-02",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 8560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 8560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 8560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "reason": "同稿回读存在待核对的差异，暂不自动推荐。",
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "failed",
+          "use": "clone"
+        }
+      ],
+      "name": "望海",
+      "pitch": "中低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "b55dedb04d240a928faab41d6954ce9602199b4e9362fba9b033d774be798beb",
+      "tags": [
+        "普通话",
+        "朴实",
+        "感慨"
+      ],
+      "timbre": "沧桑粗粝",
+      "transcript": "当年我出海的时候，码头还很小。如今连那条老街也找不到了。",
+      "transcriptSha256": "9f5186cf6657e3ee4accc09ae117fa2502275f637c049f1e4eec8692670e6343"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-m-04-44ce53853d32a6f6",
+      "assetDigest": "13ed5a9fa1d25bfc7d6a0d719c49c1524d44d2382759e74f647b43616c139c83",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-m/mature-m-04.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 323796,
+          "path": "voices/mature-m/mature-m-04.voice",
+          "sha256": "c8addbb9f4a465522a302a10114f4f8aea0439a3eb6ca4422b81d67cb427aa1a"
+        },
+        "preview": {
+          "bytes": 448364,
+          "path": "voices/mature-m/mature-m-04.wav",
+          "sha256": "f4a55e4f41092c7b6a2d7a5a781e2dbb401f79f3f239f0d57cf7127c5d8962c5"
+        }
+      },
+      "fingerprint": "76aacb7174c7d0144795cf613962012ed1d4fc14891f27ac9e42f54cb4590631",
+      "gender": "男",
+      "id": "mature-m-04",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6720,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6720,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6720,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6720,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "文柏",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "44ce53853d32a6f60b60af5d2c606fa5856561ab37fa080d93f72c1b431a4a38",
+      "tags": [
+        "普通话",
+        "书卷气",
+        "平和"
+      ],
+      "timbre": "儒雅醇和",
+      "transcript": "这本书是朋友送给我的。你翻到最后一页，还能看见他的题字。",
+      "transcriptSha256": "5f9c03774ea56022caf1c783b8773734e6e9bbc1eb4ef5c07638f585ee5136b4"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-f-01-f2ffb1f5708c6ef2",
+      "assetDigest": "26c981c195166b54b9eb4592b6c17ce30a47de35004e60a37687614bac0db1b4",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-f/mature-f-01.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 262350,
+          "path": "voices/mature-f/mature-f-01.voice",
+          "sha256": "08afb01c62d969e7cbddac6ceb0da0e554d4d8c4879e8326250c24f2ead4f01b"
+        },
+        "preview": {
+          "bytes": 436844,
+          "path": "voices/mature-f/mature-f-01.wav",
+          "sha256": "9295486596ac9cb81d4e8527b485f1c6e9469ebd95f3340b8cd731ec04b29126"
+        }
+      },
+      "fingerprint": "5360838594c6f540be8d876118c972813f1ac07a330aea0038d783ca39bf7ee0",
+      "gender": "女",
+      "id": "mature-f-01",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5440,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5440,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5440,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5440,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "明仪",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "f2ffb1f5708c6ef2e2fd06c37303b60e6226f9f96e00ac11b2dbe962c211f2a3",
+      "tags": [
+        "普通话",
+        "正式",
+        "从容"
+      ],
+      "timbre": "端庄圆润",
+      "transcript": "今天请大家来到这里，是想把这段往事，从头到尾说个明白。",
+      "transcriptSha256": "42ab916507de987089b5ec6cccf05854b5acc472474a3d5943857f4d36c30e2c"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-f-02-972eec378c808e50",
+      "assetDigest": "7262470dceb5caaab1ca5eb545fedfea6d4f570bc4ce776be7f3543ab7466fde",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-f/mature-f-02.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 281556,
+          "path": "voices/mature-f/mature-f-02.voice",
+          "sha256": "144c6f23496527d3a763564eb4fcfa752442c8d5cbb4fb37deaadf0878af43e6"
+        },
+        "preview": {
+          "bytes": 440684,
+          "path": "voices/mature-f/mature-f-02.wav",
+          "sha256": "b0e047e580eaf1d7e08ae758a3b7d143035d46fd045f2a004653786eb1437c79"
+        }
+      },
+      "fingerprint": "a1e2cc9b2769d0689b0e87ef7b2cb998cff556063ecdbc89cfa52c3bf231d9d3",
+      "gender": "女",
+      "id": "mature-f-02",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5840,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "晚棠",
+      "pitch": "中低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "972eec378c808e50da58d6fe2370523502ac539d8e72ede6e1a9ef3439bd7250",
+      "tags": [
+        "普通话",
+        "松弛",
+        "体谅"
+      ],
+      "timbre": "成熟醇暖",
+      "transcript": "我年轻的时候也常常这样，心里有了主意，就什么都顾不上了。",
+      "transcriptSha256": "5e286b1ae37f8dc110cc8889c8c945016449ba054f3dcf4e136d4c36d0f40e5f"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-f-03-48d049a89134d17f",
+      "assetDigest": "b39bd1c12626c4f6e99c4de7520c8580daddd618bd3560bd7a03b75f4d10dcee",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-f/mature-f-03.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 258507,
+          "path": "voices/mature-f/mature-f-03.voice",
+          "sha256": "27e6f6400910ffebadc2ac1c886f21ad91605073b946bdab372ff98a4f62ece6"
+        },
+        "preview": {
+          "bytes": 413324,
+          "path": "voices/mature-f/mature-f-03.wav",
+          "sha256": "b2c3ba4f78fd46c4b0628ff6b9e669b0629a18f011dcf20b2210c833064d63da"
+        }
+      },
+      "fingerprint": "479866405fc6dd6bdf0e58569601aa6c21e826de3fb47cc8e48e96de28a3118a",
+      "gender": "女",
+      "id": "mature-f-03",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5360,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5360,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 5360,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 5360,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "砚秋",
+      "pitch": "中高",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "48d049a89134d17fee96c2a57b92bff7c3f1c44c082522885c5ec8ad8789390e",
+      "tags": [
+        "普通话",
+        "严厉",
+        "果断"
+      ],
+      "timbre": "强势锐利",
+      "transcript": "把门关上，先别打断我。今天咱们必须把这笔账算清楚。",
+      "transcriptSha256": "0fcc339330fa865a38ff40f1b81aa4bde4f8b08c1c51515036b5c0e7daae54b9"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-f-04-6d2af4f9447a510f",
+      "assetDigest": "c78d8ab8547a8e0cdb37fb821307f91dd2643e14470b753744885966891e182f",
+      "engine": "qwen-voicedesign",
+      "files": {
+        "license": {
+          "bytes": 429,
+          "path": "voices/mature-f/mature-f-04.license.json",
+          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+        },
+        "package": {
+          "bytes": 220104,
+          "path": "voices/mature-f/mature-f-04.voice",
+          "sha256": "276aef291101734a0de29a84d1d2b1973f4efeb2c05b652faa79d77684950f13"
+        },
+        "preview": {
+          "bytes": 409484,
+          "path": "voices/mature-f/mature-f-04.wav",
+          "sha256": "f7c1064520ede6d8038bbf1087ea7811f23789a8a33a87624097397993cf524d"
+        }
+      },
+      "fingerprint": "5503f2d1418e91baf58595f45f2d476e32ba1b37caf0abc2a8f9167218064e92",
+      "gender": "女",
+      "id": "mature-f-04",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 4560,
+          "referenceRate": 24000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "桂兰",
+      "pitch": "中",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "6d2af4f9447a510fc7ea341d3bb42b4c4ce4a2259a4d64066950044ca8d1f90e",
+      "tags": [
+        "普通话",
+        "热心",
+        "健谈"
+      ],
+      "timbre": "亲切明快",
+      "transcript": "你们可算回来了！新摘的果子刚洗好，快来尝尝甜不甜。",
+      "transcriptSha256": "e6af26d5a74e1bae5c66572751f648878f433a1e1bdafa728251df4f13b9494b"
+    },
+    {
+      "age": "成熟",
+      "asset": "cg-mature-f-05-fbceb9393c25bc1a",
+      "assetDigest": "c0d8c69aeadd828b8673f4c7ce7bdb3ac97107bb3af6a0846c8f6cd3efb0dc42",
+      "engine": "voxcpm",
+      "files": {
+        "license": {
+          "bytes": 419,
+          "path": "voices/mature-f/mature-f-05.license.json",
+          "sha256": "ad4b59bfbed59917adfa73d782f2285cc1ec100bb91d267befbbad0967e1eb69"
+        },
+        "package": {
+          "bytes": 630983,
+          "path": "voices/mature-f/mature-f-05.voice",
+          "sha256": "bf403981ac596cefcbd281a13167eaacd3d1e30bec66e633fc49aba254703805"
+        },
+        "preview": {
+          "bytes": 407084,
+          "path": "voices/mature-f/mature-f-05.wav",
+          "sha256": "bf8c56dfa3cbe25cc6e4dd3441b4f8dd8b20b8759cfe3918e43829cc6f34b6d2"
+        }
+      },
+      "fingerprint": "2f9df29ad626aaec1b1a44942ca97e931c7bfae733887a71ef2a9f1f87a14d9b",
+      "gender": "女",
+      "id": "mature-f-05",
+      "license": {
+        "attribution": "CastGlean",
+        "permissions": [
+          "redistribution",
+          "preview",
+          "cloning",
+          "synthesis"
+        ],
+        "source": "CastGlean 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      },
+      "matrix": [
+        {
+          "device": "metal",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6560,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "metal",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6560,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "qwen",
+          "language": "zh",
+          "model": "1.7b-base",
+          "referenceMs": 6560,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:fd4b254389122332181a7c3db7f27e918eec64e3:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        },
+        {
+          "device": "cpu",
+          "engine": "voxcpm",
+          "language": "zh",
+          "model": "2b-q8_0",
+          "referenceMs": 6560,
+          "referenceRate": 48000,
+          "revision": "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3",
+          "status": "tested",
+          "use": "clone"
+        }
+      ],
+      "name": "静澜",
+      "pitch": "低",
+      "previewIndex": 0,
+      "previewScript": "窗外的雨逐渐停了，广场上挤满了刚刚下班的人。他把手里的信收进口袋，沿着河堤慢慢向前走。",
+      "referenceSha256": "fbceb9393c25bc1af28e4cbdb2be93f1fbd1a801d037aa657564fda69ab07071",
+      "tags": [
+        "普通话",
+        "安定",
+        "内敛"
+      ],
+      "timbre": "沉静柔韧",
+      "transcript": "夜里风大，窗子我已经关好了。有什么事，等天亮以后再商量。",
+      "transcriptSha256": "674b1049248b0d2826fb45b4c3f2960266c44a3c94ae26edc53ae33e28b73970"
+    }
+  ]
+}

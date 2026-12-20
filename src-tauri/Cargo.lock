@@ -1388,7 +1388,7 @@ dependencies = [
 
 [[package]]
 name = "castglean"
-version = "0.1.0-rc.16"
+version = "0.1.0"
 dependencies = [
  "ag-ui",
  "anyhow",

@@ -6,5 +6,6 @@
   "cuda": "13.0.2",
   "cuda_cap": "120",
   "candidate_feed_tag": "v0.1.0-rc.16",
-  "cuda_manifest_sha256": "fce66717a81c510ffeb89ecc3e79849ab34af3b80139f750876d9033e31d71c2"
+  "cuda_manifest_sha256": "fce66717a81c510ffeb89ecc3e79849ab34af3b80139f750876d9033e31d71c2",
+  "stable_update_public_key_sha256": "76bd4c3354e9bc3cdda74efdeb1d2ff43a67d5811bd1fb97b74948bf1207a31c"
 }

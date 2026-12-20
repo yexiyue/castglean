@@ -103,6 +103,8 @@ UTF-8 JSON，按键排序、两空格缩进、保留中文、末尾换行。所�
 
 ## 公开目录与权限
 
+2026-12-20 发布的[首期中文音色 1.0.0](first-edition.md#公开交付)含实际发行物。下方两文件清单只记录首次建库，不能用于下载正式音色。
+
 2026-12-19 已获用户外发许可。在 Hugging Face 的网页端建立公开 Dataset [yexiyue/castglean-voices](https://huggingface.co/datasets/yexiyue/castglean-voices)，已验证账号可以写入。现有命令行凭据仍只可写[模型仓库](https://huggingface.co/yexiyue/talechime-resources/tree/main)。两个仓库独立维护，模型权重不进入音色目录。
 
 [仓库说明提交](https://huggingface.co/datasets/yexiyue/castglean-voices/commit/b75f2ce7b059b1dffe3e1f8d22d709d1a5a4cec8)只含以下两个文件。通过[匿名读取函数](../../../tools/official-voices/mirror.py)核对固定提交的身份、可见性和全部路径，下载两份文件后与上传前逐字节比较。另用未登录的 Git 客户端克隆公开仓库，确认全部三次提交只有说明或配置，未包含音频。实际检查 Git 属性时，嵌套的 WAV 和 .voice 使用大文件过滤器，三个类型的 JSON 均保留原始字节。组名、声音方向与数量和[制作表](../../../tools/official-voices/plan.json)一致。

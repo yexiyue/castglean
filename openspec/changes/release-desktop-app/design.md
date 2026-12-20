@@ -19,7 +19,7 @@
 | macOS `aarch64-apple-darwin` | DMG | CPU + 系统 Metal |
 | Windows `x86_64-pc-windows-msvc` | NSIS `setup.exe` | CPU 默认可用，CUDA 由模型中心按需准备 |
 
-两个系统的最低版本在核对部署目标后冻结，并在安装包验收中复核。Intel Mac、Windows ARM64 与 Linux 后续按需求和实机能力扩展。Windows 采用 Tauri 的 WebView2 下载引导，验证系统缺少 WebView2 时的安装路径并说明联网要求。用可用的代码签名服务签名和时间戳 Windows 可执行文件及安装器，记录实际 SmartScreen 行为。[Tauri Windows 安装包](https://v2.tauri.app/distribute/windows-installer/) · [Tauri Windows 签名](https://v2.tauri.app/distribute/sign/windows/)
+两个系统的最低版本在核对部署目标后冻结，并在安装包验收中复核。Intel Mac、Windows ARM64 与 Linux 后续按需求和实机能力扩展。Windows 采用 Tauri 的 WebView2 下载引导，验证系统缺少 WebView2 时的安装路径并说明联网要求。除首版例外，用可用的代码签名服务签名和时间戳 Windows 可执行文件及安装器，记录实际 SmartScreen 行为。[Tauri Windows 安装包](https://v2.tauri.app/distribute/windows-installer/) · [Tauri Windows 签名](https://v2.tauri.app/distribute/sign/windows/)
 
 CastGlean 的 Apple Silicon 安装包同时编译 TaleChime CPU 和 Metal。用户在章节音频设置中选择合成设备，首次默认为自动，按模型优先使用可用的 Metal。生成前检查和新任务提交均向 TaleChime 查询章内实际使用的模型是否支持 Metal。若不可用，设置和预检保留切回 CPU 的入口。两种设备使用同一个章节执行器、音频持久化、播放和 WAV 导出流程。任务冻结设备，续跑与重录沿用原设备；切换设备后发起新版本，跨设备的旧音频单元不参与沿用。Metal 随 macOS 提供，首次合成仍需准备模型权重。[宿主 Cargo 特性](../../../src-tauri/Cargo.toml) · [章节设备选择](../../../src-tauri/src/chapter_audio/plan.rs)
 
@@ -27,14 +27,16 @@ Windows CUDA 特性继续复用 TaleChime 与固定 Candle fork，首轮以 Koko
 
 ### Windows CUDA 推理与运行库边界
 
-- 桌面主程序沿用 Windows CPU 宿主，按需启动由同一发行版本构建和签名的 CUDA 推理进程。进程协议带版本、请求身份、有界队列和取消语义。Rust 宿主持有任务、资源身份和持久化，CUDA 子进程管理进程内模型及推理，输出经过校验后才由宿主采纳。宿主启动子进程时传入独立的音频暂存目录，加载模型时通过协议传入 Hub 缓存路径；进程退出或崩溃后按现有失败、取消和重试语义处理。
+- 桌面主程序沿用 Windows CPU 宿主，按需启动由同一发行版本构建、遵循同一平台签名策略的 CUDA 推理进程。进程协议带版本、请求身份、有界队列和取消语义。Rust 宿主持有任务、资源身份和持久化，CUDA 子进程管理进程内模型及推理，输出经过校验后才由宿主采纳。宿主启动子进程时传入独立的音频暂存目录，加载模型时通过协议传入 Hub 缓存路径；进程退出或崩溃后按现有失败、取消和重试语义处理。
 - 现有 TaleChime CLI 协议用于播放且不输出 PCM，验证可复用其类型和生命周期做法；正式宿主需要合成输出接口。优先验证从经校验私有目录启动签名 worker，使用宿主分配的暂存文件回交有上限、可验证的音频，宿主负责取消后的清理与发布。
 - 由模型中心区分显卡不适用、驱动需要更新、运行库待下载和真实探测通过。首次选 CUDA 时显示总大小并确认，随后在隔离的版本目录准备文件。固定组件来源、摘要、版本及引擎对应关系。优先从 NVIDIA 官方重分发组件端点取件，正式分发前逐组件核对许可；不要求用户安装 Toolkit。
 - 下载使用可重试的临时文件，续传只请求固定 URL 并核对响应范围。完整归档通过清单固定的 SHA-256 校验后再解包，DLL 校验通过后原子启用。推理进程从经验证的应用私有目录加载 DLL，使用受限搜索路径，不依赖系统 PATH 或 CUDA_PATH。已就绪版本可以离线复用，更换版本时保留上一份可用组件，应用更新不覆盖组件目录。
 - 统一包仅使用 `windows-x86_64` 更新目标。历史双包用户可手动安装当前候选包，继续使用原应用身份和工程目录。独立 CUDA 运行库按当前清单验证。
 - 新章节只在本次运行已确认 CUDA 就绪时选择 CUDA。续跑和重录使用原任务记录的设备，设备不可用时拒绝提交，已完成单元和采用版本继续可读。
 
-Developer ID Application 签名与 Apple 公证、票据装订服务于 Gatekeeper。应用包和 DMG 按 Apple 分发指引验证，确认更新归档内的应用也带正式身份和票据。Tauri 更新包另用更新私钥签名，公钥随应用内置。初次公开稳定版要求平台签名与更新签名通过，打标签前完成签名候选包实机验证。首轮候选使用 macOS ad-hoc 签名以便在 Apple Silicon 上运行，并跳过 Developer ID、公证与装订。Windows 候选跳过 Authenticode。按安装测试设备实际出现的 Gatekeeper 和 SmartScreen 提示记录安装步骤。[Apple DMG 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/) · [Tauri Updater](https://v2.tauri.app/plugin/updater/)
+Developer ID Application 签名与 Apple 公证、票据装订服务于 Gatekeeper。应用包和 DMG 按 Apple 分发指引验证，确认更新归档内的应用也带正式身份和票据。Tauri 更新包另用更新私钥签名，公钥随应用内置。除下述例外，稳定版要求平台签名与更新签名通过，打标签前完成签名候选包实机验证。首轮候选使用 macOS ad-hoc 签名以便在 Apple Silicon 上运行，并跳过 Developer ID、公证与装订。Windows 候选跳过 Authenticode。按安装测试设备实际出现的 Gatekeeper 和 SmartScreen 提示记录安装步骤。[Apple DMG 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/) · [Tauri Updater](https://v2.tauri.app/plugin/updater/)
+
+发行人于 2026-12-20 授权仅 `v0.1.0` 采用 macOS ad-hoc 临时签名、未公证，Windows 主程序、安装器和独立 worker 不使用 Authenticode。客户端保留稳定应用标识、稳定源和独立的正式更新签名。构建仍核对 macOS 代码签名完整性和架构、Windows 依赖、双平台更新签名、签名版本与发布摘要。发布说明显著标明 Gatekeeper 和 SmartScreen 可能阻止安装，并逐项披露缺少的真机证据。后续稳定标签不会继承例外。
 
 更新私钥由维护者生成并保留可恢复的离线备份，CI 仅在受保护的签名任务读取密钥与密码。Apple 凭据用独立 secrets 和临时钥匙串，构建后清理。测试夹具使用测试密钥。Apple 证书续期与 updater 信任根迁移分别记录。更新私钥丢失或泄露时，现有客户端无法凭一个新的公钥安全恢复更新信任，走官方重新下载安装路径并公告；密钥仍可信时用签名的更高版本推动修复。实施时核对仓库可用的 GitHub 环境权限，维护者通过推送版本标签明确触发发布，CI 以标签准入规则控制签名环境。[GitHub Actions 安全用法](https://docs.github.com/en/actions/reference/security/secure-use)
 
@@ -51,7 +53,7 @@ Release 页面标题采用 `CastGlean vX.Y.Z`。仓库中为每一版审阅面�
 
 | 资产 | 用途 |
 | --- | --- |
-| `CastGlean_<version>_aarch64.dmg` | 面向用户。签名、公证和装订后的首次安装文件 |
+| `CastGlean_<version>_aarch64.dmg` | 面向用户。首次安装文件，平台签名按本版本策略核实 |
 | `CastGlean_<version>_aarch64.app.tar.gz` 及 `.sig` | 面向更新器。来自同一构建的 macOS 应用归档与对应签名 |
 | `CastGlean_<version>_x64-setup.exe` 及 `.sig` | Windows NSIS 安装器及更新签名。签名完成的同一安装器字节同时用于手动安装和更新 |
 | `latest.json` | 更新元数据。记录版本、更新摘要、发布时间及 `darwin-aarch64` 和 `windows-x86_64` 各自的版本固定下载 URL 与签名内容 |
@@ -84,5 +86,5 @@ Release 页面标题采用 `CastGlean vX.Y.Z`。仓库中为每一版审阅面�
 
 1. 固定发布版本、依赖、首发系统范围与签名设备/权限，建立构建、草稿与晋级入口。
 2. 运行候选 A → B。在两平台分别下载候选安装包，准备 Kokoro，导入可公开 TXT，生成、播放、局部修正和导出。通过应用的真实更新 UI 升级，复查工程、采用版本、停顿、设置、音色、模型缓存及 WAV。分别保留成功以及中断、错误签名和活动任务保护的证据。
-3. 以通过实机验收的候选为依据推送稳定标签。CI 校验签名与草稿摘要，公开同一批字节并复查匿名下载、版本化 URL 与 Latest。按公开资产实际摘要复验两个安装包的干净安装、首次启动和单章闭环。首个稳定客户端检查当前版本，应显示已经是最新版本。
+3. 除首版按已授权范围披露未测项外，以通过实机验收的候选为依据推送稳定标签。CI 校验签名与草稿摘要，公开同一批字节并复查匿名下载、版本化 URL 与 Latest。按公开资产实际摘要复验两个安装包的干净安装、首次启动和单章闭环。首个稳定客户端检查当前版本，应显示已经是最新版本。
 4. 用下一稳定版补做稳定 A → B，并在发布验收记录中注明真实版本、系统、资产摘要和数据回读结果。

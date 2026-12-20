@@ -41,4 +41,24 @@ Apple Silicon 上用每个参考分别合成短对白、数字、长旁白与情
 
 ## 公开交付
 
-本节只记录已核实的发布结果。客户端待匿名回下载验证后启用。
+[Hugging Face 中文参考音色](https://huggingface.co/datasets/yexiyue/castglean-voices)于 2026-12-20 03:03 UTC 公开。[固定快照](https://huggingface.co/datasets/yexiyue/castglean-voices/tree/8f1aa0d0538c0d1eacaec98f7e10650aa83f5c2d)包含 71 个文件，匿名读取可见，未设访问申请。仓库页面包含全部 22 个名称和 66 个文件链接。抽取首声的三个页面链接回下载，文件摘要与制作记录一致。
+
+| 发行依据 | 核验值 |
+| --- | --- |
+| Dataset 提交 | `8f1aa0d0538c0d1eacaec98f7e10650aa83f5c2d` |
+| catalog.json SHA-256 | `98193cf26704452db84a02737dea32d8063004b23d49101f62fefcdf7df99f80` |
+| quality.json SHA-256 | `34b8994f5af3cbbf54e9daa1ba0b467a2212a14c39a5025309714784ac788a06` |
+| LICENSE SHA-256 | `1f049df846ff4c237248380bd2ebc27f7a1112b8b65ab2c18963057130df85dd` |
+| 单声包合计 | 6,777,778 字节 |
+| 试听合计 | 8,958,728 字节 |
+
+公开版本和提交须从本记录或发行审查取得，不能从待下载的清单反算信任值。
+
+匿名检查根部的 5 个文件和整库路径。按制作端预先记录的摘要取回并核对 68 个发行文件，全部与本地原件逐字节相同。用新建库逐包、整组及重复导入，并用独立的冻结名单复查顺序、参考与试听。客户端使用相同的 `catalog.json` 和不可变提交，Git 对该文件禁用换行转换。
+
+应用自身的 [在线集成用例](../../../src-tauri/src/voices/official/tests/published.rs)从新建数据和缓存目录开始，取回 22 个音色包与 22 段试听，检查接收字节单调递增、终值、落盘位置和内容。再次读取时将远端提交替换为不可解析的值，44 个文件全部从本地复用。两轮合计 63.94 秒。该项验证缓存命中，未做物理断网。默认测试仅解码随应用内置的目录。需要复验在线取回时，从仓库根执行以下命令。
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
+  voices::official::tests::published::published_files_download_and_reopen_offline -- --exact --ignored
+```

@@ -1,6 +1,16 @@
 # 桌面分发验证
 
-## 本地检查
+## 2026-12-20 首个稳定版 0.1.0
+
+### 发行前验证
+
+- 应用、前端、Tauri 配置和 Cargo 锁文件均为 0.1.0。[引擎提交](https://github.com/yexiyue/talechime/commit/98d3f3870d385d214ebba2603b6c82eeeb0a721b)通过 [CI](https://github.com/yexiyue/talechime/actions/runs/50571437868) 与 [macOS、Ubuntu、Windows 性能契约测试](https://github.com/yexiyue/talechime/actions/runs/50571437796)。性能契约不包含本批听感验收。
+- 稳定环境的标签准入仅为 `v0.1.0`。正式更新公钥摘要固定于 [desktop-build.json](../../../.github/desktop-build.json)，与候选公钥不同。两个更新目标均要求签名版本匹配。首版平台签名例外、安装拦截风险及未测范围见[发布说明](../../../.github/release-notes/v0.1.0.md)。
+- Python 发布脚本共 10 项测试通过，包含测试密钥的原件与改动件检查、错误版本、错平台、缺失或改变的文件、跨渠道公钥、错误目标链接、签名不符及首版后的平台证书恢复。actionlint 检查通过，1.7.12 对已有并发字段 `queue` 的诊断单独排除。
+- 浏览器夹具 476 项、前端单元测试 181 项通过。中文和英文各 2,962 条文案，英文缺译为零。类型、构建与界面边界检查通过。实际参考音色、回读分歧和设备限制单列于[音色发行核验](../add-official-voice-packs/first-edition.md)。
+- 固定正式目录后 macOS 上 Rust 宿主库 704 项通过、26 项默认忽略。另显式运行真实目录下载与缓存复用。格式、Specta 绑定、模型注册、全目标 Clippy 与 rustdoc 均通过。Windows 装包的目录检查脚本已在 Chromium 测试宿主通过，实际 WebView2 验证单列。
+
+## 历次本地检查
 
 - 发布与 Windows 原生构建工作流通过 actionlint。Python 发布与 CUDA 准备脚本通过语法检查。
 - 使用临时 Tauri 测试签名密钥签署三个小型模拟包。汇总生成 macOS、Windows CPU 和 Windows CUDA 三个清单入口，确认 CUDA 指向独立资产。同步修改包和构建摘要后，Minisign 校验仍拒绝篡改包。

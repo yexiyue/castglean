@@ -1,0 +1,2 @@
+# Keep the public catalog byte-identical to its pinned SHA-256 on every platform.
+/src-tauri/src/voices/official/catalog.json -text

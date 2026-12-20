@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
+      certificates: ${{ steps.tag.outputs.certificates }}
       rc_feed_tag: ${{ steps.tag.outputs.rc_feed_tag }}
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -34,6 +35,9 @@ jobs:
           [[ "$REF_TYPE" == tag ]]
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
           test -s ".github/release-notes/$TAG.md"
+          python3 -B -m unittest discover -s .github/scripts
+          certificates=$(RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py certificates)
+          echo "certificates=$certificates" >> "$GITHUB_OUTPUT"
           if [[ "$TAG" == *-rc.* ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/develop
             RC_FEED_TAG=$(jq -er '.candidate_feed_tag' .github/desktop-build.json)
@@ -75,7 +79,7 @@ jobs:
         with:
           cuda: ${{ matrix.target == 'windows-x86_64' }}
       - name: Import Windows signing certificate
-        if: runner.os == 'Windows' && needs.plan.outputs.prerelease == 'false'
+        if: runner.os == 'Windows' && needs.plan.outputs.certificates == 'true'
         shell: pwsh
         env:
           PFX: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -93,7 +97,7 @@ jobs:
           } finally {
             if (Test-Path $pfx) { Remove-Item -LiteralPath $pfx -Force }
           }
-      - name: Build and verify signed bundle
+      - name: Build installers and sign updates
         # Git Bash puts its own link.exe ahead of the MSVC linker on Windows.
         # Use each runner's default shell (PowerShell on Windows).
         working-directory: castglean
@@ -103,20 +107,49 @@ jobs:
           CASTGLEAN_UPDATE_PUBLIC_KEY: ${{ vars.CASTGLEAN_UPDATE_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && vars.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.prerelease == 'false' && vars.APPLE_TEAM_ID || '' }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && vars.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && vars.APPLE_TEAM_ID || '' }}
           CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
         run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/castglean-release"
       - name: Remove Windows signing certificate
-        if: always() && runner.os == 'Windows' && needs.plan.outputs.prerelease == 'false'
+        if: always() && runner.os == 'Windows' && needs.plan.outputs.certificates == 'true'
         shell: pwsh
         run: |
           if ($env:WINDOWS_CERT_THUMBPRINT) {
             Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:WINDOWS_CERT_THUMBPRINT" -DeleteKey
+          }
+      - name: Check installed Windows app and voice catalog
+        if: runner.os == 'Windows'
+        working-directory: castglean
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $staging = Join-Path $env:RUNNER_TEMP 'castglean-release'
+          $manifest = Get-Content (Join-Path $staging 'target.json') -Raw | ConvertFrom-Json
+          $installer = @(Get-ChildItem $staging -File -Filter '*_x64-setup.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
+          $name = $installer[0].Name
+          $hash = (Get-FileHash -LiteralPath ($installer[0].FullName) -Algorithm SHA256).Hash
+          if ($hash -ne $manifest.sha256.$name) { throw 'Installer digest mismatch' }
+          $directory = Join-Path $env:RUNNER_TEMP ('CastGlean-' + [guid]::NewGuid().ToString('N'))
+          $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
+          foreach ($file in 'castglean.exe', 'engine/castglean-cuda-worker.exe', 'CastGlean-LICENSE.txt', 'THIRD-PARTY.md') {
+            if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+          Write-Host "Verified installed payload for $name SHA-256 $hash"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'
+          $app = Start-Process (Join-Path $directory 'castglean.exe') -PassThru
+          try {
+            node .github/scripts/verify_installed_catalog.mjs
+            if ($LASTEXITCODE) { throw 'Installed WebView verification failed' }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -InputObject $app }
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -140,7 +173,9 @@ jobs:
         with:
           path: incoming
       - name: Install updater signature verifier
-        run: sudo apt-get update && sudo apt-get install -y minisign
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+          python3 -B -m unittest discover -s .github/scripts -k SignedUpdate
       - name: Assemble and upload one complete draft
         id: upload
         env:

@@ -5,6 +5,7 @@ use super::{
 };
 use serde_json::{Value, json};
 
+mod published;
 mod rehearsal;
 
 fn manifest() -> Value {
