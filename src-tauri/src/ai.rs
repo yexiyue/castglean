@@ -10,6 +10,7 @@ pub(crate) mod ecs;
 #[path = "ai/tests/efficiency/experiment.rs"]
 pub(crate) mod efficiency;
 pub(crate) mod failure;
+mod focus;
 pub(crate) mod history;
 pub(crate) mod hook;
 pub(crate) mod interrupts;

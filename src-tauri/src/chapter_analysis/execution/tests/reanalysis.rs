@@ -203,7 +203,19 @@ async fn changed_chapter_range_reanalysis_requires_whole_candidate_adoption() {
             &input,
             vec![line],
             vec![character],
-            std::collections::BTreeMap::from([(id.into(), VoiceGender::Female)]),
+            std::collections::BTreeMap::from([(
+                id.into(),
+                vec![crate::voice_binding::age::Fact {
+                    range: crate::chapter_analysis::ByteRange {
+                        start: source.start,
+                        end: source.end,
+                    },
+                    traits: crate::voice_binding::age::Traits {
+                        gender: Some(VoiceGender::Female),
+                        ..Default::default()
+                    },
+                }],
+            )]),
             &text,
         )
         .await

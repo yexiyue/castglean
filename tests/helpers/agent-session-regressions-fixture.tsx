@@ -191,6 +191,7 @@ mockIPC((command, args) => {
       {id:"missing",name:"本地设计",ready:calls.filter(c=>c==="list_design_engines").length>1,devices:["Metal"],text_max_chars:100},
     ];
     case "agent_queue": return { revision: 0, items: [], paused: false, lastStarted: null, latestRunId: current.run.id };
+    case "agent_remember_model": return null;
     case "agent_sessions": return { sessions: [current.session], before: null };
     case "agent_history":
       if (scenario === "paging" && args?.before === 20) {

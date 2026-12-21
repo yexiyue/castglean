@@ -18,7 +18,7 @@ test("emotion resources use the model center download and verification flow", as
   await expect(blocked).toBeVisible();
   const search = page.getByRole("searchbox", { name: "搜索模型" });
   await search.fill("Kokoro");
-  await page.getByRole("tab", { name: "文本分析" }).click();
+  await page.getByRole("tab", { name: "分析模型" }).click();
   await expect(search).toHaveValue("");
   await expect(blocked).toHaveCount(0);
   await expect(button("朗读设置")).toHaveCount(0);
@@ -81,7 +81,7 @@ test("analysis deep links retain category and keep the ready model out of voice 
   await expect(dialog.getByRole("button", { name: "Verify availability" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("tab", { name: "Text analysis" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Analysis models" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
@@ -101,8 +101,8 @@ test("empty analysis catalog has its own message", async ({ flowBrowser: browser
   await expect(search).toHaveValue("Kokoro");
   await page.getByRole("tab", { name: "语音合成" }).click();
   await expect(search).toHaveValue("Kokoro");
-  await page.getByRole("tab", { name: "文本分析" }).click();
-  await expect(page.getByText("暂无文本分析模型")).toBeVisible();
+  await page.getByRole("tab", { name: "分析模型" }).click();
+  await expect(page.getByText("暂无分析模型")).toBeVisible();
   await expect(page.getByText("本构建没有编译进任何模型")).toHaveCount(0);
 });
 
@@ -110,7 +110,7 @@ test("a cache change supersedes a pending scan of the previous Hub directory", a
   const page = await browser.newPage();
   const button = (name) => page.getByRole("button", { name, exact: true });
   const subscriptions = () => page.evaluate(() => window.fixture.calls.filter(({ command }) => command === "subscribe_model_resources").length);
-  const analysis = page.getByRole("tab", { name: "文本分析" });
+  const analysis = page.getByRole("tab", { name: "分析模型" });
   await page.goto("/models?fixture=desktop&emotionModel=ready&storageFixture=1");
   await analysis.click();
   await expect(page.locator("tbody")).toContainText("已就绪");

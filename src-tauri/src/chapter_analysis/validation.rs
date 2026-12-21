@@ -16,7 +16,7 @@ pub(crate) fn validate(
 ) -> Result<(), AnalysisError> {
     let invalid = AnalysisError::InvalidData;
     let binding = &version.dependencies.source;
-    if !matches!(version.format_version, 1..=4)
+    if !matches!(version.format_version, 1..=5)
         || version.id.is_empty()
         || binding.project_id.is_empty()
         || binding.chapter_id.is_empty()
@@ -36,6 +36,21 @@ pub(crate) fn validate(
         return Err(AnalysisError::SourceChanged);
     }
     let known = validate_character_identities(characters, &binding.project_id)?;
+    if !version.voice_facts.is_empty() && version.format_version != 5
+        || version.voice_facts.iter().any(|(id, facts)| {
+            !known.contains(id.as_str())
+                || facts.is_empty()
+                || facts.iter().any(|f| {
+                    f.traits == Default::default()
+                        || !range_valid(text, binding, &f.range)
+                        || !f
+                            .traits
+                            .supported_by(&text[f.range.start as usize..f.range.end as usize])
+                })
+        })
+    {
+        return Err(invalid);
+    }
     validate_segment_partition(version, text, &known)?;
     for p in &version.protections {
         if p.fields.is_empty() || !range_valid(text, binding, &p.range) {
@@ -179,7 +194,7 @@ mod tests {
             evidence: vec![evidence.clone()],
         };
         let version = AnalysisVersion {
-            genders: Default::default(),
+            voice_facts: Default::default(),
             format_version: 1,
             id: "v".into(),
             parent_id: None,

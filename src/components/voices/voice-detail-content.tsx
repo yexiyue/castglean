@@ -14,6 +14,7 @@ import {
 import type { LibraryVoice } from "@/lib/bindings";
 import { voiceRecordingSummary } from "@/lib/voices";
 import { InlineVoicePreview } from "./inline-voice-preview";
+import { VoiceAnalysisLine } from "./voice-analysis";
 
 export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
   const { i18n } = useLingui();
@@ -33,6 +34,7 @@ export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
         <p className="text-sm leading-6 wrap-break-word text-foreground">
           {voice.description?.trim() || "—"}
         </p>
+        <VoiceAnalysisLine row={voice.analysis} />
       </section>
       <PropertyGroup
         title={<Trans comment="音色的稳定标识与时间记录分组">标识</Trans>}

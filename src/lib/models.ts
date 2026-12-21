@@ -10,9 +10,20 @@ import type {
 
 export type { ModelEntry, PrepareOutcome, ResourceState };
 
-/** 文本分析使用同一资源订阅，但不参与语音模型选择。 */
+/** 分析模型使用同一资源订阅，但不参与语音模型选择。 */
 export function modelCategory(entry: ModelEntry): "analysis" | "speech" {
-  return entry.backend === "emotion" ? "analysis" : "speech";
+  return entry.backend === "emotion" || entry.backend === "voice-analysis"
+    ? "analysis"
+    : "speech";
+}
+
+export function analysisCapability(entry: ModelEntry) {
+  if (entry.backend === "voice-analysis") {
+    if (entry.model === "speaker-ecapa") return msg`声线特征提取`;
+    if (entry.model === "speaker-centers") return msg`真人声线特征库`;
+    return entry.model === "speaker-age" ? msg`听感年龄` : msg`声音性别`;
+  }
+  return msg`情绪分类`;
 }
 
 /** 模型条目的稳定标识：`backend/model`。 */

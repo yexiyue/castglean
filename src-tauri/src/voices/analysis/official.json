@@ -1,0 +1,200 @@
+{
+  "1d6d7275e426dda8ea45fae057255f89266eae61e87d0c2dbe9c9bc00dfe2b50": {
+    "age_checked": true,
+    "balance": -18,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 89,
+    "span": 9
+  },
+  "2b0945b2ba3e719771e888b4729ef5e5aa32aeedcbb70dad25c7b034cbe188cc": {
+    "age_checked": true,
+    "balance": -15,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 87,
+    "span": 6
+  },
+  "2f9df29ad626aaec1b1a44942ca97e931c7bfae733887a71ef2a9f1f87a14d9b": {
+    "age_checked": true,
+    "balance": -20,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 173,
+    "span": 7
+  },
+  "30bd947a892a48ca4830e91023d7fa6cc7d99aac58ee0661ca70ccfb441a4f19": {
+    "age_checked": true,
+    "balance": -21,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 227,
+    "span": 12
+  },
+  "479866405fc6dd6bdf0e58569601aa6c21e826de3fb47cc8e48e96de28a3118a": {
+    "age_checked": true,
+    "balance": -11,
+    "band": null,
+    "gender": null,
+    "gender_checked": true,
+    "hz": 268,
+    "span": 11
+  },
+  "4abf4a50a1c4c928b7dd456b2699376f64084be31e4ad13f2dcb0737385a6ff1": {
+    "age_checked": true,
+    "balance": -18,
+    "band": "30s",
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 77,
+    "span": 4
+  },
+  "5360838594c6f540be8d876118c972813f1ac07a330aea0038d783ca39bf7ee0": {
+    "age_checked": true,
+    "balance": -21,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 185,
+    "span": 9
+  },
+  "5503f2d1418e91baf58595f45f2d476e32ba1b37caf0abc2a8f9167218064e92": {
+    "age_checked": true,
+    "balance": -13,
+    "band": "20s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 228,
+    "span": 12
+  },
+  "5641c6a2b424069804d36a4e8b265d151ff94928ad9dd939f956d7cbcb1683cc": {
+    "age_checked": true,
+    "balance": -21,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 194,
+    "span": 7
+  },
+  "72e0f7558a3710720532b0c8a9a7d94dcf31fbff96e8a0b0ec363335ae0a1c50": {
+    "age_checked": true,
+    "balance": -13,
+    "band": "20s",
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 138,
+    "span": 14
+  },
+  "76aacb7174c7d0144795cf613962012ed1d4fc14891f27ac9e42f54cb4590631": {
+    "age_checked": true,
+    "balance": -17,
+    "band": "30s",
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 79,
+    "span": 7
+  },
+  "783460348b0b940fd4350b13969d20a1f75fe6c618242f48bfd404491840155b": {
+    "age_checked": true,
+    "balance": -15,
+    "band": null,
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 253,
+    "span": 12
+  },
+  "a1e2cc9b2769d0689b0e87ef7b2cb998cff556063ecdbc89cfa52c3bf231d9d3": {
+    "age_checked": true,
+    "balance": -21,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 168,
+    "span": 6
+  },
+  "a3edcc66a590b95e693c401d5f035f6521605bbe608e92a7ccc38e54fc4cd51e": {
+    "age_checked": true,
+    "balance": -20,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 185,
+    "span": 8
+  },
+  "a7a7ff0201b3a9d8cb9ed6843b7a9621775c63fb04c9b433a7311c8e0b3847a9": {
+    "age_checked": true,
+    "balance": -18,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 91,
+    "span": 9
+  },
+  "c8df70cc116bcfa81fab6088270c1413fb7c154c4b5e1124ccca45b3972c1b15": {
+    "age_checked": true,
+    "balance": -12,
+    "band": null,
+    "gender": null,
+    "gender_checked": true,
+    "hz": 278,
+    "span": 14
+  },
+  "ccaac3d9031bf581cc42c2eecaa82315934e0c4cb87990e285d7f12d8dbe4ae2": {
+    "age_checked": true,
+    "balance": -20,
+    "band": "30s",
+    "gender": "female",
+    "gender_checked": true,
+    "hz": 196,
+    "span": 8
+  },
+  "d705f9f93bb343ef335c199ca43f073b4ee4077f43a35e198e9dc0d7673653fb": {
+    "age_checked": true,
+    "balance": -6,
+    "band": null,
+    "gender": null,
+    "gender_checked": true,
+    "hz": 327,
+    "span": 10
+  },
+  "e50bbe284b9d4b8ed96ff866031c42b2f59a1e01f676542ef546304c241a6387": {
+    "age_checked": true,
+    "balance": -12,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 108,
+    "span": 9
+  },
+  "e75e2ea567f60698596354c4cbcf7c9649524663402aa1724d93a53102f91f32": {
+    "age_checked": true,
+    "balance": -13,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 149,
+    "span": 14
+  },
+  "eba4b63e032fad0dfaf8ad1884b4d1e23121d3a96e2376c03cae03e07a924c6a": {
+    "age_checked": true,
+    "balance": -16,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 87,
+    "span": 8
+  },
+  "f748b012e6be5fb549b596d02cab1c18971ad301cdf7cf1dea91261c34f57320": {
+    "age_checked": true,
+    "balance": -10,
+    "band": null,
+    "gender": "male",
+    "gender_checked": true,
+    "hz": 216,
+    "span": 15
+  }
+}

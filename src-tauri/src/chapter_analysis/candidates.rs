@@ -149,7 +149,7 @@ pub(crate) async fn process(
                 return Err(AnalysisError::Conflict);
             }
             let mut version = raw.clone();
-            version.genders.clear();
+
             version.id = uuid::Uuid::new_v4().to_string();
             version.parent_id = Some(old.id.clone());
             version.run_id = None;
@@ -157,6 +157,14 @@ pub(crate) async fn process(
         } else {
             review::merge(&old, &candidate.differences, &selected, &allow_conflicts)?
         };
+        if !candidate.source_changed {
+            super::publication::merge_voice_facts(
+                &mut next,
+                &raw,
+                &candidate.differences,
+                &selected,
+            );
+        }
         next.dependencies.analysis_revision = expected;
         next.dependencies.human_revision = state.human_revision as u32;
         let (source, text) = prepared.as_ref().ok_or(AnalysisError::InvalidData)?;
@@ -188,12 +196,7 @@ pub(crate) async fn process(
         .insert(&tx)
         .await
         .map_err(|_| AnalysisError::WriteFailed)?;
-        super::publication::apply_genders(
-            &tx,
-            &raw,
-            (!candidate.source_changed).then_some(next.segments.as_slice()),
-        )
-        .await?;
+        super::publication::apply_voice_facts(&tx, &next).await?;
         result_id = next.id;
         "applied"
     } else {

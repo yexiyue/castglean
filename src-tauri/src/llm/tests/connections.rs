@@ -744,3 +744,63 @@ fn optional_model_limits_preserve_legacy_defaults_and_request_revisions() {
     assert_eq!(parameters.revision, first.revision + 1);
     assert_eq!(parameters.models[0].max_output_tokens, Some(32_000));
 }
+
+#[test]
+fn first_single_model_persists_and_deletion_requires_new_consent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("llm.json");
+    let vault = Arc::new(Vault::default());
+    let first = LlmState::open(path.clone(), vault.clone())
+        .unwrap()
+        .update(change())
+        .unwrap();
+    let selected = first.default_model.unwrap();
+    assert_eq!(selected.connection_id, first.connections[0].id);
+    let state = LlmState::open(path, vault).unwrap();
+    assert_eq!(
+        state.snapshot().unwrap().default_model.as_ref(),
+        Some(&selected)
+    );
+    let mut another = change();
+    another.name = "Another".into();
+    state.update(another).unwrap();
+    let after = state
+        .delete(&selected.connection_id, first.connections[0].revision)
+        .unwrap();
+    assert_eq!(after.connections.len(), 1);
+    assert!(after.default_model.is_none());
+    let last = &after.connections[0];
+    state.delete(&last.id, last.revision).unwrap();
+    assert!(state.update(change()).unwrap().default_model.is_none());
+}
+
+#[test]
+fn multiple_models_wait_for_first_valid_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = LlmState::open(dir.path().join("llm.json"), Arc::new(Vault::default())).unwrap();
+    let mut input = change();
+    input.models.push(LlmModel {
+        id: "b".into(),
+        model_id: "second".into(),
+        ..input.models[0].clone()
+    });
+    let saved = state.update(input).unwrap();
+    assert!(saved.default_model.is_none());
+    let connection = &saved.connections[0];
+    let select = |id: &str| ModelSelection {
+        connection_id: connection.id.clone(),
+        model_id: id.into(),
+    };
+    assert!(
+        state
+            .initialize_default(&select("model"), connection.revision + 1)
+            .is_err()
+    );
+    state
+        .initialize_default(&select("b"), connection.revision)
+        .unwrap();
+    state
+        .initialize_default(&select("model"), connection.revision)
+        .unwrap();
+    assert_eq!(state.snapshot().unwrap().default_model, Some(select("b")));
+}

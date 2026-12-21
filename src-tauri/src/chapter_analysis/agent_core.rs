@@ -30,7 +30,7 @@ mod context;
 mod tools;
 pub(super) use tools::register_tools;
 
-use crate::{ai::tool_input::present, chapter_audio::NarrationCue, voice_binding::VoiceGender};
+use crate::{ai::tool_input::present, chapter_audio::NarrationCue};
 
 enum Command {
     Read(ReadSource),
@@ -93,7 +93,7 @@ pub(super) fn known_tool(name: &str) -> Option<&'static str> {
     .find(|&known| known == name)
 }
 
-pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/3";
+pub(super) const PROTOCOL_VERSION: &str = "chapter-attribution-tools/4";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -220,7 +220,7 @@ pub(super) struct SourcePassage<'a> {
 }
 
 pub(super) struct Draft {
-    genders: BTreeMap<String, VoiceGender>,
+    voice_facts: crate::voice_binding::age::Facts,
     state: InputState,
     pub pieces: Vec<Piece>,
     pub revision: u64,
@@ -301,7 +301,7 @@ impl Draft {
             });
         }
         Ok(Self {
-            genders: BTreeMap::new(),
+            voice_facts: BTreeMap::new(),
             piece_revisions: vec![0; pieces.len()],
             character_refs: BTreeMap::new(),
             state,

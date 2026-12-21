@@ -322,6 +322,14 @@ export function CharacterTargetDetail({
               title={title}
               profile={profile}
               disabled={busy}
+              onAgeChange={(age) =>
+                void bindingOperations.startAge(
+                  target,
+                  age,
+                  projectRevision,
+                  profile?.revision ?? 0,
+                )
+              }
               onChange={(gender) =>
                 void bindingOperations.startGender(
                   target,
@@ -439,7 +447,10 @@ export function CharacterTargetDetail({
         </div>
       </Disclosure>
       {suggestion && (
-        <RejectedCastingEntries target={target} rejected={suggestion.rejected} />
+        <RejectedCastingEntries
+          target={target}
+          rejected={suggestion.rejected}
+        />
       )}
     </>
   ) : null;

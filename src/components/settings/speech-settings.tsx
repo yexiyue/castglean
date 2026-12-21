@@ -65,7 +65,9 @@ export function SpeechSettings() {
   const styleDescriptionId = `${styleModeId}-desc`;
   const styleErrorId = `${styleModeId}-error`;
   const analysisModels = useModelResources("analysis");
-  const [emotionModel] = analysisModels.entries;
+  const emotionModel = analysisModels.entries.find(
+    (entry) => entry.backend === "emotion",
+  );
   const styleModeOptions = STYLE_ANALYSIS_MODES.map((value) => ({
     value,
     label: i18n._(styleAnalysisModeLabels[value]),

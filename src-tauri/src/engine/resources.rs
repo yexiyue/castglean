@@ -316,7 +316,9 @@ fn schedule_verification(
                 let result = resolved.verify().await;
                 if result.is_err() {
                     let state = app.state::<EngineState>();
-                    if super::emotion::matches(&task_key.0, &task_key.1) {
+                    if super::emotion::matches(&task_key.0, &task_key.1)
+                        || task_key.0 == super::voice_models::BACKEND
+                    {
                         *state.analysis_memo.lock().await = None;
                     } else {
                         *state.catalog_memo.lock().await = None;

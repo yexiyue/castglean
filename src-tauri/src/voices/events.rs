@@ -61,6 +61,8 @@ pub(crate) struct LibraryVoice {
     pub name: String,
     pub transcript: String,
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<super::analysis::VoiceAnalysis>,
     pub source: Option<String>,
     pub created_at: f64,
     pub imported_at: f64,
@@ -74,6 +76,8 @@ pub(crate) struct VoiceDiagnostic {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct VoiceInventory {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub analysis_models: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub personal_casting: Vec<PersonalPermission>,
     pub voices: Vec<LibraryVoice>,

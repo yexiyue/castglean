@@ -17,7 +17,11 @@ impl Snapshot {
     ) -> Result<OfficialCatalog, String> {
         let release = self.release.clone();
         let voices = self.resolve(state, data, |voice, local| {
-            Some(voice.into_view(local.is_some()))
+            let mut view = voice.into_view(local.is_some());
+            if let Some(asset) = local {
+                view.analysis = state.analysis.get(asset.fingerprint());
+            }
+            Some(view)
         })?;
         Ok(OfficialCatalog { release, voices })
     }
@@ -42,8 +46,11 @@ impl Snapshot {
         data: &Path,
     ) -> Result<Vec<CastingReference>, String> {
         self.resolve(state, data, |voice, local| {
+            let asset = local?;
+            let analysis = state.analysis.get(asset.fingerprint());
             CastingReference::reviewed(
-                local?,
+                asset,
+                analysis,
                 voice.voice_gender(),
                 voice.group() == "narrator",
                 voice.approved_clones(),

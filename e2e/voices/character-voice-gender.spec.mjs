@@ -24,17 +24,25 @@ for (const [locale, theme] of [["zh", "light"], ["zh", "dark"], ["en", "light"],
     await page.getByRole("button", { name: /阿岚/ }).first().click();
     await expect(setting).toHaveValue("");
     await expect(page.getByText(en ? "Female voice · From chapter analysis" : "女声 · 来自归属分析", { exact: true })).toBeVisible();
-    await expect(page.getByText(en ? "Matched by voice gender" : "按配音性别匹配", { exact: true })).toBeVisible();
+    await expect(page.getByText(en ? "Matched to voice profile" : "按角色画像匹配", { exact: true })).toBeVisible();
     await setting.selectOption("male");
     await expect(setting).toHaveValue("male");
     await expect(page.getByText(en ? "Male voice · Set manually (analysis: Female voice)" : "男声 · 人工设置（分析为女声）", { exact: true })).toBeVisible();
     await setting.selectOption("");
     await expect(setting).toHaveValue("");
     await expect(page.getByText(en ? "Female voice · From chapter analysis" : "女声 · 来自归属分析", { exact: true })).toBeVisible();
+    const age = page.getByLabel(en ? "Voice age for 阿岚" : "阿岚 的听感年龄", {exact:true});
+    await expect(age).toHaveValue("");
+    await expect(page.getByText(en ? "Age 18 in text · Young adult · From chapter analysis" : "原文 18 岁 · 青年 · 来自归属分析")).toBeVisible();
+    await age.selectOption("teen");
+    await expect(age).toHaveValue("teen");
+    await expect(page.getByText(en ? "Age 18 in text · Teen · Set manually" : "原文 18 岁 · 少年 · 人工设置")).toBeVisible();
+    await age.selectOption("");
+    await expect(age).toHaveValue("");
     await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
     for (const [basis, reason, label] of [
       ["provisional", null, en ? "Provisional voice" : "待定音色"],
-      ["narrator_fallback", "no_matching_voice", en ? "Read by narrator · No matching voice available" : "旁白代读 · 无可用的同性别音色"],
+      ["narrator_fallback", "no_matching_voice", en ? "Read by narrator · No matching voice available" : "旁白代读 · 无符合要求的音色"],
     ]) {
       await page.evaluate(([basis, reason]) => {
         Object.assign(window.fixture.castBindings[0].origin, { basis, reason });

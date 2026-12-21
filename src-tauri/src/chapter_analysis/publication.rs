@@ -8,7 +8,7 @@ use crate::{
     database::entity::{analysis_candidate, analysis_edit, character},
 };
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DatabaseTransaction, Set, TransactionTrait};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use super::execution::failure;
 
@@ -18,7 +18,7 @@ pub(super) async fn publish(
     input: &input::Input,
     segments: Vec<Segment>,
     new_characters: Vec<Character>,
-    genders: BTreeMap<String, crate::voice_binding::VoiceGender>,
+    voice_facts: crate::voice_binding::age::Facts,
     text: &str,
 ) -> Result<(), RunFailure> {
     let tx = db.begin().await.map_err(|_| RunFailure::StorageFailed)?;
@@ -55,7 +55,7 @@ pub(super) async fn publish(
         dependencies: input.dependencies.clone(),
         segments,
         protections: vec![],
-        genders,
+        voice_facts,
     };
     version.update_format();
     store::insert_version(&tx, &version, text)
@@ -113,16 +113,15 @@ pub(super) async fn publish(
                 .filter(|group| based_on_current && group.conflict)
                 .map(|group| group.id.clone())
                 .collect();
-            if selected.is_empty() {
-                apply_genders(&tx, &version, Some(&old.segments))
-                    .await
-                    .map_err(failure)?;
+            if selected.is_empty() && (!based_on_current || old.voice_facts == version.voice_facts)
+            {
                 old.id
             } else {
                 replaced_human = !allow_conflicts.is_empty();
                 let mut merged = review::merge(&old, &differences, &selected, &allow_conflicts)
                     .map_err(failure)?;
                 merged.dependencies = version.dependencies.clone();
+                merge_voice_facts(&mut merged, &version, &differences, &selected);
                 // The raw version owns the unique model run reference.
                 merged.run_id = None;
                 store::insert_version(&tx, &merged, text)
@@ -150,9 +149,7 @@ pub(super) async fn publish(
                 .insert(&tx)
                 .await
                 .map_err(|_| RunFailure::StorageFailed)?;
-                apply_genders(&tx, &version, Some(&merged.segments))
-                    .await
-                    .map_err(failure)?;
+                apply_voice_facts(&tx, &merged).await.map_err(failure)?;
                 merged.id
             }
         } else {
@@ -178,7 +175,7 @@ pub(super) async fn publish(
         store::set_current(&tx, &version, 0, false, None)
             .await
             .map_err(failure)?;
-        apply_genders(&tx, &version, None).await.map_err(failure)?;
+        apply_voice_facts(&tx, &version).await.map_err(failure)?;
         version.id.clone()
     };
     lease
@@ -196,50 +193,60 @@ pub(super) async fn publish(
         .map_err(|_| RunFailure::StorageFailed)
 }
 
-/// Activate eligible facts from the raw model version. Partial adoption does
-/// not seed profiles for new identities excluded from the effective result.
-pub(super) async fn apply_genders(
-    tx: &DatabaseTransaction,
+/// Keep evidence in rejected ranges with the previous attribution. Applying a
+/// subset of a candidate must not publish facts from the rejected portions.
+pub(super) fn merge_voice_facts(
+    next: &mut AnalysisVersion,
     raw: &AnalysisVersion,
-    effective: Option<&[Segment]>,
-) -> Result<(), AnalysisError> {
-    if raw.genders.is_empty() {
-        return Ok(());
-    }
-    let filtered;
-    let genders = if let Some(segments) = effective {
-        let mut eligible: BTreeSet<_> = raw
-            .dependencies
-            .characters
-            .iter()
-            .map(|identity| identity.id.as_str())
-            .collect();
-        for segment in segments {
-            match &segment.attribution {
-                Attribution::Resolved { character_id } => {
-                    eligible.insert(character_id.as_str());
-                }
-                Attribution::Ambiguous { character_ids } => {
-                    eligible.extend(character_ids.iter().map(String::as_str))
-                }
-                _ => {}
-            }
-        }
-        filtered = raw
-            .genders
-            .iter()
-            .filter(|(id, _)| eligible.contains(id.as_str()))
-            .map(|(id, value)| (id.clone(), *value))
-            .collect();
-        &filtered
-    } else {
-        &raw.genders
+    groups: &[review::Difference],
+    selected: &[String],
+) {
+    let rejected = |range: &ByteRange| {
+        groups.iter().any(|g| {
+            !selected.contains(&g.id) && g.range.start < range.end && range.start < g.range.end
+        })
     };
-    crate::voice_binding::save_analyzed_genders(
+    for facts in next.voice_facts.values_mut() {
+        facts.retain(|f| rejected(&f.range));
+    }
+    let mut eligible: BTreeSet<_> = raw
+        .dependencies
+        .characters
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    for segment in &next.segments {
+        match &segment.attribution {
+            Attribution::Resolved { character_id } => {
+                eligible.insert(character_id.as_str());
+            }
+            Attribution::Ambiguous { character_ids } => {
+                eligible.extend(character_ids.iter().map(String::as_str))
+            }
+            _ => {}
+        }
+    }
+    for (id, facts) in &raw.voice_facts {
+        if eligible.contains(id.as_str()) {
+            next.voice_facts
+                .entry(id.clone())
+                .or_default()
+                .extend(facts.iter().filter(|f| !rejected(&f.range)).cloned());
+        }
+    }
+    next.voice_facts.retain(|_, facts| !facts.is_empty());
+    next.update_format();
+}
+
+pub(super) async fn apply_voice_facts(
+    tx: &DatabaseTransaction,
+    version: &AnalysisVersion,
+) -> Result<(), AnalysisError> {
+    crate::voice_binding::publish_facts(
         tx,
-        &raw.dependencies.source.project_id,
-        &raw.id,
-        genders,
+        &version.dependencies.source,
+        &version.id,
+        &version.voice_facts,
     )
     .await
     .map_err(|_| AnalysisError::WriteFailed)

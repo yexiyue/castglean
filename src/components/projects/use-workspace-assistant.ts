@@ -1,20 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useAiSession } from "@/hooks/use-ai-session";
-import { useLlmConnections } from "@/hooks/use-llm-connections";
-import type {
-  FrozenExcerpt,
-  ModelSelection,
-  ReasoningSetting,
-} from "@/lib/bindings";
+import {
+  refreshLlmConnections,
+  useLlmConnections,
+} from "@/hooks/use-llm-connections";
+import type { ModelBinding } from "@/lib/ai";
+import type { FrozenExcerpt, ReasoningSetting } from "@/lib/bindings";
 import { reasoningChoices } from "@/lib/reasoning";
-
-function modelConsentKey(
-  model: { selection: ModelSelection; revision: number },
-  effort: ReasoningSetting | null,
-): string {
-  return JSON.stringify([model.selection, model.revision, effort]);
-}
 
 /** Restores each session’s model and reasoning, and scopes consent to that binding. */
 export function useWorkspaceAssistant({
@@ -32,11 +25,19 @@ export function useWorkspaceAssistant({
 }) {
   const { t } = useLingui();
   const { snapshot: configuration, failed } = useLlmConnections(!readOnly);
-  const [modelKey, setModelKey] = useState("");
-  const userModelChoice = useRef(false);
-  const [confirmedModel, setConfirmedModel] = useState<string | null>(null);
-  const [effortKey, setEffortKey] = useState<ReasoningSetting | null>(null);
-  const [reasoningFallback, setReasoningFallback] = useState(false);
+  const [fallbackSession, setFallbackSession] = useState<string | null>(null);
+  const ai = useAiSession({
+    projectId: project.id,
+    title: t`工程会话`,
+    binding,
+    failureText: t`请求未完成，已有分析与修改保留。`,
+    prepareRevision,
+  });
+  const storedConfiguration = ai.snapshot?.session.configuration;
+  const preferred = ai.choice ?? storedConfiguration;
+  const selection = preferred?.selection ?? configuration?.defaultModel;
+  const effortKey = preferred?.reasoning ?? null;
+  const reasoningFallback = fallbackSession === ai.sessionId;
   const models = (configuration?.connections ?? []).flatMap((c) =>
     c.models.map((m) => ({
       key: JSON.stringify([c.id, m.id]),
@@ -51,14 +52,15 @@ export function useWorkspaceAssistant({
       endpoint: c.endpoint,
     })),
   );
-  const selectedModel =
-    models.find((m) => m.key === modelKey) ??
-    models.find(
-      (m) =>
-        m.selection.connectionId ===
-          configuration?.defaultModel?.connectionId &&
-        m.selection.modelId === configuration?.defaultModel?.modelId,
-    );
+  const restoring =
+    ai.sessionKnown && !ai.snapshot && !ai.choice && !ai.readFailure;
+  const selectedModel = restoring
+    ? undefined
+    : models.find(
+        (m) =>
+          m.selection.connectionId === selection?.connectionId &&
+          m.selection.modelId === selection?.modelId,
+      );
   // 当前模型支持的显式档位；不支持当前选择时回落默认（不静默提交非法档）。
   const effortChoices = selectedModel
     ? reasoningChoices(
@@ -70,60 +72,48 @@ export function useWorkspaceAssistant({
     : [];
   const effectiveEffort =
     effortKey && effortChoices.includes(effortKey) ? effortKey : null;
-  const modelBindingKey = selectedModel
-    ? modelConsentKey(selectedModel, effectiveEffort)
-    : null;
-  const ai = useAiSession({
-    projectId: project.id,
-    title: t`工程会话`,
-    binding: () =>
-      selectedModel
-        ? {
-            configuration: {
-              selection: selectedModel.selection,
-              revision: selectedModel.revision,
-              ...(effectiveEffort ? { reasoning: effectiveEffort } : {}),
-            },
-            confirmRebind: confirmedModel === modelBindingKey,
-            expectedProjectRevision: project.revision,
-            workspaceContext: {
-              action: "auto",
-              chapterId,
-              ...(audition && { audition }),
-            },
-          }
-        : null,
-    failureText: t`请求未完成，已有分析与修改保留。`,
-    prepareRevision,
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: A new conversation resets explicit model consent (and restores its frozen effort) even if both sessions share configuration.
-  useEffect(() => {
-    userModelChoice.current = false;
-    setModelKey("");
-    setConfirmedModel(null);
-    setEffortKey(ai.snapshot?.session.configuration?.reasoning ?? null);
-    setReasoningFallback(false);
-  }, [ai.sessionId, ai.snapshot?.session.id]);
-  const restoredConnection =
-    ai.snapshot?.session.configuration?.selection.connectionId;
-  const restoredModel = ai.snapshot?.session.configuration?.selection.modelId;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Restore the stored selection after every conversation change.
-  useEffect(() => {
-    if (!userModelChoice.current && restoredConnection && restoredModel)
-      setModelKey(JSON.stringify([restoredConnection, restoredModel]));
-  }, [ai.sessionId, restoredConnection, restoredModel]);
-  const storedConfiguration = ai.snapshot?.session.configuration;
   const needsModelConfirmation = !!(
-    storedConfiguration &&
+    preferred &&
     selectedModel &&
-    (storedConfiguration.selection.connectionId !==
-      selectedModel.selection.connectionId ||
-      storedConfiguration.selection.modelId !==
-        selectedModel.selection.modelId ||
-      storedConfiguration.revision !== selectedModel.revision ||
-      (storedConfiguration.reasoning ?? null) !== effectiveEffort) &&
-    confirmedModel !== modelBindingKey
+    (preferred.revision !== selectedModel.revision ||
+      effortKey !== effectiveEffort)
   );
+  function binding(): ModelBinding | null {
+    if (!selectedModel || needsModelConfirmation) return null;
+    return {
+      configuration: {
+        selection: selectedModel.selection,
+        revision: selectedModel.revision,
+        ...(effectiveEffort ? { reasoning: effectiveEffort } : {}),
+      },
+      confirmRebind: false,
+      expectedProjectRevision: project.revision,
+      workspaceContext: {
+        action: "auto",
+        chapterId,
+        ...(audition ? { audition } : {}),
+      },
+    };
+  }
+  function persist(
+    model: (typeof models)[number],
+    effort: ReasoningSetting | null,
+    explicit: boolean,
+  ) {
+    const initialize = explicit && !configuration?.defaultModel;
+    void ai
+      .saveChoice(
+        {
+          selection: model.selection,
+          revision: model.revision,
+          ...(effort ? { reasoning: effort } : {}),
+        },
+        initialize,
+      )
+      .then(() => {
+        if (initialize) void refreshLlmConnections().catch(() => {});
+      });
+  }
   function chooseModel(key: string) {
     const next = models.find((model) => model.key === key);
     if (!next) return;
@@ -135,21 +125,18 @@ export function useWorkspaceAssistant({
     );
     const nextEffort =
       effortKey && allowed.includes(effortKey) ? effortKey : null;
-    userModelChoice.current = true;
-    setModelKey(key);
-    setEffortKey(nextEffort);
-    setReasoningFallback(effortKey !== null && nextEffort === null);
-    setConfirmedModel(modelConsentKey(next, nextEffort));
+    setFallbackSession(
+      effortKey !== null && nextEffort === null ? ai.sessionId : null,
+    );
+    persist(next, nextEffort, true);
   }
   function chooseEffort(setting: ReasoningSetting | null) {
-    if (!selectedModel) return;
-    userModelChoice.current = true;
-    setEffortKey(setting);
-    setReasoningFallback(false);
-    setConfirmedModel(modelConsentKey(selectedModel, setting));
+    if (!selectedModel || needsModelConfirmation) return;
+    setFallbackSession(null);
+    persist(selectedModel, setting, false);
   }
   const modelState: "error" | "loading" | "empty" | "choose" | "ready" =
-    !configuration
+    !configuration || restoring
       ? failed
         ? "error"
         : "loading"
@@ -161,6 +148,7 @@ export function useWorkspaceAssistant({
   return {
     ai,
     modelState,
+    missingModel: !!preferred && modelState === "choose",
     configuration,
     models,
     selectedModel,
@@ -178,6 +166,8 @@ export function useWorkspaceAssistant({
     reasoningFallback,
     chooseModel,
     chooseEffort,
-    confirmModel: () => setConfirmedModel(modelBindingKey),
+    confirmModel: () => {
+      if (selectedModel) persist(selectedModel, effectiveEffort, false);
+    },
   };
 }

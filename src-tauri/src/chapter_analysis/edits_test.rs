@@ -91,7 +91,7 @@ async fn old_boundary_edit_cannot_modify_a_repartitioned_chapter() {
         end: binding.end,
     };
     let original = AnalysisVersion {
-        genders: Default::default(),
+        voice_facts: Default::default(),
         format_version: 1,
         id: uuid::Uuid::new_v4().to_string(),
         parent_id: None,
@@ -205,7 +205,7 @@ async fn partial_boundary_replacement_persists_uncovered_protection() {
         end: binding.end,
     };
     let original = AnalysisVersion {
-        genders: Default::default(),
+        voice_facts: Default::default(),
         format_version: 1,
         id: uuid::Uuid::new_v4().to_string(),
         parent_id: None,

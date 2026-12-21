@@ -41,10 +41,13 @@ async fn facts(db: &impl ConnectionTrait, project_id: &str) -> Result<CastingFac
         ..Default::default()
     };
     for entry in profiles {
-        if !entry.text.is_empty() {
+        let key = crate::tts_routing::target_key(&entry.target);
+        facts.traits.insert(key, entry.traits);
+        let text = format!("{} {}", entry.text, entry.traits.keywords());
+        if !text.trim().is_empty() {
             facts
                 .profiles
-                .insert(crate::tts_routing::target_key(&entry.target), entry.text);
+                .insert(crate::tts_routing::target_key(&entry.target), text);
         }
         if let (BindingTarget::Character { character_id }, Some(gender)) =
             (entry.target, entry.effective_gender)

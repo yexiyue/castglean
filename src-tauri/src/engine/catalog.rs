@@ -38,7 +38,7 @@ pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<Model
         .to_vec())
 }
 
-/// Only the shared resource stream includes text analysis. Voice routing,
+/// Only the shared resource stream includes analysis models. Voice routing,
 /// diagnostics and casting keep their existing speech-only catalog.
 pub(super) async fn resource_entries(
     state: &EngineState,
@@ -48,13 +48,15 @@ pub(super) async fn resource_entries(
         state,
         &state.analysis_memo,
         SNAPSHOT_TTL,
-        super::emotion::entry(state),
+        super::voice_models::entries(state),
     );
     let speech = catalog_snapshot(state, SNAPSHOT_TTL, report);
-    let (entries, mut entry) = tokio::try_join!(speech, analysis)?;
+    let (entries, mut analysis) = tokio::try_join!(speech, analysis)?;
     let mut entries = entries.to_vec();
-    overlay_task(state, &mut entry);
-    entries.push(entry);
+    for entry in &mut analysis {
+        overlay_task(state, entry);
+    }
+    entries.extend(analysis);
     Ok(entries)
 }
 
@@ -320,7 +322,10 @@ mod tests {
         .unwrap();
         let total = speech.len();
         assert!(total > 0);
-        assert_eq!(entries.len(), total + 1);
+        assert_eq!(
+            entries.len(),
+            total + 1 + crate::engine::voice_models::all().count()
+        );
         assert_eq!(
             progress,
             (0..=total).map(|n| (n, total)).collect::<Vec<_>>()

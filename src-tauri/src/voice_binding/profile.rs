@@ -1,5 +1,6 @@
 //! Voice profiles: a per-target advice layer, persisted and human-editable.
 //! Suggestions never write here directly; only explicit commands do.
+use super::age::{ChapterFacts, Facts, Traits, VoiceAge, VoiceEvidence};
 use super::types::*;
 use crate::{
     database::entity::character_voice_profile,
@@ -21,6 +22,10 @@ pub(crate) struct ProfileView {
     pub text: String,
     pub provenance: Option<ProfileProvenance>,
     pub gender: GenderSlots,
+    pub evidence: VoiceEvidence,
+    pub traits: Traits,
+    pub target_age: Option<VoiceAge>,
+    pub conflicts: Vec<String>,
     pub effective_gender: Option<EffectiveGender>,
     pub updated_at: String,
 }
@@ -29,7 +34,13 @@ fn row_view(row: &character_voice_profile::Model) -> Result<ProfileView, Binding
     let target = BindingTarget::from_columns(&row.target_kind, &row.character_id)
         .ok_or(BindingError::InvalidData)?;
     let stored = decode(row)?;
+    let (mut traits, conflicts) = stored.evidence.resolve();
+    traits.gender = stored.gender.effective().map(|g| g.value);
     Ok(ProfileView {
+        evidence: stored.evidence,
+        target_age: traits.target_age(),
+        traits,
+        conflicts,
         target,
         revision: row.revision as u32,
         text: stored.text,
@@ -43,7 +54,7 @@ fn row_view(row: &character_voice_profile::Model) -> Result<ProfileView, Binding
 fn decode(row: &character_voice_profile::Model) -> Result<StoredProfile, BindingError> {
     let stored: StoredProfile =
         serde_json::from_value(row.content.clone()).map_err(|_| BindingError::InvalidData)?;
-    if !matches!(stored.format_version, 1 | 2) {
+    if stored.format_version != 3 {
         return Err(BindingError::InvalidData);
     }
     Ok(stored)
@@ -65,13 +76,22 @@ pub(crate) async fn character_genders(
         .collect())
 }
 
-pub(crate) async fn save_analyzed_genders(
+pub(crate) async fn publish_facts(
     tx: &DatabaseTransaction,
-    project_id: &str,
+    source: &crate::chapter_analysis::SourceBinding,
     version_id: &str,
-    genders: &BTreeMap<String, VoiceGender>,
+    facts: &Facts,
 ) -> Result<(), BindingError> {
-    for (character_id, value) in genders {
+    let project_id = &source.project_id;
+    let mut ids = std::collections::BTreeSet::from_iter(facts.keys().cloned());
+    for profile in profiles(tx, project_id).await? {
+        if profile.evidence.chapters.contains_key(&source.chapter_id)
+            && let BindingTarget::Character { character_id } = profile.target
+        {
+            ids.insert(character_id);
+        }
+    }
+    for character_id in ids {
         let target = BindingTarget::Character {
             character_id: character_id.clone(),
         };
@@ -81,14 +101,29 @@ pub(crate) async fn save_analyzed_genders(
         }
         let existing = find_row(tx, project_id, &target).await?;
         let mut stored = current(existing.as_ref())?;
-        // Only the analysis slot fills here. A person's choice stays theirs, and
-        // the analysis value it overrides remains visible next to it.
-        if stored.gender.analysis.is_some() {
-            continue;
+        let records = &mut stored.evidence.chapters;
+        if let Some(rows) = facts.get(&character_id) {
+            records.insert(
+                source.chapter_id.clone(),
+                ChapterFacts {
+                    source: source.clone(),
+                    version_id: version_id.to_owned(),
+                    facts: rows.clone(),
+                },
+            );
+        } else {
+            records.remove(&source.chapter_id);
         }
-        stored.gender.analysis = Some(AnalyzedGender {
-            value: *value,
-            version_id: version_id.to_owned(),
+        stored.gender.analysis = stored.evidence.resolve().0.gender.and_then(|value| {
+            stored
+                .evidence
+                .chapters
+                .values()
+                .find(|c| c.facts.iter().any(|f| f.traits.gender == Some(value)))
+                .map(|c| AnalyzedGender {
+                    value,
+                    version_id: c.version_id.clone(),
+                })
         });
         save_row(tx, project_id, &target, existing, stored).await?;
     }
@@ -154,6 +189,30 @@ pub(crate) async fn set(
     .await
 }
 
+pub(super) async fn set_age(
+    db: &DatabaseConnection,
+    project_id: &str,
+    target: &BindingTarget,
+    command_id: &str,
+    expected_project_revision: u32,
+    expected_profile_revision: u32,
+    age: Option<VoiceAge>,
+) -> Result<CommandResult, BindingError> {
+    if target.character_id().is_none() {
+        return Err(BindingError::InvalidTarget);
+    }
+    edit(
+        db,
+        project_id,
+        target,
+        command_id,
+        expected_project_revision,
+        expected_profile_revision,
+        ProfileEdit::Age(age),
+    )
+    .await
+}
+
 pub(super) async fn set_gender(
     db: &DatabaseConnection,
     project_id: &str,
@@ -184,6 +243,7 @@ enum ProfileEdit<'a> {
         provenance: ProfileProvenance,
     },
     Gender(Option<VoiceGender>),
+    Age(Option<VoiceAge>),
 }
 
 async fn edit(
@@ -198,6 +258,7 @@ async fn edit(
     validate_binding_target(target)?;
     let operation = match edit {
         ProfileEdit::Text { .. } => "voice_binding_profile",
+        ProfileEdit::Age(_) => "voice_binding_age",
         ProfileEdit::Gender(_) => "voice_binding_gender",
     };
     // The text fingerprint keeps its original flat shape so that receipts
@@ -212,6 +273,16 @@ async fn edit(
                 expected_profile_revision,
                 text,
                 provenance,
+            ),
+        ),
+        ProfileEdit::Age(age) => receipts::fingerprint(
+            operation,
+            &(
+                project_id,
+                target.storage_key(),
+                expected_project_revision,
+                expected_profile_revision,
+                age,
             ),
         ),
         ProfileEdit::Gender(gender) => receipts::fingerprint(
@@ -256,6 +327,7 @@ async fn edit(
             stored.text = text.trim().to_owned();
             stored.provenance = Some(provenance);
         }
+        ProfileEdit::Age(age) => stored.evidence.human_age = age,
         ProfileEdit::Gender(gender) => stored.gender.human = gender,
     }
     let (profile_id, revision) = save_row(&tx, project_id, target, existing, stored).await?;
@@ -275,10 +347,11 @@ async fn edit(
 fn current(row: Option<&character_voice_profile::Model>) -> Result<StoredProfile, BindingError> {
     row.map(decode).unwrap_or_else(|| {
         Ok(StoredProfile {
-            format_version: 2,
+            format_version: 3,
             text: String::new(),
             provenance: None,
             gender: GenderSlots::default(),
+            evidence: VoiceEvidence::default(),
             updated_at: String::new(),
         })
     })
@@ -300,7 +373,7 @@ async fn save_row(
         ),
         None => (uuid::Uuid::new_v4().to_string(), 1),
     };
-    stored.format_version = 2;
+    stored.format_version = 3;
     stored.updated_at = crate::timestamp::unix_seconds();
     let content = serde_json::to_value(stored).map_err(|_| BindingError::InvalidData)?;
     match existing {
@@ -335,8 +408,46 @@ async fn save_row(
 mod tests {
     use super::*;
 
+    async fn save_analyzed_genders(
+        tx: &DatabaseTransaction,
+        project_id: &str,
+        version: &str,
+        values: &BTreeMap<String, VoiceGender>,
+    ) -> Result<(), BindingError> {
+        use crate::chapter_analysis::{ByteRange, SourceBinding};
+        let source = SourceBinding {
+            project_id: project_id.into(),
+            chapter_id: "chapter".into(),
+            source_id: "source".into(),
+            sha256: "hash".into(),
+            start: 0,
+            end: 3,
+        };
+        publish_facts(
+            tx,
+            &source,
+            version,
+            &values
+                .iter()
+                .map(|(id, g)| {
+                    (
+                        id.clone(),
+                        vec![super::super::age::Fact {
+                            traits: Traits {
+                                gender: Some(*g),
+                                actual_age: Some(18),
+                                ..Default::default()
+                            },
+                            range: ByteRange { start: 0, end: 3 },
+                        }],
+                    )
+                })
+                .collect(),
+        )
+        .await
+    }
     #[tokio::test]
-    async fn analyzed_gender_fills_once_and_manual_edits_can_be_cleared() {
+    async fn analyzed_gender_refreshes_and_manual_edits_can_be_cleared() {
         use crate::database::entity::character;
         let (_root, db) = fixture().await;
         character::ActiveModel {
@@ -382,7 +493,7 @@ mod tests {
                 &target,
                 &command_id,
                 1,
-                1,
+                2,
                 Some(VoiceGender::Male),
             )
         };
@@ -415,7 +526,7 @@ mod tests {
         .await
         .unwrap();
         let view = profiles(&db, "project").await.unwrap().pop().unwrap();
-        assert_eq!(view.gender.analysis.unwrap().version_id, "v1");
+        assert_eq!(view.gender.analysis.unwrap().version_id, "v2");
         assert_eq!(view.effective_gender.unwrap().value, VoiceGender::Male);
         set_gender(
             &db,
@@ -430,7 +541,58 @@ mod tests {
         .unwrap();
         let view = profiles(&db, "project").await.unwrap().pop().unwrap();
         assert_eq!(view.text, "画像");
-        assert_eq!(view.effective_gender.unwrap().value, VoiceGender::Female);
+        assert_eq!(view.effective_gender.unwrap().value, VoiceGender::Male);
+        assert_eq!(view.target_age, Some(VoiceAge::YoungAdult));
+        let before = super::super::suggest::current_character_digest(&db, "project")
+            .await
+            .unwrap();
+        let command_id = uuid::Uuid::new_v4().to_string();
+        for _ in 0..2 {
+            set_age(
+                &db,
+                "project",
+                &target,
+                &command_id,
+                1,
+                view.revision,
+                Some(VoiceAge::Teen),
+            )
+            .await
+            .unwrap();
+        }
+        let manual = profiles(&db, "project").await.unwrap().pop().unwrap();
+        assert_eq!(manual.target_age, Some(VoiceAge::Teen));
+        assert_eq!(manual.traits.actual_age, Some(18));
+        assert_ne!(
+            before,
+            super::super::suggest::current_character_digest(&db, "project")
+                .await
+                .unwrap()
+        );
+        set_age(
+            &db,
+            "project",
+            &target,
+            &uuid::Uuid::new_v4().to_string(),
+            1,
+            manual.revision,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            profiles(&db, "project").await.unwrap()[0].target_age,
+            Some(VoiceAge::YoungAdult)
+        );
+        let tx = db.begin().await.unwrap();
+        let source = &manual.evidence.chapters["chapter"].source;
+        publish_facts(&tx, source, "v3", &Facts::default())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let withdrawn = profiles(&db, "project").await.unwrap().pop().unwrap();
+        assert_eq!(withdrawn.target_age, None);
+        assert_eq!(withdrawn.text, "画像");
     }
 
     #[tokio::test]
@@ -479,7 +641,7 @@ mod tests {
     }
 
     #[test]
-    fn v1_profile_without_gender_decodes_as_unknown() {
+    fn old_profile_is_rejected() {
         let row = character_voice_profile::Model {
             id: "profile".into(),
             project_id: "project".into(),
@@ -488,9 +650,7 @@ mod tests {
             revision: 1,
             content: serde_json::json!({"formatVersion":1,"text":"画像","provenance":null,"updatedAt":"1"}),
         };
-        let view = row_view(&row).unwrap();
-        assert_eq!(view.effective_gender, None);
-        assert_eq!(view.gender, GenderSlots::default());
+        assert!(row_view(&row).is_err());
     }
 
     async fn fixture() -> (tempfile::TempDir, DatabaseConnection) {

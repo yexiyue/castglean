@@ -204,7 +204,7 @@ if (params.get("fixture") === "desktop") {
   const getOrAddProfile = (target) => {
     const existing = profileFor(target);
     if (existing) return existing;
-    const profile = { target, text: "", revision: 0, provenance: null, updatedAt: "1", gender: { analysis: null, human: null }, effectiveGender: null };
+    const profile = { target, text: "", revision: 0, provenance: null, updatedAt: "1", gender: { analysis: null, human: null }, effectiveGender: null, traits: {actualAge:null}, evidence: {humanAge:null,chapters:{}}, conflicts:[], targetAge:null };
     voiceProfiles.push(profile);
     return profile;
   };
@@ -216,6 +216,7 @@ if (params.get("fixture") === "desktop") {
   };
   window.fixture.setAnalyzedGender = (target, value) => {
     const profile = getOrAddProfile(target);
+    profile.traits.actualAge = 18; profile.targetAge = "youngAdult";
     profile.gender.analysis = { value, versionId: "analysis-version" };
     profile.effectiveGender = { value, source: "analysis" };
     profile.revision++;
@@ -363,15 +364,20 @@ if (params.get("fixture") === "desktop") {
     if (params.has("windowFixture") && command === "confirm_window_close") return null;
     if (command === "voice_binding_bindings") { if (window.fixture.failBindingRead) throw "read_failed"; if (params.has("holdBindingReads")) return new Promise(() => {}); if (params.has("delayFirstBindingRead") && !window.fixture.delayedBindingRead) { window.fixture.delayedBindingRead = true; const snapshot = structuredClone(voiceBindings); return new Promise((resolve, reject) => { window.fixture.releaseInitialBindingRead = () => resolve(snapshot); window.fixture.rejectInitialBindingRead = () => reject("read_failed"); }); } return structuredClone([...voiceBindings, ...(window.fixture.castBindings ?? [])]); }
     if (command === "voice_binding_profiles") { if (window.fixture.failProfileRead) throw "read_failed"; return structuredClone(voiceProfiles); }
-    if (params.has("profileRecovery") && command === "voice_binding_gender_set") {
+    if (params.has("profileRecovery") && ["voice_binding_age_set","voice_binding_gender_set"].includes(command)) {
       if (profileReceipts.has(args.commandId)) return structuredClone(profileReceipts.get(args.commandId));
       const currentRevision = profileFor(args.target)?.revision ?? 0;
       if (currentRevision !== args.expectedProfileRevision) throw "conflict";
       const profile = getOrAddProfile(args.target);
+      if (command === "voice_binding_age_set") {
+        profile.evidence.humanAge=args.age;
+        profile.targetAge=args.age ?? "youngAdult";
+      } else {
       profile.gender.human = args.gender;
       profile.effectiveGender = args.gender
         ? { value: args.gender, source: "human" }
         : profile.gender.analysis && { value: profile.gender.analysis.value, source: "analysis" };
+      }
       profile.revision++;
       const receipt = { version: 1, projectId: args.projectId, revision: profile.revision, resultId: null };
       profileReceipts.set(args.commandId, receipt);
@@ -492,6 +498,7 @@ if (params.get("fixture") === "desktop") {
         return { release: "fixture", voices };
       }
       const voices = [voice("narrator-01","山风",!!window.fixture.officialImported),voice("narrator-02","海潮",false),voice("narrator-03","晚钟",true)];
+      if(params.has("traits")) voices[0].analysis={gender_checked:true,age_checked:true,hz:115,gender:null,span:13,balance:-12,band:null};
       if (params.has("mixedTerms")) voices[1].attribution = "第二来源";
       return {release: "fixture", voices};
     }
@@ -707,6 +714,7 @@ if (params.get("fixture") === "desktop") {
       }
       return report;
     }
+    if (command === "agent_remember_model") return null;
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
     if (command === "cuda_runtime_status") return { kind: "unsupported" };
@@ -719,7 +727,15 @@ if (params.get("fixture") === "desktop") {
       if (window.fixture.failModelRead) throw "read_failed";
       const id = ++subscriptionId;
       window.fixture.modelChannel = args.onEvent;
-      const resources = includeEmotion ? [...entries, emotion] : entries;
+      const resources = includeEmotion ? [...entries, emotion] : [...entries];
+      if (params.has("ecapa")) {
+        resources.unshift(
+          { ...emotion, backend: "voice-analysis", model: "speaker-ecapa", name: "ECAPA-TDNN", resource: "Ready" },
+          { ...emotion, backend: "voice-analysis", model: "speaker-centers", name: "AISHELL-3",
+            resource: params.has("encoderOnly") ? { Missing: { missing_bytes: 50964 } } : "Ready" },
+        );
+      }
+      if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
       const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
       const snapshot = structuredClone({ type: "snapshot", entries: resources, updates });
       if (window.fixture.delayNextModelRead) {
@@ -856,10 +872,18 @@ if (params.get("fixture") === "desktop") {
       return [task, { ...task, id: 2, kind: "Inspect", items: [], preview: { id: 2, entries: [{ index: 1, voice, existing_voice: voice, existing_id: voice.id, sources: [0], conflicts: ["SameName"] }] } }];
     }
     if (command === "set_personal_casting") { personalMode = args.permission.mode; return null; }
+    if(command==="analyze_library_voices" && params.has("traits")){
+      const failed = [];
+      for(const id of args.ids){
+        if(id==="fixture-voice-2") {failed.push(id);continue;}
+        libraryVoices.find(v=>v.id===id).analysis={ecapa_v1:params.has("ecapa")&&!params.has("encoderOnly")?[0,42]:null,hz:182,gender:params.has("noClassifiers")?null:"female",gender_checked:!params.has("noClassifiers"),age_checked:!params.has("noClassifiers"),span:6,balance:-21,band:params.has("noClassifiers")?null:"30s"};
+      }
+      return failed;
+    }
     if (command === "list_library_voices") {
       const read = () => {
         if (window.fixture.failVoiceRead) throw "read_failed";
-        return { personal_casting: params.has("personal") ? [{id:"fixture-voice",fingerprint:"fixture",mode:personalMode}] : [], voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
+        return { analysis_models:params.has("traits")&&!params.has("noClassifiers")?["speaker-gender","speaker-age",...(params.has("ecapa")?params.has("encoderOnly")?["speaker-ecapa"]:["speaker-ecapa","speaker-centers"]:[])]:[], personal_casting: params.has("personal") ? [{id:"fixture-voice",fingerprint:"fixture",mode:personalMode}] : [], voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
       };
       if (params.has("holdVoiceRead"))
         return new Promise<void>((resolve) => { window.fixture.releaseVoiceRead = resolve; }).then(read);

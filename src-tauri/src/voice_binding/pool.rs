@@ -79,7 +79,7 @@ struct SortKey {
     feedback: std::cmp::Reverse<i32>,
     rank: Rank,
     cost: u64,
-    affinity: (std::cmp::Reverse<usize>, bool),
+    affinity: (std::cmp::Reverse<usize>, bool, bool),
 }
 
 /// 顺序视图用的已就绪模型事实。
@@ -391,8 +391,23 @@ impl CastingPool {
         (default, rows)
     }
 
-    /// Preserve a working automatic match unless a strictly preferred
-    /// expressive role is available. Speed alone never recasts a character.
+    /// Match only registered presets and available library metadata.
+    pub(super) fn fit(&self, traits: super::age::Traits, voice: &VoiceRef) -> super::age::Fit {
+        let description = match voice {
+            VoiceRef::Library { id } => self.library.get(id).and_then(|v| v.description.as_deref()),
+            VoiceRef::Preset {
+                backend,
+                model,
+                voice,
+            } => self
+                .models
+                .iter()
+                .find(|m| m.backend == *backend && m.model == *model)
+                .and_then(|m| super::tags::preset_description(backend, model, &m.revision, voice)),
+        };
+        traits.fit(description)
+    }
+    /// Within an eligible age tier speed alone cannot replace a stable match.
     pub(super) fn best_role<'a>(
         &'a self,
         narrator: Option<&VoiceRef>,
@@ -400,6 +415,20 @@ impl CastingPool {
         profile: &str,
         retained: Option<&'a VoiceRef>,
         accepts: impl Fn(&VoiceRef) -> bool,
+    ) -> Option<&'a VoiceRef> {
+        self.role_by_load(narrator, target, profile, retained, |v| {
+            accepts(v).then_some(0)
+        })
+    }
+
+    /// All choices, including shared recordings, must pass the same model gates.
+    pub(super) fn role_by_load<'a>(
+        &'a self,
+        narrator: Option<&VoiceRef>,
+        target: &super::types::BindingTarget,
+        profile: &str,
+        retained: Option<&'a VoiceRef>,
+        load: impl Fn(&VoiceRef) -> Option<usize>,
     ) -> Option<&'a VoiceRef> {
         let target = routing::target_key(target);
         let rank = self.ranker(&target, profile);
@@ -418,16 +447,16 @@ impl CastingPool {
             .filter(|(model, voice)| {
                 model.can_assign(voice)
                     && !(model.backend == "voxcpm" && model.expressive() && model.is_default(voice))
-                    && accepts(voice)
             })
             .filter_map(|(model, voice)| {
+                let count = load(voice)?;
                 let key = rank(model, voice);
                 let improves = current.is_none_or(|(_, old)| {
                     model.expressive()
                         && (model.preferred() || model.priority < old.priority)
                         && key < old
                 });
-                improves.then_some((key, voice))
+                improves.then_some(((count, key), voice))
             })
             .min_by_key(|(key, _)| *key)
             .map(|(_, voice)| voice)

@@ -22,6 +22,7 @@ pub(crate) async fn sessions(
     before: Option<SessionCursor>,
 ) -> Result<SessionPage, AiError> {
     use sea_orm::Condition;
+    let first_page = before.is_none();
     let mut query = ai_session::Entity::find()
         .filter(ai_session::Column::ProjectId.eq(project))
         .filter(ai_session::Column::ProtocolVersion.eq(super::PROTOCOL_VERSION))
@@ -57,6 +58,11 @@ pub(crate) async fn sessions(
         None
     };
     Ok(SessionPage {
+        focus: if first_page {
+            super::focus::read(db, project).await?
+        } else {
+            None
+        },
         sessions: rows
             .into_iter()
             .map(session_info)

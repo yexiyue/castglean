@@ -216,6 +216,29 @@ pub(crate) async fn voice_binding_gender_set(
     .await
 }
 
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn voice_binding_age_set(
+    app: tauri::AppHandle,
+    project_id: String,
+    target: BindingTarget,
+    command_id: String,
+    expected_project_revision: u32,
+    expected_profile_revision: u32,
+    age: Option<super::age::VoiceAge>,
+) -> Result<CommandResult, BindingError> {
+    super::profile::set_age(
+        app.state::<DatabaseConnection>().inner(),
+        &project_id,
+        &target,
+        &command_id,
+        expected_project_revision,
+        expected_profile_revision,
+        age,
+    )
+    .await
+}
+
 /// A suggested voice candidate with its live catalog validity.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -328,6 +351,7 @@ pub(crate) async fn voice_binding_suggestion(
                         &entry.target,
                         text,
                         profile.and_then(|p| p.effective_gender).map(|g| g.value),
+                        profile.map(|p| p.traits).unwrap_or_default(),
                     )
                 }),
                 target: entry.target,

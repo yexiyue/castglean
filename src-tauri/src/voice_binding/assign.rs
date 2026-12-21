@@ -14,6 +14,7 @@ use super::{
 /// Bindings and effective genders of one project.
 #[derive(Default)]
 pub(super) struct CastingFacts {
+    pub traits: BTreeMap<String, super::age::Traits>,
     pub profiles: BTreeMap<String, String>,
     pub bindings: Vec<BindingView>,
     pub genders: BTreeMap<String, EffectiveGender>,
@@ -68,7 +69,7 @@ impl<'a> OpenTarget<'a> {
             .and_then(|id| facts.genders.get(id))
             .map(|gender| gender.value);
         let row = facts.bindings.iter().find(|row| row.target == *target);
-        let old = row.and_then(|row| row.voice.as_ref());
+        let mut old = row.and_then(|row| row.voice.as_ref());
         let (basis, reason) = match row.and_then(|row| row.origin.as_ref()) {
             Some(BindingOrigin::Automatic { basis, reason, .. }) => (*basis, *reason),
             _ if old.is_some() => return None,
@@ -77,7 +78,10 @@ impl<'a> OpenTarget<'a> {
         if let (Some(binding), Some(voice)) = (row, old)
             && !pool.can_reuse(voice, binding.clone_route.as_ref())
         {
-            return None;
+            let traits = facts.traits.get(&crate::tts_routing::target_key(target))?;
+            traits.target_age()?;
+            // An unavailable automatic choice cannot serve as a provisional match.
+            old = None;
         }
         Some(Self {
             gender,
@@ -158,12 +162,17 @@ pub(super) fn assign<'a>(
         .map(|(target, _)| *target)
         .collect();
     let mut occupied = Occupied::default();
+    let mut reserved = HashSet::new();
     for binding in &facts.bindings {
         if binding.target != BindingTarget::Narrator
             && !fallbacks.contains(&binding.target)
             && let Some(voice) = &binding.voice
         {
-            occupied.claim(pool.reservation(voice, binding.clone_route.as_ref()));
+            let identity = pool.reservation(voice, binding.clone_route.as_ref());
+            occupied.claim(identity);
+            if !matches!(binding.origin, Some(BindingOrigin::Automatic { .. })) {
+                reserved.insert(identity);
+            }
         }
     }
     let profile = |key: &str| facts.profiles.get(key).map_or("", String::as_str);
@@ -181,38 +190,75 @@ pub(super) fn assign<'a>(
         None => pool.contains(voice),
     });
     if let Some(voice) = narrator {
-        occupied.claim(pool.reservation(voice, saved_narrator));
+        let identity = pool.reservation(voice, saved_narrator);
+        occupied.claim(identity);
+        reserved.insert(identity);
     }
     let mut changes = Vec::new();
     let mut narrator_required = targets.contains(&BindingTarget::Narrator);
     // Known genders choose first. Each group keeps the chapter's first-appearance order.
     for (target, open) in known.into_iter().chain(unknown) {
         let own_claim = open.distinct_old();
-        let choice = pool.best_role(
-            narrator,
-            target,
-            profile(&crate::tts_routing::target_key(target)),
-            retained(&open, &occupied, pool),
-            |voice| {
-                let free = occupied.count(voice) <= usize::from(own_claim == Some(voice));
-                free && open
-                    .gender
-                    .is_none_or(|gender| pool.gender(voice) == Some(gender))
-            },
-        );
+        use super::age::Fit;
+        let key = crate::tts_routing::target_key(target);
+        let traits = facts.traits.get(&key).copied().unwrap_or_default();
+        let age_known = traits.target_age().is_some();
+        let fit = |voice: &VoiceRef| pool.fit(traits, voice);
+        let gender_matches =
+            |voice: &VoiceRef| open.gender.is_none_or(|g| pool.gender(voice) == Some(g));
+        let independent = |tier| {
+            pool.best_role(
+                narrator,
+                target,
+                profile(&key),
+                retained(&open, &occupied, pool).filter(|v| fit(v) == tier),
+                |voice| {
+                    occupied.count(voice) <= usize::from(own_claim == Some(voice))
+                        && fit(voice) == tier
+                        && gender_matches(voice)
+                },
+            )
+        };
+        // Reuse verified role voices only after independent matches run out.
+        // Balance assignments across the eligible recordings, not their aliases.
+        let share = |tier| {
+            pool.role_by_load(narrator, target, profile(&key), None, |voice| {
+                let users = occupied.count(voice);
+                (users > 0
+                    && !reserved.contains(voice)
+                    && gender_matches(voice)
+                    && fit(voice) == tier)
+                    .then_some(users)
+            })
+        };
+        let choice = independent(Fit::Exact)
+            .or_else(|| independent(Fit::Adjacent))
+            .or_else(|| {
+                if age_known {
+                    share(Fit::Exact).or_else(|| share(Fit::Adjacent))
+                } else {
+                    None
+                }
+            })
+            .or_else(|| independent(Fit::Unknown));
         let (voice, basis, reason) = if let Some(voice) = choice {
-            let basis = if open.gender.is_some() {
+            let basis = if open.gender.is_some() && fit(voice) != Fit::Unknown {
                 Matched
             } else {
                 Provisional
             };
             (voice, basis, None)
-        } else if let Some(voice) = open.distinct_old() {
+        } else if let Some(voice) = open
+            .distinct_old()
+            .filter(|v| fit(v) != Fit::Conflict && (!age_known || gender_matches(v)))
+        {
             (voice, Provisional, None)
         } else {
             narrator_required = true;
-            let voice = ready_narrator.ok_or(BindingError::InvalidVoiceRef)?;
-            let reason = if open.gender.is_some() {
+            let voice = ready_narrator
+                .filter(|v| !age_known || (fit(v) != Fit::Conflict && gender_matches(v)))
+                .ok_or(BindingError::InvalidVoiceRef)?;
+            let reason = if open.gender.is_some() || traits.target_age().is_some() {
                 NarratorFallbackReason::NoMatchingVoice
             } else {
                 NarratorFallbackReason::NoVoice
@@ -309,6 +355,66 @@ mod tests {
             genders,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn teens_share_young_roles_evenly_and_keep_them_on_replay() {
+        use crate::engine::InferenceDevice;
+        use crate::voice_binding::{
+            CloneRoute, LibraryRole,
+            age::{Traits, VoiceAge},
+        };
+        let mut pool = CastingPool::from_voices(&[]);
+        for (id, age) in [("a", "青年"), ("b", "青年"), ("c", "中年")] {
+            pool.add_role(LibraryRole {
+                id: id.into(),
+                route: CloneRoute {
+                    backend: "qwen".into(),
+                    model: "1.7b-base".into(),
+                    revision: "r1".into(),
+                    fingerprint: id.repeat(64),
+                },
+                gender: Some(VoiceGender::Male),
+                narrator: Some(id == "c"),
+                description: Some(format!("男声 · {age} · 清朗")),
+                device: InferenceDevice::Metal,
+            });
+        }
+        let narrator = VoiceRef::Library { id: "c".into() };
+        let mut facts = CastingFacts::default();
+        let targets = ["one", "two", "three", "four", "five"].map(|id| {
+            facts.genders.extend(male(id));
+            facts.traits.insert(
+                format!("character:{id}"),
+                Traits {
+                    voice_age: Some(VoiceAge::Teen),
+                    ..Default::default()
+                },
+            );
+            role(id)
+        });
+        let changes = assign(&targets, &facts, &pool, Some(&narrator)).unwrap();
+        assert_eq!(changes.len(), 5);
+        let mut counts = [0; 2];
+        let saved = changes
+            .iter()
+            .map(|change| {
+                assert_eq!(change.basis, Matched);
+                assert_ne!(change.voice, &narrator);
+                counts[usize::from(change.voice == &VoiceRef::Library { id: "a".into() })] += 1;
+                let mut row = automatic(change.target.clone(), change.voice.clone(), Matched);
+                row.clone_route = pool.route(change.voice).cloned();
+                row
+            })
+            .collect();
+        counts.sort();
+        assert_eq!(counts, [2, 3]);
+        facts.bindings = saved;
+        assert!(
+            assign(&targets, &facts, &pool, Some(&narrator))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -462,6 +568,7 @@ mod tests {
         let pool = CastingPool::from_voices(&[old.clone(), new.clone()]);
         let targets = [role("unknown"), role("hero"), BindingTarget::Narrator];
         let facts = CastingFacts {
+            traits: Default::default(),
             profiles: Default::default(),
             bindings: vec![
                 automatic(

@@ -6,7 +6,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 
 // Bump for changes to persisted analysis semantics. See docs/engineering.md.
-pub(super) const WINDOW_VERSION: u32 = 11;
+pub(super) const WINDOW_VERSION: u32 = 12;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

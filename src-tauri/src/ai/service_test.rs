@@ -549,6 +549,11 @@ async fn retry_uses_original_configuration_even_after_a_newer_message_changes_it
     assert_eq!(expected, original.configuration);
     let retried = start(&db, retry.clone(), None).await.unwrap();
     assert_eq!(retried.configuration, original.configuration);
+    let restored = history::page(&db, &session.id, None, 20).await.unwrap();
+    assert_eq!(
+        restored.session.configuration.as_ref(),
+        Some(&retry.configuration)
+    );
     assert_eq!(replay(&db, &retry).await.unwrap().unwrap().id, retried.id);
 }
 

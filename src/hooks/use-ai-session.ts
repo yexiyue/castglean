@@ -29,7 +29,10 @@ import {
 } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
-import { useAssistantSessions } from "./use-assistant-sessions";
+import {
+  useAssistantSessions,
+  waitForAssistantPreferences,
+} from "./use-assistant-sessions";
 import { useMessageQueue } from "./use-message-queue";
 
 type Options = {
@@ -228,6 +231,7 @@ export function useAiSession({
         id === readId.current && view.current.id === selected.id;
       setLoading(true);
       try {
+        await waitForAssistantPreferences();
         const page = await commands.agentHistory(selected.id, null, 20);
         if (!current() || !inScope(page.session)) return;
         const restored = agent.restore(page);

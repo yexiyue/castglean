@@ -1396,7 +1396,10 @@ dependencies = [
  "apalis-sqlite",
  "bevy_app",
  "bevy_ecs",
+ "candle-core",
+ "candle-nn",
  "castglean-emotion",
+ "castglean-voice-analysis",
  "encoding_rs",
  "fs2",
  "futures-util",
@@ -1424,6 +1427,7 @@ dependencies = [
  "sysinfo",
  "talechime",
  "talechime-backends",
+ "talechime-qwen3-tts",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1455,6 +1459,17 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokenizers",
+]
+
+[[package]]
+name = "castglean-voice-analysis"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hound",
+ "ort",
+ "rsworld-sys",
+ "rustfft",
 ]
 
 [[package]]
@@ -7152,6 +7167,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "rsworld-sys"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6f3d097f63fd46fbf37066a56d14ff44d6bafe8a9decd6f6cab2d7e4409ada0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

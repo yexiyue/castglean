@@ -2,8 +2,8 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 27;
-const CURRENT_VERSION: &str = "PRAGMA user_version = 27";
+const VERSION: i64 = 28;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 28";
 // Migration for existing databases. New databases use the chapter_emotion entity.
 const CHAPTER_EMOTIONS: &str = "CREATE TABLE IF NOT EXISTS chapter_emotions (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -49,7 +49,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         VERSION => return Ok(transaction.commit().await?),
         0 => create_schema(db, &transaction).await?,
         19 | 20 => migrate_assistant(&transaction, version).await?,
-        21 | 23 | 24 | 25 | 26 => {}
+        21 | 23 | 24 | 25 | 26 | 27 => {}
         22 => {
             apply(
                 &transaction,
@@ -74,7 +74,11 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     if version != 0 {
         apply(&transaction, &[CHAPTER_EMOTIONS]).await?;
     }
-    apply(&transaction, &[CURRENT_VERSION]).await?;
+    let assistant_focus = "CREATE TABLE IF NOT EXISTS assistant_focus (
+        project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL, draft_configuration TEXT CHECK(draft_configuration IS NULL OR json_valid(draft_configuration))
+    )";
+    apply(&transaction, &[assistant_focus, CURRENT_VERSION]).await?;
     transaction.commit().await?;
     Ok(())
 }

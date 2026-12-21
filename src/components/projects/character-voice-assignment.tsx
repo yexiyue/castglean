@@ -347,13 +347,11 @@ function automaticBasisNote(
 ): ReactNode {
   if (target.kind === "narrator") return <Trans>朗读时自动绑定</Trans>;
   if (origin.basis === "matched") {
-    return (
-      <Trans comment="角色已自动分配到同性别标签的音色">按配音性别匹配</Trans>
-    );
+    return <Trans comment="宿主根据角色画像自动匹配音色">按角色画像匹配</Trans>;
   }
   if (origin.basis === "narrator_fallback") {
     return origin.reason === "no_matching_voice" ? (
-      <Trans>旁白代读 · 无可用的同性别音色</Trans>
+      <Trans>旁白代读 · 无符合要求的音色</Trans>
     ) : (
       <Trans>旁白代读 · 可用音色已用完</Trans>
     );

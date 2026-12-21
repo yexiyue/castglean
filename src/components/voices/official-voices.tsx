@@ -20,6 +20,7 @@ import {
   VoiceTerms,
   voiceModelName,
 } from "./official-voice-details";
+import { useVoiceAnalysisText, VoiceAnalysisLine } from "./voice-analysis";
 import { VoiceTransferTasks } from "./voice-transfer-tasks";
 
 export function OfficialVoices({
@@ -35,6 +36,7 @@ export function OfficialVoices({
   const [catalog, setCatalog] = useState<OfficialCatalog | null>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const analysisText = useVoiceAnalysisText();
   const [query, setQuery] = useState(initialId ?? "");
   const [group, setGroup] = useState("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh the host inventory after completed imports and explicit retries
@@ -73,6 +75,7 @@ export function OfficialVoices({
         v.name,
         names[v.group],
         v.description,
+        analysisText(v.analysis),
         v.preview_model,
         ...v.models,
         ...v.models.map(voiceModelName),
@@ -240,6 +243,7 @@ function OfficialVoiceRow({
       <p className="col-span-2 col-start-2 row-start-2 text-sm wrap-anywhere text-muted-foreground @min-[28rem]/list:col-span-1 @min-[28rem]/list:col-start-2">
         {voice.description}
       </p>
+      <VoiceAnalysisLine row={voice.analysis} />
       {details !== "none" && (
         <div className="col-span-2 col-start-2">
           {details === "all" ? (

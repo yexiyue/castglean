@@ -7,6 +7,7 @@ impl From<&talechime::VoiceAsset> for LibraryVoice {
             name: a.name().into(),
             transcript: a.transcript().into(),
             description: a.description().map(str::to_owned),
+            analysis: super::analysis::official(a.fingerprint()),
             source: match a.source() {
                 talechime::VoiceSource::Imported => None,
                 talechime::VoiceSource::Designed(engine) => Some(engine.clone()),
@@ -61,9 +62,18 @@ impl VoiceState {
                 .iter()
                 .any(|p| &p.id == id && p.mode != PersonalCasting::Off)
         });
+        drop(permissions);
         Ok(VoiceInventory {
+            analysis_models: vec![],
             personal_casting,
-            voices: inventory.assets.iter().map(LibraryVoice::from).collect(),
+            voices: inventory
+                .assets
+                .iter()
+                .map(|asset| LibraryVoice {
+                    analysis: self.analysis.get(asset.fingerprint()),
+                    ..LibraryVoice::from(asset)
+                })
+                .collect(),
             diagnostics: inventory
                 .diagnostics
                 .into_iter()

@@ -1,5 +1,5 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
-use super::{EngineState, emotion};
+use super::{EngineState, emotion, voice_models};
 use serde::Serialize;
 use talechime::{Event, Registry, ResourceInventory, ResourceStatus};
 use tokio::sync::mpsc;
@@ -8,6 +8,11 @@ use tokio::sync::mpsc;
 /// confirmation, task ownership and progress all stay in the engine thread.
 pub(super) enum Target {
     Speech(Box<talechime::ResolvedModel>),
+    Voice {
+        model: voice_models::Model,
+        downloads: talechime::Downloads,
+        missing: bool,
+    },
     Emotion {
         downloads: talechime::Downloads,
         // Freeze the exact missing files at confirmation. If a cached file
@@ -22,7 +27,13 @@ impl Target {
         backend: &str,
         model: Option<&str>,
     ) -> anyhow::Result<Self> {
-        if emotion::matches(backend, model.unwrap_or_default()) {
+        if let Some(model) = voice_models::resolve(backend, model.unwrap_or_default()) {
+            Ok(Self::Voice {
+                model,
+                downloads: registry.downloads().clone(),
+                missing: false,
+            })
+        } else if emotion::matches(backend, model.unwrap_or_default()) {
             Ok(Self::Emotion {
                 downloads: registry.downloads().clone(),
                 missing: vec![],
@@ -36,12 +47,13 @@ impl Target {
         match self {
             Self::Speech(model) => model.capabilities().model.as_deref().unwrap_or_default(),
             Self::Emotion { .. } => emotion::MODEL,
+            Self::Voice { model, .. } => model.id,
         }
     }
 
     pub(super) fn peak_additional_bytes(&self, missing: u64) -> f64 {
         // The pinned Hub client publishes a copy of each blob on Windows.
-        if cfg!(windows) && matches!(self, Self::Emotion { .. }) {
+        if cfg!(windows) && !matches!(self, Self::Speech(_)) {
             return (missing * 2) as f64;
         }
         missing as f64
@@ -60,6 +72,15 @@ impl Target {
                 let id = caps.model.as_deref().unwrap_or_default();
                 let inventory = registry.resource_inventory(&caps.backend, Some(id)).await?;
                 (caps.backend.as_str(), id, inventory)
+            }
+            Self::Voice {
+                model,
+                downloads,
+                missing,
+            } => {
+                let (_, inventory) = model.inspect(downloads.cache_dir()).await?;
+                *missing = inventory.missing_bytes > 0;
+                (voice_models::BACKEND, model.id, inventory)
             }
             Self::Emotion { downloads, missing } => {
                 let scan = emotion::inspect(downloads.cache_dir()).await?;
@@ -85,6 +106,17 @@ impl Target {
     pub(super) async fn prepare_resources(&self, tx: mpsc::Sender<Event>) -> anyhow::Result<()> {
         match self {
             Self::Speech(model) => model.prepare_resources(tx).await,
+            Self::Voice {
+                model,
+                downloads,
+                missing,
+            } => {
+                if *missing {
+                    model.prepare(downloads, tx).await
+                } else {
+                    Ok(())
+                }
+            }
             Self::Emotion { downloads, missing } => emotion::prepare(downloads, missing, tx).await,
         }
     }
@@ -92,6 +124,14 @@ impl Target {
     pub(super) async fn verify(&self) -> Result<(), String> {
         let model = match self {
             Self::Speech(model) => model,
+            Self::Voice {
+                model, downloads, ..
+            } => {
+                return model
+                    .verify(downloads.cache_dir())
+                    .await
+                    .map_err(|_| "音色分析模型文件缺失、损坏或无法运行".into());
+            }
             Self::Emotion { downloads, .. } => {
                 return emotion::verify(downloads.cache_dir())
                     .await
@@ -120,7 +160,9 @@ pub(super) async fn status(
     backend: &str,
     model: &str,
 ) -> anyhow::Result<ResourceStatus> {
-    if emotion::matches(backend, model) {
+    if let Some(model) = voice_models::resolve(backend, model) {
+        Ok(model.inspect(registry.downloads().cache_dir()).await?.0)
+    } else if emotion::matches(backend, model) {
         Ok(emotion::inspect(registry.downloads().cache_dir())
             .await?
             .status)

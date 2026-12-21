@@ -9,9 +9,19 @@ fn unavailable() -> VoiceError {
 pub(crate) async fn list_library_voices(
     app: tauri::AppHandle,
 ) -> Result<VoiceInventory, VoiceError> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<VoiceState>().inventory())
-        .await
-        .map_err(|_| unavailable())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<VoiceState>();
+        let mut inventory = state.inventory()?;
+        if let Some(cache) = analysis::cache(&app) {
+            inventory.analysis_models = crate::engine::voice_models::all()
+                .filter(|m| m.present(&cache))
+                .map(|m| m.id.to_owned())
+                .collect();
+        }
+        Ok(inventory)
+    })
+    .await
+    .map_err(|_| unavailable())?
 }
 #[tauri::command]
 #[specta::specta]

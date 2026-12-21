@@ -50,7 +50,7 @@ fn cached(cache: &Path, name: &str) -> anyhow::Result<Option<PathBuf>> {
     checked_path(cache, &snapshot(cache).join(name))
 }
 
-fn checked_path(cache: &Path, path: &Path) -> anyhow::Result<Option<PathBuf>> {
+pub(super) fn checked_path(cache: &Path, path: &Path) -> anyhow::Result<Option<PathBuf>> {
     // Missing files still need a safe destination. Check the nearest
     // existing directory too, in case the snapshot itself is a link.
     for candidate in path.ancestors().take_while(|p| *p != cache) {
@@ -307,7 +307,10 @@ mod tests {
         let restored = host(root.path(), "hub");
         let entries = catalog::resource_entries(&restored, |_, _| {}).await?;
         let speech = catalog::routing_models(&restored).await?;
-        assert_eq!(entries.len(), speech.len() + 1);
+        assert_eq!(
+            entries.len(),
+            speech.len() + 1 + crate::engine::voice_models::all().count()
+        );
         assert!(speech.iter().all(|entry| entry.backend != BACKEND));
         let analysis = entries
             .iter()

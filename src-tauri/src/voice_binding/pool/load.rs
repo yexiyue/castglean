@@ -112,7 +112,7 @@ fn add_references(pool: &mut CastingPool, routes: &[CloneModel], references: &[C
                     id: reference.id().to_owned(),
                     gender: reference.gender,
                     narrator: reference.narrator(),
-                    description: reference.description().map(str::to_owned),
+                    description: reference.casting_description(),
                     device: model.device,
                     route: CloneRoute {
                         backend: model.backend.clone(),

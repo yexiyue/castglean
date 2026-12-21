@@ -213,6 +213,14 @@ pub(super) async fn adopt(
     let catalog = catalog::read(app.clone()).await?;
     let project = write.project_id;
     let tx = write.begin(db.inner()).await?;
+    if let Some(profile) = super::profile::profiles(&tx, project)
+        .await?
+        .iter()
+        .find(|p| &p.target == write.target)
+        && profile.traits.fit(catalog.description(&voice)) == super::age::Fit::Conflict
+    {
+        return Err(BindingError::InvalidVoiceRef);
+    }
     let characters = suggest::current_character_digest(&tx, project).await?;
     let snapshot = suggest::suggestion(&tx, project, Some(&run_id), &characters, &catalog.digest())
         .await?

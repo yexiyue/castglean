@@ -79,7 +79,7 @@ async fn line_issue_fixture() -> (tempfile::TempDir, sea_orm::DatabaseConnection
         ("second", annotations[120..].to_vec()),
     ] {
         let version = AnalysisVersion {
-            genders: Default::default(),
+            voice_facts: Default::default(),
             format_version: 1,
             id: format!("v-{chapter}"),
             parent_id: None,
@@ -271,7 +271,7 @@ async fn large_annotation_and_issue_queries_are_paged_without_source_bodies() {
         })
         .collect();
     let v = AnalysisVersion {
-        genders: Default::default(),
+        voice_facts: Default::default(),
         format_version: 1,
         id: "version".into(),
         parent_id: None,

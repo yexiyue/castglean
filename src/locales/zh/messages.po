@@ -408,6 +408,10 @@ msgstr "{target} 的配音性别"
 #~ msgid "{textLength} / 500 字符"
 #~ msgstr "{textLength} / 500 字符"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "{title} 的听感年龄"
+msgstr "{title} 的听感年龄"
+
 #: src/components/projects/character-target-detail.tsx
 msgid "{title} 的声音画像"
 msgstr "{title} 的声音画像"
@@ -889,6 +893,10 @@ msgstr "个音色"
 msgid "中"
 msgstr "中"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "中年"
+msgstr "中年"
+
 #: src/lib/chapter-emotions.ts
 #~ msgid "中性"
 #~ msgstr "中性"
@@ -993,6 +1001,10 @@ msgstr "人工已确认"
 #: src/components/projects/character-voice-assignment.tsx
 msgid "人工绑定 · 不会自动更换"
 msgstr "人工绑定 · 不会自动更换"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "人工设置"
+msgstr "人工设置"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "人物归属"
@@ -1172,6 +1184,10 @@ msgstr "会话状态暂时不可用"
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "会话读取未完成，已有内容可能过时。"
 msgstr "会话读取未完成，已有内容可能过时。"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "会话选择已保存，未能设置默认模型。"
+msgstr "会话选择已保存，未能设置默认模型。"
 
 #. 列表传输指示前的状态词
 #: src/components/models/model-resource-feedback.tsx
@@ -1616,6 +1632,10 @@ msgstr "停顿时长以 0.01 秒为步长。"
 #~ msgid "停顿未保存，请刷新状态后重试，输入已保留。"
 #~ msgstr "停顿未保存，请刷新状态后重试，输入已保留。"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "儿童"
+msgstr "儿童"
+
 #. Approve this execution of the assistant tool
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "允许"
@@ -1941,6 +1961,10 @@ msgstr "准备任务未能发起，请重试。"
 msgid "准备制作所需的模型，声音和工程保持独立。"
 msgstr "准备制作所需的模型，声音和工程保持独立。"
 
+#: src/components/models/model-center.tsx
+msgid "准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。"
+msgstr "准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。"
+
 #: src/components/projects/prepare-narrator.tsx
 msgid "准备失败，请重试。"
 msgstr "准备失败，请重试。"
@@ -2032,6 +2056,10 @@ msgstr "凭据仅保存在本机应用配置目录，不写入工程或日志。
 msgid "出现记录"
 msgstr "出现记录"
 
+#: src/components/models/model-center.tsx
+msgid "分别下载 ECAPA-TDNN 和 AISHELL-3 后，在音色库选择录音并点击「分析音色」。与普通话真人样例比较年轻感和成熟感，仅用于辅助选角。"
+msgstr "分别下载 ECAPA-TDNN 和 AISHELL-3 后，在音色库选择录音并点击「分析音色」。与普通话真人样例比较年轻感和成熟感，仅用于辅助选角。"
+
 #: src/components/projects/structure-actions.tsx
 msgid "分卷设置"
 msgstr "分卷设置"
@@ -2119,6 +2147,10 @@ msgstr "分析本章"
 msgid "分析本章角色"
 msgstr "分析本章角色"
 
+#: src/components/models/model-center.tsx
+msgid "分析模型"
+msgstr "分析模型"
+
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "分析片段情绪"
 msgstr "分析片段情绪"
@@ -2131,6 +2163,10 @@ msgstr "分析版本历史"
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #~ msgid "分析结果已保存"
 #~ msgstr "分析结果已保存"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "分析结果有分歧，请复核"
+msgstr "分析结果有分歧，请复核"
 
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "分析结果读取未完成，已有内容可能过时。"
@@ -2151,6 +2187,10 @@ msgstr "分析角色并播放"
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 #~ msgstr "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "分析音色"
+msgstr "分析音色"
 
 #: src/components/assistant-ui/tools/subagent-messages.tsx
 #~ msgid "分析章节"
@@ -2581,6 +2621,10 @@ msgstr "原操作可能仍在完成，当前值之后仍可能变化。"
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "原文"
 #~ msgstr "原文"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "原文 {years} 岁"
+msgstr "原文 {years} 岁"
 
 #: src/components/analysis/boundary-editor.tsx
 msgid "原文中的拆分位置"
@@ -3039,6 +3083,27 @@ msgstr "听完两段后才能选择"
 msgid "听完两段后选择"
 msgstr "听完两段后选择"
 
+#: src/components/voices/voice-analysis.tsx
+msgid "听感估计"
+msgstr "听感估计"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "听感分析已完成"
+msgstr "听感分析已完成"
+
+#: src/components/projects/character-voice-gender.tsx
+#: src/lib/models.ts
+msgid "听感年龄"
+msgstr "听感年龄"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "听感年龄未知"
+msgstr "听感年龄未知"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "听感约 {age} 岁"
+msgstr "听感约 {age} 岁"
+
 #: src/components/settings/llm-settings.tsx
 msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 msgstr "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
@@ -3208,6 +3273,22 @@ msgstr "均衡"
 #~ msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 #~ msgstr "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 
+#: src/components/voices/voice-analysis.tsx
+msgid "声线倾向不明显"
+msgstr "声线倾向不明显"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "声线偏年轻"
+msgstr "声线偏年轻"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "声线偏成熟"
+msgstr "声线偏成熟"
+
+#: src/lib/models.ts
+msgid "声线特征提取"
+msgstr "声线特征提取"
+
 #. 章节右侧的角色声音属性
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "声音"
@@ -3216,6 +3297,10 @@ msgstr "声音"
 #: src/components/voices/tts-rating.tsx
 msgid "声音不贴角色"
 msgstr "声音不贴角色"
+
+#: src/lib/models.ts
+msgid "声音性别"
+msgstr "声音性别"
 
 #. 描述想设计的声音特征
 #. 编辑库内音色的描述
@@ -3404,6 +3489,7 @@ msgstr "失败"
 
 #. 按女声预置音色为角色选角
 #: src/components/projects/character-voice-gender.tsx
+#: src/components/voices/voice-analysis.tsx
 msgid "女声"
 msgstr "女声"
 
@@ -3776,6 +3862,10 @@ msgstr "小说格式"
 #: src/components/desktop-shell.tsx
 #~ msgid "小说格式与追加原文"
 #~ msgstr "小说格式与追加原文"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "少年"
+msgstr "少年"
 
 #. 暂不参与自动选择的模型分组
 #: src/components/settings/speech-model-order.tsx
@@ -5182,8 +5272,7 @@ msgstr "恢复默认模型缓存目录"
 #~ msgid "情绪分析未完成，请重试。"
 #~ msgstr "情绪分析未完成，请重试。"
 
-#: src/components/models/model-center.tsx
-#: src/components/models/model-properties.tsx
+#: src/lib/models.ts
 msgid "情绪分类"
 msgstr "情绪分类"
 
@@ -5475,10 +5564,15 @@ msgstr "按相同的声音重新合成这一段，完成后由你决定是否采
 msgid "按空格选中，用上下键移动。行尾菜单也可调整顺序。"
 msgstr "按空格选中，用上下键移动。行尾菜单也可调整顺序。"
 
+#. 宿主根据角色画像自动匹配音色
+#: src/components/projects/character-voice-assignment.tsx
+msgid "按角色画像匹配"
+msgstr "按角色画像匹配"
+
 #. 角色已自动分配到同性别标签的音色
 #: src/components/projects/character-voice-assignment.tsx
-msgid "按配音性别匹配"
-msgstr "按配音性别匹配"
+#~ msgid "按配音性别匹配"
+#~ msgstr "按配音性别匹配"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
@@ -6109,12 +6203,12 @@ msgid "文字设计"
 msgstr "文字设计"
 
 #: src/components/models/model-center.tsx
-msgid "文本分析"
-msgstr "文本分析"
+#~ msgid "文本分析"
+#~ msgstr "文本分析"
 
 #: src/components/models/model-center.tsx
-msgid "文本分析模型"
-msgstr "文本分析模型"
+#~ msgid "文本分析模型"
+#~ msgstr "文本分析模型"
 
 #. LLM 连接设置分区名称
 #: src/components/settings/llm-settings.tsx
@@ -6227,8 +6321,12 @@ msgid "旁白代读 · 可用音色已用完"
 msgstr "旁白代读 · 可用音色已用完"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "旁白代读 · 无可用的同性别音色"
-msgstr "旁白代读 · 无可用的同性别音色"
+#~ msgid "旁白代读 · 无可用的同性别音色"
+#~ msgstr "旁白代读 · 无可用的同性别音色"
+
+#: src/components/projects/character-voice-assignment.tsx
+msgid "旁白代读 · 无符合要求的音色"
+msgstr "旁白代读 · 无符合要求的音色"
 
 #. 本书音频设置中的旁白音色分区标题
 #: src/components/projects/chapter-audio-settings.tsx
@@ -6678,6 +6776,10 @@ msgstr "暂停自动开播"
 #~ msgid "暂停连播"
 #~ msgstr "暂停连播"
 
+#: src/components/models/model-center.tsx
+msgid "暂无分析模型"
+msgstr "暂无分析模型"
+
 #: src/components/models/speech-recommendation.tsx
 msgid "暂无匹配的测评，使用本机可用的模型。"
 msgstr "暂无匹配的测评，使用本机可用的模型。"
@@ -6711,8 +6813,8 @@ msgstr "暂无工程绑定此音色。"
 #~ msgstr "暂无已就绪模型的预置音色，可前往模型中心准备。"
 
 #: src/components/models/model-center.tsx
-msgid "暂无文本分析模型"
-msgstr "暂无文本分析模型"
+#~ msgid "暂无文本分析模型"
+#~ msgstr "暂无文本分析模型"
 
 #: src/components/projects/chapter-directory.tsx
 msgid "暂无本地检查项"
@@ -6825,6 +6927,10 @@ msgstr "更早的分析"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "更早的消息"
 #~ msgstr "更早的消息"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "有 {count} 个音色未能分析（{names}）。请检查录音长度、清晰度和模型状态。"
+msgstr "有 {count} 个音色未能分析（{names}）。请检查录音长度、清晰度和模型状态。"
 
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "有待安装音色"
@@ -7052,6 +7158,10 @@ msgstr "未绑定"
 msgid "未能下载更新，请重试。"
 msgstr "未能下载更新，请重试。"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "未能保存会话偏好。"
+msgstr "未能保存会话偏好。"
+
 #: src/hooks/use-voice-package-source.ts
 msgid "未能停止下载，下载结束后不会继续导入。"
 msgstr "未能停止下载，下载结束后不会继续导入。"
@@ -7164,9 +7274,17 @@ msgstr "末尾"
 msgid "本书音频设置"
 msgstr "本书音频设置"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "本会话原来的模型已不可用，请重新选择。"
+msgstr "本会话原来的模型已不可用，请重新选择。"
+
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "本句音色"
 msgstr "本句音色"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "本地分析未完成，请重试。"
+msgstr "本地分析未完成，请重试。"
 
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
@@ -7379,6 +7497,10 @@ msgstr "来源文件：{0}"
 #: src/components/projects/character-voice-assignment.tsx
 msgid "来自建议"
 msgstr "来自建议"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "来自归属分析"
+msgstr "来自归属分析"
 
 #. 思考强度 minimal 档，低于 low
 #: src/lib/reasoning.ts
@@ -8115,6 +8237,10 @@ msgstr "正在分析 {0}"
 #: src/lib/listening-status.ts
 msgid "正在分析角色"
 msgstr "正在分析角色"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "正在分析音色…"
+msgstr "正在分析音色…"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在分析章节…"
@@ -9385,6 +9511,7 @@ msgstr "用时不足 1 秒"
 
 #. 按男声预置音色为角色选角
 #: src/components/projects/character-voice-gender.tsx
+#: src/components/voices/voice-analysis.tsx
 msgid "男声"
 msgstr "男声"
 
@@ -9516,6 +9643,10 @@ msgstr "盲听需要两个可合成的候选音色。"
 #: src/components/voices/voice-detail-content.tsx
 msgid "直接播放保存的录音，无需加载模型。"
 msgstr "直接播放保存的录音，无需加载模型。"
+
+#: src/lib/models.ts
+msgid "真人声线特征库"
+msgstr "真人声线特征库"
 
 #: src/components/projects/chapter-playback-hint.tsx
 #~ msgid "知道了"
@@ -10284,6 +10415,10 @@ msgstr "群体归属保存失败，已保留选择。"
 msgid "群体配音"
 msgstr "群体配音"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "老年"
+msgstr "老年"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "耗时记录尚不完整"
 #~ msgstr "耗时记录尚不完整"
@@ -10381,10 +10516,22 @@ msgstr "范围 0–10 秒，步长 0.01 秒；失焦或按 Enter 保存。"
 #~ msgid "草案已变化或正文重复，请重新读取。"
 #~ msgstr "草案已变化或正文重复，请重新读取。"
 
+#: src/components/voices/my-voice-library.tsx
+msgid "获取声线模型"
+msgstr "获取声线模型"
+
 #. 打开当前服务商或套餐的密钥获取页面
 #: src/components/settings/llm-settings.tsx
 msgid "获取密钥"
 msgstr "获取密钥"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取年龄模型"
+msgstr "获取年龄模型"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取性别模型"
+msgstr "获取性别模型"
 
 #. 使用当前连接表单的地址和凭据获取模型列表
 #: src/components/settings/llm-settings.tsx
@@ -10394,6 +10541,10 @@ msgstr "获取模型列表"
 #: src/components/settings/llm-settings.tsx
 msgid "获取此连接的模型或手动添加模型 ID。"
 msgstr "获取此连接的模型或手动添加模型 ID。"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取真人特征库"
+msgstr "获取真人特征库"
 
 #. placeholder {0}: progress.index
 #. placeholder {1}: progress.packages
@@ -10865,6 +11016,18 @@ msgstr "语言切换失败"
 #: src/components/models/tts-model-recommendation.tsx
 #~ msgid "语言未指定"
 #~ msgstr "语言未指定"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调平稳"
+msgstr "语调平稳"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调起伏大"
+msgstr "语调起伏大"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调起伏适中"
+msgstr "语调起伏适中"
 
 #: src/components/voices/voice-studio-page.tsx
 msgid "语速舒缓"
@@ -12519,6 +12682,7 @@ msgstr "重置试听配置"
 #. 重新读取真实音色库
 #. 重新读取设计引擎目录
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/voices/audition-panel.tsx
 #: src/components/voices/design-resources.tsx
 #: src/components/voices/my-voice-library.tsx
@@ -12831,6 +12995,10 @@ msgstr "需要受支持的 NVIDIA 显卡和兼容驱动。"
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "需重新选声"
 msgstr "需重新选声"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "青年"
+msgstr "青年"
 
 #: src/components/voices/official-voices.tsx
 msgid "青年女声"
@@ -13384,6 +13552,18 @@ msgstr "高级设置"
 #: src/components/voices/voice-studio-page.tsx
 msgid "高级选项"
 msgstr "高级选项"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频较多"
+msgstr "高频较多"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频较少"
+msgstr "高频较少"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频适中"
+msgstr "高频适中"
 
 #. 当前全局默认模型标记
 #. 当前全局默认模型标记

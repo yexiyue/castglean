@@ -5,6 +5,7 @@ import type {
   LocalProjectSnapshot_Serialize,
   ManualBindingEdit,
   ProfileView_Serialize,
+  VoiceAge,
   VoiceGender,
 } from "./bindings";
 
@@ -40,6 +41,14 @@ export type BindingHost = {
     profileRevision: number,
     gender: VoiceGender | null,
   ) => Promise<unknown>;
+  voiceBindingAgeSet: (
+    projectId: string,
+    target: BindingTarget,
+    commandId: string,
+    projectRevision: number,
+    profileRevision: number,
+    age: VoiceAge | null,
+  ) => Promise<unknown>;
   chapterAnalysisCharacterUsage: (
     projectId: string,
     characterId: string,
@@ -74,6 +83,7 @@ export type IdentityOperation = {
 };
 type ProfileEdit =
   | { field: "text"; value: string }
+  | { field: "age"; value: VoiceAge | null }
   | { field: "gender"; value: VoiceGender | null };
 
 export type ProfileOperation = {
@@ -226,6 +236,19 @@ export class BindingOperationRegistry {
       profileRevision,
     );
   }
+  async startAge(
+    target: BindingTarget,
+    age: VoiceAge | null,
+    projectRevision: number,
+    profileRevision: number,
+  ) {
+    return this.startProfileEdit(
+      target,
+      { field: "age", value: age },
+      projectRevision,
+      profileRevision,
+    );
+  }
   private async startProfileEdit(
     target: BindingTarget,
     edit: ProfileEdit,
@@ -267,6 +290,8 @@ export class BindingOperationRegistry {
         ] as const;
         if (op.edit.field === "text") {
           await this.host.voiceBindingProfileSet(...identity, op.edit.value);
+        } else if (op.edit.field === "age") {
+          await this.host.voiceBindingAgeSet(...identity, op.edit.value);
         } else {
           await this.host.voiceBindingGenderSet(...identity, op.edit.value);
         }

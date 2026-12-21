@@ -510,7 +510,7 @@ mod tests {
             cue: None,
         };
         let version = AnalysisVersion {
-            genders: Default::default(),
+            voice_facts: Default::default(),
             format_version: 1,
             id: uuid::Uuid::new_v4().to_string(),
             parent_id: None,

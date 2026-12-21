@@ -270,6 +270,22 @@ fn cancelled_selection_and_restart_after_import_as_new() {
     let refreshed = expanded.load().unwrap().roles(&state, base).unwrap();
     assert_eq!(refreshed[0].id(), before[0].id());
     assert_eq!(refreshed[0].description(), Some("我的说明"));
+    let measured = crate::voices::analysis::VoiceAnalysis {
+        hz: 120,
+        span: 7,
+        balance: -18,
+        gender: None,
+        band: None,
+        gender_checked: false,
+        age_checked: false,
+        ecapa_v1: Some([36, -41]),
+    };
+    state
+        .analysis
+        .save(refreshed[0].fingerprint(), measured)
+        .unwrap();
+    let view = expanded.load().unwrap().project(&state, base).unwrap();
+    assert_eq!(view.voices[0].analysis, Some(measured));
     let grant = crate::voices::PersonalPermission {
         id: refreshed[0].id().into(),
         fingerprint: refreshed[0].fingerprint().into(),
@@ -281,6 +297,7 @@ fn cancelled_selection_and_restart_after_import_as_new() {
     let current = candidates(expanded);
     assert_eq!(current.len(), 1);
     assert_eq!(current[0].gender, Some(crate::voices::VoiceGender::Male));
+    assert_eq!(current[0].analysis, Some(measured));
     assert!(candidates(unsupported).is_empty());
     assert!(candidates(changed).is_empty());
     assert!(

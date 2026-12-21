@@ -33,6 +33,7 @@ enum Access {
 
 pub(crate) struct CastingReference {
     asset: VoiceAsset,
+    pub analysis: Option<super::analysis::VoiceAnalysis>,
     pub gender: Option<VoiceGender>,
     access: Access,
 }
@@ -40,6 +41,7 @@ pub(crate) struct CastingReference {
 impl CastingReference {
     pub(super) fn reviewed(
         asset: VoiceAsset,
+        analysis: Option<super::analysis::VoiceAnalysis>,
         gender: Option<VoiceGender>,
         narrator: bool,
         models: Vec<CloneModel>,
@@ -48,6 +50,7 @@ impl CastingReference {
             return None;
         }
         Some(Self {
+            analysis,
             asset,
             gender,
             access: Access::Reviewed { narrator, models },
@@ -62,6 +65,11 @@ impl CastingReference {
     }
     pub(crate) fn description(&self) -> Option<&str> {
         self.asset.description()
+    }
+    pub(crate) fn casting_description(&self) -> Option<String> {
+        self.analysis
+            .map(|a| a.hint(self.gender, self.description()))
+            .or_else(|| self.description().map(str::to_owned))
     }
     pub(crate) fn narrator(&self) -> Option<bool> {
         match self.access {
@@ -109,6 +117,7 @@ impl VoiceState {
             }
             let asset = self.library.get(&id).ok()?;
             (asset.fingerprint() == fingerprint).then(|| CastingReference {
+                analysis: self.analysis.get(asset.fingerprint()),
                 asset,
                 gender: mode.gender(),
                 access: Access::Session,

@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-21 [工程助手模型记忆](../../openspec/changes/remember-assistant-model-choice/design.md)已实现。全局默认由连接配置管理，SQLite 按工程记录最后打开的会话，按会话保存下次请求的模型和思考强度。运行重试继续使用原配置。验证覆盖宿主测试和浏览器模拟接口，未调用真实模型服务。
+
 2026-12-19 [桌面听书流程](../../openspec/changes/streamline-desktop-listening/validation.md)已接入单一导入入口、居中开听、本书音频侧栏和最近制作。助手在消息内处理试听、确认和重试。大模型下载仍需确认，首次本地检查的计数与网络传输分开。原生验收使用隔离的 macOS 工程，Windows、CUDA 与真人听评另行验证。
 
 2026-12-15，单章收听统一由宿主受理。助手与工作台共用收听批次，分析结果、播放列表、音频设置和播放栏读取同一任务。收听时可由旁白代读，角色归属仍可编辑。首段开播后继续生成，暂停期间同步已可播放的时间。单章行为与历史阶段说明冲突时，以[本次变更](../../openspec/changes/unify-chapter-listening/design.md)与[验收范围](../../openspec/changes/unify-chapter-listening/validation.md)为准。
@@ -32,6 +34,8 @@
 
 2026-11-10 审查增量：声音绑定与角色中心、选角会话入口及按运行思考档位已完成本轮审查修复；证据冻结、任务互斥和配置传递见[审查决定](../knowledge/decisions/voice-binding-review.md)。macOS 原生公开样例已用配置的 GLM 完成选角与推理/重试验收，并用 VoxCPM Metal 完成设计入库绑定与重启恢复；建议撤回和显式忽略仍缺实现，不能宣告规格全部通过，见[真实验收](voice-binding-acceptance-2026-11-10.md)。
 
+2026-12-21 [按年龄选角](../../openspec/changes/improve-age-aware-voice-casting/validation.md)。已接入带来源的声音事实、角色中心听感覆盖和宿主候选校验。人工绑定和历史录音保留。旧画像不迁移，音色库未扩充。
+
 2026-12-07 按配音性别自动选角。多角色听书需要新合成时，宿主以有效归属、设备可用音色和全书绑定计算本章分配；同来源范围的完整采用录音可直接回听。角色中心可查看自动绑定依据和覆盖分析值。 [规格和验证](../../openspec/changes/auto-cast-voices-by-gender/validation.md)
 
 2026-12-15 [中文角色音色与推荐顺序](../../openspec/changes/prefer-expressive-role-voices/validation.md)。VoxCPM 2B Q8 的独立角色声线已接入目录、自动配音、选角和实际制作。首次准备与已就绪模型的排序共用语言、修订、设备和能力校验。Metal 的已验证组合默认获得表达能力优先级，CPU 保留手动顺序和轻量选项。原生样本、主观听感和平台范围分别记录。
@@ -49,6 +53,10 @@
 日期：2026-10-31。状态：设计建议与验收顺序，不是当前实现承诺；桌面框架已确定采用 Tauri 2，详见[技术选型](technology-choice.md)；本文不冻结数据 Schema。
 
 工程助手的有序计划与稍后发送的消息由宿主保存。子任务详情展示自己的清单和已发布的分析、分章、选角或音频；会话切换器根据运行和未消费的中断定位待处理任务。[工作状态规格](../../openspec/changes/add-assistant-work-management/specs/agent-workspace/spec.md)
+
+2026-12-21 少年角色可次选青年声。已知声龄时优先复用合适的角色声，拦截冲突的旁白。AI 短名单和提交校验使用同一年龄规则。见[官方音色复测](../../openspec/changes/improve-age-aware-voice-casting/validation.md)。
+
+2026-12-21 已接入[录音听感分析](../../openspec/changes/analyze-library-voices/design.md)。宿主用 Rust 在后台测量，两个 ONNX 分类器、ECAPA 编码器和真人分组特征库可分别从模型中心准备，逐条缓存成功结果。22 条官方参考录音已通过真实模型复核。待验证个人录音盲听、桌面安装包和跨平台部署。
 
 ## 职责与依赖
 
@@ -171,7 +179,7 @@ RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试
 
 角色级批量变更、发音修正、独立朗读规划及多后端比较分别立规格；issue #3 的契约和评测可以提前准备，完整演绎不成为首章生成前置。
 
-2026-12-12 已增加[独立情绪分类库](../../crates/emotion/README.md)，用本地模型验证 #3 的段落信号。「模型中心 → 文本分析」共用[下载任务](download-task-design.md)和离线验证，分析模型不参与选声或语音推荐。单音色与多角色共用的[自动朗读风格](../../openspec/changes/apply-local-narration-style/design.md)按书选择，新书默认开启，保留显式关闭值。单音色按合成单元读取同章前文和正文，多角色优先读取章节分析时保存的受控语气。首批支持 Qwen 1.7B CustomVoice 与 VoxCPM 2B 的预置音色。单音色无需角色归属或大语言模型。多角色自动归属时可按需调用只读工具 `analyze_emotion`，仅返回指定台词的情绪和极性标签。该工具不能判定身份。已标注的多角色章节可直接生成，无需再跑归属。[章节音频配置](../../openspec/changes/refactor-chapter-audio-config/design.md)已统一，风格变化不会使引擎重载，空白范围不分配合成配置。跨段演绎规划仍待评估。
+2026-12-12 已增加[独立情绪分类库](../../crates/emotion/README.md)，用本地模型验证 #3 的段落信号。「模型中心 → 分析模型」共用[下载任务](download-task-design.md)和离线验证，分析模型不参与选声或语音推荐。单音色与多角色共用的[自动朗读风格](../../openspec/changes/apply-local-narration-style/design.md)按书选择，新书默认开启，保留显式关闭值。单音色按合成单元读取同章前文和正文，多角色优先读取章节分析时保存的受控语气。首批支持 Qwen 1.7B CustomVoice 与 VoxCPM 2B 的预置音色。单音色无需角色归属或大语言模型。多角色自动归属时可按需调用只读工具 `analyze_emotion`，仅返回指定台词的情绪和极性标签。该工具不能判定身份。已标注的多角色章节可直接生成，无需再跑归属。[章节音频配置](../../openspec/changes/refactor-chapter-audio-config/design.md)已统一，风格变化不会使引擎重载，空白范围不分配合成配置。跨段演绎规划仍待评估。
 
 验收分别覆盖结构、归属、跨片段衔接与主观听感。身份合并/拆分、任意旧章重分析仍按独立语义补齐。
 

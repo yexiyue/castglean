@@ -248,6 +248,7 @@ impl Voice {
             }
         }
         OfficialVoice {
+            analysis: crate::voices::analysis::official(&self.fingerprint),
             group: self.group().into(),
             gender: self.voice_gender(),
             id: self.id,

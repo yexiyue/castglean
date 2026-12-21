@@ -93,7 +93,7 @@ pub(super) async fn project(root: &Path, db: &DatabaseConnection) -> anyhow::Res
                 [key.into(),name.into(),serde_json::to_string(&character)?.into()])).await?;
             ("character", key, Some(gender))
         };
-        let content = json!({"formatVersion":2, "text":profile, "provenance":{"source":"human"},
+        let content = json!({"formatVersion":3,"evidence":{"chapters":{},"humanAge":null}, "text":profile, "provenance":{"source":"human"},
             "gender":{"human":human},"updatedAt":"1"});
         db.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite,
             "INSERT INTO character_voice_profiles(id,project_id,target_kind,character_id,revision,content) VALUES (?,'p',?,?,1,?)",

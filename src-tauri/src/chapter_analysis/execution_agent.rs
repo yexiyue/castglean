@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 fn roles(
     input: &input::Input,
     local: &BTreeMap<String, Character>,
-    genders: &BTreeMap<String, crate::voice_binding::VoiceGender>,
+    voice_facts: &crate::voice_binding::age::Facts,
 ) -> Vec<CoreCharacter> {
     input
         .characters
@@ -37,9 +37,12 @@ fn roles(
             if let Some(gender) = input.voice_genders.get(&c.id) {
                 extra.insert("voiceGender".into(), json!(gender.value));
                 extra.insert("voiceGenderSource".into(), json!(gender.source));
-            } else if let Some(gender) = genders.get(&c.id) {
-                extra.insert("voiceGender".into(), json!(gender));
-                extra.insert("voiceGenderSource".into(), json!("analysis"));
+            }
+            if let Some(facts) = voice_facts.get(&c.id) {
+                extra.insert(
+                    "priorVoiceFacts".into(),
+                    json!(facts.iter().map(|f| f.traits).collect::<Vec<_>>()),
+                );
             }
             CoreCharacter {
                 id: c.id.clone(),
@@ -83,7 +86,7 @@ fn convert(
     namespace: &str,
     local: &mut BTreeMap<String, Character>,
     groups: &mut BTreeMap<String, GroupSpeaker>,
-    genders: &mut BTreeMap<String, crate::voice_binding::VoiceGender>,
+    voice_facts: &mut crate::voice_binding::age::Facts,
 ) -> Result<Vec<Segment>, RunFailure> {
     let mut map = BTreeMap::new();
     for c in &analysis.new_characters {
@@ -115,8 +118,23 @@ fn convert(
         }
     }
     let identity = |s: &String| map.get(s).unwrap_or(s).clone();
-    for (id, gender) in &analysis.genders {
-        genders.entry(identity(id)).or_insert(*gender);
+    for (id, records) in &analysis.voice_facts {
+        for fact in records {
+            let range = offset(
+                CoreRange {
+                    start: fact.range.start as usize,
+                    end: fact.range.end as usize,
+                },
+                base,
+            )?;
+            voice_facts
+                .entry(identity(id))
+                .or_default()
+                .push(crate::voice_binding::age::Fact {
+                    traits: fact.traits,
+                    range,
+                });
+        }
     }
     analysis
         .segments
@@ -354,7 +372,7 @@ pub(super) async fn execute(
         facts,
     };
     let mut local = BTreeMap::new();
-    let mut genders = BTreeMap::new();
+    let mut voice_facts = BTreeMap::new();
     let mut segments = vec![];
     let mut groups: BTreeMap<_, _> = input
         .groups
@@ -369,7 +387,7 @@ pub(super) async fn execute(
             .get(plan.owned.start as usize..plan.owned.end as usize)
             .ok_or(RunFailure::InvalidResponse)?;
         let aliases = json!({"confirmedAliases":input.aliases,"groups":groups.values().collect::<Vec<_>>(),"readOnlyBefore":text.get(plan.context.start as usize..plan.owned.start as usize),"readOnlyAfter":text.get(plan.owned.end as usize..plan.context.end as usize)});
-        let known = roles(input, &local, &genders);
+        let known = roles(input, &local, &voice_facts);
         let id = format!("{origin}:{}", plan.id);
         let row = analysis_window::Entity::find_by_id(&id)
             .one(db)
@@ -403,7 +421,7 @@ pub(super) async fn execute(
                 &id,
                 &mut local,
                 &mut groups,
-                &mut genders,
+                &mut voice_facts,
             )?);
             continue;
         }
@@ -466,7 +484,7 @@ pub(super) async fn execute(
             &id,
             &mut local,
             &mut groups,
-            &mut genders,
+            &mut voice_facts,
         )?);
         if let Some(aliases) = analysis.aliases.as_object_mut() {
             aliases.remove("readOnlyBefore");
@@ -518,7 +536,7 @@ pub(super) async fn execute(
         input,
         segments,
         local.into_values().collect(),
-        genders,
+        voice_facts,
         text,
     )
     .await

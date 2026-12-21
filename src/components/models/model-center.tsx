@@ -79,6 +79,7 @@ import { commands } from "@/lib/bindings";
 import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
 import type { ModelEntry } from "@/lib/models";
 import {
+  analysisCapability,
   failureKind,
   findModel,
   modelCategory,
@@ -90,8 +91,9 @@ type ModelEntryProps = { entry: ModelEntry };
 
 /** 模型能力：一行以间隔点分隔的次要文字，字号与颜色随所在容器。 */
 function CapabilityBadges({ entry }: ModelEntryProps): ReactElement | null {
-  const { t } = useLingui();
-  if (modelCategory(entry) === "analysis") return <span>{t`情绪分类`}</span>;
+  const { t, i18n } = useLingui();
+  if (modelCategory(entry) === "analysis")
+    return <span>{i18n._(analysisCapability(entry))}</span>;
   const labels = [
     entry.capabilities.preset &&
       t({ comment: "模型可用的声音能力", message: "预置音色" }),
@@ -105,7 +107,7 @@ function CapabilityBadges({ entry }: ModelEntryProps): ReactElement | null {
 }
 
 export function ModelCenter(): ReactElement {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const { openSettings } = useDesktopSession();
   const { model: selectedId } = useSearch({ from: "/models" });
   const navigate = useNavigate({ from: "/models" });
@@ -150,17 +152,16 @@ export function ModelCenter(): ReactElement {
   const isAnalysis = category === "analysis";
   const isDesign = category === "design";
   const selectedFailure = selected ? failureKind(selected.resource) : null;
-  const capability = isAnalysis ? t`情绪分类` : "";
   const search = query.trim().toLocaleLowerCase();
   const visible = entries.filter(
     (entry) =>
       modelCategory(entry) === category &&
-      `${entry.name} ${entry.backend} ${entry.model} ${capability}`
+      `${entry.name} ${entry.backend} ${entry.model} ${isAnalysis ? i18n._(analysisCapability(entry)) : ""}`
         .toLocaleLowerCase()
         .includes(search),
   );
   const listLabel = isAnalysis
-    ? t`文本分析模型`
+    ? t`分析模型`
     : t({
         comment: "语音合成模型列表与分页导航的名称",
         message: "语音合成模型",
@@ -220,7 +221,7 @@ export function ModelCenter(): ReactElement {
       );
     }
     if (isAnalysis) {
-      return <AppState kind="empty" title={<Trans>暂无文本分析模型</Trans>} />;
+      return <AppState kind="empty" title={<Trans>暂无分析模型</Trans>} />;
     }
     return (
       <AppState
@@ -314,7 +315,7 @@ export function ModelCenter(): ReactElement {
                 <Trans comment="用于从描述生成声音的模型分类">音色设计</Trans>
               </TabsTrigger>
               <TabsTrigger value="analysis">
-                <Trans>文本分析</Trans>
+                <Trans>分析模型</Trans>
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -678,7 +679,22 @@ export function ModelCenter(): ReactElement {
                           </p>
                         )}
                         <ModelProperties entry={selected} />
-                        {isAnalysis && (
+                        {selected.backend === "voice-analysis" && (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            {selected.model === "speaker-ecapa" ||
+                            selected.model === "speaker-centers" ? (
+                              <Trans>
+                                分别下载 ECAPA-TDNN 和 AISHELL-3
+                                后，在音色库选择录音并点击「分析音色」。与普通话真人样例比较年轻感和成熟感，仅用于辅助选角。
+                              </Trans>
+                            ) : (
+                              <Trans>
+                                准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。
+                              </Trans>
+                            )}
+                          </p>
+                        )}
+                        {selected.backend === "emotion" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>
                               在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。

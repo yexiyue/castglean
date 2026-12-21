@@ -114,7 +114,7 @@ pub(crate) async fn version(
         .ok_or(AnalysisError::NotFound)?;
     let v: AnalysisVersion =
         serde_json::from_value(row.content).map_err(|_| AnalysisError::InvalidData)?;
-    if !matches!(v.format_version, 1..=4)
+    if !matches!(v.format_version, 1..=5)
         || v.id != row.id
         || v.dependencies.source.project_id != project_id
         || v.dependencies.source.chapter_id != row.chapter_id

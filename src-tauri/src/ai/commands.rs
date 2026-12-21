@@ -228,3 +228,53 @@ pub(crate) async fn agent_unsubscribe(
         .await;
     Ok(())
 }
+
+/// Navigation alone moves focus. A model choice also persists the next
+/// configuration without starting an inference or touching an accepted run.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn agent_remember_model(
+    db: tauri::State<'_, DatabaseConnection>,
+    llm: tauri::State<'_, Arc<crate::llm::LlmState>>,
+    project_id: String,
+    session_id: String,
+    known: bool,
+    configuration: Option<super::Configuration>,
+    initialize_default: bool,
+) -> Result<bool, AiError> {
+    let lease = if let Some(choice) = &configuration {
+        let lease = llm
+            .acquire(&choice.selection)
+            .map_err(|_| AiError::ConfigurationUnavailable)?;
+        if lease.connection.revision != choice.revision {
+            return Err(AiError::ConfigurationChanged);
+        }
+        lease
+            .completion_options_with(choice.reasoning)
+            .map_err(|_| AiError::InvalidRequest)?;
+        Some(lease)
+    } else {
+        None
+    };
+    super::focus::remember(
+        db.inner(),
+        &project_id,
+        &session_id,
+        known,
+        configuration.as_ref(),
+    )
+    .await?;
+    // The session is durable at this point. Report default-file failure separately.
+    if initialize_default && let Some(choice) = configuration {
+        let state = llm.inner().clone();
+        return Ok(matches!(
+            tauri::async_runtime::spawn_blocking(move || {
+                state.initialize_default(&choice.selection, choice.revision)
+            })
+            .await,
+            Ok(Ok(_))
+        ));
+    }
+    drop(lease);
+    Ok(true)
+}

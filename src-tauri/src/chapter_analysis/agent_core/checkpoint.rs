@@ -138,12 +138,20 @@ impl Draft {
         )?;
         ensure!(
             analysis
-                .genders
-                .keys()
-                .all(|id| known.contains(id.as_str())),
+                .voice_facts
+                .iter()
+                .all(|(id, facts)| known.contains(id.as_str())
+                    && !facts.is_empty()
+                    && facts.iter().all(|fact| fact.traits != Default::default()
+                        && draft
+                            .pieces
+                            .iter()
+                            .any(|piece| piece.start == fact.range.start as usize
+                                && piece.end == fact.range.end as usize
+                                && fact.traits.supported_by(&source[piece.start..piece.end])))),
             Code::CheckpointCharacters
         );
-        draft.genders = analysis.genders;
+        draft.voice_facts = analysis.voice_facts;
         draft.segments = analysis.segments;
         draft.revision = analysis.revision;
         draft.piece_revisions.fill(draft.revision);
@@ -173,7 +181,7 @@ impl Draft {
             character_refs: self.character_refs.clone(),
             aliases: self.state.aliases.clone(),
             segments: self.segments.clone(),
-            genders: self.genders.clone(),
+            voice_facts: self.voice_facts.clone(),
             revision: self.revision,
         })
     }

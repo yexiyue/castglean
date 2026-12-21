@@ -232,6 +232,7 @@ pub(crate) struct SessionCursor {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SessionPage {
+    pub focus: Option<super::focus::AssistantFocus>,
     pub sessions: Vec<SessionInfo>,
     pub before: Option<SessionCursor>,
 }

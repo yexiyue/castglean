@@ -291,7 +291,7 @@ fn library_profiles_break_ties_only_for_new_assignments() {
 }
 
 #[test]
-fn profile_distinguishes_verified_roles_but_does_not_override_explicit_priority() {
+fn structured_age_overrides_model_priority_and_preserves_human_choices() {
     use crate::voice_binding::BindingTarget;
     let uncle = VoiceRef::Preset {
         backend: "qwen".into(),
@@ -314,13 +314,60 @@ fn profile_distinguishes_verified_roles_but_does_not_override_explicit_priority(
         pool.best_role(None, &target, text, None, |_| true).cloned()
     };
     assert_eq!(select(&pool, "成熟低沉的普通话男声"), Some(uncle.clone()));
-    assert_eq!(select(&pool, "清朗阳光的青年男声"), Some(clear));
+    assert_eq!(select(&pool, "清朗阳光的青年男声"), Some(clear.clone()));
     assert_eq!(select(&pool, "沙哑的老年男声"), Some(rough));
     pool.set_priority(&[SpeechModelKey {
         backend: "qwen".into(),
         model: super::super::QWEN_MODEL.into(),
     }]);
-    assert_eq!(select(&pool, "清朗阳光的青年男声"), Some(uncle));
+    // Unconstrained ranking inside a tier may favor the preferred model.
+    assert_eq!(select(&pool, "清朗阳光的男声"), Some(uncle.clone()));
+    let mut facts = crate::voice_binding::assign::CastingFacts::default();
+    facts.traits.insert(
+        crate::tts_routing::target_key(&target),
+        crate::voice_binding::age::Traits {
+            actual_age: Some(18),
+            ..Default::default()
+        },
+    );
+    facts
+        .bindings
+        .push(crate::voice_binding::store::BindingView {
+            target: target.clone(),
+            voice: Some(uncle),
+            binding_id: "binding".into(),
+            revision: 1,
+            clone_route: None,
+            updated_at: "1".into(),
+            origin: Some(crate::voice_binding::types::BindingOrigin::Automatic {
+                run_id: "old".into(),
+                basis: crate::voice_binding::types::AutomaticBasis::Matched,
+                reason: None,
+            }),
+        });
+    facts.profiles.insert(
+        crate::tts_routing::target_key(&target),
+        "清朗阳光的青年男声，性格老成".into(),
+    );
+    let targets = [target];
+    let changes = crate::voice_binding::assign::assign(&targets, &facts, &pool, None).unwrap();
+    assert_eq!(changes.last().unwrap().voice, &clear);
+    let saved = facts.bindings[0].voice.replace(vox("missing"));
+    let replacement = crate::voice_binding::assign::assign(&targets, &facts, &pool, None).unwrap();
+    assert_eq!(replacement.last().unwrap().voice, &clear);
+    facts.bindings[0].voice = saved;
+    // No compatible role remains. Ask for a voice instead of using the uncle.
+    pool.models.truncate(1);
+    assert!(matches!(
+        crate::voice_binding::assign::assign(&targets, &facts, &pool, None),
+        Err(crate::voice_binding::BindingError::InvalidVoiceRef)
+    ));
+    facts.bindings[0].origin = Some(crate::voice_binding::types::BindingOrigin::Manual);
+    assert!(
+        crate::voice_binding::assign::assign(&targets, &facts, &pool, None)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -444,6 +491,7 @@ fn expressive_roles_take_precedence_over_timing_and_only_upgrade_automatic_choic
         })
         .collect();
     let mut facts = CastingFacts {
+        traits: Default::default(),
         profiles: Default::default(),
         genders,
         bindings: vec![BindingView {

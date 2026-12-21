@@ -165,7 +165,7 @@ mod tests {
     }
     fn version(segments: Vec<Segment>) -> AnalysisVersion {
         AnalysisVersion {
-            genders: Default::default(),
+            voice_facts: Default::default(),
             format_version: 1,
             id: "v".into(),
             parent_id: None,

@@ -62,6 +62,10 @@ pub(super) async fn create_in(
         }
         return super::history::session_info(old);
     }
+    let draft = super::focus::read(tx, &request.project_id)
+        .await?
+        .filter(|f| !f.known && f.id == request.id)
+        .and_then(|f| f.configuration);
     let now = run_timestamp();
     let saved = ai_session::ActiveModel {
         id: Set(request.id),
@@ -70,7 +74,7 @@ pub(super) async fn create_in(
         task_kind: Set("project_assistant".into()),
         chapter_id: Set(None),
         title: Set(request.title),
-        configuration: Set(serde_json::Value::Null),
+        configuration: Set(encode(&draft)?),
         budget: Set(encode(&Budget::default())?),
         context_compaction_run_id: Set(None),
         next_sequence: Set(0),
@@ -79,6 +83,7 @@ pub(super) async fn create_in(
     }
     .insert(tx)
     .await?;
+    super::focus::store(tx, &saved.project_id, &saved.id, None).await?;
     super::history::session_info(saved)
 }
 
@@ -621,7 +626,11 @@ async fn record_accepted_turn(
     ai_session::Entity::update_many()
         .col_expr(
             ai_session::Column::Configuration,
-            Expr::value(encode(configuration)?),
+            if matches!(request.trigger, Trigger::Retry { .. }) {
+                Expr::col(ai_session::Column::Configuration)
+            } else {
+                Expr::value(encode(configuration)?)
+            },
         )
         .col_expr(
             ai_session::Column::NextSequence,

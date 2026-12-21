@@ -209,12 +209,14 @@ pub(crate) struct AnalysisVersion {
     pub segments: Vec<Segment>,
     pub protections: Vec<Protection>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub genders: std::collections::BTreeMap<String, crate::voice_binding::VoiceGender>,
+    pub voice_facts: crate::voice_binding::age::Facts,
 }
 
 impl AnalysisVersion {
     pub(super) fn update_format(&mut self) {
-        self.format_version = if self.segments.iter().any(|segment| segment.cue.is_some()) {
+        self.format_version = if !self.voice_facts.is_empty() {
+            5
+        } else if self.segments.iter().any(|segment| segment.cue.is_some()) {
             4
         } else if self
             .segments

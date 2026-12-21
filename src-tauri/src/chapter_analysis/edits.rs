@@ -146,6 +146,9 @@ pub(crate) async fn apply(
     next.update_format();
     store::insert_version(&tx, &next, &text).await?;
     let undo = matches!(edit, Edit::Undo);
+    if undo && next.voice_facts != current.voice_facts {
+        super::publication::apply_voice_facts(&tx, &next).await?;
+    }
     let revision = store::set_current(
         &tx,
         &next,

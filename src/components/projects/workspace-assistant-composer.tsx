@@ -65,6 +65,31 @@ export function WorkspaceAssistantComposer({
       : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
+      {ai.choiceSaveFailed ? (
+        <div role="alert" className="text-xs text-destructive">
+          {ai.defaultSaveFailed ? (
+            <Trans>会话选择已保存，未能设置默认模型。</Trans>
+          ) : (
+            <Trans>未能保存会话偏好。</Trans>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              void ai
+                .retryChoice()
+                .then(() => refreshLlmConnections())
+                .catch(() => {})
+            }
+          >
+            <Trans>重试</Trans>
+          </Button>
+        </div>
+      ) : assistant.missingModel ? (
+        <div role="status" className="text-xs text-muted-foreground">
+          <Trans>本会话原来的模型已不可用，请重新选择。</Trans>
+        </div>
+      ) : null}
       {needsModelConfirmation ? (
         <div role="alert" className="flex items-center gap-2 py-1 text-xs">
           <span className="min-w-0 flex-1">
@@ -192,7 +217,7 @@ export function WorkspaceAssistantComposer({
               />
             )}
             <ReasoningPicker
-              choices={effortChoices}
+              choices={needsModelConfirmation ? [] : effortChoices}
               value={effectiveEffort}
               onChange={chooseEffort}
               label={t`思考强度`}

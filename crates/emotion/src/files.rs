@@ -69,8 +69,8 @@ impl ModelFile {
         Ok(len == self.size && format!("{:x}", hash.finalize()) == self.sha256)
     }
 
-    // Always verify the exact buffer passed to the model, even after inventory.
-    pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, Error> {
+    /// Read bounded bytes and verify the exact buffer passed to inference.
+    pub fn read(&self, path: &Path) -> Result<Vec<u8>, Error> {
         let io_error = |e| Error::Read(self.name, e);
         let mut file = self
             .open(path)

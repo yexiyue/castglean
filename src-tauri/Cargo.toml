@@ -28,6 +28,9 @@ mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+talechime-qwen3-tts = { path = "../../talechime/crates/qwen3-tts" }
+candle-core = "=0.11.0"
+candle-nn = "=0.11.0"
 ag-ui = { version = "=1.0.0", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
@@ -73,6 +76,7 @@ apalis = { version = "=1.0.0", default-features = false, features = ["task-conte
 apalis-sqlite = { version = "=1.0.0", default-features = false, features = ["tokio-comp", "migrate", "json"] }
 tokio-util = "0.7"
 castglean-emotion = { path = "../crates/emotion" }
+castglean-voice-analysis = { path = "../crates/voice-analysis" }
 # HubResource is public in the existing backend crate but not re-exported by talechime.
 talechime-backends = { path = "../../talechime/crates/talechime-backends", default-features = false }
 # Explicit CPU backends on every platform; Metal stays target-scoped.

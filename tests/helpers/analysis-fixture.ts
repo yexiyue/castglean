@@ -38,6 +38,11 @@ const characterReceipts = new Map<string, any>();
 const structureReceipts = new Map<string, any>();
 const splitReceipts = new Map<string, any>();
 const sessions = new Map<string, any>();
+const memoryTest = fixtureParams.has("modelMemory");
+const prefs = memoryTest ? JSON.parse(sessionStorage.getItem("modelMemory") ?? "{}") : {};
+function savePreferences() {
+  if (memoryTest) sessionStorage.setItem("modelMemory", JSON.stringify(prefs));
+}
 const followups = new Map<string, any>();
 const agentChannels = new Map<string, any>();
 let serial = 0;
@@ -293,8 +298,32 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    value=structuredClone({...queue,latestRunId:sessions.get(a.sessionId)?.run?.id??null});
    break;
  }
+ case "agent_remember_model": {
+   if (fixtureParams.has("failPreference") && !prefs.failed) {
+     prefs.failed = true;
+     throw "storage_failed";
+   }
+   const row = sessions.get(a.sessionId);
+   if (row && a.configuration) {
+     row.session.configuration = a.configuration;
+     prefs[a.sessionId] = a.configuration;
+   }
+   prefs.focus = {id:a.sessionId, known:!!row, configuration:a.configuration};
+   const partial = a.initializeDefault && fixtureParams.has("failDefault") && !prefs.failed;
+   if (partial) prefs.failed = true;
+   else if (a.initializeDefault) prefs.defaultModel ??= a.configuration.selection;
+   savePreferences();
+   value = !partial;
+   break;
+ }
  case "agent_sessions": {
-   const page = { sessions: [...sessions.values()].filter(s => s.session.projectId === a.projectId).map(s => s.session), before: null };
+   if (fixtureParams.has("existing") && memoryTest && !sessions.size) {
+     for (const id of ["最近创建", "较早创建"]) {
+       analysisMock("agent_session_create", {request:{id,projectId:a.projectId,title:id}});
+       sessions.get(id).session.configuration = prefs[id] ?? {selection:{connectionId:"test",modelId:"model"},revision:1};
+     }
+   }
+   const page = { focus:prefs.focus ?? null, sessions: [...sessions.values()].filter(s => s.session.projectId === a.projectId).map(s => s.session), before: null };
    value = fixtureParams.has("holdSessionList")
      ? new Promise(resolve => { (window as any).fixture.releaseSessionList = () => resolve(page); })
      : page;
@@ -316,7 +345,8 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
    }
    if (window.fixture.holdAgentHistory) {
      value = new Promise(resolve => {
-       window.fixture.releaseAgentHistory = () => resolve(structuredClone(sessions.get(a.sessionId)));
+       const captured = memoryTest ? structuredClone(sessions.get(a.sessionId)) : null;
+       window.fixture.releaseAgentHistory = () => resolve(captured ?? structuredClone(sessions.get(a.sessionId)));
      });
    } else value = sessions.get(a.sessionId);
    break;
@@ -878,7 +908,14 @@ export function analysisMock(command: string, a: any): { handled: boolean; value
  case "chapter_analysis_candidate": if(!candidates.has(a.candidateId)) throw "not_found"; value = candidates.get(a.candidateId); break;
  case "chapter_analysis_candidate_process": { if ((window as any).fixture.failCandidateSave) throw new Error('lost response'); const c = candidates.get(a.candidateId); const state=states.get(c.chapterId); if(state.revision!==a.expectedRevision) throw "analysis_conflict"; c.status = a.selected === null ? "discarded" : "applied"; if(a.selected?.length) {state.previous=structuredClone(versions.get(state.versionId));state.versionId=c.versionId;state.revision++;state.humanRevision++;} value = { version: 1, projectId: "fixture-project", revision: a.expectedRevision, resultId: c.versionId }; break; }
  case "llm_update_connection": { value=analysisMock("llm_snapshot",{}).value; value.connections[0].models=a.change.models; value.connections[0].revision=2; break; }
- case "llm_snapshot": value = { connections: [{ id: "test", name: "合成测试", revision: 1, protocol: "openai", endpoint: "https://example.invalid", hasKey: false, probes: [], models: [{ id: "model", modelId: fixtureParams.has("unknown-reasoning")?"unknown-model":"zcode/GLM-5.3-Flash", name: "合成模型", contextWindow: 8192, maxOutputTokens: null, reasoning:"lowest" }] }], defaultModel: fixtureParams.has("no-default") ? null : { connectionId: "test", modelId: "model" }, cleanupRequired: false,reasoningCatalog:[{protocol:"openai",modelId:"zcode/GLM-5.3-Flash",choices:["low","high","max"]}] }; break;
+ case "llm_snapshot": value = { connections: [{ id: "test", name: "合成测试", revision: 1, protocol: "openai", endpoint: "https://example.invalid", hasKey: false, probes: [], models: [{ id: "model", modelId: fixtureParams.has("unknown-reasoning")?"unknown-model":"zcode/GLM-5.3-Flash", name: "合成模型", contextWindow: 8192, maxOutputTokens: null, reasoning:"lowest" }] }], defaultModel: fixtureParams.has("no-default") ? prefs.defaultModel ?? null : { connectionId: "test", modelId: "model" }, cleanupRequired: false,reasoningCatalog:[{protocol:"openai",modelId:"zcode/GLM-5.3-Flash",choices:["low","high","max"]}] };
+   if(memoryTest) {
+     const connection=value.connections[0];
+     connection.models.push({...connection.models[0],id:"second",name:"第二模型"});
+     if(fixtureParams.has("revised")) connection.revision=2;
+     if(fixtureParams.has("removed")) connection.models.pop();
+   }
+   break;
  case "voice_binding_suggestion": if(fixtureParams.has("failCastSuggestion")) throw "storage_failed"; value = castSuggestion; break;
  case "tts_comparison_history": {
    comparison = comparisons[a.offset] ?? null;

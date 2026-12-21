@@ -99,6 +99,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v27_adds_assistant_focus_without_replacing_sessions() {
+        let (_root, db) = fixture().await;
+        session(&db, "preserved").await;
+        execute(&db, "DROP TABLE assistant_focus").await.unwrap();
+        execute(&db, "PRAGMA user_version=27").await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        execute(&db, "INSERT INTO assistant_focus(project_id,session_id) SELECT project_id,id FROM ai_sessions").await.unwrap();
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT session_id FROM assistant_focus",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows[0].try_get::<String>("", "session_id").unwrap(),
+            "preserved"
+        );
+    }
+
+    #[tokio::test]
     async fn v26_adds_chapter_emotions_and_cascades_only_the_deleted_project() {
         let (_root, db) = fixture().await;
         execute(&db, "DROP TABLE chapter_emotions").await.unwrap();
@@ -467,7 +489,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 27);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 28);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(

@@ -87,22 +87,27 @@ fn failed_partitions_never_leak_characters_refs_labels_or_revision() {
     }
 }
 #[test]
-fn partition_genders_resolve_existing_and_new_refs_and_survive_checkpoint() {
+fn partition_voice_facts_resolve_existing_and_new_refs_and_survive_checkpoint() {
+    const SOURCE: &str = "风起。她刚满十八岁。";
     let shared = Draft::analysis(SOURCE, vec![character("existing", "乙")], json!({})).unwrap();
     let mut draft = shared.lock().unwrap();
     let mut args = full();
     let new_ref = args["characters"][0]["ref"].as_str().unwrap().to_owned();
-    args["genders"] =
-        json!([{"ref": new_ref, "gender": "female"}, {"ref": "c0", "gender": "male"}]);
+    args["voiceFacts"] = json!([{"ref": new_ref,"anchor":1,"traits":{"gender":"female","actualAge":18}}, {"ref":"c0","anchor":0,"traits":{"gender":"male"}}]);
     assert_eq!(draft.call("finish_analysis", args)["ok"], true);
     let result = draft.result().unwrap();
-    let genders = BTreeMap::from([
-        (result.new_characters[0].id.clone(), VoiceGender::Female),
-        ("existing".into(), VoiceGender::Male),
-    ]);
-    assert_eq!(result.genders, genders);
+    assert_eq!(
+        result.voice_facts[&result.new_characters[0].id][0]
+            .traits
+            .actual_age,
+        Some(18)
+    );
+    assert_eq!(
+        result.voice_facts["existing"][0].traits.gender,
+        Some(crate::voice_binding::VoiceGender::Male)
+    );
     let recovered = Draft::restore_analysis(SOURCE, result.clone()).unwrap();
-    assert_eq!(recovered.result().unwrap().genders, genders);
+    assert_eq!(recovered.result().unwrap().voice_facts, result.voice_facts);
     let review = Draft::review(SOURCE, result).unwrap();
     assert_eq!(
         review.lock().unwrap().call(
@@ -116,8 +121,15 @@ fn partition_genders_resolve_existing_and_new_refs_and_survive_checkpoint() {
 }
 
 #[test]
-fn invalid_gender_entries_do_not_publish_a_partial_partition() {
-    for genders in [
+fn invalid_voice_facts_do_not_publish_a_partial_partition() {
+    for facts in [
+        json!([{"ref":"c0","anchor":1,"traits":{"actualAge":18}}]),
+        json!([{"ref":"narrator","anchor":1,"traits":{"gender":"male"}}]),
+        json!([{"ref":"group:a","anchor":1,"traits":{"gender":"male"}}]),
+        json!([{"ref":"c0","anchor":1,"traits":{"gender":"male"}},{"ref":"existing","anchor":1,"traits":{"gender":"female"}}]),
+        json!([{"ref":"c0","anchor":99,"traits":{"actualAge":18}}]),
+        json!([{"ref":"missing","anchor":0,"traits":{"actualAge":18}}]),
+        json!([{"ref":"c0","anchor":0,"traits":{}}]),
         json!([{"ref": "c0", "gender": "unknown"}]),
         json!([{"ref": "c0", "gender": "female"}, {"ref": "existing", "gender": "male"}]),
         json!([{"ref": "missing", "gender": "female"}]),
@@ -127,9 +139,9 @@ fn invalid_gender_entries_do_not_publish_a_partial_partition() {
         let shared = Draft::analysis(SOURCE, vec![character("existing", "乙")], json!({})).unwrap();
         let mut draft = shared.lock().unwrap();
         let mut args = full();
-        args["genders"] = genders;
+        args["voiceFacts"] = facts;
         assert_eq!(draft.call("finish_analysis", args)["ok"], false);
-        assert!(draft.genders.is_empty());
+        assert!(draft.voice_facts.is_empty());
         assert!(draft.state.new_characters.is_empty());
     }
 }

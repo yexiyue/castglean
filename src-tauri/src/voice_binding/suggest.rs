@@ -168,20 +168,17 @@ pub(crate) async fn freeze(
             ))
         })
         .collect();
+    let digest = query::digest_with_profiles(&characters, &profiles);
     let profiles = profiles
         .into_iter()
-        .filter(|profile| !profile.text.is_empty())
+        .filter(|profile| !profile.text.is_empty() || profile.traits != Default::default())
         .map(|profile| ProfileSnapshot {
+            traits: profile.traits,
             target_key: profile.target.storage_key(),
             text: profile.text,
         })
         .collect();
-    let digest = character_digest(
-        &inputs
-            .iter()
-            .map(|character| (character.character_id.clone(), character.revision))
-            .collect::<Vec<_>>(),
-    );
+
     let evidence_sources = crate::chapter_analysis::freeze_character_evidence(
         tx,
         project_id,
@@ -193,7 +190,7 @@ pub(crate) async fn freeze(
     .await
     .map_err(map_analysis_error)?;
     let input = StoredCastingInput {
-        format_version: 1,
+        format_version: 2,
         project_id: project_id.to_owned(),
         instructions: bounded_instructions(instructions),
         characters: inputs,
@@ -278,7 +275,7 @@ pub(crate) async fn execute(
         .ok_or(RunFailure::StorageFailed)?;
     let mut input: StoredCastingInput =
         serde_json::from_value(row.content).map_err(|_| RunFailure::InvalidResponse)?;
-    if input.format_version != 1 || input.project_id != row.project_id {
+    if input.format_version != 2 || input.project_id != row.project_id {
         return Err(RunFailure::InvalidResponse);
     }
     let source_root = root.to_owned();

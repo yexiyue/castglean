@@ -5,6 +5,7 @@ import { AudioWaveformIcon } from "@/components/icons";
 import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import type { ModelEntry } from "@/lib/bindings";
 import {
+  analysisCapability,
   formatBytes,
   missingBytes,
   modelCategory,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/models";
 
 export function ModelProperties({ entry }: { entry: ModelEntry }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const state = variantOf(entry.resource);
   const pendingResource =
     typeof entry.resource === "string"
@@ -42,7 +43,7 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
       <dl className="flex flex-col gap-2">
         {modelCategory(entry) === "analysis" && (
           <Property label={<Trans>能力</Trans>}>
-            <Trans>情绪分类</Trans>
+            {i18n._(analysisCapability(entry))}
           </Property>
         )}
         {!resourceProgress(entry.resource) && (

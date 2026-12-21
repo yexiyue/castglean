@@ -1,4 +1,5 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import {
   type ReactNode,
   useEffect,
@@ -30,6 +31,7 @@ import { useDesktopSession } from "@/lib/desktop-session";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 import { voiceFailureMessages } from "@/lib/voice-messages";
 import { LibraryVoiceActions } from "./library-voice-actions";
+import { useVoiceAnalysisText } from "./voice-analysis";
 import { VoiceExportControl } from "./voice-export-control";
 import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
 import { VoiceLibraryRows } from "./voice-library-rows";
@@ -92,14 +94,77 @@ export function MyVoiceLibrary({
   const [missingRecoveryFailed, setMissingRecoveryFailed] = useState<
     string | null
   >(null);
+  const analysisText = useVoiceAnalysisText();
+  const [analyzing, setAnalyzing] = useState(false);
   const visible = library.voices.filter((voice) =>
-    `${voice.name} ${voice.description ?? ""}`
+    `${voice.name} ${voice.description ?? ""} ${analysisText(voice.analysis)}`
       .toLocaleLowerCase(i18n.locale)
       .includes(query.trim().toLocaleLowerCase(i18n.locale)),
   );
-  const selectedIds = library.voices
-    .filter((voice) => selected.has(voice.id))
-    .map((voice) => voice.id);
+  const selectedVoices = library.voices.filter((voice) =>
+    selected.has(voice.id),
+  );
+  const selectedIds = selectedVoices.map((voice) => voice.id);
+  const hasGender = library.analysis_models?.includes("speaker-gender");
+  const hasAge = library.analysis_models?.includes("speaker-age");
+  const hasEncoder = library.analysis_models?.includes("speaker-ecapa");
+  const hasCenters = library.analysis_models?.includes("speaker-centers");
+  const pendingAnalysis = selectedVoices
+    .filter(
+      ({ analysis }) =>
+        !analysis ||
+        (hasGender && !analysis.gender_checked) ||
+        (hasAge && !analysis.age_checked) ||
+        (hasEncoder && hasCenters && !analysis.ecapa_v1),
+    )
+    .map((v) => v.id);
+  function nextModel(): string | null {
+    const compare = selectedVoices.some((v) => !v.analysis?.ecapa_v1);
+    if (compare && hasEncoder && !hasCenters) return "speaker-centers";
+    if (compare && !hasEncoder && hasCenters) return "speaker-ecapa";
+    if (!hasAge && selectedVoices.some((v) => !v.analysis?.age_checked))
+      return "speaker-age";
+    if (!hasGender && selectedVoices.some((v) => !v.analysis?.gender_checked))
+      return "speaker-gender";
+    return compare && !hasEncoder ? "speaker-ecapa" : null;
+  }
+  const missingModel = nextModel();
+  async function analyze() {
+    setAnalyzing(true);
+    const failed: string[] = [];
+    try {
+      for (let i = 0; i < pendingAnalysis.length; i += 128) {
+        failed.push(
+          ...(await commands.analyzeLibraryVoices(
+            pendingAnalysis.slice(i, i + 128),
+          )),
+        );
+      }
+      if (failed.length) {
+        const names = library.voices
+          .filter((v) => failed.includes(v.id))
+          .map((v) => v.name)
+          .slice(0, 3)
+          .join("、");
+        const count = failed.length;
+        toast.add({
+          type: "error",
+          title: t`有 ${count} 个音色未能分析（${names}）。请检查录音长度、清晰度和模型状态。`,
+        });
+      } else {
+        toast.add({ type: "success", title: t`听感分析已完成` });
+      }
+    } catch {
+      toast.add({
+        type: "error",
+        title: t`本地分析未完成，请重试。`,
+      });
+    } finally {
+      await library.refresh();
+      setAnalyzing(false);
+    }
+  }
+
   const [savingPermission, setSavingPermission] = useState(false);
   const permission = library.personal_casting?.find(
     (item) => item.id === detail,
@@ -234,6 +299,9 @@ export function MyVoiceLibrary({
             resetKey={query.trim()}
             items={visible.map((item) => ({
               ...item,
+              description: [analysisText(item.analysis), item.description]
+                .filter(Boolean)
+                .join(" · "),
               source: item.source ? t`文字设计` : t`导入录音`,
               sourceDetail: importedDate(item.imported_at),
             }))}
@@ -373,6 +441,37 @@ export function MyVoiceLibrary({
                       />
                     </span>
                   ) : null}
+                  {missingModel && !analyzing && (
+                    <Link
+                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                      to="/models"
+                      search={{ model: `voice-analysis/${missingModel}` }}
+                    >
+                      {missingModel === "speaker-ecapa" ? (
+                        <Trans>获取声线模型</Trans>
+                      ) : missingModel === "speaker-centers" ? (
+                        <Trans>获取真人特征库</Trans>
+                      ) : missingModel === "speaker-age" ? (
+                        <Trans>获取年龄模型</Trans>
+                      ) : (
+                        <Trans>获取性别模型</Trans>
+                      )}
+                    </Link>
+                  )}
+                  {(pendingAnalysis.length > 0 || analyzing) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={analyzing}
+                      onClick={() => void analyze()}
+                    >
+                      {analyzing ? (
+                        <Trans>正在分析音色…</Trans>
+                      ) : (
+                        <Trans>分析音色</Trans>
+                      )}
+                    </Button>
+                  )}
                   {(initialLoading ||
                     visible.some((item) => !selected.has(item.id))) && (
                     <Button

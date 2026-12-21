@@ -1,5 +1,7 @@
 # 项目知识库
 
+[工程助手的模型恢复](lessons/assistant-model-recovery.md)记录最后打开会话、未发送选择与冻结运行的边界。
+
 保存开发过程中可以复用的规划、决策和踩坑经验。当前功能状态以[根 README](../../README.md)为准，现行功能契约以 [OpenSpec 主规格](../../openspec/specs/) 为准；[活动变更](../../openspec/changes/)记录待完成工作，工程规范以 [AGENTS.md](../../AGENTS.md) 与[工程约定](../engineering.md)为准。
 
 [本地情绪分类与批量推理](../../openspec/changes/add-local-emotion-inference/validation.md)记录 2026-12-12 Windows CPU 下的固定权重、句对裁剪、PyTorch 对照和长度补齐开销。[共享缓存决策](decisions/hub-cache-separation.md)补充了模型中心如何管理非语音资源。[自动朗读风格](../../openspec/changes/apply-local-narration-style/design.md)记录单音色与多角色共用的模型预检和合成流程、按缓存目录共享的推理会话、只读情绪工具与录音沿用的边界。[朗读语气决策](decisions/chapter-emotions.md)记录 2026-12-14 移除独立核对流程、接入自动局部重录，以及 2026-12-15 前置多角色语气标注、Liudev 与 LLM 的选择、旧窗口恢复和音色能力提示。
@@ -87,6 +89,9 @@
 | [选角 Todo List](../../openspec/changes/archive/2026-12-07-show-casting-todo/design.md) | 2026-11-26：用宿主 AG-UI 快照更新原列表。2026-12-15 [试听方案移到输入区](lessons/assistant-auditions.md)，步骤只展示进度。 |
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
+| [录音分析与选角边界](decisions/automatic-voice-casting.md#录音分析与选角边界) | 2026-12-21，跨录音稳定性、Rust 量化验证、模型中心与绑定恢复。 |
+| [真人声线比较](decisions/automatic-voice-casting.md#真人声线比较) | 2026-12-21，真人年龄段中心、22 个官方音色复测与 ECAPA 降权依据。 |
+| [听感年龄与角色证据](decisions/automatic-voice-casting.md#听感年龄与角色证据) | 2026-12-21，分析原文锚点、年龄资格先于模型偏好、同句 Metal 试听与兼容边界。 |
 | [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-19 更新。Qwen 与 VoxCPM 共用预置画像，记录本机 19 个选角场景、个人音色临时授权和官方快照边界。[原创四声试验](../../openspec/changes/add-official-voice-packs/pilot-screening.md)覆盖双引擎同稿对照、跨进程合成、本机回读和混排辨声工具。[制作与分发](../../openspec/changes/add-official-voice-packs/production.md)记录独立音色 Dataset、分组路径、整库校验与正式发布条件。新增克隆模型顺序、连续合成内存预算、原包重发、重启后旧旁白沿用及 v3 库与包共用参考指纹的依据。AI 推荐按参考去重并保留其他角色的占用，改说明不换声，同 ID 换录音只使对应候选失效。新章升级普通自动绑定，保留人工选择、代读与历史录音。固定参考配合短语气词，降低对白串读风险 |
 | [本机模型推荐与个性化选角](../../openspec/changes/personalize-tts-routing/design.md) | 2026-12-09：本机兼容性与已有合成证据决定准备建议，盲听和单条评价按实际产物影响后续自动选择。涉及角色一致性、冷／热耗时与验证范围。评审修正记录和当前验证见[验收记录](../../openspec/changes/personalize-tts-routing/validation.md) |
 | [声音绑定真实验收](../desktop-studio/voice-binding-acceptance-2026-11-10.md) | macOS 隔离工程、GLM 真实选角/推理重试、VoxCPM Metal 设计入库绑定与恢复；撤回采用及显式忽略仍有缺口 |
@@ -125,6 +130,8 @@
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
 | [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
 | [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-19 更新。中文预置与参考克隆分开选择，记录 Qwen 1.7B 和 VoxCPM 的适用条件、连续合成峰值与 CPU 取舍，区分 AI 选角和即时合成的内存条件 |
+| [音色特征分析模型调研](../research/voice-trait-analysis-models.md) | 2026-12-21，22 个官方音色的分类与跨录音复测、104 位普通话说话人的年龄排序对照。首期设计标签与听感可能不一致。后续原生实现和真人样例实验以文末记录为准。 |
+| [ParaSpeechCLAP 与同类对比模型调研](../research/speech-text-contrastive-voice-models.md) | 2026-12-21 调研并用同一批 22 个官方音色实测（无人工听感标注）：语音-文本对比模型分风格专用（ParaCLAP、ParaSpeechCLAP、VoiceCLAP）、通用（LAION-CLAP、CLAP2）与全模态嵌入三层；性别 21–22/22，按「中年 − 年轻」提示差值区分设计成熟与青年时 CLAP2-M 的 AUC 0.85（speaker-age 为 0.66），用设计描述检索音色 CLAP2-M 前五 17/22；原生标签在中文 TTS 声上退化，御姐音／萝莉音仍给不出，中文提示只稳到性别与粗声区。建议作排序与校验工具，未拍板 |
 | [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型。2026-12-15 补充按钮反馈后的最终几何断言 |
 | [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |

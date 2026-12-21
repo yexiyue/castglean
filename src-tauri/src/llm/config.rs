@@ -27,6 +27,8 @@ struct StoredConnection {
 struct Config {
     version: u32,
     generation: u32,
+    #[serde(default)]
+    models_configured: bool,
     connections: Vec<StoredConnection>,
     default_model: Option<ModelSelection>,
     cleanup: Vec<String>,
@@ -37,6 +39,7 @@ impl Default for Config {
         Self {
             version: 1,
             generation: 0,
+            models_configured: false,
             connections: Vec::new(),
             default_model: None,
             cleanup: Vec::new(),
@@ -187,7 +190,7 @@ fn load(path: &std::path::Path) -> Result<Config, LlmError> {
     if bytes.len() as u64 > MAX_CONFIG_BYTES {
         return Err(LlmError::TooLarge);
     }
-    let config: Config = serde_json::from_slice(&bytes).map_err(|_| LlmError::ReadFailed)?;
+    let mut config: Config = serde_json::from_slice(&bytes).map_err(|_| LlmError::ReadFailed)?;
     if config.version != 1 {
         return Err(LlmError::UnsupportedVersion);
     }
@@ -206,6 +209,7 @@ fn load(path: &std::path::Path) -> Result<Config, LlmError> {
             return Err(LlmError::InvalidConfiguration);
         }
         endpoint(&c.endpoint)?;
+        config.models_configured |= !c.models.is_empty();
         validate_models(c.protocol, &c.endpoint, &c.models)?;
     }
     if let Some(selected) = &config.default_model {
@@ -449,6 +453,16 @@ impl LlmState {
             models: change.models,
             probes: previous.map(|p| p.connection.probes).unwrap_or_default(),
         };
+        // Bootstrap exactly once, including when empty connections were saved first.
+        if !next.models_configured
+            && let [model] = connection.models.as_slice()
+        {
+            next.default_model = Some(ModelSelection {
+                connection_id: id.clone(),
+                model_id: model.id.clone(),
+            });
+        }
+        next.models_configured |= !connection.models.is_empty();
         next.connections.retain(|c| c.connection.id != id);
         next.connections.push(StoredConnection {
             connection,
@@ -515,6 +529,26 @@ impl LlmState {
         drop(file_lock);
         self.cleanup()?;
         self.snapshot()
+    }
+
+    pub(crate) fn initialize_default(
+        &self,
+        selected: &ModelSelection,
+        revision: u32,
+    ) -> Result<(), LlmError> {
+        let mut inner = self.inner.lock().map_err(|_| LlmError::ReadFailed)?;
+        let _lock = self.file_lock()?;
+        inner.config = load(&self.path)?;
+        let (connection, _) = selected_model(&inner.config, selected)?;
+        if connection.connection.revision != revision {
+            return Err(LlmError::Conflict);
+        }
+        if inner.config.default_model.is_none() {
+            let mut next = inner.config.clone();
+            next.default_model = Some(selected.clone());
+            self.commit(&mut inner, next)?;
+        }
+        Ok(())
     }
 
     pub fn set_default(&self, selected: Option<ModelSelection>) -> Result<LlmSnapshot, LlmError> {

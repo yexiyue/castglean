@@ -1,5 +1,6 @@
 //! Character-to-voice binding: targets, voice references, profiles and casting suggestions.
 mod adoption;
+pub(crate) mod age;
 mod assign;
 mod automatic;
 #[cfg(test)]
@@ -27,7 +28,7 @@ mod types;
 pub(crate) use catalog::{
     CatalogProvider, CatalogView, VoiceValidity, read as read_catalog, snapshot as catalog_snapshot,
 };
-pub(crate) use profile::{character_genders, save_analyzed_genders};
+pub(crate) use profile::{character_genders, publish_facts};
 pub(crate) use query::{VoiceReferenceView, references_with_titles};
 pub(crate) use store::{BindingView, bindings as project_bindings, narrator_binding};
 pub(crate) use types::{

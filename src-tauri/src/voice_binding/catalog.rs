@@ -147,7 +147,7 @@ impl CatalogSnapshot {
             engine,
             tts_routing::{self, Language, policy::PresetUse},
         };
-        let Some(state) = app.try_state::<engine::EngineState>() else {
+        if app.try_state::<engine::EngineState>().is_none() {
             return self;
         };
         let Ok(models) = engine::commands::casting_models(app).await else {
@@ -158,6 +158,18 @@ impl CatalogSnapshot {
         if !self.library.is_empty() {
             let references = crate::voices::casting_references(app).await;
             self.describe_library(references.iter().map(|r| (r.id(), r.gender, r.narrator())));
+            let hints: BTreeMap<_, _> = references
+                .iter()
+                .filter(|r| r.analysis.is_some())
+                .map(|r| ((r.id(), r.fingerprint()), r))
+                .collect();
+            for voice in &mut self.library {
+                if let Some(fp) = voice.fingerprint.as_deref()
+                    && let Some(r) = hints.get(&(voice.id.as_str(), fp))
+                {
+                    voice.recording_hint = r.analysis.map(|a| a.hint(r.gender, None));
+                }
+            }
         }
         let mut ready = super::load_presets(
             app,
@@ -178,15 +190,6 @@ impl CatalogSnapshot {
                     && !m.available_devices.is_empty()
                     && m.capabilities.preset
             }));
-        }
-        if let Ok(registry) = state.registry() {
-            for entry in models.iter().filter(|m| !m.voice_catalog.is_empty()) {
-                if let Some(revision) =
-                    engine::catalog::text_revision(&registry, &entry.backend, &entry.model)
-                {
-                    self.describe_presets(&entry.backend, &entry.model, &revision);
-                }
-            }
         }
         self
     }
@@ -234,14 +237,17 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
         .catalog_voices()
         .map_err(|_| BindingError::ReadFailed)?;
     let engine_state = app.state::<crate::engine::EngineState>();
-    let models = engine_state
+    // Freeze the same revision-specific preset labels for suggestion, audition
+    // and adoption reads. Runtime ordering and acoustic hints stay out of identity.
+    let registry = engine_state
         .registry()
-        .and_then(|registry| registry.catalog())
         .map_err(|_| BindingError::ReadFailed)?;
-    Ok(CatalogSnapshot {
+    let models = registry.catalog().map_err(|_| BindingError::ReadFailed)?;
+    let mut catalog = CatalogSnapshot {
         library: voices
             .into_iter()
             .map(|voice| CatalogVoice {
+                recording_hint: None,
                 fingerprint: Some(voice.fingerprint().to_owned()),
                 gender: None,
                 narrator: None,
@@ -265,7 +271,18 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
                 })
             })
             .collect(),
-    })
+    };
+    let keys: BTreeSet<_> = catalog
+        .presets
+        .iter()
+        .map(|row| (row.backend.clone(), row.model.clone()))
+        .collect();
+    for (backend, model) in keys {
+        if let Some(revision) = crate::engine::catalog::text_revision(&registry, &backend, &model) {
+            catalog.describe_presets(&backend, &model, &revision);
+        }
+    }
+    Ok(catalog)
 }
 
 #[cfg(test)]
@@ -353,6 +370,7 @@ mod tests {
         assert_eq!(catalog.library[0].narrator, Some(true));
         assert_eq!(catalog.library[1].gender, Some(Female));
         assert_eq!(catalog.library[2].gender, None);
+        catalog.library[0].recording_hint = Some("高音".into());
         assert_eq!(catalog.digest(), before);
         let copy =
             serde_json::from_value::<CatalogSnapshot>(serde_json::to_value(&catalog).unwrap())
@@ -361,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn qwen_guidance_does_not_stale_the_frozen_catalog() {
+    fn qwen_age_guidance_invalidates_the_frozen_catalog() {
         let mut catalog = CatalogSnapshot {
             library: vec![],
             presets: vec![PresetCatalogEntry {
@@ -379,7 +397,7 @@ mod tests {
             super::super::QWEN_MODEL,
             super::super::QWEN_REVISION,
         );
-        assert_eq!(catalog.digest(), digest);
+        assert_ne!(catalog.digest(), digest);
         assert_eq!(catalog.presets[0].name, "Serena");
         let json = serde_json::to_value(&catalog).unwrap();
         assert_eq!(
@@ -439,6 +457,7 @@ mod tests {
     fn snapshot_and_live_parts_agree() {
         let snapshot = CatalogSnapshot {
             library: vec![super::super::types::CatalogVoice {
+                recording_hint: None,
                 fingerprint: None,
                 gender: None,
                 narrator: None,

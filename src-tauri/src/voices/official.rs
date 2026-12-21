@@ -43,6 +43,7 @@ pub(crate) struct OfficialCatalog {
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub(crate) struct OfficialVoice {
+    pub analysis: Option<super::analysis::VoiceAnalysis>,
     pub id: String,
     pub name: String,
     pub group: String,

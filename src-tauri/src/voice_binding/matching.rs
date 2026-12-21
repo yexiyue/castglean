@@ -1,4 +1,5 @@
 //! Shared, deterministic profile hints. Never infer gender from free text.
+use crate::voices::analysis::{MATURE_HINT, YOUNG_HINT};
 use std::cmp::Reverse;
 
 const TRAITS: &[&str] = &[
@@ -6,6 +7,9 @@ const TRAITS: &[&str] = &[
     "中年",
     "成熟",
     "老年",
+    "低音",
+    "中音",
+    "高音",
     "低沉",
     "温暖",
     "醇厚",
@@ -76,10 +80,15 @@ pub(super) fn affinity(
     description: Option<&str>,
     narrator: bool,
     intended: Option<bool>,
-) -> (Reverse<usize>, bool) {
+) -> (Reverse<usize>, bool, bool) {
+    let description = description.unwrap_or_default();
+    // Direction is weak evidence. Never reward it like an explicit trait.
+    let contrary = (profile.contains(YOUNG_HINT) && description.contains(MATURE_HINT))
+        || (profile.contains(MATURE_HINT) && description.contains(YOUNG_HINT));
     (
-        Reverse(hits(profile, description.unwrap_or_default())),
+        Reverse(hits(profile, description)),
         intended != Some(narrator),
+        contrary,
     )
 }
 

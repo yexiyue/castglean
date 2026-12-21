@@ -1,10 +1,46 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PendingAiStarts } from "@/lib/ai";
-import { commands, type SessionCursor, type SessionInfo } from "@/lib/bindings";
+import {
+  type Configuration_Serialize as Configuration,
+  commands,
+  type SessionCursor,
+  type SessionInfo,
+} from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 
-type Selection = { projectId: string; id: string; known: boolean };
+type Selection = {
+  projectId: string;
+  id: string;
+  known: boolean;
+  choice?: Configuration | null;
+};
+
+// Serialize rapid choices, including switches followed immediately by a route change.
+let preferenceWrites = Promise.resolve();
+export function waitForAssistantPreferences() {
+  return preferenceWrites;
+}
+function persist(
+  selection: Selection,
+  choice: Configuration | null,
+  initializeDefault: boolean,
+) {
+  const write = preferenceWrites.then(() =>
+    commands.agentRememberModel(
+      selection.projectId,
+      selection.id,
+      selection.known,
+      choice,
+      initializeDefault,
+    ),
+  );
+  preferenceWrites = write.then(
+    () => {},
+    () => {},
+  );
+  return write;
+}
 
 // A session may be created or updated while a list request is in flight.
 function mergeSessionPage(
@@ -51,16 +87,47 @@ export function useAssistantSessions(
     [projectId],
   );
 
+  const [saveError, setSaveError] = useState<{
+    id: string;
+    initializeDefault: boolean;
+    defaultOnly?: boolean;
+  } | null>(null);
+  const saveFocus = useCallback(
+    (
+      next: Selection,
+      choice: Configuration | null = null,
+      initializeDefault = false,
+    ) => {
+      setSelection(next);
+      if (readOnly || !isTauri()) return Promise.resolve();
+      return persist(next, choice, initializeDefault).then(
+        (saved) => {
+          if (saved === false) {
+            setSaveError({ id: next.id, initializeDefault, defaultOnly: true });
+            return;
+          }
+          setSaveError((current) => (current?.id === next.id ? null : current));
+        },
+        () => {
+          setSaveError({ id: next.id, initializeDefault });
+        },
+      );
+    },
+    [readOnly, setSelection],
+  );
+  const saveChoice = (choice: Configuration, initializeDefault: boolean) =>
+    saveFocus({ ...selected, choice }, choice, initializeDefault);
   const selectSession = useCallback(
     (id: string, revealAnswer = false) => {
       if (revealAnswer) setAnswerVisit({ session: id });
-      setSelection({ projectId, id, known: true });
+      if (view.current.id !== id)
+        void saveFocus({ projectId, id, known: true });
     },
-    [projectId, setSelection],
+    [projectId, saveFocus],
   );
   const newSession = useCallback(() => {
-    setSelection({ projectId, id: crypto.randomUUID(), known: false });
-  }, [projectId, setSelection]);
+    void saveFocus({ projectId, id: crypto.randomUUID(), known: false });
+  }, [projectId, saveFocus]);
 
   const remember = useCallback(
     (session: SessionInfo) => {
@@ -82,11 +149,14 @@ export function useAssistantSessions(
   const ensureSession = useCallback(
     async (text: string, fallback: string) => {
       if (readOnly) throw new Error("sample_read_only");
-      if (view.current.id !== selected.id || view.current.known) return;
+      if (view.current.id !== selected.id) return;
+      if (view.current.known) return preferenceWrites;
       // Pin this draft before awaiting IPC so a late discovery cannot switch it.
       setSelection((current) =>
         current === initial ? { ...current } : current,
       );
+      await preferenceWrites;
+      if (view.current.id !== selected.id || view.current.known) return;
       const created = await commands.agentSessionCreate({
         id: selected.id,
         projectId,
@@ -109,8 +179,8 @@ export function useAssistantSessions(
   useEffect(() => {
     if (!isTauri() || readOnly) return;
     let mounted = true;
-    void commands
-      .agentSessions(projectId, null)
+    void preferenceWrites
+      .then(() => commands.agentSessions(projectId, null))
       .then((page) => {
         if (!mounted) return;
         setSessions((current) =>
@@ -120,9 +190,19 @@ export function useAssistantSessions(
         // Persist the initial draft identity. Never replace an explicit new
         // session or a submission made while discovery was in flight.
         const first = page.sessions[0];
-        setSelection((current) =>
-          current === initial && first && !pending.get(current.id)
+        const resume: Selection | undefined = page.focus
+          ? {
+              projectId,
+              id: page.focus.id,
+              known: page.focus.known,
+              choice: page.focus.known ? null : page.focus.configuration,
+            }
+          : first
             ? { projectId, id: first.id, known: true }
+            : undefined;
+        setSelection((current) =>
+          current === initial && resume && !pending.get(current.id)
+            ? resume
             : current,
         );
       })
@@ -173,6 +253,17 @@ export function useAssistantSessions(
     fork,
     adapters,
     navigation: {
+      saveChoice,
+      choice: selected.choice,
+      defaultSaveFailed: saveError?.id === selected.id && saveError.defaultOnly,
+      choiceSaveFailed: saveError?.id === selected.id,
+      retryChoice: () =>
+        saveFocus(
+          selected,
+          selected.choice ?? null,
+          saveError?.initializeDefault ?? false,
+        ),
+      sessionKnown: selected.known,
       sessions,
       newSession,
       selectSession,

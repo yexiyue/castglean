@@ -16,6 +16,7 @@ pub(crate) async fn cast_trial(
         library: roles
             .iter()
             .map(|(name, role)| CatalogVoice {
+                recording_hint: None,
                 fingerprint: Some(role.route.fingerprint.clone()),
                 id: role.id.clone(),
                 name: name.clone(),

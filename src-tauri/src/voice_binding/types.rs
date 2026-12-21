@@ -261,6 +261,7 @@ pub(crate) struct StoredProfile {
     pub provenance: Option<ProfileProvenance>,
     #[serde(default)]
     pub gender: GenderSlots,
+    pub evidence: super::age::VoiceEvidence,
     pub updated_at: String,
 }
 
@@ -268,6 +269,9 @@ pub(crate) struct StoredProfile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CatalogVoice {
+    /// Local soft ranking hint. Excluded from identity and provider payload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording_hint: Option<String>,
     /// Local only. Used to distinguish references from their display labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
@@ -288,7 +292,7 @@ pub(crate) struct CatalogVoice {
 pub(crate) struct PresetCatalogEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<bool>,
-    /// Frozen matching guidance, excluded from the live catalog identity.
+    /// Frozen matching guidance participates in the casting digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub backend: String,
@@ -306,6 +310,24 @@ pub(crate) struct CatalogSnapshot {
 }
 
 impl CatalogSnapshot {
+    pub(super) fn description(&self, voice: &VoiceRef) -> Option<&str> {
+        match voice {
+            VoiceRef::Library { id } => self
+                .library
+                .iter()
+                .find(|v| v.id == *id)
+                .and_then(|v| v.description.as_deref()),
+            VoiceRef::Preset {
+                backend,
+                model,
+                voice,
+            } => self
+                .presets
+                .iter()
+                .find(|v| v.backend == *backend && v.model == *model && v.voice == *voice)
+                .and_then(|v| v.description.as_deref()),
+        }
+    }
     /// Digest over sorted voice identity keys with name and description, so any
     /// matching-relevant catalog change invalidates frozen suggestions while
     /// catalog enumeration order does not.
@@ -331,6 +353,7 @@ impl CatalogSnapshot {
                     preset.model.as_str(),
                     preset.voice.as_str(),
                     preset.name.as_str(),
+                    preset.description.as_deref(),
                 )
             })
             .collect();
@@ -406,6 +429,7 @@ impl BindingSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ProfileSnapshot {
+    pub traits: super::age::Traits,
     pub target_key: String,
     pub text: String,
 }
@@ -693,6 +717,7 @@ mod tests {
         let left = CatalogSnapshot {
             library: vec![
                 CatalogVoice {
+                    recording_hint: None,
                     fingerprint: None,
                     gender: None,
                     narrator: None,
@@ -701,6 +726,7 @@ mod tests {
                     description: Some("低沉男声".to_owned()),
                 },
                 CatalogVoice {
+                    recording_hint: None,
                     fingerprint: None,
                     gender: None,
                     narrator: None,
@@ -732,6 +758,7 @@ mod tests {
     fn catalog_digest_preserves_metadata_field_boundaries() {
         let left = CatalogSnapshot {
             library: vec![CatalogVoice {
+                recording_hint: None,
                 fingerprint: None,
                 gender: None,
                 narrator: None,

@@ -20,6 +20,7 @@ pub(crate) mod inventory;
 mod pcm;
 mod preparation;
 mod role_voice;
+pub(crate) mod voice_models;
 pub(crate) use pcm::{PcmBudget, cancelled, encode_wav};
 pub(crate) use role_voice::{SynthVoice, role_preset};
 pub(crate) mod progress;
@@ -116,16 +117,22 @@ pub(crate) struct ModelCapabilities {
     pub narration_style: bool,
 }
 
-/// Stable resource identity shared by speech, text analysis and design preparations.
+/// Stable resource identity shared by speech, analysis and design preparations.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ResourceKey {
     Synthesis { backend: String, model: String },
     Design { engine: String },
     Emotion,
+    VoiceAnalysis { model: String },
 }
 impl ResourceKey {
     fn model(backend: &str, model: &str) -> Self {
+        if voice_models::resolve(backend, model).is_some() {
+            return Self::VoiceAnalysis {
+                model: model.into(),
+            };
+        }
         if emotion::matches(backend, model) {
             return Self::Emotion;
         }
@@ -138,11 +145,15 @@ impl ResourceKey {
         match self {
             Self::Synthesis { backend, model } => {
                 backend != emotion::BACKEND
+                    && backend != voice_models::BACKEND
                     && !backend.is_empty()
                     && backend.len() <= 256
                     && model.len() <= 256
             }
             Self::Emotion => true,
+            Self::VoiceAnalysis { model } => {
+                voice_models::resolve(voice_models::BACKEND, model).is_some()
+            }
             Self::Design { engine } => !engine.is_empty() && engine.len() <= 256,
         }
     }
@@ -243,7 +254,7 @@ pub(crate) struct EngineState {
     task_states: std::sync::Mutex<HashMap<ResourceKey, ResourceState>>,
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
     catalog_memo: catalog::Memo<std::sync::Arc<[ModelEntry]>>,
-    analysis_memo: catalog::Memo<ModelEntry>,
+    analysis_memo: catalog::Memo<Vec<ModelEntry>>,
     pub(crate) emotion_pool: EmotionPool,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。

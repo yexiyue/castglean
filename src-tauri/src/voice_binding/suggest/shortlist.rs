@@ -35,9 +35,10 @@ pub(super) fn rank(input: &StoredCastingInput) -> BTreeMap<String, Matches> {
 }
 
 struct Target<'a> {
+    traits: super::super::age::Traits,
     gender: Option<VoiceGender>,
     narrator: bool,
-    profile: &'a str,
+    profile: String,
     instructions: &'a str,
     occupied: BTreeSet<&'a str>,
 }
@@ -50,14 +51,17 @@ impl<'a> Target<'a> {
             occupied.insert(row.voice_key.as_str());
             occupied.extend(row.fingerprint.as_deref());
         }
+        let row = input.profiles.iter().find(|p| p.target_key == key);
+        let traits = row.map(|p| p.traits).unwrap_or_default();
         Self {
+            traits,
             gender,
             narrator: key == "narrator",
-            profile: input
-                .profiles
-                .iter()
-                .find(|p| p.target_key == key)
-                .map_or("", |p| p.text.as_str()),
+            profile: format!(
+                "{} {}",
+                row.map_or("", |p| p.text.as_str()),
+                traits.keywords()
+            ),
             instructions: &input.instructions,
             occupied,
         }
@@ -76,6 +80,10 @@ impl<'a> Target<'a> {
             .iter()
             .enumerate()
             .filter_map(|(i, v)| {
+                let fit = self.traits.fit(v.description.as_deref());
+                if fit == super::super::age::Fit::Conflict {
+                    return None;
+                }
                 let requested = self.named(&v.name) || self.named(&v.id);
                 if !requested && self.conflict(v.gender) {
                     return None;
@@ -85,14 +93,19 @@ impl<'a> Target<'a> {
                     || v.fingerprint
                         .as_deref()
                         .is_some_and(|fp| self.occupied.contains(fp));
+                let combined = v
+                    .recording_hint
+                    .as_ref()
+                    .map(|hint| format!("{} {hint}", v.description.as_deref().unwrap_or_default()));
                 let relevance = matching::affinity(
-                    self.profile,
-                    v.description.as_deref(),
+                    &self.profile,
+                    combined.as_deref().or(v.description.as_deref()),
                     self.narrator,
                     v.narrator,
                 );
                 Some((
                     (
+                        fit,
                         !requested,
                         occupied,
                         self.gender.is_some() && v.gender.is_none(),
@@ -148,13 +161,18 @@ impl<'a> Target<'a> {
                             && !self.profile.contains(lang)
                             && !self.named(lang)
                     });
+                let fit = self.traits.fit(p.description.as_deref());
+                if fit == super::super::age::Fit::Conflict {
+                    return None;
+                }
                 let priority = (
+                    fit,
                     !requested,
                     foreign,
                     self.occupied.contains(voice.key().as_str()),
                     self.gender.is_some() && gender.is_none(),
                     p.ready == Some(false),
-                    Reverse(matching::hits(self.profile, description)),
+                    Reverse(matching::hits(&self.profile, description)),
                 );
                 Some((priority, i))
             })
@@ -170,6 +188,7 @@ pub(in crate::voice_binding) fn missing(
     target: &BindingTarget,
     profile: &str,
     gender: Option<VoiceGender>,
+    traits: super::super::age::Traits,
 ) -> Vec<OfficialVoice> {
     let narrator = matches!(target, BindingTarget::Narrator);
     let mut ranked = voices
@@ -181,12 +200,19 @@ pub(in crate::voice_binding) fn missing(
             if gender.is_some() && gender != voice.gender {
                 return None;
             }
-            let hits = matching::hits(profile, &voice.description);
+            let fit = traits.fit(Some(&voice.description));
+            if fit == super::super::age::Fit::Conflict {
+                return None;
+            }
+            let hint = voice
+                .analysis
+                .map(|a| a.hint(voice.gender, Some(&voice.description)));
+            let hits = matching::hits(profile, hint.as_deref().unwrap_or(&voice.description));
             let named = !voice.name.is_empty() && profile.contains(&voice.name);
             if !named && hits == 0 && gender.is_none() {
                 return None;
             }
-            Some((!named, Reverse(hits), voice))
+            Some(((fit, !named), Reverse(hits), voice))
         })
         .collect::<Vec<_>>();
     ranked.sort_by_key(|(other, hits, _)| (*other, *hits));
@@ -270,14 +296,61 @@ mod tests {
         assert!(!text.contains(&"f".repeat(64)));
     }
     #[test]
+    fn pitch_breaks_ties_locally_without_rebinding_or_disclosing_analysis() {
+        let mut input = super::super::draft::tests::input();
+        input.instructions.clear();
+        input.profiles.push(ProfileSnapshot {
+            target_key: "character:hero".into(),
+            text: "高音".into(),
+            traits: Default::default(),
+        });
+        let mut other = input.catalog.library[0].clone();
+        other.id = "another".into();
+        other.name = "乙".into();
+        other.fingerprint = Some("c".repeat(64));
+        input.catalog.library.push(other);
+        input.bindings.clear();
+        assert_eq!(rank(&input)["character:hero"].library, [0, 1]);
+        let original = input.catalog.digest();
+        input.catalog.library[1].recording_hint = Some("录音分析：高音 276 Hz".into());
+        assert_eq!(input.catalog.digest(), original);
+        assert_eq!(rank(&input)["character:hero"].library, [1, 0]);
+        assert!(
+            !super::super::draft::Draft::new(input)
+                .payload()
+                .to_string()
+                .contains("276 Hz")
+        );
+    }
+
+    #[test]
+    fn explicit_name_does_not_put_conflicting_age_back_on_shortlist() {
+        let mut input = super::super::draft::tests::input();
+        input.instructions = input.catalog.library[0].name.clone();
+        input.profiles.push(ProfileSnapshot {
+            target_key: "character:hero".into(),
+            traits: crate::voice_binding::age::Traits {
+                voice_age: Some(crate::voice_binding::age::VoiceAge::Teen),
+                actual_age: Some(18),
+                ..Default::default()
+            },
+            text: "老成".into(),
+        });
+        assert!(rank(&input)["character:hero"].library.is_empty());
+        input.catalog.library[0].description = Some("普通话，青年男声".into());
+        assert_eq!(rank(&input)["character:hero"].library, vec![0]);
+    }
+    #[test]
     fn verified_library_hints_filter_conflicts_without_guessing_from_free_text() {
         use VoiceGender::{Female, Male};
         let mut input = super::super::draft::tests::input();
         input.profiles.push(ProfileSnapshot {
+            traits: Default::default(),
             target_key: "character:hero".into(),
             text: "青年清朗，利落".into(),
         });
         let voice = |name: &str, gender, narrator, description: &str| CatalogVoice {
+            recording_hint: None,
             fingerprint: None,
             id: format!("id-{name}"),
             name: name.into(),
@@ -315,6 +388,7 @@ mod tests {
         let mut input = super::super::draft::tests::input();
         input.instructions.clear();
         input.profiles.push(ProfileSnapshot {
+            traits: Default::default(),
             target_key: "character:hero".into(),
             text: "成熟低沉的普通话男声".into(),
         });
@@ -411,13 +485,14 @@ mod tests {
         input
             .catalog
             .describe_presets("voxcpm", "2b-q8_0", tags::VOXCPM_Q8_REVISION);
-        assert_eq!(input.catalog.digest(), identity);
+        assert_ne!(input.catalog.digest(), identity);
         for (_, _, expected, value, text) in cases {
             input.characters[0].voice_gender = Some(EffectiveGender {
                 value,
                 source: VoiceGenderSource::Human,
             });
             input.profiles = vec![ProfileSnapshot {
+                traits: Default::default(),
                 target_key: "character:hero".into(),
                 text: text.into(),
             }];
@@ -444,13 +519,14 @@ mod tests {
                 .filter(|p| p.backend == "voxcpm")
                 .all(|p| p.description.is_none())
         );
-        assert_eq!(input.catalog.digest(), identity);
+        assert_ne!(input.catalog.digest(), identity);
     }
 
     #[test]
     fn preserves_requested_and_ranks_frozen_profiles_without_new_references() {
         let mut input = super::super::draft::tests::input();
         input.profiles.push(ProfileSnapshot {
+            traits: Default::default(),
             target_key: "character:hero".into(),
             text: "成熟低沉".into(),
         });
@@ -478,6 +554,7 @@ mod tests {
             name: id.into(),
             group: "young-f".into(),
             gender: Some(VoiceGender::Female),
+            analysis: None,
             description: tags.into(),
             terms: "test".into(),
             attribution: "fixture".into(),
@@ -506,12 +583,13 @@ mod tests {
             &target,
             "明亮青年，指定丁",
             Some(VoiceGender::Female),
+            Default::default(),
         );
         assert_eq!(
             matches.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(),
             ["丁", "丙", "乙"]
         );
-        assert!(missing(&voices, &target, "", None).is_empty());
+        assert!(missing(&voices, &target, "", None, Default::default()).is_empty());
         let frozen = super::super::draft::tests::input();
         let view = crate::voice_binding::CatalogView::from_snapshot(&frozen.catalog);
         for item in matches {

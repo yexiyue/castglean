@@ -82,12 +82,26 @@ pub(crate) async fn current_character_digest(
         .all(db)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
-    Ok(character_digest(
-        &rows
-            .into_iter()
-            .map(|row| (row.id, row.revision as u32))
-            .collect::<Vec<_>>(),
-    ))
+    let profiles = super::super::profile::profiles(db, project_id).await?;
+    Ok(digest_with_profiles(&rows, &profiles))
+}
+
+pub(super) fn digest_with_profiles(
+    rows: &[character::Model],
+    profiles: &[super::super::profile::ProfileView],
+) -> String {
+    let mut revisions = rows
+        .iter()
+        .map(|row| (row.id.clone(), row.revision as u32))
+        .collect::<Vec<_>>();
+    for profile in profiles {
+        if let Some(id) = profile.target.character_id()
+            && (profile.traits != Default::default() || !profile.conflicts.is_empty())
+        {
+            revisions.push((format!("voice-facts:{id}"), profile.revision));
+        }
+    }
+    character_digest(&revisions)
 }
 
 #[cfg(test)]

@@ -408,6 +408,10 @@ msgstr "Voice gender for {target}"
 #~ msgid "{textLength} / 500 字符"
 #~ msgstr "{textLength} / 500 characters"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "{title} 的听感年龄"
+msgstr "Voice age for {title}"
+
 #: src/components/projects/character-target-detail.tsx
 msgid "{title} 的声音画像"
 msgstr "Voice profile for {title}"
@@ -889,6 +893,10 @@ msgstr "voices"
 msgid "中"
 msgstr "Medium"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "中年"
+msgstr "Middle-aged"
+
 #: src/lib/chapter-emotions.ts
 #~ msgid "中性"
 #~ msgstr "Neutral"
@@ -993,6 +1001,10 @@ msgstr "Confirmed by you"
 #: src/components/projects/character-voice-assignment.tsx
 msgid "人工绑定 · 不会自动更换"
 msgstr "Bound manually · never replaced automatically"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "人工设置"
+msgstr "Set manually"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "人物归属"
@@ -1172,6 +1184,10 @@ msgstr "Session status is unavailable"
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "会话读取未完成，已有内容可能过时。"
 msgstr "Conversation could not be read; content may be stale."
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "会话选择已保存，未能设置默认模型。"
+msgstr "Conversation choice saved. Could not set the default model."
 
 #. 列表传输指示前的状态词
 #: src/components/models/model-resource-feedback.tsx
@@ -1616,6 +1632,10 @@ msgstr "Use increments of 0.01 seconds."
 #~ msgid "停顿未保存，请刷新状态后重试，输入已保留。"
 #~ msgstr "Pause not saved. Refresh and retry; your input is preserved."
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "儿童"
+msgstr "Child"
+
 #. Approve this execution of the assistant tool
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "允许"
@@ -1941,6 +1961,10 @@ msgstr "Could not start resource preparation. Please try again."
 msgid "准备制作所需的模型，声音和工程保持独立。"
 msgstr "Prepare production models while keeping voices and projects independent."
 
+#: src/components/models/model-center.tsx
+msgid "准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。"
+msgstr "Once ready, select recordings in the Voice Library and click “Analyze voices”. Estimates help filter voices. Uncertain results are left blank."
+
 #: src/components/projects/prepare-narrator.tsx
 msgid "准备失败，请重试。"
 msgstr "Could not prepare the voice. Try again."
@@ -2032,6 +2056,10 @@ msgstr "Credentials are stored only in this app's local configuration directory,
 msgid "出现记录"
 msgstr "Occurrences"
 
+#: src/components/models/model-center.tsx
+msgid "分别下载 ECAPA-TDNN 和 AISHELL-3 后，在音色库选择录音并点击「分析音色」。与普通话真人样例比较年轻感和成熟感，仅用于辅助选角。"
+msgstr "Download both ECAPA-TDNN and AISHELL-3, then select recordings in the Voice Library and click “Analyze voices”. Comparison with Mandarin speakers suggests a younger or more mature sound for casting."
+
 #: src/components/projects/structure-actions.tsx
 msgid "分卷设置"
 msgstr "Volume settings"
@@ -2119,6 +2147,10 @@ msgstr "Analyze chapter"
 msgid "分析本章角色"
 msgstr "Analyze chapter characters"
 
+#: src/components/models/model-center.tsx
+msgid "分析模型"
+msgstr "Analysis models"
+
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "分析片段情绪"
 msgstr "Analyze passage emotion"
@@ -2131,6 +2163,10 @@ msgstr "Analysis versions"
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #~ msgid "分析结果已保存"
 #~ msgstr "Analysis results saved"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "分析结果有分歧，请复核"
+msgstr "Conflicting analysis results. Review needed."
 
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 msgid "分析结果读取未完成，已有内容可能过时。"
@@ -2151,6 +2187,10 @@ msgstr "Analyze characters and play"
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 #~ msgstr "The LLM can check the mood of dialogue when identifying speakers. Each supported voice adjusts its tone in new recordings."
+
+#: src/components/voices/my-voice-library.tsx
+msgid "分析音色"
+msgstr "Analyze voices"
 
 #: src/components/assistant-ui/tools/subagent-messages.tsx
 #~ msgid "分析章节"
@@ -2581,6 +2621,10 @@ msgstr "The original operation may still complete, so this value could change la
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "原文"
 #~ msgstr "Source"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "原文 {years} 岁"
+msgstr "Age {years} in text"
 
 #: src/components/analysis/boundary-editor.tsx
 msgid "原文中的拆分位置"
@@ -3039,6 +3083,27 @@ msgstr "Listen to both samples before choosing"
 msgid "听完两段后选择"
 msgstr "Which do you prefer?"
 
+#: src/components/voices/voice-analysis.tsx
+msgid "听感估计"
+msgstr "Estimated traits"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "听感分析已完成"
+msgstr "Voice analysis complete"
+
+#: src/components/projects/character-voice-gender.tsx
+#: src/lib/models.ts
+msgid "听感年龄"
+msgstr "Voice age"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "听感年龄未知"
+msgstr "Voice age unknown"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "听感约 {age} 岁"
+msgstr "Sounds about {age} years old"
+
 #: src/components/settings/llm-settings.tsx
 msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 msgstr "Start Magpie on this device, then fetch the model list. The default port is 3425 and can be changed in Advanced settings."
@@ -3208,6 +3273,22 @@ msgstr "Balanced"
 #~ msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 #~ msgstr "Enter the model ID from your provider. The display name is optional and falls back to the ID."
 
+#: src/components/voices/voice-analysis.tsx
+msgid "声线倾向不明显"
+msgstr "No clear age tendency"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "声线偏年轻"
+msgstr "Younger-sounding voice"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "声线偏成熟"
+msgstr "More mature-sounding voice"
+
+#: src/lib/models.ts
+msgid "声线特征提取"
+msgstr "Voice feature extraction"
+
 #. 章节右侧的角色声音属性
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "声音"
@@ -3216,6 +3297,10 @@ msgstr "Voice"
 #: src/components/voices/tts-rating.tsx
 msgid "声音不贴角色"
 msgstr "Voice doesn't suit the character"
+
+#: src/lib/models.ts
+msgid "声音性别"
+msgstr "Voice gender"
 
 #. 描述想设计的声音特征
 #. 编辑库内音色的描述
@@ -3404,6 +3489,7 @@ msgstr "Failed"
 
 #. 按女声预置音色为角色选角
 #: src/components/projects/character-voice-gender.tsx
+#: src/components/voices/voice-analysis.tsx
 msgid "女声"
 msgstr "Female voice"
 
@@ -3776,6 +3862,10 @@ msgstr "Book format"
 #: src/components/desktop-shell.tsx
 #~ msgid "小说格式与追加原文"
 #~ msgstr "Import format and additional text"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "少年"
+msgstr "Teen"
 
 #. 暂不参与自动选择的模型分组
 #: src/components/settings/speech-model-order.tsx
@@ -5182,8 +5272,7 @@ msgstr "Restore default model cache directory"
 #~ msgid "情绪分析未完成，请重试。"
 #~ msgstr "Emotion analysis failed. Try again."
 
-#: src/components/models/model-center.tsx
-#: src/components/models/model-properties.tsx
+#: src/lib/models.ts
 msgid "情绪分类"
 msgstr "Emotion classification"
 
@@ -5475,10 +5564,15 @@ msgstr "Synthesize this segment again with the same voices; you decide whether t
 msgid "按空格选中，用上下键移动。行尾菜单也可调整顺序。"
 msgstr "Press Space to select a model, then use the up and down arrows to move it. You can also use the row menu."
 
+#. 宿主根据角色画像自动匹配音色
+#: src/components/projects/character-voice-assignment.tsx
+msgid "按角色画像匹配"
+msgstr "Matched to voice profile"
+
 #. 角色已自动分配到同性别标签的音色
 #: src/components/projects/character-voice-assignment.tsx
-msgid "按配音性别匹配"
-msgstr "Matched by voice gender"
+#~ msgid "按配音性别匹配"
+#~ msgstr "Matched by voice gender"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
@@ -6109,12 +6203,12 @@ msgid "文字设计"
 msgstr "Voice design"
 
 #: src/components/models/model-center.tsx
-msgid "文本分析"
-msgstr "Text analysis"
+#~ msgid "文本分析"
+#~ msgstr "Text analysis"
 
 #: src/components/models/model-center.tsx
-msgid "文本分析模型"
-msgstr "Text analysis models"
+#~ msgid "文本分析模型"
+#~ msgstr "Text analysis models"
 
 #. LLM 连接设置分区名称
 #: src/components/settings/llm-settings.tsx
@@ -6227,7 +6321,11 @@ msgid "旁白代读 · 可用音色已用完"
 msgstr "Read by narrator · All available voices are in use"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "旁白代读 · 无可用的同性别音色"
+#~ msgid "旁白代读 · 无可用的同性别音色"
+#~ msgstr "Read by narrator · No matching voice available"
+
+#: src/components/projects/character-voice-assignment.tsx
+msgid "旁白代读 · 无符合要求的音色"
 msgstr "Read by narrator · No matching voice available"
 
 #. 本书音频设置中的旁白音色分区标题
@@ -6678,6 +6776,10 @@ msgstr "Pause autoplay"
 #~ msgid "暂停连播"
 #~ msgstr "Pause continuous playback"
 
+#: src/components/models/model-center.tsx
+msgid "暂无分析模型"
+msgstr "No analysis models available"
+
 #: src/components/models/speech-recommendation.tsx
 msgid "暂无匹配的测评，使用本机可用的模型。"
 msgstr "No matching evaluation. Using an available local model."
@@ -6711,8 +6813,8 @@ msgstr "No project binds this voice yet."
 #~ msgstr "No description"
 
 #: src/components/models/model-center.tsx
-msgid "暂无文本分析模型"
-msgstr "No text analysis models available"
+#~ msgid "暂无文本分析模型"
+#~ msgstr "No text analysis models available"
 
 #: src/components/projects/chapter-directory.tsx
 msgid "暂无本地检查项"
@@ -6825,6 +6927,10 @@ msgstr "Earlier versions"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "更早的消息"
 #~ msgstr "Earlier messages"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "有 {count} 个音色未能分析（{names}）。请检查录音长度、清晰度和模型状态。"
+msgstr "Recordings left unanalyzed ({count}): {names}. Check recording length, clarity and model status."
 
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "有待安装音色"
@@ -7052,6 +7158,10 @@ msgstr "Not bound"
 msgid "未能下载更新，请重试。"
 msgstr "Couldn't download the update. Try again."
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "未能保存会话偏好。"
+msgstr "Could not save conversation preferences."
+
 #: src/hooks/use-voice-package-source.ts
 msgid "未能停止下载，下载结束后不会继续导入。"
 msgstr "Could not stop the download. The files will not be imported."
@@ -7164,9 +7274,17 @@ msgstr "End"
 msgid "本书音频设置"
 msgstr "Book audio settings"
 
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "本会话原来的模型已不可用，请重新选择。"
+msgstr "The previous model for this conversation is unavailable. Choose another model."
+
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "本句音色"
 msgstr "Voice for this line"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "本地分析未完成，请重试。"
+msgstr "Local analysis did not finish. Please try again."
 
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
@@ -7379,6 +7497,10 @@ msgstr "Source files: {0}"
 #: src/components/projects/character-voice-assignment.tsx
 msgid "来自建议"
 msgstr "from a suggestion"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "来自归属分析"
+msgstr "From chapter analysis"
 
 #. 思考强度 minimal 档，低于 low
 #: src/lib/reasoning.ts
@@ -8115,6 +8237,10 @@ msgstr "Analyzing {0}"
 #: src/lib/listening-status.ts
 msgid "正在分析角色"
 msgstr "Analyzing characters"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "正在分析音色…"
+msgstr "Analyzing voices…"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在分析章节…"
@@ -9385,6 +9511,7 @@ msgstr "Worked for less than 1s"
 
 #. 按男声预置音色为角色选角
 #: src/components/projects/character-voice-gender.tsx
+#: src/components/voices/voice-analysis.tsx
 msgid "男声"
 msgstr "Male voice"
 
@@ -9516,6 +9643,10 @@ msgstr "A blind comparison needs two voices that can generate audio."
 #: src/components/voices/voice-detail-content.tsx
 msgid "直接播放保存的录音，无需加载模型。"
 msgstr "Play the saved recording directly, without loading a model."
+
+#: src/lib/models.ts
+msgid "真人声线特征库"
+msgstr "Human voice reference library"
 
 #: src/components/projects/chapter-playback-hint.tsx
 #~ msgid "知道了"
@@ -10284,6 +10415,10 @@ msgstr "Could not save the group attribution. Your selection is still available.
 msgid "群体配音"
 msgstr "Group voices"
 
+#: src/components/projects/character-voice-gender.tsx
+msgid "老年"
+msgstr "Senior"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "耗时记录尚不完整"
 #~ msgstr "Timing record is incomplete"
@@ -10381,10 +10516,22 @@ msgstr "Range: 0–10 seconds, in 0.01-second increments. Leave the field or pre
 #~ msgid "草案已变化或正文重复，请重新读取。"
 #~ msgstr "The draft has changed or the source is a duplicate. Reload and retry."
 
+#: src/components/voices/my-voice-library.tsx
+msgid "获取声线模型"
+msgstr "Get voice encoder"
+
 #. 打开当前服务商或套餐的密钥获取页面
 #: src/components/settings/llm-settings.tsx
 msgid "获取密钥"
 msgstr "Get API key"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取年龄模型"
+msgstr "Get age model"
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取性别模型"
+msgstr "Get gender model"
 
 #. 使用当前连接表单的地址和凭据获取模型列表
 #: src/components/settings/llm-settings.tsx
@@ -10394,6 +10541,10 @@ msgstr "Fetch model list"
 #: src/components/settings/llm-settings.tsx
 msgid "获取此连接的模型或手动添加模型 ID。"
 msgstr "Fetch models for this connection or enter a model ID manually."
+
+#: src/components/voices/my-voice-library.tsx
+msgid "获取真人特征库"
+msgstr "Get voice references"
 
 #. placeholder {0}: progress.index
 #. placeholder {1}: progress.packages
@@ -10865,6 +11016,18 @@ msgstr "Could not switch language"
 #: src/components/models/tts-model-recommendation.tsx
 #~ msgid "语言未指定"
 #~ msgstr "Language unspecified"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调平稳"
+msgstr "Steady intonation"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调起伏大"
+msgstr "Wide pitch variation"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "语调起伏适中"
+msgstr "Moderate pitch variation"
 
 #: src/components/voices/voice-studio-page.tsx
 msgid "语速舒缓"
@@ -12519,6 +12682,7 @@ msgstr "Reset audition settings"
 #. 重新读取真实音色库
 #. 重新读取设计引擎目录
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/voices/audition-panel.tsx
 #: src/components/voices/design-resources.tsx
 #: src/components/voices/my-voice-library.tsx
@@ -12831,6 +12995,10 @@ msgstr "A supported NVIDIA GPU and a compatible driver are required."
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "需重新选声"
 msgstr "Choose a new voice"
+
+#: src/components/projects/character-voice-gender.tsx
+msgid "青年"
+msgstr "Young adult"
 
 #: src/components/voices/official-voices.tsx
 msgid "青年女声"
@@ -13384,6 +13552,18 @@ msgstr "Advanced settings"
 #: src/components/voices/voice-studio-page.tsx
 msgid "高级选项"
 msgstr "Advanced options"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频较多"
+msgstr "More high-frequency energy"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频较少"
+msgstr "Less high-frequency energy"
+
+#: src/components/voices/voice-analysis.tsx
+msgid "高频适中"
+msgstr "Moderate high-frequency energy"
 
 #. 当前全局默认模型标记
 #. 当前全局默认模型标记

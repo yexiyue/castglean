@@ -87,6 +87,7 @@ export const commands = {
 	voiceBindingProfiles: (projectId: string) => __TAURI_INVOKE<ProfileView_Serialize[]>("voice_binding_profiles", { projectId }),
 	voiceBindingProfileSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, text: string) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_profile_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, text }),
 	voiceBindingGenderSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, gender: VoiceGender | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_gender_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, gender }),
+	voiceBindingAgeSet: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number, age: VoiceAge | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_age_set", { projectId, target, commandId, expectedProjectRevision, expectedProfileRevision, age }),
 	voiceBindingSuggestion: (projectId: string, runId: string | null) => __TAURI_INVOKE<SuggestionView_Serialize | null>("voice_binding_suggestion", { projectId, runId }),
 	voiceBindingAdoptBinding: (projectId: string, runId: string, target: BindingTarget, voice: VoiceRef, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number, source: BindingAdoptionSource | null) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_binding", { projectId, runId, target, voice, commandId, expectedProjectRevision, expectedBindingRevision, source }),
 	castingPreviewAudio: (projectId: string, runId: string, previewId: string) => __TAURI_INVOKE<string>("casting_preview_audio", { projectId, runId, previewId }),
@@ -103,6 +104,11 @@ export const commands = {
 	voiceBindingAdoptProfile: (projectId: string, runId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedProfileRevision: number) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_adopt_profile", { projectId, runId, target, commandId, expectedProjectRevision, expectedProfileRevision }),
 	agentSessionCreate: (request: CreateSession) => __TAURI_INVOKE<SessionInfo_Serialize>("agent_session_create", { request }),
 	agentSessions: (projectId: string, before: SessionCursor | null) => __TAURI_INVOKE<SessionPage_Serialize>("agent_sessions", { projectId, before }),
+	/**
+	 *  Navigation alone moves focus. A model choice also persists the next
+	 *  configuration without starting an inference or touching an accepted run.
+	 */
+	agentRememberModel: (projectId: string, sessionId: string, known: boolean, configuration: Configuration_Deserialize | null, initializeDefault: boolean) => __TAURI_INVOKE<boolean>("agent_remember_model", { projectId, sessionId, known, configuration, initializeDefault }),
 	agentQueue: (sessionId: string) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue", { sessionId }),
 	agentQueueEdit: (sessionId: string, revision: number, edit: QueueEdit_Deserialize) => __TAURI_INVOKE<MessageQueue_Serialize>("agent_queue_edit", { sessionId, revision, edit }),
 	agentSessionActivity: (projectId: string) => __TAURI_INVOKE<ActiveSession[]>("agent_session_activity", { projectId }),
@@ -155,6 +161,7 @@ export const commands = {
 	/**  打包用户刚确认的预览。旋转、追加或覆盖日志均不会更改包内容。 */
 	diagnosticsExport: (destination: string, previewId: string) => __TAURI_INVOKE<DiagnosticsExportResult>("diagnostics_export", { destination, previewId }),
 	listLibraryVoices: () => __TAURI_INVOKE<VoiceInventory_Serialize>("list_library_voices"),
+	analyzeLibraryVoices: (ids: string[]) => __TAURI_INVOKE<string[]>("analyze_library_voices", { ids }),
 	setPersonalCasting: (permission: PersonalPermission) => __TAURI_INVOKE<null>("set_personal_casting", { permission }),
 	officialVoiceCatalog: () => __TAURI_INVOKE<OfficialCatalog_Serialize | null>("official_voice_catalog"),
 	officialVoicePreview: (id: string) => __TAURI_INVOKE<string>("official_voice_preview", { id }),
@@ -238,6 +245,8 @@ export type AdvertisedReasoning = {
 	modelId: string,
 	levels: ReasoningSetting[],
 };
+
+export type AgeBand = "teens" | "20s" | "30s" | "40s" | "50s" | "60s" | "70+";
 
 export type AgentControl = { kind: "message"; text: string } | { kind: "stop" };
 
@@ -444,6 +453,20 @@ export type Artifact_Serialize = {
 	model: string,
 	revision: string,
 	voice: string,
+};
+
+export type AssistantFocus = AssistantFocus_Serialize | AssistantFocus_Deserialize;
+
+export type AssistantFocus_Deserialize = {
+	id: string,
+	known: boolean,
+	configuration?: Configuration_Deserialize | null,
+};
+
+export type AssistantFocus_Serialize = {
+	id: string,
+	known: boolean,
+	configuration: Configuration_Serialize | null,
 };
 
 export type Attribution = { state: "narrator" } | { state: "resolved"; character_id: string } | { state: "group"; group: GroupSpeaker; mode: GroupSpeechMode } | { state: "unknown" } | { state: "unassigned" } | { state: "ambiguous"; character_ids: string[] };
@@ -969,6 +992,20 @@ export type ChapterExportView_Serialize = {
 	filename: string,
 };
 
+export type ChapterFacts = ChapterFacts_Serialize | ChapterFacts_Deserialize;
+
+export type ChapterFacts_Deserialize = {
+	source: SourceBinding,
+	versionId: string,
+	facts: Fact_Deserialize[],
+};
+
+export type ChapterFacts_Serialize = {
+	source: SourceBinding,
+	versionId: string,
+	facts: Fact_Serialize[],
+};
+
 export type ChapterNarrationStyleChanged = {
 	projectId: string,
 	chapterId: string,
@@ -1425,6 +1462,18 @@ export type Excerpt = {
 	truncated: boolean,
 };
 
+export type Fact = Fact_Serialize | Fact_Deserialize;
+
+export type Fact_Deserialize = {
+	traits: Traits_Deserialize,
+	range: ByteRange,
+};
+
+export type Fact_Serialize = {
+	traits: Traits_Serialize,
+	range: ByteRange,
+};
+
 export type FilePreview = {
 	id: string,
 	filename: string,
@@ -1608,6 +1657,7 @@ export type LibraryVoice_Deserialize = {
 	name: string,
 	transcript: string,
 	description?: string | null,
+	analysis?: VoiceAnalysis_Deserialize | null,
 	source?: string | null,
 	created_at: number | null,
 	imported_at: number | null,
@@ -1620,6 +1670,7 @@ export type LibraryVoice_Serialize = {
 	name: string,
 	transcript: string,
 	description: string | null,
+	analysis?: VoiceAnalysis_Serialize,
 	source: string | null,
 	created_at: number | null,
 	imported_at: number | null,
@@ -1962,6 +2013,7 @@ export type OfficialTerms = {
 export type OfficialVoice = OfficialVoice_Serialize | OfficialVoice_Deserialize;
 
 export type OfficialVoice_Deserialize = {
+	analysis?: VoiceAnalysis_Deserialize | null,
 	id: string,
 	name: string,
 	group: string,
@@ -1976,6 +2028,7 @@ export type OfficialVoice_Deserialize = {
 };
 
 export type OfficialVoice_Serialize = {
+	analysis: VoiceAnalysis_Serialize | null,
 	id: string,
 	name: string,
 	group: string,
@@ -2115,6 +2168,10 @@ export type ProfileView_Deserialize = {
 	text: string,
 	provenance?: ProfileProvenance | null,
 	gender: GenderSlots_Deserialize,
+	evidence: VoiceEvidence_Deserialize,
+	traits: Traits_Deserialize,
+	targetAge?: VoiceAge | null,
+	conflicts: string[],
 	effectiveGender?: EffectiveGender | null,
 	updatedAt: string,
 };
@@ -2126,6 +2183,10 @@ export type ProfileView_Serialize = {
 	text: string,
 	provenance: ProfileProvenance | null,
 	gender: GenderSlots_Serialize,
+	evidence: VoiceEvidence_Serialize,
+	traits: Traits_Serialize,
+	targetAge: VoiceAge | null,
+	conflicts: string[],
 	effectiveGender: EffectiveGender | null,
 	updatedAt: string,
 };
@@ -2561,11 +2622,13 @@ export type SessionInfo_Serialize = {
 export type SessionPage = SessionPage_Serialize | SessionPage_Deserialize;
 
 export type SessionPage_Deserialize = {
+	focus?: AssistantFocus_Deserialize | null,
 	sessions: SessionInfo_Deserialize[],
 	before?: SessionCursor | null,
 };
 
 export type SessionPage_Serialize = {
+	focus: AssistantFocus_Serialize | null,
 	sessions: SessionInfo_Serialize[],
 	before: SessionCursor | null,
 };
@@ -2906,6 +2969,26 @@ export type TokenUsage_Serialize = {
 
 export type ToolState = "running" | "completed" | "failed" | "interrupted";
 
+export type Traits = Traits_Serialize | Traits_Deserialize;
+
+export type Traits_Deserialize = {
+	gender?: VoiceGender | null,
+	actualAge?: number | null,
+	voiceAge?: VoiceAge | null,
+	pitch?: VoicePitch | null,
+	timbre?: VoiceTimbre | null,
+	delivery?: VoiceDelivery | null,
+};
+
+export type Traits_Serialize = {
+	gender: VoiceGender | null,
+	actualAge: number | null,
+	voiceAge: VoiceAge | null,
+	pitch: VoicePitch | null,
+	timbre: VoiceTimbre | null,
+	delivery: VoiceDelivery | null,
+};
+
 export type TtsPreferencesChanged = null;
 
 export type UnitSummary = {
@@ -2954,7 +3037,37 @@ export type VersionSummary = {
 	segmentCount: number,
 };
 
+export type VoiceAge = "child" | "teen" | "youngAdult" | "middleAged" | "senior";
+
+export type VoiceAnalysis = VoiceAnalysis_Serialize | VoiceAnalysis_Deserialize;
+
+export type VoiceAnalysis_Deserialize = {
+	hz: number,
+	span: number,
+	balance: number,
+	gender?: VoiceGender | null,
+	band?: AgeBand | null,
+	gender_checked: boolean,
+	age_checked: boolean,
+	/**  Young minus mature cosine similarity in 1/10000 units, male then female. */
+	ecapa_v1?: [number, number] | null,
+};
+
+export type VoiceAnalysis_Serialize = {
+	hz: number,
+	span: number,
+	balance: number,
+	gender: VoiceGender | null,
+	band: AgeBand | null,
+	gender_checked: boolean,
+	age_checked: boolean,
+	/**  Young minus mature cosine similarity in 1/10000 units, male then female. */
+	ecapa_v1: [number, number] | null,
+};
+
 export type VoiceConflict = "AlreadyPresent" | "MetadataDifference" | "IdentityConflict" | "SameName" | "DuplicateContent";
+
+export type VoiceDelivery = "calm" | "lively" | "restrained" | "lazy" | "stern";
 
 export type VoiceDiagnostic = VoiceDiagnostic_Serialize | VoiceDiagnostic_Deserialize;
 
@@ -2978,6 +3091,18 @@ export type VoiceError_Deserialize = {
 export type VoiceError_Serialize = {
 	code: VoiceFailure,
 	input_index: number | null,
+};
+
+export type VoiceEvidence = VoiceEvidence_Serialize | VoiceEvidence_Deserialize;
+
+export type VoiceEvidence_Deserialize = {
+	chapters: { [key in string]: ChapterFacts_Deserialize },
+	humanAge?: VoiceAge | null,
+};
+
+export type VoiceEvidence_Serialize = {
+	chapters: { [key in string]: ChapterFacts_Serialize },
+	humanAge: VoiceAge | null,
 };
 
 export type VoiceFailure = "UnsupportedFormat" | "InvalidPackage" | "LimitExceeded" | "InvalidAudio" | "ContentMismatch" | "Conflict" | "StalePreview" | "MissingDescription" | "Busy" | "Cancelled" | "Disk" | "Io" | "Unavailable";
@@ -3030,12 +3155,14 @@ export type VoiceImportPreview_Serialize = {
 export type VoiceInventory = VoiceInventory_Serialize | VoiceInventory_Deserialize;
 
 export type VoiceInventory_Deserialize = {
+	analysis_models?: string[],
 	personal_casting?: PersonalPermission[],
 	voices: LibraryVoice_Deserialize[],
 	diagnostics: VoiceDiagnostic_Deserialize[],
 };
 
 export type VoiceInventory_Serialize = {
+	analysis_models?: string[],
 	personal_casting?: PersonalPermission[],
 	voices: LibraryVoice_Serialize[],
 	diagnostics: VoiceDiagnostic_Serialize[],
@@ -3062,6 +3189,8 @@ export type VoiceItemResult_Serialize = {
 };
 
 export type VoiceItemStatus = "Imported" | "AlreadyPresent" | "Skipped" | "Failed" | "Cancelled" | "NotAttempted";
+
+export type VoicePitch = "low" | "mid" | "high";
 
 /**
  *  A reference to an actual voice: a library asset by stable id, or a preset
@@ -3131,6 +3260,8 @@ export type VoiceTaskSnapshot_Serialize = {
 export type VoiceTaskStage = "Checking" | "Planning" | "Writing" | "Committing" | "Completed";
 
 export type VoiceTaskState = "Running" | "Cancelling" | "Completed" | "Failed" | "Cancelled";
+
+export type VoiceTimbre = "clear" | "warm" | "deep" | "rough" | "bright" | "soft";
 
 export type VoiceTransferEvent = VoiceTransferEvent_Serialize | VoiceTransferEvent_Deserialize;
 
