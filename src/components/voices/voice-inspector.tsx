@@ -54,11 +54,15 @@ export function VoiceInspectorSplit({
 
 export function VoiceInspector({
   title,
+  titleContent,
+  actions,
   onClose,
   children,
   className,
 }: {
   title: string;
+  titleContent?: ReactNode;
+  actions?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   className?: string;
@@ -92,7 +96,13 @@ export function VoiceInspector({
         className,
       )}
     >
-      <InspectorHeader headingRef={heading} title={title} onClose={onClose} />
+      <InspectorHeader
+        headingRef={heading}
+        title={title}
+        titleContent={titleContent}
+        actions={actions}
+        onClose={onClose}
+      />
       {children}
     </section>
   );

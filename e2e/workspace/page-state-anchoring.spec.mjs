@@ -42,11 +42,11 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await projectSearch.getByRole("combobox").fill("不存在的工程");
     await assertCentered(projectSearch.locator('[data-app-state="search"]'));
 
-    await page.goto("http://localhost:1437/voices?fixture=desktop&library=mine&empty=1");
-    await assertCentered(page.locator('[data-app-state="empty"]').filter({ hasText: "还没有自己的音色" }), 350);
+    await page.goto("http://localhost:1437/voices?fixture=desktop&library=library&empty=1");
+    await assertCentered(page.locator('[data-app-state="empty"]').filter({ hasText: "音色库还是空的" }), 350);
     assert.equal(await page.getByRole("button", { name: "导入音色包", exact: true }).count(), 1);
 
-    await page.goto("http://localhost:1437/voices?fixture=desktop&library=mine");
+    await page.goto("http://localhost:1437/voices?fixture=desktop&library=library");
     const openVoice = page.getByRole("button", { name: "查看音色「山风」" });
     await openVoice.click();
     const voice = page.getByRole("region", { name: "山风" });

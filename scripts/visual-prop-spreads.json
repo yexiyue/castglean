@@ -29,7 +29,7 @@
     "form.register(\"endpoint\")": 1,
     "form.register(\"token\")": 1
   },
-  "src/components/settings/llm-settings.tsx": {
+  "src/components/settings/llm-connection-dialog.tsx": {
     "form.register(\"name\")": 1,
     "form.register(\"endpoint\")": 1,
     "manualModel.register(\"modelId\")": 1,
@@ -38,6 +38,10 @@
     "form.register(`models.${index}.maxOutputTokens`)": 1,
     "form.register( `models.${index}.contextWindow`, )": 1,
     "form.register( `models.${index}.maxOutputTokens`, )": 1
+  },
+  "src/components/settings/llm-model-params-dialog.tsx": {
+    "form.register(\"contextWindow\")": 1,
+    "form.register(\"maxOutputTokens\")": 1
   },
   "src/components/ui/alert-dialog.tsx": {
     "props": 11

@@ -57,7 +57,12 @@ export type ImportSession = {
   autoTitle: string;
   bookDrafts: Record<string, string>;
   commandIds: Map<string, string>;
-  completed: { id: string; filename: string }[];
+  completed: {
+    id: string;
+    filename: string;
+    bytes: number;
+    encoding: string;
+  }[];
   errors: Record<string, string>;
   operations: Record<string, ImportSource>;
 };

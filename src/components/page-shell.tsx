@@ -72,7 +72,7 @@ export function PageShell({
           )}
         >
           {headerAlign === "centered" ? (
-            <div className={cn("mx-auto w-full max-w-4xl", headerBarClass)}>
+            <div className={cn("mx-auto w-full max-w-3xl", headerBarClass)}>
               {headerContent}
             </div>
           ) : (

@@ -56,6 +56,23 @@ impl From<talechime::VoiceLibraryError> for VoiceError {
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub(crate) struct OfficialProvenance {
+    pub official_id: String,
+    pub group: String,
+    pub gender: Option<super::VoiceGender>,
+    pub attribution: String,
+    pub terms: String,
+    pub models: Vec<String>,
+    pub preview_model: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum VoiceOrigin {
+    Imported,
+    Designed { engine: String },
+    Official(OfficialProvenance),
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub(crate) struct LibraryVoice {
     pub id: String,
     pub name: String,
@@ -63,7 +80,7 @@ pub(crate) struct LibraryVoice {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub analysis: Option<super::analysis::VoiceAnalysis>,
-    pub source: Option<String>,
+    pub origin: VoiceOrigin,
     pub created_at: f64,
     pub imported_at: f64,
     pub bytes: f64,

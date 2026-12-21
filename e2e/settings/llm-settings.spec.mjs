@@ -41,7 +41,8 @@ const catalog = page.getByRole("dialog", { name: "选择模型" });
 await catalog.getByText('Remote model').waitFor();
 await catalog.getByRole("button", { name: "取消" }).click();
 await catalog.waitFor({ state: "hidden" });
-await page.getByRole("button", { name: "模型参数 示例模型" }).click();
+await page.getByRole("dialog").getByRole("listitem").filter({hasText:"示例模型"})
+  .getByRole("button", { name: "模型参数 示例模型", exact: true }).click();
 const effort = page.getByRole('combobox',{name:'思考强度'});
 assert.equal(await effort.isDisabled(),false);
 await effort.selectOption('high');

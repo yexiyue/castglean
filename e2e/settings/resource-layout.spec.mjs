@@ -83,7 +83,7 @@ try {
   assert.equal(await page.locator('[data-slot="list-page"]').count(), 1, "the voice page uses the same list frame");
   assert.equal(await page.locator('[data-slot="list-pagination"]').count(), 1);
   assert.equal(await page.getByRole("navigation", { name: "预置音色列表的分页导航" }).count(), 0, "a filtered single page hides the pager");
-  await page.getByRole("button", { name: /公开音色 149 很长的名称/ }).click();
+  await page.getByRole("button", { name: /^打开音色「公开音色 149 很长的名称/ }).click();
   const voiceDetail = page.locator('[data-slot="voice-inspector"]');
   const voiceTitle = voiceDetail.getByRole("heading", { name: /公开音色 149 很长的名称/ });
   await voiceTitle.waitFor();

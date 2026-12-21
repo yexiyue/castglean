@@ -12,10 +12,6 @@ try {
   await page.getByRole("button", { name: "获取模型列表" }).click();
   await page.waitForFunction(() => typeof window.fixture.releaseLlmList === "function");
   assert.equal(await page.getByLabel("服务地址").isDisabled(), true);
-  const dialog = page.locator('[data-slot="settings-layout"]');
-  await dialog.getByRole("link", { name: "通用", exact: true }).click();
-  await dialog.getByRole("link", { name: "服务连接", exact: true }).click();
-  assert.equal(await page.getByLabel("服务地址").isDisabled(), true);
   await page.evaluate(() => window.fixture.releaseLlmList());
   const catalog = page.getByRole("dialog", { name: "选择模型" });
   await catalog.getByText("Remote model").waitFor();

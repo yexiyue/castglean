@@ -54,16 +54,21 @@ test("shelf entry opens the import page without a file picker and returns focus 
   await expect(
     page.getByRole("button", { name: /^导入 \d+ 个文件$/ }),
   ).toHaveCount(0);
-  // 空态拖放区与分段选择器同宽对齐，且在内容区中垂直居中。
+  // 空态拖放区与分段选择器水平居中对齐，且在内容区中垂直居中。
   const emptyGeometry = await page.evaluate(() => {
     const drop = document.querySelector("[data-import-choose]")?.getBoundingClientRect();
     const modes = document.querySelector("[role='radiogroup']")?.getBoundingClientRect();
     return {
-      widthDelta: drop && modes ? Math.abs(drop.width - modes.width) : -1,
+      centerDelta:
+        drop && modes
+          ? Math.abs(
+              drop.left + drop.width / 2 - (modes.left + modes.width / 2),
+            )
+          : -1,
       topMargin: drop ? drop.top : 0,
     };
   });
-  expect(emptyGeometry.widthDelta).toBeLessThanOrEqual(2);
+  expect(emptyGeometry.centerDelta).toBeLessThanOrEqual(2);
   expect(emptyGeometry.topMargin).toBeGreaterThan(100);
 
   // 取消系统文件选择：停留在导入页，可再次选择。
@@ -222,6 +227,9 @@ test("dropping files on the import page highlights the window and imports a clea
   await page.evaluate(() =>
     window.fixture.fireDragEvent("drop", ["/tmp/公开样本.txt"]),
   );
+  await expect(importPage(page).getByText("公开样本.txt", { exact: true })).toBeVisible();
+  await expect(importPage(page).getByRole("textbox", { name: "书名", exact: true })).toHaveValue("公开样本");
+  await submit(page, 1).click();
   await page.waitForURL("**/project/created-project**");
   expect(await calls(page, "local_source_accept")).toBe(2);
   await page.goBack();
@@ -260,7 +268,7 @@ for (const entry of ["shelf", "import page"]) {
   });
 }
 
-test("navigation is blocked while a batch import is running", async ({ page }) => {
+test("navigation is blocked and rows stay in place while a batch import is running", async ({ page }) => {
   await page.goto("/?fixture=desktop&onboardingCompleted=1");
   await page.evaluate(
     (files) => {
@@ -274,16 +282,20 @@ test("navigation is blocked while a batch import is running", async ({ page }) =
     .getByRole("button", { name: "选择 TXT 文件", exact: true })
     .click();
   await submit(page, 2).waitFor();
-  // 只挂起第一笔导入，用来观察进行中的界面。
+  // 分步挂起两笔导入，用来验证进行中禁止离开、且条目留在原位更新状态而不是逐个消失。
   await page.evaluate(async () => {
     const { commands } = await import("/src/lib/bindings.ts");
     const original = commands.localProjectImport;
-    let first = true;
+    let count = 0;
     commands.localProjectImport = async (...args) => {
-      if (first) {
-        first = false;
+      count += 1;
+      if (count === 1) {
         await new Promise((resolve) => {
           window.fixture.releaseImport = resolve;
+        });
+      } else if (count === 2) {
+        await new Promise((resolve) => {
+          window.fixture.releaseSecondImport = resolve;
         });
       }
       return original(...args);
@@ -292,6 +304,11 @@ test("navigation is blocked while a batch import is running", async ({ page }) =
   await submit(page, 2).click();
   const running = page.getByRole("button", { name: "正在导入 1/2…", exact: true });
   await expect(running).toBeDisabled();
+  const main = importPage(page);
+  await expect(main.getByRole("listitem")).toHaveCount(2);
+  await expect(main.locator("[data-import-row-status='importing']")).toHaveCount(1);
+  await expect(main.locator("[data-import-row-status='queued']")).toHaveCount(1);
+  await expect(main.getByRole("progressbar", { name: "导入进度" })).toBeVisible();
   await page.getByRole("link", { name: "音色中心", exact: true }).click();
   await expect(
     page.getByText("正在导入文件，当前批次完成后即可离开。", { exact: true }),
@@ -305,14 +322,25 @@ test("navigation is blocked while a batch import is running", async ({ page }) =
   expect(await calls(page, "local_project_import")).toBe(0);
 
   await page.evaluate(() => window.fixture.releaseImport());
+  // 第一笔完成后留在原位变为「已导入」，第二笔开始导入且不自动展开编码预览，列表总数仍为 2。
+  await expect(
+    page.getByRole("button", { name: "正在导入 2/2…", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByRole("listitem")).toHaveCount(2);
+  await expect(main.locator("[data-import-row-status='done']")).toHaveCount(1);
+  await expect(main.locator("[data-import-row-status='importing']")).toHaveCount(1);
+  await expect(main.getByText("first.txt", { exact: true })).toBeVisible();
+  await expect(main.getByRole("combobox", { name: /的 TXT 字符编码/ })).toHaveCount(0);
+
+  await page.evaluate(() => window.fixture.releaseSecondImport());
   await page.waitForURL("**/project/created-project**");
   expect(await calls(page, "local_project_import")).toBe(2);
 });
 
-test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expands garbled files, supports single GB18030 direct import and separate submit", async ({
+test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expands garbled files, confirms single file before import and returns to shelf on separate submit", async ({
   page,
 }) => {
-  // 1. 单个无乱码的 GB18030 TXT 同样直接导入进章节，不再额外停留确认。
+  // 1. 单个无乱码的 GB18030 TXT 先进入确认页，允许修改书名后再导入。
   await page.goto("/?fixture=desktop&onboardingCompleted=1");
   await page.evaluate(() => {
     window.fixture.selectedFiles = [
@@ -330,6 +358,13 @@ test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expa
   await importPage(page)
     .getByRole("button", { name: "选择 TXT 文件", exact: true })
     .click();
+  await expect(
+    importPage(page).getByRole("textbox", { name: "书名", exact: true }),
+  ).toHaveValue("单本中文小说");
+  await importPage(page)
+    .getByRole("textbox", { name: "书名", exact: true })
+    .fill("修订后的书名");
+  await submit(page, 1).click();
   await page.waitForURL("**/project/created-project**");
   expect(await calls(page, "local_project_import")).toBe(1);
 
@@ -428,11 +463,13 @@ test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expa
     .not.toBe("BODY");
 
   // 清空名称再一键切到「每文件一本书」，仍可正常提交（不触发隐藏字段校验失效）。
+  // 导入完成后回到书架并提示已导入 2 本书。
   await title.fill("");
   await main.getByRole("radio", { name: "每文件一本书", exact: true }).click();
   await expect(title).toHaveCount(0);
   await submit(page, 2).click();
-  await page.waitForURL("**/project/created-project**");
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.getByText("已导入 2 本书", { exact: true })).toBeVisible();
   const importedIds = await page.evaluate(() =>
     window.fixture.calls
       .filter((call) => call.command === "local_project_import")
@@ -462,7 +499,7 @@ test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expa
   await expect(
     importPage(page).getByRole("button", { name: "选择 TXT 文件", exact: true }),
   ).toBeFocused();
-  // 清空后再选入单个无乱码 TXT，应按新文件名建书，不沿用旧手动书名。
+  // 清空后再选入单个无乱码 TXT，应自动填入新文件名（不沿用旧手动书名），确认后按新书名建书。
   await page.evaluate(() => {
     window.fixture.selectedFiles = [
       {
@@ -477,6 +514,10 @@ test("simplified multi-volume flow auto-sorts, shows compact excerpts, auto-expa
   await importPage(page)
     .getByRole("button", { name: "选择 TXT 文件", exact: true })
     .click();
+  await expect(
+    importPage(page).getByRole("textbox", { name: "书名", exact: true }),
+  ).toHaveValue("新书名");
+  await submit(page, 1).click();
   await page.waitForURL("**/project/created-project**");
   const createdTitles = await page.evaluate(() =>
     window.fixture.calls

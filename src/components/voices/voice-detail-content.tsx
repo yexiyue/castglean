@@ -1,6 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
-import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
 import {
   Property,
   PropertyGroup,
@@ -8,15 +7,24 @@ import {
 } from "@/components/detail-properties";
 import {
   AudioLinesIcon,
+  CircleCheckIcon,
   FileAudioIcon,
   FingerprintIcon,
 } from "@/components/icons";
 import type { LibraryVoice } from "@/lib/bindings";
+import { officialGroupLabel, voiceOriginLabel } from "@/lib/voice-origin";
 import { voiceRecordingSummary } from "@/lib/voices";
 import { InlineVoicePreview } from "./inline-voice-preview";
+import { VoiceTerms, voiceModelName } from "./official-voice-details";
 import { VoiceAnalysisLine } from "./voice-analysis";
 
-export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
+export function LibraryVoiceProperties({
+  voice,
+  descriptionEditor,
+}: {
+  voice: LibraryVoice;
+  descriptionEditor?: ReactNode;
+}) {
   const { i18n } = useLingui();
   const date = (seconds: number | null) => {
     if (seconds === null || !Number.isFinite(seconds)) return "—";
@@ -31,11 +39,33 @@ export function LibraryVoiceProperties({ voice }: { voice: LibraryVoice }) {
         <SectionTag icon={AudioLinesIcon}>
           <Trans comment="音色详情中的声音描述">声音描述</Trans>
         </SectionTag>
-        <p className="text-sm leading-6 wrap-break-word text-foreground">
-          {voice.description?.trim() || "—"}
-        </p>
-        <VoiceAnalysisLine row={voice.analysis} />
+        {descriptionEditor ?? (
+          <p className="text-sm leading-6 wrap-break-word text-foreground">
+            {voice.description?.trim() || "—"}
+          </p>
+        )}
       </section>
+      {voice.origin.kind === "official" && (
+        <PropertyGroup
+          title={<Trans comment="官方音色的发布与使用条件信息">官方来源</Trans>}
+          icon={CircleCheckIcon}
+        >
+          <Property label={<Trans>官方分组</Trans>}>
+            {officialGroupLabel(voice.origin.group, i18n)}
+          </Property>
+          <Property secondary label={<Trans>官方标识</Trans>}>
+            {voice.origin.official_id}
+          </Property>
+          {voice.origin.models.length > 0 && (
+            <Property label={<Trans>实测模型</Trans>}>
+              {voice.origin.models.map(voiceModelName).join(" · ")}
+            </Property>
+          )}
+          <div className="pt-1">
+            <VoiceTerms license={voice.origin} />
+          </div>
+        </PropertyGroup>
+      )}
       <PropertyGroup
         title={<Trans comment="音色的稳定标识与时间记录分组">标识</Trans>}
         icon={FingerprintIcon}
@@ -89,13 +119,14 @@ export function VoiceReference({
         </SectionTag>
         <span className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
           {[
-            voice.source?.trim() || t({ message: "导入录音" }),
+            voiceOriginLabel(voice.origin, i18n),
             voiceRecordingSummary(voice, i18n.locale),
           ]
             .filter(Boolean)
             .join(" · ")}
         </span>
       </div>
+      <VoiceAnalysisLine row={voice.analysis} />
       <InlineVoicePreview
         key={voice.id}
         name={voice.name}
@@ -127,23 +158,24 @@ export function VoiceReference({
 }
 
 export function VoiceDetailContent({
+  banner,
   properties,
   reference,
   references,
   audition,
   results,
-  management,
 }: {
+  banner?: ReactNode;
   properties?: ReactNode;
   reference?: ReactNode;
   references?: ReactNode;
   audition: ReactNode;
   results?: ReactNode;
-  management?: ReactNode;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 py-4">
+        {banner}
         {reference && (
           <section className="flex flex-col gap-3">{reference}</section>
         )}
@@ -168,22 +200,6 @@ export function VoiceDetailContent({
           </section>
         )}
       </div>
-      {management && (
-        <div
-          data-slot="panel-footer"
-          className="flex shrink-0 items-center justify-start gap-2 border-t border-border bg-muted/50 px-5 py-3.5"
-        >
-          <AuxiliaryDialog
-            title={
-              <Trans comment="展开音色名称编辑、导出和永久删除操作">
-                管理音色
-              </Trans>
-            }
-          >
-            <div className="space-y-5">{management}</div>
-          </AuxiliaryDialog>
-        </div>
-      )}
     </div>
   );
 }

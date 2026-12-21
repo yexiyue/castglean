@@ -88,7 +88,7 @@ try {
  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
  await page.close();
 
- page = await open("/voices?fixture=desktop&library=mine&inspectors=1", 1024);
+ page = await open("/voices?fixture=desktop&library=library&inspectors=1", 1024);
  const results = page.getByRole("button", { name: "查看每个音色的结果", exact: true });
  await results.click();
  await page.getByRole("dialog", { name: "查看每个音色的结果", exact: true }).getByText("山风", { exact: false }).waitFor();
@@ -110,17 +110,18 @@ try {
  await parent.waitFor({ state: "hidden" });
  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
  await page.close();
- page = await open("/voices?fixture=desktop&library=mine", 1024);
+ page = await open("/voices?fixture=desktop&library=library", 1024);
  await page.getByRole("button", { name: "查看音色「山风」", exact: true }).click();
- const management = page.getByRole("button", { name: "管理音色", exact: true });
- await management.waitFor();
- await management.click();
- const editor = page.getByRole("dialog", { name: "管理音色", exact: true });
- await editor.waitFor();
+ const inspector = page.locator('[data-slot="voice-inspector"]');
+ const menuButton = inspector.getByRole("button", { name: "音色「山风」的更多操作", exact: true });
+ await menuButton.waitFor();
+ await menuButton.click();
+ const menuItem = page.getByRole("menuitem", { name: "重命名" });
+ await menuItem.waitFor();
  await page.keyboard.press("Escape");
- await editor.waitFor({ state: "hidden" });
- assert.equal(await page.locator('[data-slot="voice-inspector"]').isVisible(), true);
- assert.equal(await management.evaluate(el => el === document.activeElement), true);
+ await menuItem.waitFor({ state: "hidden" });
+ assert.equal(await inspector.isVisible(), true);
+ assert.equal(await menuButton.evaluate(el => el === document.activeElement), true);
  assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
  await page.close();
  console.log("PASS actual voice transfer results, nested import references and management: Escape closes only top inspector and restores focus");

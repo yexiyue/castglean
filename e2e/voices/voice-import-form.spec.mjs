@@ -4,7 +4,7 @@ import { test } from "../managed-browser.mjs";
 test("voice-import-form", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 try {
-  await page.goto("http://localhost:1437/voices?fixture=desktop&voiceImportForm=1&library=mine");
+  await page.goto("http://localhost:1437/voices?fixture=desktop&voiceImportForm=1&library=library");
   const open = () => page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
   await open();
   let dialog = page.getByRole("dialog", { name: "导入音色包" });
@@ -36,9 +36,7 @@ try {
   assert.deepEqual(args.decisions, [{ entry: 0, action: "ImportAsNew", description: "保留的描述" }]);
   await page.reload();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
-  await page.getByRole("button", { name: "管理音色", exact: true }).click();
-  await page.getByRole("textbox", { name: "音色名称" }).fill("另一个音色草稿");
-  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "声音描述" }).fill("另一个音色草稿");
   await page.keyboard.press("Escape");
   await open();
   dialog = page.getByRole("dialog", { name: "导入音色包" });
@@ -51,8 +49,7 @@ try {
   assert.equal(await dialog.getByRole("button", { name: "选择音色包" }).isEnabled(), true);
   await dialog.getByRole("button", { name: "关闭", exact: true }).first().click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
-  await page.getByRole("button", { name: "管理音色", exact: true }).click();
-  assert.equal(await page.getByRole("textbox", { name: "音色名称" }).inputValue(), "另一个音色草稿");
+  assert.equal(await page.getByRole("textbox", { name: "声音描述" }).inputValue(), "另一个音色草稿");
   console.log("PASS voice import validation focus, route draft and partial selection");
 } finally { await browser.close(); }
 });

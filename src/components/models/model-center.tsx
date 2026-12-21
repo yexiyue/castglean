@@ -15,10 +15,7 @@ import {
   SquareIcon,
 } from "@/components/icons";
 import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
-import {
-  ModelInventoryProgress,
-  ModelInventoryRefresh,
-} from "@/components/models/model-inventory-progress";
+import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { ModelProperties } from "@/components/models/model-properties";
@@ -369,7 +366,7 @@ export function ModelCenter(): ReactElement {
             }
             trailing={
               <>
-                {!isDesign && resources.loading && resources.hasSnapshot && (
+                {!isDesign && resources.loading && (
                   <ModelInventoryRefresh label={loadingLabel} />
                 )}
                 {isDesign && studio.refreshing && (
@@ -415,10 +412,7 @@ export function ModelCenter(): ReactElement {
               <ListRefreshError message={errorTitle} action={retry} />
             )}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {initialLoading && <ModelInventoryProgress />}
-              <ListResults
-                loadingLabel={initialLoading ? loadingLabel : undefined}
-              >
+              <ListResults busy={initialLoading}>
                 {resources.error && !resources.hasSnapshot ? (
                   <AppState kind="error" title={errorTitle} actions={retry} />
                 ) : !initialLoading && !visible.length ? (

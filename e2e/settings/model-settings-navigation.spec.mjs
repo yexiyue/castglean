@@ -22,8 +22,8 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("section"), "models");
     await dialog.getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
     if (activation === "mouse") {
-      await dialog.getByRole("link", { name: "语言", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "语言", exact: true })).toBeFocused();
+      await dialog.getByRole("link", { name: "通用", exact: true }).click();
+      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
     }
     await page.getByRole("button", { name: "退出设置", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -33,11 +33,11 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("section") ?? "chapters", "chapters");
     if (activation === "mouse") {
       await page.getByRole("button", { name: "前进", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "语言", exact: true })).toBeFocused();
+      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
       await page.goBack();
       await expect(trigger).toBeFocused();
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "语言", exact: true })).toBeFocused();
+      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
     }
     assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
     await page.close();
@@ -70,12 +70,8 @@ test("direct settings exit replaces its entry and categories reset only the cont
   await expect(general).toBeFocused();
   await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBe(0);
   await expect.poll(() => header.evaluate((element) => element.getBoundingClientRect().top)).toBe(top);
-  const search = page.getByRole("searchbox", { name: "搜索设置分类" });
-  await search.fill("存储");
-  await storage.click();
-  await expect(search).toHaveValue("");
-  await expect(storage).toHaveAttribute("aria-current", "page");
-  await categories.getByRole("link", { name: "通用" }).click();
+  await expect(page.getByRole("searchbox", { name: "搜索设置分类" })).toHaveCount(0);
+  await expect(categories.getByRole("link", { name: "语言", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "退出设置", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(page.getByRole("button", { name: "返回", exact: true })).toBeDisabled();
@@ -111,7 +107,7 @@ test("return from Storage to the Model Center after changing language", async ({
   await page.goto("/models?fixture=desktop&storageFixture=1");
   await page.getByRole("button", { name: "存储设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "存储位置", exact: true })).toBeFocused();
-  await page.getByRole("navigation", { name: "设置分类" }).getByRole("link", { name: "语言" }).click();
+  await page.getByRole("navigation", { name: "设置分类" }).getByRole("link", { name: "通用" }).click();
   await page.getByRole("combobox", { name: "界面语言" }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.getByRole("button", { name: "Exit settings", exact: true }).click();

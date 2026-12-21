@@ -49,11 +49,7 @@ test("cloud and local presets automatically join returned models to the draft", 
   await search.fill("深度求索");
   const deepseek = page.getByRole("radio", { name: "DeepSeek" });
   await deepseek.press("Space");
-  await expect(deepseek).toBeChecked();
-  await expect(deepseek).toBeFocused();
-  await expect(search).toBeVisible();
-  await deepseek.press("Tab");
-  await expect(page.getByRole("link", { name: "获取密钥" })).toBeFocused();
+  await expect(key).toBeFocused();
   await expect(page.getByLabel("服务地址")).toBeHidden();
   await expect(page.getByRole("link", { name: "获取密钥" })).toHaveAttribute(
     "href",
@@ -77,6 +73,7 @@ test("cloud and local presets automatically join returned models to the draft", 
     credential: "fixture-provider-key",
   });
 
+  await page.getByRole("button", { name: "更换供应商" }).click();
   await search.fill("coding.dashscope.aliyuncs.com");
   await page.getByRole("radio", { name: /^百炼 Coding Plan/ }).click();
   await expect(key).toHaveValue("");
@@ -91,20 +88,20 @@ test("cloud and local presets automatically join returned models to the draft", 
     (entry) => entry.command === "llm_list_remote_models",
   ).at(-1).args.endpoint)).toBe("https://coding.dashscope.aliyuncs.com/v1");
 
+  await page.getByRole("button", { name: "更换供应商" }).click();
   await search.fill("深度求索");
   await deepseek.click();
   await expect(key).toHaveValue("fixture-provider-key");
   await expect(page.getByRole("button", { name: "模型参数 Remote model" })).toBeVisible();
   await expect(page.getByRole("button", { name: "模型参数 qwen3.7-plus" })).toBeHidden();
 
+  await page.getByRole("button", { name: "更换供应商" }).click();
   await search.fill("127.0.0.1");
   await page.evaluate(() => { window.fixture.emptyLlmList = false; });
   await page.getByRole("radio", { name: "本机 Magpie" }).click();
   await expect(key).not.toHaveAttribute("required");
   await expect(page.getByText("已自动加入 2 个模型")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "本机 Magpie" })).toBeChecked();
   const remoteRow = page.getByRole("button", { name: "模型参数 Remote model" });
-  await remoteRow.click();
   await page.getByRole("button", { name: "移除模型 Remote model" }).click();
   await page.getByRole("button", { name: "选择模型" }).click();
   await catalog.getByRole("button", { name: "刷新列表" }).click();
@@ -138,14 +135,6 @@ test("cloud and local presets automatically join returned models to the draft", 
   const narrowMagpie = await magpie.boundingBox();
   expect(narrowMagpie.x).toBe(narrowLocal.x);
   expect(narrowMagpie.y).toBeGreaterThan(narrowLocal.y);
-
-  await page.setViewportSize({ width: 1360, height: 900 });
-  const wideLocal = await local.boundingBox();
-  const wideMagpie = await magpie.boundingBox();
-  expect(wideMagpie.y).toBe(wideLocal.y);
-  expect(wideMagpie.x).toBeGreaterThan(wideLocal.x + wideLocal.width);
-  const addBounds = await add.boundingBox();
-  expect(wideMagpie.x + wideMagpie.width).toBeCloseTo(addBounds.x + addBounds.width, 0);
 });
 
 test("a changed key replaces automatic models while keeping edited models", async ({ flowBrowser }) => {
@@ -189,26 +178,26 @@ test("provider tags discard late discovery and clear drafts on return to the lis
   await page.evaluate(() => { window.fixture.delayLlmList = true; });
   await magpie.click();
   await page.waitForFunction(() => typeof window.fixture.releaseLlmList === "function");
-  await magpie.press("ArrowRight");
-  await expect(custom).toBeChecked();
-  await expect(custom).toBeFocused();
+  await page.getByRole("button", { name: "更换供应商" }).click();
+  await custom.click();
   await name.fill("My gateway");
   await key.fill("fixture-custom-key");
   await page.evaluate(() => {
     window.fixture.delayLlmList = false;
     window.fixture.releaseLlmList();
   });
+  await page.getByRole("button", { name: "更换供应商" }).click();
   await magpie.click();
   await expect(key).toHaveValue("");
   await expect(model).toBeVisible();
+  await page.getByRole("button", { name: "更换供应商" }).click();
   await custom.click();
   await expect(name).toHaveValue("My gateway");
   await expect(key).toHaveValue("fixture-custom-key");
   await expect(model).toHaveCount(0);
   expect(await writes()).toBe(0);
 
-  await page.getByRole("button", { name: "返回连接列表" }).click();
-  await expect(add).toBeFocused();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
   await add.click();
   await custom.click();
   await expect(name).toHaveValue("");
@@ -239,7 +228,7 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
   await expect(diagnose).toHaveCount(0);
   await connection.press("Enter");
   await expect(page.getByRole("heading", { name: "本地服务" })).toBeFocused();
-  await expect(diagnose).toHaveCount(0);
+  await expect(diagnose).toHaveCount(1);
   const modelRow = page.getByRole("button", { name: "查看模型 示例模型" });
   await modelRow.press("Enter");
   await page.getByRole("button", { name: "将 示例模型 设为默认模型" }).click();
@@ -279,13 +268,12 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
   await page.getByRole("button", { name: "编辑连接" }).click();
   await page.getByLabel("服务地址").fill("http://localhost:4321/v1");
   await page.getByRole("button", { name: "保存连接" }).click();
-  await modelRow.click();
   await expect(page.getByRole("list", { name: "诊断记录" }).getByText("已过期", { exact: true })).toHaveCount(3);
 
   await page.getByRole("button", { name: "返回连接列表" }).click();
   await expect(connection).toBeFocused();
   await expect(connection.getByText("默认", { exact: true })).toBeVisible();
-  await expect(connection.getByText("示例模型", { exact: true })).toBeVisible();
+  await expect(page.getByText("示例模型", { exact: true })).toBeVisible();
   await expect(diagnose).toHaveCount(0);
   await connection.click();
   await page.getByRole("button", { name: "删除", exact: true }).click();
@@ -423,14 +411,14 @@ test("catalog retains selections across search and refresh errors and opens mode
   await expect(extraRow).toBeVisible();
   await expect(page.getByRole("button", { name: "查看模型 Remote model" })).toHaveCount(0);
   await extraRow.press("Enter");
-  await page.getByRole("button", { name: "配置参数" }).click();
-  await expect(page.getByRole("button", { name: "模型参数 Extra model" })).toBeFocused();
-  await expect(page.getByLabel("服务地址")).toBeHidden();
-  const windowSize = page.getByLabel("上下文窗口（tokens，可选）");
+  await page.getByRole("button", { name: "模型 Extra model 的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "配置参数" }).click();
+  const paramsDialog = page.getByRole("dialog", { name: "配置参数" });
+  const windowSize = paramsDialog.getByLabel("上下文窗口（tokens，可选）");
   await expect(windowSize).toHaveValue("131072");
   await windowSize.fill("120000");
-  await page.getByRole("button", { name: "保存连接" }).click();
-  await expect(extraRow).toBeFocused();
+  await paramsDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(paramsDialog).toBeHidden();
   await expect(extraRow).toHaveAttribute("aria-expanded", "true");
   const saves = await calls("llm_update_connection");
   expect(saves[0].args.change.models.map(({ modelId }) => modelId)).toEqual([
@@ -439,10 +427,11 @@ test("catalog retains selections across search and refresh errors and opens mode
   expect(saves[1].args.change.models.at(-1)).toMatchObject({
     modelId: "sample/extra-model", contextWindow: 120000, maxOutputTokens: null,
   });
-  await page.getByRole("button", { name: "配置参数" }).click();
+  await page.getByRole("button", { name: "模型 Extra model 的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "配置参数" }).click();
   await windowSize.fill("512");
-  await page.getByRole("button", { name: "返回连接详情" }).click();
-  await expect(extraRow).toBeFocused();
+  await paramsDialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(paramsDialog).toBeHidden();
   expect(await calls("llm_update_connection")).toHaveLength(2);
 });
 

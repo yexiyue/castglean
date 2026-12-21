@@ -78,7 +78,7 @@ try {
   await page.getByRole("link", { name: "工程首页", exact: true }).click();
   assert.equal(await bar.isVisible(), true);
   await page.getByRole("navigation", { name: "应用导航" }).getByRole("link", { name: "音色中心", exact: true }).click();
-  await page.getByRole("tab", { name: "我的音色" }).click();
+  await page.getByRole("tab", { name: "音色库" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   await page.getByRole("button", { name: "播放原始录音" }).click();
   await page.waitForFunction(() => typeof window.fixture.releaseVoiceLease === "function");

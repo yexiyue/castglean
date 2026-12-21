@@ -1,6 +1,6 @@
 # 桌面界面与交互问题清单
 
-> 2026-12-19 更新。以下保留当时的界面记录。行底进度已由[状态列进度环和详情进度条](../../openspec/changes/streamline-desktop-listening/research.md)替代。
+> 2026-12-21 更新。以下保留当时的界面记录。行底进度已由[状态列进度环和详情进度条](../../openspec/changes/streamline-desktop-listening/research.md)替代。
 
 记录日期：2026-11-13。本文汇总当前已发现的问题，供后续讨论和排期；不是功能规格，也不表示已修复。详细操作和组件盘点见[组件与交互审计](../desktop-studio/component-interaction-audit.md)，候选方向见[制作体验设计](../desktop-studio/production-experience-design.md)。
 
@@ -49,6 +49,19 @@
 | 赞踩与重录评价 | 带提示的图标切换按钮，踩下后出现官方下拉选原因；重录待采用的面板按状态、试听、评价、决定分四行，可选的评价不再夹在试听与决定之间。[评价控件](../../src/components/voices/tts-rating.tsx) |
 
 证据：宿主单测（`app_state::speech`、`tts_routing::policy`、`voice_binding::presets`）；浏览器回归 `e2e/settings/speech-settings.spec.mjs`，并迁移了 `e2e/assistant/casting-inline.spec.mjs` 与 `e2e/chapters/personal-listening.spec.mjs` 里依赖旧面板和原生下拉的断言；Chromium 与无头 WebKit 的中英亮暗、1024×680 与 720×520 截图已核对。macOS 原生窗口并入统一验收清单，尚未执行。取舍见[决定记录](../knowledge/decisions/speech-model-order.md)，调研见[推荐与顺序调研](../research/tts-model-recommendation-and-priority.md)。
+
+## 2026-12-21 官方音色的导入结果与许可说明复核
+
+用户圈出「官方音色」页签的两处：一次下载 22 声后，工具栏上方叠着「检查音色包」「导入音色」两条完成记录，六个计数里五个是零，「查看每个音色的结果」被拉成整宽；工具栏与列表之间夹着折叠的「仅限非商业用途 · 来源与使用条件」，全部已装好的目录每行还写着「已在音色库中」。用户拍板：成功回执不进内容区，许可说明收进说明图标，另统一任务区落位、关闭结果不重读目录、全部安装后不逐行标注。以下为已实现内容。
+
+| 位置 | 已实现 |
+| --- | --- |
+| 导入成功 | 提交导入时收起已结束的检查记录。全部成功时页面内不留记录，顶部短暂提示写明新导入与已在音色库中的数量；首次读取即存在的记录不补提示。[任务记录](../../src/components/voices/voice-transfer-tasks.tsx) |
+| 部分未完成 | 保留一条导入记录并标明「尚有未完成项」，汇总只列非零结果，逐项结果入口移到操作行并保持内容宽度，完成态不再显示已处理字节数。[结果区](../../src/components/voices/voice-transfer-feedback.tsx) |
+| 许可与模型说明 | 工具栏右侧一枚说明图标，悬停或激活后展开来源、使用条件与共用的模型说明；按整个目录判定，不随筛选变化，条款或模型有差异时仍逐声显示。完整条款仍在下载确认里。[官方音色](../../src/components/voices/official-voices.tsx) |
+| 列表 | 任务区移到工具栏之后，与预置、我的音色一致；目录重读时保留已有列表，工具栏显示读取提示；全部安装后不再逐行标注，读屏文案保留。 |
+
+证据：单测 `tests/unit/voice-import-outcome.test.mjs`；浏览器回归 `e2e/voices/official-voices.spec.mjs`，Chromium 的 1360、1024、720、380 宽中英亮暗截图已核对。macOS 原生窗口、WebKit 与读屏并入统一验收清单，尚未执行。取舍见[变更设计](../../openspec/changes/add-official-voice-packs/design.md#2026-12-21-导入结果与许可说明减负)。
 
 ## 优先处理：制作流程受阻或状态误导
 

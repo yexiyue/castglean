@@ -217,6 +217,9 @@ export function ImportVoiceDialog({
     setSubmission(request);
     await transfers.run(async () => {
       await commands.importVoiceEntries(request.preview, request.decisions);
+      // 检查只是导入的前一步：提交后收起它的记录，页面上一次导入只留一条。
+      if (inspection && !activeVoiceTask(inspection))
+        await transfers.dismiss(inspection.id);
       setSubmission(null);
       onOpenChange(false);
       if (selection) await commands.releaseVoiceSelection(selection.id);

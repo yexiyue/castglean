@@ -3,10 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
-import {
-  ModelInventoryProgress,
-  ModelInventoryRefresh,
-} from "@/components/models/model-inventory-progress";
+import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { useSpeechReasons } from "@/components/models/speech-recommendation";
 import { ListRefreshError, ListResults } from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
@@ -220,7 +217,7 @@ export function SpeechSettings() {
             <Trans comment="自动选择朗读模型的顺序列表标题">自动选择顺序</Trans>
           </h3>
           <div className="flex items-center gap-2">
-            {speech.pending && speech.order && (
+            {(speech.pending || initialLoading) && (
               <ModelInventoryRefresh label={loadingLabel} />
             )}
             {speech.order?.customized && (
@@ -248,11 +245,7 @@ export function SpeechSettings() {
         {speech.failed && speech.order && (
           <ListRefreshError message={errorTitle} action={retry} />
         )}
-        {initialLoading && <ModelInventoryProgress />}
-        <ListResults
-          scroll={false}
-          loadingLabel={initialLoading ? loadingLabel : undefined}
-        >
+        <ListResults scroll={false} busy={initialLoading}>
           {!isTauri() ? (
             <AppState
               kind="unavailable"

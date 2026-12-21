@@ -4,7 +4,7 @@ import { test } from "../managed-browser.mjs";
 test("voice-inspection-filename", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
 try {
-  await page.goto("http://localhost:1437/voices?fixture=desktop&voiceInspect=1&library=mine");
+  await page.goto("http://localhost:1437/voices?fixture=desktop&voiceInspect=1&library=library");
   await page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "导入音色包" });
   await dialog.getByRole("button", { name: "选择音色包" }).click();
@@ -25,7 +25,7 @@ try {
 test("unsupported voice format explains how to rebuild in English", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 720, height: 520 } });
   try {
-    await page.goto("/voices?fixture=desktop&voiceInspect=1&library=mine&locale=en&theme=dark");
+    await page.goto("/voices?fixture=desktop&voiceInspect=1&library=library&locale=en&theme=dark");
     await page.getByRole("button", { name: "Import voice bundle", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "Import voice bundle" });
     await dialog.getByRole("button", { name: "Choose voice bundle" }).click();

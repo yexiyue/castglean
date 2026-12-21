@@ -62,7 +62,19 @@ fn renamed_release_uses_checked_bytes_and_reconciles_offline_after_restart() {
     drop(state);
     let state = VoiceState::new(base.join("library")).unwrap();
     assert!(catalog.project(&state, base).unwrap().voices[0].installed);
-    let roles = release.load().unwrap().roles(&state, base).unwrap();
+    // An inconsistent second entry must not strip the first voice of its provenance.
+    let mixed = || {
+        let mut snapshot = release.load().unwrap();
+        let mut broken = release.load().unwrap().voices.remove(0);
+        broken.id = "broken".into();
+        broken.fingerprint = "0".repeat(64);
+        snapshot.voices.push(broken);
+        snapshot
+    };
+    assert!(mixed().project(&state, base).is_err());
+    let installed = mixed().installed_official(&state, base);
+    assert!(installed.by_local_id.contains_key("fixture"));
+    let roles = mixed().roles(&state, base).unwrap();
     assert_eq!(roles.len(), 1);
     assert_eq!(roles[0].id(), "fixture");
 }

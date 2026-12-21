@@ -1,7 +1,7 @@
 //! Read and validate a pinned release. No disk reads or installation state here.
 use super::{INVALID, OfficialVoice};
 use crate::engine::InferenceDevice;
-use crate::voices::{CloneModel, VoiceGender};
+use crate::voices::{CloneModel, OfficialProvenance, VoiceGender};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -233,7 +233,7 @@ impl Voice {
                 .get(self.preview_index)
                 .is_some_and(Row::recorded)
     }
-    pub(super) fn into_view(self, installed: bool) -> OfficialVoice {
+    pub(super) fn provenance(&self) -> OfficialProvenance {
         let sample = &self.matrix[self.preview_index];
         let preview_model = format!("{}/{}", sample.engine, sample.model);
         let mut models = Vec::new();
@@ -247,11 +247,25 @@ impl Voice {
                 models.push(label);
             }
         }
-        OfficialVoice {
-            analysis: crate::voices::analysis::official(&self.fingerprint),
+        OfficialProvenance {
+            official_id: self.id.clone(),
             group: self.group().into(),
             gender: self.voice_gender(),
-            id: self.id,
+            attribution: self.license.attribution.clone(),
+            terms: self.license.terms.clone(),
+            models,
+            preview_model,
+        }
+    }
+
+    pub(super) fn into_view(self, local_id: Option<String>) -> OfficialVoice {
+        let provenance = self.provenance();
+        let installed = local_id.is_some();
+        OfficialVoice {
+            analysis: crate::voices::analysis::official(&self.fingerprint),
+            group: provenance.group,
+            gender: provenance.gender,
+            id: provenance.official_id,
             name: self.name,
             description: [
                 self.gender,
@@ -261,12 +275,13 @@ impl Voice {
                 self.tags.join("、"),
             ]
             .join(" · "),
-            terms: self.license.terms,
-            attribution: self.license.attribution,
-            models,
-            preview_model,
+            terms: provenance.terms,
+            attribution: provenance.attribution,
+            models: provenance.models,
+            preview_model: provenance.preview_model,
             bytes: self.files.package.bytes,
             installed,
+            local_id,
         }
     }
 

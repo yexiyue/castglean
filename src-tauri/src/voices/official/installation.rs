@@ -4,10 +4,25 @@ use super::{
     catalog::{Snapshot, Voice, digest},
     download,
 };
-use crate::voices::{CastingReference, casting::ReviewedReferences};
+use crate::voices::{CastingReference, OfficialProvenance, casting::ReviewedReferences};
 use serde::{Deserialize, Serialize};
-use std::{io::Write, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Write,
+    path::Path,
+};
 use talechime::{VoiceAsset, VoiceLibrary};
+
+#[derive(Default)]
+pub(in crate::voices) struct InstalledOfficial {
+    pub reserved_fingerprints: HashSet<String>,
+    pub by_local_id: HashMap<String, (String, OfficialProvenance)>,
+}
+
+enum Reconciliation {
+    Catalog,
+    VerifiedOnly,
+}
 
 impl Snapshot {
     pub(super) fn project(
@@ -16,8 +31,8 @@ impl Snapshot {
         data: &Path,
     ) -> Result<OfficialCatalog, String> {
         let release = self.release.clone();
-        let voices = self.resolve(state, data, |voice, local| {
-            let mut view = voice.into_view(local.is_some());
+        let voices = self.resolve(state, data, Reconciliation::Catalog, |voice, local| {
+            let mut view = voice.into_view(local.as_ref().map(|asset| asset.id().to_owned()));
             if let Some(asset) = local {
                 view.analysis = state.analysis.get(asset.fingerprint());
             }
@@ -26,12 +41,32 @@ impl Snapshot {
         Ok(OfficialCatalog { release, voices })
     }
 
-    pub(super) fn reviewed(self, state: &VoiceState, data: &Path) -> ReviewedReferences {
-        let fingerprints = self
-            .voices
+    pub(super) fn reserved_fingerprints(&self) -> HashSet<String> {
+        self.voices
             .iter()
             .map(|voice| voice.fingerprint.clone())
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn installed_official(self, state: &VoiceState, data: &Path) -> InstalledOfficial {
+        let reserved_fingerprints = self.reserved_fingerprints();
+        let entries = self
+            .resolve(state, data, Reconciliation::VerifiedOnly, |voice, local| {
+                let asset = local?;
+                Some((
+                    asset.id().to_owned(),
+                    (asset.fingerprint().to_owned(), voice.provenance()),
+                ))
+            })
+            .unwrap_or_default();
+        InstalledOfficial {
+            reserved_fingerprints,
+            by_local_id: entries.into_iter().collect(),
+        }
+    }
+
+    pub(super) fn reviewed(self, state: &VoiceState, data: &Path) -> ReviewedReferences {
+        let fingerprints = self.reserved_fingerprints();
         // A damaged installation must not suppress unrelated personal recordings.
         let installed = self.roles(state, data).unwrap_or_default();
         ReviewedReferences {
@@ -45,7 +80,7 @@ impl Snapshot {
         state: &VoiceState,
         data: &Path,
     ) -> Result<Vec<CastingReference>, String> {
-        self.resolve(state, data, |voice, local| {
+        self.resolve(state, data, Reconciliation::VerifiedOnly, |voice, local| {
             let asset = local?;
             let analysis = state.analysis.get(asset.fingerprint());
             CastingReference::reviewed(
@@ -62,13 +97,21 @@ impl Snapshot {
         self,
         state: &VoiceState,
         data: &Path,
+        mode: Reconciliation,
         project: impl Fn(Voice, Option<VoiceAsset>) -> Option<T>,
     ) -> Result<Vec<T>, String> {
         let _guard = state.catalog_reads.lock().map_err(|_| IO)?;
         let receipts = download::directory(data, self.pin.sha256)?;
         let mut result = Vec::new();
         for voice in self.voices {
-            let local = voice.installed_asset(&state.library, data, &receipts, &self.release)?;
+            // A directory read must report failures. A broken recording must not
+            // remove unrelated verified voices from the library or the casting pool.
+            let local = match voice.installed_asset(&state.library, data, &receipts, &self.release)
+            {
+                Ok(local) => local,
+                Err(_) if matches!(mode, Reconciliation::VerifiedOnly) => continue,
+                Err(error) => return Err(error),
+            };
             if let Some(item) = project(voice, local) {
                 result.push(item);
             }

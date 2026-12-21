@@ -1,7 +1,9 @@
-import { Trans } from "@lingui/react/macro";
-import { useState } from "react";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useEffect, useState } from "react";
+import { toast } from "@/components/ui/toast";
 import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
 import { commands } from "@/lib/bindings";
+import { voiceImportSettled } from "@/lib/voices";
 import {
   VoiceTransferFailure,
   VoiceTransferFeedback,
@@ -20,10 +22,25 @@ export function VoiceTransferTasks({
   exportOnly?: boolean;
   excludeId?: number | null;
 }) {
+  const { t } = useLingui();
   const [revealFailedId, setRevealFailedId] = useState<number | null>(null);
+  // 全部成功的导入不留在页面上，由这里补一条顶部提示。回执在 hook 里排队，
+  // takeReceipts 取走即清空：同页多个实例和开发模式的重放都不会重复提示。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 版本号只用来触发领取，不参与计算
+  useEffect(() => {
+    for (const { imported, present } of transfers.takeReceipts()) {
+      let title: string;
+      if (imported > 0 && present > 0)
+        title = t`已导入 ${imported} 个音色，${present} 个已在音色库中`;
+      else if (imported > 0) title = t`已导入 ${imported} 个音色`;
+      else title = t`${present} 个音色已在音色库中，没有重复导入`;
+      toast.add({ type: "success", title });
+    }
+  }, [t, transfers.receiptVersion, transfers.takeReceipts]);
   const tasks = transfers.tasks.filter(
     (task) =>
       task.id !== excludeId &&
+      !voiceImportSettled(task) &&
       (!nonExportOnly || task.kind !== "Export") &&
       (!exportOnly || task.kind === "Export"),
   );

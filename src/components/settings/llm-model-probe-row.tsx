@@ -2,16 +2,25 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   ChevronDownIcon,
+  EllipsisIcon,
   SlidersHorizontalIcon,
   SquareIcon,
+  TrashIcon,
 } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { LlmConnection, LlmModel, ProbeKind } from "@/lib/bindings";
 import { llmErrors } from "@/lib/llm";
 import { compactTokens, LlmModelLabel } from "./llm-model-label";
@@ -74,6 +83,7 @@ export function LlmModelProbeRow({
   busy,
   onDefault,
   onEdit,
+  onRemove,
   onCancel,
   onTest,
 }: {
@@ -87,6 +97,7 @@ export function LlmModelProbeRow({
   busy: boolean;
   onDefault: () => void;
   onEdit: () => void;
+  onRemove?: () => void;
   onCancel: () => void;
   onTest: () => void;
 }) {
@@ -133,64 +144,69 @@ export function LlmModelProbeRow({
 
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
-      <CollapsibleTrigger
-        id={id}
-        render={<Button variant="ghost" />}
-        disabled={busy}
-        aria-label={t({
-          message: `查看模型 ${model.name}`,
-          comment: "打开已保存模型的操作与详情，变量是模型名",
-        })}
-        className="group/model h-auto min-h-13 w-full justify-start gap-2.5 rounded-none px-2.5 py-2 text-left whitespace-normal"
-      >
-        <LlmModelLabel model={model} className="flex-1" />
-        {isDefault ? (
-          <Badge variant="secondary">
-            <Trans comment="当前全局默认模型标记">默认</Trans>
-          </Badge>
-        ) : null}
-        <span
-          className={
-            failed && !running && !stopped
-              ? "text-xs font-normal text-destructive"
-              : "text-xs font-normal text-muted-foreground"
-          }
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+        <CollapsibleTrigger
+          id={id}
+          render={<PlainButton type="button" />}
+          disabled={busy && !running}
+          aria-label={t({
+            message: `查看模型 ${model.name}`,
+            comment: "打开已保存模型的操作与详情，变量是模型名",
+          })}
+          className="group/model flex min-w-0 flex-1 basis-52 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         >
-          {summary}
-        </span>
-        <ChevronDownIcon
-          className="text-muted-foreground group-data-[panel-open]/model:rotate-180"
-          aria-hidden
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="bg-muted/35 px-2.5 py-3">
-        {model.contextWindow || model.maxOutputTokens ? (
-          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-            {model.contextWindow ? (
-              <span>
-                <Trans comment="模型简表中显示已配置上下文容量">
-                  上下文 {compactTokens(model.contextWindow)}
-                </Trans>
+          <ChevronDownIcon
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]/model:rotate-180"
+            aria-hidden
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <LlmModelLabel model={model} />
+              {isDefault ? (
+                <Badge variant="secondary">
+                  <Trans comment="当前全局默认模型标记">默认</Trans>
+                </Badge>
+              ) : null}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+              <span
+                className={
+                  failed && !running && !stopped
+                    ? "font-medium text-destructive"
+                    : current.length === probeKinds.length && !progress
+                      ? "font-medium text-foreground/80"
+                      : undefined
+                }
+              >
+                {summary}
               </span>
-            ) : null}
-            {model.maxOutputTokens ? (
-              <span>
-                <Trans comment="用户为模型配置的请求输出限制">
-                  输出限制 {compactTokens(model.maxOutputTokens)}
-                </Trans>
-              </span>
-            ) : null}
+              {model.contextWindow ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    <Trans comment="模型简表中显示已配置上下文容量">
+                      上下文 {compactTokens(model.contextWindow)}
+                    </Trans>
+                  </span>
+                </>
+              ) : null}
+              {model.maxOutputTokens ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    <Trans comment="用户为模型配置的请求输出限制">
+                      输出限制 {compactTokens(model.maxOutputTokens)}
+                    </Trans>
+                  </span>
+                </>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>
-            <SlidersHorizontalIcon data-icon="inline-start" aria-hidden />
-            <Trans comment="打开当前模型的思考强度与容量编辑表单">
-              配置参数
-            </Trans>
-          </Button>
+        </CollapsibleTrigger>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {!isDefault ? (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               disabled={busy}
@@ -201,9 +217,9 @@ export function LlmModelProbeRow({
             </Button>
           ) : null}
           <Button
-            variant="outline"
+            type="button"
+            variant={running ? "secondary" : "outline"}
             size="sm"
-            className="ml-auto"
             disabled={busy && !running}
             aria-disabled={stopping || undefined}
             aria-label={
@@ -240,9 +256,46 @@ export function LlmModelProbeRow({
               </Trans>
             )}
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={busy}
+                  aria-label={t({
+                    message: `模型 ${model.name} 的更多操作`,
+                    comment: "模型行右侧更多菜单按钮的无障碍标签",
+                  })}
+                />
+              }
+            >
+              <EllipsisIcon aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onEdit}>
+                <SlidersHorizontalIcon aria-hidden />
+                <Trans comment="打开当前模型的思考强度与容量编辑表单">
+                  配置参数
+                </Trans>
+              </DropdownMenuItem>
+              {onRemove ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={onRemove}>
+                    <TrashIcon aria-hidden />
+                    <Trans comment="从已保存的连接中移除此模型">移除模型</Trans>
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
+      </div>
+      <CollapsibleContent className="border-t border-border/50 bg-muted/20 px-4 py-3">
         {progress && !running ? (
-          <p className="pt-2 text-xs font-medium">
+          <p className="pb-2 text-xs font-medium">
             {t(progressLabels[progress.outcome])}
           </p>
         ) : null}
@@ -252,7 +305,7 @@ export function LlmModelProbeRow({
               message: "诊断记录",
               comment: "模型分项诊断结果列表名称",
             })}
-            className="list-disc divide-y divide-border pt-2 text-xs marker:text-transparent"
+            className="list-disc divide-y divide-border/70 text-xs marker:text-transparent"
           >
             {probeKinds.map((kind) => {
               const result = results.find((probe) => probe.kind === kind);
@@ -329,7 +382,13 @@ export function LlmModelProbeRow({
               );
             })}
           </ul>
-        ) : null}
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            <Trans>
+              尚未运行能力测试，点击右侧「运行测试」可检查连接、工具调用与结构化输出。
+            </Trans>
+          </p>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );

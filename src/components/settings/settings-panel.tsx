@@ -1,11 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
-import { AppState } from "@/components/app-state";
 import {
   AudioWaveformIcon,
   FolderIcon,
-  GlobeIcon,
   InfoIcon,
   IntegrationPlugIcon,
   KeyboardIcon,
@@ -22,7 +20,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
-import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -48,10 +46,8 @@ export function SettingsPanel({
   section: SettingsSection;
 }) {
   const content = useRef<HTMLElement>(null);
-  const [query, setQuery] = useState("");
   useLayoutEffect(() => {
     if (!active || !content.current) return;
-    setQuery("");
     content.current.scrollTop = 0;
     const panel =
       section === "models"
@@ -111,11 +107,6 @@ export function SettingsPanel({
       icon: AudioWaveformIcon,
     },
     {
-      id: "language",
-      label: t({ comment: "设置类别，界面语言", message: "语言" }),
-      icon: GlobeIcon,
-    },
-    {
       id: "shortcuts",
       label: t({ comment: "设置类别，键盘操作", message: "快捷键" }),
       icon: KeyboardIcon,
@@ -132,7 +123,7 @@ export function SettingsPanel({
   const themes = [
     { value: "light", label: t({ comment: "应用外观选项", message: "浅色" }) },
     { value: "dark", label: t({ comment: "应用外观选项", message: "深色" }) },
-  ];
+  ] as const;
   const languageItems = Object.entries(locales).map(([value, label]) => ({
     value,
     label,
@@ -141,99 +132,50 @@ export function SettingsPanel({
     categories.find((category) => category.id === section) ?? categories[0];
   // 未知分区（如手输的 ?section=xxx）回落到第一个分类，不留空白面板。
   const activeSection = activeCategory.id;
-  const visibleCategories = categories.filter((category) =>
-    category.label
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
-  );
   return (
     <SettingsColumns
       active={active}
       navigation={
-        <>
-          <div className="flex min-h-14 items-center px-3">
-            <SearchInput
-              className="w-full"
-              variant="quiet"
-              value={query}
-              onValueChange={setQuery}
-              aria-label={t({
-                comment: "筛选完整设置左侧的分类导航",
-                message: "搜索设置分类",
+        <nav
+          aria-label={t({
+            comment: "完整设置左侧的分类导航",
+            message: "设置分类",
+          })}
+          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-3"
+        >
+          {categories.map((category) => (
+            <Link
+              key={category.id}
+              to="/settings"
+              search={(previous) => ({ ...previous, section: category.id })}
+              state={(previous) => ({
+                settingsOrigin: previous.settingsOrigin,
               })}
-              placeholder={t({
-                comment: "设置分类搜索输入提示",
-                message: "搜索设置…",
+              replace
+              activeOptions={{ exact: true }}
+              className={buttonVariants({
+                variant: category.id === activeSection ? "secondary" : "ghost",
+                size: null,
+                className:
+                  "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left transition-none aria-[current=page]:bg-foreground/8",
               })}
-            />
-          </div>
-          <nav
-            aria-label={t({
-              comment: "完整设置左侧的分类导航",
-              message: "设置分类",
-            })}
-            className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2"
-          >
-            {visibleCategories.map((category) => (
-              <Link
-                key={category.id}
-                to="/settings"
-                search={(previous) => ({ ...previous, section: category.id })}
-                state={(previous) => ({
-                  settingsOrigin: previous.settingsOrigin,
-                })}
-                replace
-                activeOptions={{ exact: true }}
-                className={buttonVariants({
-                  variant:
-                    category.id === activeSection ? "secondary" : "ghost",
-                  size: null,
-                  className:
-                    "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left transition-none aria-[current=page]:bg-foreground/8",
-                })}
-                aria-current={
-                  category.id === activeSection ? "page" : undefined
+              aria-current={category.id === activeSection ? "page" : undefined}
+            >
+              <span
+                className={
+                  category.id === activeSection
+                    ? undefined
+                    : "text-muted-foreground"
                 }
-                onClick={() => setQuery("")}
               >
-                <span
-                  className={
-                    category.id === activeSection
-                      ? undefined
-                      : "text-muted-foreground"
-                  }
-                >
-                  <category.icon data-icon="inline-start" />
-                </span>
-                <span className="min-w-0 whitespace-normal">
-                  {category.label}
-                </span>
-              </Link>
-            ))}
-            {visibleCategories.length === 0 && (
-              <AppState
-                kind="search"
-                compact
-                title={<Trans>没有匹配的设置分类</Trans>}
-                actions={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setQuery("")}
-                  >
-                    <Trans comment="重置设置分类搜索关键词">清除搜索</Trans>
-                  </Button>
-                }
-              />
-            )}
-            {query.trim() !== "" && (
-              <p role="status" className="sr-only">
-                {/* 读屏播报：筛选结果数量 */}
-                {t`${visibleCategories.length} 个匹配的设置分类`}
-              </p>
-            )}
-          </nav>
-        </>
+                <category.icon data-icon="inline-start" />
+              </span>
+              <span className="min-w-0 whitespace-normal">
+                {category.label}
+              </span>
+            </Link>
+          ))}
+        </nav>
       }
     >
       <main
@@ -263,10 +205,10 @@ export function SettingsPanel({
             hidden={activeSection === "models" || activeSection === "storage"}
           >
             {activeSection === "general" && (
-              <FieldGroup className="py-2">
-                <Field orientation="responsive">
+              <FieldGroup className="gap-0 divide-y divide-border/60">
+                <Field orientation="responsive" className="py-4 first:pt-2">
                   <FieldContent>
-                    <FieldLabel htmlFor="theme">
+                    <FieldLabel id="settings-theme-label">
                       <Trans comment="外观选择框标签">主题</Trans>
                     </FieldLabel>
                     <FieldDescription id="settings-theme-description">
@@ -274,37 +216,17 @@ export function SettingsPanel({
                     </FieldDescription>
                   </FieldContent>
                   <div className="min-w-0 shrink-0">
-                    <Select
-                      items={themes}
+                    <SegmentedControl
+                      id="theme"
+                      options={themes}
                       value={theme}
-                      onValueChange={(value) => {
-                        if (value) setTheme(value);
-                      }}
-                    >
-                      <SelectTrigger
-                        id="theme"
-                        aria-describedby="settings-theme-description"
-                        className="w-44 max-w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {themes.map(({ value, label }) => (
-                            <SelectItem key={value} value={value}>
-                              {label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                      onValueChange={setTheme}
+                      aria-labelledby="settings-theme-label"
+                      aria-describedby="settings-theme-description"
+                    />
                   </div>
                 </Field>
-              </FieldGroup>
-            )}
-            {activeSection === "language" && (
-              <FieldGroup className="py-2">
-                <Field orientation="responsive">
+                <Field orientation="responsive" className="py-4">
                   <FieldContent>
                     <FieldLabel htmlFor="locale">
                       <Trans comment="界面语言选择框标签">界面语言</Trans>
@@ -341,31 +263,42 @@ export function SettingsPanel({
                     </Select>
                   </div>
                 </Field>
-                {languageBusy && (
-                  <p role="status" className="text-xs text-muted-foreground">
-                    <Trans>正在切换语言…</Trans>
-                  </p>
-                )}
-                {languageFailed && (
-                  <Alert variant="destructive">
-                    <AlertTitle>
-                      <Trans>语言切换失败</Trans>
-                    </AlertTitle>
-                    <AlertDescription>
-                      <Trans>已保留原来的界面语言，请检查连接后重试。</Trans>
-                      <div className="mt-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void changeLanguage(attemptedLanguage)}
-                        >
-                          <Trans comment="重新加载刚才选择的界面语言">
-                            重试切换
+                {(languageBusy || languageFailed) && (
+                  <div className="space-y-3 pt-4">
+                    {languageBusy && (
+                      <p
+                        role="status"
+                        className="text-xs text-muted-foreground"
+                      >
+                        <Trans>正在切换语言…</Trans>
+                      </p>
+                    )}
+                    {languageFailed && (
+                      <Alert variant="destructive">
+                        <AlertTitle>
+                          <Trans>语言切换失败</Trans>
+                        </AlertTitle>
+                        <AlertDescription>
+                          <Trans>
+                            已保留原来的界面语言，请检查连接后重试。
                           </Trans>
-                        </Button>
-                      </div>
-                    </AlertDescription>
-                  </Alert>
+                          <div className="mt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                void changeLanguage(attemptedLanguage)
+                              }
+                            >
+                              <Trans comment="重新加载刚才选择的界面语言">
+                                重试切换
+                              </Trans>
+                            </Button>
+                          </div>
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </div>
                 )}
               </FieldGroup>
             )}

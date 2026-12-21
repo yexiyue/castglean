@@ -11,7 +11,7 @@ try {
   let dialog = page.getByRole("region", { name: "Heart" });
   await dialog.getByRole("textbox", { name: "试听文本" }).fill("预置声音草稿");
   await page.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: "我的音色" }).click();
+  await page.getByRole("tab", { name: "音色库" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   dialog = page.getByRole("region", { name: "山风" });
   const libraryText = dialog.getByRole("textbox", { name: "试听文本" });
@@ -23,7 +23,7 @@ try {
   dialog = page.getByRole("region", { name: "Heart" });
   assert.equal(await dialog.getByRole("textbox", { name: "试听文本" }).inputValue(), "预置声音草稿");
   await page.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: "我的音色" }).click();
+  await page.getByRole("tab", { name: "音色库" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   assert.equal(await page.getByRole("region", { name: "山风" }).getByRole("textbox", { name: "试听文本" }).inputValue(), "库音色草稿");
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "start_voice_job")), false);

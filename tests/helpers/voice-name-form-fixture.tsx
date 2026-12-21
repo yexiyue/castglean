@@ -2,7 +2,7 @@ import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { LibraryVoiceDescriptionEditor, LibraryVoiceEditor } from "../../src/components/voices/library-voice-editor";
+import { InlineVoiceNameEditor, LibraryVoiceDescriptionEditor } from "../../src/components/voices/library-voice-editor";
 import { commands } from "../../src/lib/bindings";
 import { messages } from "../../src/locales/zh/messages.po";
 import { messages as englishMessages } from "../../src/locales/en/messages.po";
@@ -27,7 +27,7 @@ function Fixture() {
   return (
     <main>
       <button type="button" onClick={() => i18n.activate(i18n.locale === "zh" ? "en" : "zh")}>Switch language</button>
-      <LibraryVoiceEditor
+      <InlineVoiceNameEditor
         name={name}
         savedName={saved}
         onNameChange={setName}
@@ -35,7 +35,7 @@ function Fixture() {
           setSubmissions((previous) => [...previous, name]);
           setSaved(name.trim());
         }}
-        onReset={() => setName(saved)}
+        onCancel={() => setName(saved)}
       />
       <output aria-label="submissions">{JSON.stringify(submissions)}</output>
       <LibraryVoiceDescriptionEditor voiceId="voice-a" saved="初始描述" />

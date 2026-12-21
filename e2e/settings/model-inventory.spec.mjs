@@ -14,17 +14,13 @@ async function open(page, route) {
 
 test("one local inventory follows the reader between models and voices", async ({ page }) => {
   const meter = await open(page, "/models?theme=dark");
-  const bar = meter.getByRole("progressbar", { name: "正在检查本机语音模型" });
+  const bar = meter.getByRole("progressbar");
   await check(page, 0);
   await expect(bar).toHaveAttribute("aria-valuenow", "0");
   await check(page, 3);
   await expect(bar).toHaveAttribute("aria-valuenow", "3");
   await expect(bar).toHaveAttribute("aria-valuemax", "11");
-  const ratio = await bar.locator('[data-slot="progress-indicator"]').evaluate(el =>
-    el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width,
-  );
-  expect(ratio).toBeCloseTo(3 / 11, 3);
-  await expect(meter).toContainText("3 / 11");
+  await expect(meter).toContainText("3/11");
   await expect(meter).not.toContainText(/%|下载|已就绪/);
   await page.getByRole("navigation", { name: "应用导航" }).getByRole("link", { name: "音色中心" }).click();
   await expect(page).toHaveURL(/\/voices/);
@@ -32,10 +28,8 @@ test("one local inventory follows the reader between models and voices", async (
   await expect(bar).toHaveAttribute("aria-valuenow", "8");
   await expect(page.getByRole("button", { name: /^打开音色「Heart」/ })).toHaveCount(0);
   await check(page, 11);
-  const pending = meter.getByRole("progressbar", { name: "正在读取本机模型" });
-  await expect(pending).toBeVisible();
-  expect(await pending.getAttribute("aria-valuenow")).toBeNull();
-  await expect(meter).not.toContainText("11 / 11");
+  await expect(meter).toHaveCount(0);
+  await expect(page.locator('[data-slot="list-toolbar"]').getByRole("status").filter({ hasText: "正在读取预置音色…" })).toBeVisible();
   await expect(page.locator('[data-slot="list-results"]').first()).toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => window.fixture.releaseModelRead());
   await expect(page.getByRole("button", { name: /^打开音色「Heart」/ })).toBeVisible();
@@ -65,12 +59,11 @@ test("an interrupted scan can retry and ignores the old channel", async ({ page 
 
 test("reading settings switch from unknown to measured checks in English", async ({ page }) => {
   const meter = await open(page, "/settings?locale=en&section=speech&speechCandidates=1");
-  const waiting = meter.getByRole("progressbar", { name: "Reading local models" });
-  await expect(waiting).toBeVisible();
-  expect(await waiting.getAttribute("aria-valuenow")).toBeNull();
+  await expect(meter).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Loading narration models…" }).first()).toBeVisible();
   await check(page, 4);
-  await expect(meter.getByRole("progressbar", { name: "Checking local speech models" })).toBeVisible();
-  await expect(meter).toContainText("4 / 11");
+  await expect(meter.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "4");
+  await expect(meter).toContainText("4/11");
   await page.evaluate(() => window.fixture.releaseModelRead());
   await expect(meter).toHaveCount(0);
 });
@@ -110,7 +103,7 @@ for (const route of ["models", "voices"]) {
     expect(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(row).toBeVisible();
     await expect(list).not.toHaveAttribute("inert", "");
-    await expect(page.locator('[data-slot="model-inventory"]')).toHaveCount(0);
+    await expect(toolbar.locator('[data-slot="model-inventory"]')).toBeVisible();
     await page.evaluate(() => window.fixture.releaseModelRead());
     await expect(toolbar.getByRole("progressbar")).toHaveCount(0);
   });
@@ -119,7 +112,7 @@ for (const route of ["models", "voices"]) {
 test("a cache change cannot reuse an old inventory count or its delayed snapshot", async ({ page }) => {
   const meter = await open(page, "/models?locale=zh");
   await check(page, 4);
-  await expect(meter).toContainText("4 / 11");
+  await expect(meter).toContainText("4/11");
   await page.evaluate(async () => {
     const { invalidateModelCache } = await import("/src/hooks/use-model-resources.ts");
     const { modelChannel, releaseModelRead } = window.fixture;
@@ -128,11 +121,11 @@ test("a cache change cannot reuse an old inventory count or its delayed snapshot
     modelChannel.onmessage({ type: "inventory", checked: 10, total: 11 });
     releaseModelRead();
   });
-  await expect(meter.getByRole("progressbar", { name: "正在读取本机模型" })).toBeVisible();
-  await expect(meter).not.toContainText("/ 11");
+  await expect(meter).toHaveCount(0);
+  await expect(page.locator('[data-slot="list-toolbar"]').getByRole("status").filter({ hasText: "正在读取模型目录…" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Kokoro", exact: true })).toHaveCount(0);
   await check(page, 1, 6);
-  await expect(meter).toContainText("1 / 6");
+  await expect(meter).toContainText("1/6");
   await page.evaluate(() => window.fixture.releaseModelRead());
   await expect(meter).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Kokoro", exact: true })).toBeVisible();

@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { ImportVoiceEntry } from "@/lib/bindings";
 import { voiceConflictMessages } from "@/lib/voice-messages";
+import { voiceOriginLabel } from "@/lib/voice-origin";
 import { VoiceTerms } from "./official-voice-details";
 
 export function ImportVoiceRow({
@@ -25,7 +26,7 @@ export function ImportVoiceRow({
   onCheckedChange: (checked: boolean) => void;
   children: ReactNode;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const sources = entry.sources
     .map((index) => filenames?.[index])
     .filter(Boolean);
@@ -55,11 +56,7 @@ export function ImportVoiceRow({
             <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
               {(entry.voice.duration ?? 0).toFixed(1)} s ·{" "}
               {((entry.voice.bytes ?? 0) / 1024).toFixed(1)} KiB ·{" "}
-              {entry.voice.source ??
-                t({
-                  comment: "音色来自用户参考录音",
-                  message: "参考录音",
-                })}
+              {voiceOriginLabel(entry.voice.origin, i18n)}
             </span>
           </span>
         </Label>

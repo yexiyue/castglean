@@ -277,7 +277,7 @@ test("speech settings fit zh and en in light and dark", async ({ flowBrowser: br
 
 test("speech settings switch narration tone analysis mode, recover from errors, and follow host events", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
-  await page.goto(`${SPEECH}&emotionModel=1`);
+  await page.goto(`${SPEECH}&emotionModel=1&traits`);
   const styleSection = page.locator('[data-slot="settings-style-analysis"]');
   const trigger = styleSection.getByRole("combobox", { name: "朗读语气分析方式" });
   await expect(trigger).toContainText("优先本地模型（未下载时用 LLM）");

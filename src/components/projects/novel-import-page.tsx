@@ -7,7 +7,6 @@ import { z } from "zod";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import {
   BookOpenIcon,
-  CheckIcon,
   FilesIcon,
   FileTextIcon,
   FileUploadIcon,
@@ -17,22 +16,27 @@ import {
 } from "@/components/icons";
 import { PageShell } from "@/components/page-shell";
 import { ImportDropzone } from "@/components/projects/import-dropzone";
-import { ImportFileRow } from "@/components/projects/import-file-row";
+import {
+  type CompletedFileItem,
+  ImportFileRow,
+  type ImportRowStatus,
+} from "@/components/projects/import-file-row";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldError,
-  FieldGroup,
   FieldLabel,
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
+import { toast } from "@/components/ui/toast";
 import { useDragImport } from "@/hooks/use-drag-import";
 import {
   commands,
@@ -55,9 +59,31 @@ import {
   useLocalProjects,
 } from "@/lib/local-projects";
 import { formatBytes } from "@/lib/models";
-import { cn } from "@/lib/utils";
 
 type ImportMode = ImportSession["mode"];
+
+type ActiveBatch = {
+  completedBefore: CompletedFileItem[];
+  files: FilePreview[];
+  doneIds: Set<string>;
+  mode: ImportMode;
+  startedAsNewBook: boolean;
+};
+
+type QueueEntry =
+  | {
+      kind: "done";
+      id: string;
+      completed: CompletedFileItem;
+      file?: FilePreview;
+    }
+  | {
+      kind: "pending";
+      id: string;
+      file: FilePreview;
+      pendingIndex: number;
+      status: Exclude<ImportRowStatus, "done">;
+    };
 
 const importSchema = z
   .object({
@@ -172,6 +198,8 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [activeBatch, setActiveBatch] = useState<ActiveBatch | null>(null);
   const [progress, setProgress] = useState<{
     current: number;
     total: number;
@@ -179,6 +207,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   } | null>(null);
   const [navigationBlocked, setNavigationBlocked] = useState(false);
   const importingRef = useRef(false);
+  const finishSeparateCountRef = useRef<number | null>(null);
   const [refreshId, setRefreshId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -363,6 +392,17 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     });
   }
 
+  function openShelfWithToast(bookCount: number) {
+    toast.add({
+      type: "success",
+      title: t`已导入 ${bookCount} 本书`,
+    });
+    return navigate({
+      to: "/",
+      replace: true,
+    });
+  }
+
   function finishBatchIfEmpty(value: ImportSession): void {
     if (value.files.length) return;
     value.completed = [];
@@ -379,23 +419,37 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   ): Promise<void> {
     let project = current;
     let firstId = current?.id;
+    const modeAtStart = session.mode;
+    const completedBefore = [...session.completed];
+    const totalBooksInBatch = completedBefore.length + files.length;
+    const doneIds = new Set<string>(completedBefore.map((item) => item.id));
+    let failed = false;
+    let refreshFailed = false;
     importingRef.current = true;
     if (mounted.current) {
       setImporting(true);
+      setFinishing(false);
       setNavigationBlocked(false);
+      setActiveBatch({
+        completedBefore,
+        files: [...files],
+        doneIds: new Set(doneIds),
+        mode: modeAtStart,
+        startedAsNewBook: !appendTarget,
+      });
     }
     try {
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
         if (mounted.current) {
           setProgress({
-            current: index + 1,
-            total: files.length,
+            current: completedBefore.length + index + 1,
+            total: totalBooksInBatch,
             fileId: file.id,
           });
         }
         try {
-          if (session.mode === "separate") {
+          if (modeAtStart === "separate") {
             const existing = session.bookDrafts[file.id];
             const bookTitle =
               stripTxtExtension(file.filename) ||
@@ -417,6 +471,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           const revision = await importSource(project, file);
           project = { ...project, revision };
         } catch (cause) {
+          failed = true;
           updateImportSession(session, (value) => {
             value.errors[file.id] =
               typeof cause === "string" ? cause : "unknown";
@@ -426,11 +481,19 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           }
           throw cause;
         }
+        doneIds.add(file.id);
+        if (mounted.current) {
+          setActiveBatch((previous) =>
+            previous ? { ...previous, doneIds: new Set(doneIds) } : previous,
+          );
+        }
         updateImportSession(session, (value) => {
           value.files = value.files.filter((f) => f.id !== file.id);
           value.completed.push({
             id: file.id,
             filename: file.filename,
+            bytes: file.bytes,
+            encoding: file.encoding,
           });
           delete value.errors[file.id];
           delete value.operations[file.id];
@@ -440,6 +503,9 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
         try {
           project = await commands.localProjectSnapshot(project.id);
         } catch {
+          refreshFailed = true;
+          finishSeparateCountRef.current =
+            modeAtStart === "separate" ? totalBooksInBatch : null;
           if (mounted.current) {
             if (project.id === firstId) setCurrent(project);
             setRefreshId(project.id);
@@ -458,23 +524,32 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
         setImporting(false);
         setProgress(null);
         setNavigationBlocked(false);
+        if (failed) {
+          setActiveBatch(null);
+          setFinishing(false);
+        } else if (!refreshFailed) {
+          setFinishing(true);
+        }
       }
     }
     if (firstId) {
       session.autoTitle = "";
       setDraft({ title: "", description: "" });
-      await openChapters(firstId);
+      if (modeAtStart === "separate") {
+        await openShelfWithToast(totalBooksInBatch);
+      } else {
+        await openChapters(firstId);
+      }
     }
   }
 
   /**
    * 按钮选择与拖放共用的接收路径：
-   * - 单个无乱码 TXT（无论 UTF-8 还是 GB18030/GBK）在新建整本模式下直接导入进章节；
-   * - 其余情况加入待确认队列，含数字编号且未手动调序时自动按自然数字序排列，并推断公共书名。
+   * 统一加入待确认队列，含数字编号且未手动调序时自动按自然数字序排列，并推断默认书名，
+   * 方便用户确认或修改书名、编码和导入方式后再提交。
    */
   async function acceptSelected(selected: FilePreview[]): Promise<void> {
     if (!selected.length) return;
-    const hadPending = session.files.length > 0;
     const combined = [...session.files, ...selected];
     const nextFiles = session.manualOrder
       ? combined
@@ -483,18 +558,6 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       value.files = nextFiles;
     });
     syncAutoTitle(nextFiles);
-    const [file] = selected;
-    if (
-      !current &&
-      !requestedDraft &&
-      session.mode === "book" &&
-      !hadPending &&
-      selected.length === 1 &&
-      !hasGarbledSamples(file.samples)
-    ) {
-      const title = draft.title.trim() || inferBookTitle(selected);
-      if (title) await importFiles(title, selected);
-    }
   }
 
   async function selectSources(
@@ -533,8 +596,14 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     else accept(next);
     setRefreshId(null);
     if (refreshId && !session.files.length) {
+      const separateCount = finishSeparateCountRef.current;
+      finishSeparateCountRef.current = null;
       setDraft({ title: "", description: "" });
-      await openChapters(current?.id ?? id);
+      if (separateCount) {
+        await openShelfWithToast(separateCount);
+      } else {
+        await openChapters(current?.id ?? id);
+      }
       return;
     }
     setProjectState("ready");
@@ -572,6 +641,16 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
         document.querySelector<HTMLElement>(selector)?.focus();
       });
     }
+  }
+
+  function restoreNaturalOrder(): void {
+    if (busy || hostOperationsPending || pending.length < 2) return;
+    const sorted = sortNumberedFiles(pending);
+    updateImportSession(session, (value) => {
+      value.manualOrder = false;
+      value.files = sorted;
+    });
+    syncAutoTitle(sorted);
   }
 
   function changeFileEncoding(file: FilePreview, encoding: string): void {
@@ -710,13 +789,92 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   const modeLocked = importModeLocked(session);
   const allowSeparate =
     !requestedDraft && (!current || session.mode === "separate");
+
+  // 统一队列模型：导入中与收尾期固定按批次原始顺序原地更新状态，条目不会逐个消失或闪回空态。
+  const queueEntries: QueueEntry[] = (() => {
+    if (activeBatch) {
+      const entries: QueueEntry[] = activeBatch.completedBefore.map((item) => ({
+        kind: "done",
+        id: item.id,
+        completed: item,
+      }));
+      for (const file of activeBatch.files) {
+        if (finishing || activeBatch.doneIds.has(file.id)) {
+          entries.push({
+            kind: "done",
+            id: file.id,
+            completed: {
+              id: file.id,
+              filename: file.filename,
+              bytes: file.bytes,
+              encoding: file.encoding,
+            },
+            file,
+          });
+        } else {
+          const pendingIndex = pending.findIndex((item) => item.id === file.id);
+          const status: Exclude<ImportRowStatus, "done"> =
+            importing && progress?.fileId === file.id
+              ? "importing"
+              : session.errors[file.id]
+                ? "failed"
+                : "queued";
+          entries.push({
+            kind: "pending",
+            id: file.id,
+            file,
+            pendingIndex: Math.max(pendingIndex, 0),
+            status,
+          });
+        }
+      }
+      return entries;
+    }
+    return [
+      ...session.completed.map(
+        (item): QueueEntry => ({
+          kind: "done",
+          id: item.id,
+          completed: item,
+        }),
+      ),
+      ...pending.map(
+        (file, pendingIndex): QueueEntry => ({
+          kind: "pending",
+          id: file.id,
+          file,
+          pendingIndex,
+          status: session.errors[file.id] ? "failed" : "queued",
+        }),
+      ),
+    ];
+  })();
+
+  const hasQueue = queueEntries.length > 0;
+  const doneCount = queueEntries.filter((entry) => entry.kind === "done").length;
+  const totalCount = queueEntries.length;
+  const progressPercent =
+    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const showTargetOrTitle =
     Boolean(appendTarget) ||
-    (pending.length > 0 && session.mode !== "separate");
-  const totalBytes = pending.reduce((sum, file) => sum + file.bytes, 0);
+    (hasQueue && (activeBatch?.mode ?? session.mode) !== "separate");
+  const showAppendBanner = Boolean(appendTarget) && !activeBatch?.startedAsNewBook;
+  const totalBytes = queueEntries.reduce(
+    (sum, entry) =>
+      sum + (entry.kind === "done" ? entry.completed.bytes : entry.file.bytes),
+    0,
+  );
   const garbledCount = pending.filter((file) =>
     hasGarbledSamples(file.samples),
   ).length;
+  const canRestoreNaturalOrder =
+    session.manualOrder &&
+    !importing &&
+    !finishing &&
+    pending.length > 1 &&
+    sortNumberedFiles(pending).some(
+      (file, index) => file.id !== pending[index]?.id,
+    );
   // 文件级失败已写在所属文件下方；同一个原因不在页面顶部再报一次。
   const inlineError =
     error !== null &&
@@ -745,6 +903,9 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   }
 
   function renderSubmitLabel() {
+    if (finishing) {
+      return <Trans>正在打开…</Trans>;
+    }
     if (!importing) {
       return <Trans>导入 {{ count: pending.length }} 个文件</Trans>;
     }
@@ -793,7 +954,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
         <Button
           type="button"
           variant="outline"
-          className={pending.length === 0 ? "self-center" : "self-start"}
+          className={!hasQueue ? "self-center" : "self-start"}
           disabled={busy}
           onClick={() => void run(reloadProject)}
         >
@@ -814,16 +975,20 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           {current?.sources.length ? (
             <Button
               variant="ghost"
-              disabled={busy}
+              disabled={busy || finishing}
               onClick={() => void openChapters(current.id)}
             >
               <Trans>返回章节</Trans>
             </Button>
           ) : null}
-          {pending.length > 0 && (
+          {(pending.length > 0 || importing || finishing) && (
             // 主操作经 form 属性关联页面内的表单：文件再多也不用滚到底部才能提交。
-            <Button type="submit" form={formId} disabled={importing || !ready}>
-              {importing && (
+            <Button
+              type="submit"
+              form={formId}
+              disabled={importing || finishing || !ready}
+            >
+              {(importing || finishing) && (
                 <LoaderCircleIcon
                   data-icon="inline-start"
                   className="motion-safe:animate-spin"
@@ -841,147 +1006,131 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
             summary={<Trans>导入小说需要桌面应用。</Trans>}
           />
         </div>
-      ) : pending.length === 0 ? (
+      ) : !hasQueue ? (
         <div className="flex min-h-full w-full flex-col items-center justify-center px-5 py-10">
-          <div className="flex w-full max-w-xl flex-col gap-5">
-            {appendTarget && (
-              <div className="flex items-center justify-center gap-2 text-sm">
-                <span className="text-muted-foreground">
-                  <Trans comment="追加文件的目标书籍">导入到</Trans>
-                </span>
-                <span
-                  className="min-w-0 truncate font-medium"
-                  title={appendTarget.title}
-                >
-                  {appendTarget.title}
-                </span>
-              </div>
-            )}
+          <div className="flex w-full max-w-xl flex-col gap-4">
             {feedbackBanner}
-            <ImportDropzone disabled={!ready} onChoose={chooseFiles} />
-            <div className="flex flex-col gap-2">
-              <ImportModeSegmented
-                value={session.mode}
-                disabled={busy || projectState !== "ready" || modeLocked}
-                allowSeparate={allowSeparate}
-                describedBy={`${formId}-mode-description`}
-                fullWidth
-                onChange={(mode) => setImportMode(session, mode)}
-              />
-              <p
-                id={`${formId}-mode-description`}
-                className="text-center text-xs text-muted-foreground"
-              >
-                {modeHint}
-              </p>
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              {appendTarget && (
+                <div className="flex items-center justify-center gap-2 border-b border-border/70 bg-muted/25 px-5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">
+                    <Trans comment="追加文件的目标书籍">导入到</Trans>
+                  </span>
+                  <span
+                    className="min-w-0 truncate font-medium text-foreground"
+                    title={appendTarget.title}
+                  >
+                    {appendTarget.title}
+                  </span>
+                </div>
+              )}
+              <ImportDropzone disabled={!ready} onChoose={chooseFiles} />
+              <div className="flex flex-col gap-2.5 border-t border-border/70 bg-muted/20 px-5 py-4">
+                <ImportModeSegmented
+                  value={session.mode}
+                  disabled={busy || projectState !== "ready" || modeLocked}
+                  allowSeparate={allowSeparate}
+                  describedBy={`${formId}-mode-description`}
+                  fullWidth
+                  onChange={(mode) => setImportMode(session, mode)}
+                />
+                <p
+                  id={`${formId}-mode-description`}
+                  className="text-center text-xs text-muted-foreground"
+                >
+                  {modeHint}
+                </p>
+              </div>
             </div>
           </div>
         </div>
       ) : (
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-5">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-6">
           {feedbackBanner}
           <form
             id={formId}
             className="flex flex-col gap-6"
             onSubmit={form.handleSubmit(({ title }) => {
+              if (!pending.length) return;
               void run(async () => {
                 await importFiles(title, pending);
               });
             })}
           >
-            <div className="flex flex-col gap-2">
-              {showTargetOrTitle ? (
-                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
-                  {appendTarget ? (
-                    <Field>
-                      <FieldTitle>
-                        <Trans comment="追加文件的目标书籍">导入到</Trans>
-                      </FieldTitle>
-                      <p
-                        className="flex min-h-8 min-w-0 items-center truncate text-sm font-medium"
-                        title={appendTarget.title}
-                      >
-                        {appendTarget.title}
-                      </p>
-                    </Field>
-                  ) : (
-                    <Controller
-                      control={form.control}
-                      name="title"
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid}>
-                          <FieldLabel htmlFor={`${formId}-title`}>
-                            <Trans>书名</Trans>
-                          </FieldLabel>
-                          <Input
-                            name={field.name}
-                            value={field.value}
-                            ref={field.ref}
-                            onBlur={field.onBlur}
-                            id={`${formId}-title`}
-                            maxLength={80}
-                            disabled={busy}
-                            aria-invalid={fieldState.invalid}
-                            aria-describedby={
-                              fieldState.invalid
-                                ? `${formId}-title-error`
-                                : undefined
-                            }
-                            onChange={(event) => {
-                              field.onChange(event);
-                              setDraft((previous) => ({
-                                ...previous,
-                                title: event.target.value,
-                              }));
-                            }}
-                          />
-                          {fieldState.invalid && (
-                            <FieldError id={`${formId}-title-error`}>
-                              <Trans>请输入书名。</Trans>
-                            </FieldError>
-                          )}
-                        </Field>
-                      )}
-                    />
-                  )}
-                  <Field className="md:w-auto">
-                    <FieldTitle>
-                      <Trans comment="模式下拉的可见标签">TXT 导入方式</Trans>
-                    </FieldTitle>
-                    <ImportModeSegmented
-                      value={session.mode}
-                      disabled={busy || projectState !== "ready" || modeLocked}
-                      allowSeparate={allowSeparate}
-                      describedBy={`${formId}-mode-description`}
-                      onChange={(mode) => setImportMode(session, mode)}
-                    />
-                  </Field>
-                </div>
-              ) : (
-                <FieldGroup layout="stack">
-                  <Field orientation="responsive">
-                    <FieldTitle>
-                      <Trans comment="模式下拉的可见标签">TXT 导入方式</Trans>
-                    </FieldTitle>
-                    <ImportModeSegmented
-                      value={session.mode}
-                      disabled={busy || projectState !== "ready" || modeLocked}
-                      allowSeparate={allowSeparate}
-                      describedBy={`${formId}-mode-description`}
-                      onChange={(mode) => setImportMode(session, mode)}
-                    />
-                  </Field>
-                </FieldGroup>
-              )}
-              <p
-                id={`${formId}-mode-description`}
-                className={cn(
-                  "text-xs text-muted-foreground",
-                  showTargetOrTitle && "md:text-right",
-                )}
-              >
-                {modeHint}
-              </p>
+            <div className="flex flex-col gap-4">
+              {showTargetOrTitle &&
+                (showAppendBanner && appendTarget ? (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">
+                      <Trans comment="追加文件的目标书籍">导入到</Trans>
+                    </span>
+                    <span
+                      className="min-w-0 truncate font-medium text-foreground"
+                      title={appendTarget.title}
+                    >
+                      {appendTarget.title}
+                    </span>
+                  </div>
+                ) : (
+                  <Controller
+                    control={form.control}
+                    name="title"
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={`${formId}-title`}>
+                          <Trans>书名</Trans>
+                        </FieldLabel>
+                        <Input
+                          name={field.name}
+                          value={field.value}
+                          ref={field.ref}
+                          onBlur={field.onBlur}
+                          id={`${formId}-title`}
+                          maxLength={80}
+                          disabled={busy || finishing}
+                          aria-invalid={fieldState.invalid}
+                          aria-describedby={
+                            fieldState.invalid
+                              ? `${formId}-title-error`
+                              : undefined
+                          }
+                          onChange={(event) => {
+                            field.onChange(event);
+                            setDraft((previous) => ({
+                              ...previous,
+                              title: event.target.value,
+                            }));
+                          }}
+                        />
+                        {fieldState.invalid && (
+                          <FieldError id={`${formId}-title-error`}>
+                            <Trans>请输入书名。</Trans>
+                          </FieldError>
+                        )}
+                      </Field>
+                    )}
+                  />
+                ))}
+              <Field>
+                <FieldTitle>
+                  <Trans comment="模式下拉的可见标签">TXT 导入方式</Trans>
+                </FieldTitle>
+                <ImportModeSegmented
+                  value={activeBatch?.mode ?? session.mode}
+                  disabled={
+                    busy || finishing || projectState !== "ready" || modeLocked
+                  }
+                  allowSeparate={allowSeparate}
+                  describedBy={`${formId}-mode-description`}
+                  onChange={(mode) => setImportMode(session, mode)}
+                />
+                <p
+                  id={`${formId}-mode-description`}
+                  className="text-xs text-muted-foreground"
+                >
+                  {modeHint}
+                </p>
+              </Field>
             </div>
             <section
               aria-labelledby={`${formId}-queue-heading`}
@@ -993,57 +1142,124 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
                     id={`${formId}-queue-heading`}
                     className="text-sm font-medium tabular-nums"
                   >
-                    <Trans>{{ count: pending.length }} 个文件</Trans>
+                    {importing || finishing ? (
+                      <Trans>
+                        已导入 {{ done: doneCount }} / {{ total: totalCount }}
+                      </Trans>
+                    ) : doneCount > 0 ? (
+                      <Trans>
+                        {{ count: totalCount }} 个文件（已导入 {{ done: doneCount }}）
+                      </Trans>
+                    ) : (
+                      <Trans>{{ count: totalCount }} 个文件</Trans>
+                    )}
                   </h2>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatBytes(totalBytes)}
                   </span>
-                  {garbledCount > 0 && (
+                  {!importing && !finishing && garbledCount > 0 && (
                     <Badge variant="warning">
                       <TriangleAlertIcon data-icon="inline-start" />
                       <Trans>{{ count: garbledCount }} 个疑似乱码</Trans>
                     </Badge>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    data-import-choose=""
-                    disabled={!ready}
-                    onClick={chooseFiles}
-                  >
-                    <PlusIcon data-icon="inline-start" />
-                    <Trans>添加文件</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || hostOperationsPending}
-                    onClick={(event) => clearPending(event.currentTarget)}
-                  >
-                    <Trans comment="清空待导入文件列表">清空</Trans>
-                  </Button>
-                </div>
+                {!importing && !finishing && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {canRestoreNaturalOrder && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || hostOperationsPending}
+                        onClick={restoreNaturalOrder}
+                      >
+                        <Trans>按编号排序</Trans>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-import-choose=""
+                      disabled={!ready}
+                      onClick={chooseFiles}
+                    >
+                      <PlusIcon data-icon="inline-start" />
+                      <Trans>添加文件</Trans>
+                    </Button>
+                    {pending.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || hostOperationsPending}
+                        onClick={(event) => clearPending(event.currentTarget)}
+                      >
+                        <Trans comment="清空待导入文件列表">清空</Trans>
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
-              <ol className="divide-y divide-border/70 border-y border-border/70">
-                {pending.map((file, index) => {
+              {(importing || finishing) && (
+                <Progress
+                  aria-label={t`导入进度`}
+                  value={progressPercent}
+                />
+              )}
+              <ol className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card">
+                {queueEntries.map((entry, index) => {
+                  if (entry.kind === "done") {
+                    return (
+                      <ImportFileRow
+                        key={entry.id}
+                        formId={formId}
+                        completed={entry.completed}
+                        file={entry.file}
+                        index={index}
+                        total={totalCount}
+                        split={split}
+                        status="done"
+                        expanded={false}
+                        busy={busy}
+                        locked
+                        hostPending={hostOperationsPending}
+                        allMatchEncoding
+                        errorMessage={null}
+                        retryUnconfirmed={false}
+                        onExpandedChange={() => {}}
+                        onMove={moveFile}
+                        onChangeEncoding={changeFileEncoding}
+                        onApplyEncodingToAll={applyEncodingToAll}
+                        onRemove={removeFile}
+                      />
+                    );
+                  }
+                  const { file, pendingIndex, status } = entry;
                   const failureCode = session.errors[file.id];
                   const garbled = hasGarbledSamples(file.samples);
                   const autoExpand =
-                    pending.length === 1 || garbled || Boolean(failureCode);
+                    (!importing && !finishing && totalCount === 1) ||
+                    garbled ||
+                    Boolean(failureCode);
                   return (
                     <ImportFileRow
                       key={file.id}
                       formId={formId}
                       file={file}
                       index={index}
-                      total={pending.length}
+                      total={totalCount}
+                      pendingIndex={pendingIndex}
+                      pendingTotal={pending.length}
                       split={split}
-                      expanded={expandedIds[file.id] ?? autoExpand}
-                      active={importing && progress?.fileId === file.id}
+                      status={status}
+                      batchRunning={importing || finishing}
+                      expanded={
+                        status === "importing"
+                          ? Boolean(expandedIds[file.id])
+                          : (expandedIds[file.id] ?? autoExpand)
+                      }
                       busy={busy}
                       locked={Boolean(session.operations[file.id])}
                       hostPending={hostOperationsPending}
@@ -1067,24 +1283,6 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
                 })}
               </ol>
             </section>
-            {session.completed.length > 0 && (
-              <div className="flex flex-col gap-1.5 pt-1">
-                {session.completed.map(({ id, filename }) => (
-                  <p
-                    key={id}
-                    className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
-                  >
-                    <CheckIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="wrap-anywhere">
-                      <Trans>已导入：{filename}</Trans>
-                    </span>
-                  </p>
-                ))}
-              </div>
-            )}
           </form>
         </div>
       )}

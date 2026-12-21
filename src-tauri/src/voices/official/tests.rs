@@ -291,7 +291,15 @@ fn cancelled_selection_and_restart_after_import_as_new() {
         fingerprint: refreshed[0].fingerprint().into(),
         mode: crate::voices::PersonalCasting::Female,
     };
-    state.set_permission(grant).unwrap();
+    assert!(
+        state
+            .set_permission(
+                &expanded.load().unwrap().reserved_fingerprints(),
+                grant.clone()
+            )
+            .is_err()
+    );
+    state.set_permission(&Default::default(), grant).unwrap();
     let candidates =
         |release: Pin| state.casting_candidates(release.load().unwrap().reviewed(&state, base));
     let current = candidates(expanded);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const library = "/voices?fixture=desktop&manyVoices=1&library=mine";
+const library = "/voices?fixture=desktop&manyVoices=1&library=library";
 
 async function expectSameBounds(button, before) {
   // The press animation can still be settling when the host reports progress.
@@ -59,6 +59,7 @@ async function installExportFixture(page) {
 test("batch export stays in place, reads real stages and retries the same selection", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 680 });
   await page.goto(library);
+  await page.getByRole("button", { name: "选择", exact: true }).click();
   const first = page.getByRole("checkbox", { name: "选择音色「海潮」" });
   const second = page.getByRole("checkbox", { name: "选择音色「山风」" });
   await first.check();
@@ -122,22 +123,19 @@ test("the voice detail owns its export and restores the action when the picker c
   await page.goto(`${library}&locale=en&theme=dark`);
   await page.getByRole("button", { name: /View.*海潮/ }).first().click();
   const dialog = page.getByRole("region", { name: "海潮", exact: true });
-  await dialog.getByRole("button", { name: "Manage voice", exact: true }).click();
-  const management = page.getByRole("dialog", { name: "Manage voice", exact: true });
-  const slot = management.locator('[data-slot="voice-export-control"]');
-  const action = slot.getByRole("button", { name: "Export voice bundle", exact: true });
-  await expect(action).toBeVisible();
+  const menuTrigger = dialog.getByRole("button", { name: "More actions for voice “海潮”", exact: true });
+  await expect(menuTrigger).toBeVisible();
   await installExportFixture(page);
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = true; });
-  await action.click();
-  await expect(action).toBeEnabled();
+  await menuTrigger.click();
+  await page.getByRole("menuitem", { name: "Export voice bundle", exact: true }).click();
+  const slot = dialog.locator('[data-slot="voice-export-control"]');
   await expect(slot.getByRole("progressbar")).toHaveCount(0);
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = false; });
-  await action.click();
+  await menuTrigger.click();
+  await page.getByRole("menuitem", { name: "Export voice bundle", exact: true }).click();
   await expect(slot.getByRole("progressbar")).toBeVisible();
   await expect(slot.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
-  await management.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(management).toBeHidden();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Export tasks", exact: true }).click();

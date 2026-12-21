@@ -10,7 +10,12 @@ import {
   voiceStatusMessages,
   voiceTaskStageMessages,
 } from "@/lib/voice-messages";
-import type { VoiceError, VoiceTaskSnapshot } from "@/lib/voices";
+import {
+  type VoiceError,
+  type VoiceImportCounts,
+  type VoiceTaskSnapshot,
+  voiceImportOutcome,
+} from "@/lib/voices";
 
 const transferTitles = {
   Inspect: msg({ comment: "音色包导入前的检查任务", message: "检查音色包" }),
@@ -30,10 +35,61 @@ function transferStatus(task: VoiceTaskSnapshot) {
     case "Cancelled":
       return msg({ comment: "音色传输任务已经停止", message: "已取消" });
     case "Completed":
+      if (task.kind === "Import" && voiceImportOutcome(task).unfinished > 0)
+        return msg({
+          comment: "导入任务已结束，但仍有失败、取消或未执行的音色",
+          message: "尚有未完成项",
+        });
       if (task.kind !== "Inspect") return msg`处理完成`;
       if (task.preview) return msg`检查完成，等待选择音色`;
       return msg`检查完成`;
   }
+}
+
+/** 汇总只列数量不为零的结果：全为零的计数对谁都没有信息量。 */
+function ImportSummary({ counts }: { counts: VoiceImportCounts }) {
+  const { t } = useLingui();
+  const parts: string[] = [];
+  if (counts.Imported > 0)
+    parts.push(
+      t({
+        comment: "本次新写入音色库的音色数量",
+        message: `新导入 ${counts.Imported}`,
+      }),
+    );
+  if (counts.AlreadyPresent > 0)
+    parts.push(
+      t({
+        comment: "导入时已在音色库中的音色数量",
+        message: `已存在 ${counts.AlreadyPresent}`,
+      }),
+    );
+  if (counts.Skipped > 0)
+    parts.push(
+      t({
+        comment: "导入时按选择跳过的音色数量",
+        message: `跳过 ${counts.Skipped}`,
+      }),
+    );
+  if (counts.Failed > 0)
+    parts.push(
+      t({ comment: "导入失败的音色数量", message: `失败 ${counts.Failed}` }),
+    );
+  if (counts.Cancelled > 0)
+    parts.push(
+      t({
+        comment: "导入中途取消的音色数量",
+        message: `取消 ${counts.Cancelled}`,
+      }),
+    );
+  if (counts.NotAttempted > 0)
+    parts.push(
+      t({
+        comment: "因前面的音色失败或取消而没有执行的数目",
+        message: `未执行 ${counts.NotAttempted}`,
+      }),
+    );
+  return parts.join(" · ");
 }
 
 export function VoiceTransferFailure({
@@ -83,15 +139,10 @@ export function VoiceTransferFeedback({
   const { t } = useLingui();
   const running = task.state === "Running";
   const active = running || task.state === "Cancelling";
-  const counts = {
-    Imported: 0,
-    AlreadyPresent: 0,
-    Skipped: 0,
-    Failed: 0,
-    Cancelled: 0,
-    NotAttempted: 0,
-  };
-  for (const item of task.items) counts[item.status]++;
+  const outcome = voiceImportOutcome(task);
+  // 全部成功时逐项列表与汇总、行内安装状态完全重复，只在有未完成项时提供。
+  const showItems =
+    task.items.length > 0 && (task.kind !== "Import" || outcome.unfinished > 0);
   const failure = task.error ?? task.items.find((item) => item.error)?.error;
   const measured = running && task.stage !== "Completed";
   const processed =
@@ -117,11 +168,6 @@ export function VoiceTransferFeedback({
           detail={processed ? t`已处理 ${processed}` : null}
         />
       )}
-      {!measured && processed && (
-        <p className="text-xs text-muted-foreground tabular-nums">
-          <Trans>已处理 {processed}</Trans>
-        </p>
-      )}
       {failure && (
         <VoiceTransferFailure
           error={failure}
@@ -138,12 +184,8 @@ export function VoiceTransferFeedback({
         </p>
       )}
       {task.kind === "Import" && !active && task.items.length > 0 && (
-        <p className="text-sm leading-6">
-          <Trans comment="导入结果按实际逐项报告汇总，已存在不计为新导入">
-            新导入 {counts.Imported} · 已存在 {counts.AlreadyPresent} · 跳过{" "}
-            {counts.Skipped} · 失败 {counts.Failed} · 取消 {counts.Cancelled} ·
-            未执行 {counts.NotAttempted}
-          </Trans>
+        <p role="status" className="text-sm leading-6">
+          <ImportSummary counts={outcome.counts} />
         </p>
       )}
       {task.kind === "Export" &&
@@ -170,32 +212,6 @@ export function VoiceTransferFeedback({
             <Trans>请在我的音色中重新选择音色与保存位置，再次导出。</Trans>
           </p>
         )}
-      {task.items.length > 0 && (
-        <AuxiliaryDialog
-          title={
-            <>
-              {" "}
-              <Trans comment="展开逐项导入结果">查看每个音色的结果</Trans>{" "}
-            </>
-          }
-        >
-          <ul className="mt-2 max-h-48 divide-y overflow-y-auto">
-            {task.items.map((item) => (
-              <li key={item.entry} className="space-y-1 py-2">
-                <p className="wrap-break-word">
-                  {item.name} · {t(voiceStatusMessages[item.status])}
-                </p>
-                {item.files?.length > 0 && (
-                  <p className="text-xs wrap-break-word text-muted-foreground">
-                    <Trans>来源文件：{item.files.join("、")}</Trans>
-                  </p>
-                )}
-                {item.error && <VoiceTransferFailure error={item.error} />}
-              </li>
-            ))}
-          </ul>
-        </AuxiliaryDialog>
-      )}
       <div className="flex flex-wrap gap-2">
         {active ? (
           <Button
@@ -244,13 +260,13 @@ export function VoiceTransferFeedback({
                 ) : (
                   <Link
                     to="/voices"
-                    search={{ library: "mine" }}
+                    search={{ library: "library" }}
                     className={buttonVariants({
                       size: "sm",
                       variant: "outline",
                     })}
                   >
-                    <Trans comment="重新选择要导出的音色">前往我的音色</Trans>
+                    <Trans comment="重新选择要导出的音色">前往音色库</Trans>
                   </Link>
                 )
               ) : (
@@ -265,6 +281,32 @@ export function VoiceTransferFeedback({
                   </Trans>
                 </Button>
               ))}
+            {/* 放在操作行里保持内容宽度：直接落在纵向分节上会被拉伸成整宽。 */}
+            {showItems && (
+              <AuxiliaryDialog
+                title={
+                  <Trans comment="展开逐项导入结果">查看每个音色的结果</Trans>
+                }
+              >
+                <ul className="mt-2 max-h-48 divide-y overflow-y-auto">
+                  {task.items.map((item) => (
+                    <li key={item.entry} className="space-y-1 py-2">
+                      <p className="wrap-break-word">
+                        {item.name} · {t(voiceStatusMessages[item.status])}
+                      </p>
+                      {item.files?.length > 0 && (
+                        <p className="text-xs wrap-break-word text-muted-foreground">
+                          <Trans>来源文件：{item.files.join("、")}</Trans>
+                        </p>
+                      )}
+                      {item.error && (
+                        <VoiceTransferFailure error={item.error} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </AuxiliaryDialog>
+            )}
             {onDismiss && (
               <Button
                 size="sm"

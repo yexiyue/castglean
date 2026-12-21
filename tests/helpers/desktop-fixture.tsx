@@ -224,10 +224,11 @@ if (params.get("fixture") === "desktop") {
   const bindingReceipts = new Map();
   window.fixture.bindingWrites = 0;
   let voiceInspection = null;
+  let voiceImport = null;
   let voiceInspectionId = 10;
   const studioJobs = [];
   const referenceCandidates = [];
-  if (params.has("unattributedCandidate")) referenceCandidates.push({ id: "external-candidate", voice: { id: "external-candidate", name: "独立候选", transcript: "公开文本", description: "公开描述", source: "designed", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: "saved-external" });
+  if (params.has("unattributedCandidate")) referenceCandidates.push({ id: "external-candidate", voice: { id: "external-candidate", name: "独立候选", transcript: "公开文本", description: "公开描述", origin: { kind: "designed", engine: "designed" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: "saved-external" });
   const referenceReceipts = new Map();
   window.fixture.referenceSelections = 0;
   const studioReceipts = new Map();
@@ -253,7 +254,11 @@ if (params.get("fixture") === "desktop") {
   let candidatePresent = true;
   window.fixture.auditionStarts = 0;
   let personalMode = "Off";
-  const libraryVoices = [{ id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, ...(params.has("manyVoices") ? [{ id: "fixture-voice-2", name: "海潮", transcript: "海潮涌来。", description: "低沉的声音", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, { id: "fixture-voice-3", name: "山雨", transcript: "山雨将至。", description: "清亮的声音", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }] : [])];
+  const libraryVoices = [
+    { id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: params.has("traits") ? 5 : 1 },
+    ...(params.has("officialFixture") ? [{ id: "fixture-official", name: "晚钟", transcript: "晚钟回荡。", description: "沉稳的官方旁白", origin: { kind: "official", official_id: "narrator-03", group: "narrator", gender: "male", attribution: "测试录音", terms: "仅供本地测试", models: ["qwen/1.7b-base"], preview_model: "qwen/1.7b-base" }, created_at: null, imported_at: null, bytes: 64000, duration: 2 }] : []),
+    ...(params.has("manyVoices") ? [{ id: "fixture-voice-2", name: "海潮", transcript: "海潮涌来。", description: "低沉的声音", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, { id: "fixture-voice-3", name: "山雨", transcript: "山雨将至。", description: "清亮的声音", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: params.has("traits") ? 5 : 1 }] : []),
+  ];
   window.fixture.changeVoiceDescription = (id, description) => { libraryVoices.find(voice => voice.id === id).description = description; };
   window.fixture.changeVoiceName = (id, name) => { libraryVoices.find(voice => voice.id === id).name = name; };
   const voiceEditReceipts = new Map();
@@ -486,7 +491,7 @@ if (params.get("fixture") === "desktop") {
     }
     if (command === "official_voice_catalog") {
       if (!params.has("officialFixture")) return null;
-      const voice = (id, name, installed) => ({ id, name, group: "narrator", description: "沉稳", terms: "仅供本地测试", attribution: "测试录音", models: params.has("jointPreparation") ? ["voxcpm/2b-q8_0"] : ["Qwen Base"], preview_model: params.has("jointPreparation") ? "voxcpm/2b-q8_0" : "Qwen Base", bytes: 64000, installed });
+      const voice = (id, name, installed, local_id = null) => ({ id, name, group: "narrator", description: "沉稳", terms: "仅供本地测试", attribution: "测试录音", models: params.has("jointPreparation") ? ["voxcpm/2b-q8_0"] : ["Qwen Base"], preview_model: params.has("jointPreparation") ? "voxcpm/2b-q8_0" : "Qwen Base", bytes: 64000, installed, local_id });
       if (params.has("voiceEdition")) {
         const voices = Array.from({ length: 22 }, (_, index) => ({
           ...voice("test-"+index, "配音 "+(index+1), false),
@@ -497,7 +502,7 @@ if (params.get("fixture") === "desktop") {
         }));
         return { release: "fixture", voices };
       }
-      const voices = [voice("narrator-01","山风",!!window.fixture.officialImported),voice("narrator-02","海潮",false),voice("narrator-03","晚钟",true)];
+      const voices = [voice("narrator-01","山风",!!window.fixture.officialImported, window.fixture.officialImported ? "fixture-voice" : null),voice("narrator-02","海潮",!!(window.fixture.officialImported && params.has("fullOfficial")), window.fixture.officialImported && params.has("fullOfficial") ? "fixture-voice-2" : null),voice("narrator-03","晚钟",true,"fixture-official")];
       if(params.has("traits")) voices[0].analysis={gender_checked:true,age_checked:true,hz:115,gender:null,span:13,balance:-12,band:null};
       if (params.has("mixedTerms")) voices[1].attribution = "第二来源";
       return {release: "fixture", voices};
@@ -542,10 +547,10 @@ if (params.get("fixture") === "desktop") {
       return finish();
     }
     if (command === "official_voice_preview") return "synthetic-voice-reference";
-    if (command === "dismiss_voice_transfer") { if (voiceInspection?.id === args.id) voiceInspection = null; return null; }
+    if (command === "dismiss_voice_transfer") { if (voiceInspection?.id === args.id) voiceInspection = null; if (voiceImport?.id === args.id) voiceImport = null; return null; }
     if ((params.has("voiceInspect") || params.has("voiceImportForm")) && command === "select_voice_packages") return { id: 7, files: [{ index: 0, name: "好.voice" }, { index: 1, name: "坏.voice" }, { index: 2, name: "另一坏.voice" }] };
     if (params.has("voiceImportForm") && command === "inspect_voice_packages") {
-      const voice = (id, name, description) => ({ id, name, description, transcript: "公开参考文本", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 });
+      const voice = (id, name, description) => ({ id, name, description, transcript: "公开参考文本", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 });
       voiceInspection = { id: 11, sequence: 1, kind: "Inspect", state: "Completed", stage: "Completed", completed: 3, total: 3, bytes: 0, items: [], filename: null, error: null, preview: { id: 11, entries: [{ index: 0, voice: voice("a", "山风", null), existing_voice: null, existing_id: null, sources: [0], conflicts: ["IdentityConflict"] }, { index: 1, voice: voice("b", "海潮", "低沉"), existing_voice: null, existing_id: null, sources: [1], conflicts: [] }] } };
       const localTerms = params.get("localTerms");
       for (const entry of voiceInspection.preview.entries) {
@@ -566,13 +571,18 @@ if (params.get("fixture") === "desktop") {
       return 11;
     }
     if (params.has("voiceImportForm") && command === "import_voice_entries") {
-      if (params.has("partialOfficial")) {
+      const full = params.has("fullOfficial");
+      if (params.has("partialOfficial") || full) {
+        // 与宿主一致：导入是独立于检查的任务，任一项失败则任务为 Failed；提交后检查记录不再带预览。
         window.fixture.officialImported = true;
-        voiceInspection = {...voiceInspection,sequence:2,kind:"Import",state:"Failed",preview:null,items:[
+        voiceInspection = {...voiceInspection,preview:null};
+        voiceImport = {id:12,sequence:1,kind:"Import",state:full?"Completed":"Failed",stage:"Completed",completed:2,total:2,bytes:128000,preview:null,error:null,filename:null,items:[
           {entry:0,name:"山风",status:"Imported",local_id:"local-01",files:["narrator-01.voice"],error:null},
-          {entry:1,name:"海潮",status:"Failed",local_id:null,files:["narrator-02.voice"],error:{code:"Unavailable",input_index:null}},
+          full
+            ? {entry:1,name:"海潮",status:"Imported",local_id:"local-02",files:["narrator-02.voice"],error:null}
+            : {entry:1,name:"海潮",status:"Failed",local_id:null,files:["narrator-02.voice"],error:{code:"Unavailable",input_index:null}},
         ]};
-        return 11;
+        return 12;
       }
       if (params.has("rejectVoiceImport") && !window.fixture.voiceImportRejected) {
         window.fixture.voiceImportRejected = true;
@@ -830,11 +840,11 @@ if (params.get("fixture") === "desktop") {
       if (window.fixture.failDesignRead) throw "read_failed";
       return structuredClone(engines);
     }
-    if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
+    if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
     if (params.has("referenceRecovery") && command === "select_voice_reference") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));
       window.fixture.referenceSelections++;
-      const candidate = window.fixture.cancelReference ? null : { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: null, source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
+      const candidate = window.fixture.cancelReference ? null : { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: null, origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
       if (candidate) referenceCandidates.push(candidate);
       referenceReceipts.set(args.key, candidate?.id ?? null);
       if (window.fixture.failStudioReadAfterReference) window.fixture.failStudioRead = true;
@@ -847,7 +857,7 @@ if (params.get("fixture") === "desktop") {
       if (retiredStudioKeys.has(args.key)) throw "request already dismissed";
       const id = ++studioNext;
       const candidateId = params.has("designCandidate") && args.request.kind === "design" ? `design-${id}` : null;
-      if (candidateId) referenceCandidates.push({ id: candidateId, voice: { id: candidateId, name: args.request.name, transcript: args.request.text, description: args.request.description, source: "designed", created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null });
+      if (candidateId) referenceCandidates.push({ id: candidateId, voice: { id: candidateId, name: args.request.name, transcript: args.request.text, description: args.request.description, origin: { kind: "designed", engine: "designed" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null });
       const queued = params.has("queuedAuditions");
       studioJobs.push({
         id, sequence: ++studioSequence, request: structuredClone(args.request),
@@ -865,11 +875,15 @@ if (params.get("fixture") === "desktop") {
     if (params.has("designCandidate") && command === "discard_voice_candidate") { const index = referenceCandidates.findIndex(entry => entry.id === args.id); if (index < 0) throw "unknown candidate"; referenceCandidates.splice(index, 1); if (window.fixture.failReadAfterCandidate) window.fixture.failStudioRead = true; if (window.fixture.loseCandidateRemove) { window.fixture.loseCandidateRemove = false; throw new Error("remove reply lost"); } return null; }
     if (params.has("voiceAudition") && command === "dismiss_voice_job") { const index = studioJobs.findIndex((job) => job.id === args.id); if (index >= 0) { studioJobs.splice(index, 1); studioSequence++; for (const [key, id] of studioReceipts) if (id === args.id) { studioReceipts.delete(key); retiredStudioKeys.add(key); } } return null; }
     if (command === "voice_transfer_tasks") {
-      if (params.has("voiceInspect") || params.has("voiceImportForm")) return voiceInspection ? [voiceInspection] : [];
+      if (params.has("voiceInspect") || params.has("voiceImportForm")) return [voiceInspection, voiceImport].filter(Boolean);
       if (!params.has("inspectors")) return [];
-      const voice = { id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", source: null, created_at: null, imported_at: null, bytes: 32000, duration: 1 };
-      const task = { id: 1, sequence: 1, kind: "Import", state: "Completed", stage: "Completed", completed: 1, total: 1, bytes: 32000, preview: null, items: [{ name: "山风", entry: 1, files: ["公开样本.voice"], status: "Imported", local_id: voice.id, error: null }], error: null, filename: "公开样本.voice" };
-      return [task, { ...task, id: 2, kind: "Inspect", items: [], preview: { id: 2, entries: [{ index: 1, voice, existing_voice: voice, existing_id: voice.id, sources: [0], conflicts: ["SameName"] }] } }];
+      const voice = { id: "fixture-voice", name: "山风", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 };
+      // settledImport：首次读取即已全部成功的导入，页面上不应留下记录或补提示。默认带一项失败，用来查看逐项结果。
+      const imported = { name: "山风", entry: 1, files: ["公开样本.voice"], status: "Imported", local_id: voice.id, error: null };
+      const failed = { name: "海潮", entry: 2, files: [], status: "Failed", local_id: null, error: { code: "Unavailable", input_index: null } };
+      const task = { id: 1, sequence: 1, kind: "Import", state: "Failed", stage: "Completed", completed: 2, total: 2, bytes: 32000, preview: null, items: [imported, failed], error: null, filename: "公开样本.voice" };
+      if (params.has("settledImport")) return [{ ...task, state: "Completed", items: [imported] }];
+      return [task, { ...task, id: 2, kind: "Inspect", state: "Completed", completed: 1, items: [], preview: { id: 2, entries: [{ index: 1, voice, existing_voice: voice, existing_id: voice.id, sources: [0], conflicts: ["SameName"] }] } }];
     }
     if (command === "set_personal_casting") { personalMode = args.permission.mode; return null; }
     if(command==="analyze_library_voices" && params.has("traits")){

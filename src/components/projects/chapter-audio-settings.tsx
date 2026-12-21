@@ -317,7 +317,7 @@ function NarrationStyleSetting({
   const { entries } = useModelResources("analysis");
   const narrator = mode === "narrator";
   const styleMode = useStyleAnalysisMode(checked && !narrator);
-  const [model] = entries;
+  const model = entries.find((entry) => entry.backend === "emotion");
   const modelName = model?.name;
   const modeLabel =
     styleMode.mode && i18n._(styleAnalysisModeLabels[styleMode.mode]);

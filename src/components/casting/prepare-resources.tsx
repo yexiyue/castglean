@@ -26,6 +26,7 @@ import {
   type ResourceChoice,
 } from "@/lib/casting-preparation";
 import { modelId } from "@/lib/models";
+import { voiceImportSettled } from "@/lib/voices";
 
 type Props = {
   projectId: string;
@@ -204,7 +205,9 @@ export function PrepareResources({
             onOpenChange={setShowImport}
           />
           {!showImport &&
-            transfers.tasks.some((item) => item.kind !== "Export") && (
+            transfers.tasks.some(
+              (item) => item.kind !== "Export" && !voiceImportSettled(item),
+            ) && (
               <>
                 <Button
                   variant="ghost"

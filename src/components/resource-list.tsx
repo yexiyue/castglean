@@ -75,11 +75,14 @@ export function ListPage({ children }: { children: ReactNode }) {
 export function ListResults({
   children,
   loadingLabel,
+  busy = !!loadingLabel,
   scroll = true,
   className,
 }: {
   children: ReactNode;
   loadingLabel?: string;
+  /** 工具栏已播报进度时只需冻结结果区。 */
+  busy?: boolean;
   scroll?: boolean;
   className?: string;
 }) {
@@ -95,9 +98,9 @@ export function ListResults({
           scroll && "overflow-auto",
           className,
         )}
-        aria-busy={loadingLabel ? true : undefined}
-        aria-hidden={loadingLabel ? true : undefined}
-        inert={!!loadingLabel}
+        aria-busy={busy || undefined}
+        aria-hidden={busy || undefined}
+        inert={busy}
       >
         {children}
       </div>
@@ -330,6 +333,7 @@ export function ListCard({
   footer,
   openLabel,
   onOpen,
+  onContextMenu,
 }: {
   showChevron?: boolean;
   className?: string;
@@ -344,6 +348,7 @@ export function ListCard({
   footer?: ReactNode;
   openLabel?: string;
   onOpen?: () => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
 }) {
   return (
     <Item
@@ -352,6 +357,7 @@ export function ListCard({
       variant="outline"
       data-slot="list-card"
       data-selected={active || undefined}
+      onContextMenu={onContextMenu}
       className={cn(
         "relative min-w-0 flex-col flex-nowrap items-stretch gap-2 rounded-xl p-3",
         openLabel && "hover:bg-muted/50",
@@ -418,6 +424,7 @@ export function ListCard({
 }
 
 const skeletonRows = [1, 2, 3, 4, 5, 6];
+const cardSkeletonRows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** 从首行开始占位，列宽与响应式可见性由调用方的表头和单元格决定。 */
 export function ListSkeletonRows({
@@ -441,9 +448,10 @@ export function ListCardSkeletons({
   description?: boolean;
   status?: boolean;
 }) {
-  return skeletonRows.map((row) => (
+  return cardSkeletonRows.map((row) => (
     <ListCard
       key={row}
+      className="border-border/60"
       leading={selection ? <Skeleton className="size-4" /> : undefined}
       icon={<Skeleton className="size-9" />}
       title={<Skeleton className="h-4 w-24 max-w-full" />}

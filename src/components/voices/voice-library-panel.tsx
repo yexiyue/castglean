@@ -11,6 +11,7 @@ import {
 import { Controller, useForm } from "react-hook-form";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
+import { DownloadIcon, SquareCheckIcon } from "@/components/icons";
 import {
   ListPage,
   ListRefreshError,
@@ -21,34 +22,59 @@ import {
 } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
-import { NativeSelect } from "@/components/ui/native-select";
 import { SearchInput } from "@/components/ui/search-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
+import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceLibrary } from "@/hooks/use-voice-library";
+import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
 import { commands, type PersonalCasting } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { auditionIdentity, clearAuditionDraft } from "@/lib/studio-operations";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 import { voiceFailureMessages } from "@/lib/voice-messages";
+import {
+  type VoiceOriginFilter,
+  voiceMatchesOriginFilter,
+  voiceOriginLabel,
+  voiceOriginSearchText,
+} from "@/lib/voice-origin";
 import { LibraryVoiceActions } from "./library-voice-actions";
+import { InlineVoiceNameEditor } from "./library-voice-editor";
 import { useVoiceAnalysisText } from "./voice-analysis";
 import { VoiceExportControl } from "./voice-export-control";
 import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
+import { VoiceItemMenu } from "./voice-item-menu";
 import { VoiceLibraryRows } from "./voice-library-rows";
 import { useVoicePlayer } from "./voice-player";
 import { VoiceTransferTasks } from "./voice-transfer-tasks";
 
-export function MyVoiceLibrary({
+export function VoiceLibraryPanel({
   transfers,
   view = "table",
   viewControl,
+  focusVoiceId,
+  onFocusHandled,
   onImport,
+  onOpenOfficialCatalog,
 }: {
   transfers: VoiceTransfers;
   view?: ListView;
   viewControl?: ReactNode;
+  /** 从官方目录等外部入口跳转时，自动打开指定本地音色的检查器。 */
+  focusVoiceId?: string | null;
+  onFocusHandled?: () => void;
   /** 任务面板里「预览导入结果」的入口，由页面打开导入对话框。 */
   onImport: () => void;
+  /** 打开官方音色目录弹窗。 */
+  onOpenOfficialCatalog: () => void;
 }) {
   const { t, i18n } = useLingui();
   const { workspace } = useDesktopSession();
@@ -59,6 +85,10 @@ export function MyVoiceLibrary({
     return values.editOperations as VoiceEditOperations;
   }, [workspace]);
   const library = useVoiceLibrary(transfers.revision);
+  const analysisText = useVoiceAnalysisText();
+  const [analyzing, setAnalyzing] = useState(false);
+  const studio = useVoiceStudio();
+  const auditions = useStudioOperations();
   const player = useVoicePlayer();
   useSyncExternalStore(
     operations.subscribe,
@@ -74,9 +104,21 @@ export function MyVoiceLibrary({
     if (completedEdits) void library.refresh();
   }, [completedEdits, library.refresh]);
   const [query, setQuery] = useState("");
+  const [originFilter, setOriginFilter] = useState<VoiceOriginFilter>("all");
+  const [selecting, setSelecting] = useState(false);
   const selection = useForm<{ ids: string[] }>({ defaultValues: { ids: [] } });
   const selected = new Set(selection.watch("ids"));
   const [detail, setDetail] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [referencedByVoice, setReferencedByVoice] = useState<{
+    voiceId: string;
+    references: { projectId: string; projectTitle: string }[];
+  } | null>(null);
+  const [deleteFeedbackByVoice, setDeleteFeedbackByVoice] = useState<{
+    voiceId: string;
+    status: "deleting" | "cancelled" | "delete-error";
+  } | null>(null);
   const [deletionCount, setDeletionCount] = useState(0);
   const [quickPlay, setQuickPlay] = useState<{
     voiceId: string;
@@ -85,25 +127,50 @@ export function MyVoiceLibrary({
   const quickRequest = useRef(0);
   const [quickLoadingId, setQuickLoadingId] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!focusVoiceId) return;
+    selection.setValue("ids", []);
+    setSelecting(false);
+    setDetail(focusVoiceId);
+    setOriginFilter("all");
+    setQuery("");
+    onFocusHandled?.();
+  }, [focusVoiceId, onFocusHandled, selection]);
+
+  useEffect(() => {
+    if (!selecting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        setSelecting(false);
+        selection.setValue("ids", []);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selecting, selection]);
+
   useEffect(() => {
     if (!deletionCount) return;
     const frame = requestAnimationFrame(() => searchInput.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [deletionCount]);
+
   const [missingRecovery, setMissingRecovery] = useState<string | null>(null);
   const [missingRecoveryFailed, setMissingRecoveryFailed] = useState<
     string | null
   >(null);
-  const analysisText = useVoiceAnalysisText();
-  const [analyzing, setAnalyzing] = useState(false);
-  const visible = library.voices.filter((voice) =>
-    `${voice.name} ${voice.description ?? ""} ${analysisText(voice.analysis)}`
+
+  const needle = query.trim().toLocaleLowerCase(i18n.locale);
+  const visible = library.voices.filter((voice) => {
+    if (!voiceMatchesOriginFilter(voice, originFilter)) return false;
+    if (!needle) return true;
+    return `${voice.name} ${voice.description ?? ""} ${analysisText(voice.analysis)} ${voiceOriginSearchText(voice.origin, i18n)}`
       .toLocaleLowerCase(i18n.locale)
-      .includes(query.trim().toLocaleLowerCase(i18n.locale)),
-  );
-  const selectedVoices = library.voices.filter((voice) =>
-    selected.has(voice.id),
-  );
+      .includes(needle);
+  });
+  const selectedVoices = library.voices.filter((v) => selected.has(v.id));
   const selectedIds = selectedVoices.map((voice) => voice.id);
   const hasGender = library.analysis_models?.includes("speaker-gender");
   const hasAge = library.analysis_models?.includes("speaker-age");
@@ -118,7 +185,13 @@ export function MyVoiceLibrary({
         (hasEncoder && hasCenters && !analysis.ecapa_v1),
     )
     .map((v) => v.id);
-  function nextModel(): string | null {
+  const modelLabels = {
+    "speaker-ecapa": t`获取声线模型`,
+    "speaker-centers": t`获取真人特征库`,
+    "speaker-age": t`获取年龄模型`,
+    "speaker-gender": t`获取性别模型`,
+  };
+  function nextModel(): keyof typeof modelLabels | null {
     const compare = selectedVoices.some((v) => !v.analysis?.ecapa_v1);
     if (compare && hasEncoder && !hasCenters) return "speaker-centers";
     if (compare && !hasEncoder && hasCenters) return "speaker-ecapa";
@@ -164,11 +237,11 @@ export function MyVoiceLibrary({
       setAnalyzing(false);
     }
   }
-
   const [savingPermission, setSavingPermission] = useState(false);
   const permission = library.personal_casting?.find(
     (item) => item.id === detail,
   );
+
   async function changePermission(mode: PersonalCasting) {
     if (!permission) return;
     setSavingPermission(true);
@@ -185,11 +258,150 @@ export function MyVoiceLibrary({
       setSavingPermission(false);
     }
   }
+
   const voice = library.voices.find((item) => item.id === detail);
   const playingVoiceId =
     quickPlay && player.playingId === quickPlay.audioId
       ? quickPlay.voiceId
       : null;
+
+  function startRename(voiceId: string) {
+    const target = library.voices.find((item) => item.id === voiceId);
+    if (!target) return;
+    setSelecting(false);
+    setDetail(voiceId);
+    setRenameDraft(operations.draft(voiceId)?.name ?? target.name);
+    setRenamingId(voiceId);
+  }
+
+  function cancelRename(voiceId: string) {
+    operations.setDraft(voiceId, "name", null);
+    setRenamingId(null);
+  }
+
+  function saveRename(voiceId: string) {
+    const target = library.voices.find((item) => item.id === voiceId);
+    if (!target) return;
+    const nextName = renameDraft.trim();
+    if (!nextName || nextName === target.name) {
+      cancelRename(voiceId);
+      return;
+    }
+    void operations
+      .run(voiceId, () =>
+        studio.run(async () => {
+          const operationId = crypto.randomUUID();
+          try {
+            await commands.renameLibraryVoice(voiceId, nextName, operationId);
+          } catch {
+            operations.markUnknown(voiceId, {
+              field: "name",
+              value: nextName,
+              draft: renameDraft,
+              operationId,
+              phase: "write",
+            });
+            setRenamingId(null);
+            return;
+          }
+          operations.setDraft(voiceId, "name", null, renameDraft);
+          setRenamingId(null);
+          try {
+            await library.refresh(true);
+          } catch {
+            operations.markUnknown(voiceId, {
+              field: "name",
+              value: nextName,
+              draft: renameDraft,
+              operationId,
+              phase: "read",
+            });
+          }
+        }),
+      )
+      .catch(() => {});
+  }
+
+  function exportSingleVoice(voiceId: string) {
+    setDetail(voiceId);
+    void transfers.startExport(voiceId, [voiceId]);
+  }
+
+  function deleteVoice(voiceId: string) {
+    const target = library.voices.find((item) => item.id === voiceId);
+    if (!target) return;
+    const auditionKey = auditionIdentity({ kind: "library", id: voiceId });
+    if (auditions.entries.has(auditionKey)) return;
+    void operations
+      .run(voiceId, () =>
+        studio.run(async () => {
+          setDeleteFeedbackByVoice({ voiceId, status: "deleting" });
+          setReferencedByVoice((current) =>
+            current?.voiceId === voiceId ? null : current,
+          );
+          try {
+            await player.stop();
+            if (!(await commands.deleteLibraryVoice(voiceId))) {
+              setDeleteFeedbackByVoice({ voiceId, status: "cancelled" });
+              return;
+            }
+          } catch (cause) {
+            const block = cause as { kind?: string; references?: unknown };
+            if (
+              block?.kind === "referenced" &&
+              Array.isArray(block.references)
+            ) {
+              setDetail(voiceId);
+              setReferencedByVoice({
+                voiceId,
+                references: (
+                  block.references as {
+                    projectId: string;
+                    projectTitle: string;
+                  }[]
+                ).map((reference) => ({
+                  projectId: reference.projectId,
+                  projectTitle: reference.projectTitle,
+                })),
+              });
+              setDeleteFeedbackByVoice(null);
+            } else {
+              setDetail(voiceId);
+              setDeleteFeedbackByVoice({ voiceId, status: "delete-error" });
+            }
+            return;
+          }
+          setDeleteFeedbackByVoice(null);
+          clearAuditionDraft(workspace("voices"), auditions, auditionKey);
+          operations.clearDraft(voiceId);
+          setDetail((current) => (current === voiceId ? null : current));
+          setRenamingId((current) => (current === voiceId ? null : current));
+          const name = target.name;
+          toast.add({
+            type: "success",
+            title: t`已删除音色「${name}」`,
+          });
+          setDeletionCount((count) => count + 1);
+          selection.setValue(
+            "ids",
+            selection.getValues("ids").filter((id) => id !== voiceId),
+          );
+          await library.refresh(true);
+        }),
+      )
+      .catch(() => {});
+  }
+
+  function isVoiceBusy(voiceId: string) {
+    const auditionKey = auditionIdentity({ kind: "library", id: voiceId });
+    return (
+      studio.pending ||
+      operations.isPending(voiceId) ||
+      !!operations.unknownEdit(voiceId) ||
+      auditions.entries.has(auditionKey) ||
+      !studio.desktop
+    );
+  }
 
   function handleQuickPlay(voiceId: string) {
     const target = library.voices.find((item) => item.id === voiceId);
@@ -222,9 +434,12 @@ export function MyVoiceLibrary({
       }
     })();
   }
+
   const batchExport = transfers.exportAttempt?.scope === null;
+  const singleExportForDetail =
+    !!voice && transfers.exportAttempt?.scope === voice.id;
   const attachedExport =
-    batchExport || (voice && transfers.exportAttempt?.scope === voice.id)
+    batchExport || singleExportForDetail
       ? transfers.exportAttempt?.taskId
       : null;
   const hasDetachedExport = transfers.tasks.some(
@@ -245,6 +460,19 @@ export function MyVoiceLibrary({
       <Trans comment="重新读取真实音色库">重试</Trans>
     </Button>
   );
+  const originFilterLabels: Record<VoiceOriginFilter, string> = {
+    all: t`全部来源`,
+    official: t`官方音色`,
+    personal: t`个人音色`,
+  };
+  const permissionLabels: Record<PersonalCasting, string> = {
+    Off: t`不允许`,
+    Unspecified: t`允许 · 未标性别`,
+    Female: t`允许 · 女声`,
+    Male: t`允许 · 男声`,
+  };
+  const hasFilter = query.trim().length > 0 || originFilter !== "all";
+
   let content: ReactNode;
   if (!library.desktop) {
     content = (
@@ -273,8 +501,18 @@ export function MyVoiceLibrary({
   } else if (library.voices.length === 0) {
     content = (
       <AppState
-        title={<Trans>还没有自己的音色</Trans>}
-        description={<Trans>创建音色或导入已有音色包，即可跨工程使用。</Trans>}
+        title={<Trans>音色库还是空的</Trans>}
+        description={
+          <Trans>
+            下载官方音色、导入已有音色包或自行创建，即可跨工程复用。
+          </Trans>
+        }
+        actions={
+          <Button variant="outline" onClick={onOpenOfficialCatalog}>
+            <DownloadIcon data-icon="inline-start" />
+            <Trans>获取官方音色</Trans>
+          </Button>
+        }
       />
     );
   } else if (visible.length === 0) {
@@ -283,9 +521,17 @@ export function MyVoiceLibrary({
         kind="search"
         title={<Trans>没有匹配的音色</Trans>}
         actions={
-          <Button variant="ghost" onClick={() => setQuery("")}>
-            <Trans comment="清除音色名称和描述搜索">清除搜索</Trans>
-          </Button>
+          hasFilter ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setQuery("");
+                setOriginFilter("all");
+              }}
+            >
+              <Trans comment="清除音色搜索和来源筛选">清除筛选</Trans>
+            </Button>
+          ) : null
         }
       />
     );
@@ -296,13 +542,13 @@ export function MyVoiceLibrary({
         name="ids"
         render={({ field }) => (
           <VoiceLibraryRows
-            resetKey={query.trim()}
+            resetKey={`${query.trim()}:${originFilter}`}
             items={visible.map((item) => ({
               ...item,
               description: [analysisText(item.analysis), item.description]
                 .filter(Boolean)
                 .join(" · "),
-              source: item.source ? t`文字设计` : t`导入录音`,
+              source: voiceOriginLabel(item.origin, i18n),
               sourceDetail: importedDate(item.imported_at),
             }))}
             view={view}
@@ -310,21 +556,36 @@ export function MyVoiceLibrary({
             playingId={playingVoiceId}
             loadingPlayId={quickLoadingId}
             onQuickPlay={handleQuickPlay}
-            selected={new Set(field.value)}
-            onOpen={setDetail}
-            onSelect={(ids, checked) => {
-              const next = new Set(field.value);
-              for (const id of ids) {
-                if (checked) next.add(id);
-                else next.delete(id);
-              }
-              field.onChange([...next]);
+            selected={selecting ? new Set(field.value) : undefined}
+            onOpen={(id) => {
+              setRenamingId(null);
+              setDetail(id);
+            }}
+            onSelect={
+              selecting
+                ? (ids, checked) => {
+                    const next = new Set(field.value);
+                    for (const id of ids) {
+                      if (checked) next.add(id);
+                      else next.delete(id);
+                    }
+                    field.onChange([...next]);
+                  }
+                : undefined
+            }
+            itemActions={{
+              onRename: startRename,
+              onExport: exportSingleVoice,
+              onDelete: deleteVoice,
+              busy: isVoiceBusy,
+              exportBusy: transfers.busy || !transfers.desktop,
             }}
           />
         )}
       />
     );
   }
+
   return (
     <VoiceInspectorSplit
       activeId={voice?.id}
@@ -333,35 +594,79 @@ export function MyVoiceLibrary({
           <VoiceInspector
             key={voice.id}
             title={voice.name}
-            onClose={() => setDetail(null)}
+            titleContent={
+              renamingId === voice.id ? (
+                <InlineVoiceNameEditor
+                  name={renameDraft}
+                  savedName={voice.name}
+                  busy={isVoiceBusy(voice.id)}
+                  onNameChange={(nextName) => {
+                    setRenameDraft(nextName);
+                    operations.setDraft(
+                      voice.id,
+                      "name",
+                      nextName === voice.name ? null : nextName,
+                    );
+                  }}
+                  onSave={() => saveRename(voice.id)}
+                  onCancel={() => cancelRename(voice.id)}
+                />
+              ) : undefined
+            }
+            actions={
+              renamingId === voice.id ? undefined : (
+                <VoiceItemMenu
+                  voiceName={voice.name}
+                  busy={isVoiceBusy(voice.id)}
+                  exportBusy={transfers.busy || !transfers.desktop}
+                  onRename={() => startRename(voice.id)}
+                  onExport={() => exportSingleVoice(voice.id)}
+                  onDelete={() => deleteVoice(voice.id)}
+                />
+              )
+            }
+            onClose={() => {
+              setRenamingId(null);
+              setDetail(null);
+            }}
           >
             {permission && (
-              <div className="space-y-1 px-5 py-3 text-sm">
-                <FieldLabel className="flex flex-wrap items-center justify-between gap-2">
-                  <Trans>自动配音</Trans>
-                  <NativeSelect
+              <div className="space-y-1.5 border-b border-border px-5 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel htmlFor="personal-casting-select">
+                    <Trans>自动配音</Trans>
+                  </FieldLabel>
+                  <Select
                     value={permission.mode}
                     disabled={
                       savingPermission || library.loading || !!library.error
                     }
-                    onChange={(e) =>
-                      void changePermission(e.target.value as PersonalCasting)
-                    }
+                    onValueChange={(value) => {
+                      if (value)
+                        void changePermission(value as PersonalCasting);
+                    }}
                   >
-                    <option value="Off">
-                      <Trans>不允许</Trans>
-                    </option>
-                    <option value="Unspecified">
-                      <Trans>允许 · 未标性别</Trans>
-                    </option>
-                    <option value="Female">
-                      <Trans>允许 · 女声</Trans>
-                    </option>
-                    <option value="Male">
-                      <Trans>允许 · 男声</Trans>
-                    </option>
-                  </NativeSelect>
-                </FieldLabel>
+                    <SelectTrigger
+                      id="personal-casting-select"
+                      size="sm"
+                      aria-label={t`自动配音`}
+                      className="w-40"
+                    >
+                      <SelectValue>
+                        {permissionLabels[permission.mode]}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(["Off", "Unspecified", "Female", "Male"] as const).map(
+                        (mode) => (
+                          <SelectItem key={mode} value={mode}>
+                            {permissionLabels[mode]}
+                          </SelectItem>
+                        ),
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <p className="text-xs text-muted-foreground">
                   <Trans>
                     本次运行期间对所有工程生效。关闭后保留已有绑定。
@@ -377,33 +682,34 @@ export function MyVoiceLibrary({
               onDraftChange={(field, value, expected) =>
                 operations.setDraft(voice.id, field, value, expected)
               }
-              exportAction={
-                <VoiceExportControl
-                  transfers={transfers}
-                  scope={voice.id}
-                  ids={[voice.id]}
-                  variant="outline"
-                  label={t({
-                    message: "导出音色包",
-                    comment: "真实详情单音色导出，复用批量 API",
-                  })}
-                />
+              exportFeedback={
+                singleExportForDetail ? (
+                  <VoiceExportControl
+                    transfers={transfers}
+                    scope={voice.id}
+                    ids={[voice.id]}
+                    variant="outline"
+                    label={t({
+                      message: "导出音色包",
+                      comment: "真实详情单音色导出，复用批量 API",
+                    })}
+                  />
+                ) : null
+              }
+              referenced={
+                referencedByVoice?.voiceId === voice.id
+                  ? referencedByVoice.references
+                  : []
+              }
+              deleteFeedback={
+                deleteFeedbackByVoice?.voiceId === voice.id
+                  ? deleteFeedbackByVoice.status
+                  : null
               }
               onChanged={() => library.refresh(true)}
               onReconciled={(inventory) => {
                 library.acceptInventory(inventory);
                 setDetail(null);
-              }}
-              onDeleted={(name) => {
-                operations.clearDraft(voice.id);
-                setDetail(null);
-                // 音色随详情一起从列表消失，删除结果由顶部短暂提示回执。
-                toast.add({ type: "success", title: t`已删除音色「${name}」` });
-                setDeletionCount((count) => count + 1);
-                selection.setValue(
-                  "ids",
-                  selection.getValues("ids").filter((id) => id !== voice.id),
-                );
               }}
             />
           </VoiceInspector>
@@ -413,49 +719,55 @@ export function MyVoiceLibrary({
       <ListPage>
         <ListToolbar
           leading={
-            <SearchInput
-              ref={searchInput}
-              className="w-44 max-w-full @min-[34rem]/list:w-64"
-              aria-label={t({
-                comment: "真实音色库搜索框",
-                message: "搜索我的音色",
-              })}
-              placeholder={t({ message: "搜索名称或描述…" })}
-              value={query}
-              onValueChange={setQuery}
-            />
+            <>
+              <SearchInput
+                ref={searchInput}
+                className="w-44 max-w-full @min-[34rem]/list:w-64"
+                aria-label={t({
+                  comment: "真实音色库搜索框",
+                  message: "搜索音色库",
+                })}
+                placeholder={t({ message: "搜索名称、描述或来源…" })}
+                value={query}
+                onValueChange={setQuery}
+              />
+              <Select
+                value={originFilter}
+                onValueChange={(value) =>
+                  setOriginFilter((value as VoiceOriginFilter) ?? "all")
+                }
+              >
+                <SelectTrigger className="w-32" aria-label={t`按来源筛选音色`}>
+                  <SelectValue>{originFilterLabels[originFilter]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    <Trans>全部来源</Trans>
+                  </SelectItem>
+                  <SelectItem value="official">
+                    <Trans>官方音色</Trans>
+                  </SelectItem>
+                  <SelectItem value="personal">
+                    <Trans>个人音色</Trans>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </>
           }
           trailing={
             <>
               {library.loading && library.hasSnapshot && (
                 <ListRefreshing label={loadingLabel} />
               )}
-              {/* 已选数量只在这里出现一次，紧邻导出操作。 */}
-              {initialLoading || library.voices.length > 0 ? (
+              {selecting ? (
                 <>
-                  {selectedIds.length > 0 ? (
-                    <span className="flex min-h-7 items-center text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                      <Plural
-                        value={selectedIds.length}
-                        other="已选择 # 个音色"
-                      />
-                    </span>
-                  ) : null}
                   {missingModel && !analyzing && (
                     <Link
                       className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
                       to="/models"
                       search={{ model: `voice-analysis/${missingModel}` }}
                     >
-                      {missingModel === "speaker-ecapa" ? (
-                        <Trans>获取声线模型</Trans>
-                      ) : missingModel === "speaker-centers" ? (
-                        <Trans>获取真人特征库</Trans>
-                      ) : missingModel === "speaker-age" ? (
-                        <Trans>获取年龄模型</Trans>
-                      ) : (
-                        <Trans>获取性别模型</Trans>
-                      )}
+                      {modelLabels[missingModel]}
                     </Link>
                   )}
                   {(pendingAnalysis.length > 0 || analyzing) && (
@@ -472,12 +784,10 @@ export function MyVoiceLibrary({
                       )}
                     </Button>
                   )}
-                  {(initialLoading ||
-                    visible.some((item) => !selected.has(item.id))) && (
+                  {visible.some((item) => !selected.has(item.id)) && (
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={initialLoading}
                       onClick={() =>
                         selection.setValue("ids", [
                           ...new Set([
@@ -487,9 +797,13 @@ export function MyVoiceLibrary({
                         ])
                       }
                     >
-                      <Trans comment="只选择当前搜索结果中的全部音色">
-                        全选搜索结果
-                      </Trans>
+                      {hasFilter ? (
+                        <Trans comment="只选择当前筛选结果中的全部音色">
+                          全选筛选结果
+                        </Trans>
+                      ) : (
+                        <Trans comment="选中当前音色库全部音色">全选</Trans>
+                      )}
                     </Button>
                   )}
                   {selectedIds.length > 0 ? (
@@ -501,9 +815,15 @@ export function MyVoiceLibrary({
                       <Trans comment="清空真实音色库导出选择">取消全选</Trans>
                     </Button>
                   ) : null}
+                  {selectedIds.length > 0 ? (
+                    <span className="flex min-h-7 items-center text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                      <Plural
+                        value={selectedIds.length}
+                        other="已选择 # 个音色"
+                      />
+                    </span>
+                  ) : null}
                   {(selectedIds.length > 0 || batchExport) && (
-                    // 固定 32 px 高、按钮距顶 2 px：导出状态文字在按钮下方换行时
-                    // 控件变高，按钮仍停在原位。
                     <div className="min-h-8 pt-0.5">
                       <VoiceExportControl
                         transfers={transfers}
@@ -516,8 +836,49 @@ export function MyVoiceLibrary({
                       />
                     </div>
                   )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSelecting(false);
+                      selection.setValue("ids", []);
+                    }}
+                  >
+                    <Trans comment="退出音色库批量选择模式">完成</Trans>
+                  </Button>
                 </>
-              ) : null}
+              ) : (
+                <>
+                  {batchExport && (
+                    <div className="min-h-8 pt-0.5">
+                      <VoiceExportControl
+                        transfers={transfers}
+                        scope={null}
+                        ids={selectedIds}
+                        label={t({
+                          message: "导出所选音色",
+                          comment: "将选中的真实音色保存到一个包",
+                        })}
+                      />
+                    </div>
+                  )}
+                  {(initialLoading || library.voices.length > 0) && (
+                    <Button
+                      disabled={initialLoading}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setDetail(null);
+                        setRenamingId(null);
+                        setSelecting(true);
+                      }}
+                    >
+                      <SquareCheckIcon data-icon="inline-start" />
+                      <Trans comment="进入音色库批量选择模式">选择</Trans>
+                    </Button>
+                  )}
+                </>
+              )}
               {viewControl}
             </>
           }
@@ -549,7 +910,7 @@ export function MyVoiceLibrary({
                   variant="outline"
                   onClick={() => setDetail(id)}
                 >
-                  <Trans>查看音色，在管理音色中核对</Trans>
+                  <Trans>查看音色并核对</Trans>
                 </Button>
               ) : (
                 <Button

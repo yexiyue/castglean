@@ -10,7 +10,7 @@ fn pinned_release_loads_offline() {
     assert_eq!(snapshot.min_client, "0.1.0");
     assert_eq!(snapshot.voices.len(), 22);
     for voice in snapshot.voices {
-        let entry = voice.into_view(false);
+        let entry = voice.into_view(None);
         assert_eq!(entry.attribution, "CastGlean");
         assert!(entry.terms.contains("仅限非商业用途"));
         assert_eq!(entry.preview_model, "qwen/1.7b-base");

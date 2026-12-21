@@ -70,7 +70,7 @@ msgid "{0, plural, one {已标注 # 个片段} other {已标注 # 个片段}}"
 msgstr "{0, plural, one {已标注 # 个片段} other {已标注 # 个片段}}"
 
 #. placeholder {0}: autoAdded.added
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "{0, plural, one {已自动加入 # 个模型} other {已自动加入 # 个模型}}"
 msgstr "{0, plural, one {已自动加入 # 个模型} other {已自动加入 # 个模型}}"
 
@@ -100,7 +100,7 @@ msgid "{0, plural, one {重录 # 段} other {重录 # 段}}"
 msgstr "{0, plural, one {重录 # 段} other {重录 # 段}}"
 
 #. placeholder {0}: autoAdded.omitted
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "{0, plural, one {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。} other {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。}}"
 msgstr "{0, plural, one {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。} other {首次加入时已达容量上限，另有 # 个模型可在选择器中查看。}}"
 
@@ -115,10 +115,15 @@ msgstr "{0, plural, other {# 个}}"
 msgid "{0, plural, other {# 章}}"
 msgstr "{0, plural, other {# 章}}"
 
+#. placeholder {0}: selectedIds.length
+#: src/components/voices/voice-library-panel.tsx
+#~ msgid "{0, plural, other {已选 # 个音色}}"
+#~ msgstr "{0, plural, other {已选 # 个音色}}"
+
 #. placeholder {0}: chosen.length
 #. placeholder {0}: selectedIds.length
 #: src/components/voices/import-voice-dialog.tsx
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "{0, plural, other {已选择 # 个音色}}"
 msgstr "{0, plural, other {已选择 # 个音色}}"
 
@@ -135,8 +140,8 @@ msgstr "{0, plural, other {已选择 # 个音色}}"
 
 #. placeholder {0}: visibleCategories.length
 #: src/components/settings/settings-panel.tsx
-msgid "{0} 个匹配的设置分类"
-msgstr "{0} 个匹配的设置分类"
+#~ msgid "{0} 个匹配的设置分类"
+#~ msgstr "{0} 个匹配的设置分类"
 
 #. placeholder {0}: v.segmentCount
 #: src/components/analysis/version-history.tsx
@@ -291,6 +296,10 @@ msgid "{count} 个文件"
 msgstr "{count} 个文件"
 
 #: src/components/projects/novel-import-page.tsx
+msgid "{count} 个文件（已导入 {done}）"
+msgstr "{count} 个文件（已导入 {done}）"
+
+#: src/components/projects/novel-import-page.tsx
 msgid "{count} 个疑似乱码"
 msgstr "{count} 个疑似乱码"
 
@@ -373,6 +382,10 @@ msgstr "{name}，收起详情"
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "{name}，更多选项"
 msgstr "{name}，更多选项"
+
+#: src/components/voices/voice-transfer-tasks.tsx
+msgid "{present} 个音色已在音色库中，没有重复导入"
+msgstr "{present} 个音色已在音色库中，没有重复导入"
 
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "{protectedCount, plural, one {将替换 # 条人工确认的归属。} other {将替换 # 条人工确认的归属。}}"
@@ -524,11 +537,11 @@ msgstr "AI 设计音色"
 #~ msgstr "AI 预审疑点，仅供人工核对"
 
 #. Anthropic 协议说明
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "Anthropic Messages API 官方端点或兼容代理。"
 msgstr "Anthropic Messages API 官方端点或兼容代理。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "API 密钥"
 msgstr "API 密钥"
 
@@ -553,7 +566,7 @@ msgid "Enter 发送补充 · Shift + Enter 换行"
 msgstr "Enter 发送补充 · Shift + Enter 换行"
 
 #. Gemini 协议说明
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "Google Gemini API 官方端点或兼容代理。"
 msgstr "Google Gemini API 官方端点或兼容代理。"
 
@@ -586,7 +599,6 @@ msgstr "NVIDIA CUDA 加速"
 #~ msgid "TXT 字符编码"
 #~ msgstr "TXT 字符编码"
 
-#. 模式下拉的可见标签
 #. 模式下拉的可见标签
 #: src/components/projects/novel-import-page.tsx
 msgid "TXT 导入方式"
@@ -638,13 +650,13 @@ msgstr "上一页"
 #~ msgstr "上下文"
 
 #. 厂商返回的模型上下文容量
+#. 模型上下文长度摘要
 #. 模型简表中显示已配置上下文容量
-#. 模型简表中显示已配置上下文容量
-#. placeholder {0}: compactTokens(contextWindow)
+#. placeholder {0}: compactTokens(Number(model.contextWindow))
 #. placeholder {0}: compactTokens(model.contextWindow)
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
 #: src/components/settings/llm-model-probe-row.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "上下文 {0}"
 msgstr "上下文 {0}"
 
@@ -656,7 +668,8 @@ msgstr "上下文用量"
 msgid "上下文窗口"
 msgstr "上下文窗口"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
 msgid "上下文窗口（tokens，可选）"
 msgstr "上下文窗口（tokens，可选）"
 
@@ -734,7 +747,7 @@ msgid "下移一位"
 msgstr "下移一位"
 
 #. placeholder {0}: formatBytes(voice.bytes)
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "下载（{0}）"
 msgstr "下载（{0}）"
 
@@ -748,9 +761,17 @@ msgstr "下载中"
 msgid "下载后可逐项选择导入，无需下载模型。"
 msgstr "下载后可逐项选择导入，无需下载模型。"
 
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "下载后自动进入音色库，可本地编辑、试听并用于自动配音。"
+msgstr "下载后自动进入音色库，可本地编辑、试听并用于自动配音。"
+
 #: src/components/casting/prepare-resources.tsx
 msgid "下载后请手动采用，当前绑定会保留。"
 msgstr "下载后请手动采用，当前绑定会保留。"
+
+#: src/components/voices/voice-library-panel.tsx
+msgid "下载官方音色、导入已有音色包或自行创建，即可跨工程复用。"
+msgstr "下载官方音色、导入已有音色包或自行创建，即可跨工程复用。"
 
 #: src/components/models/model-preparation-dialog.tsx
 msgid "下载并开始听"
@@ -803,7 +824,7 @@ msgid "下载源端点"
 msgstr "下载源端点"
 
 #. placeholder {0}: missing.length
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "下载筛选结果（{0}）"
 msgstr "下载筛选结果（{0}）"
 
@@ -829,7 +850,7 @@ msgstr "下载驱动"
 msgid "不会覆盖已有声音。导入中途取消时，已完成的音色会保留。"
 msgstr "不会覆盖已有声音。导入中途取消时，已完成的音色会保留。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "不允许"
 msgstr "不允许"
 
@@ -882,6 +903,10 @@ msgstr "与当前绑定一致"
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "两种制作方式共用此设置，已有录音不变。"
 #~ msgstr "两种制作方式共用此设置，已有录音不变。"
+
+#: src/components/voices/voice-library-panel.tsx
+msgid "个人音色"
+msgstr "个人音色"
 
 #. 模型预置音色数量的单位词
 #: src/components/models/model-center.tsx
@@ -1058,7 +1083,7 @@ msgstr "仅看变化"
 msgid "仅看已选"
 msgstr "仅看已选"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "仅限非商业用途 · 来源与使用条件"
 msgstr "仅限非商业用途 · 来源与使用条件"
 
@@ -1132,7 +1157,7 @@ msgstr "从这里继续"
 #~ msgstr "以下是编码预览，并非分章后的正文。"
 
 #. OpenAI 兼容协议说明
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "任何兼容 OpenAI Chat Completions 的服务，填入 base URL。"
 msgstr "任何兼容 OpenAI Chat Completions 的服务，填入 base URL。"
 
@@ -1261,6 +1286,10 @@ msgstr "使用统计"
 #~ msgid "使用键盘在工作区中快速移动。"
 #~ msgstr "使用键盘在工作区中快速移动。"
 
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "例如 gpt-4o-mini"
+msgstr "例如 gpt-4o-mini"
+
 #: src/components/voices/voice-studio-page.tsx
 msgid "例如，声音温暖低沉，语速舒缓，像在讲睡前故事。"
 msgstr "例如，声音温暖低沉，语速舒缓，像在讲睡前故事。"
@@ -1274,8 +1303,12 @@ msgstr "例如，山间说书人"
 msgid "侧栏"
 msgstr "侧栏"
 
+#. 保存单个模型的参数配置
+#. 保存就地编辑的音色名称
 #: src/components/assistant-ui/thread/message-queue.tsx
 #: src/components/projects/structure-actions.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
+#: src/components/voices/library-voice-editor.tsx
 msgid "保存"
 msgstr "保存"
 
@@ -1305,8 +1338,8 @@ msgstr "保存到音色库"
 
 #. 持久保存已有音色的新名称
 #: src/components/voices/library-voice-editor.tsx
-msgid "保存名称"
-msgstr "保存名称"
+#~ msgid "保存名称"
+#~ msgstr "保存名称"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "保存后，选区内的已有归属会更新。"
@@ -1316,7 +1349,7 @@ msgstr "保存后，选区内的已有归属会更新。"
 #~ msgid "保存后用于新任务。可选档位来自本地模型能力目录。"
 #~ msgstr "保存后用于新任务。可选档位来自本地模型能力目录。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-schema.tsx
 msgid "保存后用于新任务。可选档位来自模型能力信息。"
 msgstr "保存后用于新任务。可选档位来自模型能力信息。"
 
@@ -1333,8 +1366,8 @@ msgid "保存归属"
 msgstr "保存归属"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "保存描述"
-msgstr "保存描述"
+#~ msgid "保存描述"
+#~ msgstr "保存描述"
 
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "保存文本"
@@ -1364,7 +1397,7 @@ msgstr "保存结果尚未确认，请核对或重试原保存。"
 #~ msgid "保存结果尚未确认。重试会使用原请求；停止核对不会撤销可能已经完成的保存，请先检查连接列表。"
 #~ msgstr "保存结果尚未确认。重试会使用原请求；停止核对不会撤销可能已经完成的保存，请先检查连接列表。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "保存结果尚未确认。重试会使用原请求；停止核对不会撤销可能已经完成的保存。"
 msgstr "保存结果尚未确认。重试会使用原请求；停止核对不会撤销可能已经完成的保存。"
 
@@ -1381,8 +1414,8 @@ msgstr "保存群体归属"
 msgid "保存设置"
 msgstr "保存设置"
 
-#. 保存 LLM 连接
-#: src/components/settings/llm-settings.tsx
+#. 保存服务连接配置
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "保存连接"
 msgstr "保存连接"
 
@@ -1572,7 +1605,7 @@ msgid "停止核对并保留草稿"
 msgstr "停止核对并保留草稿"
 
 #: src/components/settings/engine-storage-settings.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "停止核对并继续编辑"
 msgstr "停止核对并继续编辑"
 
@@ -1641,15 +1674,15 @@ msgstr "儿童"
 msgid "允许"
 msgstr "允许"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "允许 · 女声"
 msgstr "允许 · 女声"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "允许 · 未标性别"
 msgstr "允许 · 未标性别"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "允许 · 男声"
 msgstr "允许 · 男声"
 
@@ -1694,33 +1727,44 @@ msgstr "全书暂无待检查项"
 msgid "全局搜索"
 msgstr "全局搜索"
 
+#. 选中当前音色库全部音色
 #. 选择导入预览中的全部音色
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "全选"
 msgstr "全选"
 
 #. 只选择当前搜索结果中的全部音色
-#: src/components/voices/my-voice-library.tsx
-msgid "全选搜索结果"
-msgstr "全选搜索结果"
+#: src/components/voices/voice-library-panel.tsx
+#~ msgid "全选搜索结果"
+#~ msgstr "全选搜索结果"
 
 #. 选择当前章节清理标签中所有页面的章节
 #: src/components/projects/chapter-cleanup-review.tsx
 msgid "全选本组"
 msgstr "全选本组"
 
+#. 只选择当前筛选结果中的全部音色
+#: src/components/voices/voice-library-panel.tsx
+msgid "全选筛选结果"
+msgstr "全选筛选结果"
+
 #: src/components/projects/chapter-directory.tsx
 msgid "全部"
 msgstr "全部"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "全部分组"
 msgstr "全部分组"
 
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "全部就绪模型"
 #~ msgstr "全部就绪模型"
+
+#: src/components/voices/voice-library-panel.tsx
+msgid "全部来源"
+msgstr "全部来源"
 
 #. 不限制音色所属模型的筛选项
 #: src/components/models/model-select.tsx
@@ -1735,6 +1779,11 @@ msgstr "全部通过"
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "全部问题"
 #~ msgstr "全部问题"
+
+#. placeholder {0}: voices.length
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "共 {0} 个官方音色 · 已入库 {installedCount} 个"
+msgstr "共 {0} 个官方音色 · 已入库 {installedCount} 个"
 
 #. placeholder {0}: usage.totalSegments
 #: src/components/projects/character-voice-assignment.tsx
@@ -1776,6 +1825,7 @@ msgstr "关于"
 #: src/components/projects/character-center.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/voices/import-voice-dialog.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "关闭"
 msgstr "关闭"
 
@@ -2188,7 +2238,7 @@ msgstr "分析角色并播放"
 #~ msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 #~ msgstr "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "分析音色"
 msgstr "分析音色"
 
@@ -2266,6 +2316,12 @@ msgstr "切换后立即预览整个应用。"
 msgid "切换界面语言，不改变工程原文。"
 msgstr "切换界面语言，不改变工程原文。"
 
+#. 选择模式下点击卡片或行切换该音色的选中状态
+#. placeholder {0}: item.name
+#: src/components/voices/voice-library-rows.tsx
+msgid "切换选择音色「{0}」"
+msgstr "切换选择音色「{0}」"
+
 #. 选择文字描述或已有录音创建音色
 #: src/components/voices/voice-studio-page.tsx
 msgid "创建方式"
@@ -2282,8 +2338,8 @@ msgid "创建音色"
 msgstr "创建音色"
 
 #: src/components/voices/my-voice-library.tsx
-msgid "创建音色或导入已有音色包，即可跨工程使用。"
-msgstr "创建音色或导入已有音色包，即可跨工程使用。"
+#~ msgid "创建音色或导入已有音色包，即可跨工程使用。"
+#~ msgstr "创建音色或导入已有音色包，即可跨工程使用。"
 
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "初稿已保存"
@@ -2305,8 +2361,8 @@ msgid "删除《{0}》？"
 msgstr "删除《{0}》？"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "删除会移除音色库中的原始录音，无法撤销。系统会再次要求确认。"
-msgstr "删除会移除音色库中的原始录音，无法撤销。系统会再次要求确认。"
+#~ msgid "删除会移除音色库中的原始录音，无法撤销。系统会再次要求确认。"
+#~ msgstr "删除会移除音色库中的原始录音，无法撤销。系统会再次要求确认。"
 
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "删除停顿"
@@ -2321,7 +2377,7 @@ msgstr "删除失败，请重试。"
 msgid "删除小说"
 msgstr "删除小说"
 
-#: src/components/voices/library-voice-editor.tsx
+#: src/components/voices/library-voice-actions.tsx
 msgid "删除未完成。请等待试听、生成或导入导出任务结束后重试，并检查存储权限。"
 msgstr "删除未完成。请等待试听、生成或导入导出任务结束后重试，并检查存储权限。"
 
@@ -2334,6 +2390,8 @@ msgstr "删除未完成。请等待试听、生成或导入导出任务结束后
 #~ msgstr "删除此连接及其密钥？此连接下的模型配置和能力测试记录也会删除。"
 
 #. 确认删除 LLM 连接
+#. 确认删除 LLM 连接
+#. 确认删除 LLM 连接
 #: src/components/settings/llm-connection-browser.tsx
 msgid "删除连接"
 msgstr "删除连接"
@@ -2344,20 +2402,22 @@ msgstr "删除连接"
 #~ msgstr "删除连接 {0}"
 
 #. 连接名称出现在删除确认标题中
+#. 连接名称出现在删除确认标题中
+#. placeholder {0}: deleteTarget?.name ?? ""
 #. placeholder {0}: detail.name
 #: src/components/settings/llm-connection-browser.tsx
 msgid "删除连接「{0}」？"
 msgstr "删除连接「{0}」？"
 
-#. 库内音色的永久删除操作
-#: src/components/voices/library-voice-editor.tsx
+#. 永久删除库内音色
+#: src/components/voices/voice-item-menu.tsx
 msgid "删除音色"
 msgstr "删除音色"
 
 #. 打开系统确认后永久删除库内音色
 #: src/components/voices/library-voice-editor.tsx
-msgid "删除音色…"
-msgstr "删除音色…"
+#~ msgid "删除音色…"
+#~ msgstr "删除音色…"
 
 #. Chapter status meaning a task is running
 #: src/components/workspace/chapter-workspace.tsx
@@ -2413,12 +2473,17 @@ msgstr "前往准备模型资源"
 
 #. 重新选择要导出的音色
 #: src/components/voices/voice-transfer-feedback.tsx
-msgid "前往我的音色"
-msgstr "前往我的音色"
+#~ msgid "前往我的音色"
+#~ msgstr "前往我的音色"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "前往此行"
 #~ msgstr "前往此行"
+
+#. 重新选择要导出的音色
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "前往音色库"
+msgstr "前往音色库"
 
 #. 章节清理原因，来源文件开头的广告章节
 #: src/components/projects/chapter-cleanup-review.tsx
@@ -2511,7 +2576,7 @@ msgid "匿名发言"
 msgstr "匿名发言"
 
 #. LLM API 协议
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "协议"
 msgstr "协议"
 
@@ -2709,7 +2774,9 @@ msgstr "原音色已移除或更换，请重新选声。"
 msgid "去正文选择"
 msgstr "去正文选择"
 
+#. 展开单个模型的推理与容量参数
 #: src/components/assistant-ui/elements/activity-group.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "参数"
 msgstr "参数"
 
@@ -2721,9 +2788,7 @@ msgid "参考克隆"
 msgstr "参考克隆"
 
 #. 从本地录音创建音色的方法
-#. 音色来自用户参考录音
 #: src/components/casting/voice-option.tsx
-#: src/components/voices/import-voice-row.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "参考录音"
 msgstr "参考录音"
@@ -2795,7 +2860,9 @@ msgstr "发送补充"
 #. 关闭模型选择器并丢弃此次勾选
 #. 关闭资源准备确认，不发起下载
 #. 取消手动添加模型
-#. 取消编辑 LLM 连接
+#. 取消添加或编辑连接
+#. 取消配置模型参数
+#. 放弃删除并关闭确认
 #. 放弃删除并关闭确认
 #: src/components/analysis/group-attribution-dialog.tsx
 #: src/components/analysis/manual-attribution-dialog.tsx
@@ -2810,11 +2877,19 @@ msgstr "发送补充"
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/structure-actions.tsx
 #: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
 #: src/components/voices/design-resources.tsx
+#: src/components/voices/library-voice-editor.tsx
 msgid "取消"
 msgstr "取消"
+
+#. 导入中途取消的音色数量
+#. placeholder {0}: counts.Cancelled
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "取消 {0}"
+msgstr "取消 {0}"
 
 #: src/components/projects/chapter-wav-export.tsx
 #~ msgid "取消 WAV 导出"
@@ -2844,7 +2919,7 @@ msgstr "取消任务"
 #. 清空真实音色库导出选择
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/voices/import-voice-dialog.tsx
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "取消全选"
 msgstr "取消全选"
 
@@ -2902,8 +2977,8 @@ msgid "只会处理本章尚未标注的原文，已有归属会保留。"
 msgstr "只会处理本章尚未标注的原文，已有归属会保留。"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "只修改显示名称，音色身份和原始录音保持不变。"
-msgstr "只修改显示名称，音色身份和原始录音保持不变。"
+#~ msgid "只修改显示名称，音色身份和原始录音保持不变。"
+#~ msgstr "只修改显示名称，音色身份和原始录音保持不变。"
 
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "只用本地 Liudev 调整语气，未下载时保持原声。不调用 LLM。"
@@ -2927,8 +3002,12 @@ msgstr "只调整标注范围。拆分或合并后，片段沿用原类型和归
 
 #. 导入页拖放区格式说明
 #: src/components/projects/import-dropzone.tsx
-msgid "可同时添加多个文件"
-msgstr "可同时添加多个文件"
+#~ msgid "可同时添加多个文件"
+#~ msgstr "可同时添加多个文件"
+
+#: src/components/settings/llm-connection-browser.tsx
+msgid "可在连接详情中设置默认模型。未设置时，助手里首次选择的模型将成为默认模型。"
+msgstr "可在连接详情中设置默认模型。未设置时，助手里首次选择的模型将成为默认模型。"
 
 #: src/components/voices/import-voice-dialog.tsx
 msgid "可多选 .voice 文件，检查后再导入，无需下载模型。"
@@ -2982,6 +3061,10 @@ msgstr "可能重复"
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "可试听"
 #~ msgstr "可试听"
+
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "可选，本地服务可留空"
+msgstr "可选，本地服务可留空"
 
 #. 模型选择对话框内的复选框组名称
 #: src/components/settings/llm-model-catalog.tsx
@@ -3042,16 +3125,16 @@ msgid "名称与别名"
 msgstr "名称与别名"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "名称已保存。"
-msgstr "名称已保存。"
+#~ msgid "名称已保存。"
+#~ msgstr "名称已保存。"
 
 #: src/components/models/model-center.tsx
 msgid "名称或模型用途…"
 msgstr "名称或模型用途…"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "名称未保存，输入已保留。请检查存储位置是否可写后重试。"
-msgstr "名称未保存，输入已保留。请检查存储位置是否可写后重试。"
+#~ msgid "名称未保存，输入已保留。请检查存储位置是否可写后重试。"
+#~ msgstr "名称未保存，输入已保留。请检查存储位置是否可写后重试。"
 
 #: src/components/window-close-guard.tsx
 msgid "后台任务尚未结束，关闭后任务将停止；已保存的音色和文件会保留。"
@@ -3087,7 +3170,7 @@ msgstr "听完两段后选择"
 msgid "听感估计"
 msgstr "听感估计"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "听感分析已完成"
 msgstr "听感分析已完成"
 
@@ -3104,7 +3187,7 @@ msgstr "听感年龄未知"
 msgid "听感约 {age} 岁"
 msgstr "听感约 {age} 岁"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 msgstr "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 
@@ -3303,7 +3386,6 @@ msgid "声音性别"
 msgstr "声音性别"
 
 #. 描述想设计的声音特征
-#. 编辑库内音色的描述
 #. 音色详情中的声音描述
 #: src/components/casting/design-form.tsx
 #: src/components/voices/library-voice-editor.tsx
@@ -3415,6 +3497,11 @@ msgstr "处理结束"
 msgid "复制"
 msgstr "复制"
 
+#. 复制预置音色的稳定标识
+#: src/components/voices/voice-item-menu.tsx
+msgid "复制音色 ID"
+msgstr "复制音色 ID"
+
 #: src/components/projects/character-target-detail.tsx
 msgid "复用已有角色"
 msgstr "复用已有角色"
@@ -3486,6 +3573,12 @@ msgstr "夜航灯 · 示例"
 #: src/lib/voice-messages.ts
 msgid "失败"
 msgstr "失败"
+
+#. 导入失败的音色数量
+#. placeholder {0}: counts.Failed
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "失败 {0}"
+msgstr "失败 {0}"
 
 #. 按女声预置音色为角色选角
 #: src/components/projects/character-voice-gender.tsx
@@ -3572,15 +3665,47 @@ msgstr "安装并重启"
 msgid "安装更新并重新启动 CastGlean？"
 msgstr "安装更新并重新启动 CastGlean？"
 
+#. 退出音色库批量选择模式
+#: src/components/voices/voice-library-panel.tsx
+msgid "完成"
+msgstr "完成"
+
 #: src/components/assistant-ui/thread/message-queue.tsx
 msgid "完成后再做"
 msgstr "完成后再做"
 
-#: src/components/voices/voice-library.tsx
+#. placeholder {0}: officialGroupLabel(origin.group, i18n)
+#: src/lib/voice-origin.ts
+msgid "官方 · {0}"
+msgstr "官方 · {0}"
+
+#: src/components/voices/voice-detail-content.tsx
+msgid "官方分组"
+msgstr "官方分组"
+
+#. 官方音色的发布与使用条件信息
+#: src/components/voices/voice-detail-content.tsx
+msgid "官方来源"
+msgstr "官方来源"
+
+#: src/components/voices/voice-detail-content.tsx
+msgid "官方标识"
+msgstr "官方标识"
+
+#: src/components/voices/voice-library-panel.tsx
+#: src/lib/voice-origin.ts
 msgid "官方音色"
 msgstr "官方音色"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "官方音色目录"
+msgstr "官方音色目录"
+
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "官方音色目录刷新失败"
+msgstr "官方音色目录刷新失败"
+
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "官方音色目录读取失败"
 msgstr "官方音色目录读取失败"
 
@@ -3611,7 +3736,11 @@ msgstr "定位原文"
 msgid "定位并修正"
 msgstr "定位并修正"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/voice-detail-content.tsx
+msgid "实测模型"
+msgstr "实测模型"
+
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "实测模型 {models}"
 msgstr "实测模型 {models}"
 
@@ -3631,7 +3760,7 @@ msgstr "审阅调整"
 #~ msgid "密钥保存在系统凭据库。"
 #~ msgstr "密钥保存在系统凭据库。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "密钥保存在系统凭据库。本地服务可留空。"
 msgstr "密钥保存在系统凭据库。本地服务可留空。"
 
@@ -3715,8 +3844,7 @@ msgstr "导入小说需要桌面应用。"
 #~ msgid "导入并开始制作"
 #~ msgstr "导入并开始制作"
 
-#: src/components/voices/my-voice-library.tsx
-#: src/components/voices/voice-detail-content.tsx
+#: src/lib/voice-origin.ts
 msgid "导入录音"
 msgstr "导入录音"
 
@@ -3732,6 +3860,10 @@ msgstr "导入结果"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "导入请求的结果尚未确认。可重试同一请求以恢复任务。"
 msgstr "导入请求的结果尚未确认。可重试同一请求以恢复任务。"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "导入进度"
+msgstr "导入进度"
 
 #. 将已选择音色写入音色库的任务
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -3759,7 +3891,7 @@ msgid "导出为 Markdown"
 msgstr "导出为 Markdown"
 
 #. 查看未显示在音色导出按钮上的任务
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "导出任务"
 msgstr "导出任务"
 
@@ -3782,7 +3914,8 @@ msgid "导出已取消"
 msgstr "导出已取消"
 
 #. 将选中的真实音色保存到一个包
-#: src/components/voices/my-voice-library.tsx
+#. 将选中的真实音色保存到一个包
+#: src/components/voices/voice-library-panel.tsx
 msgid "导出所选音色"
 msgstr "导出所选音色"
 
@@ -3795,9 +3928,11 @@ msgstr "导出所选音色"
 msgid "导出诊断信息"
 msgstr "导出诊断信息"
 
+#. 将单个音色导出为音色包
 #. 将音色打包保存到文件的任务
 #. 真实详情单音色导出，复用批量 API
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-item-menu.tsx
+#: src/components/voices/voice-library-panel.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "导出音色包"
 msgstr "导出音色包"
@@ -3884,6 +4019,11 @@ msgstr "尚无已确认别名"
 msgid "尚无服务商用量报告，不能准确计算上下文占用。"
 msgstr "尚无服务商用量报告，不能准确计算上下文占用。"
 
+#. 导入任务已结束，但仍有失败、取消或未执行的音色
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "尚有未完成项"
+msgstr "尚有未完成项"
+
 #: src/components/window-close-guard.tsx
 msgid "尚有未提交的新建信息，关闭后这些信息可能丢失。已提交的本地工程会保留。"
 msgstr "尚有未提交的新建信息，关闭后这些信息可能丢失。已提交的本地工程会保留。"
@@ -3902,6 +4042,10 @@ msgstr "尚未分析"
 #: src/components/casting/voice-option.tsx
 msgid "尚未批准此试听。"
 msgstr "尚未批准此试听。"
+
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "尚未添加模型。可点击「获取模型列表」自动拉取，或手动添加。"
+msgstr "尚未添加模型。可点击「获取模型列表」自动拉取，或手动添加。"
 
 #: src/components/settings/llm-connection-browser.tsx
 msgid "尚未添加模型。编辑连接可获取或手动添加模型。"
@@ -3926,6 +4070,10 @@ msgstr "尚未识别配音性别"
 #: src/components/settings/speech-settings.tsx
 msgid "尚未读取"
 msgstr "尚未读取"
+
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "尚未运行能力测试，点击右侧「运行测试」可检查连接、工具调用与结构化输出。"
+msgstr "尚未运行能力测试，点击右侧「运行测试」可检查连接、工具调用与结构化输出。"
 
 #: src/components/projects/prepare-narrator.tsx
 msgid "就绪后开听"
@@ -4119,6 +4267,10 @@ msgstr "已保存，当前生成任务完成后生效。"
 msgid "已保存，正在自动重录受影响片段。"
 msgstr "已保存，正在自动重录受影响片段。"
 
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "已保存，留空保持不变"
+msgstr "已保存，留空保持不变"
+
 #. 宿主确认已写完的音色包文件名
 #. 音色包已实际发布到用户选择的保存位置
 #. placeholder {0}: task.filename
@@ -4148,7 +4300,7 @@ msgstr "已保存初稿"
 msgid "已保存到音色库"
 msgstr "已保存到音色库"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "已保存密钥。留空保持原值，输入新值替换。"
 msgstr "已保存密钥。留空保持原值，输入新值替换。"
 
@@ -4215,7 +4367,7 @@ msgstr "已删除连接「{0}」"
 #~ msgid "已删除音色「{deletedName}」。"
 #~ msgstr "已删除音色「{deletedName}」。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "已删除音色「{name}」"
 msgstr "已删除音色「{name}」"
 
@@ -4248,8 +4400,8 @@ msgid "已取消，已经导入的音色会保留。"
 msgstr "已取消，已经导入的音色会保留。"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "已取消删除，音色仍保留在库中。"
-msgstr "已取消删除，音色仍保留在库中。"
+#~ msgid "已取消删除，音色仍保留在库中。"
+#~ msgstr "已取消删除，音色仍保留在库中。"
 
 #: src/components/projects/chapter-wav-export.tsx
 msgid "已取消导出"
@@ -4263,7 +4415,7 @@ msgstr "已取消导出"
 msgid "已回答"
 msgstr "已回答"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "已在音色库中"
 msgstr "已在音色库中"
 
@@ -4284,6 +4436,11 @@ msgstr "已处理 {processed}"
 #~ msgid "已处理数据：{0} MiB"
 #~ msgstr "已处理数据：{0} MiB"
 
+#. placeholder {0}: target.id
+#: src/components/voices/voice-library.tsx
+msgid "已复制音色 ID「{0}」"
+msgstr "已复制音色 ID「{0}」"
+
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "已失效"
 msgstr "已失效"
@@ -4292,6 +4449,12 @@ msgstr "已失效"
 #: src/lib/voice-messages.ts
 msgid "已存在"
 msgstr "已存在"
+
+#. 导入时已在音色库中的音色数量
+#. placeholder {0}: counts.AlreadyPresent
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "已存在 {0}"
+msgstr "已存在 {0}"
 
 #. Accessible status for a completed task step.
 #. 音色任务的结果已就绪
@@ -4310,13 +4473,30 @@ msgid "已完成 {0} / {1} 个原文窗口"
 msgstr "已完成 {0} / {1} 个原文窗口"
 
 #. 音色已实际写入库
+#: src/components/projects/import-file-row.tsx
 #: src/lib/voice-messages.ts
 msgid "已导入"
 msgstr "已导入"
 
 #: src/components/projects/novel-import-page.tsx
-msgid "已导入：{filename}"
-msgstr "已导入：{filename}"
+msgid "已导入 {bookCount} 本书"
+msgstr "已导入 {bookCount} 本书"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "已导入 {done} / {total}"
+msgstr "已导入 {done} / {total}"
+
+#: src/components/voices/voice-transfer-tasks.tsx
+msgid "已导入 {imported} 个音色"
+msgstr "已导入 {imported} 个音色"
+
+#: src/components/voices/voice-transfer-tasks.tsx
+msgid "已导入 {imported} 个音色，{present} 个已在音色库中"
+msgstr "已导入 {imported} 个音色，{present} 个已在音色库中"
+
+#: src/components/projects/novel-import-page.tsx
+#~ msgid "已导入：{filename}"
+#~ msgstr "已导入：{filename}"
 
 #: src/routes/new.tsx
 #~ msgid "已导入：{name}"
@@ -4597,6 +4777,12 @@ msgstr "已选设备不可用，请重新选择。"
 msgid "已选设备不可用，请重新选择或等待其恢复。"
 msgstr "已选设备不可用，请重新选择或等待其恢复。"
 
+#. 连接已配置 API 密钥
+#. 连接已配置 API 密钥
+#: src/components/settings/llm-connection-browser.tsx
+msgid "已配置密钥"
+msgstr "已配置密钥"
+
 #: src/components/assistant-ui/tools/agent-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
@@ -4612,7 +4798,7 @@ msgstr "已重新读取设置，但无法确认凭据内容或本次保存是否
 msgid "已重新读取设置；草稿仍保留，请核对后决定如何处理。"
 msgstr "已重新读取设置；草稿仍保留，请核对后决定如何处理。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
 msgstr "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
 
@@ -4942,7 +5128,7 @@ msgstr "当前模型无法使用 Metal"
 #~ msgid "当前没有待处理的检查项"
 #~ msgstr "当前没有待处理的检查项"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "当前没有连接。"
 msgstr "当前没有连接。"
 
@@ -4956,7 +5142,7 @@ msgstr "当前版本"
 msgid "当前版本使用 {0}"
 msgstr "当前版本使用 {0}"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "当前版本暂无已发布的官方音色。"
 msgstr "当前版本暂无已发布的官方音色。"
 
@@ -4980,8 +5166,8 @@ msgid "当前目录版本为 {0}；读取结果不能确认原操作是否完成
 msgstr "当前目录版本为 {0}；读取结果不能确认原操作是否完成。停止核对不会撤销可能已完成的修改，之后无法按原身份重试。"
 
 #: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "当前筛选下没有匹配的模型。"
 msgstr "当前筛选下没有匹配的模型。"
 
@@ -5116,9 +5302,9 @@ msgstr "待审阅"
 msgid "待审阅片段"
 msgstr "待审阅片段"
 
-#: src/components/projects/novel-import-page.tsx
-#~ msgid "待导入"
-#~ msgstr "待导入"
+#: src/components/projects/import-file-row.tsx
+msgid "待导入"
+msgstr "待导入"
 
 #. Accessible status for a queued task step.
 #: src/components/assistant-ui/elements/todo-list.tsx
@@ -5172,6 +5358,12 @@ msgstr "待采用"
 msgid "很高"
 msgstr "很高"
 
+#. 在预置音色列表中直接发起试听合成
+#. placeholder {0}: item.name
+#: src/components/voices/voice-library-rows.tsx
+msgid "快捷试听音色「{0}」"
+msgstr "快捷试听音色「{0}」"
+
 #. 设置类别，键盘操作
 #: src/components/settings/settings-panel.tsx
 msgid "快捷键"
@@ -5183,7 +5375,7 @@ msgstr "思考"
 
 #. 模型生成回答时的推理强度设置
 #: src/components/projects/workspace-assistant-composer.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-schema.tsx
 msgid "思考强度"
 msgstr "思考强度"
 
@@ -5292,11 +5484,11 @@ msgstr "惊讶"
 #~ msgid "懊悔"
 #~ msgstr "懊悔"
 
-#: src/components/voices/official-voices.tsx
+#: src/lib/voice-origin.ts
 msgid "成熟女声"
 msgstr "成熟女声"
 
-#: src/components/voices/official-voices.tsx
+#: src/lib/voice-origin.ts
 msgid "成熟男声"
 msgstr "成熟男声"
 
@@ -5321,8 +5513,8 @@ msgstr "我已生成本章的归属候选，可以打开原文核对差异。"
 #. 用户已确认保存的模型无关音色
 #: src/components/voices/voice-library-rows.tsx
 #: src/components/voices/voice-library.tsx
-msgid "我的音色"
-msgstr "我的音色"
+#~ msgid "我的音色"
+#~ msgstr "我的音色"
 
 #: src/components/projects/structure-actions.tsx
 msgid "所属卷"
@@ -5369,6 +5561,11 @@ msgstr "所选角色不可用"
 #: src/hooks/use-playback-queue.ts
 msgid "所选章节还没有可播放的音频"
 msgstr "所选章节还没有可播放的音频"
+
+#. 手动填写模型 ID 和显示名称的弹窗标题
+#: src/components/settings/llm-connection-dialog.tsx
+#~ msgid "手动添加模型"
+#~ msgstr "手动添加模型"
 
 #. 在外部浏览器打开项目主页
 #: src/components/settings/about-settings.tsx
@@ -5540,6 +5737,10 @@ msgstr "拾拾 · Shishi"
 msgid "拾拾，CastGlean 的纸页猫头鹰吉祥物"
 msgstr "拾拾，CastGlean 的纸页猫头鹰吉祥物"
 
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "按分组筛选官方音色"
+msgstr "按分组筛选官方音色"
+
 #: src/components/models/speech-recommendation.tsx
 msgid "按听评分选择，分数相同时优先支持语气控制的模型。"
 msgstr "按听评分选择，分数相同时优先支持语气控制的模型。"
@@ -5552,6 +5753,10 @@ msgstr "按实测实时率选择，生成耗时越短越优先。"
 msgid "按手动顺序选择，偏好仅用于未排序的模型。"
 msgstr "按手动顺序选择，偏好仅用于未排序的模型。"
 
+#: src/components/voices/voice-library-panel.tsx
+msgid "按来源筛选音色"
+msgstr "按来源筛选音色"
+
 #: src/components/projects/structure-actions.tsx
 msgid "按标题位置分组"
 msgstr "按标题位置分组"
@@ -5563,6 +5768,10 @@ msgstr "按相同的声音重新合成这一段，完成后由你决定是否采
 #: src/components/settings/speech-model-order.tsx
 msgid "按空格选中，用上下键移动。行尾菜单也可调整顺序。"
 msgstr "按空格选中，用上下键移动。行尾菜单也可调整顺序。"
+
+#: src/components/projects/novel-import-page.tsx
+msgid "按编号排序"
+msgstr "按编号排序"
 
 #. 宿主根据角色画像自动匹配音色
 #: src/components/projects/character-voice-assignment.tsx
@@ -5615,13 +5824,22 @@ msgstr "推荐先准备"
 msgid "推荐绑定音色"
 msgstr "推荐绑定音色"
 
-#: src/components/voices/library-voice-editor.tsx
-msgid "描述供选角建议匹配使用，修改不改音色身份与引用它的绑定。"
-msgstr "描述供选角建议匹配使用，修改不改音色身份与引用它的绑定。"
+#. 音色列表的声音描述列
+#: src/components/voices/voice-library-rows.tsx
+msgid "描述"
+msgstr "描述"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "描述已保存。"
-msgstr "描述已保存。"
+#~ msgid "描述供选角建议匹配使用，修改不改音色身份与引用它的绑定。"
+#~ msgstr "描述供选角建议匹配使用，修改不改音色身份与引用它的绑定。"
+
+#: src/components/voices/library-voice-editor.tsx
+#~ msgid "描述已保存。"
+#~ msgstr "描述已保存。"
+
+#: src/components/voices/library-voice-editor.tsx
+msgid "描述已更新。"
+msgstr "描述已更新。"
 
 #: src/components/voices/library-voice-editor.tsx
 msgid "描述未保存，请检查存储位置后重试。"
@@ -5673,13 +5891,21 @@ msgstr "搜索供应商"
 msgid "搜索供应商、域名或套餐…"
 msgstr "搜索供应商、域名或套餐…"
 
-#: src/components/voices/my-voice-library.tsx
-msgid "搜索名称或描述…"
-msgstr "搜索名称或描述…"
+#: src/components/voices/voice-library-panel.tsx
+msgid "搜索名称、描述或来源…"
+msgstr "搜索名称、描述或来源…"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/my-voice-library.tsx
+#~ msgid "搜索名称或描述…"
+#~ msgstr "搜索名称或描述…"
+
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "搜索官方音色"
 msgstr "搜索官方音色"
+
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "搜索官方音色…"
+msgstr "搜索官方音色…"
 
 #: src/components/projects/project-search.tsx
 msgid "搜索工程"
@@ -5693,29 +5919,37 @@ msgstr "搜索工程"
 msgid "搜索工程或章节"
 msgstr "搜索工程或章节"
 
+#. 按名称或模型 ID 筛选当前连接草稿中的模型
+#: src/components/settings/llm-connection-dialog.tsx
+#~ msgid "搜索已添加模型"
+#~ msgstr "搜索已添加模型"
+
+#. 已添加模型搜索框提示
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "搜索已添加模型…"
+msgstr "搜索已添加模型…"
+
 #. 真实音色库搜索框
 #: src/components/voices/my-voice-library.tsx
-msgid "搜索我的音色"
-msgstr "搜索我的音色"
+#~ msgid "搜索我的音色"
+#~ msgstr "搜索我的音色"
 
+#. 按名称或模型 ID 筛选当前连接草稿中的模型
 #. 按名称或用途筛选模型
-#. 按显示名称或模型 ID 筛选文本模型
 #. 按显示名称或模型 ID 筛选文本模型
 #. 按显示名称或模型 ID 筛选文本模型
 #: src/components/assistant-ui/elements/model-selector.tsx
 #: src/components/models/model-center.tsx
 #: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "搜索模型"
 msgstr "搜索模型"
 
 #. 模型列表搜索框提示
 #. 模型列表搜索框提示
-#. 模型列表搜索框提示
 #: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "搜索模型名称或 ID…"
 msgstr "搜索模型名称或 ID…"
 
@@ -5730,13 +5964,13 @@ msgstr "搜索角色…"
 
 #. 设置分类搜索输入提示
 #: src/components/settings/settings-panel.tsx
-msgid "搜索设置…"
-msgstr "搜索设置…"
+#~ msgid "搜索设置…"
+#~ msgstr "搜索设置…"
 
 #. 筛选完整设置左侧的分类导航
 #: src/components/settings/settings-panel.tsx
-msgid "搜索设置分类"
-msgstr "搜索设置分类"
+#~ msgid "搜索设置分类"
+#~ msgstr "搜索设置分类"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "搜索问题、章节或原文行号"
@@ -5747,7 +5981,6 @@ msgstr "搜索设置分类"
 #~ msgstr "搜索问题或行号…"
 
 #: src/components/projects/character-voice-picker.tsx
-#: src/components/voices/official-voices.tsx
 msgid "搜索音色"
 msgstr "搜索音色"
 
@@ -5758,6 +5991,11 @@ msgstr "搜索音色"
 #: src/components/projects/character-voice-picker.tsx
 msgid "搜索音色名称或 ID"
 msgstr "搜索音色名称或 ID"
+
+#. 真实音色库搜索框
+#: src/components/voices/voice-library-panel.tsx
+msgid "搜索音色库"
+msgstr "搜索音色库"
 
 #: src/components/voices/voice-library.tsx
 msgid "搜索音色或模型…"
@@ -5803,8 +6041,8 @@ msgstr "撤销上次重读"
 
 #. 放弃尚未保存的音色名称修改
 #: src/components/voices/library-voice-editor.tsx
-msgid "撤销修改"
-msgstr "撤销修改"
+#~ msgid "撤销修改"
+#~ msgstr "撤销修改"
 
 #: src/components/projects/chapter-pause-editor.tsx
 msgid "撤销停顿修改"
@@ -6019,6 +6257,11 @@ msgstr "操作结果尚未确认，请先读取候选状态。"
 msgid "支持"
 msgstr "支持"
 
+#. 导入页拖放区格式说明
+#: src/components/projects/import-dropzone.tsx
+msgid "支持同时选择多个文件，导入前可确认书名与编码"
+msgstr "支持同时选择多个文件，导入前可确认书名与编码"
+
 #: src/components/settings/speech-model-order.tsx
 msgid "支持朗读语气"
 msgstr "支持朗读语气"
@@ -6197,8 +6440,8 @@ msgid "文件已导入，无法刷新工程。请重新读取工程。"
 msgstr "文件已导入，无法刷新工程。请重新读取工程。"
 
 #. 从描述生成参考音色的方法
-#: src/components/voices/my-voice-library.tsx
 #: src/components/voices/voice-studio-page.tsx
+#: src/lib/voice-origin.ts
 msgid "文字设计"
 msgstr "文字设计"
 
@@ -6216,8 +6459,8 @@ msgid "文本模型连接"
 msgstr "文本模型连接"
 
 #: src/components/settings/llm-settings.tsx
-msgid "文本模型连接需要桌面应用"
-msgstr "文本模型连接需要桌面应用"
+#~ msgid "文本模型连接需要桌面应用"
+#~ msgstr "文本模型连接需要桌面应用"
 
 #: src/components/projects/structure-actions.tsx
 msgid "新卷标题"
@@ -6239,6 +6482,12 @@ msgstr "新增 {0} · 移除 {1} · 调整 {2}"
 #~ msgid "新增 <0>{addedCount}</0>"
 #~ msgstr "新增 <0>{addedCount}</0>"
 
+#. 本次新写入音色库的音色数量
+#. placeholder {0}: counts.Imported
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "新导入 {0}"
+msgstr "新导入 {0}"
+
 #. 导入结果按实际逐项报告汇总，已存在不计为新导入
 #. placeholder {0}: counts.Imported
 #. placeholder {1}: counts.AlreadyPresent
@@ -6247,8 +6496,8 @@ msgstr "新增 {0} · 移除 {1} · 调整 {2}"
 #. placeholder {4}: counts.Cancelled
 #. placeholder {5}: counts.NotAttempted
 #: src/components/voices/voice-transfer-feedback.tsx
-msgid "新导入 {0} · 已存在 {1} · 跳过 {2} · 失败 {3} · 取消 {4} · 未执行 {5}"
-msgstr "新导入 {0} · 已存在 {1} · 跳过 {2} · 失败 {3} · 取消 {4} · 未执行 {5}"
+#~ msgid "新导入 {0} · 已存在 {1} · 跳过 {2} · 失败 {3} · 取消 {4} · 未执行 {5}"
+#~ msgstr "新导入 {0} · 已存在 {1} · 跳过 {2} · 失败 {3} · 取消 {4} · 未执行 {5}"
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "新建会话"
@@ -6311,8 +6560,8 @@ msgstr "方案状态未能保存，请重新读取并检查工程修订。"
 #: src/components/projects/character-target-list.tsx
 #: src/components/projects/production-results.tsx
 #: src/components/projects/source-actions.tsx
-#: src/components/voices/official-voices.tsx
 #: src/components/voices/voice-binding-usage.tsx
+#: src/lib/voice-origin.ts
 msgid "旁白"
 msgstr "旁白"
 
@@ -6345,6 +6594,12 @@ msgstr "旁白音色"
 #: src/components/models/model-properties.tsx
 msgid "无可用设备"
 msgstr "无可用设备"
+
+#. 连接未配置 API 密钥
+#. 连接未配置 API 密钥
+#: src/components/settings/llm-connection-browser.tsx
+msgid "无密钥"
+msgstr "无密钥"
 
 #. Chapter metadata meaning no items need review
 #: src/components/workspace/chapter-workspace.tsx
@@ -6409,7 +6664,7 @@ msgstr "无法打开浏览器"
 #~ msgid "无法打开浏览器，请手动访问 {failedUrl}。"
 #~ msgstr "无法打开浏览器，请手动访问 {failedUrl}。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "无法打开系统浏览器，可复制此地址。"
 msgstr "无法打开系统浏览器，可复制此地址。"
 
@@ -6455,11 +6710,11 @@ msgstr "无法检查模型，请重试。"
 msgid "无法检查生成条件"
 msgstr "无法检查生成条件"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "无法确认自动配音权限，请刷新音色库。"
 msgstr "无法确认自动配音权限，请刷新音色库。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "无法确认音色状态，请重试。"
 msgstr "无法确认音色状态，请重试。"
 
@@ -6491,8 +6746,8 @@ msgstr "无法读取分章检查结果。"
 msgid "无法读取制作记录"
 msgstr "无法读取制作记录"
 
-#: src/components/voices/my-voice-library.tsx
 #: src/components/voices/voice-detail-content.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "无法读取原始录音，请检查音色文件是否仍可访问后重试。"
 msgstr "无法读取原始录音，请检查音色文件是否仍可访问后重试。"
 
@@ -6615,7 +6870,7 @@ msgstr "无法读取连接配置，请检查存储权限。"
 msgid "无法读取选区以编辑角色归属。"
 msgstr "无法读取选区以编辑角色归属。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "无法读取音色库"
 msgstr "无法读取音色库"
 
@@ -6676,6 +6931,10 @@ msgstr "显示另外 {0} 项"
 #: src/components/projects/imported-workspace.tsx
 msgid "显示右侧面板"
 msgstr "显示右侧面板"
+
+#: src/components/settings/llm-connection-dialog.tsx
+#~ msgid "显示名称（可选）"
+#~ msgstr "显示名称（可选）"
 
 #. Description of what the mobile sidebar contains
 #: src/components/ui/sidebar.tsx
@@ -6887,6 +7146,11 @@ msgstr "更多播放与制作操作"
 msgid "更多结果操作"
 msgstr "更多结果操作"
 
+#. 在添加连接弹窗中返回上一步重新选择供应商
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "更换供应商"
+msgstr "更换供应商"
+
 #: src/components/projects/chapter-voice-panel.tsx
 #: src/components/projects/character-voice-picker.tsx
 msgid "更换音色"
@@ -6899,6 +7163,11 @@ msgstr "更换音色"
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "更改未确认"
 #~ msgstr "更改未确认"
+
+#. 更新库内音色的声音描述
+#: src/components/voices/library-voice-editor.tsx
+msgid "更新"
+msgstr "更新"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "更新下载进度"
@@ -6928,7 +7197,7 @@ msgstr "更早的分析"
 #~ msgid "更早的消息"
 #~ msgstr "更早的消息"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "有 {count} 个音色未能分析（{names}）。请检查录音长度、清晰度和模型状态。"
 msgstr "有 {count} 个音色未能分析（{names}）。请检查录音长度、清晰度和模型状态。"
 
@@ -6949,16 +7218,18 @@ msgstr "有音色缺少描述，请补填后再导入，或将其设为跳过。
 #~ msgid "服务商报告的最近一次请求用量，包含系统提示、历史与工具；缓存已包含在输入中。"
 #~ msgstr "服务商报告的最近一次请求用量，包含系统提示、历史与工具；缓存已包含在输入中。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
+#: src/components/settings/llm-schema.tsx
 #: src/lib/reasoning.ts
 msgid "服务商默认"
 msgstr "服务商默认"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-schema.tsx
 msgid "服务商默认（无已知可调档位）"
 msgstr "服务商默认（无已知可调档位）"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "服务地址"
 msgstr "服务地址"
 
@@ -6966,8 +7237,8 @@ msgstr "服务地址"
 msgid "服务未完成所需能力测试，可以检查模型或更换服务。"
 msgstr "服务未完成所需能力测试，可以检查模型或更换服务。"
 
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "服务未返回模型，可手动添加。"
 msgstr "服务未返回模型，可手动添加。"
 
@@ -7090,6 +7361,12 @@ msgstr "未就绪"
 msgid "未执行"
 msgstr "未执行"
 
+#. 因前面的音色失败或取消而没有执行的数目
+#. placeholder {0}: counts.NotAttempted
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "未执行 {0}"
+msgstr "未执行 {0}"
+
 #: src/components/assistant-ui/elements/thread-list.tsx
 msgid "未找到会话"
 msgstr "未找到会话"
@@ -7125,7 +7402,8 @@ msgstr "未测试"
 #: src/components/analysis/segment-inspector.tsx
 #: src/components/analysis/version-history.tsx
 #: src/components/projects/source-actions.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
 msgid "未知"
 msgstr "未知"
 
@@ -7141,7 +7419,7 @@ msgstr "未知"
 msgid "未知角色"
 msgstr "未知角色"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-schema.tsx
 msgid "未确认可调思考能力，不发送思考参数。"
 msgstr "未确认可调思考能力，不发送思考参数。"
 
@@ -7282,7 +7560,7 @@ msgstr "本会话原来的模型已不可用，请重新选择。"
 msgid "本句音色"
 msgstr "本句音色"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "本地分析未完成，请重试。"
 msgstr "本地分析未完成，请重试。"
 
@@ -7401,7 +7679,7 @@ msgstr "本次由旁白代读，可正常收听。"
 msgid "本次由旁白代读。"
 msgstr "本次由旁白代读。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "本次运行期间对所有工程生效。关闭后保留已有绑定。"
 msgstr "本次运行期间对所有工程生效。关闭后保留已有绑定。"
 
@@ -7479,7 +7757,7 @@ msgstr "来源"
 msgid "来源：{0} · 第 {1} 行"
 msgstr "来源：{0} · 第 {1} 行"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "来源与使用条件"
 msgstr "来源与使用条件"
 
@@ -7530,6 +7808,7 @@ msgid "查找章节标题"
 msgstr "查找章节标题"
 
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "查看"
 msgstr "查看"
 
@@ -7604,8 +7883,13 @@ msgstr "查看归属"
 
 #. 打开保存后的个人音色库
 #: src/components/voices/voice-candidate-card.tsx
-msgid "查看我的音色"
-msgstr "查看我的音色"
+#~ msgid "查看我的音色"
+#~ msgstr "查看我的音色"
+
+#. 跳转到模型中心查看该预置音色所属模型
+#: src/components/voices/voice-item-menu.tsx
+msgid "查看所属模型"
+msgstr "查看所属模型"
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看方案"
@@ -7669,13 +7953,18 @@ msgstr "查看结果与审阅状态"
 msgid "查看过程"
 msgstr "查看过程"
 
+#. 从默认模型摘要栏跳转到对应连接详情
+#: src/components/settings/llm-connection-browser.tsx
+msgid "查看连接"
+msgstr "查看连接"
+
 #: src/components/assistant-ui/thread/task-artifacts.tsx
 msgid "查看选角建议"
 msgstr "查看选角建议"
 
-#: src/components/voices/my-voice-library.tsx
-msgid "查看音色，在管理音色中核对"
-msgstr "查看音色，在管理音色中核对"
+#: src/components/voices/voice-library-panel.tsx
+#~ msgid "查看音色，在管理音色中核对"
+#~ msgstr "查看音色，在管理音色中核对"
 
 #. 打开指定库内音色的详情面板
 #. placeholder {0}: item.name
@@ -7687,6 +7976,15 @@ msgstr "查看音色「{0}」"
 #: src/components/voices/voice-library-rows.tsx
 #~ msgid "查看音色「{name}」"
 #~ msgstr "查看音色「{name}」"
+
+#: src/components/voices/voice-library-panel.tsx
+msgid "查看音色并核对"
+msgstr "查看音色并核对"
+
+#. 打开保存后的本地音色库
+#: src/components/voices/voice-candidate-card.tsx
+msgid "查看音色库"
+msgstr "查看音色库"
 
 #: src/components/assistant-ui/thread/task-artifacts.tsx
 msgid "查看章节分析"
@@ -7706,7 +8004,9 @@ msgid "查阅 {0} 次"
 msgstr "查阅 {0} 次"
 
 #. 音色的稳定标识与时间记录分组
+#. 预置音色的稳定标识列
 #: src/components/voices/voice-detail-content.tsx
+#: src/components/voices/voice-library-rows.tsx
 msgid "标识"
 msgstr "标识"
 
@@ -7845,12 +8145,18 @@ msgid "模型"
 msgstr "模型"
 
 #: src/components/settings/llm-connection-browser.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgctxt "LLM service model list"
 msgid "模型"
 msgstr "模型"
 
-#: src/components/settings/llm-settings.tsx
+#. 模型行右侧更多菜单按钮的无障碍标签
+#. placeholder {0}: model.name
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "模型 {0} 的更多操作"
+msgstr "模型 {0} 的更多操作"
+
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "模型 ID"
 msgstr "模型 ID"
 
@@ -7918,9 +8224,9 @@ msgstr "模型加载失败"
 #~ msgid "模型参数"
 #~ msgstr "模型参数"
 
-#. 展开该模型的思考强度和容量参数，变量为模型显示名
+#. 展开或收起当前模型的思考强度与容量参数，变量为模型名称
 #. placeholder {0}: model.name
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "模型参数 {0}"
 msgstr "模型参数 {0}"
 
@@ -7960,13 +8266,18 @@ msgstr "模型就绪后，自动开始朗读本章。"
 #~ msgid "模型无关的音色资产，实际兼容性在使用时验证。"
 #~ msgstr "模型无关的音色资产，实际兼容性在使用时验证。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "模型显示名称"
 msgstr "模型显示名称"
 
 #: src/components/app-header-actions.tsx
 #~ msgid "模型未准备"
 #~ msgstr "模型未准备"
+
+#. 预置音色所属模型未下载完成时的试听按钮提示
+#: src/components/voices/voice-library-rows.tsx
+msgid "模型未就绪，请先在模型中心准备模型"
+msgstr "模型未就绪，请先在模型中心准备模型"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "模型未能朗读第 {position} 个单元，请定位检查字符和语言支持，或更换声音后生成新版本"
@@ -7985,7 +8296,7 @@ msgstr "模型标识"
 #~ msgid "模型版本"
 #~ msgstr "模型版本"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "模型的可用档位已变化，部分模型已恢复自动档，请检查后保存。"
 msgstr "模型的可用档位已变化，部分模型已恢复自动档，请检查后保存。"
 
@@ -8138,12 +8449,12 @@ msgid "正在保存分析结果…"
 msgstr "正在保存分析结果…"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "正在保存名称…"
-msgstr "正在保存名称…"
+#~ msgid "正在保存名称…"
+#~ msgstr "正在保存名称…"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "正在保存描述…"
-msgstr "正在保存描述…"
+#~ msgid "正在保存描述…"
+#~ msgstr "正在保存描述…"
 
 #. 候选正在写入音色库
 #: src/components/voices/voice-candidate-card.tsx
@@ -8238,7 +8549,7 @@ msgstr "正在分析 {0}"
 msgid "正在分析角色"
 msgstr "正在分析角色"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "正在分析音色…"
 msgstr "正在分析音色…"
 
@@ -8253,6 +8564,14 @@ msgstr "正在分配音色"
 #: src/components/settings/settings-panel.tsx
 msgid "正在切换语言…"
 msgstr "正在切换语言…"
+
+#: src/components/voices/official-voices.tsx
+#~ msgid "正在刷新…"
+#~ msgstr "正在刷新…"
+
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "正在刷新官方音色…"
+msgstr "正在刷新官方音色…"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在加载会话"
@@ -8324,8 +8643,8 @@ msgstr "正在取消导出"
 
 #. 等待系统确认或音色删除结束
 #: src/components/voices/library-voice-editor.tsx
-msgid "正在处理删除…"
-msgstr "正在处理删除…"
+#~ msgid "正在处理删除…"
+#~ msgstr "正在处理删除…"
 
 #: src/components/assistant-ui/elements/activity-group.tsx
 msgid "正在处理子任务：{title}"
@@ -8390,6 +8709,10 @@ msgstr "正在打包"
 msgid "正在打包 {0}/{1}"
 msgstr "正在打包 {0}/{1}"
 
+#: src/components/projects/novel-import-page.tsx
+msgid "正在打开…"
+msgstr "正在打开…"
+
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "正在执行工具"
 msgstr "正在执行工具"
@@ -8425,6 +8748,10 @@ msgstr "正在整理处理结果…"
 #: src/components/assistant-ui/tools/casting-plan.tsx
 msgid "正在整理选角建议"
 msgstr "正在整理选角建议"
+
+#: src/components/voices/library-voice-editor.tsx
+msgid "正在更新…"
+msgstr "正在更新…"
 
 #: src/components/projects/prepare-narrator.tsx
 msgid "正在查找可用旁白…"
@@ -8500,8 +8827,8 @@ msgid "正在检查应用更新…"
 msgstr "正在检查应用更新…"
 
 #: src/components/models/model-inventory-progress.tsx
-msgid "正在检查本机语音模型"
-msgstr "正在检查本机语音模型"
+#~ msgid "正在检查本机语音模型"
+#~ msgstr "正在检查本机语音模型"
 
 #: src/components/projects/chapter-generation-check.tsx
 msgid "正在检查生成条件…"
@@ -8580,8 +8907,8 @@ msgstr "正在缓冲"
 #~ msgid "正在缓冲 · 停止"
 #~ msgstr "正在缓冲 · 停止"
 
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgid "正在获取模型列表…"
 msgstr "正在获取模型列表…"
 
@@ -8630,12 +8957,17 @@ msgid "正在读取声音设置…"
 msgstr "正在读取声音设置…"
 
 #: src/components/settings/llm-settings.tsx
-msgid "正在读取文本模型连接…"
-msgstr "正在读取文本模型连接…"
+#~ msgid "正在读取文本模型连接…"
+#~ msgstr "正在读取文本模型连接…"
 
 #: src/components/projects/split-proposal.tsx
 msgid "正在读取方案…"
 msgstr "正在读取方案…"
+
+#. 读取已保存的 LLM 连接列表
+#: src/components/settings/llm-settings.tsx
+msgid "正在读取服务连接…"
+msgstr "正在读取服务连接…"
 
 #: src/components/settings/speech-settings.tsx
 msgid "正在读取朗读模型…"
@@ -8648,8 +8980,8 @@ msgid "正在读取本地工程…"
 msgstr "正在读取本地工程…"
 
 #: src/components/models/model-inventory-progress.tsx
-msgid "正在读取本机模型"
-msgstr "正在读取本机模型"
+#~ msgid "正在读取本机模型"
+#~ msgstr "正在读取本机模型"
 
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "正在读取模型…"
@@ -8682,7 +9014,7 @@ msgstr "正在读取音色…"
 msgid "正在读取音色候选…"
 msgstr "正在读取音色候选…"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "正在读取音色库…"
 msgstr "正在读取音色库…"
 
@@ -8758,7 +9090,7 @@ msgstr "此尝试未完成，已有内容保留。"
 msgid "此引擎没有可用设备。"
 msgstr "此引擎没有可用设备。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "此模型 ID 已在连接中。"
 msgstr "此模型 ID 已在连接中。"
 
@@ -8835,8 +9167,12 @@ msgid "每个文件单独成书，书名取自文件名，自动分章。"
 msgstr "每个文件单独成书，书名取自文件名，自动分章。"
 
 #: src/components/settings/llm-settings.tsx
-msgid "每个连接最多添加 256 个模型。"
-msgstr "每个连接最多添加 256 个模型。"
+#~ msgid "每个连接最多添加 256 个模型。"
+#~ msgstr "每个连接最多添加 256 个模型。"
+
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "每个连接最多配置 {MAX_CONNECTION_MODELS} 个模型。"
+msgstr "每个连接最多配置 {MAX_CONNECTION_MODELS} 个模型。"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "每文件一本书"
@@ -8882,6 +9218,10 @@ msgstr "没有匹配的供应商。"
 msgid "没有匹配的命令"
 msgstr "没有匹配的命令"
 
+#: src/components/voices/official-catalog-dialog.tsx
+msgid "没有匹配的官方音色"
+msgstr "没有匹配的官方音色"
+
 #: src/routes/index.tsx
 #~ msgid "没有匹配的工程"
 #~ msgstr "没有匹配的工程"
@@ -8898,14 +9238,14 @@ msgid "没有匹配的角色"
 msgstr "没有匹配的角色"
 
 #: src/components/settings/settings-panel.tsx
-msgid "没有匹配的设置分类"
-msgstr "没有匹配的设置分类"
+#~ msgid "没有匹配的设置分类"
+#~ msgstr "没有匹配的设置分类"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "没有匹配的问题"
 #~ msgstr "没有匹配的问题"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 #: src/components/voices/voice-library.tsx
 msgid "没有匹配的音色"
 msgstr "没有匹配的音色"
@@ -8972,8 +9312,8 @@ msgid "没有更多可压缩的旧轮次。"
 msgstr "没有更多可压缩的旧轮次。"
 
 #: src/components/voices/official-voices.tsx
-msgid "没有符合条件的音色"
-msgstr "没有符合条件的音色"
+#~ msgid "没有符合条件的音色"
+#~ msgstr "没有符合条件的音色"
 
 #: src/components/analysis/candidate-review.tsx
 msgid "没有类型、归属或边界变化。"
@@ -9042,7 +9382,7 @@ msgstr "测试未通过"
 msgid "测试模型 {0}"
 msgstr "测试模型 {0}"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "浏览器仅提供界面预览，不读取或修改真实音色资产。"
 msgstr "浏览器仅提供界面预览，不读取或修改真实音色资产。"
 
@@ -9086,7 +9426,7 @@ msgid "深色"
 msgstr "深色"
 
 #. 确认添加手动填写的模型
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "添加"
 msgstr "添加"
 
@@ -9097,6 +9437,10 @@ msgstr "添加停顿"
 #: src/components/projects/character-alias-form.tsx
 msgid "添加别名"
 msgstr "添加别名"
+
+#: src/components/voices/library-voice-editor.tsx
+msgid "添加声音特征描述，便于配音匹配…"
+msgstr "添加声音特征描述，便于配音匹配…"
 
 #. 按需展开导入工程的可选备注
 #: src/routes/new.tsx
@@ -9111,9 +9455,11 @@ msgstr "添加文件"
 msgid "添加文本模型连接后，工程助手可使用模型进行章节分析。"
 msgstr "添加文本模型连接后，工程助手可使用模型进行章节分析。"
 
+#. 为当前连接添加更多模型
 #. 手动添加模型弹窗标题
 #. 打开手动添加模型弹窗
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-browser.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "添加模型"
 msgstr "添加模型"
 
@@ -9123,6 +9469,7 @@ msgstr "添加规则"
 
 #. 新增文本模型服务连接
 #. 添加 LLM 服务配置
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "添加连接"
 msgstr "添加连接"
@@ -9171,24 +9518,22 @@ msgid "清除别名草稿"
 msgstr "清除别名草稿"
 
 #. 清空当前搜索并保留输入焦点
-#. 清除音色名称和描述搜索
 #. 重置搜索关键词
 #. 重置搜索关键词
-#. 重置设置分类搜索关键词
 #: src/components/models/model-center.tsx
 #: src/components/projects/character-target-list.tsx
 #: src/components/settings/llm-connection-browser.tsx
-#: src/components/settings/llm-settings.tsx
-#: src/components/settings/settings-panel.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/ui/search-input.tsx
 #: src/components/voices/design-resources.tsx
-#: src/components/voices/my-voice-library.tsx
 #: src/components/voices/voice-library.tsx
 msgid "清除搜索"
 msgstr "清除搜索"
 
+#. 清除音色搜索和来源筛选
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
+#: src/components/voices/voice-library-panel.tsx
 #: src/components/voices/voice-library.tsx
 msgid "清除筛选"
 msgstr "清除筛选"
@@ -9304,9 +9649,14 @@ msgstr "版本历史"
 msgid "版本详情"
 msgstr "版本详情"
 
-#: src/components/voices/official-voices.tsx
+#: src/lib/voice-origin.ts
 msgid "特色角色"
 msgstr "特色角色"
+
+#. 预置音色所属模型的就绪状态列
+#: src/components/voices/voice-library-rows.tsx
+msgid "状态"
+msgstr "状态"
 
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "状态未知"
@@ -9549,7 +9899,7 @@ msgstr "留空以保留现有凭据"
 #~ msgid "留空保留现有凭据；新凭据仅保存在本机应用配置目录，不会写入工程或日志。"
 #~ msgstr "留空保留现有凭据；新凭据仅保存在本机应用配置目录，不会写入工程或日志。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "留空时显示模型 ID"
 msgstr "留空时显示模型 ID"
 
@@ -9802,14 +10152,14 @@ msgstr "移动到片段之后"
 #~ msgid "移动焦点"
 #~ msgstr "移动焦点"
 
-#. 从连接配置移除模型
+#. 从连接草稿中移除一个模型
 #. 候选目录移除当前章节起点
 #. 删除一条分章规则
 #. 移除尚未导入的 TXT
 #: src/components/projects/heading-rules-editor.tsx
 #: src/components/projects/import-file-row.tsx
 #: src/components/projects/split-proposal.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "移除"
 msgstr "移除"
 
@@ -9841,7 +10191,7 @@ msgstr "移除候选「{0}」？"
 msgid "移除原文引用"
 msgstr "移除原文引用"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "移除密钥，改用无密钥连接"
 msgstr "移除密钥，改用无密钥连接"
 
@@ -9861,8 +10211,13 @@ msgstr "移除待发送消息"
 msgid "移除未完成，候选仍保留。请等待相关试听任务结束后重试。"
 msgstr "移除未完成，候选仍保留。请等待相关试听任务结束后重试。"
 
+#. 从已保存的连接中移除此模型
+#: src/components/settings/llm-model-probe-row.tsx
+msgid "移除模型"
+msgstr "移除模型"
+
 #. placeholder {0}: model.name
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "移除模型 {0}"
 msgstr "移除模型 {0}"
 
@@ -10034,7 +10389,7 @@ msgstr "等待确认"
 msgid "等待确认试听方案"
 msgstr "等待确认试听方案"
 
-#: src/components/voices/library-voice-editor.tsx
+#: src/components/voices/library-voice-actions.tsx
 msgid "等待系统确认或删除完成…"
 msgstr "等待系统确认或删除完成…"
 
@@ -10058,8 +10413,8 @@ msgstr "等待系统确认或删除完成…"
 
 #. 展开音色名称编辑、导出和永久删除操作
 #: src/components/voices/voice-detail-content.tsx
-msgid "管理音色"
-msgstr "管理音色"
+#~ msgid "管理音色"
+#~ msgstr "管理音色"
 
 #: src/components/analysis/segment-inspector.tsx
 msgid "类型"
@@ -10352,9 +10707,10 @@ msgid "编辑设计草稿"
 msgstr "编辑设计草稿"
 
 #. 编辑当前已保存的 LLM 连接
+#. 编辑当前已保存的 LLM 连接
 #. 编辑现有文本模型服务连接的表单标题
 #: src/components/settings/llm-connection-browser.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "编辑连接"
 msgstr "编辑连接"
 
@@ -10442,7 +10798,7 @@ msgid "自动（{label}）"
 msgstr "自动（{label}）"
 
 #. 自动选用当前模型最低支持的思考档位；minimumLabel 是本地化档位名称
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-schema.tsx
 msgid "自动（最低：{minimumLabel}）"
 msgstr "自动（最低：{minimumLabel}）"
 
@@ -10482,7 +10838,7 @@ msgstr "自动朗读风格"
 msgid "自动选择顺序"
 msgstr "自动选择顺序"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "自动配音"
 msgstr "自动配音"
 
@@ -10495,6 +10851,8 @@ msgid "自定义规则"
 msgstr "自定义规则"
 
 #. 手动配置一个没有供应商预设的文本模型服务
+#. 手动配置一个没有供应商预设的文本模型服务
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-provider-picker.tsx
 msgid "自定义连接"
 msgstr "自定义连接"
@@ -10516,33 +10874,39 @@ msgstr "范围 0–10 秒，步长 0.01 秒；失焦或按 Enter 保存。"
 #~ msgid "草案已变化或正文重复，请重新读取。"
 #~ msgstr "草案已变化或正文重复，请重新读取。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "获取声线模型"
 msgstr "获取声线模型"
 
+#. 打开官方音色目录弹窗
+#: src/components/voices/voice-library-panel.tsx
+#: src/components/voices/voice-library.tsx
+msgid "获取官方音色"
+msgstr "获取官方音色"
+
 #. 打开当前服务商或套餐的密钥获取页面
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "获取密钥"
 msgstr "获取密钥"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "获取年龄模型"
 msgstr "获取年龄模型"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "获取性别模型"
 msgstr "获取性别模型"
 
 #. 使用当前连接表单的地址和凭据获取模型列表
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "获取模型列表"
 msgstr "获取模型列表"
 
 #: src/components/settings/llm-settings.tsx
-msgid "获取此连接的模型或手动添加模型 ID。"
-msgstr "获取此连接的模型或手动添加模型 ID。"
+#~ msgid "获取此连接的模型或手动添加模型 ID。"
+#~ msgstr "获取此连接的模型或手动添加模型 ID。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "获取真人特征库"
 msgstr "获取真人特征库"
 
@@ -10814,7 +11178,7 @@ msgstr "试听 B"
 #. placeholder {0}: item.name
 #. placeholder {0}: voice.name
 #: src/components/casting/suggestion-panel.tsx
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "试听「{0}」"
 msgstr "试听「{0}」"
 
@@ -10892,7 +11256,7 @@ msgstr "试听朗读"
 #~ msgid "试听模型 {0}"
 #~ msgstr "试听模型 {0}"
 
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "试听模型 {preview}"
 msgstr "试听模型 {preview}"
 
@@ -10930,7 +11294,9 @@ msgid "试听请求待确认，关闭此面板后可在页面顶部恢复。"
 msgstr "试听请求待确认，关闭此面板后可在页面顶部恢复。"
 
 #. 候选卡片内展开的模型试听配置区域
+#. 打开预置音色的试听配置面板
 #: src/components/voices/voice-candidate-card.tsx
+#: src/components/voices/voice-item-menu.tsx
 msgid "试听配置"
 msgstr "试听配置"
 
@@ -11006,8 +11372,8 @@ msgstr "详情"
 
 #. 设置类别，界面语言
 #: src/components/settings/settings-panel.tsx
-msgid "语言"
-msgstr "语言"
+#~ msgid "语言"
+#~ msgstr "语言"
 
 #: src/components/settings/settings-panel.tsx
 msgid "语言切换失败"
@@ -11056,7 +11422,7 @@ msgstr "请为本工程尚未绑定音色的角色和旁白，从现有音色目
 msgid "请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。"
 msgstr "请为本工程尚未绑定音色的角色和旁白设计新音色，提供设计草稿供我审阅。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean 中使用。"
 msgstr "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean 中使用。"
 
@@ -11108,7 +11474,7 @@ msgstr "请在桌面应用中制作音频"
 msgid "请在桌面应用中导入音色，浏览器预览不会写入本机音色库。"
 msgstr "请在桌面应用中导入音色，浏览器预览不会写入本机音色库。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "请在桌面应用中打开音色库"
 msgstr "请在桌面应用中打开音色库"
 
@@ -11212,7 +11578,8 @@ msgstr "请输入 1 到 {maxChapterGroupSize} 之间的整数。"
 #~ msgid "请输入 1 到 500 个字的试听文本。"
 #~ msgstr "请输入 1 到 500 个字的试听文本。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
 msgid "请输入 1 至 4294967295 的整数，或留空。"
 msgstr "请输入 1 至 4294967295 的整数，或留空。"
 
@@ -11220,7 +11587,7 @@ msgstr "请输入 1 至 4294967295 的整数，或留空。"
 msgid "请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。"
 msgstr "请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入不含凭据、查询或片段的 HTTP 或 HTTPS 地址。"
 msgstr "请输入不含凭据、查询或片段的 HTTP 或 HTTPS 地址。"
 
@@ -11253,15 +11620,15 @@ msgstr "请输入名称，最多 256 字节。"
 #~ msgid "请输入工程名称。"
 #~ msgstr "请输入工程名称。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入有效的显示名称，最多 120 个字符。"
 msgstr "请输入有效的显示名称，最多 120 个字符。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入有效的模型 ID，最多 256 个字符。"
 msgstr "请输入有效的模型 ID，最多 256 个字符。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入有效的连接名称。"
 msgstr "请输入有效的连接名称。"
 
@@ -11273,7 +11640,7 @@ msgstr "请输入有效行号。"
 msgid "请输入标题。"
 msgstr "请输入标题。"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入此服务的 API 密钥。"
 msgstr "请输入此服务的 API 密钥。"
 
@@ -11343,7 +11710,7 @@ msgstr "请重试读取，已有分析与人工修正保留。"
 #: src/components/projects/character-center.tsx
 #: src/components/projects/character-target-detail.tsx
 #: src/components/projects/character-voice-assignment.tsx
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 msgid "读取中…"
 msgstr "读取中…"
 
@@ -11562,6 +11929,12 @@ msgstr "跟随模型默认"
 msgid "跳过"
 msgstr "跳过"
 
+#. 导入时按选择跳过的音色数量
+#. placeholder {0}: counts.Skipped
+#: src/components/voices/voice-transfer-feedback.tsx
+msgid "跳过 {0}"
+msgstr "跳过 {0}"
+
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "跳过并发布建议"
 msgstr "跳过并发布建议"
@@ -11635,6 +12008,10 @@ msgstr "轻量备选"
 #~ msgid "输入 / 选择本地命令…"
 #~ msgstr "输入 / 选择本地命令…"
 
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "输入 API 密钥"
+msgstr "输入 API 密钥"
+
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "输入 tokens"
 msgstr "输入 tokens"
@@ -11643,7 +12020,7 @@ msgstr "输入 tokens"
 msgid "输入回答"
 msgstr "输入回答"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "输入密钥后会自动获取并加入模型。密钥保存在系统凭据库。"
 msgstr "输入密钥后会自动获取并加入模型。密钥保存在系统凭据库。"
 
@@ -11664,6 +12041,12 @@ msgstr "输入运行中的补充说明…"
 msgid "输入限制"
 msgstr "输入限制"
 
+#. 模型最大输出长度摘要
+#. placeholder {0}: compactTokens(Number(model.maxOutputTokens))
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "输出 {0}"
+msgstr "输出 {0}"
+
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "输出 tokens"
 msgstr "输出 tokens"
@@ -11679,7 +12062,8 @@ msgstr "输出 tokens"
 msgid "输出上限 {0}"
 msgstr "输出上限 {0}"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
+#: src/components/settings/llm-model-params-dialog.tsx
 msgid "输出上限（tokens，可选）"
 msgstr "输出上限（tokens，可选）"
 
@@ -11789,15 +12173,15 @@ msgstr "返回播放位置"
 msgid "返回记录"
 msgstr "返回记录"
 
-#. 从添加连接返回已保存的连接列表
+#. 从连接详情返回已保存的连接列表
 #: src/components/settings/llm-settings.tsx
 msgid "返回连接列表"
 msgstr "返回连接列表"
 
 #. 取消编辑并返回服务连接详情
 #: src/components/settings/llm-settings.tsx
-msgid "返回连接详情"
-msgstr "返回连接详情"
+#~ msgid "返回连接详情"
+#~ msgstr "返回连接详情"
 
 #: src/components/casting/suggestion-panel.tsx
 msgid "返回选角建议"
@@ -11855,8 +12239,8 @@ msgstr "还没有工程"
 #~ msgstr "还没有工程角色"
 
 #: src/components/voices/my-voice-library.tsx
-msgid "还没有自己的音色"
-msgstr "还没有自己的音色"
+#~ msgid "还没有自己的音色"
+#~ msgstr "还没有自己的音色"
 
 #. 工程角色目录为空，固定的旁白行不计入角色
 #: src/components/projects/character-target-list.tsx
@@ -11927,8 +12311,14 @@ msgstr "远端缺失"
 msgid "连接"
 msgstr "连接"
 
+#. 连接列表项右侧更多菜单按钮的无障碍标签
+#. placeholder {0}: connection.name
+#: src/components/settings/llm-connection-browser.tsx
+msgid "连接 {0} 的更多操作"
+msgstr "连接 {0} 的更多操作"
+
 #. LLM 连接显示名称
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "连接名称"
 msgstr "连接名称"
 
@@ -12031,6 +12421,11 @@ msgstr "选中的原文"
 msgid "选区内容正在读取，请稍后复制。"
 msgstr "选区内容正在读取，请稍后复制。"
 
+#. 进入音色库批量选择模式
+#: src/components/voices/voice-library-panel.tsx
+msgid "选择"
+msgstr "选择"
+
 #: src/components/voices/voice-studio-page.tsx
 msgid "选择 25 MiB 以内的非空 WAV。试听和保存参考录音无需下载模型。"
 msgstr "选择 25 MiB 以内的非空 WAV。试听和保存参考录音无需下载模型。"
@@ -12082,6 +12477,10 @@ msgstr "选择同一场景的台词。"
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "选择声音后可试听，再明确绑定到目标。"
 #~ msgstr "选择声音后可试听，再明确绑定到目标。"
+
+#: src/components/settings/llm-connection-dialog.tsx
+msgid "选择常用服务商预设，或创建自定义兼容连接。"
+msgstr "选择常用服务商预设，或创建自定义兼容连接。"
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "选择应用数据目录"
@@ -12141,8 +12540,8 @@ msgstr "选择模型"
 
 #. 打开已经获取的模型列表再次选择
 #. 批量选择要加入连接草稿的文本模型
+#: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/settings/llm-settings.tsx
 msgctxt "LLM service model selection"
 msgid "选择模型"
 msgstr "选择模型"
@@ -12307,6 +12706,8 @@ msgid "配置助手模型"
 msgstr "配置助手模型"
 
 #. 打开当前模型的思考强度与容量编辑表单
+#. 配置单个模型推理与容量参数的弹窗标题
+#: src/components/settings/llm-model-params-dialog.tsx
 #: src/components/settings/llm-model-probe-row.tsx
 msgid "配置参数"
 msgstr "配置参数"
@@ -12417,7 +12818,9 @@ msgstr "重号提醒（{0}）"
 msgid "重启后切换存储目录"
 msgstr "重启后切换存储目录"
 
+#. 重命名库内音色
 #: src/components/projects/character-target-detail.tsx
+#: src/components/voices/voice-item-menu.tsx
 msgid "重命名"
 msgstr "重命名"
 
@@ -12600,7 +13003,7 @@ msgstr "重新读取并放弃本次调整"
 msgid "重新读取并放弃本次选择"
 msgstr "重新读取并放弃本次选择"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "重新读取并放弃此音色草稿"
 msgstr "重新读取并放弃此音色草稿"
 
@@ -12646,7 +13049,7 @@ msgstr "重新读取设置"
 msgid "重新读取评价"
 msgstr "重新读取评价"
 
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "重新读取连接"
 msgstr "重新读取连接"
 
@@ -12685,7 +13088,7 @@ msgstr "重置试听配置"
 #: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/voices/audition-panel.tsx
 #: src/components/voices/design-resources.tsx
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "重试"
 msgstr "重试"
 
@@ -12712,9 +13115,7 @@ msgstr "重试「{target}」的原请求"
 
 #. 重新保存失败的音色候选
 #. 重试保存当前片段归属
-#. 重试保存音色的新名称
 #: src/components/analysis/segment-inspector.tsx
-#: src/components/voices/library-voice-editor.tsx
 #: src/components/voices/voice-candidate-card.tsx
 msgid "重试保存"
 msgstr "重试保存"
@@ -12724,8 +13125,8 @@ msgid "重试保存停顿"
 msgstr "重试保存停顿"
 
 #: src/components/voices/library-voice-editor.tsx
-msgid "重试保存描述"
-msgstr "重试保存描述"
+#~ msgid "重试保存描述"
+#~ msgstr "重试保存描述"
 
 #: src/components/projects/binding-recovery.tsx
 msgid "重试保存配音性别"
@@ -12755,8 +13156,8 @@ msgstr "重试切换"
 
 #. 重新尝试删除库内音色
 #: src/components/voices/library-voice-editor.tsx
-msgid "重试删除"
-msgstr "重试删除"
+#~ msgid "重试删除"
+#~ msgstr "重试删除"
 
 #. 重新加载当前失败的路由
 #: src/components/route-states.tsx
@@ -12764,7 +13165,7 @@ msgid "重试加载"
 msgstr "重试加载"
 
 #: src/components/settings/engine-storage-settings.tsx
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "重试原保存"
 msgstr "重试原保存"
 
@@ -12851,6 +13252,10 @@ msgstr "重试播放"
 msgid "重试收听"
 msgstr "重试收听"
 
+#: src/components/voices/library-voice-editor.tsx
+msgid "重试更新"
+msgstr "重试更新"
+
 #: src/components/casting/blind-comparison.tsx
 msgid "重试未完成样本"
 msgstr "重试未完成样本"
@@ -12881,7 +13286,7 @@ msgstr "重试试听"
 #: src/components/settings/speech-settings.tsx
 #: src/components/voices/audition-recovery.tsx
 #: src/components/voices/candidate-mutation-recovery.tsx
-#: src/components/voices/official-voices.tsx
+#: src/components/voices/official-catalog-dialog.tsx
 #: src/components/voices/reference-recovery.tsx
 #: src/components/voices/studio-recovery.tsx
 #: src/components/voices/voice-library.tsx
@@ -13000,11 +13405,11 @@ msgstr "需重新选声"
 msgid "青年"
 msgstr "青年"
 
-#: src/components/voices/official-voices.tsx
+#: src/lib/voice-origin.ts
 msgid "青年女声"
 msgstr "青年女声"
 
-#: src/components/voices/official-voices.tsx
+#: src/lib/voice-origin.ts
 msgid "青年男声"
 msgstr "青年男声"
 
@@ -13014,7 +13419,7 @@ msgid "静音"
 msgstr "静音"
 
 #. 模型列表的预置音色数量列
-#. 音色列表的名称与描述列
+#. 音色列表的名称列
 #: src/components/models/model-center.tsx
 #: src/components/voices/voice-library-rows.tsx
 msgid "音色"
@@ -13025,13 +13430,17 @@ msgstr "音色"
 #~ msgid "音色 ID"
 #~ msgstr "音色 ID"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "音色「{label}」的修改尚未确认。"
 msgstr "音色「{label}」的修改尚未确认。"
 
-#: src/components/voices/my-voice-library.tsx
+#: src/components/voices/voice-library-panel.tsx
 msgid "音色「{label}」的修改已确认，待读取当前音色。"
 msgstr "音色「{label}」的修改已确认，待读取当前音色。"
+
+#: src/components/voices/voice-item-menu.tsx
+msgid "音色「{voiceName}」的更多操作"
+msgstr "音色「{voiceName}」的更多操作"
 
 #: src/lib/voice-messages.ts
 msgid "音色不在本次选角目录中"
@@ -13077,8 +13486,8 @@ msgid "音色内容已变化，请再次确认当前值。"
 msgstr "音色内容已变化，请再次确认当前值。"
 
 #: src/components/voices/official-voices.tsx
-msgid "音色分组"
-msgstr "音色分组"
+#~ msgid "音色分组"
+#~ msgstr "音色分组"
 
 #. 音色列表分页导航
 #: src/components/voices/voice-table-pagination.tsx
@@ -13110,7 +13519,6 @@ msgid "音色包结构或信息无效，请检查文件。"
 msgstr "音色包结构或信息无效，请检查文件。"
 
 #. 正式入库时显示的音色名称
-#. 编辑库内音色显示名称
 #: src/components/casting/design-form.tsx
 #: src/components/voices/library-voice-editor.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -13121,6 +13529,12 @@ msgstr "音色名称"
 msgid "音色已入库，绑定未保存。请核对当前绑定后再次确认。"
 msgstr "音色已入库，绑定未保存。请核对当前绑定后再次确认。"
 
+#. 本地已保存的模型无关音色，含官方与个人音色
+#: src/components/voices/voice-library-rows.tsx
+#: src/components/voices/voice-library.tsx
+msgid "音色库"
+msgstr "音色库"
+
 #: src/components/projects/character-voice-picker.tsx
 #~ msgid "音色库为空，可先在音色中心导入或设计。"
 #~ msgstr "音色库为空，可先在音色中心导入或设计。"
@@ -13128,6 +13542,10 @@ msgstr "音色已入库，绑定未保存。请核对当前绑定后再次确认
 #: src/lib/voice-messages.ts
 msgid "音色库暂时不可用，请重试。"
 msgstr "音色库暂时不可用，请重试。"
+
+#: src/components/voices/voice-library-panel.tsx
+msgid "音色库还是空的"
+msgstr "音色库还是空的"
 
 #: src/components/projects/chapter-voice-auditions.tsx
 #: src/components/voices/studio-jobs.tsx
@@ -13544,7 +13962,7 @@ msgid "高"
 msgstr "高"
 
 #. 展开名称、协议、服务地址等文本模型连接设置
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/llm-connection-dialog.tsx
 msgid "高级设置"
 msgstr "高级设置"
 
@@ -13567,8 +13985,11 @@ msgstr "高频适中"
 
 #. 当前全局默认模型标记
 #. 当前全局默认模型标记
+#. 所属模型的默认预置音色标签
+#. 所属模型的默认预置音色标签
 #: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-model-probe-row.tsx
+#: src/components/voices/voice-library-rows.tsx
 msgid "默认"
 msgstr "默认"
 
@@ -13606,10 +14027,10 @@ msgstr "默认旁白 <0>{voiceName}</0> · {0}"
 #~ msgid "默认旁白：<0>{0}</0> 的「{voiceName}」，由下面的顺序自动选出。"
 #~ msgstr "默认旁白：<0>{0}</0> 的「{voiceName}」，由下面的顺序自动选出。"
 
-#. 当前全局默认 LLM
-#: src/components/settings/llm-settings.tsx
-#~ msgid "默认模型"
-#~ msgstr "默认模型"
+#. 全局默认文本模型摘要栏标题
+#: src/components/settings/llm-connection-browser.tsx
+msgid "默认模型"
+msgstr "默认模型"
 
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #~ msgid "默认试听文本"

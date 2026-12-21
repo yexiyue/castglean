@@ -1,10 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import {
-  ChevronRightIcon,
-  LoaderCircleIcon,
-  PlayIcon,
-  SquareIcon,
-} from "@/components/icons";
+import { useState } from "react";
+import { LoaderCircleIcon, PlayIcon, SquareIcon } from "@/components/icons";
+import { ResourceStatus } from "@/components/models/model-resource-feedback";
 import {
   ListCard,
   ListCardSkeletons,
@@ -15,6 +12,7 @@ import {
   type ListView,
   openFromRow,
 } from "@/components/resource-list";
+import { Badge } from "@/components/ui/badge";
 import { Button, PlainButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,8 +25,10 @@ import {
 } from "@/components/ui/table";
 
 import { useListPagination } from "@/hooks/use-list-pagination";
+import type { ResourceState } from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { voiceRecordingSummary } from "@/lib/voices";
+import { PresetVoiceItemMenu, VoiceItemMenu } from "./voice-item-menu";
 import { VoiceMark } from "./voice-mark";
 
 export type VoiceListItem = {
@@ -41,8 +41,28 @@ export type VoiceListItem = {
   source?: string | null;
   /** 来源侧的次级标识（预置音色为引擎/模型，库内音色为入库时间）。 */
   sourceDetail?: string | null;
+  /** 预置音色所属模型的就绪状态。 */
+  resource?: ResourceState;
+  /** 预置音色所属模型是否已就绪且支持快捷试听。 */
+  playable?: boolean;
+  /** 是否为所属模型的默认预置音色。 */
+  isDefault?: boolean;
   duration?: number | null;
   bytes?: number | null;
+};
+
+export type VoiceRowActions = {
+  onRename: (id: string) => void;
+  onExport: (id: string) => void;
+  onDelete: (id: string) => void;
+  busy?: (id: string) => boolean;
+  exportBusy?: boolean;
+};
+
+export type PresetRowActions = {
+  onOpen: (id: string) => void;
+  onCopyId: (id: string) => void;
+  onOpenModel: (id: string) => void;
 };
 
 /**
@@ -61,6 +81,8 @@ export function VoiceLibraryRows({
   onQuickPlay,
   onSelect,
   onOpen,
+  itemActions,
+  presetActions,
   resetKey,
   loading = false,
 }: {
@@ -79,20 +101,24 @@ export function VoiceLibraryRows({
   /** 批量提交：表头勾选一次交出整页的 ID，逐条提交会被旧的已选列表互相覆盖。 */
   onSelect?: (ids: string[], checked: boolean) => void;
   onOpen?: (id: string) => void;
+  /** 库内音色单条快捷操作（重命名 / 导出 / 删除），支持 ⋯ 菜单与右键唤出。 */
+  itemActions?: VoiceRowActions;
+  /** 预置音色单条快捷操作（试听配置 / 复制 ID / 查看所属模型），支持 ⋯ 菜单与右键唤出。 */
+  presetActions?: PresetRowActions;
   /** 过滤条件的摘要（搜索词、模型筛选等），变化即回到第一页。 */
   resetKey?: string;
   loading?: boolean;
 }) {
   const { t, i18n } = useLingui();
+  const [menuId, setMenuId] = useState<string | null>(null);
   const pagination = useListPagination({
     scope: "voices",
     total: items.length,
     resetKey,
   });
   const pageItems = pagination.slice(items);
-  const label = preset
-    ? t({ message: "预置音色" })
-    : t({ message: "我的音色" });
+  const selecting = !!selected;
+  const label = preset ? t({ message: "预置音色" }) : t({ message: "音色库" });
 
   // 音色 ID 缺失或与名称相同时不显示，避免一行「—」稀释表格结构。
   const voiceId = (item: VoiceListItem) => {
@@ -115,10 +141,15 @@ export function VoiceLibraryRows({
           message: `打开音色「${item.name}」的试听配置，模型：${caption(item) || "—"}`,
           comment: "打开指定预置音色的试听配置，包含完整模型名称",
         })
-      : t({
-          message: `查看音色「${item.name}」`,
-          comment: "打开指定库内音色的详情面板",
-        });
+      : selecting
+        ? t({
+            message: `切换选择音色「${item.name}」`,
+            comment: "选择模式下点击卡片或行切换该音色的选中状态",
+          })
+        : t({
+            message: `查看音色「${item.name}」`,
+            comment: "打开指定库内音色的详情面板",
+          });
 
   const selectBox = (id: string, name: string) =>
     selected ? (
@@ -134,27 +165,41 @@ export function VoiceLibraryRows({
     ) : null;
 
   const quickPlayButton = (item: VoiceListItem) => {
-    if (preset || !onQuickPlay) return null;
+    if (!onQuickPlay) return null;
     const playing = playingId === item.id;
     const busy = loadingPlayId === item.id;
+    const unavailable = preset && item.playable === false;
     return (
       <Button
         type="button"
         data-static-press=""
         size="icon"
         variant={playing ? "default" : "secondary"}
-        disabled={busy}
+        disabled={busy || unavailable}
         aria-pressed={playing}
-        aria-label={
-          playing
+        title={
+          unavailable
             ? t({
-                message: `停止播放音色「${item.name}」的原始录音`,
-                comment: "在我的音色列表中直接停止当前原始录音",
+                message: "模型未就绪，请先在模型中心准备模型",
+                comment: "预置音色所属模型未下载完成时的试听按钮提示",
               })
-            : t({
-                message: `播放音色「${item.name}」的原始录音`,
-                comment: "在我的音色列表中直接播放原始录音，不打开详情",
+            : undefined
+        }
+        aria-label={
+          preset
+            ? t({
+                message: `快捷试听音色「${item.name}」`,
+                comment: "在预置音色列表中直接发起试听合成",
               })
+            : playing
+              ? t({
+                  message: `停止播放音色「${item.name}」的原始录音`,
+                  comment: "在我的音色列表中直接停止当前原始录音",
+                })
+              : t({
+                  message: `播放音色「${item.name}」的原始录音`,
+                  comment: "在我的音色列表中直接播放原始录音，不打开详情",
+                })
         }
         onClick={(event) => {
           event.stopPropagation();
@@ -170,6 +215,60 @@ export function VoiceLibraryRows({
         )}
       </Button>
     );
+  };
+
+  const rowMenu = (item: VoiceListItem) => {
+    if (preset) {
+      if (!presetActions) return null;
+      return (
+        <PresetVoiceItemMenu
+          voiceName={item.name}
+          subtle
+          open={menuId === item.id}
+          onOpenChange={(next) => setMenuId(next ? item.id : null)}
+          onOpen={() => presetActions.onOpen(item.id)}
+          onCopyId={() => presetActions.onCopyId(item.id)}
+          onOpenModel={() => presetActions.onOpenModel(item.id)}
+        />
+      );
+    }
+    if (selecting || !itemActions) return null;
+    return (
+      <VoiceItemMenu
+        voiceName={item.name}
+        subtle
+        open={menuId === item.id}
+        onOpenChange={(next) => setMenuId(next ? item.id : null)}
+        busy={itemActions.busy?.(item.id)}
+        exportBusy={itemActions.exportBusy}
+        onRename={() => itemActions.onRename(item.id)}
+        onExport={() => itemActions.onExport(item.id)}
+        onDelete={() => itemActions.onDelete(item.id)}
+      />
+    );
+  };
+
+  const openRow = (item: VoiceListItem) => {
+    if (selecting && selected && onSelect) {
+      onSelect([item.id], !selected.has(item.id));
+      return;
+    }
+    onOpen?.(item.id);
+  };
+
+  const openContextMenu = (
+    item: VoiceListItem,
+    event: React.MouseEvent<HTMLElement>,
+  ) => {
+    if (preset) {
+      if (!presetActions) return;
+      event.preventDefault();
+      setMenuId(item.id);
+      return;
+    }
+    if (selecting || !itemActions) return;
+    event.preventDefault();
+    setMenuId(item.id);
   };
 
   const meta = (item: VoiceListItem) =>
@@ -203,24 +302,43 @@ export function VoiceLibraryRows({
     <div className="flex min-h-0 flex-1 flex-col">
       {view === "cards" ? (
         <ListCards scrollKey={pagination.page}>
-          {loading && (
-            <ListCardSkeletons selection={!preset} description={!preset} />
-          )}
+          {loading && <ListCardSkeletons description={!preset} />}
           {pageItems.map((item) => (
             <ListCard
               key={item.id}
-              active={activeId === item.id}
+              active={
+                selecting ? !!selected?.has(item.id) : activeId === item.id
+              }
               leading={selectBox(item.id, item.name)}
-              showChevron={preset}
-              action={quickPlayButton(item)}
+              showChevron={false}
+              action={
+                onQuickPlay ||
+                (preset ? !!presetActions : !selecting && !!itemActions) ? (
+                  <div className="flex items-center gap-0.5">
+                    {quickPlayButton(item)}
+                    {rowMenu(item)}
+                  </div>
+                ) : null
+              }
               className={cn(
-                "justify-center gap-2 rounded-lg bg-card p-3 hover:border-foreground/25 [&>div:first-child]:items-center",
-                activeId === item.id && "border-foreground/30 bg-muted/70",
+                "group/voice-row justify-center gap-2 rounded-lg bg-card p-3 hover:border-foreground/25 [&>div:first-child]:items-center",
+                (selecting ? selected?.has(item.id) : activeId === item.id) &&
+                  "border-foreground/30 bg-muted/70",
               )}
               icon={<VoiceMark name={item.name} />}
               title={
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{item.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium">{item.name}</span>
+                    {preset && item.isDefault && (
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 font-normal"
+                      >
+                        <Trans comment="所属模型的默认预置音色标签">默认</Trans>
+                      </Badge>
+                    )}
+                  </span>
                   {preset && (
                     <span
                       className="line-clamp-2 text-xs font-normal wrap-anywhere text-muted-foreground"
@@ -236,9 +354,20 @@ export function VoiceLibraryRows({
               description={
                 preset ? undefined : item.description?.trim() || undefined
               }
-              meta={preset ? undefined : meta(item) || undefined}
+              meta={
+                preset
+                  ? item.resource && (
+                      <ResourceStatus
+                        layout="compact"
+                        name={item.source?.trim() || item.name}
+                        resource={item.resource}
+                      />
+                    )
+                  : meta(item) || undefined
+              }
               openLabel={openLabel(item)}
-              onOpen={onOpen ? () => onOpen(item.id) : undefined}
+              onOpen={selecting || onOpen ? () => openRow(item) : undefined}
+              onContextMenu={(event) => openContextMenu(item, event)}
             />
           ))}
         </ListCards>
@@ -246,9 +375,7 @@ export function VoiceLibraryRows({
         <ListTable label={label} scrollKey={pagination.page}>
           <TableHeader sticky>
             <TableRow>
-              {!preset && loading ? (
-                <TableHead width="icon" />
-              ) : selected ? (
+              {selected ? (
                 <TableHead width="icon">
                   <Checkbox
                     checked={allOnPageSelected}
@@ -267,27 +394,46 @@ export function VoiceLibraryRows({
                   />
                 </TableHead>
               ) : null}
-              <TableHead width="full">
-                <Trans comment="音色列表的名称与描述列">音色</Trans>
+              <TableHead className="w-full max-w-0 @min-[840px]:w-44 @min-[840px]:max-w-44 @min-[840px]:min-w-44 @min-[1080px]:w-52 @min-[1080px]:max-w-52 @min-[1080px]:min-w-52">
+                <Trans comment="音色列表的名称列">音色</Trans>
               </TableHead>
               {preset ? (
-                <TableHead truncate="md" className="@min-[768px]:max-w-80">
-                  <Trans comment="预置音色所属的语音模型">所属模型</Trans>
-                </TableHead>
+                <>
+                  <TableHead className="hidden @min-[840px]:table-cell @min-[840px]:w-40 @min-[840px]:max-w-40 @min-[840px]:min-w-40 @min-[1080px]:w-44 @min-[1080px]:max-w-44 @min-[1080px]:min-w-44">
+                    <Trans comment="预置音色的稳定标识列">标识</Trans>
+                  </TableHead>
+                  <TableHead className="w-44 max-w-44 min-w-36 @min-[840px]:w-full @min-[840px]:max-w-0 @min-[840px]:min-w-0">
+                    <Trans comment="预置音色所属的语音模型">所属模型</Trans>
+                  </TableHead>
+                  <TableHead className="hidden @min-[600px]:table-cell @min-[600px]:min-w-24 @min-[840px]:min-w-28">
+                    <Trans comment="预置音色所属模型的就绪状态列">状态</Trans>
+                  </TableHead>
+                </>
               ) : (
                 <>
+                  <TableHead className="hidden w-full max-w-0 @min-[840px]:table-cell">
+                    <Trans comment="音色列表的声音描述列">描述</Trans>
+                  </TableHead>
                   <TableHead
                     truncate="sm"
-                    className="hidden @min-[520px]:table-cell"
+                    className="hidden @min-[520px]:table-cell @min-[840px]:min-w-28"
                   >
                     <Trans comment="声音的来源引擎或用户录音">来源</Trans>
                   </TableHead>
-                  <TableHead width="time" alignText="end">
+                  <TableHead
+                    width="time"
+                    alignText="end"
+                    className="hidden @min-[600px]:table-cell @min-[840px]:min-w-28"
+                  >
                     <Trans comment="音色导入本设备音色库的时间列">
                       入库时间
                     </Trans>
                   </TableHead>
-                  <TableHead width="time" alignText="end">
+                  <TableHead
+                    width="time"
+                    alignText="end"
+                    className="@min-[840px]:min-w-32"
+                  >
                     <Trans comment="音色录音时长与大小的组合列">录音</Trans>
                   </TableHead>
                 </>
@@ -302,36 +448,46 @@ export function VoiceLibraryRows({
           <TableBody>
             {loading && (
               <ListSkeletonRows>
-                {!preset && (
+                {selected && (
                   <TableCell width="icon">
                     <Skeleton className="size-4" />
                   </TableCell>
                 )}
-                <TableCell>
+                <TableCell className="w-full max-w-0 @min-[840px]:w-44 @min-[840px]:max-w-44 @min-[840px]:min-w-44 @min-[1080px]:w-52 @min-[1080px]:max-w-52 @min-[1080px]:min-w-52">
                   <div className="flex h-9 items-center gap-2">
                     <Skeleton className="size-5 shrink-0" />
                     <div className="grid min-w-0 flex-1 gap-1">
                       <Skeleton className="h-3.5 w-28 max-w-full" />
-                      <Skeleton className="h-2.5 w-16 max-w-full" />
                     </div>
                   </div>
                 </TableCell>
                 {preset ? (
-                  <TableCell truncate="md" className="@min-[768px]:max-w-80">
-                    <div className="grid gap-1">
+                  <>
+                    <TableCell className="hidden @min-[840px]:table-cell @min-[840px]:w-40 @min-[840px]:max-w-40 @min-[840px]:min-w-40 @min-[1080px]:w-44 @min-[1080px]:max-w-44 @min-[1080px]:min-w-44">
                       <Skeleton className="h-3 w-20 max-w-full" />
-                      <Skeleton className="h-2.5 w-12 max-w-full" />
-                    </div>
-                  </TableCell>
+                    </TableCell>
+                    <TableCell className="w-44 max-w-44 min-w-36 @min-[840px]:w-full @min-[840px]:max-w-0 @min-[840px]:min-w-0">
+                      <Skeleton className="h-3 w-44 max-w-full" />
+                    </TableCell>
+                    <TableCell className="hidden @min-[600px]:table-cell @min-[600px]:min-w-24 @min-[840px]:min-w-28">
+                      <Skeleton className="h-4 w-14" />
+                    </TableCell>
+                  </>
                 ) : (
                   <>
+                    <TableCell className="hidden w-full max-w-0 @min-[840px]:table-cell">
+                      <Skeleton className="h-3 w-56 max-w-full" />
+                    </TableCell>
                     <TableCell
                       truncate="sm"
                       className="hidden @min-[520px]:table-cell"
                     >
                       <Skeleton className="h-3 w-16" />
                     </TableCell>
-                    <TableCell width="time">
+                    <TableCell
+                      width="time"
+                      className="hidden @min-[600px]:table-cell"
+                    >
                       <Skeleton className="ml-auto h-3 w-14 max-w-full" />
                     </TableCell>
                     <TableCell width="time">
@@ -344,22 +500,25 @@ export function VoiceLibraryRows({
             )}
             {pageItems.map((item) => {
               const detail = secondary(item);
-              const open = () => onOpen?.(item.id);
-              const active = activeId === item.id;
+              const open = () => openRow(item);
+              const active = selecting
+                ? !!selected?.has(item.id)
+                : activeId === item.id;
               return (
                 <TableRow
                   key={item.id}
-                  interactive={!!onOpen}
+                  interactive={selecting || !!onOpen}
                   data-selected={active || undefined}
-                  className={cn(active && "bg-muted/70")}
+                  className={cn("group/voice-row", active && "bg-muted/70")}
                   onClick={(event) => openFromRow(event, open)}
+                  onContextMenu={(event) => openContextMenu(item, event)}
                 >
                   {selected ? (
                     <TableCell width="icon" overlap>
                       {selectBox(item.id, item.name)}
                     </TableCell>
                   ) : null}
-                  <TableCell>
+                  <TableCell className="w-full max-w-0 @min-[840px]:w-44 @min-[840px]:max-w-44 @min-[840px]:min-w-44 @min-[1080px]:w-52 @min-[1080px]:max-w-52 @min-[1080px]:min-w-52">
                     <PlainButton
                       type="button"
                       className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
@@ -369,13 +528,28 @@ export function VoiceLibraryRows({
                       onClick={open}
                     >
                       <VoiceMark name={item.name} size="sm" />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium wrap-anywhere">
-                          {item.name}
-                        </span>
-                        {detail ? (
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5">
                           <span
-                            className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums"
+                            className="truncate text-sm font-medium"
+                            title={item.name}
+                          >
+                            {item.name}
+                          </span>
+                          {preset && item.isDefault && (
+                            <Badge
+                              variant="secondary"
+                              className="shrink-0 font-normal"
+                            >
+                              <Trans comment="所属模型的默认预置音色标签">
+                                默认
+                              </Trans>
+                            </Badge>
+                          )}
+                        </span>
+                        {preset && detail ? (
+                          <span
+                            className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums @min-[840px]:hidden"
                             title={detail}
                           >
                             {detail}
@@ -385,20 +559,45 @@ export function VoiceLibraryRows({
                     </PlainButton>
                   </TableCell>
                   {preset ? (
-                    <TableCell
-                      tone="muted"
-                      truncate="md"
-                      className="@min-[768px]:max-w-80"
-                      title={[item.source, item.sourceDetail, voiceId(item)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    >
-                      <span className="block truncate">
+                    <>
+                      <TableCell
+                        tone="muted"
+                        className="hidden truncate font-mono @min-[840px]:table-cell @min-[840px]:w-40 @min-[840px]:max-w-40 @min-[840px]:min-w-40 @min-[1080px]:w-44 @min-[1080px]:max-w-44 @min-[1080px]:min-w-44"
+                        title={item.detail?.trim() || undefined}
+                      >
+                        {item.detail?.trim() || "—"}
+                      </TableCell>
+                      <TableCell
+                        tone="muted"
+                        className="w-44 max-w-44 min-w-36 truncate @min-[840px]:w-full @min-[840px]:max-w-0 @min-[840px]:min-w-0"
+                        title={[item.source, item.sourceDetail, voiceId(item)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
                         {item.source?.trim() || "—"}
-                      </span>
-                    </TableCell>
+                      </TableCell>
+                      <TableCell className="hidden @min-[600px]:table-cell @min-[600px]:min-w-24 @min-[840px]:min-w-28">
+                        {item.resource ? (
+                          <ResourceStatus
+                            name={item.source?.trim() || item.name}
+                            resource={item.resource}
+                          />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            —
+                          </span>
+                        )}
+                      </TableCell>
+                    </>
                   ) : (
                     <>
+                      <TableCell
+                        tone="muted"
+                        className="hidden w-full max-w-0 truncate @min-[840px]:table-cell"
+                        title={detail || undefined}
+                      >
+                        {detail || "—"}
+                      </TableCell>
                       <TableCell
                         tone="muted"
                         truncate="sm"
@@ -412,6 +611,7 @@ export function VoiceLibraryRows({
                         numeric
                         alignText="end"
                         width="time"
+                        className="hidden @min-[600px]:table-cell"
                       >
                         {item.sourceDetail?.trim() || "—"}
                       </TableCell>
@@ -428,16 +628,14 @@ export function VoiceLibraryRows({
                   <TableCell
                     width="icon"
                     tone="muted"
-                    overlap={!preset && !!onQuickPlay}
+                    overlap={
+                      !!onQuickPlay ||
+                      (preset ? !!presetActions : !!itemActions)
+                    }
                   >
                     <div className="flex items-center justify-end gap-1">
                       {quickPlayButton(item)}
-                      {preset && (
-                        <ChevronRightIcon
-                          aria-hidden="true"
-                          className="size-4 shrink-0"
-                        />
-                      )}
+                      {rowMenu(item)}
                     </div>
                   </TableCell>
                 </TableRow>

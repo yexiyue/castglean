@@ -7,19 +7,19 @@ export const Route = createFileRoute("/voices/")({
   ): {
     officialId?: string;
     model?: string;
-    library?: "preset" | "mine" | "official";
-  } => ({
-    officialId:
-      search.library === "official" &&
+    library?: "preset" | "library";
+  } => {
+    const officialId =
       typeof search.officialId === "string" &&
       /^[a-z0-9-]{1,64}$/.test(search.officialId)
         ? search.officialId
-        : undefined,
-    model: typeof search.model === "string" ? search.model : undefined,
-    library:
-      search.library === "mine" || search.library === "official"
-        ? search.library
-        : "preset",
-  }),
+        : undefined;
+    return {
+      officialId,
+      model: typeof search.model === "string" ? search.model : undefined,
+      library:
+        search.library === "library" || officialId ? "library" : "preset",
+    };
+  },
   component: VoiceLibrary,
 });

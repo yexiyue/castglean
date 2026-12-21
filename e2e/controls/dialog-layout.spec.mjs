@@ -48,8 +48,10 @@ for (const [locale, theme, width] of [["zh", "light", 380], ["en", "dark", 720]]
     await detail.locator('[data-slot="dialog-close"]').click();
     await expect(detail).toHaveCount(0);
 
-    await page.goto("/voices?fixture=desktop&library=official&officialFixture=1&voiceImportForm=1" + options);
-    const download = page.getByRole("button", { name: /下载筛选结果|Download matching voices/i });
+    await page.goto("/voices?fixture=desktop&library=library&officialFixture=1&voiceImportForm=1" + options);
+    await page.getByRole("button", { name: /获取官方音色|Get official voices/i }).click();
+    const catalog = page.getByRole("dialog", { name: /官方音色目录|Official Voice Catalog/i });
+    const download = catalog.getByRole("button", { name: /下载筛选结果|Download matching voices/i });
     await download.press("Enter");
     const dialog = page.getByRole("dialog", { name: /导入音色包|Import voice bundle/i });
     await checkTitle(dialog);
@@ -67,12 +69,14 @@ test("a long voice title wraps clear of Close, and Escape returns to the filtere
   await page.goto("/voices?fixture=desktop&manyPresetVoices=1");
   const query = page.getByRole("searchbox").first();
   await query.fill("公开音色 149");
-  const trigger = page.getByRole("button", { name: /公开音色 149/ });
+  const trigger = page.getByRole("button", { name: /^打开音色「公开音色 149/ });
   await trigger.press("Enter");
   const inspector = page.locator('[data-slot="voice-inspector"]');
   await checkTitle(inspector, { wrapped: true });
   await expect(inspector.getByRole("heading").first()).toBeFocused();
   await expect(query).not.toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(inspector.getByRole("button", { name: /更多操作$/ })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(inspector.getByRole("button", { name: "关闭" })).toBeFocused();
   await page.keyboard.press("Escape");

@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 for (const source of ["all", "mixed", "personal"]) {
   test("local import shows release terms only for verified entries " + source, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 680 });
-    await page.goto("/voices?fixture=desktop&voiceImportForm=1&library=mine&localTerms=" + source);
+    await page.goto("/voices?fixture=desktop&voiceImportForm=1&library=library&localTerms=" + source);
     await page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "导入音色包" });
     await dialog.getByRole("button", { name: "选择音色包" }).click();
@@ -30,14 +30,14 @@ for (const source of ["all", "mixed", "personal"]) {
 }
 
 test("import result identifies source package", async ({ page }) => {
-  await page.goto("/voices?fixture=desktop&library=mine&inspectors=1");
+  await page.goto("/voices?fixture=desktop&library=library&inspectors=1");
   await page.getByRole("button", { name: "查看每个音色的结果" }).click();
   const dialog = page.getByRole("dialog", { name: "查看每个音色的结果" });
   assert.equal(await dialog.getByText("来源文件：公开样本.voice", { exact: true }).count(), 1);
 });
 
 test("import recovery keeps request identity and drafts", async ({ page }) => {
-  await page.goto("/voices?fixture=desktop&voiceImportForm=1&loseVoiceImport=1&library=mine");
+  await page.goto("/voices?fixture=desktop&voiceImportForm=1&loseVoiceImport=1&library=library");
   const open = () => page.getByRole("button", { name: "导入音色包", exact: true }).first().click();
   await open();
   let dialog = page.getByRole("dialog", { name: "导入音色包" });
@@ -56,7 +56,7 @@ test("import recovery keeps request identity and drafts", async ({ page }) => {
   const calls = await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "import_voice_entries").map((call) => call.args));
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1], calls[0]);
-  await page.goto("/voices?fixture=desktop&voiceImportForm=1&rejectVoiceImport=1&library=mine");
+  await page.goto("/voices?fixture=desktop&voiceImportForm=1&rejectVoiceImport=1&library=library");
   await open();
   dialog = page.getByRole("dialog", { name: "导入音色包" });
   await dialog.getByRole("button", { name: "选择音色包" }).click();

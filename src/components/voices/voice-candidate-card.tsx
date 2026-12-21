@@ -217,10 +217,10 @@ export function VoiceCandidateCard({
           {saved ? (
             <Link
               to="/voices"
-              search={{ library: "mine" }}
+              search={{ library: "library" }}
               className={buttonVariants({ size: "sm", variant: "outline" })}
             >
-              <Trans comment="打开保存后的个人音色库">查看我的音色</Trans>
+              <Trans comment="打开保存后的本地音色库">查看音色库</Trans>
             </Link>
           ) : (
             <Button

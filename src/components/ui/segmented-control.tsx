@@ -107,7 +107,7 @@ export function SegmentedControl<T extends string = string>({
           render={<button type="button" />}
           data-slot="segmented-control-item"
           className={cn(
-            "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs dark:aria-checked:border-input dark:aria-checked:bg-background dark:aria-checked:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+            "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent font-medium whitespace-nowrap text-muted-foreground transition-none outline-none select-none hover:text-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs dark:aria-checked:border-input dark:aria-checked:bg-background dark:aria-checked:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
             size === "sm"
               ? "min-h-6 px-2.5 py-0.5 text-xs"
               : "min-h-6.5 px-2.5 py-0.5 text-sm",

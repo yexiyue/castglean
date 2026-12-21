@@ -8,9 +8,9 @@ for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(5000 * Math.sin(2 
 const wavUrl = `data:audio/wav;base64,${wav.toString("base64")}`;
 
 test("library reference retry keeps the temporary WAV until the player stops", async ({ page }) => {
-  await page.goto("/voices?fixture=desktop&library=mine&audio=1&auditionMedia=1");
+  await page.goto("/voices?fixture=desktop&library=library&audio=1&auditionMedia=1");
   await page.getByRole("button", { name: "表格视图", exact: true }).click();
-  await page.getByRole("searchbox", { name: "搜索我的音色" }).waitFor();
+  await page.getByRole("searchbox", { name: "搜索音色库" }).waitFor();
   await page.evaluate(async url => {
     const { commands } = await import("/src/lib/bindings.ts");
     const mediaId = "temporary-library-reference";
@@ -139,7 +139,7 @@ try {
 });
 
 test("switching library recordings during a read keeps only the latest intent and cleans up unclaimed media", async ({ page }) => {
-  await page.goto("/voices?fixture=desktop&library=mine&manyVoices=1&audio=1&auditionMedia=1");
+  await page.goto("/voices?fixture=desktop&library=library&manyVoices=1&audio=1&auditionMedia=1");
   const clips = page.getByRole("button", { name: /播放音色「.*」的原始录音/ });
   await clips.nth(2).waitFor();
   await page.evaluate(async (url) => {

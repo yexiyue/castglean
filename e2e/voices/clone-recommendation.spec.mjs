@@ -3,7 +3,7 @@ import { test } from "../managed-browser.mjs";
 
 async function openLibrary(browser, extra) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
-  await page.goto("/voices?fixture=desktop&library=mine&personal=1&auditionForm=1&voiceAudition=1&" + extra);
+  await page.goto("/voices?fixture=desktop&library=library&personal=1&auditionForm=1&voiceAudition=1&" + extra);
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   const panel = page.locator('[data-slot="voice-inspector"]');
   const model = panel.getByRole("combobox", { name: "模型", exact: true });

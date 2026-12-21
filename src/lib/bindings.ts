@@ -1658,7 +1658,7 @@ export type LibraryVoice_Deserialize = {
 	transcript: string,
 	description?: string | null,
 	analysis?: VoiceAnalysis_Deserialize | null,
-	source?: string | null,
+	origin: VoiceOrigin_Deserialize,
 	created_at: number | null,
 	imported_at: number | null,
 	bytes: number | null,
@@ -1671,7 +1671,7 @@ export type LibraryVoice_Serialize = {
 	transcript: string,
 	description: string | null,
 	analysis?: VoiceAnalysis_Serialize,
-	source: string | null,
+	origin: VoiceOrigin_Serialize,
 	created_at: number | null,
 	imported_at: number | null,
 	bytes: number | null,
@@ -2005,6 +2005,28 @@ export type OfficialCatalog_Serialize = {
 /**  One request-scoped channel. Retrieval includes verified cache hits, never a wire-rate estimate. */
 export type OfficialPackageProgress = { stage: "retrieving"; index: number; packages: number; bytes: number; total: number } | { stage: "verifying"; checked: number; packages: number };
 
+export type OfficialProvenance = OfficialProvenance_Serialize | OfficialProvenance_Deserialize;
+
+export type OfficialProvenance_Deserialize = {
+	official_id: string,
+	group: string,
+	gender?: VoiceGender | null,
+	attribution: string,
+	terms: string,
+	models: string[],
+	preview_model: string,
+};
+
+export type OfficialProvenance_Serialize = {
+	official_id: string,
+	group: string,
+	gender: VoiceGender | null,
+	attribution: string,
+	terms: string,
+	models: string[],
+	preview_model: string,
+};
+
 export type OfficialTerms = {
 	attribution: string,
 	terms: string,
@@ -2013,33 +2035,35 @@ export type OfficialTerms = {
 export type OfficialVoice = OfficialVoice_Serialize | OfficialVoice_Deserialize;
 
 export type OfficialVoice_Deserialize = {
-	analysis?: VoiceAnalysis_Deserialize | null,
 	id: string,
 	name: string,
 	group: string,
 	gender?: VoiceGender | null,
 	description: string,
+	analysis?: VoiceAnalysis_Deserialize | null,
 	terms: string,
 	attribution: string,
 	models: string[],
 	preview_model: string,
 	bytes: number,
 	installed: boolean,
+	local_id?: string | null,
 };
 
 export type OfficialVoice_Serialize = {
-	analysis: VoiceAnalysis_Serialize | null,
 	id: string,
 	name: string,
 	group: string,
 	gender: VoiceGender | null,
 	description: string,
+	analysis: VoiceAnalysis_Serialize | null,
 	terms: string,
 	attribution: string,
 	models: string[],
 	preview_model: string,
 	bytes: number,
 	installed: boolean,
+	local_id: string | null,
 };
 
 export type Pause = {
@@ -3189,6 +3213,16 @@ export type VoiceItemResult_Serialize = {
 };
 
 export type VoiceItemStatus = "Imported" | "AlreadyPresent" | "Skipped" | "Failed" | "Cancelled" | "NotAttempted";
+
+export type VoiceOrigin = VoiceOrigin_Serialize | VoiceOrigin_Deserialize;
+
+export type VoiceOrigin_Deserialize = ({ kind: "imported" }) & { engine?: never } | { kind: "designed"; engine: string } | {
+	kind: "official",
+} & OfficialProvenance_Deserialize;
+
+export type VoiceOrigin_Serialize = ({ kind: "imported" }) & { engine?: never } | { kind: "designed"; engine: string } | {
+	kind: "official",
+} & OfficialProvenance_Serialize;
 
 export type VoicePitch = "low" | "mid" | "high";
 

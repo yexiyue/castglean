@@ -363,7 +363,7 @@ export function CastingSuggestionPanel({
                       variant: "outline",
                     })}
                     to="/voices"
-                    search={{ library: "official", officialId: item.id }}
+                    search={{ library: "library", officialId: item.id }}
                   >
                     <Trans>查看安装选项</Trans>
                   </Link>

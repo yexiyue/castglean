@@ -132,6 +132,8 @@ Switch 的标准高度和选中滑块位移在主题与共享原语中定义；�
 
 关闭中的菜单在退场动画期间仍留在 DOM 里。测试按角色查找菜单项时要限定在它所属的菜单内（`getByRole("menu", { name }).getByRole("menuitem", …)`），否则会同时命中上一个菜单的同名项。
 
+Lingui 的 ``t`…` `` 是宏：只有同一作用域里从 `useLingui()` 解构出的 `t` 才会在编译期改写并被 `pnpm i18n:extract` 提取，把 `t` 当参数传给其他函数时原样保留，提取不到也不报错。组件外的文案用 `msg({ message, comment })` 描述符并在渲染时 `t(descriptor, values)`；新增文案后核对提取输出的缺失计数，「缺失 0」而文案没进目录就是没提取到。见[教训](knowledge/lessons/lingui-macro-scope.md)。
+
 
 ## 本地开发
 

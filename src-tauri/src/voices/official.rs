@@ -43,18 +43,19 @@ pub(crate) struct OfficialCatalog {
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub(crate) struct OfficialVoice {
-    pub analysis: Option<super::analysis::VoiceAnalysis>,
     pub id: String,
     pub name: String,
     pub group: String,
     pub gender: Option<super::VoiceGender>,
     pub description: String,
+    pub analysis: Option<super::analysis::VoiceAnalysis>,
     pub terms: String,
     pub attribution: String,
     pub models: Vec<String>,
     pub preview_model: String,
     pub bytes: u32,
     pub installed: bool,
+    pub local_id: Option<String>,
 }
 
 fn compatible<T: std::str::FromStr + Ord>(current: &T, minimum: &str) -> Result<bool, String> {
@@ -192,12 +193,34 @@ pub(crate) async fn official_voice_packages(
     .map_err(|_| IO)?
 }
 
+pub(super) use installation::InstalledOfficial;
+
+fn optional_snapshot(app: &tauri::AppHandle) -> Result<Option<Snapshot>, String> {
+    RELEASE.map(|_| snapshot(app)).transpose()
+}
+
 pub(super) fn installed_references(
     app: &tauri::AppHandle,
     state: &VoiceState,
 ) -> Result<super::casting::ReviewedReferences, String> {
-    if RELEASE.is_none() {
-        return Ok(Default::default());
-    }
-    Ok(snapshot(app)?.reviewed(state, &crate::storage::data(app)))
+    Ok(optional_snapshot(app)?
+        .map(|catalog| catalog.reviewed(state, &crate::storage::data(app)))
+        .unwrap_or_default())
+}
+
+pub(super) fn installed_official(
+    app: &tauri::AppHandle,
+    state: &VoiceState,
+) -> Result<InstalledOfficial, String> {
+    Ok(optional_snapshot(app)?
+        .map(|catalog| catalog.installed_official(state, &crate::storage::data(app)))
+        .unwrap_or_default())
+}
+
+pub(super) fn reserved_fingerprints(
+    app: &tauri::AppHandle,
+) -> Result<std::collections::HashSet<String>, String> {
+    Ok(optional_snapshot(app)?
+        .map(|catalog| catalog.reserved_fingerprints())
+        .unwrap_or_default())
 }

@@ -105,12 +105,12 @@ try {
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "生成音色候选");
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await page.locator('a[href="/voices"]').first().click();
-  await page.getByRole("tab", { name: "我的音色" }).click();
+  await page.getByRole("tab", { name: "音色库" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   const voiceDialog = page.getByRole("region", { name: "山风", exact: true });
   await voiceDialog.getByRole("textbox", { name: "试听文本" }).fill("库音色删除后的草稿");
-  await voiceDialog.getByRole("button", { name: "管理音色" }).click();
-  await page.getByRole("dialog", { name: "管理音色" }).getByRole("button", { name: "删除音色…" }).click();
+  await voiceDialog.getByRole("button", { name: "音色「山风」的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "删除音色" }).click();
   await voiceDialog.waitFor({ state: "hidden" });
   await page.getByRole("region", { name: "通知" }).getByText("已删除音色「山风」").waitFor();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);

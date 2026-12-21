@@ -562,6 +562,7 @@ mod tests {
             preview_model: "qwen/base".into(),
             bytes: 64,
             installed: false,
+            local_id: None,
         };
         let mut voices = vec![
             voice("已装", "女 · 青年 · 明亮"),

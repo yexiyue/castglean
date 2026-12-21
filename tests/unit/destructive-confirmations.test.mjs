@@ -18,7 +18,7 @@ test("destructive confirmations are alert dialogs that pause global shortcuts", 
 test("removals whose object leaves the view report completion through a toast", () => {
   const book = source("src/components/projects/delete-book-dialog.tsx");
   assert.match(book, /title: t`已删除《\$\{book\.title\}》`/);
-  const library = source("src/components/voices/my-voice-library.tsx");
+  const library = source("src/components/voices/voice-library-panel.tsx");
   assert.match(library, /title: t`已删除音色「\$\{name\}」`/);
   // 顶部提示自带读屏播报，不再另留一段仅读屏可见的回执，避免重复。
   assert.doesNotMatch(library, /已删除音色「\{deletedName\}」/);

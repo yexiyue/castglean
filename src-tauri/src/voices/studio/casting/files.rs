@@ -128,8 +128,11 @@ fn save_with_library(
     path: &Path,
     metadata: &crate::voices::LibraryVoice,
 ) -> Result<(), String> {
-    let source =
-        talechime::VoiceSource::Designed(metadata.source.clone().ok_or("missing design engine")?);
+    let engine = match &metadata.origin {
+        crate::voices::VoiceOrigin::Designed { engine } => engine.clone(),
+        _ => return Err("missing design engine".into()),
+    };
+    let source = talechime::VoiceSource::Designed(engine);
     if let Ok((existing, wav)) = library.load(&metadata.id) {
         if existing.transcript() == metadata.transcript
             && existing.description() == metadata.description.as_deref()

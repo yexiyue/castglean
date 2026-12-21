@@ -65,9 +65,10 @@ try {
  assert.ok(await header.evaluate(el => el.getBoundingClientRect().height) <= 56);
  assert.equal(await header.getByRole("tab", { name: "语音合成", exact: true }).count(), 1);
  await close(page);
- page = await open("/voices?library=mine");
+ page = await open("/voices?library=library");
  assert.equal(await page.getByRole("button", { name: "导出所选音色", exact: true }).count(), 0);
- await page.getByRole("button", { name: "全选搜索结果", exact: true }).click();
+ await page.getByRole("button", { name: "选择", exact: true }).click();
+ await page.getByRole("button", { name: "全选", exact: true }).click();
  await page.getByRole("button", { name: "导出所选音色", exact: true }).waitFor();
  await page.getByRole("button", { name: "取消全选", exact: true }).click();
  assert.equal(await page.getByRole("button", { name: "导出所选音色", exact: true }).count(), 0);

@@ -50,7 +50,7 @@ try {
   await loading.getByText("正在读取预置音色…", { exact: true }).waitFor();
   const results = loading.locator('[data-slot="list-page"] [data-slot="list-results"]');
   await expect(results).toHaveAttribute("aria-busy", "true");
-  await expect(results.locator("ul > li")).toHaveCount(6);
+  await expect(results.locator("ul > li")).toHaveCount(10);
   await expect(results.locator("button")).toHaveCount(0);
   await loading.getByRole("button", { name: "表格视图" }).click();
   await expect(results.locator("thead")).toContainText("所属模型");
@@ -93,16 +93,16 @@ try {
 
 test("voice results keep their layout through loading, retry and search", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 520, height: 680 }, reducedMotion: "reduce" });
-  await page.goto("/voices?fixture=desktop&library=mine&holdVoiceRead=1&theme=dark");
+  await page.goto("/voices?fixture=desktop&library=library&holdVoiceRead=1&theme=dark");
   const results = page.locator('[data-slot="list-page"] [data-slot="list-results"]');
   const toolbar = page.locator('[data-slot="list-toolbar"]');
-  const search = page.getByRole("searchbox", { name: "搜索我的音色" });
+  const search = page.getByRole("searchbox", { name: "搜索音色库" });
   const skeleton = results.locator('[data-slot="skeleton"]').first();
   await expect(skeleton).toBeVisible();
   await expect(skeleton).toHaveCSS("animation-name", "none");
   await expect(results).toHaveAttribute("inert", "");
   await page.getByRole("button", { name: "卡片视图" }).click();
-  await expect(results.locator("ul > li")).toHaveCount(6);
+  await expect(results.locator("ul > li")).toHaveCount(10);
   await expect(results.locator("button")).toHaveCount(0);
   const grid = results.locator("ul");
   const loadingColumns = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns);
@@ -139,7 +139,7 @@ test("voice results keep their layout through loading, retry and search", async 
     return Math.abs((first.top + last.bottom - region.top - region.bottom) / 2);
   });
   assert.ok(offset <= 2, "search message is centered in the results region");
-  await empty.getByRole("button", { name: "清除搜索" }).click();
+  await empty.getByRole("button", { name: "清除筛选" }).click();
   await expect(search).toHaveValue("");
   await expect(results.getByRole("button", { name: "查看音色「山风」" })).toBeVisible();
 });
@@ -156,7 +156,7 @@ test("model catalogs share first-load skeletons and a centered result region", a
   await page.getByRole("tab", { name: "音色设计" }).click();
   await expect(results.locator("thead")).toContainText("引擎");
   await page.getByRole("button", { name: "卡片视图" }).click();
-  await expect(results.locator("ul > li")).toHaveCount(6);
+  await expect(results.locator("ul > li")).toHaveCount(10);
   await expect(results.locator("button")).toHaveCount(0);
   const finishRead = (failed) => page.waitForFunction((failed) => {
     const finish = window.fixture.finishDesignRead;
@@ -169,7 +169,7 @@ test("model catalogs share first-load skeletons and a centered result region", a
   const error = results.getByRole("alert");
   await expect(error).toContainText("无法读取声音工作室状态");
   await error.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(results.locator("ul > li")).toHaveCount(6);
+  await expect(results.locator("ul > li")).toHaveCount(10);
   await finishRead(false);
   await expect(results.getByRole("button", { name: /Qwen Voice Design/ })).toBeVisible();
   await search.fill("未匹配的模型");

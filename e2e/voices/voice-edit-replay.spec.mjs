@@ -5,28 +5,37 @@ test("voice-edit-replay", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 page.setDefaultTimeout(15000);
 try {
-  await page.goto("http://localhost:1437/voices?fixture=desktop&manyVoices=1&library=mine");
-  const open = async name => { await page.getByRole("button", { name: `查看音色「${name}」` }).click(); await page.getByRole("button", { name: "管理音色", exact: true }).click(); };
+  await page.goto("http://localhost:1437/voices?fixture=desktop&manyVoices=1&library=library");
+  const open = async name => {
+    await page.getByRole("button", { name: `查看音色「${name}」` }).click();
+    await page.getByRole("textbox", { name: "声音描述" }).waitFor();
+  };
+  const startRename = async name => {
+    const inspector = page.locator('[data-slot="voice-inspector"]');
+    await inspector.getByRole("button", { name: `音色「${name}」的更多操作` }).click();
+    await page.getByRole("menuitem", { name: "重命名" }).click();
+    await page.getByRole("textbox", { name: "音色名称" }).waitFor();
+  };
   await open("山风");
+  await startRename("山风");
   await page.evaluate(() => { window.fixture.loseVoiceReply = true; });
   await page.getByRole("textbox", { name: "音色名称" }).fill("第一次名称");
-  await page.getByRole("button", { name: "保存名称" }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByText("上次音色修改的结果尚未确认。重试会使用原操作身份。").waitFor();
   await page.evaluate(() => window.fixture.changeVoiceName("fixture-voice", "后来的人工名称"));
-  await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await page.getByRole("navigation", { name: "应用导航", exact: true }).getByRole("link", { name: "模型中心", exact: true }).click();
   await page.getByRole("navigation", { name: "应用导航" }).getByRole("link", { name: "音色中心", exact: true }).click();
-  await page.getByRole("tab", { name: "我的音色" }).click();
-  await page.getByRole("button", { name: "查看音色，在管理音色中核对" }).click();
-  await page.getByRole("button", { name: "管理音色", exact: true }).click();
+  await page.getByRole("tab", { name: "音色库" }).click();
+  await page.getByRole("button", { name: "查看音色并核对" }).click();
   await page.getByRole("button", { name: "重试原音色修改" }).click();
   await open("后来的人工名称");
-  assert.equal(await page.getByRole("textbox", { name: "音色名称" }).inputValue(), "后来的人工名称");
+  assert.equal(await page.locator('[data-slot="voice-inspector"]').getAttribute("aria-label"), "后来的人工名称");
   const calls = await page.evaluate(() => ({ calls: window.fixture.calls.filter(c => c.command === "rename_library_voice"), writes: window.fixture.voiceEditWrites }));
   assert.equal(calls.calls.length, 2); assert.deepEqual(calls.calls[0].args, calls.calls[1].args); assert.equal(calls.writes, 1);
   await page.evaluate(() => { window.fixture.failVoiceReadAfterWrite = true; });
   await page.getByRole("textbox", { name: "声音描述" }).fill("已保存描述");
-  await page.getByRole("button", { name: "保存描述" }).click();
+  await page.getByRole("button", { name: "更新", exact: true }).click();
   await page.getByText("音色修改已确认，待读取当前音色。", { exact: true }).waitFor();
   const before = await page.evaluate(() => window.fixture.calls.filter(c => c.command === "describe_library_voice").length);
   await page.evaluate(() => { window.fixture.failVoiceRead = false; });
@@ -36,7 +45,7 @@ try {
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "describe_library_voice").length), before);
   await page.evaluate(() => { window.fixture.loseVoiceReply = true; });
   await page.getByRole("textbox", { name: "声音描述" }).fill("丢失回执的描述");
-  await page.getByRole("button", { name: "保存描述" }).click();
+  await page.getByRole("button", { name: "更新", exact: true }).click();
   await page.getByText("上次音色修改的结果尚未确认。重试会使用原操作身份。").waitFor();
   await page.evaluate(() => window.fixture.changeVoiceDescription("fixture-voice", "后来的人工描述"));
   const beforeReplay = await page.evaluate(() => window.fixture.voiceEditWrites);
@@ -48,7 +57,7 @@ try {
   assert.equal(replay.writes, beforeReplay);
   await page.evaluate(() => { window.fixture.failVoiceEdit = true; });
   await page.getByRole("textbox", { name: "声音描述" }).fill("失败的描述草稿");
-  await page.getByRole("button", { name: "保存描述" }).click();
+  await page.getByRole("button", { name: "更新", exact: true }).click();
   await page.getByText("上次音色修改的结果尚未确认。重试会使用原操作身份。").waitFor();
   await page.evaluate(() => { window.fixture.failVoiceEdit = false; });
   await page.getByRole("button", { name: "重试原音色修改" }).click();

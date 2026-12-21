@@ -22,8 +22,7 @@ try {
   await dialog.getByRole("button", { name: "保存设置", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "update_engine_settings")), false);
   await dialog.getByRole("link", { name: "通用", exact: true }).click();
-  await dialog.getByRole("combobox", { name: "主题" }).click();
-  await page.getByRole("option", { name: "深色" }).click();
+  await dialog.getByRole("radio", { name: "深色", exact: true }).click();
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
   // The previous foreground must not linger on a freshly switched background.
   assert.deepEqual(await dialog.evaluate(root =>
@@ -31,8 +30,7 @@ try {
       .filter(a => a instanceof CSSTransition && a.transitionProperty === "color")
       .map(a => a.effect.target.innerText.trim()),
   ), []);
-  await dialog.getByRole("link", { name: "语言", exact: true }).click();
-  const active = dialog.getByRole("link", { name: "语言", exact: true });
+  const active = dialog.getByRole("link", { name: "通用", exact: true });
   assert.equal(await active.getAttribute("aria-current"), "page");
   assert.equal(await active.evaluate(el => getComputedStyle(el).transitionProperty), "none");
   await dialog.getByRole("combobox", { name: "界面语言" }).click();

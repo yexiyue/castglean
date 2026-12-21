@@ -11,7 +11,8 @@ pub(crate) async fn list_library_voices(
 ) -> Result<VoiceInventory, VoiceError> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<VoiceState>();
-        let mut inventory = state.inventory()?;
+        let official = official::installed_official(&app, &state).map_err(|_| unavailable())?;
+        let mut inventory = state.inventory(&official)?;
         if let Some(cache) = analysis::cache(&app) {
             inventory.analysis_models = crate::engine::voice_models::all()
                 .filter(|m| m.present(&cache))
@@ -191,7 +192,10 @@ pub(crate) async fn set_personal_casting(
     let _guard = state.binding_changes.lock().await;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        handle.state::<VoiceState>().set_permission(permission)
+        let reserved = official::reserved_fingerprints(&handle).map_err(|_| unavailable())?;
+        handle
+            .state::<VoiceState>()
+            .set_permission(&reserved, permission)
     })
     .await
     .map_err(|_| unavailable())?

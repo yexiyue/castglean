@@ -27,6 +27,9 @@ try {
   assert.equal(await wholeBook.getAttribute("aria-checked"), "true");
   assert.equal(await calls("local_project_import"), 0);
   await page.evaluate(() => window.fixture.fireDragEvent("drop", ["/tmp/公开样本.txt"]));
+  await importer.getByText("公开样本.txt", { exact: true }).waitFor();
+  assert.equal(await calls("local_project_import"), 0);
+  await page.getByRole("button", { name: "导入 1 个文件", exact: true }).click();
   await page.waitForURL("**/project/created-project**");
   assert.equal(await calls("local_project_import"), 1);
   assert.equal(await calls("local_source_accept"), 2);

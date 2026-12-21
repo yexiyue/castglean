@@ -25,22 +25,27 @@ export function ImportDropzone({
       aria-describedby={hintId}
       disabled={disabled}
       onClick={onChoose}
-      className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-ring/50 px-6 py-10 text-center transition-colors hover:border-ring hover:bg-muted/40"
+      className="group/dropzone flex w-full flex-col items-center justify-center gap-2 px-6 py-10 text-center transition-colors hover:bg-muted/35 focus-visible:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50"
     >
-      <FileUploadIcon aria-hidden="true" className="mb-1 size-7 text-muted-foreground" />
-      <span className="text-base font-semibold">
+      <span
+        aria-hidden="true"
+        className="mb-1.5 flex size-11 items-center justify-center rounded-lg border border-border bg-muted/40 text-muted-foreground transition-colors group-hover/dropzone:border-foreground/20 group-hover/dropzone:text-foreground"
+      >
+        <FileUploadIcon className="size-5" />
+      </span>
+      <span className="text-base font-semibold tracking-tight text-foreground">
         <Trans comment="导入页拖放区主提示">拖放 TXT 到此处</Trans>
       </span>
       <span id={hintId} className="text-sm text-muted-foreground">
         <Trans comment="导入页拖放区格式说明">
-          可同时添加多个文件
+          支持同时选择多个文件，导入前可确认书名与编码
         </Trans>
       </span>
       <span
         aria-hidden="true"
         className={cn(
-          buttonVariants({ size: "lg" }),
-          "pointer-events-none mt-2 px-4",
+          buttonVariants({ size: "default" }),
+          "pointer-events-none mt-3 px-4",
         )}
       >
         <Trans>选择 TXT 文件</Trans>

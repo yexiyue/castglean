@@ -20,7 +20,10 @@ try {
  await submit().click();
  await page.getByRole('alert').first().waitFor();
  assert.equal(await page.getByText('second.txt',{exact:true}).isVisible(), true);
- assert.equal(await page.getByText('first.txt',{exact:true}).count(), 0);
+ // first.txt 留在原位标记为已导入，不再消失，且不提供移除按钮。
+ assert.equal(await page.getByText('first.txt',{exact:true}).isVisible(), true);
+ assert.equal(await page.locator('[data-import-row-status="done"]').count(), 1);
+ assert.equal(await page.getByRole('button',{name:'移除 first.txt'}).count(), 0);
  await page.getByRole('button',{name:'返回章节',exact:true}).click();
  await page.waitForURL('**/project/created-project**');
  await page.getByTitle("章节更多操作", { exact: true }).click();
@@ -117,6 +120,7 @@ try {
  assert.equal(await page.evaluate(() => window.fixture.calls.some(c => c.command === 'local_source_select')), false);
  await page.evaluate(() => { window.fixture.failRelease = false; window.fixture.selectionResult = 'file'; });
  await page.getByRole('button',{name:'选择 TXT 文件',exact:true}).click();
+ await submit().click();
  await page.waitForURL('**/project/created-project**');
  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === 'local_source_release').length), 3);
  console.log('PASS batch import retains failed source and retries without duplicating committed sources');
@@ -142,7 +146,8 @@ test("separate books keep their own project through a retry", async ({ flowBrows
     await page.getByRole('alert').first().waitFor();
     await page.evaluate(() => { window.fixture.failImportSelection = null; });
     await submit.click();
-    await page.waitForURL('**/project/created-project**');
+    await page.waitForURL((url) => url.pathname === '/');
+    await page.getByText('已导入 2 本书', { exact: true }).waitFor();
     const calls = await page.evaluate(() => window.fixture.calls);
     assert.deepEqual(calls.filter(c => c.command === 'local_project_create').map(c => c.args.title), ['first','second']);
     assert.deepEqual(calls.filter(c => c.command === 'local_project_import').map(c => c.args.request.projectId), ['created-project','created-project-2','created-project-2']);
@@ -156,6 +161,7 @@ test("a confirmed import retries only the failed snapshot", async ({ page }) => 
     window.fixture.failImportRefresh = true;
   });
   await page.getByRole("button", { name: "选择 TXT 文件", exact: true }).click();
+  await page.getByRole("button", { name: "导入 1 个文件", exact: true }).click();
   await page.getByText("文件已导入，无法刷新工程。请重新读取工程。").waitFor();
   assert.equal(await page.getByRole("button", {name: "移除 first.txt"}).count(), 0);
   await page.getByRole("button", { name: "重新读取工程" }).click();

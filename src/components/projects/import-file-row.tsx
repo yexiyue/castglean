@@ -3,6 +3,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronRightIcon,
+  CircleCheckIcon,
   FileTextIcon,
   LoaderCircleIcon,
   TriangleAlertIcon,
@@ -33,14 +34,27 @@ import {
 import { formatBytes } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
+export type ImportRowStatus = "queued" | "importing" | "done" | "failed";
+
+export interface CompletedFileItem {
+  id: string;
+  filename: string;
+  bytes: number;
+  encoding: string;
+}
+
 export interface ImportFileRowProps {
   formId: string;
-  file: FilePreview;
+  file?: FilePreview;
+  completed?: CompletedFileItem;
   index: number;
   total: number;
+  pendingIndex?: number;
+  pendingTotal?: number;
   split: boolean;
+  status: ImportRowStatus;
+  batchRunning?: boolean;
   expanded: boolean;
-  active: boolean;
   busy: boolean;
   locked: boolean;
   hostPending: boolean;
@@ -57,11 +71,15 @@ export interface ImportFileRowProps {
 export function ImportFileRow({
   formId,
   file,
+  completed,
   index,
   total,
+  pendingIndex = 0,
+  pendingTotal = 0,
   split,
+  status,
+  batchRunning = false,
   expanded,
-  active,
   busy,
   locked,
   hostPending,
@@ -75,18 +93,73 @@ export function ImportFileRow({
   onRemove,
 }: ImportFileRowProps) {
   const { t } = useLingui();
+
+  if (status === "done" || !file) {
+    const item = completed ?? file;
+    if (!item) return null;
+    return (
+      <li
+        data-import-row-status="done"
+        className="flex items-center gap-3 px-4 py-3 text-muted-foreground"
+      >
+        <div className="flex w-5 shrink-0 justify-center">
+          <CircleCheckIcon
+            aria-hidden="true"
+            className="size-4 text-foreground/75"
+          />
+        </div>
+        <div className="min-w-0 flex-1 pl-5">
+          <p
+            data-import-filename=""
+            className="text-sm leading-snug font-medium wrap-anywhere text-foreground/80"
+          >
+            {item.filename}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="tabular-nums">{formatBytes(item.bytes)}</span>
+            <span aria-hidden="true">·</span>
+            <span className="uppercase">{item.encoding}</span>
+          </div>
+        </div>
+        <span className="shrink-0 text-xs font-medium text-muted-foreground">
+          <Trans>已导入</Trans>
+        </span>
+      </li>
+    );
+  }
+
   const garbled = hasGarbledSamples(file.samples);
   const excerpt = extractSingleLineExcerpt(file.samples);
   const encodingLabel = file.encoding.toUpperCase();
   const sampleLabels = [t`开头`, t`中间`, t`末尾`];
   const errorId = `${formId}-file-${index}-error`;
+  const active = status === "importing";
+  const canReorder = !batchRunning && status === "queued" && pendingTotal > 1;
+  const showControls = !batchRunning && status !== "importing";
 
   return (
-    <li className="group/file-row py-3">
+    <li
+      data-import-row-status={status}
+      className={cn(
+        "group/file-row px-4 py-3 transition-colors",
+        active && "bg-muted/40",
+        status === "failed" && "bg-destructive/[0.03]",
+      )}
+    >
       <Collapsible open={expanded} onOpenChange={onExpandedChange}>
-        <div className="flex items-start gap-2.5">
+        <div className="flex items-start gap-3">
           <div className="flex w-5 shrink-0 justify-center pt-0.5">
-            {total > 1 ? (
+            {active ? (
+              <LoaderCircleIcon
+                aria-hidden="true"
+                className="size-4 text-foreground motion-safe:animate-spin"
+              />
+            ) : status === "failed" ? (
+              <TriangleAlertIcon
+                aria-hidden="true"
+                className="size-4 text-destructive"
+              />
+            ) : total > 1 ? (
               <span className="text-xs font-medium text-muted-foreground tabular-nums">
                 {index + 1}
               </span>
@@ -123,22 +196,8 @@ export function ImportFileRow({
               </span>
             </span>
             {expanded ? (
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-5 text-xs text-muted-foreground">
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-5 text-xs text-muted-foreground">
                 <span className="tabular-nums">{formatBytes(file.bytes)}</span>
-                {active && (
-                  <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                    <LoaderCircleIcon
-                      aria-hidden="true"
-                      className="size-3 motion-safe:animate-spin"
-                    />
-                    <Trans>正在导入…</Trans>
-                  </span>
-                )}
-                {!active && errorMessage && (
-                  <span className="font-medium text-destructive">
-                    <Trans>未完成</Trans>
-                  </span>
-                )}
                 {garbled && (
                   <Badge variant="warning">
                     <TriangleAlertIcon data-icon="inline-start" />
@@ -157,28 +216,16 @@ export function ImportFileRow({
                   {formatBytes(file.bytes)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="shrink-0 uppercase">{file.encoding}</span>
-                {active && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
-                      <LoaderCircleIcon
-                        aria-hidden="true"
-                        className="size-3 motion-safe:animate-spin"
-                      />
-                      <Trans>正在导入…</Trans>
-                    </span>
-                  </>
+                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs leading-none font-medium text-muted-foreground uppercase">
+                  {file.encoding}
+                </span>
+                {garbled && (
+                  <Badge variant="warning">
+                    <TriangleAlertIcon data-icon="inline-start" />
+                    <Trans>疑似乱码</Trans>
+                  </Badge>
                 )}
-                {!active && errorMessage && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="shrink-0 font-medium text-destructive">
-                      <Trans>未完成</Trans>
-                    </span>
-                  </>
-                )}
-                {!active && !errorMessage && excerpt && (
+                {!active && !errorMessage && !garbled && excerpt && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="line-clamp-1 min-w-0 wrap-anywhere text-muted-foreground/85">
@@ -189,9 +236,24 @@ export function ImportFileRow({
               </span>
             )}
           </CollapsibleTrigger>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {total > 1 && (
-              <div className="flex items-center opacity-0 transition-opacity group-focus-within/file-row:opacity-100 group-hover/file-row:opacity-100 pointer-coarse:opacity-100">
+          <div className="flex shrink-0 items-center gap-1">
+            {active && (
+              <span className="px-1 text-xs font-medium text-foreground">
+                <Trans>正在导入…</Trans>
+              </span>
+            )}
+            {batchRunning && status === "queued" && (
+              <span className="px-1 text-xs text-muted-foreground">
+                <Trans>待导入</Trans>
+              </span>
+            )}
+            {!active && errorMessage && (
+              <span className="px-1 text-xs font-medium text-destructive">
+                <Trans>未完成</Trans>
+              </span>
+            )}
+            {canReorder && (
+              <div className="flex items-center">
                 <Tooltip>
                   <TooltipTrigger
                     render={
@@ -200,10 +262,10 @@ export function ImportFileRow({
                         size="icon-sm"
                         variant="ghost"
                         data-move-up={file.id}
-                        className="text-muted-foreground hover:text-foreground"
+                        className="text-muted-foreground/75 hover:text-foreground"
                         aria-label={t`将 ${file.filename} 上移一位`}
-                        disabled={busy || hostPending || index === 0}
-                        onClick={() => onMove(index, index - 1)}
+                        disabled={busy || hostPending || pendingIndex === 0}
+                        onClick={() => onMove(pendingIndex, pendingIndex - 1)}
                       />
                     }
                   >
@@ -221,10 +283,12 @@ export function ImportFileRow({
                         size="icon-sm"
                         variant="ghost"
                         data-move-down={file.id}
-                        className="text-muted-foreground hover:text-foreground"
+                        className="text-muted-foreground/75 hover:text-foreground"
                         aria-label={t`将 ${file.filename} 下移一位`}
-                        disabled={busy || hostPending || index === total - 1}
-                        onClick={() => onMove(index, index + 1)}
+                        disabled={
+                          busy || hostPending || pendingIndex === pendingTotal - 1
+                        }
+                        onClick={() => onMove(pendingIndex, pendingIndex + 1)}
                       />
                     }
                   >
@@ -236,26 +300,28 @@ export function ImportFileRow({
                 </Tooltip>
               </div>
             )}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={t`移除 ${file.filename}`}
-                    disabled={busy || locked}
-                    onClick={(event) => onRemove(file, event.currentTarget)}
-                  />
-                }
-              >
-                <XIcon />
-              </TooltipTrigger>
-              <TooltipContent>
-                <Trans comment="移除尚未导入的 TXT">移除</Trans>
-              </TooltipContent>
-            </Tooltip>
+            {showControls && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="text-muted-foreground/75 hover:text-foreground"
+                      aria-label={t`移除 ${file.filename}`}
+                      disabled={busy || locked}
+                      onClick={(event) => onRemove(file, event.currentTarget)}
+                    />
+                  }
+                >
+                  <XIcon />
+                </TooltipTrigger>
+                <TooltipContent>
+                  <Trans comment="移除尚未导入的 TXT">移除</Trans>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
         </div>
         {/* 文件级失败始终可见，不因手动折叠而被隐藏。 */}
@@ -263,7 +329,7 @@ export function ImportFileRow({
           <p
             id={errorId}
             role="alert"
-            className="mt-2 text-sm text-destructive md:pl-12"
+            className="mt-2 pl-8 text-xs leading-relaxed text-destructive"
           >
             {errorMessage}
             {retryUnconfirmed && (
@@ -276,11 +342,13 @@ export function ImportFileRow({
             )}
           </p>
         )}
-        <CollapsibleContent className="mt-3 md:pl-12">
+        <CollapsibleContent className="mt-3 pl-8">
           <div
             className={cn(
-              "flex flex-col gap-3 rounded-lg p-3.5",
-              garbled ? "bg-warning/25 dark:bg-warning/15" : "bg-muted/40",
+              "flex flex-col gap-3 rounded-lg border p-3.5",
+              garbled
+                ? "border-warning-foreground/20 bg-warning/25 dark:bg-warning/15"
+                : "border-border/70 bg-muted/30",
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
@@ -311,7 +379,7 @@ export function ImportFileRow({
                   </NativeSelectOption>
                   <NativeSelectOption value="gbk">GBK</NativeSelectOption>
                 </NativeSelect>
-                {total > 1 && (
+                {pendingTotal > 1 && (
                   <Button
                     type="button"
                     size="xs"
@@ -342,7 +410,7 @@ export function ImportFileRow({
                     // biome-ignore lint/a11y/noNoninteractiveTabindex: 允许纯键盘用户滚动较长的编码样本。
                     tabIndex={0}
                     aria-labelledby={`${formId}-sample-${index}-${sample}`}
-                    className="max-h-32 overflow-auto outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+                    className="max-h-28 overflow-auto outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <pre className="font-sans text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-foreground/90">
                       {formatSamplePreview(text)}

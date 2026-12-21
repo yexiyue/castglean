@@ -81,7 +81,7 @@ test("book narration settings follow chapters and survive reopening the book", a
 });
 
 test("automatic style links to the shared model center without starting downloads or analysis", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1");
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&traits");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const settings = page.getByRole("region", { name: "本书音频设置" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });

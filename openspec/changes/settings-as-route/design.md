@@ -6,7 +6,7 @@
 
 - `openSettings(section)` 语义不变（唯一入口入口函数，10+ 处失败路径调用），实现改为 `navigate({ to: "/settings", search: { section } })`；已在该页时以 `replace` 改写分区（后退一次离开设置，不逐分区回退——与浮层时代的 replace 语义一致）。
 - `settingsOpen` / `settingsSection` / `closeSettings` 唯一消费者是 `SettingsDialog`，随浮层一起删除。
-- `SettingsPanel` 双栏布局本体不动（左侧分类搜索导航 `w-52` + 右侧 `max-w-2xl` 内容），作为 `/settings` 路由的分区组件；其根 `bg-background`、导航列 `bg-sidebar`、内容区 `bg-card` 在新外壳下自然呈现"导航列融入窗口底、内容区白色面板"。
+- `SettingsPanel` 左栏直接列出全部分类，右栏独立滚动。语言设置并入通用，旧链接 `?section=language` 打开通用。
 
 ## 页面骨架
 
@@ -20,7 +20,7 @@
 
 - 删除 `settings-dialog.tsx` 与 DesktopShell 中的挂载；不为旧浮层保留兼容层。
 - `e2e/settings/` 8 个 spec：`?fixture=desktop&settings=models` → `/settings?fixture=desktop&section=models`；`getByRole("dialog", { name: "设置" })` → 页面容器定位；「关闭」按钮断言改为顶栏返回按钮行为。fixture 参数（`fixture`/`llmFixture`/`locale`/`theme`）是 URL 直读，跨路由保留，无需改 fixture。
-- 浮层时代的 Escape 关闭行为随 Dialog 消失；分区搜索 Escape 清词语义不变（SearchInput 自带）。
+- 服务连接中的供应商和模型搜索使用 SearchInput，Escape 清空非空搜索并保留焦点。
 
 ## 取舍
 

@@ -18,6 +18,8 @@ flowchart TD
 
 前端只发起、暂停、继续、取消并渲染状态，不拼接文件、不保存断点。宿主负责模型任务身份、有序消息、缓存配置隔离、磁盘预检和任务记录。TaleChime 的 `Downloads::with_options` / `DownloadOptions` 负责连接策略；drop future 停止传输，调用方检查 `checkpoint_failed()` 后才能确认暂停已保存。HF 传输内部类型不进入 IPC。
 
+2026-12-21 模型中心的「分析模型」同时展示情绪分类和两个可独立准备的音色分类器。`voice-analysis/speaker-gender`、`voice-analysis/speaker-age` 各绑定固定的仓库、修订、文件大小和摘要。下载任务按模型区分，验证时执行一次本地推理。语音路由和预置音色选择不包含这些条目。详见[音色分析](../../tools/voice-traits/README.md)。
+
 2026-12-12 接入文本分析时，语音与情绪模型共用 `model_preparation_plan`、`prepare_model`、暂停、取消、验证及同一个资源订阅。情绪模型使用 [FILES 清单](../../crates/emotion/src/files.rs)盘点，确认时冻结缺失或损坏的文件集合。宿主只将这些文件交给已配置的 `Downloads::ensure_resource`，结束后重新盘点。验证单独读取缓存并在 CPU 上加载，完成后释放。若验证发现资源缺失，刷新订阅后可重新准备。
 
 固定版 hf-hub 在 Windows 上将 blob 复制为快照。情绪模型的磁盘预检给两份文件留出空间，下载量只计算一份。缺失文件按 SDK 的有效断点恢复。已存在但摘要不符的文件走 SDK 强制修复，暂停后继续可能重新下载该文件。

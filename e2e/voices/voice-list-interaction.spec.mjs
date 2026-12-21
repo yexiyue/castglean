@@ -5,13 +5,12 @@ test("voice-list-interaction", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   page.setDefaultTimeout(15000);
   try {
-    await page.goto("http://localhost:1437/voices?fixture=desktop&manyVoices=1&library=mine&auditionMedia=1");
+    await page.goto("http://localhost:1437/voices?fixture=desktop&manyVoices=1&library=library&auditionMedia=1");
     await page.getByRole("button", { name: "表格视图", exact: true }).click();
-    await page.getByRole("searchbox", { name: "搜索我的音色" }).waitFor();
+    await page.getByRole("searchbox", { name: "搜索音色库" }).waitFor();
     const inspector = page.locator('[data-slot="voice-inspector"]');
-    // 勾选框是行内控件：只切换选择，不打开音色详情。
-    await page.getByRole("checkbox", { name: "选择音色「海潮」" }).check();
-    assert.equal(await inspector.count(), 0);
+    // 默认浏览态不显示勾选框。
+    assert.equal(await page.getByRole("checkbox").count(), 0);
     // 行内快捷播放不打开右侧检查器，直接调用参考音频播放。
     await page.getByRole("button", { name: "播放音色「海潮」的原始录音" }).click();
     await page.waitForFunction(() => window.fixture.calls.some((call) => call.command === "voice_reference_audio"));
@@ -32,9 +31,17 @@ test("voice-list-interaction", async ({ flowBrowser: browser }) => {
     );
     await page.keyboard.press("Escape");
     await inspector.waitFor({ state: "hidden" });
-    // 行外区域（搜索框、批量操作）不触发右侧检查器。
-    await page.getByRole("searchbox", { name: "搜索我的音色" }).click();
-    await page.getByRole("button", { name: "全选搜索结果" }).click();
+    // 行内更多菜单不触发右侧检查器。
+    await page.getByRole("button", { name: "音色「海潮」的更多操作" }).click();
+    await page.getByRole("menuitem", { name: "重命名" }).waitFor();
+    assert.equal(await inspector.count(), 0);
+    await page.keyboard.press("Escape");
+    // 进入显式选择模式后，勾选框与批量操作不触发右侧检查器。
+    await page.getByRole("button", { name: "选择", exact: true }).click();
+    await page.getByRole("checkbox", { name: "选择音色「海潮」" }).check();
+    assert.equal(await inspector.count(), 0);
+    await page.getByRole("searchbox", { name: "搜索音色库" }).click();
+    await page.getByRole("button", { name: "全选", exact: true }).click();
     assert.equal(await inspector.count(), 0);
     assert.equal(await page.locator('[data-slot="dialog-content"]').count(), 0);
     console.log("PASS row click opens non-modal inspector, supports direct switching and inline quick-play");

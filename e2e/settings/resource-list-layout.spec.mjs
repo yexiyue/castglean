@@ -4,7 +4,7 @@ import { test } from "../managed-browser.mjs";
 const base = "http://localhost:1437";
 const MODELS = "/models?fixture=desktop&designAvailability=1";
 const PRESET = "/voices?fixture=desktop&manyPresetVoices=1";
-const MINE = "/voices?fixture=desktop&manyVoices=1&library=mine";
+const MINE = "/voices?fixture=desktop&manyVoices=1&library=library";
 const exact = (page, label) => page.getByText(label, { exact: true });
 
 // 四处列表的骨架几何：工具栏、列表区、底栏共用同一内容列，搜索贴左、视图切换贴右。
@@ -57,7 +57,7 @@ test("resource lists share one frame", async ({ flowBrowser: browser }) => {
     await page.getByRole("button", { name: "表格视图", exact: true }).click();
     await page.getByRole("button", { name: /^打开音色「公开音色 0」/ }).waitFor();
     await capture("preset");
-    await page.getByRole("tab", { name: "我的音色" }).click();
+    await page.getByRole("tab", { name: "音色库" }).click();
     await page.getByRole("button", { name: "查看音色「山风」", exact: true }).waitFor();
     await capture("mine");
 
@@ -93,7 +93,7 @@ test("resource list pagination keeps both ends reachable and resets on filters",
     // 三条：只留计数，不出现翻页与每页行数。
     await page.goto(base + MINE);
     await page.getByRole("button", { name: "查看音色「山风」", exact: true }).waitFor();
-    assert.equal(await page.getByRole("navigation", { name: "我的音色列表的分页导航" }).count(), 0);
+    assert.equal(await page.getByRole("navigation", { name: "音色库列表的分页导航" }).count(), 0);
     assert.equal(await page.getByRole("combobox", { name: "每页行数" }).count(), 0);
     assert.equal(await exact(page, "共 3 项").count(), 1);
 
@@ -255,11 +255,13 @@ test("resource list view toggle switches on one click and keeps the choice", asy
     await page.getByRole("tab", { name: "音色设计" }).click();
     await cards().waitFor();
     await page.getByRole("link", { name: "音色中心", exact: true }).click();
+    await page.getByRole("heading", { name: "音色中心", exact: true }).waitFor();
     await cards().waitFor();
     assert.equal(await cardsButton().getAttribute("aria-pressed"), "true", "voices start in card view");
     await tableButton().click();
     await table().waitFor();
-    await page.getByRole("tab", { name: "我的音色" }).click();
+    await page.getByRole("tab", { name: "音色库" }).click();
+    await page.getByRole("button", { name: "选择", exact: true }).click();
     await page.getByRole("checkbox", { name: "选择音色「山风」", exact: true }).waitFor();
     assert.equal(await table().count(), 1, "the view choice carries over to the other library");
     await page.getByRole("link", { name: "模型中心", exact: true }).click();
@@ -402,6 +404,7 @@ test("resource list selection reports one count and marks the header checkbox in
   try {
     await page.goto(base + MINE);
     await page.getByRole("button", { name: "表格视图", exact: true }).click();
+    await page.getByRole("button", { name: "选择", exact: true }).click();
     const header = page.getByRole("checkbox", { name: "选择本页全部音色" });
     const first = page.getByRole("checkbox", { name: "选择音色「海潮」", exact: true });
     await first.waitFor();
@@ -453,7 +456,8 @@ test("resource lists fit zh and en in light and dark at 1024 and 520 wide", asyn
       assert.equal(await exact(page, en ? "1–20 of 150 items" : "第 1–20 项，共 150 项").isVisible(), true);
       assert.equal(await noOverflow(page), true, `${label}: no horizontal overflow at 1024`);
 
-      await page.getByRole("tab", { name: en ? "My voices" : "我的音色" }).click();
+      await page.getByRole("tab", { name: en ? "Voice Library" : "音色库" }).click();
+      await page.getByRole("button", { name: en ? "Select" : "选择", exact: true }).click();
       // 勾选框的无障碍名称随语言变化，这里按结构定位。
       await page.locator('[data-slot="table-body"] [data-slot="checkbox"]').first().click();
       assert.equal(await exact(page, en ? "1 voice selected" : "已选择 1 个音色").count(), 1);
