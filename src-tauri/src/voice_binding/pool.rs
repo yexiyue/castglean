@@ -97,7 +97,9 @@ impl CastingPool {
     pub(super) fn gender(&self, voice: &VoiceRef) -> Option<VoiceGender> {
         match voice {
             VoiceRef::Library { id } => self.library.get(id)?.gender,
-            _ => super::tags::gender(voice),
+            _ => self
+                .description(voice)
+                .and_then(|_| super::tags::gender(voice)),
         }
     }
 
@@ -393,7 +395,11 @@ impl CastingPool {
 
     /// Match only registered presets and available library metadata.
     pub(super) fn fit(&self, traits: super::age::Traits, voice: &VoiceRef) -> super::age::Fit {
-        let description = match voice {
+        traits.fit(self.description(voice))
+    }
+
+    fn description(&self, voice: &VoiceRef) -> Option<&str> {
+        match voice {
             VoiceRef::Library { id } => self.library.get(id).and_then(|v| v.description.as_deref()),
             VoiceRef::Preset {
                 backend,
@@ -404,8 +410,7 @@ impl CastingPool {
                 .iter()
                 .find(|m| m.backend == *backend && m.model == *model)
                 .and_then(|m| super::tags::preset_description(backend, model, &m.revision, voice)),
-        };
-        traits.fit(description)
+        }
     }
     /// Within an eligible age tier speed alone cannot replace a stable match.
     pub(super) fn best_role<'a>(
@@ -486,7 +491,11 @@ impl CastingPool {
                     model: model.clone(),
                     default_voice: String::new(),
                     voices: vec![entry.clone()],
-                    revision: String::new(),
+                    revision: match (backend.as_str(), model.as_str()) {
+                        ("kokoro", "1.1-zh-g2pw") => super::tags::KOKORO_REVISION,
+                        _ => "",
+                    }
+                    .into(),
                     evidence: None,
                     metrics: Metrics::default(),
                     eligible: true,

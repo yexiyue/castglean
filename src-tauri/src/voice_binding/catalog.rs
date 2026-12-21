@@ -210,6 +210,7 @@ impl CatalogSnapshot {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn describe_presets(&mut self, backend: &str, model: &str, revision: &str) {
         for preset in &mut self.presets {
             if preset.backend == backend && preset.model == model {
@@ -243,7 +244,7 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
         .registry()
         .map_err(|_| BindingError::ReadFailed)?;
     let models = registry.catalog().map_err(|_| BindingError::ReadFailed)?;
-    let mut catalog = CatalogSnapshot {
+    Ok(CatalogSnapshot {
         library: voices
             .into_iter()
             .map(|voice| CatalogVoice {
@@ -259,11 +260,11 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
         presets: models
             .into_iter()
             .flat_map(|entry| {
-                let presets = crate::engine::catalog::preset_catalog(&entry);
+                let presets = crate::engine::catalog::preset_catalog(&entry, Some(&registry));
                 let model = entry.model.unwrap_or_default();
                 presets.into_iter().map(move |preset| PresetCatalogEntry {
                     ready: None,
-                    description: None,
+                    description: preset.description,
                     backend: entry.backend.clone(),
                     model: model.clone(),
                     name: preset.name,
@@ -271,18 +272,7 @@ pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<CatalogSnapshot, Bindin
                 })
             })
             .collect(),
-    };
-    let keys: BTreeSet<_> = catalog
-        .presets
-        .iter()
-        .map(|row| (row.backend.clone(), row.model.clone()))
-        .collect();
-    for (backend, model) in keys {
-        if let Some(revision) = crate::engine::catalog::text_revision(&registry, &backend, &model) {
-            catalog.describe_presets(&backend, &model, &revision);
-        }
-    }
-    Ok(catalog)
+    })
 }
 
 #[cfg(test)]

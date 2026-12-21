@@ -261,6 +261,7 @@ mod tests {
         ];
         for entry in &mut narrating {
             entry.voice_catalog = vec![engine::PresetVoice {
+                description: None,
                 id: entry.model.clone(),
                 name: entry.model.clone(),
             }];

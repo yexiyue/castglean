@@ -101,6 +101,8 @@ impl From<InferenceDevice> for talechime::Device {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct PresetVoice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub id: String,
     pub name: String,
 }

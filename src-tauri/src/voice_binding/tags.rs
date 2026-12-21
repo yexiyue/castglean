@@ -1,5 +1,5 @@
 //! Only a model's registered ids carry a tag. Names are display text.
-use super::types::{VoiceGender, VoiceRef};
+use super::types::{PresetCatalogEntry, VoiceGender, VoiceRef};
 
 use crate::tts_routing::Language;
 
@@ -8,21 +8,74 @@ pub(crate) const QWEN_MODEL: &str = "1.7b-customvoice";
 pub(crate) const QWEN_REVISION: &str =
     "backend-owned-text-v2:0c0e3051f131929182e2c023b9537f8b1c68adfe:official-backend-text-v3";
 
+pub(super) const KOKORO_REVISION: &str = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:official-backend-text-v3";
+const MOSS_REVISION: &str =
+    "backend-owned-text-v2:44502f80dbf9743528fa921cc544d662c685ebec:official-backend-text-v3";
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    description: Option<String>,
+    family: Option<u8>,
+}
+
+// Offline summaries only. Never bundle recordings or speaker vectors.
+static SAMPLES: std::sync::LazyLock<std::collections::BTreeMap<String, Sample>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("samples.json")).unwrap_or_else(|error| {
+            tracing::error!(%error,"invalid embedded voice summaries");
+            Default::default()
+        })
+    });
+
+pub(super) fn recording_family(fingerprint: &str) -> Option<u8> {
+    SAMPLES.get(fingerprint)?.family
+}
+
+fn sample(backend: &str, model: &str, voice: &str) -> Option<&'static Sample> {
+    SAMPLES.get(&format!("{backend}/{model}/{voice}"))
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum PresetFamily {
+    Acoustic(u8),
+    Description(&'static str),
+}
+
+/// Frozen inputs don't store model revisions. Only reuse a measured family
+/// if the registered summary still matches the one frozen for this preset.
+pub(super) fn preset_family(p: &PresetCatalogEntry) -> Option<PresetFamily> {
+    let sample = sample(&p.backend, &p.model, &p.voice)?;
+    let summary = sample.description.as_deref()?;
+    if p.description.as_deref() != Some(summary) {
+        return None;
+    }
+    Some(
+        sample
+            .family
+            .map_or(PresetFamily::Description(summary), PresetFamily::Acoustic),
+    )
+}
+
 /// Public hints for both the AI catalog and automatic assignment.
 /// A new model revision must be reviewed before using its profiles.
-pub(super) fn preset_description(
+pub(crate) fn preset_description(
     backend: &str,
     model: &str,
     revision: &str,
     voice: &str,
 ) -> Option<&'static str> {
     match (backend, model, revision) {
-        ("qwen", QWEN_MODEL, QWEN_REVISION) => qwen_profile(voice).map(|(_, _, text)| text),
-        ("voxcpm", "2b-q8_0", VOXCPM_Q8_REVISION) => {
-            crate::engine::role_preset(backend, model, voice).map(|role| role.profile)
+        ("qwen", QWEN_MODEL, QWEN_REVISION) => return qwen_profile(voice).map(|(_, _, text)| text),
+        ("voxcpm", "2b-q8_0", VOXCPM_Q8_REVISION) if voice != "narrator" => {
+            return crate::engine::role_preset(backend, model, voice).map(|role| role.profile);
         }
-        _ => None,
+        ("kokoro", "1.1-zh-g2pw", KOKORO_REVISION)
+        | ("moss", "nano-candle", MOSS_REVISION)
+        | ("voxcpm", "2b-q8_0", VOXCPM_Q8_REVISION) => {}
+        _ => return None,
     }
+    sample(backend, model, voice)?.description.as_deref()
 }
 
 // Keep exact TaleChime IDs. Descriptors follow the Qwen CustomVoice speaker table.
@@ -70,8 +123,14 @@ pub(super) fn gender(entry: &VoiceRef) -> Option<VoiceGender> {
         return None;
     };
     match (backend.as_str(), model.as_str()) {
-        ("kokoro", "1.1-zh-g2pw") if voice.starts_with("zf_") => Some(VoiceGender::Female),
-        ("kokoro", "1.1-zh-g2pw") if voice.starts_with("zm_") => Some(VoiceGender::Male),
+        ("kokoro", "1.1-zh-g2pw") => {
+            sample(backend, model, voice)?;
+            match voice.split_once('_')?.0 {
+                "zf" => Some(VoiceGender::Female),
+                "zm" => Some(VoiceGender::Male),
+                _ => None,
+            }
+        }
         ("qwen", QWEN_MODEL) => qwen_profile(voice).map(|profile| profile.0),
         _ => crate::engine::role_preset(backend, model, voice).map(|role| role.gender),
     }
@@ -93,6 +152,7 @@ mod tests {
             ("kokoro", "1.1-zh-g2pw", "zf_001", Some(Female)),
             ("kokoro", "1.1-zh-g2pw", "zm_009", Some(Male)),
             ("kokoro", "1.1-zh-g2pw", "other", None),
+            ("kokoro", "1.1-zh-g2pw", "zm_unknown", None),
             ("kokoro", "other-zh", "zf_001", None),
             ("other", "1.1-zh-g2pw", "zf_001", None),
             ("voxcpm", "2b-q8_0", "cg-v1-m-clear", Some(Male)),
@@ -124,27 +184,36 @@ mod tests {
                 token: None,
             },
         )?;
-        let kokoro = registry.capabilities_for("kokoro", Some("1.1-zh-g2pw"))?;
-        assert!(kokoro.voices.iter().any(|id| id == "zm_009"));
-        let model = "2b-q8_0";
-        let vox = registry.capabilities_for("voxcpm", Some(model))?;
-        let revision = crate::engine::catalog::text_revision(&registry, "voxcpm", model).unwrap();
-        assert_eq!(revision, VOXCPM_Q8_REVISION);
-        let presets = crate::engine::catalog::preset_catalog(&vox);
-        let described: Vec<_> = presets
-            .iter()
-            .filter_map(|p| preset_description("voxcpm", model, &revision, &p.id))
-            .collect();
-        assert_eq!(described.len(), 8);
-        for p in &presets {
-            assert_eq!(preset_description("voxcpm", model, "other", &p.id), None);
+        for (backend, model, count) in [
+            ("kokoro", "1.1-zh-g2pw", 100),
+            ("moss", "nano-candle", 18),
+            ("voxcpm", "2b-q8_0", 9),
+            ("qwen", QWEN_MODEL, 9),
+        ] {
+            let caps = registry.capabilities_for(backend, Some(model))?;
+            let presets = crate::engine::catalog::preset_catalog(&caps, Some(&registry));
+            assert_eq!(presets.len(), count, "{backend}");
+            for preset in presets {
+                assert!(
+                    preset
+                        .description
+                        .as_deref()
+                        .is_some_and(|s| !s.trim().is_empty()),
+                    "{backend}/{}",
+                    preset.id
+                );
+                assert_eq!(
+                    preset_description(backend, model, "unknown", &preset.id),
+                    None
+                );
+            }
         }
         assert_eq!(
-            preset_description("voxcpm", model, &revision, "narrator"),
+            preset_description("voxcpm", "2b-bf16", VOXCPM_Q8_REVISION, "cg-v1-m-clear"),
             None
         );
         assert_eq!(
-            preset_description("voxcpm", "2b-bf16", &revision, "cg-v1-m-clear"),
+            preset_description("kokoro", "1.1-zh-g2pw", KOKORO_REVISION, "zm_unknown"),
             None
         );
         let revision =

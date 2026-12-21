@@ -384,7 +384,7 @@ export function ListCard({
         )}
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="line-clamp-none wrap-anywhere">
+          <ItemTitle className="line-clamp-none max-w-full wrap-anywhere">
             {title}
           </ItemTitle>
         </ItemContent>

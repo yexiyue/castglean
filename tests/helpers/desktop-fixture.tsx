@@ -123,7 +123,7 @@ if (params.get("fixture") === "desktop") {
   }
   if (params.has("emptyModelCatalog")) entries[0].voice_catalog = [];
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
-  if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
+  if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, description: index === 149 ? "男声，中低音，语调平稳" : undefined, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
   if (params.has("roleVoices")) {
     if (!params.has("manyPresetVoices")) entries[0].name = "Kokoro (Candle/ORT CPU)";
     entries.push({

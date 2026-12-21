@@ -89,7 +89,7 @@ export function VoiceLibrary() {
   );
   const search = query.trim().toLocaleLowerCase();
   const visiblePresets = presets.filter((item) =>
-    `${item.name} ${item.model.name} ${item.id} ${item.model.backend}/${item.model.model}`
+    `${item.name} ${item.model.name} ${item.id} ${item.model.backend}/${item.model.model} ${item.description ?? ""}`
       .toLocaleLowerCase()
       .includes(search),
   );
@@ -281,6 +281,11 @@ export function VoiceLibrary() {
                           resource={voice.model.resource}
                         />
                       </div>
+                      {voice.description && (
+                        <span className="text-sm wrap-anywhere">
+                          {voice.description}
+                        </span>
+                      )}
                       <span className="text-xs wrap-anywhere text-muted-foreground">
                         {modelId(voice.model)} · {voice.id}
                       </span>
@@ -357,6 +362,7 @@ export function VoiceLibrary() {
                     id: item.key,
                     name: item.name,
                     detail: item.id,
+                    description: item.description,
                     showId: item.showId,
                     source: item.model.name,
                     sourceDetail: `${item.model.backend}/${item.model.model || "—"}`,

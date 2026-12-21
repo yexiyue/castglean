@@ -1,6 +1,6 @@
 //! CastGlean voices built from a neutral, reproducible VoxCPM reference.
 //! The model owns its revision-scoped cache. No library entry or book text is involved.
-use super::{PcmBudget, PresetVoice, encode_wav};
+use super::{PcmBudget, encode_wav};
 use crate::voice_binding::VoiceGender::{self, Female, Male};
 use sha2::{Digest, Sha256};
 use talechime::{Capabilities, Engine, SeedPolicy, SynthesisOptions, VoiceCandidate, VoiceSource};
@@ -96,12 +96,9 @@ fn supports(caps: &Capabilities) -> bool {
         && caps.voices.iter().any(|v| v == "narrator")
 }
 
-pub(super) fn presets(caps: &Capabilities) -> impl Iterator<Item = PresetVoice> {
+pub(super) fn presets(caps: &Capabilities) -> impl Iterator<Item = (&str, &str)> {
     let roles = if supports(caps) { ROLES } else { &[] };
-    roles.iter().map(|role| PresetVoice {
-        id: role.id.into(),
-        name: role.name.into(),
-    })
+    roles.iter().map(|role| (role.id, role.name))
 }
 
 pub(crate) fn role_preset(backend: &str, model: &str, voice: &str) -> Option<&'static Role> {

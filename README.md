@@ -206,8 +206,8 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 
 当前只读写[音色库和音色包 v3](docs/data-format.md#音色资产与多音色包-v3)。旧库原样保留，不会自动迁入。旧包需从原始 WAV 与逐字稿重制。已有工程保留原选择和录音，缺少对应资产或指纹变化时需重新确认后才能继续生成。
 
-中文角色推荐与自动选角共用 Qwen 1.7B CustomVoice 和 VoxCPM 2B Q8 的[预置声线描述](openspec/changes/add-official-voice-packs/routing-validation.md#2026-12-19-真实预置目录与角色画像)。同等条件下，成熟低沉与清朗青年男声可以分别匹配不同的预置。音色中心试听、AI 试听提案、双声对照和新角色自动选角共用[克隆模型选择规则](openspec/changes/add-official-voice-packs/routing-validation.md)。在已核对的 Metal 环境下，均衡模式优先尝试满足资源条件的 Qwen 1.7B Base，手选和已确认的组合保留。只选了声音的绑定在制作前需确认模型。
+音色中心、角色音色选择器和选角后端共用[中文预置描述](docs/knowledge/decisions/automatic-voice-casting.md#预置描述与相似候选)。当前覆盖 Kokoro、MOSS Nano、Qwen CustomVoice 和 VoxCPM 四组共 136 个预置，可按描述搜索，无需另下分析模型。同等条件下，成熟低沉与清朗青年男声可以分别匹配不同的预置。音色中心试听、AI 试听提案、双声对照和新角色自动选角共用[克隆模型选择规则](openspec/changes/add-official-voice-packs/routing-validation.md)。在已核对的 Metal 环境下，均衡模式优先尝试满足资源条件的 Qwen 1.7B Base，手选和已确认的组合保留。只选了声音的绑定在制作前需确认模型。
 
-宿主为每个角色向 AI 推荐最多 4 个库音色和 6 个预置音色。重复导入的同一参考只占一个推荐位，用户指定的副本仍可选。修改名称或说明保留原建议。换掉录音或逐字稿后，受影响的候选需要重新选声，其他候选可以继续采用。工程角色可合并核对建议所需的模型和官方音色，下载与采用分开。个人声音在「我的音色」逐声允许后可参与本次运行的中文自动选角。
+宿主为每个角色向 AI 推荐最多 4 个库音色和 6 个预置音色。同等条件下优先列出不同声线，建议助手给出 3 至 5 个候选供试听，缺声时可以少给。重复导入的同一参考只占一个推荐位，用户指定的副本仍可选。修改名称或说明保留原建议。换掉录音或逐字稿后，受影响的候选需要重新选声，其他候选可以继续采用。工程角色可合并核对建议所需的模型和官方音色，下载与采用分开。个人声音在「我的音色」逐声允许后可参与本次运行的中文自动选角。
 
 Qwen VoiceDesign 与 VoxCPM 的[原创四声试样](openspec/changes/add-official-voice-packs/pilot-screening.md)已在 6 个干净工程用 Qwen 1.7B Base 完成[两章合成和离线复开](docs/desktop-studio/chapter-audio-validation.md)。另在 macOS 原生窗口验证了临时授权到期后沿用原绑定、生成下一章和连续播放。[32 角色匿名候选](openspec/changes/add-official-voice-packs/candidate-round.md)已完成 194 条原创参考和两条克隆路径的 776 对同稿对照。离线盲听包共 1,746 条音频，SenseVoice 辅助回读标出 71 条重点复听。首期由制作人定稿，选入 [22 个非商业参考音色](openspec/changes/add-official-voice-packs/first-edition.md)。仅统计实测组合，未做双人听感打分。[Hugging Face 模型仓库](https://huggingface.co/yexiyue/talechime-resources/tree/main)已按后端与共享组件整理，[独立音色 Dataset](https://huggingface.co/datasets/yexiyue/castglean-voices)已公开音色 1.0.0。[制作与分发](openspec/changes/add-official-voice-packs/production.md) · [本机对照与待听评项](openspec/changes/add-official-voice-packs/benchmark.md) · [后续任务](openspec/changes/add-official-voice-packs/tasks.md)

@@ -8,6 +8,17 @@ fn voice(model: &str, id: &str) -> VoiceRef {
     }
 }
 
+#[test]
+fn kokoro_gender_requires_registered_id_and_revision() {
+    let known = voice("1.1-zh-g2pw", "zm_009");
+    let unknown = voice("1.1-zh-g2pw", "zm_unknown");
+    let mut pool = CastingPool::from_voices(&[known.clone(), unknown.clone()]);
+    assert_eq!(pool.gender(&known), Some(VoiceGender::Male));
+    assert_eq!(pool.gender(&unknown), None);
+    pool.models[0].revision = "unknown".into();
+    assert_eq!(pool.gender(&known), None);
+}
+
 fn attempts(bank: &CastingPool) -> Vec<usize> {
     let (narrator, rows) = bank.narrator_order();
     assert_eq!(narrator, bank.default_narrator());
@@ -461,6 +472,7 @@ fn expressive_roles_take_precedence_over_timing_and_only_upgrade_automatic_choic
     pool.models[0].speed = Some(0.05);
     pool.models[0].evidence = Some(CompatibilityEvidence::Compact);
     pool.models[1].speed = Some(1.7);
+    pool.models[1].revision = super::super::VOXCPM_Q8_REVISION.into();
     pool.models[1].evidence = Some(CompatibilityEvidence::Expressive);
     pool.models[1].default_voice = "narrator".into();
     pool.models[1].device = InferenceDevice::Metal;

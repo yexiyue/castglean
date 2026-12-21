@@ -168,7 +168,7 @@ async fn scan_models(
         );
         let available =
             registry.available_devices_for(&capabilities.backend, capabilities.model.as_deref());
-        let mut entry = to_entry(capabilities, resource);
+        let mut entry = to_entry(capabilities, resource, Some(registry));
         entry.available_devices = super::InferenceDevice::preferred_order(available);
         entry.unavailable_reason = if entry.compiled_devices.is_empty() {
             Some(super::ModelUnavailableReason::NoCompiledDevice)
@@ -215,20 +215,38 @@ pub(crate) fn accepts_narration_style(backend: &str, model: &str) -> bool {
 
 /// The only public preset inventory. An installed reference is an internal
 /// implementation detail, including after a role's first audition.
-pub(crate) fn preset_catalog(caps: &Capabilities) -> Vec<super::PresetVoice> {
+pub(crate) fn preset_catalog(
+    caps: &Capabilities,
+    registry: Option<&talechime::Registry>,
+) -> Vec<super::PresetVoice> {
+    let model = caps.model.as_deref().unwrap_or_default();
+    let revision = registry
+        .filter(|_| !caps.voices.is_empty())
+        .and_then(|r| text_revision(r, &caps.backend, model));
     caps.voices
         .iter()
         .filter(|id| !id.starts_with("custom:"))
-        .map(|id| super::PresetVoice {
-            name: caps.voice_names.get(id).unwrap_or(id).clone(),
-            id: id.clone(),
-        })
+        .map(|id| (id.as_str(), caps.voice_names.get(id).unwrap_or(id).as_str()))
         .chain(super::role_voice::presets(caps))
+        .map(|(id, name)| super::PresetVoice {
+            id: id.into(),
+            name: name.into(),
+            description: revision
+                .as_deref()
+                .and_then(|rev| {
+                    crate::voice_binding::preset_description(&caps.backend, model, rev, id)
+                })
+                .map(str::to_owned),
+        })
         .collect()
 }
 
-fn to_entry(capabilities: Capabilities, resource: super::ResourceState) -> ModelEntry {
-    let voice_catalog = preset_catalog(&capabilities);
+fn to_entry(
+    capabilities: Capabilities,
+    resource: super::ResourceState,
+    registry: Option<&talechime::Registry>,
+) -> ModelEntry {
+    let voice_catalog = preset_catalog(&capabilities, registry);
     let voice_count = voice_catalog.len();
     let model = capabilities.model.unwrap_or_default();
     let narration_style = voice_count != 0
@@ -279,7 +297,11 @@ mod tests {
             parameters: vec![],
         };
         let mut capabilities = capabilities;
-        let entry = to_entry(capabilities.clone(), super::super::ResourceState::Ready);
+        let entry = to_entry(
+            capabilities.clone(),
+            super::super::ResourceState::Ready,
+            None,
+        );
         assert!(entry.capabilities.preset);
         assert!(entry.capabilities.reference_cloning);
         assert!(entry.available_devices.is_empty());
@@ -291,7 +313,7 @@ mod tests {
         capabilities.backend = "qwen".into();
         capabilities.model = Some("1.7b-customvoice".into());
         let can_direct = |c| {
-            to_entry(c, super::super::ResourceState::Ready)
+            to_entry(c, super::super::ResourceState::Ready, None)
                 .capabilities
                 .narration_style
         };
@@ -397,7 +419,7 @@ mod tests {
             pronunciation: false,
             parameters: vec![],
         };
-        let entry = to_entry(caps.clone(), super::super::ResourceState::Ready);
+        let entry = to_entry(caps.clone(), super::super::ResourceState::Ready, None);
         assert_eq!(entry.default_voice, "narrator");
         assert_eq!(entry.voices, 9);
         let ids: std::collections::HashSet<_> =
@@ -405,15 +427,15 @@ mod tests {
         assert_eq!(ids.len(), 9);
         assert!(!ids.contains("custom:private"));
         caps.voices.push("custom:materialized".into());
-        assert_eq!(preset_catalog(&caps).len(), 9);
+        assert_eq!(preset_catalog(&caps, None).len(), 9);
         caps.style = false;
-        assert_eq!(preset_catalog(&caps).len(), 1);
+        assert_eq!(preset_catalog(&caps, None).len(), 1);
         caps.style = true;
         caps.cloning = false;
-        assert_eq!(preset_catalog(&caps).len(), 1);
+        assert_eq!(preset_catalog(&caps, None).len(), 1);
         caps.cloning = true;
         caps.voices.remove(0);
-        let entry = to_entry(caps, super::super::ResourceState::Ready);
+        let entry = to_entry(caps, super::super::ResourceState::Ready, None);
         assert!(entry.voice_catalog.is_empty());
         assert!(!entry.capabilities.preset);
         assert_eq!(entry.voices, 0);

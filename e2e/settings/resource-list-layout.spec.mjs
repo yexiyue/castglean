@@ -159,6 +159,15 @@ test("resource list pagination keeps both ends reachable and resets on filters",
     await pageButton(3).click();
     await voice(40).waitFor();
     const search = page.getByRole("searchbox", { name: "搜索预置音色" });
+    await search.fill("语调平稳");
+    await exact(page, "男声，中低音，语调平稳").first().waitFor();
+    assert.equal(await nav.count(), 0);
+    await page.getByRole("button", { name: "卡片视图", exact: true }).click();
+    const card = page.locator('[data-slot="list-card"]').filter({ hasText: "语调平稳" });
+    const title = await card.locator('[data-slot="item-title"]').boundingBox();
+    const play = await card.getByRole("button", { name: /^快捷试听音色/ }).boundingBox();
+    assert.ok(title.x + title.width <= play.x, "long preset titles leave room for audition controls");
+    await page.getByRole("button", { name: "表格视图", exact: true }).click();
     await search.fill("公开音色 7");
     await exact(page, "共 11 项").waitFor();
     assert.equal(await nav.count(), 0);

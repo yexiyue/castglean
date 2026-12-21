@@ -125,6 +125,7 @@ export function CharacterVoicePicker({
           voice: preset.id,
         },
         name: preset.name,
+        description: preset.description ?? undefined,
         source: entry.name,
         playable: entry.available_devices.length > 0,
       }),
@@ -183,7 +184,7 @@ export function CharacterVoicePicker({
         itemToStringLabel={(choice) => choice.name}
         isItemEqualToValue={(item, value) => item.key === value.key}
         filter={(choice: VoiceChoice, query) =>
-          `${choice.name} ${choice.source} ${choiceId(choice)}`
+          `${choice.name} ${choice.source} ${choiceId(choice)} ${choice.description ?? ""}`
             .toLocaleLowerCase()
             .includes(query.trim().toLocaleLowerCase())
         }

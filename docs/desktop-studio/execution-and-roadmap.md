@@ -56,6 +56,8 @@
 
 2026-12-21 少年角色可次选青年声。已知声龄时优先复用合适的角色声，拦截冲突的旁白。AI 短名单和提交校验使用同一年龄规则。见[官方音色复测](../../openspec/changes/improve-age-aware-voice-casting/validation.md)。
 
+2026-12-21 已补齐[预置描述与同档候选分散](../knowledge/decisions/automatic-voice-casting.md#预置描述与相似候选)。本地静态摘要独立于按需模型，推荐结果仍由用户试听确认。
+
 2026-12-21 已接入[录音听感分析](../../openspec/changes/analyze-library-voices/design.md)。宿主用 Rust 在后台测量，两个 ONNX 分类器、ECAPA 编码器和真人分组特征库可分别从模型中心准备，逐条缓存成功结果。22 条官方参考录音已通过真实模型复核。待验证个人录音盲听、桌面安装包和跨平台部署。
 
 ## 职责与依赖

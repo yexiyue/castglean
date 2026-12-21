@@ -1897,7 +1897,7 @@ export type ModelEntry_Deserialize = {
 	name: string,
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
-	voice_catalog: PresetVoice[],
+	voice_catalog: PresetVoice_Deserialize[],
 	default_voice: string,
 	capabilities: ModelCapabilities,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
@@ -1913,7 +1913,7 @@ export type ModelEntry_Serialize = {
 	name: string,
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
-	voice_catalog: PresetVoice[],
+	voice_catalog: PresetVoice_Serialize[],
 	default_voice: string,
 	capabilities: ModelCapabilities,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
@@ -2123,7 +2123,16 @@ export type PrepareOutcome = "Started" | "AlreadyReady" | "AlreadyPreparing" | "
 	required: number | null,
 } };
 
-export type PresetVoice = {
+export type PresetVoice = PresetVoice_Serialize | PresetVoice_Deserialize;
+
+export type PresetVoice_Deserialize = {
+	description?: string | null,
+	id: string,
+	name: string,
+};
+
+export type PresetVoice_Serialize = {
+	description?: string,
 	id: string,
 	name: string,
 };

@@ -244,6 +244,8 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 
 ## 声音绑定与选角建议
 
+模型目录的 `PresetVoice.description` 是可选展示字段。Rust 按后端、模型、修订与预置 ID 查询已审核版本的中文说明，冻结时沿用已有的 `PresetCatalogEntry.description`。录音相似组只在本地短名单排序中使用，不写入工程、音色包或 AI 消息。已有人工说明与指纹保持原值。
+
 - `voice_bindings` 每目标一行（`project_id` + `target_kind`(`narrator`/`character`) + `character_id`，旁白用空 character_id 保证 SQLite 唯一性）；`content` 为版本化 JSON：音色引用（`{"kind":"library","id"}` 或 `{"kind":"preset","backend","model","voice"}`）、来源（manual/建议 run）、时间戳，`voice: null` 表示保留历史的解绑状态。行内 `revision` 递增；`voice_binding_edits` 记录 before/after 与操作（bind/rebind/unbind），命令走 `command_receipts`（操作名 `voice_binding`、`voice_binding_profile`），携带期望工程修订与期望行修订，冲突即拒绝。
 - `voice_bindings.content` 统一写 `formatVersion: 3`，包括预置、仅指定库 ID、已确认组合及解绑。旧工程行 v1/v2 可原样读取，不能携带 `cloneRoute`。这是工程绑定的版本，与音色资产版本独立。当前仅库音色可有 `cloneRoute`，包含 `backend`、`model`、`revision`（模型及文本语义修订）和 `fingerprint`（转写及 WAV）。仅保存库 ID 时，首次生成前必须确认模型。明确采用试听时，按选中录音的工程、目标、声音、模型、修订及参考指纹校验，缺少证据不写入。正向和反向查询共用同一校验。
 - 自动来源含 `run_id`、`basis`（`narrator`、`matched`、`provisional`、`narrator_fallback`）和可空的 `reason`（`no_matching_voice`、`no_voice`）。旧记录没有依据时按待定读取。

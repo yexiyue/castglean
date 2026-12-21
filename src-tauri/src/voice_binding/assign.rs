@@ -505,7 +505,7 @@ mod tests {
     fn known_roles_choose_before_unknown_roles_and_narration_is_reserved() {
         let female = preset("zf_001");
         let other = preset("zf_002");
-        let male_voice = preset("zm_001");
+        let male_voice = preset("zm_009");
         let pool = CastingPool::from_voices(&[female.clone(), male_voice.clone(), other.clone()]);
         let targets = [role("unknown"), role("known"), BindingTarget::Narrator];
         let facts = facts(male("known"), vec![]);
@@ -528,7 +528,7 @@ mod tests {
     fn gender_correction_releases_the_old_voice_only_after_replacement() {
         let narrator = preset("zf_001");
         let old = preset("zf_002");
-        let male_voice = preset("zm_001");
+        let male_voice = preset("zm_009");
         let targets = [role("known"), role("unknown")];
         let previous = [automatic(targets[0].clone(), old.clone(), Provisional)];
         let pool = CastingPool::from_voices(&[narrator.clone(), old.clone(), male_voice.clone()]);
@@ -547,10 +547,10 @@ mod tests {
 
     #[test]
     fn provisional_voice_already_matching_is_retained_and_marked_matched() {
-        let voice = preset("zm_001");
+        let voice = preset("zm_009");
         let targets = [role("known")];
         let previous = [automatic(targets[0].clone(), voice.clone(), Provisional)];
-        let pool = CastingPool::from_voices(&[preset("zf_001"), voice.clone(), preset("zm_002")]);
+        let pool = CastingPool::from_voices(&[preset("zf_001"), voice.clone(), preset("zm_010")]);
         let known = facts(male("known"), previous.to_vec());
         let changes = assign(&targets, &known, &pool, None).unwrap();
         assert_eq!(changes.len(), 1);
@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn switching_narrator_frees_its_old_voice_for_a_known_character_first() {
-        let old = preset("zm_001");
+        let old = preset("zm_009");
         let new = preset("zf_001");
         let pool = CastingPool::from_voices(&[old.clone(), new.clone()]);
         let targets = [role("unknown"), role("hero"), BindingTarget::Narrator];
@@ -597,7 +597,7 @@ mod tests {
     #[test]
     fn narrator_fallback_is_reassessed_and_off_chapter_voices_remain_occupied() {
         let narrator = preset("zf_001");
-        let male_voice = preset("zm_001");
+        let male_voice = preset("zm_009");
         let pool = CastingPool::from_voices(&[narrator.clone(), male_voice.clone()]);
         let targets = [role("hero")];
         let fallback = automatic(targets[0].clone(), narrator, NarratorFallback);
@@ -620,7 +620,7 @@ mod tests {
     fn a_changed_gender_recasts_a_matched_voice_only_when_a_replacement_exists() {
         let narrator = preset("zf_001");
         let female = preset("zf_002");
-        let male_voice = preset("zm_001");
+        let male_voice = preset("zm_009");
         let targets = [role("known")];
         let facts = facts(
             male("known"),
@@ -643,13 +643,13 @@ mod tests {
 
     #[test]
     fn a_still_valid_match_is_left_alone() {
-        let voice = preset("zm_001");
+        let voice = preset("zm_009");
         let targets = [role("known")];
         let facts = facts(
             male("known"),
             vec![automatic(targets[0].clone(), voice.clone(), Matched)],
         );
-        let pool = CastingPool::from_voices(&[preset("zf_001"), voice, preset("zm_002")]);
+        let pool = CastingPool::from_voices(&[preset("zf_001"), voice, preset("zm_010")]);
         assert!(assign(&targets, &facts, &pool, None).unwrap().is_empty());
     }
 }

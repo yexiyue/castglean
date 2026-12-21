@@ -90,6 +90,7 @@
 | [选角试听审批](../../openspec/changes/archive/2026-11-19-add-casting-preview-approval/proposal.md) | 已接入，完整验收见变更任务。批量批准后由宿主合成并恢复选角，保留实际试听候选，显式确认后入库及绑定。见[调研](../research/casting-preview-approval.md) |
 | [助手结果卡就地领域操作](../../openspec/changes/agent-card-direct-operations/proposal.md) | 已实现、桌面验收未做：三段式工具卡（结果区折叠态外可见、进度锚定调用旁），三专业任务结果卡就地试听/采用走既有幂等命令（选角复用角色中心面板、分章走结构操作族、归属走候选注册表）；选角进度由当前调用锚定，批准恢复后仍沿用原工具消息；见[验证](../../openspec/changes/agent-card-direct-operations/validation.md) |
 | [录音分析与选角边界](decisions/automatic-voice-casting.md#录音分析与选角边界) | 2026-12-21，跨录音稳定性、Rust 量化验证、模型中心与绑定恢复。 |
+| [预置描述与相似候选](decisions/automatic-voice-casting.md#预置描述与相似候选) | 2026-12-21，136 个预置的版本边界、离线相似分组与选角优先级。 |
 | [真人声线比较](decisions/automatic-voice-casting.md#真人声线比较) | 2026-12-21，真人年龄段中心、22 个官方音色复测与 ECAPA 降权依据。 |
 | [听感年龄与角色证据](decisions/automatic-voice-casting.md#听感年龄与角色证据) | 2026-12-21，分析原文锚点、年龄资格先于模型偏好、同句 Metal 试听与兼容边界。 |
 | [按配音性别自动选角](decisions/automatic-voice-casting.md) | 2026-12-19 更新。Qwen 与 VoxCPM 共用预置画像，记录本机 19 个选角场景、个人音色临时授权和官方快照边界。[原创四声试验](../../openspec/changes/add-official-voice-packs/pilot-screening.md)覆盖双引擎同稿对照、跨进程合成、本机回读和混排辨声工具。[制作与分发](../../openspec/changes/add-official-voice-packs/production.md)记录独立音色 Dataset、分组路径、整库校验与正式发布条件。新增克隆模型顺序、连续合成内存预算、原包重发、重启后旧旁白沿用及 v3 库与包共用参考指纹的依据。AI 推荐按参考去重并保留其他角色的占用，改说明不换声，同 ID 换录音只使对应候选失效。新章升级普通自动绑定，保留人工选择、代读与历史录音。固定参考配合短语气词，降低对白串读风险 |

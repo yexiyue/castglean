@@ -52,6 +52,9 @@ try {
   const search = page.getByRole("combobox", { name: "搜索音色" });
   await expect(search).toBeFocused();
   await expect(options).toHaveCount(150);
+  await search.fill("中低音");
+  await expect(options).toHaveCount(1);
+  await expect(options).toContainText("男声，中低音，语调平稳");
   await search.fill("voice-149");
   // Keep the query through a background refresh before choosing a voice.
   const reads = () => page.evaluate(() =>

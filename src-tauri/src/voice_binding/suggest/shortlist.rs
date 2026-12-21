@@ -34,6 +34,35 @@ pub(super) fn rank(input: &StoredCastingInput) -> BTreeMap<String, Matches> {
         .collect()
 }
 
+/// Keep every ranking boundary. Within a tie, offer one representative
+/// per acoustic family first, then fill spare slots in catalog order.
+fn diverse<K: Eq, G: Ord>(
+    ranked: &[(K, usize)],
+    limit: usize,
+    family: impl Fn(usize) -> Option<G>,
+) -> Vec<usize> {
+    let mut seen = BTreeSet::new();
+    let mut selected = Vec::with_capacity(limit);
+    for tier in ranked.chunk_by(|a, b| a.0 == b.0) {
+        let mut similar = Vec::new();
+        for &(_, i) in tier {
+            if family(i).is_some_and(|group| !seen.insert(group)) {
+                similar.push(i);
+            } else {
+                selected.push(i);
+                if selected.len() == limit {
+                    return selected;
+                }
+            }
+        }
+        selected.extend(similar.into_iter().take(limit - selected.len()));
+        if selected.len() == limit {
+            break;
+        }
+    }
+    selected
+}
+
 struct Target<'a> {
     traits: super::super::age::Traits,
     gender: Option<VoiceGender>,
@@ -118,17 +147,18 @@ impl<'a> Target<'a> {
         ranked.sort_unstable();
         // Rank first so an explicitly requested copy represents its group.
         let mut seen = BTreeSet::new();
-        ranked
-            .into_iter()
-            .map(|(_, i)| i)
-            .filter(|&i| {
-                voices[i]
-                    .fingerprint
-                    .as_deref()
-                    .is_none_or(|fp| seen.insert(fp))
-            })
-            .take(4)
-            .collect()
+        ranked.retain(|&(_, i)| {
+            voices[i]
+                .fingerprint
+                .as_deref()
+                .is_none_or(|fp| seen.insert(fp))
+        });
+        diverse(&ranked, 4, |i| {
+            voices[i]
+                .fingerprint
+                .as_deref()
+                .and_then(tags::recording_family)
+        })
     }
 
     fn presets(&self, voices: &[PresetCatalogEntry]) -> Vec<usize> {
@@ -142,14 +172,7 @@ impl<'a> Target<'a> {
                     voice: p.voice.clone(),
                 };
                 let requested = self.named(&p.name) || self.named(&p.voice);
-                let gender = if p.backend == "qwen"
-                    && p.model == tags::QWEN_MODEL
-                    && p.description.is_none()
-                {
-                    None
-                } else {
-                    tags::gender(&voice)
-                };
+                let gender = p.description.as_ref().and_then(|_| tags::gender(&voice));
                 if !requested && self.conflict(gender) {
                     return None;
                 }
@@ -178,7 +201,7 @@ impl<'a> Target<'a> {
             })
             .collect::<Vec<_>>();
         ranked.sort_unstable();
-        ranked.into_iter().take(6).map(|(_, i)| i).collect()
+        diverse(&ranked, 6, |i| tags::preset_family(&voices[i]))
     }
 }
 
@@ -226,6 +249,15 @@ pub(in crate::voice_binding) fn missing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn similar_voices_fill_spare_slots_without_crossing_a_priority_boundary() {
+        let ranked = [(0, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 5)];
+        let group = |i| [Some(1), Some(1), Some(2), Some(2), None, Some(3)][i];
+        assert_eq!(diverse(&ranked, 3, group), [0, 2, 4]);
+        assert_eq!(diverse(&ranked, 5, group), [0, 2, 4, 1, 3]);
+        assert_eq!(diverse(&ranked, 6, |_| None::<u8>), [0, 1, 2, 3, 4, 5]);
+    }
+
     fn with_copies() -> StoredCastingInput {
         let mut input = super::super::draft::tests::input();
         let mut voice = input.catalog.library[0].clone();
@@ -381,6 +413,47 @@ mod tests {
             ready: Some(true),
             description: None,
         }
+    }
+
+    #[test]
+    fn real_preset_ties_spread_out_but_honor_match_and_explicit_choice() {
+        let mut input = super::super::draft::tests::input();
+        input.instructions.clear();
+        input.profiles.clear();
+        input.catalog.presets = ["zm_020", "zm_041", "zm_009"]
+            .map(|id| preset("kokoro", "1.1-zh-g2pw", id))
+            .into();
+        let order = |input: &StoredCastingInput| rank(input)["character:hero"].presets.clone();
+        assert_eq!(order(&input), [0, 1, 2]);
+        input
+            .catalog
+            .describe_presets("kokoro", "1.1-zh-g2pw", tags::KOKORO_REVISION);
+        assert_eq!(order(&input), [0, 2, 1]);
+        input.profiles.push(ProfileSnapshot {
+            traits: Default::default(),
+            target_key: "character:hero".into(),
+            text: "明亮的低音".into(),
+        });
+        assert_eq!(order(&input)[0], 2);
+        input.instructions = "指定 zm_041".into();
+        assert_eq!(order(&input)[0], 1);
+    }
+
+    #[test]
+    fn identical_summaries_do_not_fill_the_list_without_acoustic_groups() {
+        let mut input = super::super::draft::tests::input();
+        input.instructions.clear();
+        input.profiles.clear();
+        input.characters[0].voice_gender = None;
+        input.catalog.presets = ["zf_002", "zf_004", "zf_001"]
+            .map(|id| preset("kokoro", "1.1-zh-g2pw", id))
+            .into();
+        input
+            .catalog
+            .describe_presets("kokoro", "1.1-zh-g2pw", tags::KOKORO_REVISION);
+        assert_eq!(rank(&input)["character:hero"].presets, [0, 2, 1]);
+        input.catalog.presets[0].description = Some("其他版本的描述".into());
+        assert_eq!(rank(&input)["character:hero"].presets, [0, 1, 2]);
     }
 
     #[test]

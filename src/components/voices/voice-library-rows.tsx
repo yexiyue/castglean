@@ -51,6 +51,27 @@ export type VoiceListItem = {
   bytes?: number | null;
 };
 
+function PresetDetail({
+  text,
+  compactId = false,
+}: {
+  text?: string | null;
+  compactId?: boolean;
+}) {
+  if (!text) return null;
+  return (
+    <span
+      className={cn(
+        "mt-0.5 block truncate text-xs text-muted-foreground",
+        compactId && "tabular-nums @min-[840px]:hidden",
+      )}
+      title={text}
+    >
+      {text}
+    </span>
+  );
+}
+
 export type VoiceRowActions = {
   onRename: (id: string) => void;
   onExport: (id: string) => void;
@@ -302,7 +323,7 @@ export function VoiceLibraryRows({
     <div className="flex min-h-0 flex-1 flex-col">
       {view === "cards" ? (
         <ListCards scrollKey={pagination.page}>
-          {loading && <ListCardSkeletons description={!preset} />}
+          {loading && <ListCardSkeletons />}
           {pageItems.map((item) => (
             <ListCard
               key={item.id}
@@ -351,9 +372,7 @@ export function VoiceLibraryRows({
                   )}
                 </span>
               }
-              description={
-                preset ? undefined : item.description?.trim() || undefined
-              }
+              description={item.description?.trim() || undefined}
               meta={
                 preset
                   ? item.resource && (
@@ -547,14 +566,12 @@ export function VoiceLibraryRows({
                             </Badge>
                           )}
                         </span>
-                        {preset && detail ? (
-                          <span
-                            className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums @min-[840px]:hidden"
-                            title={detail}
-                          >
-                            {detail}
-                          </span>
-                        ) : null}
+                        {preset && (
+                          <>
+                            <PresetDetail text={item.description} />
+                            <PresetDetail text={detail} compactId />
+                          </>
+                        )}
                       </span>
                     </PlainButton>
                   </TableCell>

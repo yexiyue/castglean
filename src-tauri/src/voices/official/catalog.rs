@@ -267,14 +267,14 @@ impl Voice {
             gender: provenance.gender,
             id: provenance.official_id,
             name: self.name,
-            description: [
+            description: format!(
+                "{} · {} · {}音区，声线{}。{}",
                 self.gender,
                 self.age,
                 self.pitch,
                 self.timbre,
-                self.tags.join("、"),
-            ]
-            .join(" · "),
+                self.tags.join("、")
+            ),
             terms: provenance.terms,
             attribution: provenance.attribution,
             models: provenance.models,

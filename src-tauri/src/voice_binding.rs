@@ -20,6 +20,7 @@ mod selection;
 mod store;
 pub(crate) mod suggest;
 mod tags;
+pub(crate) use tags::preset_description;
 pub(crate) use tags::{QWEN_MODEL, QWEN_REVISION, VOXCPM_Q8_REVISION};
 mod types;
 

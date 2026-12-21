@@ -17,7 +17,11 @@ const TRAITS: &[&str] = &[
     "明亮",
     "清晰",
     "活泼",
-    "微哑",
+    "磁性",
+    "平稳",
+    "舒缓",
+    "节奏偏快",
+    "起伏明显",
     "沉稳",
     "冷静",
     "温厚",
@@ -63,13 +67,25 @@ const TRAITS: &[&str] = &[
     "韩语",
 ];
 
+fn mentions(text: &str, word: &str) -> bool {
+    text.contains(word)
+        || match word {
+            "沙哑" => ["微哑", "嘶哑", "粗粝"]
+                .iter()
+                .any(|alias| text.contains(alias)),
+            "清冷" => text.contains("清冽"),
+            "清朗" => text.contains("清亮"),
+            _ => false,
+        }
+}
+
 pub(super) fn hits(profile: &str, description: &str) -> usize {
     if profile.is_empty() || description.is_empty() {
         return 0;
     }
     TRAITS
         .iter()
-        .filter(|&&word| profile.contains(word) && description.contains(word))
+        .filter(|&&word| mentions(profile, word) && mentions(description, word))
         .count()
 }
 
@@ -96,6 +112,14 @@ pub(super) fn affinity(
 mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn related_words_count_once_without_assuming_low_pitch_means_magnetic() {
+        assert_eq!(hits("沙哑", "微哑、粗粝"), 1);
+        assert_eq!(hits("低音，有磁性", "低音"), 1);
+        assert_eq!(hits("清冷", "清冽"), 1);
+        assert_eq!(hits("清冷", "平静清晰"), 0);
+    }
 
     #[test]
     fn every_planned_voice_trait_is_recognized_once() {
