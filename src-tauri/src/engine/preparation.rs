@@ -1,5 +1,5 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
-use super::{EngineState, emotion, voice_models};
+use super::{EngineState, asr, emotion, voice_models};
 use serde::Serialize;
 use talechime::{Event, Registry, ResourceInventory, ResourceStatus};
 use tokio::sync::mpsc;
@@ -17,6 +17,10 @@ pub(super) enum Target {
         downloads: talechime::Downloads,
         // Freeze the exact missing files at confirmation. If a cached file
         // disappears later, the final scan reports it for the next plan.
+        missing: Vec<castglean_emotion::ModelFile>,
+    },
+    Asr {
+        downloads: talechime::Downloads,
         missing: Vec<castglean_emotion::ModelFile>,
     },
 }
@@ -38,6 +42,11 @@ impl Target {
                 downloads: registry.downloads().clone(),
                 missing: vec![],
             })
+        } else if asr::matches(backend, model.unwrap_or_default()) {
+            Ok(Self::Asr {
+                downloads: registry.downloads().clone(),
+                missing: vec![],
+            })
         } else {
             Ok(Self::Speech(Box::new(registry.resolve(backend, model)?)))
         }
@@ -47,6 +56,7 @@ impl Target {
         match self {
             Self::Speech(model) => model.capabilities().model.as_deref().unwrap_or_default(),
             Self::Emotion { .. } => emotion::MODEL,
+            Self::Asr { .. } => asr::MODEL,
             Self::Voice { model, .. } => model.id,
         }
     }
@@ -87,6 +97,11 @@ impl Target {
                 *missing = scan.missing;
                 (emotion::BACKEND, emotion::MODEL, scan.inventory)
             }
+            Self::Asr { downloads, missing } => {
+                let scan = asr::inspect(downloads.cache_dir()).await?;
+                *missing = scan.missing;
+                (asr::BACKEND, asr::MODEL, scan.inventory)
+            }
         };
         let fingerprint = download_fingerprint(
             config,
@@ -118,6 +133,7 @@ impl Target {
                 }
             }
             Self::Emotion { downloads, missing } => emotion::prepare(downloads, missing, tx).await,
+            Self::Asr { downloads, missing } => asr::prepare(downloads, missing, tx).await,
         }
     }
 
@@ -136,6 +152,11 @@ impl Target {
                 return emotion::verify(downloads.cache_dir())
                     .await
                     .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into());
+            }
+            Self::Asr { downloads, .. } => {
+                return asr::verify(downloads.cache_dir())
+                    .await
+                    .map_err(|_| "语音识别模型文件缺失、损坏或无法加载".into());
             }
         };
         let Some(device) = super::InferenceDevice::preferred_order(model.available_devices())
@@ -166,6 +187,8 @@ pub(super) async fn status(
         Ok(emotion::inspect(registry.downloads().cache_dir())
             .await?
             .status)
+    } else if asr::matches(backend, model) {
+        Ok(asr::inspect(registry.downloads().cache_dir()).await?.status)
     } else {
         registry.resource_status(backend, Some(model)).await
     }

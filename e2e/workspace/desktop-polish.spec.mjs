@@ -135,7 +135,7 @@ try {
   await page.getByRole("tab", { name: "参考录音", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "准确转写", exact: true }).inputValue(), "山风穿过松林");
   await page.screenshot({ path: `${output}/desktop-voice-recording.png`, animations: "disabled" });
-  assert.equal(await page.evaluate(() => window.fixture.calls.some(c => /start_voice_job|select_voice_reference|delete_library_voice|prepare_model/.test(c.command))), false);
+  assert.equal(await page.evaluate(() => window.fixture.calls.some(c => /start_voice_job|create_voice_reference_candidate|delete_library_voice|prepare_model/.test(c.command))), false);
   await finish(page);
   page = await open("/settings?section=general");
   const settings = page.locator('[data-slot="settings-page"]');

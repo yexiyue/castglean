@@ -34,7 +34,9 @@ export function VoiceCandidate({
       }
       mutationDisabled={mutation.auditionPending}
       action={mutation.operation?.busy ? mutation.operation.action : null}
-      failure={mutation.stopFailed ? "remove" : null}
+      failure={
+        mutation.saveFailed ? "save" : mutation.stopFailed ? "remove" : null
+      }
       auditionResults={
         <StudioJobs
           studio={studio}
@@ -42,7 +44,7 @@ export function VoiceCandidate({
           candidateId={candidate.id}
         />
       }
-      onSave={mutation.save}
+      onSave={() => void mutation.save()}
       onRemove={mutation.remove}
     >
       <AuditionPanel

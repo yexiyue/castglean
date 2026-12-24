@@ -36,12 +36,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { synthesisDeviceLabel } from "@/lib/models";
+import {
+  ASR_MODEL_ID,
+  findModel,
+  synthesisDeviceLabel,
+  variantOf,
+} from "@/lib/models";
 import { DesignResources } from "./design-resources";
+import { ReferenceRecordingForm } from "./reference-recording-form";
 import { StudioJobs } from "./studio-jobs";
 import { VoiceCandidate } from "./voice-candidate";
 
@@ -81,6 +88,15 @@ const schema = z
         message: "transcript",
       });
     if (
+      value.method === "recording" &&
+      (!value.description.trim() || byteLength(value.description) > 16384)
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["description"],
+        message: "description",
+      });
+    if (
       value.method === "design" &&
       (!value.text.trim() ||
         value.text.includes("\0") ||
@@ -104,6 +120,10 @@ export function VoiceStudioPage() {
     (candidate) => !studio.originForCandidate(candidate.id),
   );
   const operations = useStudioOperations();
+  const modelResources = useModelResources("analysis");
+  const asrModel = findModel(modelResources.entries, ASR_MODEL_ID);
+  const asrReady = asrModel != null && variantOf(asrModel.resource) === "Ready";
+  const asrKnown = modelResources.hasSnapshot;
   const [savedDraft, setDraft] = useWorkspaceState(
     "voice-studio",
     "creation-draft",
@@ -170,6 +190,7 @@ export function VoiceStudioPage() {
   };
   const fieldError = (message?: string) => {
     if (message === "name") return t`请输入名称，最多 256 字节。`;
+    if (message === "description") return t`请输入声音描述，最多 16384 字节。`;
     if (message === "transcript") return t`请输入准确转写，最多 16384 字节。`;
     if (message === "text")
       return t`请输入符合长度限制且不含空字符的朗读文本。`;
@@ -212,9 +233,9 @@ export function VoiceStudioPage() {
           />
         </div>
       ) : (
-        <div className="size-full px-5">
-          <div className="mx-auto grid w-full max-w-6xl lg:h-full lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-            <section className="flex min-w-0 flex-col gap-5 py-5 lg:-ml-1 lg:overflow-y-auto lg:pr-8 lg:pl-1 xl:pr-12">
+        <div className="size-full px-5 lg:overflow-hidden">
+          <div className="mx-auto grid w-full max-w-6xl lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+            <section className="flex min-w-0 flex-col gap-5 py-5 lg:-ml-1 lg:min-h-0 lg:overflow-y-auto lg:pr-8 lg:pl-1 xl:pr-12">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Tabs
                   value={draft.method}
@@ -613,64 +634,25 @@ export function VoiceStudioPage() {
                   )}
                 </>
               ) : (
-                <>
-                  <Field data-invalid={!!form.formState.errors.transcript}>
-                    <FieldLabel htmlFor={`${formId}-5`}>
-                      <Trans comment="与参考 WAV 完全对应的人工准确转写">
-                        准确转写
-                      </Trans>
-                    </FieldLabel>
-                    <Textarea
-                      id={`${formId}-5`}
-                      className="min-h-40 bg-card p-3 leading-relaxed"
-                      placeholder={t`逐字填写录音中的内容`}
-                      ref={form.register("transcript").ref}
-                      aria-invalid={!!form.formState.errors.transcript}
-                      aria-describedby={
-                        form.formState.errors.transcript
-                          ? `${formId}-transcript-error`
-                          : undefined
-                      }
-                      value={draft.transcript}
-                      onChange={(e) => update("transcript", e.target.value)}
-                    />
-                    <FieldError id={`${formId}-transcript-error`}>
-                      {fieldError(form.formState.errors.transcript?.message)}
-                    </FieldError>
-                  </Field>
-                  <p className="-mt-4 text-xs leading-relaxed text-muted-foreground">
-                    <Trans>
-                      选择 25 MiB 以内的非空
-                      WAV。试听和保存参考录音无需下载模型。
-                    </Trans>
-                  </p>
-                  <Button
-                    size="sm"
-                    className="w-fit self-end"
-                    disabled={
-                      !studio.desktop ||
-                      studio.pending ||
-                      !!operations.reference
-                    }
-                    onClick={() =>
-                      void form.handleSubmit(() => {
-                        if (validate())
-                          void operations.startReference(
-                            draft.name,
-                            draft.transcript,
-                          );
-                      })()
-                    }
-                  >
-                    <AudioLinesIcon aria-hidden="true" />
-                    <Trans comment="打开系统选择器建立录音候选">
-                      选择参考 WAV
-                    </Trans>
-                  </Button>
-                </>
+                <ReferenceRecordingForm
+                  formId={formId}
+                  form={form}
+                  draft={draft}
+                  update={update}
+                  fieldError={fieldError}
+                  desktop={studio.desktop}
+                  studioPending={studio.pending}
+                  operations={operations}
+                  asrReady={asrReady}
+                  asrKnown={asrKnown}
+                  stagedAudio={operations.stagedReference}
+                  onStagedAudioChange={(next) =>
+                    operations.setStagedReference(next)
+                  }
+                />
               )}
             </section>
-            <section className="flex min-w-0 flex-col gap-5 border-t py-5 lg:-mr-1 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pr-1 lg:pl-8 xl:pl-10">
+            <section className="flex min-w-0 flex-col gap-5 border-t py-5 lg:-mr-1 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pr-1 lg:pl-8 xl:pl-10">
               <div className="flex min-h-8 items-center gap-2">
                 <h2 className="text-sm font-semibold">
                   <Trans comment="尚未正式保存的声音">音色候选</Trans>
@@ -689,7 +671,7 @@ export function VoiceStudioPage() {
               <StudioJobs studio={studio} scope={designScope} />
               <ListResults
                 scroll={false}
-                className="gap-4"
+                className="min-h-auto gap-4"
                 loadingLabel={
                   studio.loading ? candidateLoadingLabel : undefined
                 }

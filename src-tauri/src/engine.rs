@@ -3,6 +3,7 @@
 //! 职责边界（design D1/D2）：引擎细节（hf-hub、缓存布局、清单格式）封在
 //! 本模块内；IPC 命令只出现应用语义类型。状态的权威来源是离线盘点，
 //! 下载/失败只是事件流上的任务视图。
+pub(crate) mod asr;
 pub(crate) mod catalog;
 pub(crate) mod commands;
 pub(crate) mod config;
@@ -27,6 +28,7 @@ pub(crate) mod progress;
 mod resource_tasks;
 pub(crate) mod resources;
 
+pub(crate) use asr::{AsrTranscript, available as asr_available};
 pub(crate) use emotion::{EmotionPool, EmotionSession, available as emotion_available};
 
 use std::{collections::HashMap, path::PathBuf};
@@ -126,10 +128,16 @@ pub(crate) enum ResourceKey {
     Synthesis { backend: String, model: String },
     Design { engine: String },
     Emotion,
+    Asr,
     VoiceAnalysis { model: String },
 }
+
+pub(crate) fn is_analysis_backend(backend: &str) -> bool {
+    backend == emotion::BACKEND || backend == asr::BACKEND || backend == voice_models::BACKEND
+}
+
 impl ResourceKey {
-    fn model(backend: &str, model: &str) -> Self {
+    pub(crate) fn model(backend: &str, model: &str) -> Self {
         if voice_models::resolve(backend, model).is_some() {
             return Self::VoiceAnalysis {
                 model: model.into(),
@@ -138,21 +146,24 @@ impl ResourceKey {
         if emotion::matches(backend, model) {
             return Self::Emotion;
         }
+        if asr::matches(backend, model) {
+            return Self::Asr;
+        }
         Self::Synthesis {
             backend: backend.into(),
             model: model.into(),
         }
     }
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         match self {
             Self::Synthesis { backend, model } => {
-                backend != emotion::BACKEND
-                    && backend != voice_models::BACKEND
+                !is_analysis_backend(backend)
                     && !backend.is_empty()
                     && backend.len() <= 256
                     && model.len() <= 256
             }
             Self::Emotion => true,
+            Self::Asr => true,
             Self::VoiceAnalysis { model } => {
                 voice_models::resolve(voice_models::BACKEND, model).is_some()
             }

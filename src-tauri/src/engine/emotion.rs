@@ -309,7 +309,7 @@ mod tests {
         let speech = catalog::routing_models(&restored).await?;
         assert_eq!(
             entries.len(),
-            speech.len() + 1 + crate::engine::voice_models::all().count()
+            speech.len() + 2 + crate::engine::voice_models::all().count()
         );
         assert!(speech.iter().all(|entry| entry.backend != BACKEND));
         let analysis = entries

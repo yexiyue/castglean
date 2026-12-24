@@ -746,6 +746,15 @@ if (params.get("fixture") === "desktop") {
         );
       }
       if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
+      if (params.has("asrReady") || params.has("asrMissing")) {
+        resources.unshift({
+          ...emotion,
+          backend: "asr",
+          model: "qwen3-asr-0.6b",
+          name: "Qwen3-ASR 0.6B",
+          resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: 1576376677 } },
+        });
+      }
       const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
       const snapshot = structuredClone({ type: "snapshot", entries: resources, updates });
       if (window.fixture.delayNextModelRead) {
@@ -841,15 +850,29 @@ if (params.get("fixture") === "desktop") {
       return structuredClone(engines);
     }
     if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
-    if (params.has("referenceRecovery") && command === "select_voice_reference") {
+    if (command === "pick_voice_reference_audio") {
+      window.fixture.referenceSelections++;
+      if (window.fixture.cancelReference) return null;
+      return {
+        audio: `staged-audio-${window.fixture.referenceSelections}`,
+        file_name: `sample-${window.fixture.referenceSelections}.wav`,
+        duration: 4.2,
+      };
+    }
+    if (command === "discard_voice_reference_audio") return null;
+    if (command === "transcribe_voice_reference_audio") {
+      if (window.fixture.failAsr) throw new Error("asr failed");
+      return { text: window.fixture.asrText ?? "自动识别的参考文本", language: "Chinese" };
+    }
+    if (params.has("referenceRecovery") && command === "create_voice_reference_candidate") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));
       window.fixture.referenceSelections++;
-      const candidate = window.fixture.cancelReference ? null : { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: null, origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
-      if (candidate) referenceCandidates.push(candidate);
-      referenceReceipts.set(args.key, candidate?.id ?? null);
+      const candidate = { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: args.description ?? null, origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
+      referenceCandidates.push(candidate);
+      referenceReceipts.set(args.key, candidate.id);
       if (window.fixture.failStudioReadAfterReference) window.fixture.failStudioRead = true;
       if (window.fixture.loseReferenceReply) { window.fixture.loseReferenceReply = false; throw new Error("reference reply lost"); }
-      return candidate?.id ?? null;
+      return candidate.id;
     }
     if (params.has("voiceCandidateDeletion") && command === "discard_voice_candidate") { candidatePresent = false; return null; }
     if (params.has("voiceAudition") && command === "start_voice_job") {

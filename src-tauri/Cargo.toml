@@ -29,6 +29,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 talechime-qwen3-tts = { path = "../../talechime/crates/qwen3-tts" }
+talechime-qwen3-asr = { path = "../../talechime/crates/qwen3-asr" }
 candle-core = "=0.11.0"
 candle-nn = "=0.11.0"
 ag-ui = { version = "=1.0.0", default-features = false }
@@ -52,6 +53,7 @@ specta-typescript = "=0.0.13"
 fs2 = "0.4"
 anyhow = "1"
 hound = "3.5"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "ogg", "wav"] }
 uuid = { version = "1", features = ["v4"] }
 # 引擎 future 非 Send（内部 Rc）；宿主用 LocalSet 在 Send 任务内驱动。
 tokio = { version = "1", features = ["sync", "time", "macros", "process", "io-util", "fs"] }

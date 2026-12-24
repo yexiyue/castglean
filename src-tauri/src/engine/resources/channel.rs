@@ -53,6 +53,10 @@ pub(super) enum EngineRequest {
         model: String,
         reply: oneshot::Sender<Result<bool, String>>,
     },
+    TranscribeAudio {
+        wav: Vec<u8>,
+        reply: oneshot::Sender<Result<super::super::AsrTranscript, String>>,
+    },
 }
 
 #[derive(Clone)]
@@ -177,6 +181,14 @@ impl EngineThread {
             reply,
         })
         .await?
+    }
+
+    pub(crate) async fn transcribe_audio(
+        &self,
+        wav: Vec<u8>,
+    ) -> Result<super::super::AsrTranscript, String> {
+        self.request(|reply| EngineRequest::TranscribeAudio { wav, reply })
+            .await?
     }
 }
 

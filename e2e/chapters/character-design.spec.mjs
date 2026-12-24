@@ -65,9 +65,9 @@ try {
   let card = page.getByRole("article", { name: "旁白" });
   await page.evaluate(() => { window.fixture.loseCandidateSave = true; });
   await card.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByRole("button", { name: "读取候选「旁白 · design-1」状态" }).click();
+  await page.getByRole("button", { name: "读取候选「旁白」状态" }).click();
   await page.getByText("当前候选已在音色库中，请核对后继续。").waitFor();
-  await page.getByRole("button", { name: "重试候选「旁白 · design-1」的原操作" }).click();
+  await page.getByRole("button", { name: "重试候选「旁白」的原操作" }).click();
   await card.getByLabel("改选绑定目标").waitFor();
   assert.equal(await card.getByLabel("改选绑定目标").inputValue(), "旁白");
   await card.getByLabel("改选绑定目标").fill("不存在的角色");

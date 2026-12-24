@@ -10,14 +10,20 @@ import type {
 
 export type { ModelEntry, PrepareOutcome, ResourceState };
 
+/** 本地参考录音 ASR 模型标识。 */
+export const ASR_MODEL_ID = "asr/qwen3-asr-0.6b";
+
 /** 分析模型使用同一资源订阅，但不参与语音模型选择。 */
 export function modelCategory(entry: ModelEntry): "analysis" | "speech" {
-  return entry.backend === "emotion" || entry.backend === "voice-analysis"
+  return entry.backend === "emotion" ||
+    entry.backend === "asr" ||
+    entry.backend === "voice-analysis"
     ? "analysis"
     : "speech";
 }
 
 export function analysisCapability(entry: ModelEntry) {
+  if (entry.backend === "asr") return msg`语音转写`;
   if (entry.backend === "voice-analysis") {
     if (entry.model === "speaker-ecapa") return msg`声线特征提取`;
     if (entry.model === "speaker-centers") return msg`真人声线特征库`;

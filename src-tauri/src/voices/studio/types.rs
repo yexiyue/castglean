@@ -8,6 +8,21 @@ pub(crate) struct VoiceWaveform {
     pub peaks: Vec<Vec<f32>>,
 }
 
+/// Decoded reference audio staged in the studio session before candidate creation.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub(crate) struct StagedReferenceAudio {
+    pub audio: String,
+    pub file_name: String,
+    pub duration: f64,
+}
+
+/// Local ASR transcription result for a staged reference audio.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub(crate) struct ReferenceTranscript {
+    pub text: String,
+    pub language: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum VoiceSelection {

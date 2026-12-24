@@ -108,7 +108,7 @@ fn register_audio(app: &tauri::AppHandle, bytes: &[u8]) -> Result<String, String
 }
 
 fn read_audio(path: &Path) -> Result<Vec<u8>, String> {
-    crate::voices::studio::reference::read_wav(path, "casting audio exceeds size limit")
+    crate::voices::studio::reference::read_audio_as_wav(path, "casting audio exceeds size limit")
 }
 
 pub(crate) fn save(

@@ -187,7 +187,10 @@ export const commands = {
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
 	cancelVoiceJob: (id: number) => __TAURI_INVOKE<null>("cancel_voice_job", { id }),
 	dismissVoiceJob: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_job", { id }),
-	selectVoiceReference: (key: string, name: string, transcript: string) => __TAURI_INVOKE<string | null>("select_voice_reference", { key, name, transcript }),
+	pickVoiceReferenceAudio: () => __TAURI_INVOKE<StagedReferenceAudio | null>("pick_voice_reference_audio"),
+	discardVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<null>("discard_voice_reference_audio", { audio }),
+	transcribeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<ReferenceTranscript>("transcribe_voice_reference_audio", { audio }),
+	createVoiceReferenceCandidate: (key: string, audio: string, name: string, description: string, transcript: string) => __TAURI_INVOKE<string>("create_voice_reference_candidate", { key, audio, name, description, transcript }),
 	saveVoiceCandidate: (id: string) => __TAURI_INVOKE<LibraryVoice_Serialize>("save_voice_candidate", { id }),
 	discardVoiceCandidate: (id: string) => __TAURI_INVOKE<null>("discard_voice_candidate", { id }),
 	voiceAudioLease: (id: string, playing: boolean, lease: string) => __TAURI_INVOKE<null>("voice_audio_lease", { id, playing, lease }),
@@ -2395,6 +2398,12 @@ export type Record_Serialize = {
 	subagents: SubagentStatus_Serialize[],
 };
 
+/**  Local ASR transcription result for a staged reference audio. */
+export type ReferenceTranscript = {
+	text: string,
+	language: string,
+};
+
 /**  A suggested entry the host rejected, kept for honest reporting. */
 export type RejectedEntry = RejectedEntry_Serialize | RejectedEntry_Deserialize;
 
@@ -2748,6 +2757,13 @@ export type SpeechOrderError = "catalog" | "preferences";
 export type SpeechPreference = "quality" | "balanced" | "speed";
 
 export type SpeechReason = "manual" | "feedback" | "quality" | "realtime" | "speed" | "compact" | "expressive" | "compatible" | "unverified";
+
+/**  Decoded reference audio staged in the studio session before candidate creation. */
+export type StagedReferenceAudio = {
+	audio: string,
+	file_name: string,
+	duration: number | null,
+};
 
 export type StorageLocations = {
 	active_data: string,

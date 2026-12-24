@@ -24,12 +24,13 @@ import { useDesktopSession } from "@/lib/desktop-session";
 import { formatBytes, type ModelEntry, modelId } from "@/lib/models";
 
 type Target = Pick<ModelEntry, "backend" | "model" | "name">;
+type StartedOutcome = "Started" | "AlreadyPreparing" | "AlreadyReady";
 
 type Props = {
   model: Target;
   listen?: boolean;
   onClose: () => void;
-  onStarted: () => void;
+  onStarted: (outcome: StartedOutcome) => void;
 };
 
 /** Each opening owns exactly one plan. Discard a late reply when its caller has moved on. */
@@ -120,7 +121,7 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
         });
         setError(t`可用空间不足，可调整存储位置后重试。`);
       } else {
-        onStarted();
+        onStarted(outcome);
       }
     } catch {
       if (active.current) setError(t`准备任务未能发起，请重试。`);

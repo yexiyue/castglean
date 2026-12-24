@@ -474,27 +474,41 @@ export function ModelCenter(): ReactElement {
                   <ListTable label={listLabel} scrollKey={pagination.page}>
                     <TableHeader sticky>
                       <TableRow>
-                        <TableHead width="full">
+                        <TableHead
+                          className={
+                            isAnalysis
+                              ? "w-[56%] @min-[640px]:w-[36%]"
+                              : "w-[54%] @min-[520px]:w-[42%] @min-[640px]:w-[32%]"
+                          }
+                        >
                           <Trans comment="模型列表的名称列">模型名称</Trans>
                         </TableHead>
                         <TableHead
-                          truncate="lg"
-                          className="hidden @min-[640px]:table-cell"
+                          className={
+                            isAnalysis
+                              ? "hidden @min-[640px]:table-cell @min-[640px]:w-[34%]"
+                              : "hidden @min-[640px]:table-cell @min-[640px]:w-[28%]"
+                          }
                         >
                           <Trans comment="模型列表的能力列">能力</Trans>
                         </TableHead>
                         {!isAnalysis && (
                           <TableHead
-                            width="time"
                             alignText="end"
-                            className="hidden @min-[520px]:table-cell"
+                            className="hidden @min-[520px]:table-cell @min-[520px]:w-[18%] @min-[640px]:w-[12%]"
                           >
                             <Trans comment="模型列表的预置音色数量列">
                               音色
                             </Trans>
                           </TableHead>
                         )}
-                        <TableHead truncate="md">
+                        <TableHead
+                          className={
+                            isAnalysis
+                              ? "w-[44%] @min-[640px]:w-[30%]"
+                              : "w-[46%] @min-[520px]:w-[40%] @min-[640px]:w-[28%]"
+                          }
+                        >
                           <Trans comment="模型资源状态列">资源状态</Trans>
                         </TableHead>
                         <TableHead width="icon">
@@ -513,21 +527,15 @@ export function ModelCenter(): ReactElement {
                               <Skeleton className="h-4 w-28 max-w-full" />
                             </div>
                           </TableCell>
-                          <TableCell
-                            truncate="lg"
-                            className="hidden @min-[640px]:table-cell"
-                          >
+                          <TableCell className="hidden @min-[640px]:table-cell">
                             <Skeleton className="h-3 w-24" />
                           </TableCell>
                           {!isAnalysis && (
-                            <TableCell
-                              width="time"
-                              className="hidden @min-[520px]:table-cell"
-                            >
+                            <TableCell className="hidden @min-[520px]:table-cell">
                               <Skeleton className="ml-auto h-3 w-6" />
                             </TableCell>
                           )}
-                          <TableCell truncate="md">
+                          <TableCell>
                             <Skeleton className="h-4 w-14" />
                           </TableCell>
                           <TableCell width="icon" />
@@ -568,8 +576,7 @@ export function ModelCenter(): ReactElement {
                             </TableCell>
                             <TableCell
                               tone="muted"
-                              truncate="lg"
-                              className="hidden @min-[640px]:table-cell"
+                              className="hidden truncate @min-[640px]:table-cell"
                             >
                               <CapabilityBadges entry={entry} />
                             </TableCell>
@@ -585,7 +592,7 @@ export function ModelCenter(): ReactElement {
                                   : "—"}
                               </TableCell>
                             )}
-                            <TableCell truncate="md">
+                            <TableCell>
                               <div className="flex min-w-36 flex-col items-start gap-1">
                                 <ResourceStatus
                                   resource={entry.resource}
@@ -695,6 +702,13 @@ export function ModelCenter(): ReactElement {
                             </Trans>
                           </p>
                         )}
+                        {selected.backend === "asr" && (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            <Trans>
+                              准备后，在「创建音色 → 参考录音」选择参考音频时自动识别文本，也可随时手动触发识别。
+                            </Trans>
+                          </p>
+                        )}
                       </DialogBody>
                       <DialogFooter>
                         <PrepareActions
@@ -721,9 +735,9 @@ export function ModelCenter(): ReactElement {
         <ModelPreparationDialog
           model={preparing}
           onClose={() => setPreparing(null)}
-          onStarted={() => {
+          onStarted={(outcome) => {
             setPreparing(null);
-            void resources.refresh();
+            if (outcome === "AlreadyReady") void resources.refresh();
           }}
         />
       )}

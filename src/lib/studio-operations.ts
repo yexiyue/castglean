@@ -1,6 +1,7 @@
 import type {
   BindingTarget,
   LibraryVoice,
+  StagedReferenceAudio,
   StudioJob,
   StudioRequest_Deserialize,
   StudioSnapshot_Serialize,
@@ -28,14 +29,27 @@ type Host = {
     request: StudioRequest_Deserialize,
   ) => Promise<number>;
   voiceStudioSnapshot: () => Promise<StudioSnapshot_Serialize>;
-  selectVoiceReference: (
+  createVoiceReferenceCandidate: (
     key: string,
+    audio: string,
     name: string,
+    description: string,
     transcript: string,
-  ) => Promise<string | null>;
+  ) => Promise<string>;
   saveVoiceCandidate: (id: string) => Promise<LibraryVoice>;
   discardVoiceCandidate: (id: string) => Promise<unknown>;
 };
+/** Deterministic host rejections that belong inline rather than in cross-route recovery. */
+const DETERMINISTIC_CANDIDATE_ERRORS = new Set([
+  "voice description is required",
+  "candidate is busy",
+  "unknown candidate",
+]);
+
+function isDeterministicCandidateError(cause: unknown): boolean {
+  return typeof cause === "string" && DETERMINISTIC_CANDIDATE_ERRORS.has(cause);
+}
+
 export type CandidateMutation = {
   id: string;
   name: string;
@@ -49,9 +63,11 @@ export type CandidateMutation = {
 };
 type ReferenceOperation = {
   key: string;
+  audio: string;
   name: string;
+  description: string;
   transcript: string;
-  phase: "select" | "read";
+  phase: "create" | "read";
   busy: boolean;
   failed: boolean;
   missing: boolean;
@@ -92,6 +108,7 @@ export class StudioOperationRegistry {
   private jobOrigins = new Map<number, DesignOrigin>();
   private candidateOrigins = new Map<string, DesignOrigin>();
   reference: ReferenceOperation | null = null;
+  stagedReference: StagedReferenceAudio | null = null;
   private dirtyDrafts = new Set<string>();
   completion = 0;
   private version = 0;
@@ -127,6 +144,10 @@ export class StudioOperationRegistry {
     if (this.dirtyDrafts.has(identity) === dirty) return;
     if (dirty) this.dirtyDrafts.add(identity);
     else this.dirtyDrafts.delete(identity);
+    this.notify();
+  }
+  setStagedReference(audio: StagedReferenceAudio | null) {
+    this.stagedReference = audio;
     this.notify();
   }
   private notify() {
@@ -190,28 +211,36 @@ export class StudioOperationRegistry {
     await this.resume(identity);
     return true;
   }
-  async startReference(name: string, transcript: string) {
-    if (this.reference) return;
+  async startReference(
+    audio: string,
+    name: string,
+    description: string,
+    transcript: string,
+  ) {
+    if (this.reference) return false;
     this.reference = {
       key: this.makeId(),
+      audio,
       name,
+      description,
       transcript,
-      phase: "select",
+      phase: "create",
       busy: false,
       failed: false,
       missing: false,
       candidateId: null,
     };
     this.notify();
-    await this.resumeReference();
+    return this.resumeReference();
   }
   async startCandidate(
     id: string,
     name: string,
     action: "save" | "remove",
     onRemoved?: () => void,
-  ) {
-    if (this.candidates.has(id) || this.hasCandidateAudition(id)) return false;
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (this.candidates.has(id) || this.hasCandidateAudition(id))
+      return { ok: false };
     this.candidates.set(id, {
       id,
       name,
@@ -224,10 +253,10 @@ export class StudioOperationRegistry {
       onRemoved,
     });
     this.notify();
-    await this.resumeCandidate(id);
-    return true;
+    const error = await this.resumeCandidate(id);
+    return { ok: !error && !this.candidates.has(id), error };
   }
-  async resumeCandidate(id: string) {
+  async resumeCandidate(id: string): Promise<string | undefined> {
     const op = this.candidates.get(id);
     if (
       !op ||
@@ -236,7 +265,7 @@ export class StudioOperationRegistry {
         op.phase === "write" &&
         (!op.checked || op.current === "missing"))
     )
-      return;
+      return undefined;
     op.busy = true;
     op.failed = false;
     op.checked = false;
@@ -258,7 +287,7 @@ export class StudioOperationRegistry {
             : "unsaved";
         op.checked = true;
         op.failed = true;
-        return;
+        return undefined;
       }
       this.candidates.delete(id);
       if (op.action === "remove") {
@@ -266,8 +295,14 @@ export class StudioOperationRegistry {
         op.onRemoved?.();
       }
       this.completion++;
-    } catch {
+      return undefined;
+    } catch (cause) {
+      if (op.phase === "write" && isDeterministicCandidateError(cause)) {
+        this.candidates.delete(id);
+        return String(cause);
+      }
       op.failed = true;
+      return undefined;
     } finally {
       op.busy = false;
       this.notify();
@@ -303,25 +338,22 @@ export class StudioOperationRegistry {
     this.completion++;
     this.notify();
   }
-  async resumeReference() {
+  async resumeReference(): Promise<boolean> {
     const op = this.reference;
-    if (!op || op.busy) return;
+    if (!op || op.busy) return false;
     op.busy = true;
     op.failed = false;
     op.missing = false;
     this.notify();
     try {
-      if (op.phase === "select") {
-        const candidate = await this.host.selectVoiceReference(
+      if (op.phase === "create") {
+        const candidate = await this.host.createVoiceReferenceCandidate(
           op.key,
+          op.audio,
           op.name,
+          op.description,
           op.transcript,
         );
-        if (!candidate) {
-          this.reference = null;
-          this.completion++;
-          return;
-        }
         op.candidateId = candidate;
         op.phase = "read";
       }
@@ -333,12 +365,17 @@ export class StudioOperationRegistry {
       ) {
         op.missing = true;
         op.failed = true;
-        return;
+        return false;
       }
       this.reference = null;
+      if (this.stagedReference?.audio === op.audio) {
+        this.stagedReference = null;
+      }
       this.completion++;
+      return true;
     } catch {
       op.failed = true;
+      return false;
     } finally {
       op.busy = false;
       this.notify();

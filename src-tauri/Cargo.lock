@@ -1424,9 +1424,11 @@ dependencies = [
  "sha2 0.10.9",
  "specta",
  "specta-typescript",
+ "symphonia",
  "sysinfo",
  "talechime",
  "talechime-backends",
+ "talechime-qwen3-asr",
  "talechime-qwen3-tts",
  "tauri",
  "tauri-build",
@@ -9028,6 +9030,21 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "talechime-qwen3-asr"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "candle-nn",
+ "log",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokenizers",
 ]
 
 [[package]]

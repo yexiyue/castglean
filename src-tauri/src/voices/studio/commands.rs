@@ -133,53 +133,126 @@ pub(crate) async fn cancel_voice_job(app: tauri::AppHandle, id: u32) -> Result<(
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn select_voice_reference(
+pub(crate) async fn pick_voice_reference_audio(
+    app: tauri::AppHandle,
+) -> Result<Option<StagedReferenceAudio>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let window = app
+            .get_webview_window("main")
+            .ok_or("main window unavailable")?;
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("Audio", &["wav", "mp3", "m4a", "aac", "flac", "ogg"])
+            .set_title("选择参考音频")
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("reference.wav")
+            .to_owned();
+        let wav = reference::read_audio_as_wav(&path, "reference exceeds 25 MiB")?;
+        let duration = reference::wav_duration(&wav)?;
+        let audio = app
+            .state::<StudioState>()
+            .store
+            .lock()
+            .map_err(|_| "studio unavailable")?
+            .audio(&wav, None)?;
+        Ok(Some(StagedReferenceAudio {
+            audio,
+            file_name,
+            duration,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn discard_voice_reference_audio(
+    state: State<'_, StudioState>,
+    audio: String,
+) -> Result<(), String> {
+    state
+        .store
+        .lock()
+        .map_err(|_| "studio unavailable")?
+        .release_media(&audio)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn transcribe_voice_reference_audio(
+    app: tauri::AppHandle,
+    audio: String,
+) -> Result<ReferenceTranscript, String> {
+    let cache = app
+        .state::<crate::engine::EngineState>()
+        .download_config()
+        .map_err(|e| e.to_string())?
+        .cache_dir;
+    if !crate::engine::asr_available(&cache) {
+        return Err("本地语音识别模型尚未准备".into());
+    }
+    let wav = {
+        let state = app.state::<StudioState>();
+        let store = state.store.lock().map_err(|_| "studio unavailable")?;
+        store.read_media_bytes(&audio)?
+    };
+    let transcript = app
+        .state::<crate::engine::resources::EngineThread>()
+        .transcribe_audio(wav)
+        .await?;
+    Ok(ReferenceTranscript {
+        text: transcript.text,
+        language: transcript.language,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn create_voice_reference_candidate(
     app: tauri::AppHandle,
     key: String,
+    audio: String,
     name: String,
+    description: String,
     transcript: String,
-) -> Result<Option<String>, String> {
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if name.trim().is_empty()
             || name.len() > 256
+            || description.trim().is_empty()
+            || description.len() > 16384
             || transcript.trim().is_empty()
             || transcript.len() > 16384
         {
-            return Err("name and accurate transcript are required".into());
+            return Err("name, description and accurate transcript are required".into());
         }
         let state = app.state::<StudioState>();
         let mut receipts = state.references.lock().map_err(|_| "studio unavailable")?;
-        receipts.execute(key, &name, &transcript, || {
-            let window = app
-                .get_webview_window("main")
-                .ok_or("main window unavailable")?;
-            let Some(path) = app
-                .dialog()
-                .file()
-                .set_parent(&window)
-                .add_filter("WAV", &["wav"])
-                .set_title("选择 WAV 参考录音")
-                .blocking_pick_file()
-            else {
-                return Ok(None);
-            };
-            let path = path.into_path().map_err(|e| e.to_string())?;
-            let wav = reference::read_wav(&path, "reference exceeds 25 MiB")?;
+        receipts.execute(key, &audio, &name, &description, &transcript, || {
+            let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
+            let wav = store.read_media_bytes(&audio)?;
             let candidate = talechime::VoiceCandidate::new(
                 &format!("voice-{}", uuid::Uuid::new_v4().simple()),
                 &name,
                 wav,
                 &transcript,
-                None,
+                Some(&description),
                 talechime::VoiceSource::Imported,
             )
             .map_err(|e| e.to_string())?;
-            app.state::<StudioState>()
-                .store
-                .lock()
-                .map_err(|_| "studio unavailable")?
-                .add(candidate)
-                .map(|view| Some(view.id))
+            let view = store.add(candidate)?;
+            let _ = store.release_media(&audio);
+            Ok(view.id)
         })
     })
     .await

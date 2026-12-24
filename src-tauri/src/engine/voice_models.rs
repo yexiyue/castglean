@@ -170,7 +170,7 @@ impl Model {
 }
 pub(super) async fn entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
     let cache = state.download_config()?.cache_dir;
-    let mut entries = vec![super::emotion::entry(state).await?];
+    let mut entries = Vec::new();
     for model in all() {
         let resource = inventory::from_scan(model.inspect(&cache).await.map(|scan| scan.0));
         entries.push(ModelEntry {

@@ -206,6 +206,30 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                         reply,
                     );
                 }
+                EngineRequest::TranscribeAudio { wav, reply } => {
+                    let app = app.clone();
+                    let gate = studio_gate.clone();
+                    tokio::task::spawn_local(async move {
+                        let Ok(_permit) = gate.acquire().await else {
+                            respond(reply, Err("引擎线程已停止".into()));
+                            return;
+                        };
+                        let cache = match app.state::<EngineState>().download_config() {
+                            Ok(config) => config.cache_dir,
+                            Err(error) => {
+                                respond(reply, Err(error.to_string()));
+                                return;
+                            }
+                        };
+                        let result = tokio::task::spawn_blocking(move || {
+                            super::asr::transcribe_wav(&cache, &wav)
+                        })
+                        .await
+                        .map_err(|error| error.to_string())
+                        .and_then(|inner| inner.map_err(|error| error.to_string()));
+                        respond(reply, result);
+                    });
+                }
                 EngineRequest::Stop {
                     action,
                     backend,
@@ -316,9 +340,7 @@ fn schedule_verification(
                 let result = resolved.verify().await;
                 if result.is_err() {
                     let state = app.state::<EngineState>();
-                    if super::emotion::matches(&task_key.0, &task_key.1)
-                        || task_key.0 == super::voice_models::BACKEND
-                    {
+                    if super::is_analysis_backend(&task_key.0) {
                         *state.analysis_memo.lock().await = None;
                     } else {
                         *state.catalog_memo.lock().await = None;

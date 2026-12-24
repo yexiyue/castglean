@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 // 新增 logo：放入 src/assets/models/{backend}.png 并在此登记即可（见该目录 README）。
 const logos: Record<string, string> = {
   qwen,
+  asr: qwen,
   kokoro,
   indextts,
   cosyvoice3,
@@ -36,26 +37,36 @@ export function ModelLogo({
   const src = logos[logoKey(backend)];
   if (!src)
     return (
-      <AiModelIcon
+      <span
         aria-hidden="true"
         data-slot="model-logo"
         className={cn(
-          "shrink-0 text-muted-foreground",
-          size === "sm" ? "size-6 p-0.5" : size === "lg" ? "size-12" : "size-5",
+          "flex shrink-0 items-center justify-center border border-border bg-muted/40 text-muted-foreground",
+          size === "sm"
+            ? "size-6 rounded-md"
+            : size === "lg"
+              ? "size-12 rounded-xl"
+              : "size-9 rounded-lg",
         )}
-      />
+      >
+        <AiModelIcon
+          className={
+            size === "sm" ? "size-3.5" : size === "lg" ? "size-6" : "size-4.5"
+          }
+        />
+      </span>
     );
   return (
     <span
       aria-hidden="true"
       data-slot="model-logo"
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-xl border border-border bg-card",
+        "flex shrink-0 items-center justify-center border border-border bg-card",
         size === "sm"
-          ? "size-6 p-0.5"
+          ? "size-6 rounded-md p-0.5"
           : size === "lg"
-            ? "size-12 p-1"
-            : "size-9 p-1",
+            ? "size-12 rounded-xl p-1"
+            : "size-9 rounded-lg p-1",
       )}
     >
       <img src={src} alt="" className="size-full object-contain" />

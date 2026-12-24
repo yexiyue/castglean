@@ -38,8 +38,10 @@ try {
   assert.equal(await seed.getAttribute("aria-invalid"), "false");
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "参考录音" }).click();
-  await checkActionWidth("选择参考 WAV");
-  await page.getByRole("button", { name: "选择参考 WAV" }).click();
+  await checkActionWidth("选择参考音频");
+  await checkActionWidth("建立音色候选");
+  await page.getByRole("button", { name: "选择参考音频" }).click();
+  await page.getByRole("button", { name: "建立音色候选" }).click();
   await page.getByText("请输入准确转写，最多 16384 字节。").waitFor();
   await page.waitForFunction(element => element === document.activeElement, await page.getByLabel("准确转写").elementHandle());
   await page.getByLabel("准确转写").fill("公开参考文字");
@@ -50,7 +52,7 @@ try {
   assert.equal(await page.getByLabel("声音描述").inputValue(), "柔和的声音");
   await page.getByRole("tab", { name: "参考录音" }).click();
   assert.equal(await page.getByLabel("准确转写").inputValue(), "公开参考文字");
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => ["start_voice_job", "select_voice_reference"].includes(call.command)).length), 0);
+  assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => ["start_voice_job", "create_voice_reference_candidate"].includes(call.command)).length), 0);
   await page.getByRole("tab", { name: "文字设计" }).click();
   await page.getByRole("button", { name: "生成音色候选" }).click();
   await page.waitForFunction(() => window.fixture.calls.some(call => call.command === "start_voice_job"));
@@ -65,5 +67,40 @@ try {
   assert.equal(await page.getByLabel("音色名称").inputValue(), "");
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   console.log("PASS creation validation, focus and mode drafts");
+} finally { await browser.close(); }
+});
+
+test("right-column-scroll", async ({ flowBrowser: browser }) => {
+const page = await browser.newPage({ viewport: { width: 1280, height: 680 } });
+page.setDefaultTimeout(20000);
+try {
+  await page.goto("http://localhost:1437/voices/new?fixture=desktop&voiceAudition=1&designCandidate=1");
+  for (const name of ["候选一", "候选二", "候选三"]) {
+    await page.getByLabel("音色名称").fill(name);
+    await page.getByLabel("声音描述").fill("温和沉稳的声音");
+    await page.getByRole("button", { name: "生成音色候选" }).click();
+    await page.getByRole("article", { name }).waitFor();
+  }
+  const metrics = await page.evaluate(() => {
+    const right = document.querySelectorAll("section")[1];
+    const before = right.scrollTop;
+    right.scrollTop = right.scrollHeight;
+    const after = right.scrollTop;
+    const lastSave = [...right.querySelectorAll("button")]
+      .filter((button) => button.textContent?.includes("保存到音色库"))
+      .at(-1);
+    const rightRect = right.getBoundingClientRect();
+    const btnRect = lastSave?.getBoundingClientRect();
+    return {
+      clientHeight: right.clientHeight,
+      scrollHeight: right.scrollHeight,
+      before,
+      after,
+      btnVisibleInsideRight: !!btnRect && btnRect.bottom <= rightRect.bottom + 1,
+    };
+  });
+  assert.ok(metrics.scrollHeight > metrics.clientHeight, `expected overflow: ${JSON.stringify(metrics)}`);
+  assert.ok(metrics.after > metrics.before, `expected scrollable right column: ${JSON.stringify(metrics)}`);
+  assert.equal(metrics.btnVisibleInsideRight, true, `expected bottom save button visible: ${JSON.stringify(metrics)}`);
 } finally { await browser.close(); }
 });

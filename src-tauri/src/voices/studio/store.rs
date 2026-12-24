@@ -1,6 +1,11 @@
 //! Candidate and media lifetimes. No model or frontend state lives here.
 use super::*;
-use std::{collections::BTreeMap, io::Write, path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+    path::PathBuf,
+    sync::Arc,
+};
 use talechime::{VoiceCandidate, VoiceLibrary};
 use tempfile::{NamedTempFile, TempDir};
 
@@ -105,6 +110,28 @@ impl Store {
             },
         );
         Ok(id)
+    }
+    pub fn read_media_bytes(&self, id: &str) -> Result<Vec<u8>, String> {
+        let mut file = self
+            .media
+            .get(id)
+            .ok_or("unknown audio")?
+            .file
+            .reopen()
+            .map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        Ok(bytes)
+    }
+    pub fn release_media(&mut self, id: &str) -> Result<(), String> {
+        let Some(media) = self.media.get_mut(id) else {
+            return Ok(());
+        };
+        media.retained = false;
+        if media.leases.is_empty() {
+            self.media.remove(id);
+        }
+        Ok(())
     }
     pub fn save(
         &mut self,

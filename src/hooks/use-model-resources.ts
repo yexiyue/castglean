@@ -32,6 +32,7 @@ let state: ModelResources = {
 };
 let pending: Promise<void> | null = null;
 let subscription: number | null = null;
+let activeChannel: number | null = null;
 let initialized = false;
 let generation = 0;
 function notify() {
@@ -70,14 +71,17 @@ function readResources(cacheChanged: boolean): Promise<void> {
   }
   const current = ++generation;
   const previousSubscription = subscription;
-  subscription = null;
+  if (cacheChanged) {
+    subscription = null;
+    activeChannel = null;
+  }
   publish({
     loading: true,
     error: null,
     ...(cacheChanged && { entries: [], hasSnapshot: false }),
   });
   pending = (async () => {
-    if (previousSubscription !== null) {
+    if (cacheChanged && previousSubscription !== null) {
       await commands
         .unsubscribeModelResources(previousSubscription)
         .catch(() => {});
@@ -86,15 +90,16 @@ function readResources(cacheChanged: boolean): Promise<void> {
     const latest = new Map<string, ModelResourceUpdate>();
     const channel = new Channel<ModelResourceMessage>();
     channel.onmessage = (message) => {
-      if (current !== generation) return;
       if (message.type === "inventory") {
-        if (!state.loading) return;
+        if (current !== generation || !state.loading) return;
         inventory =
           message.total > 0 && message.checked < message.total ? message : null;
         notify();
         return;
       }
       if (message.type === "snapshot") {
+        if (current !== generation) return;
+        activeChannel = current;
         for (const update of message.updates)
           latest.set(modelId(update), update);
         publish({
@@ -106,6 +111,7 @@ function readResources(cacheChanged: boolean): Promise<void> {
         });
         return;
       }
+      if (current !== activeChannel) return;
       const update = message.update,
         key = modelId(update),
         previous = latest.get(key);
@@ -128,13 +134,19 @@ function readResources(cacheChanged: boolean): Promise<void> {
         void Promise.resolve()
           .then(() => pending)
           .then(() => {
-            if (current === generation) return refresh();
+            if (current === activeChannel) return refresh();
           });
     };
     try {
       const id = await commands.subscribeModelResources(channel);
-      if (current === generation) subscription = id;
-      else await commands.unsubscribeModelResources(id).catch(() => {});
+      if (current === generation) {
+        const stale = subscription;
+        subscription = id;
+        if (stale !== null && stale !== id)
+          void commands.unsubscribeModelResources(stale).catch(() => {});
+      } else {
+        await commands.unsubscribeModelResources(id).catch(() => {});
+      }
     } catch {
       if (current === generation)
         publish({ loading: false, error: "resource_read_failed" });
@@ -167,6 +179,7 @@ export function useModelResources(
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     generation += 1;
+    activeChannel = null;
     listeners.clear();
     if (subscription !== null)
       void commands.unsubscribeModelResources(subscription).catch(() => {});
