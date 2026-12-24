@@ -110,7 +110,7 @@ test("cloud and local presets automatically join returned models to the draft", 
   await expect(catalog).toBeHidden();
   await expect(remoteRow).toHaveCount(0);
   await page.getByRole("button", { name: "保存连接" }).click();
-  await expect(page.getByRole("heading", { name: "本机 Magpie" })).toBeFocused();
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByText("http://127.0.0.1:3425/v1", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => window.fixture.calls.filter(
     (entry) => entry.command === "llm_list_remote_models",
@@ -126,7 +126,6 @@ test("cloud and local presets automatically join returned models to the draft", 
     credential: { kind: "keep" },
   });
 
-  await page.getByRole("button", { name: "返回连接列表" }).click();
   const local = page.getByRole("button", { name: /^本地服务/ });
   const magpie = page.getByRole("button", { name: /^本机 Magpie/ });
   await expect(magpie).toBeFocused();
@@ -227,12 +226,12 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
   await expect(connection).toBeVisible();
   await expect(diagnose).toHaveCount(0);
   await connection.press("Enter");
-  await expect(page.getByRole("heading", { name: "本地服务" })).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "本地服务" })).toBeVisible();
   await expect(diagnose).toHaveCount(1);
   const modelRow = page.getByRole("button", { name: "查看模型 示例模型" });
   await modelRow.press("Enter");
   await page.getByRole("button", { name: "将 示例模型 设为默认模型" }).click();
-  await expect(page.getByText("默认", { exact: true })).toBeVisible();
+  await expect(modelRow.getByText("默认", { exact: true })).toBeVisible();
   await expect(diagnose).toHaveCount(1);
   await page.evaluate(() => { window.fixture.delayLlmProbe = true; });
   await diagnose.click();
@@ -265,12 +264,15 @@ test("one diagnostic control reports ordered progress, failure and cancellation"
     .filter((entry) => ["llm_probe", "llm_cancel_probe"].includes(entry.command))
     .slice(-2));
   expect(requests[0].args.requestId).toBe(requests[1].args.requestId);
-  await page.getByRole("button", { name: "编辑连接" }).click();
+  await page.getByRole("button", { name: "高级设置", exact: true }).click();
   await page.getByLabel("服务地址").fill("http://localhost:4321/v1");
   await page.getByRole("button", { name: "保存连接" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await connection.click();
+  await modelRow.press("Enter");
   await expect(page.getByRole("list", { name: "诊断记录" }).getByText("已过期", { exact: true })).toHaveCount(3);
 
-  await page.getByRole("button", { name: "返回连接列表" }).click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
   await expect(connection).toBeFocused();
   await expect(connection.getByText("默认", { exact: true })).toBeVisible();
   await expect(page.getByText("示例模型", { exact: true })).toBeVisible();
@@ -288,7 +290,6 @@ test("connection deletion is confirmed in a dialog, retries after a busy host an
 }) => {
   const page = await flowBrowser.newPage({ viewport: { width: 720, height: 680 } });
   await page.goto(`${settings.replace("locale=zh", "locale=en")}&theme=dark`);
-  const back = page.getByRole("button", { name: "Back to connections" });
   const connection = page.getByRole("button", { name: /^本地服务/ });
   const remove = page.getByRole("button", { name: "Delete", exact: true });
   const confirmation = page.getByRole("alertdialog", { name: "Delete connection “本地服务”?" });
@@ -300,7 +301,7 @@ test("connection deletion is confirmed in a dialog, retries after a busy host an
   await page.keyboard.press("Escape");
   await expect(confirmation).toBeHidden();
   await expect(remove).toBeFocused();
-  await back.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(connection).toBeVisible();
 
   await connection.click();
@@ -357,7 +358,6 @@ test("catalog retains selections across search and refresh errors and opens mode
   const page = await flowBrowser.newPage({ viewport: { width: 720, height: 680 } });
   await page.goto(`${settings}&llmCatalog=1`);
   await page.getByRole("button", { name: /^本地服务/ }).click();
-  await page.getByRole("button", { name: "编辑连接" }).click();
   await page.getByRole("button", { name: "获取模型列表" }).click();
   const catalog = page.getByRole("dialog", { name: "选择模型" });
   const search = catalog.getByRole("searchbox", { name: "搜索模型" });
@@ -404,22 +404,21 @@ test("catalog retains selections across search and refresh errors and opens mode
   await catalog.getByRole("button", { name: "取消" }).click();
   await expect(catalog).toBeHidden();
   await page.getByRole("button", { name: "保存连接" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
 
+  await page.getByRole("button", { name: /^本地服务/ }).click();
   const detailSearch = page.getByRole("searchbox", { name: "搜索模型" });
   await detailSearch.fill("sample/extra-model");
   const extraRow = page.getByRole("button", { name: "查看模型 Extra model" });
   await expect(extraRow).toBeVisible();
   await expect(page.getByRole("button", { name: "查看模型 Remote model" })).toHaveCount(0);
   await extraRow.press("Enter");
-  await page.getByRole("button", { name: "模型 Extra model 的更多操作" }).click();
-  await page.getByRole("menuitem", { name: "配置参数" }).click();
-  const paramsDialog = page.getByRole("dialog", { name: "配置参数" });
-  const windowSize = paramsDialog.getByLabel("上下文窗口（tokens，可选）");
+  await page.getByRole("button", { name: "模型参数 Extra model" }).click();
+  const windowSize = page.getByLabel("上下文窗口（tokens，可选）");
   await expect(windowSize).toHaveValue("131072");
   await windowSize.fill("120000");
-  await paramsDialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(paramsDialog).toBeHidden();
-  await expect(extraRow).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "保存连接", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   const saves = await calls("llm_update_connection");
   expect(saves[0].args.change.models.map(({ modelId }) => modelId)).toEqual([
     "example-model", "remote-model", "sample/extra-model",
@@ -427,11 +426,12 @@ test("catalog retains selections across search and refresh errors and opens mode
   expect(saves[1].args.change.models.at(-1)).toMatchObject({
     modelId: "sample/extra-model", contextWindow: 120000, maxOutputTokens: null,
   });
-  await page.getByRole("button", { name: "模型 Extra model 的更多操作" }).click();
-  await page.getByRole("menuitem", { name: "配置参数" }).click();
+  await page.getByRole("button", { name: /^本地服务/ }).click();
+  await detailSearch.fill("sample/extra-model");
+  await page.getByRole("button", { name: "模型参数 Extra model" }).click();
   await windowSize.fill("512");
-  await paramsDialog.getByRole("button", { name: "取消", exact: true }).click();
-  await expect(paramsDialog).toBeHidden();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   expect(await calls("llm_update_connection")).toHaveLength(2);
 });
 
@@ -458,7 +458,7 @@ test("first save discovers and adds models up to the connection limit", async ({
   await expect(page.getByRole("button", { name: "模型参数 Extra model" })).toBeVisible();
   await expect(page.getByRole("button", { name: "模型参数 Remote model" })).toHaveCount(0);
   await page.getByRole("button", { name: "保存连接" }).click();
-  await expect(page.getByRole("heading", { name: "Large catalog" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Large catalog/ })).toBeVisible();
   const result = await calls();
   expect(result.map((entry) => entry.command)).toEqual(["llm_list_remote_models", "llm_update_connection"]);
   expect(result[1].args.change.models).toHaveLength(256);

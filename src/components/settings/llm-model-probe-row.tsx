@@ -1,8 +1,8 @@
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { ReactNode } from "react";
 import {
   ChevronDownIcon,
-  EllipsisIcon,
   SlidersHorizontalIcon,
   SquareIcon,
   TrashIcon,
@@ -15,12 +15,9 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  StatusIndicator,
+  type StatusTone,
+} from "@/components/ui/status-indicator";
 import type { LlmConnection, LlmModel, ProbeKind } from "@/lib/bindings";
 import { llmErrors } from "@/lib/llm";
 import { compactTokens, LlmModelLabel } from "./llm-model-label";
@@ -74,29 +71,41 @@ export function LlmProbeAnnouncement({
 
 export function LlmModelProbeRow({
   id,
+  paramsId,
   connection,
   model,
+  contextWindow,
+  maxOutputTokens,
   open,
   onOpenChange,
+  paramsOpen = false,
+  onParamsToggle,
+  paramsContent,
   isDefault,
   progress,
   busy,
+  editorLocked = false,
   onDefault,
-  onEdit,
   onRemove,
   onCancel,
   onTest,
 }: {
   id: string;
+  paramsId?: string;
   connection: LlmConnection;
-  model: LlmModel;
+  model: Pick<LlmModel, "id" | "modelId" | "name">;
+  contextWindow?: number | null;
+  maxOutputTokens?: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  paramsOpen?: boolean;
+  onParamsToggle?: () => void;
+  paramsContent?: ReactNode;
   isDefault: boolean;
   progress: ProbeProgress | null;
   busy: boolean;
-  onDefault: () => void;
-  onEdit: () => void;
+  editorLocked?: boolean;
+  onDefault?: () => void;
   onRemove?: () => void;
   onCancel: () => void;
   onTest: () => void;
@@ -180,22 +189,22 @@ export function LlmModelProbeRow({
               >
                 {summary}
               </span>
-              {model.contextWindow ? (
+              {contextWindow ? (
                 <>
                   <span aria-hidden>·</span>
                   <span>
                     <Trans comment="模型简表中显示已配置上下文容量">
-                      上下文 {compactTokens(model.contextWindow)}
+                      上下文 {compactTokens(contextWindow)}
                     </Trans>
                   </span>
                 </>
               ) : null}
-              {model.maxOutputTokens ? (
+              {maxOutputTokens ? (
                 <>
                   <span aria-hidden>·</span>
                   <span>
                     <Trans comment="用户为模型配置的请求输出限制">
-                      输出限制 {compactTokens(model.maxOutputTokens)}
+                      输出限制 {compactTokens(maxOutputTokens)}
                     </Trans>
                   </span>
                 </>
@@ -204,7 +213,7 @@ export function LlmModelProbeRow({
           </div>
         </CollapsibleTrigger>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {!isDefault ? (
+          {!isDefault && onDefault ? (
             <Button
               type="button"
               variant="ghost"
@@ -256,43 +265,45 @@ export function LlmModelProbeRow({
               </Trans>
             )}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={busy}
-                  aria-label={t({
-                    message: `模型 ${model.name} 的更多操作`,
-                    comment: "模型行右侧更多菜单按钮的无障碍标签",
-                  })}
-                />
-              }
+          {onParamsToggle ? (
+            <Button
+              id={paramsId}
+              type="button"
+              variant={paramsOpen ? "secondary" : "ghost"}
+              size="sm"
+              disabled={editorLocked || busy}
+              aria-expanded={paramsOpen}
+              aria-label={t({
+                message: `模型参数 ${model.name}`,
+                comment:
+                  "展开或收起当前模型的思考强度与容量参数，变量为模型名称",
+              })}
+              onClick={onParamsToggle}
             >
-              <EllipsisIcon aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>
-                <SlidersHorizontalIcon aria-hidden />
-                <Trans comment="打开当前模型的思考强度与容量编辑表单">
-                  配置参数
-                </Trans>
-              </DropdownMenuItem>
-              {onRemove ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                    <TrashIcon aria-hidden />
-                    <Trans comment="从已保存的连接中移除此模型">移除模型</Trans>
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <SlidersHorizontalIcon data-icon="inline-start" aria-hidden />
+              <Trans comment="展开单个模型的推理与容量参数">参数</Trans>
+            </Button>
+          ) : null}
+          {onRemove ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-destructive"
+              disabled={editorLocked || busy}
+              aria-label={t`移除模型 ${model.name}`}
+              onClick={onRemove}
+            >
+              <TrashIcon aria-hidden />
+            </Button>
+          ) : null}
         </div>
       </div>
+      {paramsOpen && paramsContent ? (
+        <div className="border-t border-border/50 p-3">
+          {paramsContent}
+        </div>
+      ) : null}
       <CollapsibleContent className="border-t border-border/50 bg-muted/20 px-4 py-3">
         {progress && !running ? (
           <p className="pb-2 text-xs font-medium">
@@ -313,22 +324,28 @@ export function LlmModelProbeRow({
               const historical =
                 result && progress && !progress.received.includes(kind);
               let status: string;
+              let tone: StatusTone;
               if (!result) {
                 status = t({
                   comment: "模型能力尚无测试记录",
                   message: "未测试",
                 });
+                tone = "idle";
               } else if (expired) {
                 status = t({
                   comment: "配置变化后旧测试失效",
                   message: "已过期",
                 });
+                tone = "warning";
               } else if (result.failure === "cancelled") {
                 status = t(progressLabels.stopped);
+                tone = "stopped";
               } else if (result.failure) {
                 status = t({ comment: "模型测试未通过", message: "失败" });
+                tone = "error";
               } else {
                 status = t({ comment: "模型测试通过", message: "通过" });
+                tone = "success";
               }
               const currentStep = running && progress.step === kind;
               const statusText = currentStep
@@ -339,30 +356,25 @@ export function LlmModelProbeRow({
                       message: "本次未运行",
                     })
                   : status;
+              const statusTone: StatusTone = currentStep
+                ? "running"
+                : progress && !progress.received.includes(kind)
+                  ? "idle"
+                  : tone;
               const testedAt =
                 result && new Date(Number(result.testedAt) * 1000);
               return (
                 <li
                   key={kind}
                   aria-current={currentStep ? "step" : undefined}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5"
                 >
                   <span className="flex-1 font-medium">
                     {t(stepLabels[kind])}
                   </span>
-                  <span
-                    className={
-                      result?.failure &&
-                      !currentStep &&
-                      !expired &&
-                      !historical &&
-                      result.failure !== "cancelled"
-                        ? "text-destructive"
-                        : "text-muted-foreground"
-                    }
-                  >
+                  <StatusIndicator tone={statusTone}>
                     {statusText}
-                  </span>
+                  </StatusIndicator>
                   {result && testedAt && !currentStep ? (
                     <span className="basis-full text-muted-foreground">
                       {historical ? (

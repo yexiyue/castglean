@@ -7,7 +7,6 @@ page.setDefaultTimeout(15000);
 try {
   await page.goto("/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
   await page.getByRole("button", { name: /^本地服务/ }).click();
-  await page.getByRole("button", { name: "编辑连接" }).click();
   await page.getByRole("button", { name: "添加模型", exact: true }).click();
   const addDialog = page.getByRole("dialog", { name: "添加模型" });
   await addDialog.getByLabel("模型 ID").fill("example-model");
@@ -59,7 +58,7 @@ try {
   }));
   await activeOutput.fill("");
   await page.getByRole("button", { name: "保存连接" }).click();
-  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   const change = await page.evaluate(() => window.fixture.calls.find((call) => call.command === "llm_update_connection").args.change);
   assert.deepEqual(change.models.map((model) => model.modelId), ["example-model", "new-b"]);
   assert.equal(change.models[0].id, "model-1");

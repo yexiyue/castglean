@@ -2,11 +2,9 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import {
-  ChevronRightIcon,
   EllipsisIcon,
   IntegrationPlugIcon,
   PencilIcon,
-  PlusIcon,
   TrashIcon,
 } from "@/components/icons";
 import {
@@ -18,7 +16,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, PlainButton } from "@/components/ui/button";
@@ -29,16 +26,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
-import type {
-  LlmConnection,
-  LlmModel,
-  LlmSnapshot,
-  ModelSelection,
-} from "@/lib/bindings";
-import { matchesLlmModel } from "./llm-model-label";
-import { LlmModelProbeRow, type ProbeProgress } from "./llm-model-probe-row";
+import type { LlmConnection, LlmSnapshot } from "@/lib/bindings";
+import type { ProbeProgress } from "./llm-model-probe-row";
 import { llmProviderPresets, matchesPreset } from "./llm-provider-presets";
 import { protocolLabels } from "./llm-schema";
 
@@ -80,14 +70,14 @@ export function LlmConnectionList({
   idPrefix,
   snapshot,
   busy = false,
-  onDetail,
+  onOpen,
   onEdit,
   onDelete,
 }: {
   idPrefix: string;
   snapshot: LlmSnapshot;
   busy?: boolean;
-  onDetail: (id: string, modelId?: string) => void;
+  onOpen: (id: string, modelId?: string) => void;
   onEdit?: (connection: LlmConnection) => void;
   onDelete?: (connection: LlmConnection) => Promise<string | null>;
 }) {
@@ -153,7 +143,7 @@ export function LlmConnectionList({
           ) : (
             <span className="text-xs text-muted-foreground">
               <Trans>
-                可在连接详情中设置默认模型。未设置时，助手里首次选择的模型将成为默认模型。
+                可在连接设置中设置默认模型。未设置时，助手里首次选择的模型将成为默认模型。
               </Trans>
             </span>
           )}
@@ -164,7 +154,7 @@ export function LlmConnectionList({
             variant="ghost"
             size="sm"
             disabled={busy}
-            onClick={() => onDetail(defaultConnection.id, defaultModelEntry.id)}
+            onClick={() => onOpen(defaultConnection.id, defaultModelEntry.id)}
           >
             <Trans comment="从默认模型摘要栏跳转到对应连接详情">查看连接</Trans>
           </Button>
@@ -190,7 +180,7 @@ export function LlmConnectionList({
                 id={`${idPrefix}-connection-${connection.id}`}
                 type="button"
                 className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                onClick={() => onDetail(connection.id)}
+                onClick={() => onOpen(connection.id)}
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
                   {Logo ? (
@@ -229,7 +219,6 @@ export function LlmConnectionList({
                 </span>
                 <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
                   <Plural value={count} one="# 个模型" other="# 个模型" />
-                  <ChevronRightIcon className="size-4" aria-hidden />
                 </span>
               </PlainButton>
               {onEdit || onDelete ? (
@@ -321,267 +310,6 @@ export function LlmConnectionList({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-export function LlmConnectionDetail({
-  idPrefix,
-  detail,
-  initialModelId,
-  defaultModel,
-  probeRun,
-  busy,
-  onEdit,
-  onAddModel,
-  onEditModel,
-  onRemoveModel,
-  onDelete,
-  onDefault,
-  onCancel,
-  onTest,
-}: {
-  idPrefix: string;
-  detail?: LlmConnection | null;
-  initialModelId?: string;
-  defaultModel?: ModelSelection | null;
-  probeRun: ProbeRun | null;
-  busy: boolean;
-  onEdit: (connection: LlmConnection) => void;
-  onAddModel?: (connection: LlmConnection) => void;
-  onEditModel: (connection: LlmConnection, model: LlmModel) => void;
-  onRemoveModel?: (connection: LlmConnection, model: LlmModel) => void;
-  // 返回删除失败的原因，成功返回 null。
-  onDelete: (connection: LlmConnection) => Promise<string | null>;
-  onDefault: (selected: ModelSelection) => void;
-  onCancel: () => void;
-  onTest: (connection: LlmConnection, model: LlmModel) => void;
-}) {
-  const { t } = useLingui();
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [openModel, setOpenModel] = useState(initialModelId ?? null);
-  const [query, setQuery] = useState("");
-  const matchingModels =
-    detail?.models.filter((model) => matchesLlmModel(model, query)) ?? [];
-  const Logo = detail ? providerLogo(detail) : null;
-  // 失败原因留在弹窗内供重试；成功时父级切回连接列表，本组件随详情卸载。
-  async function removeConnection() {
-    if (!detail) return;
-    const failure = await onDelete(detail);
-    if (failure) setDeleteError(failure);
-    else setConfirmDelete(false);
-  }
-  return (
-    <div className="space-y-4">
-      {detail ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/60 bg-background text-muted-foreground">
-                {Logo ? (
-                  <Logo size={18} className="size-4.5" aria-hidden />
-                ) : (
-                  <IntegrationPlugIcon className="size-4.5" aria-hidden />
-                )}
-              </span>
-              <div className="min-w-0 flex-1 space-y-0.5 text-xs/5 text-muted-foreground">
-                <p className="font-medium text-foreground">
-                  {protocolLabels[detail.protocol]}
-                </p>
-                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 wrap-anywhere">
-                  <span>{detail.endpoint}</span>
-                  <span aria-hidden>·</span>
-                  <span>
-                    {detail.hasKey ? (
-                      <Trans comment="连接已配置 API 密钥">已配置密钥</Trans>
-                    ) : (
-                      <Trans comment="连接未配置 API 密钥">无密钥</Trans>
-                    )}
-                  </span>
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                id={`${idPrefix}-edit`}
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => onEdit(detail)}
-              >
-                <Trans comment="编辑当前已保存的 LLM 连接">编辑连接</Trans>
-              </Button>
-              <AlertDialog
-                open={confirmDelete}
-                onOpenChange={(open) => {
-                  // 删除进行中忽略关闭请求，结果未知时不让弹窗消失。
-                  if (busy) return;
-                  if (open) setDeleteError(null);
-                  setConfirmDelete(open);
-                }}
-              >
-                <AlertDialogTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground hover:text-destructive"
-                      disabled={busy}
-                    />
-                  }
-                >
-                  <Trans comment="删除 LLM 连接">删除</Trans>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle className="wrap-anywhere">
-                      <Trans comment="连接名称出现在删除确认标题中">
-                        删除连接「{detail.name}」？
-                      </Trans>
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>
-                      <Trans>
-                        将删除此连接及其密钥，此连接下的模型配置和能力测试记录也会删除。
-                      </Trans>
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  {deleteError ? (
-                    <p role="alert" className="text-sm text-destructive">
-                      {deleteError}
-                    </p>
-                  ) : null}
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>
-                      <Trans comment="放弃删除并关闭确认">取消</Trans>
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      disabled={busy}
-                      onClick={() => void removeConnection()}
-                    >
-                      <Trans comment="确认删除 LLM 连接">删除连接</Trans>
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          </div>
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-medium">
-                <Trans context="LLM service model list">模型</Trans>
-                {detail.models.length > 0 ? (
-                  <span className="ml-1.5 text-xs font-normal text-muted-foreground tabular-nums">
-                    {detail.models.length}
-                  </span>
-                ) : null}
-              </h3>
-              <div className="flex flex-wrap items-center gap-2">
-                {detail.models.length > 1 || query ? (
-                  <SearchInput
-                    value={query}
-                    disabled={busy}
-                    className="w-56 max-w-full"
-                    aria-label={t({
-                      message: "搜索模型",
-                      comment: "按显示名称或模型 ID 筛选文本模型",
-                    })}
-                    placeholder={t({
-                      message: "搜索模型名称或 ID…",
-                      comment: "模型列表搜索框提示",
-                    })}
-                    onValueChange={setQuery}
-                  />
-                ) : null}
-                {onAddModel ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => onAddModel(detail)}
-                  >
-                    <PlusIcon data-icon="inline-start" aria-hidden />
-                    <Trans comment="为当前连接添加更多模型">添加模型</Trans>
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-            {matchingModels.length ? (
-              <ul className="list-disc divide-y divide-border/70 rounded-lg border border-border bg-background marker:text-transparent">
-                {matchingModels.map((model) => (
-                  <li key={model.id}>
-                    <LlmModelProbeRow
-                      id={`${idPrefix}-model-${model.id}`}
-                      connection={detail}
-                      model={model}
-                      open={openModel === model.id}
-                      onOpenChange={(open) =>
-                        setOpenModel(open ? model.id : null)
-                      }
-                      onEdit={() => onEditModel(detail, model)}
-                      onRemove={
-                        onRemoveModel
-                          ? () => onRemoveModel(detail, model)
-                          : undefined
-                      }
-                      isDefault={
-                        defaultModel?.connectionId === detail.id &&
-                        defaultModel.modelId === model.id
-                      }
-                      progress={
-                        probeRun?.connectionId === detail.id &&
-                        probeRun.modelId === model.id &&
-                        probeRun.revision === detail.revision
-                          ? probeRun
-                          : null
-                      }
-                      busy={busy}
-                      onDefault={() =>
-                        onDefault({
-                          connectionId: detail.id,
-                          modelId: model.id,
-                        })
-                      }
-                      onCancel={onCancel}
-                      onTest={() => onTest(detail, model)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : detail.models.length ? (
-              <AppState
-                kind="search"
-                compact
-                className="min-h-32"
-                title={<Trans>当前筛选下没有匹配的模型。</Trans>}
-                actions={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setQuery("")}
-                  >
-                    <Trans>清除搜索</Trans>
-                  </Button>
-                }
-              />
-            ) : (
-              <AppState
-                compact
-                className="min-h-32"
-                title={
-                  <Trans>尚未添加模型。编辑连接可获取或手动添加模型。</Trans>
-                }
-              />
-            )}
-          </div>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          <Trans>此连接已不存在。</Trans>
-        </p>
-      )}
     </div>
   );
 }

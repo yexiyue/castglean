@@ -35,7 +35,6 @@ for (const locale of ['zh','en']) for (const theme of ['light','dark']) for (con
 const page=await browser.newPage({viewport:{width:1024,height:680}});
 await page.goto('/settings?fixture=desktop&llmFixture=1&section=models&locale=zh&theme=light');
 await page.getByRole("button", { name: /^本地服务/ }).click();
-await page.getByRole('button',{name:'编辑连接'}).click();
 await page.getByRole('button',{name:'获取模型列表',exact:true}).click();
 const catalog = page.getByRole("dialog", { name: "选择模型" });
 await catalog.getByText('Remote model').waitFor();

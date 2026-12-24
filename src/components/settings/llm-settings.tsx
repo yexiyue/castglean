@@ -1,7 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import {
-  type ComponentProps,
   useCallback,
   useEffect,
   useId,
@@ -28,7 +27,6 @@ import type { LlmConnection, LlmModel, ProbeKind } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { llmErrorKey, llmErrors } from "@/lib/llm";
 import {
-  LlmConnectionDetail,
   LlmConnectionList,
   LlmConnectionSkeletons,
   type ProbeRun,
@@ -37,15 +35,10 @@ import {
   type ConnectionDialogMode,
   LlmConnectionDialog,
 } from "./llm-connection-dialog";
-import { LlmModelParamsDialog } from "./llm-model-params-dialog";
-import { LlmProbeAnnouncement, probeKinds } from "./llm-model-probe-row";
+import { probeKinds } from "./llm-model-probe-row";
 import { SettingsPageHeader } from "./settings-page-header";
 
 export { ReasoningSelect } from "./llm-schema";
-
-type ConnectionView =
-  | { kind: "list" }
-  | { kind: "detail"; id: string; modelId?: string };
 
 export function LlmSettings({
   active,
@@ -72,24 +65,14 @@ export function LlmSettings({
     : null;
   const setSnapshot = publishLlmSnapshot;
 
-  const [view, setView] = useState<ConnectionView>({ kind: "list" });
   const [connectionDialog, setConnectionDialog] =
     useState<ConnectionDialogMode | null>(null);
-  const [modelParamsTarget, setModelParamsTarget] = useState<{
-    connection: LlmConnection;
-    model: LlmModel;
-  } | null>(null);
   const [pendingFocus, requestFocus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [probeRun, setProbeRun] = useState<ProbeRun | null>(null);
   const activeProbe = useRef<{ id: string; stopping: boolean } | null>(null);
   const mounted = useRef(true);
-
-  const detail =
-    view.kind === "detail"
-      ? snapshot?.connections.find((connection) => connection.id === view.id)
-      : null;
 
   const readConnections = useCallback(async () => {
     setReadingConnections(true);
@@ -123,29 +106,6 @@ export function LlmSettings({
     requestFocus(null);
   }, [busy, pendingFocus, formId]);
 
-  function show(next: ConnectionView, focus: string | null) {
-    if (view.kind !== next.kind) {
-      const content = connectionSection.current?.closest(
-        '[data-slot="settings-content"]',
-      );
-      if (content) content.scrollTop = 0;
-    }
-    setError(null);
-    setView(next);
-    requestFocus(focus);
-  }
-
-  function showList(connectionId?: string) {
-    show({ kind: "list" }, connectionId ? `connection-${connectionId}` : "add");
-  }
-
-  function showDetail(id: string, modelId?: string, focusFallback = "detail") {
-    show(
-      { kind: "detail", id, modelId },
-      modelId ? `model-${modelId}` : focusFallback,
-    );
-  }
-
   // 返回失败原因供确认弹窗就地展示，成功返回 null。
   async function run(action: () => Promise<void>): Promise<string | null> {
     setBusy(true);
@@ -162,10 +122,7 @@ export function LlmSettings({
     }
   }
 
-  async function deleteConnection(
-    connection: LlmConnection,
-    returnToList: boolean,
-  ) {
+  async function deleteConnection(connection: LlmConnection) {
     return run(async () => {
       const next = await commands.llmDeleteConnection(
         connection.id,
@@ -177,29 +134,13 @@ export function LlmSettings({
           type: "success",
           title: t`已删除连接「${connection.name}」`,
         });
-        if (returnToList) showList();
+        setConnectionDialog((current) =>
+          current?.kind === "edit" && current.connectionId === connection.id
+            ? null
+            : current,
+        );
+        requestFocus("add");
       }
-    });
-  }
-
-  async function removeModelFromConnection(
-    connection: LlmConnection,
-    model: LlmModel,
-  ) {
-    await run(async () => {
-      const next = await commands.llmUpdateConnection(
-        {
-          id: connection.id,
-          expectedRevision: connection.revision,
-          name: connection.name,
-          protocol: connection.protocol,
-          endpoint: connection.endpoint,
-          models: connection.models.filter((entry) => entry.id !== model.id),
-          credential: { kind: "keep" },
-        },
-        crypto.randomUUID(),
-      );
-      if (mounted.current) setSnapshot(next);
     });
   }
 
@@ -304,21 +245,6 @@ export function LlmSettings({
       </>
     );
 
-  const returnToList = t({
-    comment: "从连接详情返回已保存的连接列表",
-    message: "返回连接列表",
-  });
-  const title =
-    view.kind === "detail" ? (detail?.name ?? sectionTitle) : sectionTitle;
-  const back: ComponentProps<typeof SettingsPageHeader>["back"] =
-    view.kind === "detail"
-      ? {
-          label: returnToList,
-          disabled: busy,
-          onClick: () => showList(detail?.id),
-        }
-      : undefined;
-
   return (
     <section
       ref={connectionSection}
@@ -329,11 +255,9 @@ export function LlmSettings({
       })}
     >
       <SettingsPageHeader
-        title={title}
-        titleId={view.kind === "detail" ? `${formId}-detail` : undefined}
-        back={back}
+        title={sectionTitle}
         action={
-          view.kind === "list" && isTauri() ? (
+          isTauri() ? (
             <div className="flex items-center gap-2">
               {readingConnections && snapshot && (
                 <ListRefreshing label={connectionLoadingLabel} />
@@ -348,14 +272,6 @@ export function LlmSettings({
               </Button>
             </div>
           ) : null
-        }
-      />
-      <LlmProbeAnnouncement
-        progress={
-          detail?.id === probeRun?.connectionId &&
-          detail?.revision === probeRun?.revision
-            ? probeRun
-            : null
         }
       />
       {error ? (
@@ -386,94 +302,69 @@ export function LlmSettings({
         </div>
       ) : null}
 
-      {view.kind === "list" ? (
-        <>
-          {readError && snapshot && (
-            <ListRefreshError message={readError} action={retryConnections} />
-          )}
-          <ListResults
-            scroll={false}
-            loadingLabel={initialRead ? connectionLoadingLabel : undefined}
-          >
-            {initialRead ? (
-              <LlmConnectionSkeletons />
-            ) : snapshot ? (
-              <LlmConnectionList
-                idPrefix={formId}
-                snapshot={snapshot}
-                busy={busy}
-                onDetail={showDetail}
-                onEdit={(connection) =>
-                  setConnectionDialog({ kind: "edit", connection })
-                }
-                onDelete={(connection) => deleteConnection(connection, false)}
-              />
-            ) : (
-              <AppState
-                kind="error"
-                title={readError}
-                actions={retryConnections}
-              />
-            )}
-          </ListResults>
-        </>
-      ) : (
-        <LlmConnectionDetail
-          key={detail?.id ?? view.id}
-          idPrefix={formId}
-          detail={detail}
-          initialModelId={view.modelId}
-          defaultModel={snapshot?.defaultModel}
-          probeRun={probeRun}
-          busy={busy}
-          onEdit={(connection) =>
-            setConnectionDialog({ kind: "edit", connection })
-          }
-          onAddModel={(connection) =>
-            setConnectionDialog({
-              kind: "edit",
-              connection,
-              focusModels: true,
-            })
-          }
-          onEditModel={(connection, model) =>
-            setModelParamsTarget({ connection, model })
-          }
-          onRemoveModel={(connection, model) =>
-            void removeModelFromConnection(connection, model)
-          }
-          onDelete={(connection) => deleteConnection(connection, true)}
-          onDefault={(selected) =>
-            void run(async () => {
-              const next = await commands.llmSetDefault(selected);
-              if (mounted.current) setSnapshot(next);
-            })
-          }
-          onCancel={stopTests}
-          onTest={(connection, model) => void runTests(connection, model)}
-        />
+      {readError && snapshot && (
+        <ListRefreshError message={readError} action={retryConnections} />
       )}
+      <ListResults
+        scroll={false}
+        loadingLabel={initialRead ? connectionLoadingLabel : undefined}
+      >
+        {initialRead ? (
+          <LlmConnectionSkeletons />
+        ) : snapshot ? (
+          <LlmConnectionList
+            idPrefix={formId}
+            snapshot={snapshot}
+            busy={busy}
+            onOpen={(connectionId, modelId) => {
+              setError(null);
+              setConnectionDialog({ kind: "edit", connectionId, modelId });
+            }}
+            onEdit={(connection) => {
+              setError(null);
+              setConnectionDialog({
+                kind: "edit",
+                connectionId: connection.id,
+                expandAdvanced: true,
+              });
+            }}
+            onDelete={(connection) => deleteConnection(connection)}
+          />
+        ) : (
+          <AppState kind="error" title={readError} actions={retryConnections} />
+        )}
+      </ListResults>
 
       <LlmConnectionDialog
         mode={connectionDialog}
         active={active}
         snapshot={snapshot}
         reasoningCatalog={snapshot?.reasoningCatalog ?? []}
-        onClose={() => setConnectionDialog(null)}
+        defaultModel={snapshot?.defaultModel}
+        probeRun={probeRun}
+        externalBusy={busy}
+        onClose={() => {
+          const returnId =
+            connectionDialog?.kind === "edit"
+              ? connectionDialog.connectionId
+              : null;
+          setConnectionDialog(null);
+          requestFocus(returnId ? `connection-${returnId}` : "add");
+        }}
         onSnapshot={setSnapshot}
         onSaved={(saved) => {
           setConnectionDialog(null);
-          if (saved) showDetail(saved.id);
-          else showList();
+          requestFocus(saved ? `connection-${saved.id}` : "add");
         }}
-      />
-
-      <LlmModelParamsDialog
-        active={active}
-        target={modelParamsTarget}
-        catalog={snapshot?.reasoningCatalog ?? []}
-        onClose={() => setModelParamsTarget(null)}
-        onSaved={setSnapshot}
+        onDefault={(selected) =>
+          void run(async () => {
+            const next = await commands.llmSetDefault(selected);
+            if (mounted.current) setSnapshot(next);
+          })
+        }
+        onTest={(connection, model) => void runTests(connection, model)}
+        onCancelTest={stopTests}
+        onDelete={(connection) => deleteConnection(connection)}
       />
     </section>
   );

@@ -7,7 +7,7 @@ page.setDefaultTimeout(15000);
 try {
   await page.goto("/settings?fixture=desktop&llmFixture=1&section=models&locale=zh");
   await page.getByRole("button", { name: /^本地服务/ }).click();
-  await page.getByRole("button", { name: "编辑连接" }).click();
+  await page.getByRole("button", { name: "高级设置", exact: true }).click();
   await page.evaluate(() => { window.fixture.delayLlmList = true; });
   await page.getByRole("button", { name: "获取模型列表" }).click();
   await page.waitForFunction(() => typeof window.fixture.releaseLlmList === "function");
@@ -25,7 +25,7 @@ try {
   assert.equal(await reasoning.inputValue(), "lowest");
   assert.equal(await page.getByText("Remote model").count(), 0);
   await page.getByRole("button", { name: "保存连接" }).click();
-  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   const change = await page.evaluate(() => window.fixture.calls.find((entry) => entry.command === "llm_update_connection").args.change);
   assert.equal(change.endpoint, "https://other.example/v1");
   assert.equal(change.models[0].reasoning, "lowest");

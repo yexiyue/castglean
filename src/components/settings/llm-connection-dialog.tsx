@@ -20,8 +20,20 @@ import {
   LoaderCircleIcon,
   PlusIcon,
   SlidersHorizontalIcon,
+  TrashIcon,
 } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -54,20 +66,24 @@ import type {
   LlmModel,
   LlmProtocol,
   LlmSnapshot,
+  ModelSelection,
   ModelReasoning,
 } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { llmErrorKey, llmErrors } from "@/lib/llm";
+import type { ProbeRun } from "./llm-connection-browser";
 import { LlmModelCatalog } from "./llm-model-catalog";
 import {
   compactTokens,
   LlmModelLabel,
   matchesLlmModel,
 } from "./llm-model-label";
+import { LlmModelProbeRow, LlmProbeAnnouncement } from "./llm-model-probe-row";
 import { customProviderId, LlmProviderPicker } from "./llm-provider-picker";
 import {
   type LlmProviderPreset,
+  llmProviderPresets,
   matchesPreset,
   protocolEndpoints,
 } from "./llm-provider-presets";
@@ -83,13 +99,19 @@ import {
   manualModelSchema,
   modelDraft,
   modelValue,
+  protocolLabels,
   type PresetDraft,
   ReasoningSelect,
 } from "./llm-schema";
 
 export type ConnectionDialogMode =
   | { kind: "add" }
-  | { kind: "edit"; connection: LlmConnection; focusModels?: boolean };
+  | {
+      kind: "edit";
+      connectionId: string;
+      modelId?: string;
+      expandAdvanced?: boolean;
+    };
 
 const skipKeyDiscoverySelector =
   '[data-skip-key-discovery], [data-slot="provider-tag"], button[type="submit"]';
@@ -99,23 +121,44 @@ export function LlmConnectionDialog({
   active,
   snapshot,
   reasoningCatalog,
+  defaultModel,
+  probeRun,
+  externalBusy = false,
   onClose,
   onSnapshot,
   onSaved,
+  onDefault,
+  onTest,
+  onCancelTest,
+  onDelete,
 }: {
   mode: ConnectionDialogMode | null;
   active: boolean;
   snapshot: LlmSnapshot | null;
   reasoningCatalog: ModelReasoning[];
+  defaultModel?: ModelSelection | null;
+  probeRun?: ProbeRun | null;
+  externalBusy?: boolean;
   onClose: () => void;
   onSnapshot: (next: LlmSnapshot) => void;
   onSaved: (saved: LlmConnection | null) => void;
+  onDefault?: (selected: ModelSelection) => void;
+  onTest?: (connection: LlmConnection, model: LlmModel) => void;
+  onCancelTest?: () => void;
+  onDelete?: (connection: LlmConnection) => Promise<string | null>;
 }) {
   const { t, i18n } = useLingui();
   const formId = useId();
   const { workspace } = useDesktopSession();
   const adding = mode?.kind === "add";
-  const editing = mode?.kind === "edit" ? mode.connection : null;
+  const editingId = mode?.kind === "edit" ? mode.connectionId : null;
+  const editing = editingId
+    ? (snapshot?.connections.find(
+        (connection) => connection.id === editingId,
+      ) ?? null)
+    : null;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
 
   const [preset, setPreset] = useState<LlmProviderPreset | null | undefined>(
     undefined,
@@ -128,9 +171,12 @@ export function LlmConnectionDialog({
   const presetDrafts = useRef(new Map<string, PresetDraft>());
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [modelOptions, setModelOptions] = useState<string | null>(null);
+  const [openProbeModel, setOpenProbeModel] = useState<string | null>(null);
   const [modelQuery, setModelQuery] = useState("");
   const modelSearch = useRef<HTMLInputElement>(null);
   const [pendingFocus, requestFocus] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const form = useForm({
     resolver: zodResolver(connectionSchema),
@@ -197,13 +243,21 @@ export function LlmConnectionDialog({
 
   const [reasoningChanged, setReasoningChanged] = useState(false);
   const [mutating, setBusy] = useState(false);
-  const busy = mutating || fetchingRemote;
+  const probing =
+    !!editing &&
+    probeRun?.connectionId === editing.id &&
+    (probeRun.outcome === "running" || probeRun.outcome === "stopping");
+  const busy = mutating || fetchingRemote || externalBusy || probing;
   const [pendingSave, setPendingSave] = useState<{
     operationId: string;
     change: ConnectionChange_Deserialize;
   } | null>(null);
   const editorLocked =
-    mutating || !!pendingSave || (fetchingRemote && listSource !== "automatic");
+    mutating ||
+    externalBusy ||
+    probing ||
+    !!pendingSave ||
+    (fetchingRemote && listSource !== "automatic");
   const [recoveryRead, setRecoveryRead] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -271,9 +325,12 @@ export function LlmConnectionDialog({
     setKeyError(false);
     setCredentialLinkFailed(false);
     setModelOptions(null);
+    setOpenProbeModel(null);
     setModelQuery("");
     manualModel.reset();
     setManualOpen(false);
+    setConfirmDelete(false);
+    setDeleteError(null);
   }, [manualModel.reset]);
 
   const discardConnectionDrafts = useCallback(() => {
@@ -309,6 +366,7 @@ export function LlmConnectionDialog({
       setPreset(undefined);
       requestFocus("provider-search");
     } else {
+      const initial = editingRef.current;
       presetDrafts.current.clear();
       automaticModels.current = null;
       clearRemoteModels();
@@ -317,11 +375,18 @@ export function LlmConnectionDialog({
       setPendingSave(null);
       setRecoveryRead(false);
       setError(null);
-      form.reset(connectionDefaults(mode.connection));
+      form.reset(connectionDefaults(initial));
       setKey("");
       setPreset(undefined);
-      setAdvancedOpen(!mode.focusModels);
-      requestFocus(mode.focusModels ? "fetch-models" : "name");
+      setAdvancedOpen(!!mode.expandAdvanced);
+      setOpenProbeModel(mode.modelId ?? null);
+      requestFocus(
+        mode.modelId
+          ? `model-${mode.modelId}`
+          : mode.expandAdvanced
+            ? "name"
+            : "key",
+      );
     }
   }, [
     mode,
@@ -683,9 +748,20 @@ export function LlmConnectionDialog({
   }
 
   function handleRequestClose() {
-    if (mutating || saving.current || pendingSave) return;
+    if (mutating || externalBusy || probing || saving.current || pendingSave)
+      return;
     discardConnectionDrafts();
     onClose();
+  }
+
+  async function confirmRemoveConnection() {
+    if (!editing || !onDelete) return;
+    const failure = await onDelete(editing);
+    if (failure) setDeleteError(failure);
+    else {
+      setConfirmDelete(false);
+      discardConnectionDrafts();
+    }
   }
 
   const protocolHints: Record<LlmProtocol, string> = {
@@ -704,6 +780,11 @@ export function LlmConnectionDialog({
   };
 
   const PresetLogo = preset?.Logo;
+  const EditingLogo = editing
+    ? llmProviderPresets.find((entry) =>
+        matchesPreset(entry, editing.protocol, editing.endpoint),
+      )?.Logo
+    : undefined;
   const presetDisplayName = preset
     ? typeof preset.name === "string"
       ? preset.name
@@ -722,6 +803,16 @@ export function LlmConnectionDialog({
         }}
       >
         <DialogContent scrollable="large" className="gap-0 p-0">
+          <LlmProbeAnnouncement
+            progress={
+              editing &&
+              probeRun &&
+              editing.id === probeRun.connectionId &&
+              editing.revision === probeRun.revision
+                ? probeRun
+                : null
+            }
+          />
           <DialogHeader className="shrink-0 border-b border-border/70 px-6 py-4">
             <div className="flex items-center gap-2 pr-6">
               {adding && step === "form" ? (
@@ -741,9 +832,7 @@ export function LlmConnectionDialog({
               ) : null}
               <DialogTitle>
                 {editing ? (
-                  <Trans comment="编辑现有文本模型服务连接的表单标题">
-                    编辑连接
-                  </Trans>
+                  editing.name
                 ) : (
                   <Trans comment="新增文本模型服务连接">添加连接</Trans>
                 )}
@@ -761,6 +850,17 @@ export function LlmConnectionDialog({
                   <IntegrationPlugIcon className="size-3.5" aria-hidden />
                 )}
                 <span>{presetDisplayName}</span>
+              </DialogDescription>
+            ) : editing ? (
+              <DialogDescription className="flex items-center gap-1.5 pt-0.5">
+                {EditingLogo ? (
+                  <EditingLogo size={14} className="size-3.5" aria-hidden />
+                ) : (
+                  <IntegrationPlugIcon className="size-3.5" aria-hidden />
+                )}
+                <span className="truncate">
+                  {protocolLabels[editing.protocol]} · {editing.endpoint}
+                </span>
               </DialogDescription>
             ) : null}
           </DialogHeader>
@@ -805,6 +905,7 @@ export function LlmConnectionDialog({
                       const bad = models[invalidIndex];
                       const modelError = errors.models[invalidIndex];
                       setModelQuery("");
+                      setOpenProbeModel(null);
                       setModelOptions(bad.id);
                       requestFocus(
                         `${bad.id}-${modelError?.contextWindow ? "context" : "output"}`,
@@ -1159,366 +1260,471 @@ export function LlmConnectionDialog({
                       </div>
                     </CollapsibleContent>
                   </Collapsible>
+                </FieldSet>
 
-                  <section
-                    aria-labelledby={`${formId}-models-heading`}
-                    className="space-y-2.5 border-t border-border/60 pt-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3
-                        id={`${formId}-models-heading`}
-                        className="text-sm font-medium"
+                <section
+                  aria-labelledby={`${formId}-models-heading`}
+                  className="space-y-2.5 border-t border-border/60 pt-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3
+                      id={`${formId}-models-heading`}
+                      className="text-sm font-medium"
+                    >
+                      <Trans context="LLM service model list">模型</Trans>
+                      {models.length > 0 ? (
+                        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                          {models.length}
+                        </span>
+                      ) : null}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        ref={catalogButton}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        id={`${formId}-fetch-models`}
+                        data-skip-key-discovery
+                        disabled={busy}
+                        onClick={() =>
+                          catalogEntries.length
+                            ? openCatalog()
+                            : void fetchRemoteModels()
+                        }
                       >
-                        <Trans context="LLM service model list">模型</Trans>
-                        {models.length > 0 ? (
-                          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                            {models.length}
-                          </span>
-                        ) : null}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                          ref={catalogButton}
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          id={`${formId}-fetch-models`}
-                          data-skip-key-discovery
-                          disabled={busy}
-                          onClick={() =>
-                            catalogEntries.length
-                              ? openCatalog()
-                              : void fetchRemoteModels()
-                          }
-                        >
-                          {fetchingRemote ? (
-                            <LoaderCircleIcon
-                              data-icon="inline-start"
-                              className="motion-safe:animate-spin"
-                              aria-hidden
+                        {fetchingRemote ? (
+                          <LoaderCircleIcon
+                            data-icon="inline-start"
+                            className="motion-safe:animate-spin"
+                            aria-hidden
+                          />
+                        ) : (
+                          <DownloadIcon data-icon="inline-start" aria-hidden />
+                        )}
+                        {catalogEntries.length ? (
+                          <Trans
+                            context="LLM service model selection"
+                            comment="打开已经获取的模型列表再次选择"
+                          >
+                            选择模型
+                          </Trans>
+                        ) : (
+                          <Trans comment="使用当前连接表单的地址和凭据获取模型列表">
+                            获取模型列表
+                          </Trans>
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={
+                          editorLocked || models.length >= MAX_CONNECTION_MODELS
+                        }
+                        onClick={() => setManualOpen(true)}
+                      >
+                        <PlusIcon data-icon="inline-start" aria-hidden />
+                        <Trans comment="打开手动添加模型弹窗">添加模型</Trans>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {fetchingRemote && !catalogOpen ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      <Trans>正在获取模型列表…</Trans>
+                    </p>
+                  ) : autoAdded?.added ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      <Plural
+                        value={autoAdded.added}
+                        one="已自动加入 # 个模型"
+                        other="已自动加入 # 个模型"
+                      />
+                    </p>
+                  ) : null}
+                  {!!autoAdded?.omitted && (
+                    <p className="text-sm text-muted-foreground">
+                      <Plural
+                        value={autoAdded.omitted}
+                        one="首次加入时已达容量上限，另有 # 个模型可在选择器中查看。"
+                        other="首次加入时已达容量上限，另有 # 个模型可在选择器中查看。"
+                      />
+                    </p>
+                  )}
+                  {listError && !catalogOpen ? (
+                    <Alert variant="destructive">
+                      <AlertDescription>{listError}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  {remote?.length === 0 &&
+                  !listError &&
+                  !fetchingRemote &&
+                  !catalogEntries.length ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      <Trans>服务未返回模型，可手动添加。</Trans>
+                    </p>
+                  ) : null}
+                  {models.length >= MAX_CONNECTION_MODELS ? (
+                    <p className="text-xs text-muted-foreground">
+                      <Trans>
+                        每个连接最多配置 {MAX_CONNECTION_MODELS} 个模型。
+                      </Trans>
+                    </p>
+                  ) : null}
+                  {models.length > 1 || modelQuery ? (
+                    <SearchInput
+                      ref={modelSearch}
+                      value={modelQuery}
+                      disabled={editorLocked}
+                      aria-label={t({
+                        message: "搜索模型",
+                        comment: "按名称或模型 ID 筛选当前连接草稿中的模型",
+                      })}
+                      placeholder={t({
+                        message: "搜索已添加模型…",
+                        comment: "已添加模型搜索框提示",
+                      })}
+                      onValueChange={setModelQuery}
+                    />
+                  ) : null}
+
+                  {visibleModelRows.length ? (
+                    <ul className="list-disc divide-y divide-border/70 rounded-lg border border-border marker:text-transparent">
+                      {visibleModelRows.map(({ row, model, index }) => {
+                        const errors = form.formState.errors.models?.[index];
+                        const isOpen = modelOptions === model.id;
+                        const savedModel =
+                          editing?.models.find(
+                            (entry) => entry.id === model.id,
+                          ) ?? null;
+                        const capacityText = [
+                          model.contextWindow
+                            ? t({
+                                comment: "模型上下文长度摘要",
+                                message: `上下文 ${compactTokens(Number(model.contextWindow))}`,
+                              })
+                            : null,
+                          model.maxOutputTokens
+                            ? t({
+                                comment: "模型最大输出长度摘要",
+                                message: `输出 ${compactTokens(Number(model.maxOutputTokens))}`,
+                              })
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        const paramsEditor = (
+                          <div className="space-y-3">
+                            <Controller
+                              control={form.control}
+                              name={`models.${index}.reasoning`}
+                              render={({ field }) => (
+                                <ReasoningSelect
+                                  id={`${formId}-${model.id}-reasoning`}
+                                  model={{
+                                    ...model,
+                                    reasoning: field.value,
+                                  }}
+                                  protocol={protocol}
+                                  catalog={reasoningCatalog}
+                                  disabled={busy || !!pendingSave}
+                                  onChange={field.onChange}
+                                  onBlur={field.onBlur}
+                                  inputRef={field.ref}
+                                />
+                              )}
                             />
-                          ) : (
-                            <DownloadIcon
-                              data-icon="inline-start"
-                              aria-hidden
-                            />
-                          )}
-                          {catalogEntries.length ? (
-                            <Trans
-                              context="LLM service model selection"
-                              comment="打开已经获取的模型列表再次选择"
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <Field data-invalid={!!errors?.contextWindow}>
+                                <FieldLabel
+                                  htmlFor={`${formId}-${model.id}-context`}
+                                >
+                                  <Trans>上下文窗口（tokens，可选）</Trans>
+                                </FieldLabel>
+                                <Input
+                                  type="text"
+                                  inputMode="numeric"
+                                  id={`${formId}-${model.id}-context`}
+                                  disabled={busy}
+                                  placeholder={t`未知`}
+                                  {...form.register(
+                                    `models.${index}.contextWindow`,
+                                  )}
+                                  aria-invalid={!!errors?.contextWindow}
+                                  aria-describedby={
+                                    errors?.contextWindow
+                                      ? `${formId}-${model.id}-context-error`
+                                      : undefined
+                                  }
+                                />
+                                {errors?.contextWindow && (
+                                  <FieldError
+                                    id={`${formId}-${model.id}-context-error`}
+                                  >
+                                    <Trans>
+                                      请输入 1 至 4294967295 的整数，或留空。
+                                    </Trans>
+                                  </FieldError>
+                                )}
+                              </Field>
+                              <Field data-invalid={!!errors?.maxOutputTokens}>
+                                <FieldLabel
+                                  htmlFor={`${formId}-${model.id}-output`}
+                                >
+                                  <Trans>输出上限（tokens，可选）</Trans>
+                                </FieldLabel>
+                                <Input
+                                  type="text"
+                                  inputMode="numeric"
+                                  id={`${formId}-${model.id}-output`}
+                                  disabled={busy}
+                                  placeholder={t`服务商默认`}
+                                  {...form.register(
+                                    `models.${index}.maxOutputTokens`,
+                                  )}
+                                  aria-invalid={!!errors?.maxOutputTokens}
+                                  aria-describedby={
+                                    errors?.maxOutputTokens
+                                      ? `${formId}-${model.id}-output-error`
+                                      : undefined
+                                  }
+                                />
+                                {errors?.maxOutputTokens && (
+                                  <FieldError
+                                    id={`${formId}-${model.id}-output-error`}
+                                  >
+                                    <Trans>
+                                      请输入 1 至 4294967295 的整数，或留空。
+                                    </Trans>
+                                  </FieldError>
+                                )}
+                              </Field>
+                            </div>
+                          </div>
+                        );
+                        if (editing && savedModel && onTest && onCancelTest) {
+                          const contextNum = model.contextWindow
+                            ? Number(model.contextWindow)
+                            : null;
+                          const outputNum = model.maxOutputTokens
+                            ? Number(model.maxOutputTokens)
+                            : null;
+                          return (
+                            <li key={row.rowKey}>
+                              <LlmModelProbeRow
+                                id={`${formId}-model-${model.id}`}
+                                paramsId={`${formId}-parameters-${model.id}`}
+                                connection={editing}
+                                model={model}
+                                contextWindow={
+                                  contextNum && Number.isFinite(contextNum)
+                                    ? contextNum
+                                    : null
+                                }
+                                maxOutputTokens={
+                                  outputNum && Number.isFinite(outputNum)
+                                    ? outputNum
+                                    : null
+                                }
+                                open={openProbeModel === model.id}
+                                onOpenChange={(open) => {
+                                  setOpenProbeModel(open ? model.id : null);
+                                  if (open) setModelOptions(null);
+                                }}
+                                paramsOpen={isOpen}
+                                onParamsToggle={() => {
+                                  const next = isOpen ? null : model.id;
+                                  setModelOptions(next);
+                                  if (next) setOpenProbeModel(null);
+                                }}
+                                paramsContent={paramsEditor}
+                                isDefault={
+                                  defaultModel?.connectionId === editing.id &&
+                                  defaultModel.modelId === savedModel.id
+                                }
+                                progress={
+                                  probeRun?.connectionId === editing.id &&
+                                  probeRun.modelId === savedModel.id &&
+                                  probeRun.revision === editing.revision
+                                    ? probeRun
+                                    : null
+                                }
+                                busy={busy}
+                                editorLocked={editorLocked}
+                                onDefault={
+                                  onDefault
+                                    ? () =>
+                                        onDefault({
+                                          connectionId: editing.id,
+                                          modelId: savedModel.id,
+                                        })
+                                    : undefined
+                                }
+                                onRemove={() => removeModel(index)}
+                                onCancel={onCancelTest}
+                                onTest={() => onTest(editing, savedModel)}
+                              />
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={row.rowKey} className="px-3 py-2">
+                            <Collapsible
+                              open={isOpen}
+                              onOpenChange={(open) => {
+                                setModelOptions(open ? model.id : null);
+                                if (open) setOpenProbeModel(null);
+                              }}
                             >
-                              选择模型
-                            </Trans>
-                          ) : (
-                            <Trans comment="使用当前连接表单的地址和凭据获取模型列表">
-                              获取模型列表
-                            </Trans>
-                          )}
-                        </Button>
+                              <div className="flex items-center gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <LlmModelLabel model={model} />
+                                  {capacityText ? (
+                                    <p className="text-xs text-muted-foreground">
+                                      {capacityText}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                <CollapsibleTrigger
+                                  id={`${formId}-parameters-${model.id}`}
+                                  render={
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                    />
+                                  }
+                                  disabled={editorLocked}
+                                  aria-label={t({
+                                    message: `模型参数 ${model.name}`,
+                                    comment:
+                                      "展开或收起当前模型的思考强度与容量参数，变量为模型名称",
+                                  })}
+                                >
+                                  <SlidersHorizontalIcon
+                                    data-icon="inline-start"
+                                    aria-hidden
+                                  />
+                                  <Trans comment="展开单个模型的推理与容量参数">
+                                    参数
+                                  </Trans>
+                                </CollapsibleTrigger>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="text-muted-foreground hover:text-destructive"
+                                  disabled={editorLocked}
+                                  aria-label={t`移除模型 ${model.name}`}
+                                  onClick={() => removeModel(index)}
+                                >
+                                  <TrashIcon aria-hidden />
+                                </Button>
+                              </div>
+                              <CollapsibleContent>
+                                <div className="mt-3 border-t border-border/60 pt-3">
+                                  {paramsEditor}
+                                </div>
+                              </CollapsibleContent>
+                            </Collapsible>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : models.length ? (
+                    <AppState
+                      kind="search"
+                      compact
+                      className="min-h-24"
+                      title={<Trans>当前筛选下没有匹配的模型。</Trans>}
+                      actions={
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          disabled={
-                            editorLocked ||
-                            models.length >= MAX_CONNECTION_MODELS
-                          }
-                          onClick={() => setManualOpen(true)}
+                          onClick={() => {
+                            setModelQuery("");
+                            modelSearch.current?.focus();
+                          }}
                         >
-                          <PlusIcon data-icon="inline-start" aria-hidden />
-                          <Trans comment="打开手动添加模型弹窗">添加模型</Trans>
+                          <Trans>清除搜索</Trans>
                         </Button>
-                      </div>
-                    </div>
-
-                    {fetchingRemote && !catalogOpen ? (
-                      <p
-                        role="status"
-                        className="text-sm text-muted-foreground"
-                      >
-                        <Trans>正在获取模型列表…</Trans>
-                      </p>
-                    ) : autoAdded?.added ? (
-                      <p
-                        role="status"
-                        className="text-sm text-muted-foreground"
-                      >
-                        <Plural
-                          value={autoAdded.added}
-                          one="已自动加入 # 个模型"
-                          other="已自动加入 # 个模型"
-                        />
-                      </p>
-                    ) : null}
-                    {!!autoAdded?.omitted && (
-                      <p className="text-sm text-muted-foreground">
-                        <Plural
-                          value={autoAdded.omitted}
-                          one="首次加入时已达容量上限，另有 # 个模型可在选择器中查看。"
-                          other="首次加入时已达容量上限，另有 # 个模型可在选择器中查看。"
-                        />
-                      </p>
-                    )}
-                    {listError && !catalogOpen ? (
-                      <Alert variant="destructive">
-                        <AlertDescription>{listError}</AlertDescription>
-                      </Alert>
-                    ) : null}
-                    {remote?.length === 0 &&
-                    !listError &&
-                    !fetchingRemote &&
-                    !catalogEntries.length ? (
-                      <p
-                        role="status"
-                        className="text-sm text-muted-foreground"
-                      >
-                        <Trans>服务未返回模型，可手动添加。</Trans>
-                      </p>
-                    ) : null}
-                    {models.length >= MAX_CONNECTION_MODELS ? (
-                      <p className="text-xs text-muted-foreground">
-                        <Trans>
-                          每个连接最多配置 {MAX_CONNECTION_MODELS} 个模型。
-                        </Trans>
-                      </p>
-                    ) : null}
-                    {models.length > 1 || modelQuery ? (
-                      <SearchInput
-                        ref={modelSearch}
-                        value={modelQuery}
-                        disabled={editorLocked}
-                        aria-label={t({
-                          message: "搜索模型",
-                          comment: "按名称或模型 ID 筛选当前连接草稿中的模型",
-                        })}
-                        placeholder={t({
-                          message: "搜索已添加模型…",
-                          comment: "已添加模型搜索框提示",
-                        })}
-                        onValueChange={setModelQuery}
-                      />
-                    ) : null}
-
-                    {visibleModelRows.length ? (
-                      <ul className="list-disc divide-y divide-border/70 rounded-lg border border-border marker:text-transparent">
-                        {visibleModelRows.map(({ row, model, index }) => {
-                          const errors = form.formState.errors.models?.[index];
-                          const isOpen = modelOptions === model.id;
-                          const capacityText = [
-                            model.contextWindow
-                              ? t({
-                                  comment: "模型上下文长度摘要",
-                                  message: `上下文 ${compactTokens(Number(model.contextWindow))}`,
-                                })
-                              : null,
-                            model.maxOutputTokens
-                              ? t({
-                                  comment: "模型最大输出长度摘要",
-                                  message: `输出 ${compactTokens(Number(model.maxOutputTokens))}`,
-                                })
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ");
-                          return (
-                            <li key={row.rowKey} className="px-3 py-2">
-                              <Collapsible
-                                open={isOpen}
-                                onOpenChange={(open) =>
-                                  setModelOptions(open ? model.id : null)
-                                }
-                              >
-                                <div className="flex items-center gap-2">
-                                  <div className="min-w-0 flex-1">
-                                    <LlmModelLabel model={model} />
-                                    {capacityText ? (
-                                      <p className="text-xs text-muted-foreground">
-                                        {capacityText}
-                                      </p>
-                                    ) : null}
-                                  </div>
-                                  <CollapsibleTrigger
-                                    id={`${formId}-parameters-${model.id}`}
-                                    render={
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                      />
-                                    }
-                                    disabled={editorLocked}
-                                    aria-label={t({
-                                      message: `模型参数 ${model.name}`,
-                                      comment:
-                                        "展开或收起当前模型的思考强度与容量参数，变量为模型名称",
-                                    })}
-                                  >
-                                    <SlidersHorizontalIcon
-                                      data-icon="inline-start"
-                                      aria-hidden
-                                    />
-                                    <Trans comment="展开单个模型的推理与容量参数">
-                                      参数
-                                    </Trans>
-                                  </CollapsibleTrigger>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="text-muted-foreground hover:text-destructive"
-                                    disabled={editorLocked}
-                                    aria-label={t`移除模型 ${model.name}`}
-                                    onClick={() => removeModel(index)}
-                                  >
-                                    <Trans comment="从连接草稿中移除一个模型">
-                                      移除
-                                    </Trans>
-                                  </Button>
-                                </div>
-                                <CollapsibleContent>
-                                  <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
-                                    <Controller
-                                      control={form.control}
-                                      name={`models.${index}.reasoning`}
-                                      render={({ field }) => (
-                                        <ReasoningSelect
-                                          id={`${formId}-${model.id}-reasoning`}
-                                          model={{
-                                            ...model,
-                                            reasoning: field.value,
-                                          }}
-                                          protocol={protocol}
-                                          catalog={reasoningCatalog}
-                                          disabled={busy || !!pendingSave}
-                                          onChange={field.onChange}
-                                          onBlur={field.onBlur}
-                                          inputRef={field.ref}
-                                        />
-                                      )}
-                                    />
-                                    <div className="grid gap-3 sm:grid-cols-2">
-                                      <Field
-                                        data-invalid={!!errors?.contextWindow}
-                                      >
-                                        <FieldLabel
-                                          htmlFor={`${formId}-${model.id}-context`}
-                                        >
-                                          <Trans>
-                                            上下文窗口（tokens，可选）
-                                          </Trans>
-                                        </FieldLabel>
-                                        <Input
-                                          type="text"
-                                          inputMode="numeric"
-                                          id={`${formId}-${model.id}-context`}
-                                          disabled={busy}
-                                          placeholder={t`未知`}
-                                          {...form.register(
-                                            `models.${index}.contextWindow`,
-                                          )}
-                                          aria-invalid={!!errors?.contextWindow}
-                                          aria-describedby={
-                                            errors?.contextWindow
-                                              ? `${formId}-${model.id}-context-error`
-                                              : undefined
-                                          }
-                                        />
-                                        {errors?.contextWindow && (
-                                          <FieldError
-                                            id={`${formId}-${model.id}-context-error`}
-                                          >
-                                            <Trans>
-                                              请输入 1 至 4294967295
-                                              的整数，或留空。
-                                            </Trans>
-                                          </FieldError>
-                                        )}
-                                      </Field>
-                                      <Field
-                                        data-invalid={!!errors?.maxOutputTokens}
-                                      >
-                                        <FieldLabel
-                                          htmlFor={`${formId}-${model.id}-output`}
-                                        >
-                                          <Trans>
-                                            输出上限（tokens，可选）
-                                          </Trans>
-                                        </FieldLabel>
-                                        <Input
-                                          type="text"
-                                          inputMode="numeric"
-                                          id={`${formId}-${model.id}-output`}
-                                          disabled={busy}
-                                          placeholder={t`服务商默认`}
-                                          {...form.register(
-                                            `models.${index}.maxOutputTokens`,
-                                          )}
-                                          aria-invalid={
-                                            !!errors?.maxOutputTokens
-                                          }
-                                          aria-describedby={
-                                            errors?.maxOutputTokens
-                                              ? `${formId}-${model.id}-output-error`
-                                              : undefined
-                                          }
-                                        />
-                                        {errors?.maxOutputTokens && (
-                                          <FieldError
-                                            id={`${formId}-${model.id}-output-error`}
-                                          >
-                                            <Trans>
-                                              请输入 1 至 4294967295
-                                              的整数，或留空。
-                                            </Trans>
-                                          </FieldError>
-                                        )}
-                                      </Field>
-                                    </div>
-                                  </div>
-                                </CollapsibleContent>
-                              </Collapsible>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : models.length ? (
-                      <AppState
-                        kind="search"
-                        compact
-                        className="min-h-24"
-                        title={<Trans>当前筛选下没有匹配的模型。</Trans>}
-                        actions={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setModelQuery("");
-                              modelSearch.current?.focus();
-                            }}
-                          >
-                            <Trans>清除搜索</Trans>
-                          </Button>
-                        }
-                      />
-                    ) : (
-                      <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
-                        <Trans>
-                          尚未添加模型。可点击「获取模型列表」自动拉取，或手动添加。
-                        </Trans>
-                      </p>
-                    )}
-                  </section>
-                </FieldSet>
+                      }
+                    />
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
+                      <Trans>
+                        尚未添加模型。可点击「获取模型列表」自动拉取，或手动添加。
+                      </Trans>
+                    </p>
+                  )}
+                </section>
               </div>
 
-              <DialogFooter className="shrink-0 border-t border-border/70 px-6 py-3.5">
+              <DialogFooter className="shrink-0 border-t border-border/70 px-6 py-3.5 sm:items-center">
+                {editing && onDelete ? (
+                  <AlertDialog
+                    open={confirmDelete}
+                    onOpenChange={(open) => {
+                      if (busy) return;
+                      if (open) setDeleteError(null);
+                      setConfirmDelete(open);
+                    }}
+                  >
+                    <AlertDialogTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="mr-auto text-muted-foreground hover:text-destructive"
+                          disabled={busy || !!pendingSave}
+                        />
+                      }
+                    >
+                      <Trans comment="删除 LLM 连接">删除</Trans>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle className="wrap-anywhere">
+                          <Trans comment="连接名称出现在删除确认标题中">
+                            删除连接「{editing.name}」？
+                          </Trans>
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          <Trans>
+                            将删除此连接及其密钥，此连接下的模型配置和能力测试记录也会删除。
+                          </Trans>
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      {deleteError ? (
+                        <p role="alert" className="text-sm text-destructive">
+                          {deleteError}
+                        </p>
+                      ) : null}
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={busy}>
+                          <Trans comment="放弃删除并关闭确认">取消</Trans>
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void confirmRemoveConnection()}
+                        >
+                          <Trans comment="确认删除 LLM 连接">删除连接</Trans>
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"
                   data-skip-key-discovery
-                  disabled={mutating || !!pendingSave}
+                  disabled={
+                    mutating || externalBusy || probing || !!pendingSave
+                  }
                   onClick={handleRequestClose}
                 >
                   <Trans comment="取消添加或编辑连接">取消</Trans>

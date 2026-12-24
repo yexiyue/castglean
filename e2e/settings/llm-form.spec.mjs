@@ -41,11 +41,10 @@ try {
   assert.equal(await page.evaluate(() => JSON.stringify({ local: localStorage, session: sessionStorage }).includes("fixture-secret")), false);
   await page.evaluate(() => { window.fixture.failLlmSave = false; });
   await page.getByRole("button", { name: "重试原保存" }).click();
-  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^测试连接/ }).waitFor();
   const writes = await page.evaluate(() => window.fixture.calls.filter((call) => call.command === "llm_update_connection"));
   assert.deepEqual(writes.map((call) => call.args.change.credential), [{ kind: "replace", value: "fixture-secret" }, { kind: "replace", value: "fixture-secret" }]);
   assert.equal(writes[0].args.operationId, writes[1].args.operationId);
-  await page.getByRole("button", { name: "返回连接列表", exact: true }).click();
   await page.getByRole("button", { name: "添加连接", exact: true }).click();
   await page.getByRole("radio", { name: "自定义连接", exact: true }).click();
   assert.equal(await page.getByLabel("API 密钥").inputValue(), "");
@@ -62,7 +61,7 @@ try {
   await close.getByText("设置草稿或保存结果尚未确认；关闭后草稿、密钥输入及原请求身份会丢失。").waitFor();
   await close.getByRole("button", { name: "继续使用" }).click();
   await page.getByRole("button", { name: "重试原保存" }).click();
-  await page.getByRole("button", { name: "编辑连接", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^回执丢失测试/ }).waitFor();
   const replay = await page.evaluate(() => ({ calls: window.fixture.calls.filter((call) => call.command === "llm_update_connection"), writes: window.fixture.llmWrites }));
   assert.equal(replay.writes, 2);
   assert.deepEqual(replay.calls[2].args, replay.calls[3].args);
