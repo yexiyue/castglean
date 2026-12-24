@@ -4,6 +4,9 @@ import type {
   BatchChapter_Serialize,
   BatchStatus,
   ChapterStage,
+  ListeningBatch_Serialize,
+  Progress_Serialize,
+  RunStatus,
 } from "@/lib/bindings";
 
 const stages: Record<ChapterStage, MessageDescriptor> = {
@@ -47,4 +50,37 @@ export function listeningStage(
   )
     return i18n._(msg`待继续`);
   return i18n._(stages[chapter.stage]);
+}
+
+export function analysisTaskLabel(
+  status: RunStatus,
+  progress: Progress_Serialize | null,
+  readFailed: boolean,
+  i18n: I18n,
+): string {
+  if (status === "cancelled") return i18n._(msg`分析已取消`);
+  if (status === "interrupted") return i18n._(msg`分析已中断`);
+  if (status === "failed") return i18n._(msg`分析失败`);
+  if (status === "succeeded") return i18n._(msg`分析已完成`);
+  if (status === "cancelling") return i18n._(msg`正在停止`);
+  if (status !== "running") return i18n._(msg`等待开始`);
+  if (readFailed) return i18n._(msg`暂时无法读取分析进度`);
+  if (progress && progress.total > 0 && progress.completed === progress.total)
+    return i18n._(msg`正在保存分析结果…`);
+  if (progress?.agent) {
+    return progress.agent.stage === "review"
+      ? i18n._(msg`正在预审`)
+      : i18n._(msg`正在标注`);
+  }
+  return i18n._(msg`正在准备分析…`);
+}
+
+export function batchStatusText(
+  batch: Pick<ListeningBatch_Serialize, "status" | "failed">,
+  i18n: I18n,
+): string | null {
+  if (batch.status === "stopped") return i18n._(msg`已停止`);
+  if (batch.status === "interrupted") return i18n._(msg`已中断`);
+  if (batch.failed > 0) return i18n._(msg`${batch.failed} 章失败`);
+  return null;
 }

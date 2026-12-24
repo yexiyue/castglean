@@ -1,8 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
-  Activity,
   type CSSProperties,
   useCallback,
   useEffect,
@@ -40,7 +39,7 @@ import {
   UserVoiceIcon,
 } from "@/components/icons";
 import { InspectorHeader } from "@/components/inspector-header";
-import { BatchResult } from "@/components/listening/batch-progress";
+import { ListeningBatchBanner } from "@/components/listening/batch-progress";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
 import { ChapterAudioSettings } from "@/components/projects/chapter-audio-settings";
@@ -285,27 +284,6 @@ export function ImportedWorkspace({
   );
   const inspectorTab = useRef<HTMLButtonElement>(null);
   const assistantTab = useRef<HTMLButtonElement>(null);
-  const listeningHeading = useRef<HTMLHeadingElement>(null);
-  const listeningAnalysis = useRouterState({
-    select: (state) => state.location.state.listeningAnalysis,
-  });
-  const listeningTarget =
-    visible &&
-    !inCharacterCenter &&
-    !reader.readOnly &&
-    listeningAnalysis?.projectId === project.id
-      ? listeningAnalysis
-      : null;
-  const listeningDetails =
-    assistantColumnOpen && rightView === "assistant" ? listeningTarget : null;
-  const openListeningPane = useEffectEvent(() => openChapterPanel("assistant"));
-  useEffect(() => {
-    if (listeningTarget) openListeningPane();
-  }, [listeningTarget]);
-  useEffect(() => {
-    if (listeningDetails)
-      listeningHeading.current?.focus({ preventScroll: true });
-  }, [listeningDetails]);
   const index = project.chapters.indexOf(chapter);
   const source = project.sources.find((s) => s.id === chapter.sourceId);
   const [display, setDisplay] = useWorkspaceState<"compact" | "original">(
@@ -2365,32 +2343,7 @@ export function ImportedWorkspace({
                   </TabsList>
                   <div className="flex min-w-0 items-center gap-1">
                     {rightView === "assistant" ? (
-                      listeningDetails ? (
-                        <IconAction
-                          label={t({
-                            comment:
-                              "Returns from continuous listening details to the open assistant conversation",
-                            message: "返回会话",
-                          })}
-                          onClick={() => {
-                            void navigate({
-                              to: ".",
-                              search: true,
-                              state: (previous) => ({
-                                ...previous,
-                                listeningAnalysis: undefined,
-                              }),
-                              replace: true,
-                              resetScroll: false,
-                            });
-                            assistantTab.current?.focus();
-                          }}
-                        >
-                          <ArrowLeftIcon />
-                        </IconAction>
-                      ) : (
-                        <SessionPalette key={ai.projectId} ai={ai} />
-                      )
+                      <SessionPalette key={ai.projectId} ai={ai} />
                     ) : (
                       <>
                         {ai.failure && (
@@ -2523,101 +2476,89 @@ export function ImportedWorkspace({
                   render={<div />}
                   className="flex min-h-0 flex-col overflow-hidden text-base"
                 >
-                  {listeningDetails && (
-                    <div className="min-h-0 flex-1 overflow-y-auto p-3">
-                      <h2
-                        ref={listeningHeading}
-                        tabIndex={-1}
-                        className="mb-2 w-fit text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                      >
-                        <Trans>连续收听</Trans>
-                      </h2>
-                      <BatchResult
-                        projectId={listeningDetails.projectId}
-                        batchId={listeningDetails.batchId}
-                      />
-                    </div>
-                  )}
-                  <Activity mode={listeningTarget ? "hidden" : "visible"}>
-                    <AgentWorkspace
-                      key={ai.sessionId}
-                      resultVersion={`${project.revision}:${snapshot?.revision}:${panel}:${splitReference?.id ?? ""}`}
-                      ai={ai}
-                      projectId={project.id}
-                      retryDisabled={!selectedModel || needsModelConfirmation}
-                      chapterTitle={(id) =>
-                        project.chapters.find((item) => item.id === id)?.title
-                      }
-                      onReview={(reference, trigger) =>
-                        void reviewResult(reference, trigger)
-                      }
-                      domain={{
-                        playChapter: (index, status) =>
-                          player.start(index, status, { follow: true }),
-                        projectRevision: project.revision,
-                        selectionChapterId: chapter.id,
-                        listen:
-                          analysisVersion && audio.desktop
-                            ? {
-                                chapterId: chapter.id,
-                                versionId: analysisVersion,
-                                label: listening.label,
-                                issue: listening.issue,
-                                disabled: listening.disabled,
-                                start: listening.start,
-                              }
-                            : undefined,
-                        onReviewSelection: (suggestion) =>
-                          void assignSelection(
-                            suggestion.target.range,
-                            suggestion,
-                          ),
-                        onReanalyze: attributionUnavailable
-                          ? undefined
-                          : reanalyzeChapter,
-                        structureOperations: structure,
-                        candidateOperations,
-                        onStructureChange: changed,
-                        onAnalysisSaved: async () => {
-                          if (
-                            !workspaceMounted.current ||
-                            currentChapter.current !== chapter.id
-                          )
-                            throw new Error("chapter_changed");
-                          await analysis.reload();
-                          if (
-                            workspaceMounted.current &&
-                            currentChapter.current === chapter.id
-                          )
-                            await audio.refresh();
-                        },
-                        targetName: (target) =>
-                          target.kind === "narrator"
-                            ? undefined
-                            : characters.find(
-                                (item) => item.id === target.character_id,
-                              )?.displayName,
-                      }}
-                      welcome={assistantSuggestions}
-                      composer={
-                        <>
-                          {feedback("assistant")}
-                          <WorkspaceAssistantComposer
-                            draft={assistantDrafts[ai.sessionId] ?? ""}
-                            onDraftChange={changeAssistantDraft}
-                            assistant={assistant}
-                            commands={assistantCommands}
-                            context={context}
-                            contextTitleForDraft={contextTitleForDraft}
-                            clearReference={clearReference}
-                            onOpenSettings={(returnFocusTo) =>
-                              openSettings("models", returnFocusTo)
+                  <ListeningBatchBanner
+                    projectId={reader.readOnly ? undefined : project.id}
+                    configuration={configuration}
+                    settingsReady={settingsReady}
+                  />
+                  <AgentWorkspace
+                    key={ai.sessionId}
+                    resultVersion={`${project.revision}:${snapshot?.revision}:${panel}:${splitReference?.id ?? ""}`}
+                    ai={ai}
+                    projectId={project.id}
+                    retryDisabled={!selectedModel || needsModelConfirmation}
+                    chapterTitle={(id) =>
+                      project.chapters.find((item) => item.id === id)?.title
+                    }
+                    onReview={(reference, trigger) =>
+                      void reviewResult(reference, trigger)
+                    }
+                    domain={{
+                      playChapter: (index, status) =>
+                        player.start(index, status, { follow: true }),
+                      projectRevision: project.revision,
+                      selectionChapterId: chapter.id,
+                      listen:
+                        analysisVersion && audio.desktop
+                          ? {
+                              chapterId: chapter.id,
+                              versionId: analysisVersion,
+                              label: listening.label,
+                              issue: listening.issue,
+                              disabled: listening.disabled,
+                              start: listening.start,
                             }
-                          />
-                        </>
-                      }
-                    />
-                  </Activity>
+                          : undefined,
+                      onReviewSelection: (suggestion) =>
+                        void assignSelection(
+                          suggestion.target.range,
+                          suggestion,
+                        ),
+                      onReanalyze: attributionUnavailable
+                        ? undefined
+                        : reanalyzeChapter,
+                      structureOperations: structure,
+                      candidateOperations,
+                      onStructureChange: changed,
+                      onAnalysisSaved: async () => {
+                        if (
+                          !workspaceMounted.current ||
+                          currentChapter.current !== chapter.id
+                        )
+                          throw new Error("chapter_changed");
+                        await analysis.reload();
+                        if (
+                          workspaceMounted.current &&
+                          currentChapter.current === chapter.id
+                        )
+                          await audio.refresh();
+                      },
+                      targetName: (target) =>
+                        target.kind === "narrator"
+                          ? undefined
+                          : characters.find(
+                              (item) => item.id === target.character_id,
+                            )?.displayName,
+                    }}
+                    welcome={assistantSuggestions}
+                    composer={
+                      <>
+                        {feedback("assistant")}
+                        <WorkspaceAssistantComposer
+                          draft={assistantDrafts[ai.sessionId] ?? ""}
+                          onDraftChange={changeAssistantDraft}
+                          assistant={assistant}
+                          commands={assistantCommands}
+                          context={context}
+                          contextTitleForDraft={contextTitleForDraft}
+                          clearReference={clearReference}
+                          onOpenSettings={(returnFocusTo) =>
+                            openSettings("models", returnFocusTo)
+                          }
+                        />
+                      </>
+                    }
+                  />
                 </TabsContent>
               </Tabs>
             </aside>

@@ -3,30 +3,27 @@ import { useState } from "react";
 import { BatchSummary } from "@/components/listening/batch-progress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useBatchAction } from "@/hooks/use-listening-batch";
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
 import { commands } from "@/lib/bindings";
 import { startListeningRange } from "@/lib/listening-batch-start";
 
 export function QueueProduction({
   queue: { workspace, chapters, batch, refresh, failed: readFailed },
-  viewAnalysis,
 }: {
   queue: Pick<
     PlaybackQueueState,
     "workspace" | "chapters" | "batch" | "refresh" | "failed"
   >;
-  viewAnalysis: (projectId: string, batchId: string) => void;
 }) {
   const { t } = useLingui();
   const at =
     workspace?.chapters.findIndex((c) => c.id === workspace.chapterId) ?? -1;
   const remaining = !workspace || at < 0 ? 0 : workspace.chapters.length - at;
   const [count, setCount] = useState(String(Math.min(3, remaining)));
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { busy, failed, run: submit } = useBatchAction(refresh);
   const running = batch?.status === "running";
   const resumable = batch && !running && batch.ready < batch.total;
-  const showAnalysis = batch && Object.keys(batch.analysisJobs).length > 0;
   // A completed single chapter in a longer book already has its own row.
   const hasSummary =
     batch &&
@@ -36,28 +33,8 @@ export function QueueProduction({
       !chapters ||
       chapters.length <= 1 ||
       !chapters.some((chapter) => chapter.id === batch.chapters[0]?.chapterId));
-  if (
-    !hasSummary &&
-    !showAnalysis &&
-    !batch?.settingsSaveFailed &&
-    !readFailed &&
-    remaining < 2
-  )
+  if (!hasSummary && !batch?.settingsSaveFailed && !readFailed && remaining < 2)
     return null;
-
-  async function submit(action: () => Promise<unknown>) {
-    if (busy) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      await action();
-      await refresh();
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
   const size = Number(count);
   const canProduce = !busy && workspace?.settingsReady;
   const canStart =
@@ -66,21 +43,10 @@ export function QueueProduction({
     <footer className="grid shrink-0 gap-2 border-t px-3.5 py-2.5">
       {batch && (
         <>
-          {(hasSummary || showAnalysis) && (
+          {hasSummary && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {hasSummary && <BatchSummary batch={batch} />}
+              <BatchSummary batch={batch} />
               <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
-                {showAnalysis && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => viewAnalysis(batch.projectId, batch.id)}
-                  >
-                    <Trans comment="Opens the continuous listening batch's speaker analysis in the project assistant">
-                      查看分析
-                    </Trans>
-                  </Button>
-                )}
                 {workspace && (running || resumable) && (
                   <Button
                     size="xs"

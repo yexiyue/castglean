@@ -7,6 +7,7 @@ import { parseToolResult } from "@/components/assistant-ui/tools/tool-result";
 import { taskStateOf } from "@/components/assistant-ui/utils/task";
 import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import type { RunStatus } from "@/lib/bindings";
+import { analysisTaskLabel } from "@/lib/listening-status";
 
 const chapterList = z.array(z.string()).min(1).max(8);
 const chapterResults = z.object({
@@ -89,7 +90,7 @@ export function ChapterAnalysisTask({
   chapterTitle: string;
   status: RunStatus;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const active = status === "running" || status === "cancelling";
   const showProgress =
     active ||
@@ -101,31 +102,7 @@ export function ChapterAnalysisTask({
     [showProgress, jobId],
   );
   const { progress, readFailed } = useAnalysisProgress(target, active);
-
-  let label = t`等待开始`;
-  if (status === "cancelled") {
-    label = t`分析已取消`;
-  } else if (status === "interrupted" || status === "failed") {
-    label = status === "interrupted" ? t`分析已中断` : t`分析失败`;
-  } else if (status === "succeeded") {
-    label = t`分析已完成`;
-  } else if (active) {
-    if (status === "cancelling") {
-      label = t`正在停止`;
-    } else if (readFailed) {
-      label = t`暂时无法读取分析进度`;
-    } else if (
-      progress &&
-      progress.total > 0 &&
-      progress.completed === progress.total
-    ) {
-      label = t`正在保存分析结果…`;
-    } else if (progress?.agent) {
-      label = progress.agent.stage === "review" ? t`正在预审` : t`正在标注`;
-    } else {
-      label = t`正在准备分析…`;
-    }
-  }
+  const label = analysisTaskLabel(status, progress, readFailed, i18n);
 
   const title = chapterTitle ? t`章节分析 · ${chapterTitle}` : t`章节分析`;
   const windows = showProgress && progress && progress.total > 0 && (

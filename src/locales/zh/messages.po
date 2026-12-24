@@ -210,6 +210,7 @@ msgstr "{0} 章 · 新增 {1} · 移除 {2}"
 
 #. placeholder {0}: batch.failed
 #: src/components/listening/batch-progress.tsx
+#: src/lib/listening-status.ts
 msgid "{0} 章失败"
 msgstr "{0} 章失败"
 
@@ -1622,6 +1623,7 @@ msgstr "停止测试 {0}（{stepLabel}）"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 #: src/components/assistant-ui/input/session-input.tsx
+#: src/components/listening/batch-progress.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/playback-queue-production.tsx
 msgid "停止生成"
@@ -1847,6 +1849,7 @@ msgstr "关闭思考"
 #~ msgid "关闭情绪结果"
 #~ msgstr "关闭情绪结果"
 
+#: src/components/listening/batch-progress.tsx
 #: src/components/projects/workspace-read-failure.tsx
 #: src/components/ui/toast.tsx
 msgid "关闭提示"
@@ -2124,10 +2127,11 @@ msgid "分析依据与边界"
 msgstr "分析依据与边界"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "分析失败"
 msgstr "分析失败"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "分析已中断"
 msgstr "分析已中断"
 
@@ -2135,7 +2139,7 @@ msgstr "分析已中断"
 #~ msgid "分析已停止。"
 #~ msgstr "分析已停止。"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "分析已取消"
 msgstr "分析已取消"
 
@@ -2143,7 +2147,7 @@ msgstr "分析已取消"
 msgid "分析已失效"
 msgstr "分析已失效"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "分析已完成"
 msgstr "分析已完成"
 
@@ -3143,6 +3147,10 @@ msgstr "后台任务尚未结束，关闭后任务将停止；已保存的音色
 #: src/components/window-close-guard.tsx
 msgid "后台任务尚未结束，请稍后安装更新。"
 msgstr "后台任务尚未结束，请稍后安装更新。"
+
+#: src/components/listening/batch-progress.tsx
+msgid "后台收听任务"
+msgstr "后台收听任务"
 
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "后续片段尚未生成。"
@@ -4236,8 +4244,8 @@ msgstr "工程首页"
 #~ msgid "已下载"
 #~ msgstr "已下载"
 
-#: src/components/listening/batch-progress.tsx
 #: src/components/projects/production-results.tsx
+#: src/lib/listening-status.ts
 msgid "已中断"
 msgstr "已中断"
 
@@ -4335,9 +4343,9 @@ msgstr "已保留原来的界面语言，请检查连接后重试。"
 
 #. 模型探测已被停止
 #: src/components/assistant-ui/thread/subagent-panel.tsx
-#: src/components/listening/batch-progress.tsx
 #: src/components/projects/production-results.tsx
 #: src/components/settings/llm-model-probe-row.tsx
+#: src/lib/listening-status.ts
 msgid "已停止"
 msgstr "已停止"
 
@@ -7102,6 +7110,7 @@ msgstr "暂时关闭"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/lib/listening-status.ts
 msgid "暂时无法读取分析进度"
 msgstr "暂时无法读取分析进度"
 
@@ -7512,6 +7521,7 @@ msgstr "未能读取助手模型。"
 msgid "未能读取待检查项"
 msgstr "未能读取待检查项"
 
+#: src/components/listening/batch-progress.tsx
 #: src/components/projects/playback-queue-production.tsx
 msgid "未能读取或更新连续收听任务"
 msgstr "未能读取或更新连续收听任务"
@@ -7819,8 +7829,8 @@ msgstr "查看"
 
 #. Opens the continuous listening batch's speaker analysis in the project assistant
 #: src/components/projects/playback-queue-production.tsx
-msgid "查看分析"
-msgstr "查看分析"
+#~ msgid "查看分析"
+#~ msgstr "查看分析"
 
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看分析结果"
@@ -8444,7 +8454,7 @@ msgstr "正在保存"
 msgid "正在保存…"
 msgstr "正在保存…"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "正在保存分析结果…"
 msgstr "正在保存分析结果…"
 
@@ -8467,7 +8477,7 @@ msgstr "正在保存音色包"
 
 #: src/components/assistant-ui/input/session-input.tsx
 #: src/components/assistant-ui/tools/casting-plan.tsx
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "正在停止"
 msgstr "正在停止"
 
@@ -8489,7 +8499,7 @@ msgstr "正在停止…"
 msgid "正在准备 CUDA 运行库…"
 msgstr "正在准备 CUDA 运行库…"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "正在准备分析…"
 msgstr "正在准备分析…"
 
@@ -8510,6 +8520,7 @@ msgstr "正在准备工作区，请稍候。"
 msgid "正在准备所需资源，请稍候。"
 msgstr "正在准备所需资源，请稍候。"
 
+#: src/components/listening/batch-progress.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/hooks/use-chapter-listening.ts
 msgid "正在准备收听"
@@ -8767,6 +8778,7 @@ msgstr "正在查看当前版本"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/lib/listening-status.ts
 msgid "正在标注"
 msgstr "正在标注"
 
@@ -9047,6 +9059,7 @@ msgstr "正在重试…"
 
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/lib/listening-status.ts
 msgid "正在预审"
 msgstr "正在预审"
 
@@ -10345,7 +10358,7 @@ msgstr "等待子任务输出…"
 msgid "等待工具输入"
 msgstr "等待工具输入"
 
-#: src/components/assistant-ui/tools/chapter-analysis-task.tsx
+#: src/lib/listening-status.ts
 msgid "等待开始"
 msgstr "等待开始"
 
@@ -10597,6 +10610,7 @@ msgstr "继续准备前会重新确认资源需求。"
 #~ msgid "继续分析"
 #~ msgstr "继续分析"
 
+#: src/components/listening/batch-progress.tsx
 #: src/components/projects/playback-queue-production.tsx
 msgid "继续制作"
 msgstr "继续制作"
@@ -12116,8 +12130,8 @@ msgstr "返回上一级"
 
 #. Returns from continuous listening details to the open assistant conversation
 #: src/components/projects/imported-workspace.tsx
-msgid "返回会话"
-msgstr "返回会话"
+#~ msgid "返回会话"
+#~ msgstr "返回会话"
 
 #. 取消当前草稿并返回供应商选择
 #: src/components/settings/llm-settings.tsx
@@ -12358,7 +12372,7 @@ msgstr "连接配置版本不受支持，原文件已保留。"
 #~ msgid "连续播放"
 #~ msgstr "连续播放"
 
-#: src/components/projects/imported-workspace.tsx
+#: src/components/listening/batch-progress.tsx
 msgid "连续收听"
 msgstr "连续收听"
 

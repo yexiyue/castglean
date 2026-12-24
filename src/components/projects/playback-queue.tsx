@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AppState } from "@/components/app-state";
+import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
   ListMusicIcon,
   PlayIcon,
@@ -9,7 +9,10 @@ import {
   SkipForwardIcon,
   VolumeIcon,
 } from "@/components/icons";
-import { BatchCount } from "@/components/listening/batch-progress";
+import {
+  activeAnalysisJob,
+  BatchCount,
+} from "@/components/listening/batch-progress";
 import { ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import {
@@ -24,20 +27,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useAnalysisProgress } from "@/hooks/use-analysis-progress";
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
-import { listeningStage } from "@/lib/listening-status";
+import type { RunStatus } from "@/lib/bindings";
+import { analysisTaskLabel, listeningStage } from "@/lib/listening-status";
 import { cn } from "@/lib/utils";
 import { QueueProduction } from "./playback-queue-production";
-
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    listeningAnalysis?: {
-      projectId: string;
-      batchId: string;
-      requestId: string;
-    };
-  }
-}
 
 export function ChapterSkipButton({
   queue,
@@ -136,6 +131,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
       {chapters.map((chapter) => {
         const current = queue.target?.chapterId === chapter.id;
         const item = stages.get(chapter.id);
+        const analysisJob = batch ? activeAnalysisJob(batch, item) : undefined;
         return (
           <li
             key={chapter.id}
@@ -168,7 +164,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
               >
                 {chapter.title}
               </span>
-              {item && batch && (
+              {item && batch && !analysisJob && (
                 <span
                   className={cn(
                     "max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground",
@@ -179,6 +175,16 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
                 </span>
               )}
             </PlainButton>
+            {analysisJob && (
+              <div className="pr-2 pb-2 pl-7.5">
+                <ChapterAnalysisTask
+                  key={analysisJob.id}
+                  jobId={analysisJob.id}
+                  status={analysisJob.status}
+                  chapterTitle={chapter.title}
+                />
+              </div>
+            )}
             {rowError?.id === chapter.id && (
               <p
                 role="status"
@@ -194,12 +200,48 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
   );
 }
 
+function WaitingAnalysisLabel({
+  jobId,
+  status,
+}: {
+  jobId: string;
+  status: RunStatus;
+}) {
+  const { i18n } = useLingui();
+  const active = status === "running" || status === "cancelling";
+  const target = useMemo(
+    () => (active ? { type: "job" as const, id: jobId } : null),
+    [active, jobId],
+  );
+  const { progress, readFailed } = useAnalysisProgress(target, active);
+  const label = analysisTaskLabel(status, progress, readFailed, i18n);
+  if (
+    status === "running" &&
+    !readFailed &&
+    progress?.agent &&
+    progress.total > 0 &&
+    progress.completed < progress.total
+  ) {
+    return `${label} ${progress.completed}/${progress.total}`;
+  }
+  return label;
+}
+
 /** 左区只读状态：播放会话指向的章名与批次就绪章数。浮层打开时就绪章数只在浮层里显示。 */
 export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
   const { t, i18n } = useLingui();
   const { projectId, batch, open, waiting, target, waitingControl } = queue;
   if (!projectId) return null;
   const chapterTitle = waiting?.title ?? target?.chapterTitle;
+  const waitingAnalysisJob =
+    waitingControl &&
+    !waitingControl.mediaFailed &&
+    !queue.failed &&
+    !waitingControl.paused &&
+    batch &&
+    waiting
+      ? activeAnalysisJob(batch, waiting)
+      : undefined;
   function waitLabel() {
     if (waitingControl?.mediaFailed) return t`未能读取章节音频，请重试`;
     if (queue.failed) return t`无法更新收听进度`;
@@ -219,8 +261,16 @@ export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
         </span>
       )}
       {waitingControl && (
-        <span role="status" className="min-w-0 truncate">
-          {waitLabel()}
+        <span role="status" className="min-w-0 truncate tabular-nums">
+          {waitingAnalysisJob ? (
+            <WaitingAnalysisLabel
+              key={waitingAnalysisJob.id}
+              jobId={waitingAnalysisJob.id}
+              status={waitingAnalysisJob.status}
+            />
+          ) : (
+            waitLabel()
+          )}
         </span>
       )}
       {batch && batch.total > 1 && batch.ready < batch.total && !open && (
@@ -241,44 +291,15 @@ export function PlaybackQueue({
   progress?: React.ReactNode;
 }) {
   const { t } = useLingui();
-  const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
-  const openingAnalysis = useRef(false);
   const returningFocus = useRef(false);
   const { projectId, open, setOpen, workspace } = queue;
   if (!projectId) return null;
-  function viewAnalysis(projectId: string, batchId: string) {
-    const destination = {
-      to: "/project/$id",
-      params: { id: projectId },
-      search: { section: "chapters" },
-    } as const;
-    const location = router.state.location;
-    const sameReader =
-      location.pathname === router.buildLocation(destination).pathname &&
-      (location.search.section ?? "chapters") === "chapters";
-    openingAnalysis.current = sameReader;
-    setOpen(false);
-    void router.navigate({
-      ...destination,
-      replace: sameReader,
-      resetScroll: !sameReader,
-      state: (previous) => ({
-        ...previous,
-        listeningAnalysis: {
-          projectId,
-          batchId,
-          requestId: crypto.randomUUID(),
-        },
-      }),
-    });
-  }
   return (
     <Popover
       open={open}
       onOpenChange={(next, details) => {
         returningFocus.current = !next && details.reason === "escape-key";
-        if (next) openingAnalysis.current = false;
         setOpen(next);
       }}
     >
@@ -319,7 +340,6 @@ export function PlaybackQueue({
       </Tooltip>
       <PopoverContent
         ref={panel}
-        finalFocus={() => !openingAnalysis.current}
         initialFocus={(type) =>
           type === "keyboard"
             ? (panel.current?.querySelector<HTMLButtonElement>(
@@ -342,11 +362,7 @@ export function PlaybackQueue({
             {progress}
           </div>
         )}
-        <QueueProduction
-          key={workspace?.chapterId}
-          queue={queue}
-          viewAnalysis={viewAnalysis}
-        />
+        <QueueProduction key={workspace?.chapterId} queue={queue} />
       </PopoverContent>
     </Popover>
   );
