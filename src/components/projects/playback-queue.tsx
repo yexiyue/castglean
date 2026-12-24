@@ -80,10 +80,19 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
   const list = useRef<HTMLOListElement>(null);
   const selected = rowError?.id ?? queue.selected;
   useEffect(() => {
-    if (selected && chapters)
-      list.current
-        ?.querySelector(`[data-chapter-id="${CSS.escape(selected)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
+    const container = list.current;
+    if (!selected || !chapters || !container) return;
+    const target = container.querySelector<HTMLElement>(
+      `[data-chapter-id="${CSS.escape(selected)}"]`,
+    );
+    if (!target) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    if (targetRect.top < containerRect.top) {
+      container.scrollTop -= containerRect.top - targetRect.top;
+    } else if (targetRect.bottom > containerRect.bottom) {
+      container.scrollTop += targetRect.bottom - containerRect.bottom;
+    }
   }, [selected, chapters]);
   if (!chapters?.length)
     return (
@@ -107,9 +116,12 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
         ) : (
           <ol className="px-1.5 py-1">
             {[1, 2, 3, 4].map((row) => (
-              <li key={row} className="flex min-h-9 items-center gap-2 px-2">
-                <Skeleton className="size-3.5 shrink-0" />
+              <li
+                key={row}
+                className="flex min-h-9 items-center justify-between gap-2 px-2"
+              >
                 <Skeleton className="h-4 w-36" />
+                <Skeleton className="size-3.5 shrink-0" />
               </li>
             ))}
           </ol>
@@ -145,17 +157,6 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
               className="group/row flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={() => void choose(chapter.id)}
             >
-              {current ? (
-                <VolumeIcon
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-playback"
-                />
-              ) : (
-                <PlayIcon
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
-                />
-              )}
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate",
@@ -174,9 +175,20 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
                   {listeningStage(item, batch.status, i18n)}
                 </span>
               )}
+              {current ? (
+                <VolumeIcon
+                  aria-hidden
+                  className="size-3.5 shrink-0 text-playback"
+                />
+              ) : (
+                <PlayIcon
+                  aria-hidden
+                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
+                />
+              )}
             </PlainButton>
             {analysisJob && (
-              <div className="pr-2 pb-2 pl-7.5">
+              <div className="px-2 pb-2">
                 <ChapterAnalysisTask
                   key={analysisJob.id}
                   jobId={analysisJob.id}
@@ -188,7 +200,7 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
             {rowError?.id === chapter.id && (
               <p
                 role="status"
-                className="pr-2 pb-2 pl-7.5 text-xs text-muted-foreground"
+                className="px-2 pb-2 text-xs text-muted-foreground"
               >
                 {rowError.message}
               </p>
@@ -351,9 +363,9 @@ export function PlaybackQueue({
         side="top"
         align="end"
         sideOffset={8}
-        className="max-h-[min(28rem,var(--available-height,65vh))] w-92 max-w-[calc(100vw-1rem)] gap-0 p-0"
+        className="max-h-[min(28rem,var(--available-height,65vh))] w-92 max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
-        <PopoverTitle className="sr-only">
+        <PopoverTitle className="shrink-0 border-b px-3.5 py-2 text-xs font-medium text-muted-foreground">
           <Trans>播放列表</Trans>
         </PopoverTitle>
         {open && <QueueChapters queue={queue} />}

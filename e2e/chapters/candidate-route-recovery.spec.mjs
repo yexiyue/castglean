@@ -14,13 +14,13 @@ try {
  await page.getByRole('button',{name:'应用所选变化'}).click();
  await page.getByRole('button',{name:'重试原操作'}).waitFor();
  await page.getByRole('navigation',{name:'工程导航'}).getByRole('button',{name:'制作结果'}).click();
- await page.getByRole('button',{name:'返回章节制作'}).waitFor();
+ await page.getByRole('heading',{name:'最近制作'}).waitFor();
  await page.waitForFunction(()=>typeof window.fixture.fireWindowClose==='function');
  await page.evaluate(()=>window.fixture.fireWindowClose());
  const close=page.getByRole('alertdialog',{name:'关闭 CastGlean？'}); await close.waitFor();
  assert.match(await close.innerText(),/候选操作尚未完成恢复/);
  await close.getByRole('button',{name:'继续使用'}).click();
- await page.getByRole('button',{name:'返回章节制作'}).click();
+ await page.getByRole('navigation',{name:'工程导航'}).getByRole('button',{name:'章节制作'}).click();
  await page.getByRole('button',{name:'查看并恢复'}).click();
  await page.getByRole('button',{name:'重试原操作'}).waitFor();
  await page.evaluate(()=>{window.fixture.failCandidateSave=false;});

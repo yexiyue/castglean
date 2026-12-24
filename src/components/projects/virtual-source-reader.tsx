@@ -346,52 +346,63 @@ export function VirtualSourceReader({
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {heading}
-      <section
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: Native scrolling of the reading region must be reachable with the keyboard.
-        tabIndex={0}
-        ref={viewportRef}
-        aria-label={t`原文阅读区`}
-        aria-busy={state.busy}
-        data-slot="source-scroll"
-        className="min-h-0 flex-1 overflow-y-auto px-[clamp(0.5rem,3%,2rem)] pt-4 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        onScroll={(event) => {
-          const { scrollTop, clientHeight } = event.currentTarget;
-          if (!clientHeight) return;
-          if (scrollTop !== observedTop.current) remember();
-          observedTop.current = scrollTop;
-          setScroll({ top: scrollTop, height: clientHeight });
-        }}
-        onFocusCapture={(event) => {
-          const block = event.target.closest<HTMLElement>(
-            "[data-source-block]",
-          );
-          setFocused(block ? Number(block.dataset.sourceBlock) : null);
-        }}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            setFocused(null);
-        }}
-        onCopy={copy}
-      >
-        <SourceReaderBlocks
-          positions={positions}
-          retained={retained}
-          store={store}
-          display={display}
-          renderLine={renderLine}
-          onMeasure={measure}
-        />
-        {positions.length > 0 &&
-        positions[positions.length - 1].next === null &&
-        !state.busy &&
-        !state.failed ? (
-          <span
-            data-slot="chapter-reading-end"
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        {showLineNumbers && (
+          <div
             aria-hidden="true"
-            className="block"
+            data-slot="source-gutter-rail"
+            className="pointer-events-none absolute inset-y-0 left-0 w-12 border-r border-border/50"
           />
-        ) : null}
-      </section>
+        )}
+        <section
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Native scrolling of the reading region must be reachable with the keyboard.
+          tabIndex={0}
+          ref={viewportRef}
+          aria-label={t`原文阅读区`}
+          aria-busy={state.busy}
+          data-slot="source-scroll"
+          className="min-h-0 flex-1 overflow-y-auto pt-4 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          onScroll={(event) => {
+            const { scrollTop, clientHeight } = event.currentTarget;
+            if (!clientHeight) return;
+            if (scrollTop !== observedTop.current) remember();
+            observedTop.current = scrollTop;
+            setScroll({ top: scrollTop, height: clientHeight });
+          }}
+          onFocusCapture={(event) => {
+            const block = event.target.closest<HTMLElement>(
+              "[data-source-block]",
+            );
+            setFocused(block ? Number(block.dataset.sourceBlock) : null);
+          }}
+          onBlurCapture={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              setFocused(null);
+          }}
+          onCopy={copy}
+        >
+          <SourceReaderBlocks
+            positions={positions}
+            retained={retained}
+            store={store}
+            display={display}
+            renderLine={renderLine}
+            onMeasure={measure}
+          />
+          {positions.length > 0 &&
+          positions[positions.length - 1].next === null &&
+          !state.busy &&
+          !state.failed ? (
+            <span
+              data-slot="chapter-reading-end"
+              aria-hidden="true"
+              className="block"
+            />
+          ) : null}
+        </section>
+      </div>
       {state.busy ? (
         <p
           role="status"

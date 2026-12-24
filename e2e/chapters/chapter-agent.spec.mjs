@@ -4,7 +4,6 @@ import { test } from "../managed-browser.mjs";
 
 async function openModelParameters(page, en) {
   await page.getByRole("button", { name: /^合成测试/ }).click();
-  await page.getByRole("button", { name: en ? "Edit connection" : "编辑连接" }).click();
   await page.getByRole("button", { name: en ? "Model parameters for 合成模型" : "模型参数 合成模型" }).click();
 }
 

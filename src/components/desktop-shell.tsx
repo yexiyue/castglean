@@ -10,10 +10,10 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ActionFeedback } from "@/components/action-feedback";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   BookOpenIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   XIcon,
 } from "@/components/icons";
 import { LibrarySidebar } from "@/components/library-sidebar";
@@ -261,15 +261,14 @@ export function DesktopShell({ children }: { children: ReactNode }) {
                 render={
                   <Button
                     variant="ghost"
-                    size={onSettings ? "sm" : "icon-sm"}
+                    size="icon-sm"
                     aria-label={onSettings ? exitSettingsLabel : backLabel}
                     disabled={!canGoBack && !onSettings}
                     onClick={goBack}
                   />
                 }
               >
-                <ChevronLeftIcon data-icon="inline-start" aria-hidden />
-                {onSettings ? exitSettingsLabel : null}
+                <ArrowLeftIcon />
               </TooltipTrigger>
               <TooltipContent>
                 {onSettings ? exitSettingsLabel : backLabel}
@@ -287,7 +286,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
                   />
                 }
               >
-                <ChevronRightIcon />
+                <ArrowRightIcon />
               </TooltipTrigger>
               <TooltipContent>{forwardLabel}</TooltipContent>
             </Tooltip>

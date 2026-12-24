@@ -66,7 +66,6 @@ type Props = {
   characters: SegmentSpeaker[];
   speakerColors: ReadonlyMap<string, number>;
   showRoles: boolean;
-  compact?: boolean;
   selectedId: string | null;
   hoveredId: string | null;
   highlight?: Range | null;
@@ -83,7 +82,6 @@ export function RoleSourceBlock({
   characters,
   speakerColors,
   showRoles,
-  compact = false,
   selectedId,
   hoveredId,
   highlight,
@@ -96,9 +94,6 @@ export function RoleSourceBlock({
   const encoder = new TextEncoder();
   const bytes = encoder.encode(line.text);
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-  const indentLength = line.text.length - line.text.trimStart().length;
-  const firstVisibleByte =
-    line.start + encoder.encode(line.text.slice(0, indentLength)).length;
   const slice = (from: number, to: number) =>
     decoder.decode(bytes.subarray(from - line.start, to - line.start));
   const fragments: (Range & { segment?: Segment })[] = [];
@@ -114,15 +109,6 @@ export function RoleSourceBlock({
     cursor = end;
   }
   if (cursor < line.end) fragments.push({ start: cursor, end: line.end });
-  const leadingSegment = fragments.find(
-    ({ end }) => end > firstVisibleByte,
-  )?.segment;
-  const collapseIndent =
-    compact &&
-    showRoles &&
-    indentLength > 0 &&
-    leadingSegment?.kind !== "unassigned" &&
-    leadingSegment?.attribution.state === "resolved";
   const body: ReactNode[] = [];
   for (const { start, end, segment } of fragments) {
     const name =
@@ -160,34 +146,12 @@ export function RoleSourceBlock({
         visibleText
       );
     if (!interactive) {
-      body.push(
-        <span
-          key={start}
-          className={
-            collapseIndent && end <= firstVisibleByte
-              ? "text-source-spacer"
-              : undefined
-          }
-        >
-          {content}
-        </span>,
-      );
+      body.push(<span key={start}>{content}</span>);
       continue;
     }
     // Keep indentation selectable at its original position, outside the interactive fill.
     if (indent) {
-      body.push(
-        <span
-          key={`indent-${start}`}
-          className={
-            collapseIndent && visibleStart === firstVisibleByte
-              ? "text-source-spacer"
-              : undefined
-          }
-        >
-          {indent}
-        </span>,
-      );
+      body.push(<span key={`indent-${start}`}>{indent}</span>);
     }
     body.push(
       // biome-ignore lint/a11y/useSemanticElements: The original range must retain native text selection and line wrapping.

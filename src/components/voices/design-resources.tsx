@@ -230,16 +230,13 @@ export function DesignResources({
         >
           <TableHeader sticky>
             <TableRow>
-              <TableHead width="full">
+              <TableHead className="w-[54%] @min-[520px]:w-[36%]">
                 <Trans comment="设计引擎列表的名称列">引擎</Trans>
               </TableHead>
-              <TableHead
-                truncate="md"
-                className="hidden @min-[520px]:table-cell"
-              >
+              <TableHead className="hidden @min-[520px]:table-cell @min-[520px]:w-[30%]">
                 <Trans comment="设计引擎可用的计算设备列">设备</Trans>
               </TableHead>
-              <TableHead truncate="md">
+              <TableHead className="w-[46%] @min-[520px]:w-[34%]">
                 <Trans comment="模型资源状态列">资源状态</Trans>
               </TableHead>
               <TableHead width="icon">
@@ -258,13 +255,10 @@ export function DesignResources({
                     <Skeleton className="h-4 w-28 max-w-full" />
                   </div>
                 </TableCell>
-                <TableCell
-                  truncate="md"
-                  className="hidden @min-[520px]:table-cell"
-                >
+                <TableCell className="hidden @min-[520px]:table-cell">
                   <Skeleton className="h-3 w-16" />
                 </TableCell>
-                <TableCell truncate="md">
+                <TableCell>
                   <Skeleton className="h-4 w-14" />
                 </TableCell>
                 <TableCell width="icon" />
@@ -297,13 +291,12 @@ export function DesignResources({
                   </TableCell>
                   <TableCell
                     tone="muted"
-                    truncate="md"
-                    className="hidden @min-[520px]:table-cell"
+                    className="hidden truncate @min-[520px]:table-cell"
                   >
                     {engine.devices.map(synthesisDeviceLabel).join(" · ") ||
                       t({ message: "本机没有可用设备" })}
                   </TableCell>
-                  <TableCell truncate="md">
+                  <TableCell>
                     <ResourceStatus resource={resource} name={engine.name} />
                   </TableCell>
                   <TableCell width="icon" tone="muted">

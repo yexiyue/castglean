@@ -40,7 +40,7 @@ export function QueueProduction({
   const canStart =
     canProduce && Number.isInteger(size) && size >= 2 && size <= remaining;
   return (
-    <footer className="grid shrink-0 gap-2 border-t px-3.5 py-2.5">
+    <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-muted/20 px-3.5 py-2.5">
       {batch && (
         <>
           {hasSummary && (
@@ -88,7 +88,7 @@ export function QueueProduction({
         <Button
           size="xs"
           variant="ghost"
-          className="justify-self-start"
+          className="self-start"
           onClick={() => void refresh()}
         >
           <Trans>重读章节进度</Trans>
@@ -96,7 +96,7 @@ export function QueueProduction({
       )}
       {workspace && !running && remaining >= 2 && (
         <form
-          className="flex items-center gap-2"
+          className="flex min-w-0 flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (!canStart) return;
@@ -112,31 +112,33 @@ export function QueueProduction({
           }}
         >
           <span
-            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+            className="truncate text-xs text-muted-foreground"
             title={workspace.chapters[at].title}
           >{t`从「${workspace.chapters[at].title}」起`}</span>
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            <Input
-              type="number"
-              min={2}
-              max={remaining}
-              step={1}
-              required
-              aria-label={t`连续收听章数`}
-              value={count}
-              className="h-7 w-15 rounded-md px-1.5 text-center tabular-nums"
-              onChange={(event) => setCount(event.target.value)}
-            />
-            <Trans>章</Trans>
-          </span>
-          <Button
-            type="submit"
-            size="sm"
-            variant="secondary"
-            disabled={!canStart}
-          >
-            <Trans>生成并连播</Trans>
-          </Button>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <Input
+                type="number"
+                min={2}
+                max={remaining}
+                step={1}
+                required
+                aria-label={t`连续收听章数`}
+                value={count}
+                className="h-7 w-16 rounded-md px-1.5 text-center tabular-nums"
+                onChange={(event) => setCount(event.target.value)}
+              />
+              <Trans>章</Trans>
+            </span>
+            <Button
+              type="submit"
+              size="sm"
+              variant="secondary"
+              disabled={!canStart}
+            >
+              <Trans>生成并连播</Trans>
+            </Button>
+          </div>
         </form>
       )}
       {failed && (

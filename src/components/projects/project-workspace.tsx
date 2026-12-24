@@ -162,7 +162,6 @@ export function ProjectWorkspace({
           <ProductionResults
             project={project}
             example={reader.readOnly}
-            onReturn={() => void navigateSection("chapters")}
             onOpen={(chapter) => {
               const range = chapterReadingRange(project.chapters, chapter);
               setLocation({

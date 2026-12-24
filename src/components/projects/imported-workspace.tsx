@@ -296,6 +296,11 @@ export function ImportedWorkspace({
     "showSourceLineNumbers",
     false,
   );
+  const [readableWidth, setReadableWidth] = useWorkspaceState(
+    project.id,
+    "readableSourceWidth",
+    true,
+  );
   const [castReviewRunId, setCastReviewRunId] = useState<string | null>(null);
   const [castReviewRequest, setCastReviewRequest] = useState(0);
   const [editRequest, setEditRequest] = useState<{
@@ -1383,6 +1388,14 @@ export function ImportedWorkspace({
             </Trans>
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
+            checked={readableWidth}
+            onCheckedChange={setReadableWidth}
+          >
+            <Trans comment="Constrain manuscript line width for comfortable reading, similar to Obsidian's readable line length">
+              缩减行宽
+            </Trans>
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
             checked={showLineNumbers}
             onCheckedChange={setShowLineNumbers}
           >
@@ -2193,8 +2206,8 @@ export function ImportedWorkspace({
               onLoadedRange={analysis.loadedRange}
               layoutKey={
                 activeAnalysisVersion
-                  ? `roles:${activeAnalysisVersion}:${showRoles}`
-                  : "lines"
+                  ? `roles:${activeAnalysisVersion}:${showRoles}:width:${readableWidth}`
+                  : `lines:width:${readableWidth}`
               }
               renderLine={(line) => (
                 <WorkspaceSourceLine
@@ -2210,7 +2223,7 @@ export function ImportedWorkspace({
                   speakerColors={speakerColors}
                   selection={focused}
                   showRoles={showRoles}
-                  compact={display === "compact"}
+                  readableWidth={readableWidth}
                   showLineNumbers={showLineNumbers}
                   located={locatedLine === line.line}
                   actions={sourceActions}

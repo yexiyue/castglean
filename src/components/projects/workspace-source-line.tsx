@@ -17,7 +17,7 @@ export function WorkspaceSourceLine({
   speakerColors,
   selection,
   showRoles,
-  compact,
+  readableWidth,
   showLineNumbers,
   located,
   actions,
@@ -35,7 +35,7 @@ export function WorkspaceSourceLine({
   speakerColors: ReadonlyMap<string, number>;
   selection?: { segment: Segment | null; passage?: ByteRange };
   showRoles: boolean;
-  compact: boolean;
+  readableWidth?: boolean;
   showLineNumbers: boolean;
   located: boolean;
   actions: ReturnType<typeof useSourceActions>;
@@ -64,6 +64,7 @@ export function WorkspaceSourceLine({
       line={line}
       heading={heading}
       highlight={highlight}
+      readableWidth={readableWidth}
       showLineNumbers={showLineNumbers}
       located={located}
       onSelect={(anchor) => onLineSelect(line.line, anchor, range)}
@@ -82,7 +83,6 @@ export function WorkspaceSourceLine({
               : null
           }
           showRoles={showRoles}
-          compact={compact}
           onSelect={(segment) => onSegmentSelect(segment, range)}
           onHover={(segment, anchor, number) =>
             actions.hover(segment, anchor, number, range)

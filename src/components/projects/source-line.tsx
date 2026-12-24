@@ -9,6 +9,7 @@ export function SourceLine({
   line,
   heading = false,
   highlight,
+  readableWidth = true,
   showLineNumbers = false,
   located = false,
   onSelect,
@@ -17,6 +18,7 @@ export function SourceLine({
   line: TextLine;
   heading?: boolean;
   highlight?: { start: number; end: number } | null;
+  readableWidth?: boolean;
   showLineNumbers?: boolean;
   located?: boolean;
   onSelect?: (anchor: HTMLElement | null) => void;
@@ -39,10 +41,7 @@ export function SourceLine({
       aria-label={focusRow ? label : undefined}
       aria-keyshortcuts={focusRow ? "Enter Shift+F10" : undefined}
       tabIndex={onSelect ? (focusRow ? 0 : -1) : undefined}
-      className={cn(
-        "group/source-row flex items-start gap-2 rounded-sm py-1 pe-2 focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-ring [&:not(:has([data-segment-id]:hover))]:hover:bg-accent",
-        showLineNumbers ? "ps-0.5" : "ps-2",
-      )}
+      className="group/source-row flex items-start py-1 focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-ring [&:not(:has([data-segment-id]:hover))]:hover:bg-accent"
       onContextMenu={(event) => {
         if (!onSelect || window.getSelection()?.isCollapsed === false) return;
         event.preventDefault();
@@ -78,7 +77,7 @@ export function SourceLine({
           type="button"
           data-slot="source-line-number"
           className={cn(
-            "w-11 self-start rounded-sm py-1.5 source-line-number select-none group-hover/source-row:text-accent-foreground focus-visible:text-foreground focus-visible:outline focus-visible:outline-ring",
+            "w-12 self-start rounded-sm py-1.5 pr-3 pl-1 source-line-number select-none group-hover/source-row:text-accent-foreground focus-visible:text-foreground focus-visible:outline focus-visible:outline-ring",
             located && "font-medium text-foreground",
           )}
           aria-label={label}
@@ -88,40 +87,48 @@ export function SourceLine({
           {line.line + 1}
         </PlainButton>
       )}
-      <pre
-        data-source-line={line.line}
-        onPointerUp={(event) => {
-          if (
-            event.button === 0 &&
-            line.text.trim() &&
-            window.getSelection()?.isCollapsed &&
-            event.target instanceof Element &&
-            !event.target.closest("[data-segment-id],button,[role=button]")
-          ) {
-            // A plain text click sets the passage without opening the line menu.
-            onSelect?.(null);
-          }
-        }}
+      <div
         className={cn(
-          "min-w-0 flex-1 font-sans leading-7 wrap-break-word whitespace-pre-wrap select-text",
-          heading ? "pb-3 text-xl font-semibold" : "text-base",
+          "min-w-0 flex-1",
+          readableWidth ? "px-[clamp(1rem,3%,2rem)]" : "px-3",
         )}
       >
-        {children ??
-          (start < end ? (
-            <>
-              {decoder.decode(bytes.subarray(0, start - line.start))}
-              <mark className="bg-muted/20 text-inherit">
-                {decoder.decode(
-                  bytes.subarray(start - line.start, end - line.start),
-                )}
-              </mark>
-              {decoder.decode(bytes.subarray(end - line.start))}
-            </>
-          ) : (
-            line.text
-          ))}
-      </pre>
+        <pre
+          data-source-line={line.line}
+          onPointerUp={(event) => {
+            if (
+              event.button === 0 &&
+              line.text.trim() &&
+              window.getSelection()?.isCollapsed &&
+              event.target instanceof Element &&
+              !event.target.closest("[data-segment-id],button,[role=button]")
+            ) {
+              // A plain text click sets the passage without opening the line menu.
+              onSelect?.(null);
+            }
+          }}
+          className={cn(
+            "min-w-0 font-sans leading-7 wrap-break-word whitespace-pre-wrap select-text",
+            readableWidth && "mx-auto w-full max-w-3xl",
+            heading ? "pb-3 text-xl font-semibold" : "text-base",
+          )}
+        >
+          {children ??
+            (start < end ? (
+              <>
+                {decoder.decode(bytes.subarray(0, start - line.start))}
+                <mark className="bg-muted/20 text-inherit">
+                  {decoder.decode(
+                    bytes.subarray(start - line.start, end - line.start),
+                  )}
+                </mark>
+                {decoder.decode(bytes.subarray(end - line.start))}
+              </>
+            ) : (
+              line.text
+            ))}
+        </pre>
+      </div>
     </div>
   );
 }

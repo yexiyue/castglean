@@ -22,7 +22,7 @@ try {
   await page.getByRole("button", { name: "制作结果", exact: true }).click();
   await page.getByText("示例不含音频", { exact: true }).waitFor();
   assert.equal(await page.getByRole("main").filter({ hasText: "示例不含音频" }).isVisible(), true);
-  await page.getByRole("button", { name: "返回章节制作" }).click();
+  await page.getByRole("button", { name: "章节制作", exact: true }).click();
   await workspace.waitFor();
   const calls = await page.evaluate(() => window.fixture.calls);
   assert.deepEqual(calls.filter((call) => JSON.stringify(call.args ?? {}).includes("sample")), []);

@@ -13,7 +13,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -24,6 +23,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { StatusIndicator } from "@/components/ui/status-indicator";
 import { toast } from "@/components/ui/toast";
 import type { CandidateView } from "@/lib/bindings";
 import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
@@ -113,13 +113,13 @@ export function VoiceCandidateCard({
           </CardDescription>
         )}
         <CardAction>
-          <Badge variant={saved ? "secondary" : "outline"} role="status">
+          <StatusIndicator tone={saved ? "success" : "idle"} role="status">
             {saved ? (
               <Trans comment="候选已经正式保存到音色库">已保存到音色库</Trans>
             ) : (
               <Trans comment="候选还未正式保存">尚未保存</Trans>
             )}
-          </Badge>
+          </StatusIndicator>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

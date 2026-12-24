@@ -58,13 +58,24 @@ for (const theme of ["light", "dark"]) {
       assert.equal(start.prefix, prefix, "source indentation stays outside the colored range");
       assert.equal(start.firstChar, "“");
     }
-    assert.equal((await inlineStart(first)).prefixWidth, 0, "compact view removes the visible paragraph indent");
+    const indentWithRoles = (await inlineStart(first)).prefixWidth;
+    assert.ok(indentWithRoles > 12, "speaker marks keep the source paragraph indent intact");
     await display.click();
-    await option("紧凑显示").click();
+    await option("显示角色标记").click();
     await page.keyboard.press("Escape");
-    assert.ok((await inlineStart(first)).prefixWidth > 12, "original view restores the source indent");
+    assert.equal((await inlineStart(first)).prefixWidth, indentWithRoles, "toggling speaker marks does not shift paragraph layout");
     await display.click();
-    await option("紧凑显示").click();
+    await option("显示角色标记").click();
+    await page.keyboard.press("Escape");
+    const lineWidth = () => row.locator("[data-source-line]").evaluate((el) => el.getBoundingClientRect().width);
+    const constrainedWidth = await lineWidth();
+    await display.click();
+    assert.equal(await option("缩减行宽").getAttribute("aria-checked"), "true");
+    await option("缩减行宽").click();
+    await page.keyboard.press("Escape");
+    assert.ok((await lineWidth()) > constrainedWidth, "turning off readable line length expands manuscript width");
+    await display.click();
+    await option("缩减行宽").click();
     await page.keyboard.press("Escape");
     const copied = await row.evaluate(async (element) => {
       const { sourceSelection } = await import("/src/lib/projects/source-selection.ts");
@@ -138,7 +149,12 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Escape");
     const number = row.getByRole("button", { name: "选择第 2 行", exact: true });
     await number.waitFor();
-    assert.ok((await first.boundingBox()).x > firstBounds.x, "hiding numbers makes more room for text");
+    const readerBox = await reader.boundingBox();
+    const numberBox = await number.boundingBox();
+    const firstWithNumbers = await first.boundingBox();
+    assert.ok(firstWithNumbers.x > firstBounds.x, "hiding numbers makes more room for text");
+    assert.ok(Math.abs(numberBox.x - readerBox.x) <= 2, "line numbers stay pinned to the left edge of the reader");
+    assert.ok(firstWithNumbers.x >= numberBox.x + numberBox.width + 8, "line numbers keep breathing room from manuscript text");
     await number.press("Enter");
     await lineFloat.getByText("第 2 行", { exact: true }).waitFor();
     await page.keyboard.press("Escape");

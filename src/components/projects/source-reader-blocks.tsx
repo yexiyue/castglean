@@ -30,11 +30,7 @@ function MeasuredBlock({
     return () => observer.disconnect();
   }, [from, onMeasure]);
   return (
-    <div
-      ref={element}
-      data-source-block={from}
-      className="mx-auto w-full max-w-3xl"
-    >
+    <div ref={element} data-source-block={from} className="w-full">
       {children}
     </div>
   );

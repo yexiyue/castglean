@@ -22,7 +22,7 @@ try {
  // 书架不再显示已打开工程切换：从书架回到工程走书籍卡片，落在工程首页而不是上次分区。
  await page.locator('a[href="/project/fixture-project"]').click();
  await page.getByRole("button",{name:"制作结果",exact:true}).click();
- await page.getByRole("button",{name:"返回章节制作",exact:true}).click();
+ await page.getByRole("button",{name:"章节制作",exact:true}).click();
  await input.waitFor();
  assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");assert.equal(await starts(),0);
  await page.getByRole("treeitem",{name:/第2章 山雨/}).click();
@@ -94,7 +94,7 @@ try {
  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==="local_project_edit").at(-1).args.edit.kind),"rules");
  // Hidden chapter content cannot register a jump dialog over the results page.
  await page.getByRole("button",{name:"制作结果",exact:true}).click();await page.keyboard.press("Control+g");assert.equal(await page.getByRole("dialog").count(),0);
- await page.getByRole("button",{name:"返回章节制作",exact:true}).click();await input.waitFor();assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");
+ await page.getByRole("button",{name:"章节制作",exact:true}).click();await input.waitFor();assert.equal(await input.inputValue(),"先检查结构，再分析人物\n");
  // Structural edits preserve the visible byte/line anchor in a long chapter.
  await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&longChapter=1");
  await page.getByRole("main",{name:"章节工作台",exact:true}).waitFor();

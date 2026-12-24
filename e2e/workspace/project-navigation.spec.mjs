@@ -30,7 +30,7 @@ try {
     await page.getByText(locale === "zh" ? "还没有制作记录" : "No production history yet", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.fixture.calls.some(call => call.command === "chapter_audio_recent_tasks")), true);
     assert.equal(await page.getByText(locale === "zh" ? "音频制作尚未接入" : "Audio production is not available yet", { exact: true }).count(), 0);
-    await page.getByRole("button", { name: locale === "zh" ? "返回章节制作" : "Back to chapters", exact: true }).click();
+    await nav.getByRole("button", { name: names[0], exact: true }).click();
     await page.locator('main[data-chapter-id="chapter-0"]').waitFor();
     assert.equal(await nav.getByRole("button", { name: names[0], exact: true }).getAttribute("aria-current"), "page");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

@@ -64,7 +64,7 @@ export function ChapterWavExport({
           ? t`重试导出 WAV`
           : t`导出 WAV`;
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1 text-xs @max-[28rem]/results:mx-2 @max-[28rem]/results:mb-3">
+    <div className="flex shrink-0 flex-col items-end gap-1 text-xs">
       <div className="flex items-center gap-1">
         {problem === "status" ? (
           <Button variant="outline" size="sm" onClick={wav.recheck}>
@@ -143,7 +143,10 @@ export function ChapterWavExport({
         )}
       </div>
       {error && (
-        <span role="alert" className="max-w-56 text-right text-destructive">
+        <span
+          role="alert"
+          className="max-w-56 text-right whitespace-normal text-destructive"
+        >
           {error}
         </span>
       )}

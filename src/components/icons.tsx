@@ -299,6 +299,13 @@ export function CircleCheckIcon(props: IconProps) {
   );
 }
 
+export function CircleDashedIcon(props: IconProps) {
+  return renderIcon(
+    props,
+    <circle cx="8" cy="8" r="6" strokeDasharray="2.8 2.4" />,
+  );
+}
+
 // IconMCP: help
 export function CircleHelpIcon(props: IconProps) {
   return renderIcon(

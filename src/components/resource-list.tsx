@@ -8,7 +8,6 @@ import {
 } from "react";
 import {
   type AppIcon,
-  ChevronRightIcon,
   LayoutGridIcon,
   LoaderCircleIcon,
   RowsIcon,
@@ -306,7 +305,7 @@ export function ListCards({
     >
       <ul
         ref={scroll}
-        className="grid min-h-0 flex-1 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] content-start gap-3 overflow-y-auto pr-1 inert:overflow-hidden"
+        className="grid min-h-0 flex-1 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,17.5rem),1fr))] content-start gap-3 overflow-y-auto pr-1 inert:overflow-hidden"
       >
         {children}
       </ul>
@@ -316,14 +315,13 @@ export function ListCards({
 
 /**
  * 卡片：官方 Item。整卡是唯一的打开入口（覆盖层按钮），勾选框在其上，
- * 状态徽章与进入箭头在右上，次级说明在底部一行（没有则不占行）。
- * 进度与表格行共用背景细条。
+ * 顶栏放图标与标题/副标题，中段放两行说明与元信息，底栏沉底对齐状态与行内操作。
  */
 export function ListCard({
-  showChevron = true,
   className,
   icon,
   title,
+  subtitle,
   description,
   meta,
   status,
@@ -335,10 +333,10 @@ export function ListCard({
   onOpen,
   onContextMenu,
 }: {
-  showChevron?: boolean;
   className?: string;
   icon: ReactNode;
   title: ReactNode;
+  subtitle?: ReactNode;
   description?: ReactNode;
   meta?: ReactNode;
   status?: ReactNode;
@@ -359,13 +357,13 @@ export function ListCard({
       data-selected={active || undefined}
       onContextMenu={onContextMenu}
       className={cn(
-        "relative min-w-0 flex-col flex-nowrap items-stretch gap-2 rounded-xl p-3",
-        openLabel && "hover:bg-muted/50",
-        active && "border-foreground/20 bg-muted/60",
+        "relative min-w-0 flex-col flex-nowrap items-stretch gap-2.5 rounded-xl bg-card p-3.5 transition-colors",
+        openLabel && "hover:border-foreground/20 hover:bg-muted/40",
+        active && "border-foreground/30 bg-muted/60",
         className,
       )}
     >
-      <div className="flex min-w-0 items-start gap-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
         {leading ? (
           <div className="relative z-10 flex shrink-0 items-center">
             {leading}
@@ -387,37 +385,37 @@ export function ListCard({
           <ItemTitle className="line-clamp-none max-w-full wrap-anywhere">
             {title}
           </ItemTitle>
-        </ItemContent>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {action ? (
-            <div className="relative z-10 flex shrink-0 items-center">
-              {action}
+          {subtitle ? (
+            <div className="min-w-0 truncate text-xs text-muted-foreground">
+              {subtitle}
             </div>
           ) : null}
-          {status}
-          {showChevron && openLabel && (
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-          )}
-        </div>
+        </ItemContent>
+        {status ? (
+          <div className="flex shrink-0 items-center">{status}</div>
+        ) : null}
       </div>
-      {/* 说明独占整行：留在标题行会被右侧状态挤成窄列，出现孤字换行。 */}
       {description && openLabel ? (
-        <ItemDescription className="text-xs leading-4 wrap-anywhere">
+        <ItemDescription className="line-clamp-2 text-xs leading-4.5 wrap-anywhere">
           {description}
         </ItemDescription>
       ) : (
         description
       )}
       {meta ? (
-        <ItemFooter className="basis-auto text-xs text-muted-foreground">
-          <div className="min-w-0 truncate tabular-nums">{meta}</div>
-        </ItemFooter>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          {meta}
+        </div>
       ) : null}
-      {footer && (
-        <ItemFooter className="mt-auto basis-auto pt-1">{footer}</ItemFooter>
+      {(footer || action) && (
+        <ItemFooter className="mt-auto basis-auto items-center justify-between gap-2 pt-1">
+          <div className="min-w-0 flex-1">{footer}</div>
+          {action ? (
+            <div className="relative z-10 flex shrink-0 items-center gap-0.5">
+              {action}
+            </div>
+          ) : null}
+        </ItemFooter>
       )}
     </Item>
   );
@@ -453,11 +451,10 @@ export function ListCardSkeletons({
       key={row}
       className="border-border/60"
       leading={selection ? <Skeleton className="size-4" /> : undefined}
-      icon={<Skeleton className="size-9" />}
+      icon={<Skeleton className="size-9 rounded-lg" />}
       title={<Skeleton className="h-4 w-24 max-w-full" />}
       description={description ? <Skeleton className="h-4 w-32" /> : undefined}
-      meta={<Skeleton className="h-4 w-20" />}
-      status={status ? <Skeleton className="h-4 w-12" /> : undefined}
+      footer={status ? <Skeleton className="h-4 w-20" /> : undefined}
     />
   ));
 }

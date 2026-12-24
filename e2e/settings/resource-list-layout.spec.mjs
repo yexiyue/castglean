@@ -166,7 +166,7 @@ test("resource list pagination keeps both ends reachable and resets on filters",
     const card = page.locator('[data-slot="list-card"]').filter({ hasText: "语调平稳" });
     const title = await card.locator('[data-slot="item-title"]').boundingBox();
     const play = await card.getByRole("button", { name: /^快捷试听音色/ }).boundingBox();
-    assert.ok(title.x + title.width <= play.x, "long preset titles leave room for audition controls");
+    assert.ok(title.y + title.height <= play.y, "preset titles stay cleanly above footer audition controls");
     await page.getByRole("button", { name: "表格视图", exact: true }).click();
     await search.fill("公开音色 7");
     await exact(page, "共 11 项").waitFor();
@@ -317,15 +317,15 @@ test("resource lists align numbers to the right and grade resource states", asyn
     // 没有预置音色能力的模型不显示「0」，用占位符。
     assert.equal(await row("IndexTTS 1.9").locator("td").nth(countIndex).innerText(), "—");
 
-    // 常态显示文字，需要关注的状态才用徽章。进度单独使用圆环。
+    // 统一使用 StatusIndicator 以图标与语义色区分状态；进度单独使用圆环。
     const stateOf = (name) => row(name).locator("td").nth(-2).evaluate((cell) => {
-      const badge = cell.querySelector("[data-slot=badge]");
-      return { badge: badge?.getAttribute("data-variant") ?? null, text: (badge ?? cell.querySelector("span")).textContent.trim() };
+      const indicator = cell.querySelector("[data-slot=status-indicator]");
+      return { tone: indicator?.getAttribute("data-tone") ?? null, text: indicator?.textContent.trim() ?? "" };
     });
-    assert.deepEqual(await stateOf("Kokoro"), { badge: null, text: "已就绪" });
-    assert.deepEqual(await stateOf("IndexTTS 1.9"), { badge: null, text: "未下载" });
-    assert.deepEqual(await stateOf("CosyVoice 3"), { badge: "warning", text: "部分就绪" });
-    assert.deepEqual(await stateOf("VoxCPM 0.5B"), { badge: "destructive", text: "网络失败" });
+    assert.deepEqual(await stateOf("Kokoro"), { tone: "success", text: "已就绪" });
+    assert.deepEqual(await stateOf("IndexTTS 1.9"), { tone: "idle", text: "未下载" });
+    assert.deepEqual(await stateOf("CosyVoice 3"), { tone: "warning", text: "部分就绪" });
+    assert.deepEqual(await stateOf("VoxCPM 0.5B"), { tone: "error", text: "网络失败" });
     for (const [name, phase, value, max, text] of [
       ["Qwen3-TTS 12Hz", "下载中", 21e9, 62e9, "33.9%"],
       ["OmniVoice", "转换中", 3, 8, "37.5%"],
@@ -358,8 +358,8 @@ test("resource lists align numbers to the right and grade resource states", asyn
     const card = (name) => page.locator('[data-slot="list-card"]').filter({ has: page.locator(`[data-slot="list-card-open"][aria-label="${name}"]`) });
     assert.equal(await card("Qwen3-TTS 12Hz").getByRole("progressbar").getAttribute("data-slot"), "progress");
     assert.equal(await card("Qwen3-TTS 12Hz").getByRole("progressbar").getAttribute("aria-valuetext"), "33.9%");
-    assert.equal(await card("VoxCPM 0.5B").locator("[data-slot=badge]").getAttribute("data-variant"), "destructive");
-    assert.equal(await card("Kokoro").locator("[data-slot=badge]").count(), 0);
+    assert.equal(await card("VoxCPM 0.5B").locator("[data-slot=status-indicator]").getAttribute("data-tone"), "error");
+    assert.equal(await card("Kokoro").locator("[data-slot=status-indicator]").getAttribute("data-tone"), "success");
     assert.equal(await card("IndexTTS 1.9").getByText("0 个音色", { exact: true }).count(), 0, "cards omit a meaningless zero count");
     console.log("PASS numbers align right and resource states are graded the same way in rows, cards and details");
   } finally {

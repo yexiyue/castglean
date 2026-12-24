@@ -2,12 +2,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
-import { LoaderCircleIcon, TriangleAlertIcon, XIcon } from "@/components/icons";
+import { TriangleAlertIcon, XIcon } from "@/components/icons";
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
 } from "@/components/models/model-resource-feedback";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -18,6 +17,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import {
+  StatusIndicator,
+  type StatusTone,
+} from "@/components/ui/status-indicator";
 import {
   Tooltip,
   TooltipContent,
@@ -105,6 +108,14 @@ export function StudioJobFeedback({
     Failed: t({ comment: "音色任务未成功结束", message: "未完成" }),
     Succeeded: t({ comment: "音色任务的结果已就绪", message: "已完成" }),
   };
+  const tones: Record<StudioJob["state"], StatusTone> = {
+    Queued: "pending",
+    Running: "running",
+    Cancelling: "running",
+    Cancelled: "stopped",
+    Failed: "error",
+    Succeeded: "success",
+  };
   if (inline) {
     return (
       <div
@@ -124,9 +135,13 @@ export function StudioJobFeedback({
                 className="mt-0.5 text-xs"
               />
             ) : (
-              <p role="status" className="text-xs text-muted-foreground">
+              <StatusIndicator
+                tone={tones[job.state]}
+                role="status"
+                className="mt-0.5"
+              >
                 {statuses[job.state]}
-              </p>
+              </StatusIndicator>
             )}
           </div>
           {active && onCancel && (
@@ -224,19 +239,9 @@ export function StudioJobFeedback({
         </CardDescription>
         <CardAction className="row-span-1">
           <div className="flex items-center gap-1">
-            <Badge
-              variant={job.state === "Failed" ? "destructive" : "secondary"}
-              role="status"
-            >
-              {(active || job.state === "Cancelling") && (
-                <LoaderCircleIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  className="motion-safe:animate-spin"
-                />
-              )}
+            <StatusIndicator tone={tones[job.state]} role="status">
               {statuses[job.state]}
-            </Badge>
+            </StatusIndicator>
             {terminal && onDismiss && (
               <Tooltip>
                 <TooltipTrigger
