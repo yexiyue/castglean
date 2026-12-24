@@ -135,6 +135,7 @@
 | [TTS 新模型与新趋势调研](../research/tts-new-models-and-trends.md) | 2026-12-21 调研，未做模型实测：按 HF 一手数据核对，已集成的七个后端都是各自家族的最新开源版，中文系开源主线未变；列出许可宽松的新候选、llama.cpp 与 audio.cpp 运行时格局、Artificial Analysis 榜单快照与许可分化；记录 OmniVoice 权重为 CC-BY-NC、与 TaleChime 许可记录不一致，待另行核对 |
 | [音色特征分析模型调研](../research/voice-trait-analysis-models.md) | 2026-12-21，22 个官方音色的分类与跨录音复测、104 位普通话说话人的年龄排序对照。首期设计标签与听感可能不一致。后续原生实现和真人样例实验以文末记录为准。 |
 | [ParaSpeechCLAP 与同类对比模型调研](../research/speech-text-contrastive-voice-models.md) | 2026-12-21 调研并用同一批 22 个官方音色实测（无人工听感标注）：语音-文本对比模型分风格专用（ParaCLAP、ParaSpeechCLAP、VoiceCLAP）、通用（LAION-CLAP、CLAP2）与全模态嵌入三层；性别 21–22/22，按「中年 − 年轻」提示差值区分设计成熟与青年时 CLAP2-M 的 AUC 0.85（speaker-age 为 0.66），用设计描述检索音色 CLAP2-M 前五 17/22；原生标签在中文 TTS 声上退化，御姐音／萝莉音仍给不出，中文提示只稳到性别与粗声区。建议作排序与校验工具，未拍板 |
+| [傲娇桌面效率伴侣市场调研](../research/tsundere-desktop-companion-market-feasibility.md) | 2026-12-24 调研完成，未立项、无产品实测：国内桌宠与 AI 桌宠格局（Steam 国区数据、逗逗、QQ 宠物回归、米哈游桌面陪伴产品关服）、《人工智能拟人化互动服务管理暂行办法》第二条对工具型产品的豁免、草案技术主张逐项核查与成本；企划草案在 [docs/proposals](../proposals/tsundere-desktop-companion/README.md)，不属于 CastGlean 范围 |
 | [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型。2026-12-15 补充按钮反馈后的最终几何断言 |
 | [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
