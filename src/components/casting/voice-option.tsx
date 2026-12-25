@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AudioWaveformIcon, CheckIcon } from "@/components/icons";
+import { CheckIcon, PlayIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { AuditionText } from "@/components/voices/audition-text";
 import { InlineVoicePreview } from "@/components/voices/inline-voice-preview";
@@ -120,7 +120,7 @@ export function CastingVoiceOption({
           })
         }
       >
-        <AudioWaveformIcon aria-hidden />
+        <PlayIcon aria-hidden />
         {inline ? <Trans>生成试听</Trans> : <Trans>试听</Trans>}
       </Button>
     )

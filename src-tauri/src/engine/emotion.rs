@@ -30,6 +30,7 @@ pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEnt
             narration_style: false,
             style: false,
         },
+        style_spec: None,
         voices: 0,
         resource,
         unavailable_reason: None,

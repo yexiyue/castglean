@@ -166,7 +166,8 @@ export function ChapterVoiceAuditions({
               <Trans>音色操作未完成</Trans>
             </p>
           )}
-          {[...auditions].reverse().map((job) => {
+          <div className="flex min-w-0 flex-col divide-y divide-border/60 rounded-md bg-muted/35 px-3 py-2.5">
+            {[...auditions].reverse().map((job) => {
             const { request } = job;
             if (request.kind !== "audition" || request.voice.kind !== "preset")
               return null;
@@ -211,8 +212,9 @@ export function ChapterVoiceAuditions({
                   })
                 }
               />
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </>

@@ -517,6 +517,7 @@ mod tests {
                     narration_style: false,
                     style: false,
                 },
+                style_spec: None,
                 voices: 1,
                 resource: ResourceState::Ready,
                 unavailable_reason: None,

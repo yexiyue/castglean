@@ -232,6 +232,7 @@ export function CastingBlindComparison({
             <InlineVoicePreview
               variant={inline ? "row" : "player"}
               showLabel
+              allowExport={false}
               label={label}
               name={label}
               disabled={disabled || !clip.ready}

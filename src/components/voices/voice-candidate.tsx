@@ -50,6 +50,7 @@ export function VoiceCandidate({
           models={resources.entries}
           candidateId={candidate.id}
           inline
+          className="border-t border-border/60 pt-2.5"
         />
       }
       onSave={() => void mutation.save()}

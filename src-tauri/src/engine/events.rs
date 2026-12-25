@@ -285,6 +285,7 @@ mod tests {
                 narration_style: false,
                 style: false,
             },
+            style_spec: None,
             voices: 0,
             resource,
             unavailable_reason: None,

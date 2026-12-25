@@ -21,9 +21,11 @@ pub(crate) mod inventory;
 mod pcm;
 mod preparation;
 mod role_voice;
+pub(crate) mod style;
 pub(crate) mod voice_models;
 pub(crate) use pcm::{PcmBudget, cancelled, encode_wav};
 pub(crate) use role_voice::{SynthVoice, role_preset};
+pub(crate) use style::StyleSpec;
 pub(crate) mod progress;
 mod resource_tasks;
 pub(crate) mod resources;
@@ -46,6 +48,9 @@ pub(crate) struct ModelEntry {
     pub voice_catalog: Vec<PresetVoice>,
     pub default_voice: String,
     pub capabilities: ModelCapabilities,
+    /// 风格指令契约；不支持风格指令时为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_spec: Option<StyleSpec>,
     /// 预置音色数量（含引擎目录中已导入的自定义音色）。
     pub voices: u32,
     pub resource: ResourceState,

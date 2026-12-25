@@ -63,26 +63,18 @@ try {
   for (const name of ["Choose model cache directory", "Choose application data directory", "Choose application cache directory"]) await englishDialog.getByRole("button", { name, exact: true }).waitFor();
   await english.close();
 
-  // 首启引导：没有工程时出现，跳过后不再出现，完成标记由宿主持有。
+  // 首启向导：没有工程时出现，跳过全部后不再出现，完成标记由宿主持有。
   const firstRun = await browser.newPage();
   await firstRun.goto("http://localhost:1437/?fixture=desktop&empty=1");
-  const guide = firstRun.getByRole("region", { name: "首次使用引导" });
+  const guide = firstRun.getByRole("region", { name: "初始设置向导" });
   await guide.waitFor();
   assert.equal(await firstRun.getByText("还没有工程", { exact: true }).count(), 0);
-  await guide.getByRole("button", { name: "跳过", exact: true }).click();
+  await firstRun.getByRole("button", { name: "跳过全部", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(await firstRun.evaluate(() => window.fixture.calls.some((call) => call.command === "app_state_complete_onboarding")), true);
   await firstRun.reload();
-  assert.equal(await firstRun.getByRole("region", { name: "首次使用引导" }).count(), 0);
+  assert.equal(await firstRun.getByRole("region", { name: "初始设置向导" }).count(), 0);
   await firstRun.close();
-  // 只有未完成导入的草案时，引导指向继续导入而不是新建工程。
-  const draft = await browser.newPage();
-  await draft.goto("http://localhost:1437/?fixture=desktop&unfinishedProject=1");
-  const draftGuide = draft.getByRole("region", { name: "首次使用引导" });
-  await draftGuide.waitFor();
-  await draftGuide.getByRole("button", { name: "继续导入", exact: true }).waitFor();
-  assert.equal(await draftGuide.getByRole("button", { name: "导入小说", exact: true }).count(), 0);
-  await draft.close();
   console.log("PASS named directory actions, cancellation, theme/language chapter retention and first-run guide");
 } finally { await browser.close(); }
 });

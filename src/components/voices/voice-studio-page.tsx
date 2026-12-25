@@ -37,6 +37,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useModelResources } from "@/hooks/use-model-resources";
+import { useLlmConnections } from "@/hooks/use-llm-connections";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
@@ -124,6 +125,19 @@ export function VoiceStudioPage() {
   const asrModel = findModel(modelResources.entries, ASR_MODEL_ID);
   const asrReady = asrModel != null && variantOf(asrModel.resource) === "Ready";
   const asrKnown = modelResources.hasSnapshot;
+  const genderModel = findModel(
+    modelResources.entries,
+    "voice-analysis/speaker-gender",
+  );
+  const ageModel = findModel(
+    modelResources.entries,
+    "voice-analysis/speaker-age",
+  );
+  const hasVoiceClassifier =
+    (genderModel != null && variantOf(genderModel.resource) === "Ready") ||
+    (ageModel != null && variantOf(ageModel.resource) === "Ready");
+  const llmConnections = useLlmConnections(studio.desktop);
+  const llmReady = llmConnections.snapshot?.defaultModel != null;
   const [savedDraft, setDraft] = useWorkspaceState(
     "voice-studio",
     "creation-draft",
@@ -645,6 +659,9 @@ export function VoiceStudioPage() {
                   operations={operations}
                   asrReady={asrReady}
                   asrKnown={asrKnown}
+                  llmReady={llmReady}
+                  hasVoiceClassifier={hasVoiceClassifier}
+                  analysisModelsKnown={modelResources.hasSnapshot}
                   stagedAudio={operations.stagedReference}
                   onStagedAudioChange={(next) =>
                     operations.setStagedReference(next)

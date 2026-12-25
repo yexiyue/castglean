@@ -33,8 +33,14 @@ import type { InferenceDevice, VoiceSelection } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId, synthesisDeviceLabel } from "@/lib/models";
 import { auditionIdentity } from "@/lib/studio-operations";
+import {
+  isStyleCompatible,
+  type StyleValidationError,
+  validateStyleInput,
+} from "@/lib/style-spec";
 import { cn } from "@/lib/utils";
 import { StudioJobs } from "./studio-jobs";
+import { StyleInstructionField } from "./style-instruction-field";
 
 const schema = z.object({
   model: z.string(),
@@ -152,6 +158,15 @@ function AuditionForm({
     (field) => values[field] !== baseline[field],
   );
   const textError = form.formState.errors.text?.message;
+  const styleValidation: StyleValidationError | null =
+    model?.capabilities.style
+      ? validateStyleInput(model.style_spec, values.style)
+      : null;
+  const styleError =
+    form.formState.errors.style ||
+    (styleValidation && values.style.trim() ? styleValidation : null)
+      ? styleValidation
+      : null;
   function update(key: keyof Draft, value: string) {
     form.setValue(key, value, {
       shouldDirty: true,
@@ -173,12 +188,12 @@ function AuditionForm({
   }
   const submit = form.handleSubmit(async (input) => {
     if (blocked || !model || !device) return;
-    if (
-      model.capabilities.style &&
-      new TextEncoder().encode(input.style).length > 4096
-    ) {
-      form.setError("style", { message: "length" }, { shouldFocus: true });
-      return;
+    if (model.capabilities.style) {
+      const invalid = validateStyleInput(model.style_spec, input.style);
+      if (invalid) {
+        form.setError("style", { message: invalid.code }, { shouldFocus: true });
+        return;
+      }
     }
     const started = await operations.start(
       identity,
@@ -289,8 +304,18 @@ function AuditionForm({
                   onBlur={field.onBlur}
                   ref={field.ref}
                   onChange={(event) => {
-                    update("model", event.target.value);
+                    const nextId = event.target.value;
+                    const nextModel = models.find(
+                      (entry) => modelId(entry) === nextId,
+                    );
+                    update("model", nextId);
                     update("device", "");
+                    if (
+                      !nextModel?.capabilities.style ||
+                      !isStyleCompatible(nextModel.style_spec, values.style)
+                    ) {
+                      update("style", "");
+                    }
                     form.clearErrors("style");
                   }}
                 >
@@ -354,46 +379,27 @@ function AuditionForm({
         </FieldGroup>
       ) : null}
       {model?.capabilities.style && (
-        <Field data-invalid={!!form.formState.errors.style}>
-          <FieldLabel htmlFor={`${formId}-style`}>
-            <Trans>风格指令</Trans>
-          </FieldLabel>
-          <Controller
-            control={form.control}
-            name="style"
-            render={({ field }) => (
-              <Textarea
-                {...field}
-                id={`${formId}-style`}
-                className={cn(
-                  "max-h-36 resize-none leading-relaxed",
-                  layout === "embedded" ? "min-h-10" : "min-h-16",
-                )}
-                disabled={busy}
-                aria-invalid={!!form.formState.errors.style}
-                aria-describedby={
-                  form.formState.errors.style
-                    ? `${formId}-style-error`
-                    : undefined
-                }
-                onChange={(event) => {
-                  update("style", event.target.value);
-                  if (
-                    new TextEncoder().encode(event.target.value).length <= 4096
-                  )
-                    form.clearErrors("style");
-                  else if (form.formState.isSubmitted)
-                    form.setError("style", { message: "length" });
-                }}
-              />
-            )}
-          />
-          {form.formState.errors.style && (
-            <FieldError id={`${formId}-style-error`}>
-              <Trans>风格指令不能超过 4096 字节。</Trans>
-            </FieldError>
+        <Controller
+          control={form.control}
+          name="style"
+          render={({ field }) => (
+            <StyleInstructionField
+              id={`${formId}-style`}
+              spec={model.style_spec}
+              value={field.value}
+              disabled={busy}
+              layout={layout}
+              error={styleError}
+              onChange={(next) => {
+                update("style", next);
+                const invalid = validateStyleInput(model.style_spec, next);
+                if (!invalid) form.clearErrors("style");
+                else if (form.formState.isSubmitted)
+                  form.setError("style", { message: invalid.code });
+              }}
+            />
           )}
-        </Field>
+        />
       )}
       {fixedModel && showDevice && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -558,7 +564,7 @@ function AuditionForm({
       className={
         layout === "dialog" || layout === "panel"
           ? "border-t border-border pt-4"
-          : undefined
+          : "rounded-md bg-muted/35 px-3 py-2.5"
       }
     />
   );

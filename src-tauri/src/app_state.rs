@@ -122,6 +122,17 @@ pub(crate) async fn app_state_complete_onboarding(
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn app_state_reset_onboarding(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<AppStateSnapshot, AppStateError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.reset_onboarding())
+        .await
+        .map_err(|_| AppStateError::Unavailable)?
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn save_listening_bookmark(
     state: tauri::State<'_, Arc<AppState>>,
     bookmark: ListeningBookmark,
@@ -166,6 +177,17 @@ mod tests {
         assert!(state.complete_onboarding().unwrap().onboarding_completed);
         let reopened = AppState::open(path);
         assert!(reopened.snapshot().unwrap().onboarding_completed);
+    }
+
+    #[test]
+    fn reset_onboarding_reopens_wizard_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        let state = AppState::open(path.clone());
+        assert!(state.complete_onboarding().unwrap().onboarding_completed);
+        assert!(!state.reset_onboarding().unwrap().onboarding_completed);
+        let reopened = AppState::open(path);
+        assert!(!reopened.snapshot().unwrap().onboarding_completed);
     }
 
     #[test]

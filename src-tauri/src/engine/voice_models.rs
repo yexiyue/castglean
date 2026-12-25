@@ -187,6 +187,7 @@ pub(super) async fn entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntr
                 narration_style: false,
                 style: false,
             },
+            style_spec: None,
             voices: 0,
             resource,
             unavailable_reason: None,

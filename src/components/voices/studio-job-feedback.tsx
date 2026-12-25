@@ -9,15 +9,6 @@ import {
 } from "@/components/models/model-resource-feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import {
   StatusIndicator,
   type StatusTone,
 } from "@/components/ui/status-indicator";
@@ -40,7 +31,6 @@ export function StudioJobFeedback({
   onDismiss,
   onOpenSettings,
   compact,
-  inline,
 }: {
   job: StudioJob;
   modelName?: string;
@@ -49,7 +39,6 @@ export function StudioJobFeedback({
   onRetry?: () => void;
   onDismiss?: () => void;
   onOpenSettings?: () => void;
-  inline?: boolean;
   compact?: {
     anchor?: Ref<HTMLDivElement>;
     name: string;
@@ -118,34 +107,56 @@ export function StudioJobFeedback({
     Failed: "error",
     Succeeded: "success",
   };
-  if (inline) {
-    return (
-      <div
-        data-slot="studio-job"
-        data-state={job.state}
-        className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium wrap-anywhere text-foreground">
-              {compact?.name ?? title}
+  const displayName = compact?.name ?? title;
+  const displaySubtitle = compact?.model ?? engine;
+  const inProgress = active || job.state === "Cancelling";
+  const hideSucceededStatus = job.state === "Succeeded" && Boolean(job.audio);
+
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: This group contains audition job status, text and playback controls, not form fields.
+    <div
+      ref={compact?.anchor}
+      role="group"
+      aria-label={displayName}
+      data-slot={compact ? "chapter-audition" : "studio-job"}
+      data-state={job.state}
+      className="flex min-w-0 shrink-0 flex-col gap-2 py-2.5 first:pt-0 last:pb-0"
+    >
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p
+              data-slot="studio-job-title"
+              className="text-xs font-medium wrap-anywhere text-foreground"
+            >
+              {displayName}
             </p>
-            {active || job.state === "Cancelling" ? (
-              <ThinkingIndicator
-                role="status"
-                label={statuses[job.state]}
-                className="mt-0.5 text-xs"
-              />
-            ) : (
-              <StatusIndicator
-                tone={tones[job.state]}
-                role="status"
-                className="mt-0.5"
+            {displaySubtitle && (
+              <span
+                data-slot="studio-job-subtitle"
+                className="text-xs wrap-anywhere text-muted-foreground"
               >
-                {statuses[job.state]}
-              </StatusIndicator>
+                {displaySubtitle}
+              </span>
             )}
           </div>
+          {inProgress ? (
+            <ThinkingIndicator
+              role="status"
+              label={statuses[job.state]}
+              className="mt-1 text-xs"
+            />
+          ) : !hideSucceededStatus ? (
+            <StatusIndicator
+              tone={tones[job.state]}
+              role="status"
+              className="mt-1"
+            >
+              {statuses[job.state]}
+            </StatusIndicator>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           {active && onCancel && (
             <Button
               size="xs"
@@ -166,241 +177,122 @@ export function StudioJobFeedback({
               <Trans comment="使用原始参数重新发起一个音色任务">重新尝试</Trans>
             </Button>
           )}
-          {terminal && onDismiss && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="text-muted-foreground"
-              disabled={busy}
-              aria-label={t({
-                message: "关闭结果",
-                comment: "移除已结束的音色任务记录",
-              })}
-              onClick={onDismiss}
-            >
-              <XIcon aria-hidden />
+          {job.state === "Succeeded" && job.audio && compact?.onBind && (
+            <Button size="xs" disabled={busy} onClick={compact.onBind}>
+              <Trans>绑定</Trans>
             </Button>
           )}
+          {terminal && onDismiss && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    disabled={busy}
+                    aria-label={t({
+                      comment: "移除已结束的音色任务记录",
+                      message: "关闭结果",
+                    })}
+                    onClick={onDismiss}
+                  />
+                }
+              >
+                <XIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>
+                <Trans comment="移除已结束的音色任务记录">关闭结果</Trans>
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
-        {job.request.kind === "audition" && (
-          <AuditionText text={job.request.text} />
-        )}
-        {job.state === "Succeeded" && job.audio && (
-          <InlineVoicePreview
-            audioId={job.audio}
-            name={compact?.name ?? title}
-            label={t({
-              message: "播放结果",
-              comment: "播放音色任务生成的音频",
-            })}
-            disabled={busy}
+      </div>
+      {job.request.kind === "audition" ? (
+        <AuditionText text={job.request.text} />
+      ) : (
+        job.request.kind === "design" && (
+          <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+            {job.request.text}
+          </p>
+        )
+      )}
+      {resourceProgress && job.resource && (
+        <ResourceProgressPanel resource={job.resource} />
+      )}
+      {active && !compact && job.stage === "preparing_voice" && (
+        <p className="text-xs leading-5 text-muted-foreground">
+          <Trans>首次使用需要生成参考音频，之后会自动复用。</Trans>
+        </p>
+      )}
+      {job.state === "Succeeded" && preparing && (
+        <p className="text-xs leading-5 text-muted-foreground">
+          <Trans>资源已准备完成，可以返回音色创建继续生成。</Trans>
+        </p>
+      )}
+      {job.state === "Succeeded" && job.audio && (
+        <InlineVoicePreview
+          audioId={job.audio}
+          name={displayName}
+          label={t({
+            comment: "播放音色任务生成的音频",
+            message: "播放结果",
+          })}
+          disabled={busy}
+        />
+      )}
+      {job.state === "Failed" &&
+        (resourceFailure ? (
+          <ModelFailureNotice
+            failure={resourceFailure}
+            onOpenSettings={onOpenSettings}
           />
-        )}
-        {resourceProgress && job.resource && (
-          <div className="w-full">
-            <ResourceProgressPanel resource={job.resource} />
-          </div>
-        )}
-        {job.state === "Failed" && (
-          <div className="w-full">
-            {resourceFailure ? (
-              <ModelFailureNotice
-                failure={resourceFailure}
-                onOpenSettings={onOpenSettings}
-              />
-            ) : (
-              <p role="alert" className="text-xs text-destructive">
+        ) : compact ? (
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>音色任务未能完成</Trans>
+          </p>
+        ) : (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-md bg-destructive/5 px-2.5 py-2"
+            data-slot="studio-failure"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-xs font-medium text-foreground">
                 <Trans>音色任务未能完成</Trans>
               </p>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  }
-  const displayName = compact?.name ?? title;
-  const displaySubtitle = compact?.model ?? engine;
-  const showActionRow =
-    (active && !!onCancel) ||
-    (job.state === "Succeeded" && !!job.audio && !!compact?.onBind) ||
-    ((job.state === "Failed" || job.state === "Cancelled") && !!onRetry) ||
-    (!compact && job.state === "Failed" && !preparing);
-
-  return (
-    <Card
-      ref={compact?.anchor}
-      size="sm"
-      role="group"
-      aria-label={displayName}
-      data-slot={compact ? "chapter-audition" : "studio-job"}
-      data-state={job.state}
-      className="min-w-0 shrink-0"
-    >
-      <CardHeader className="min-w-0">
-        <CardTitle className="min-w-0 wrap-anywhere">{displayName}</CardTitle>
-        {displaySubtitle && (
-          <CardDescription className="col-span-full min-w-0 text-xs wrap-anywhere">
-            {displaySubtitle}
-          </CardDescription>
-        )}
-        <CardAction className="row-span-1">
-          <div className="flex items-center gap-1">
-            <StatusIndicator tone={tones[job.state]} role="status">
-              {statuses[job.state]}
-            </StatusIndicator>
-            {terminal && onDismiss && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      className="text-muted-foreground"
-                      disabled={busy}
-                      aria-label={t({
-                        comment: "移除已结束的音色任务记录",
-                        message: "关闭结果",
-                      })}
-                      onClick={onDismiss}
-                    />
-                  }
-                >
-                  <XIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <Trans comment="移除已结束的音色任务记录">关闭结果</Trans>
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex min-w-0 flex-col gap-2.5">
-        {job.request.kind === "audition" ? (
-          <AuditionText text={job.request.text} />
-        ) : (
-          job.request.kind === "design" && (
-            <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-              {job.request.text}
-            </p>
-          )
-        )}
-        {resourceProgress && job.resource ? (
-          <ResourceProgressPanel resource={job.resource} />
-        ) : active && !compact ? (
-          <div className="space-y-2">
-            {job.state === "Running" && (
-              <Progress value={null} aria-label={statuses[job.state]} />
-            )}
-            {job.stage === "preparing_voice" && (
               <p className="text-xs leading-5 text-muted-foreground">
-                <Trans>首次使用需要生成参考音频，之后会自动复用。</Trans>
-              </p>
-            )}
-          </div>
-        ) : null}
-        {job.state === "Succeeded" && preparing && (
-          <p className="text-xs leading-5 text-muted-foreground">
-            <Trans>资源已准备完成，可以返回音色创建继续生成。</Trans>
-          </p>
-        )}
-        {job.state === "Failed" &&
-          (resourceFailure ? (
-            <ModelFailureNotice
-              failure={resourceFailure}
-              onOpenSettings={onOpenSettings}
-            />
-          ) : compact ? (
-            <p role="alert" className="text-xs text-destructive">
-              <Trans>音色任务未能完成</Trans>
-            </p>
-          ) : (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/25 p-3"
-              data-slot="studio-failure"
-            >
-              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div className="min-w-0 space-y-1.5">
-                <p className="text-xs font-medium">
-                  <Trans>音色任务未能完成</Trans>
-                </p>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  {preparing ? (
-                    <Trans>请检查下载源与存储位置后重试。</Trans>
-                  ) : (
-                    <Trans>
-                      本次任务没有生成可用结果。请检查模型资源和计算设备，再重试生成。
-                    </Trans>
-                  )}
-                </p>
-                {preparing && onOpenSettings && (
-                  <Button variant="link" size="xs" onClick={onOpenSettings}>
-                    <Trans>检查存储与下载源</Trans>
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        {job.state === "Succeeded" && job.audio && (
-          <InlineVoicePreview
-            audioId={job.audio}
-            name={displayName}
-            label={t({
-              comment: "播放音色任务生成的音频",
-              message: "播放结果",
-            })}
-            disabled={busy}
-          />
-        )}
-        {showActionRow && (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {active && onCancel && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={onCancel}
-              >
-                <Trans comment="停止当前后台音色任务">取消任务</Trans>
-              </Button>
-            )}
-            {!compact && job.state === "Failed" && !preparing && (
-              <Link
-                to="/models"
-                search={
-                  job.request.kind === "audition"
-                    ? { model: `${job.request.backend}/${job.request.model}` }
-                    : {}
-                }
-                className={buttonVariants({ size: "sm", variant: "outline" })}
-              >
-                <Trans comment="查看导致音色任务无法执行的模型资源">
-                  检查模型资源
-                </Trans>
-              </Link>
-            )}
-            {(job.state === "Failed" || job.state === "Cancelled") &&
-              onRetry && (
-                <Button
-                  size="sm"
-                  variant={compact ? "outline" : "default"}
-                  disabled={busy}
-                  onClick={onRetry}
-                >
-                  <Trans comment="使用原始参数重新发起一个音色任务">
-                    重新尝试
+                {preparing ? (
+                  <Trans>请检查下载源与存储位置后重试。</Trans>
+                ) : (
+                  <Trans>
+                    本次任务没有生成可用结果。请检查模型资源和计算设备，再重试生成。
                   </Trans>
+                )}
+              </p>
+              {preparing && onOpenSettings ? (
+                <Button variant="link" size="xs" onClick={onOpenSettings}>
+                  <Trans>检查存储与下载源</Trans>
                 </Button>
-              )}
-            {job.state === "Succeeded" && job.audio && compact?.onBind && (
-              <Button size="sm" disabled={busy} onClick={compact.onBind}>
-                <Trans>绑定</Trans>
-              </Button>
-            )}
+              ) : !preparing ? (
+                <Link
+                  to="/models"
+                  search={
+                    job.request.kind === "audition"
+                      ? { model: `${job.request.backend}/${job.request.model}` }
+                      : {}
+                  }
+                  className={buttonVariants({ size: "xs", variant: "outline" })}
+                >
+                  <Trans comment="查看导致音色任务无法执行的模型资源">
+                    检查模型资源
+                  </Trans>
+                </Link>
+              ) : null}
+            </div>
           </div>
-        )}
-      </CardContent>
-    </Card>
+        ))}
+    </div>
   );
 }

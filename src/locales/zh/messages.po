@@ -283,6 +283,11 @@ msgstr "{count, plural, one {# 次工具调用} other {# 次工具调用}}"
 msgid "{count, plural, one {已选 # 个} other {已选 # 个}}"
 msgstr "{count, plural, one {已选 # 个} other {已选 # 个}}"
 
+#. placeholder {0}: spec.max_chars
+#: src/components/voices/style-instruction-field.tsx
+msgid "{count} / {0} 字符"
+msgstr "{count} / {0} 字符"
+
 #: src/components/voices/audition-panel.tsx
 msgid "{count} / 500 字符"
 msgstr "{count} / 500 字符"
@@ -527,6 +532,15 @@ msgstr "AI 助手与检查器"
 #: src/components/projects/source-actions.tsx
 msgid "AI 建议归属"
 msgstr "AI 建议归属"
+
+#: src/components/voices/reference-recording-form.tsx
+msgid "AI 描述生成暂不可用，已根据录音分析生成基础描述。"
+msgstr "AI 描述生成暂不可用，已根据录音分析生成基础描述。"
+
+#. 结合本地音色分析与 AI 生成声音描述
+#: src/components/voices/reference-recording-form.tsx
+msgid "AI 生成描述"
+msgstr "AI 生成描述"
 
 #. Assistant shortcut to propose original voices for unbound roles.
 #: src/components/projects/imported-workspace.tsx
@@ -854,6 +868,10 @@ msgstr "不会覆盖已有声音。导入中途取消时，已完成的音色会
 #: src/components/voices/voice-library-panel.tsx
 msgid "不允许"
 msgstr "不允许"
+
+#: src/components/voices/style-instruction-field.tsx
+msgid "不指定"
+msgstr "不指定"
 
 #: src/components/voices/tts-rating.tsx
 msgid "不指定原因"
@@ -1230,6 +1248,7 @@ msgstr "会话选择已保存，未能设置默认模型。"
 msgid "低"
 msgstr "低"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "低沉浑厚"
 msgstr "低沉浑厚"
@@ -1864,7 +1883,6 @@ msgid "关闭窗口"
 msgstr "关闭窗口"
 
 #. 关闭音色任务结果，不删除已导入资产
-#. 移除已结束的音色任务记录
 #. 移除已结束的音色任务记录
 #. 移除已结束的音色任务记录
 #: src/components/voices/studio-job-feedback.tsx
@@ -2933,7 +2951,6 @@ msgid "取消下载失败，请重试。"
 msgstr "取消下载失败，请重试。"
 
 #. 停止当前后台音色任务
-#. 停止当前后台音色任务
 #. 请求停止音色后台任务
 #: src/components/voices/studio-job-feedback.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -3692,6 +3709,10 @@ msgstr "存储设置"
 msgid "存储设置需要桌面应用"
 msgstr "存储设置需要桌面应用"
 
+#: src/components/voices/style-instruction-field.tsx
+msgid "存在冲突的风格标签，请检查互斥项。"
+msgstr "存在冲突的风格标签，请检查互斥项。"
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装并重启"
 msgstr "安装并重启"
@@ -3971,6 +3992,17 @@ msgstr "导出诊断信息"
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "导出音色包"
 msgstr "导出音色包"
+
+#. 导出试听音频按钮
+#. 导出试听音频提示
+#: src/components/voices/inline-voice-preview.tsx
+msgid "导出音频"
+msgstr "导出音频"
+
+#. 试听音频导出失败提示
+#: src/components/voices/inline-voice-preview.tsx
+msgid "导出音频失败"
+msgstr "导出音频失败"
 
 #. placeholder {0}: file.filename
 #: src/components/projects/import-file-row.tsx
@@ -4551,6 +4583,11 @@ msgstr "已导出"
 msgid "已导出 {0}"
 msgstr "已导出 {0}"
 
+#. 试听音频导出成功提示
+#: src/components/voices/inline-voice-preview.tsx
+msgid "已导出「{saved}」"
+msgstr "已导出「{saved}」"
+
 #. placeholder {0}: exportState.path
 #: src/components/settings/about-settings.tsx
 msgid "已导出到 {0}。"
@@ -4708,6 +4745,10 @@ msgstr "已移除候选「{0}」"
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 #~ msgid "已绑定"
 #~ msgstr "已绑定"
+
+#: src/components/voices/reference-recording-form.tsx
+msgid "已结合录音分析与 AI 生成描述，可按听感微调。"
+msgstr "已结合录音分析与 AI 生成描述，可按听感微调。"
 
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "已结束"
@@ -4939,6 +4980,10 @@ msgstr "建议已保存"
 msgid "建议排除（{0}）"
 msgstr "建议排除（{0}）"
 
+#: src/components/voices/style-instruction-field.tsx
+msgid "建议控制在 {recommended} 字以内，简短描述更稳定。"
+msgstr "建议控制在 {recommended} 字以内，简短描述更稳定。"
+
 #: src/components/projects/split-proposal.tsx
 msgid "建议目录"
 msgstr "建议目录"
@@ -5144,6 +5189,10 @@ msgstr "当前未找到该请求；停止核对不会撤销可能已启动的任
 #: src/components/models/model-center.tsx
 msgid "当前构建未包含此模型可用的计算设备。"
 msgstr "当前构建未包含此模型可用的计算设备。"
+
+#: src/components/voices/style-instruction-field.tsx
+msgid "当前模型不支持该风格指令。"
+msgstr "当前模型不支持该风格指令。"
 
 #: src/components/projects/chapter-generation-check.tsx
 msgid "当前模型无法使用 Metal"
@@ -6183,7 +6232,6 @@ msgstr "播放此版本"
 #~ msgid "播放片段 {0}"
 #~ msgstr "播放片段 {0}"
 
-#. 播放音色任务生成的音频
 #. 播放音色任务生成的音频
 #: src/components/voices/studio-job-feedback.tsx
 msgid "播放结果"
@@ -7382,6 +7430,10 @@ msgstr "朗读语气分析方式读取失败。"
 #: src/lib/models.ts
 msgid "未下载"
 msgstr "未下载"
+
+#: src/components/voices/reference-recording-form.tsx
+msgid "未准备性别与年龄分析模型，当前仅使用基础声学特征；可前往 <0>模型中心</0> 按需准备。"
+msgstr "未准备性别与年龄分析模型，当前仅使用基础声学特征；可前往 <0>模型中心</0> 按需准备。"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "未分章原文"
@@ -8610,6 +8662,7 @@ msgstr "正在分析 {0}"
 msgid "正在分析角色"
 msgstr "正在分析角色"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-library-panel.tsx
 msgid "正在分析音色…"
 msgstr "正在分析音色…"
@@ -8919,6 +8972,10 @@ msgstr "正在生成…"
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在生成归属建议…"
 msgstr "正在生成归属建议…"
+
+#: src/components/voices/reference-recording-form.tsx
+msgid "正在生成描述…"
+msgstr "正在生成描述…"
 
 #: src/components/casting/blind-comparison.tsx
 msgid "正在生成盲听样本…"
@@ -9273,6 +9330,7 @@ msgstr "比较分章规则"
 msgid "比首选更轻量的备选"
 msgstr "比首选更轻量的备选"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "沉稳克制"
 msgstr "沉稳克制"
@@ -9539,6 +9597,7 @@ msgstr "添加规则"
 msgid "添加连接"
 msgstr "添加连接"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "清亮通透"
 msgstr "清亮通透"
@@ -9575,6 +9634,7 @@ msgstr "清理旧试听临时文件与设备校准数据；模型、音色与当
 
 #. 清空待导入文件列表
 #: src/components/projects/novel-import-page.tsx
+#: src/components/voices/style-instruction-field.tsx
 msgid "清空"
 msgstr "清空"
 
@@ -9606,6 +9666,7 @@ msgstr "清除筛选"
 msgid "清除选择"
 msgstr "清除选择"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "温暖柔和"
 msgstr "温暖柔和"
@@ -10898,6 +10959,15 @@ msgstr "自动朗读风格"
 #~ msgid "自动检测编码，导入前逐文件确认。"
 #~ msgstr "自动检测编码，导入前逐文件确认。"
 
+#: src/components/voices/reference-recording-form.tsx
+msgid "自动生成声音描述失败，请重试或手动填写。"
+msgstr "自动生成声音描述失败，请重试或手动填写。"
+
+#. 根据本地音色分析生成基础声音描述
+#: src/components/voices/reference-recording-form.tsx
+msgid "自动生成描述"
+msgstr "自动生成描述"
+
 #. 使用本地 ASR 模型识别参考音频
 #: src/components/voices/reference-recording-form.tsx
 msgid "自动识别"
@@ -11480,6 +11550,7 @@ msgstr "语调起伏大"
 msgid "语调起伏适中"
 msgstr "语调起伏适中"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "语速舒缓"
 msgstr "语速舒缓"
@@ -12092,6 +12163,7 @@ msgstr "转到行"
 msgid "转换中"
 msgstr "转换中"
 
+#: src/components/voices/reference-recording-form.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "轻快活泼"
 msgstr "轻快活泼"
@@ -12956,7 +13028,6 @@ msgstr "重新加载"
 msgid "重新导入"
 msgstr "重新导入"
 
-#. 使用原始参数重新发起一个音色任务
 #. 使用原始参数重新发起一个音色任务
 #: src/components/voices/studio-job-feedback.tsx
 msgid "重新尝试"
@@ -14036,13 +14107,28 @@ msgstr "额外停顿（秒）"
 #. 是否支持声音风格指令
 #: src/components/models/model-center.tsx
 #: src/components/models/model-properties.tsx
-#: src/components/voices/audition-panel.tsx
+#: src/components/voices/style-instruction-field.tsx
 msgid "风格指令"
 msgstr "风格指令"
 
+#. placeholder {0}: error.token
+#: src/components/voices/style-instruction-field.tsx
+msgid "风格指令不能包含「{0}」。"
+msgstr "风格指令不能包含「{0}」。"
+
+#. placeholder {0}: error.max
+#: src/components/voices/style-instruction-field.tsx
+msgid "风格指令不能超过 {0} 字符。"
+msgstr "风格指令不能超过 {0} 字符。"
+
+#. placeholder {0}: error.maxBytes
+#: src/components/voices/style-instruction-field.tsx
+msgid "风格指令不能超过 {0} 字节。"
+msgstr "风格指令不能超过 {0} 字节。"
+
 #: src/components/voices/audition-panel.tsx
-msgid "风格指令不能超过 4096 字节。"
-msgstr "风格指令不能超过 4096 字节。"
+#~ msgid "风格指令不能超过 4096 字节。"
+#~ msgstr "风格指令不能超过 4096 字节。"
 
 #. 首次使用引导层
 #: src/components/onboarding/first-run-guide.tsx
@@ -14085,12 +14171,14 @@ msgstr "高频较少"
 msgid "高频适中"
 msgstr "高频适中"
 
+#. 不指定风格指令的默认选项
 #. 当前全局默认模型标记
 #. 当前全局默认模型标记
 #. 所属模型的默认预置音色标签
 #. 所属模型的默认预置音色标签
 #: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-model-probe-row.tsx
+#: src/components/voices/style-instruction-field.tsx
 #: src/components/voices/voice-library-rows.tsx
 msgid "默认"
 msgstr "默认"

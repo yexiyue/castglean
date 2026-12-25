@@ -1,7 +1,9 @@
 //! Short voice production: validated candidates, owned tasks, controlled media.
 pub(crate) mod casting;
 pub(crate) mod commands;
+pub(crate) mod description;
 pub(crate) mod execution;
+pub(crate) mod export;
 mod preparation;
 mod reference;
 mod store;

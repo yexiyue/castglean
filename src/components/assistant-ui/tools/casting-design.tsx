@@ -203,6 +203,7 @@ function CastingDesignCandidate({
       <InlineVoicePreview
         variant="row"
         audioId={candidate.audio}
+        duration={candidate.voice.duration}
         name={candidate.voice.name}
         label={t({ message: "试听设计候选" })}
         disabled={!!mutation.operation}

@@ -76,6 +76,7 @@ pub(super) async fn entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
             narration_style: false,
             style: false,
         },
+        style_spec: None,
         voices: 0,
         resource,
         unavailable_reason: None,

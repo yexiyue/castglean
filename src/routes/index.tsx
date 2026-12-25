@@ -10,7 +10,7 @@ import {
   BookPlusIcon,
   TrashIcon,
 } from "@/components/icons";
-import { FirstRunGuide } from "@/components/onboarding/first-run-guide";
+import { SetupWizard } from "@/components/onboarding/setup-wizard";
 import { PageShell } from "@/components/page-shell";
 import { ContinueListening } from "@/components/projects/continue-listening";
 import { DeleteBookDialog } from "@/components/projects/delete-book-dialog";
@@ -19,7 +19,6 @@ import { ListRefreshing, ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDragImport } from "@/hooks/use-drag-import";
-import { firstRunStep } from "@/lib/first-run-step";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
 import { useOnboardingState } from "@/lib/onboarding-state";
 
@@ -53,21 +52,13 @@ function HomePage() {
     completeOnboarding,
   } = useOnboardingState();
   const completed = projects.filter((project) => project.sourceCount > 0);
-  const unfinished = projects.filter((project) => project.sourceCount === 0);
-  const step = firstRunStep(projects);
-  // 引导只在宿主未记录完成、且本地没有已出章节的工程时呈现。
+  // 引导在宿主未记录完成时呈现（含从设置中手动重新运行）。
   const showGuide =
     desktop &&
     !loading &&
     !loadError &&
     !appStateLoading &&
-    onboardingCompleted === false &&
-    step !== "done";
-  const guideStep = step === "draft" ? "draft" : "new";
-  // 引导指向的未完成工程：优先未导入的草案，其次已导入但还没有章节的工程。
-  const guideDraftId =
-    unfinished[0]?.id ??
-    projects.find((project) => project.chapterCount === 0)?.id;
+    onboardingCompleted === false;
   const hasShelf = hasProjectList || projects.length > 0;
   const initialLoading = loading && !hasShelf;
   const loadingLabel = t`正在读取本地工程…`;
@@ -77,6 +68,31 @@ function HomePage() {
       <Trans>重新读取</Trans>
     </Button>
   );
+  if (showGuide) {
+    return (
+      <PageShell
+        fill
+        projectSwitcher={false}
+        title={t({ comment: "初始设置向导页头标题", message: "初始设置" })}
+        description={t`配置下载源、语音合成模型与在线 LLM。`}
+        actions={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => void completeOnboarding()}
+          >
+            <Trans>跳过全部</Trans>
+          </Button>
+        }
+      >
+        <SetupWizard
+          onComplete={() => void completeOnboarding()}
+          onImportFirstBook={() => openImport({ kind: "open" })}
+        />
+      </PageShell>
+    );
+  }
   return (
     <PageShell
       active="projects"
@@ -88,7 +104,7 @@ function HomePage() {
           ) : loadError && hasShelf ? (
             <ActionFeedback message={errorTitle}>{retry}</ActionFeedback>
           ) : null}
-          {desktop && !(showGuide && step === "new") && (
+          {desktop && (
             <Button
               variant={projects.length ? "outline" : "default"}
               onClick={(event) =>
@@ -165,13 +181,6 @@ function HomePage() {
               />
             ) : (
               <>
-                {showGuide && (
-                  <FirstRunGuide
-                    step={guideStep}
-                    draftId={guideDraftId}
-                    onSkip={() => void completeOnboarding()}
-                  />
-                )}
                 <ContinueListening projects={completed} />
                 {projects.length > 0 && (
                   <section

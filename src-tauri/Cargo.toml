@@ -1,6 +1,6 @@
 [package]
 name = "castglean"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 description = "CastGlean desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
@@ -53,6 +53,9 @@ specta-typescript = "=0.0.13"
 fs2 = "0.4"
 anyhow = "1"
 hound = "3.5"
+flacenc = { version = "0.5.1", default-features = false }
+rusty_mp3 = { version = "1.8.1", default-features = false }
+vorbis-enc = "0.1.2"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "ogg", "wav"] }
 uuid = { version = "1", features = ["v4"] }
 # 引擎 future 非 Send（内部 Rc）；宿主用 LocalSet 在 Send 任务内驱动。

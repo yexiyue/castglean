@@ -21,6 +21,7 @@ mod logging;
 mod novel_import;
 mod project;
 mod request_registry;
+mod setup;
 mod storage;
 mod timestamp;
 mod tts_routing;
@@ -59,6 +60,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             app_state::book_audio::book_audio_settings,
             app_state::speech::style_analysis_mode,
             app_state::app_state_complete_onboarding,
+            app_state::app_state_reset_onboarding,
+            setup::setup_preflight,
             app_state::save_listening_bookmark,
             chapter_analysis::commands::chapter_analysis_result_target,
             chapter_analysis::commands::chapter_analysis_versions,
@@ -211,12 +214,15 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::studio::commands::pick_voice_reference_audio,
             voices::studio::commands::discard_voice_reference_audio,
             voices::studio::commands::transcribe_voice_reference_audio,
+            voices::studio::commands::analyze_voice_reference_audio,
+            voices::studio::commands::describe_voice_reference_audio,
             voices::studio::commands::create_voice_reference_candidate,
             voices::studio::commands::save_voice_candidate,
             voices::studio::commands::discard_voice_candidate,
             voices::studio::commands::voice_audio_lease,
             voices::studio::commands::voice_audio_waveform,
             voices::studio::commands::voice_reference_audio,
+            voices::studio::commands::export_voice_audio,
             voices::studio::commands::rename_library_voice,
             voices::studio::commands::describe_library_voice,
             voices::studio::commands::delete_library_voice,

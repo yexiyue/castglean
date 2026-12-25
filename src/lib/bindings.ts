@@ -11,6 +11,8 @@ export const commands = {
 	bookAudioSettings: (projectId: string, change: BookAudioChange_Deserialize | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
 	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
+	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
+	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
 	chapterAnalysisResultTarget: (projectId: string, resultId: string) => __TAURI_INVOKE<SourceBinding>("chapter_analysis_result_target", { projectId, resultId }),
@@ -190,12 +192,15 @@ export const commands = {
 	pickVoiceReferenceAudio: () => __TAURI_INVOKE<StagedReferenceAudio | null>("pick_voice_reference_audio"),
 	discardVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<null>("discard_voice_reference_audio", { audio }),
 	transcribeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<ReferenceTranscript>("transcribe_voice_reference_audio", { audio }),
+	analyzeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<VoiceAnalysis_Serialize>("analyze_voice_reference_audio", { audio }),
+	describeVoiceReferenceAudio: (audio: string, analysis: VoiceAnalysis_Deserialize | null, transcript: string | null, traits: string[], locale: string) => __TAURI_INVOKE<GeneratedVoiceDescription>("describe_voice_reference_audio", { audio, analysis, transcript, traits, locale }),
 	createVoiceReferenceCandidate: (key: string, audio: string, name: string, description: string, transcript: string) => __TAURI_INVOKE<string>("create_voice_reference_candidate", { key, audio, name, description, transcript }),
 	saveVoiceCandidate: (id: string) => __TAURI_INVOKE<LibraryVoice_Serialize>("save_voice_candidate", { id }),
 	discardVoiceCandidate: (id: string) => __TAURI_INVOKE<null>("discard_voice_candidate", { id }),
 	voiceAudioLease: (id: string, playing: boolean, lease: string) => __TAURI_INVOKE<null>("voice_audio_lease", { id, playing, lease }),
 	voiceAudioWaveform: (id: string) => __TAURI_INVOKE<VoiceWaveform>("voice_audio_waveform", { id }),
 	voiceReferenceAudio: (id: string) => __TAURI_INVOKE<string>("voice_reference_audio", { id }),
+	exportVoiceAudio: (id: string, suggestedName: string, format: VoiceAudioFormat) => __TAURI_INVOKE<string | null>("export_voice_audio", { id, suggestedName, format }),
 	renameLibraryVoice: (id: string, name: string, operationId: string) => __TAURI_INVOKE<null>("rename_library_voice", { id, name, operationId }),
 	describeLibraryVoice: (id: string, description: string | null, operationId: string) => __TAURI_INVOKE<null>("describe_library_voice", { id, description, operationId }),
 	deleteLibraryVoice: (id: string) => __TAURI_INVOKE<boolean>("delete_library_voice", { id }),
@@ -1245,6 +1250,9 @@ export type DeleteLibraryVoiceError_Deserialize = { kind: "busy" } | { kind: "un
  */
 export type DeleteLibraryVoiceError_Serialize = { kind: "busy" } | { kind: "unavailable" } | { kind: "referenced"; references: VoiceReferenceView_Serialize[] };
 
+/**  Source that produced a suggested voice description. */
+export type DescriptionSource = "llm" | "template";
+
 /**  A design draft suggested for a target; the engine hint is advisory. */
 export type DesignDraft = DesignDraft_Serialize | DesignDraft_Deserialize;
 
@@ -1383,6 +1391,22 @@ export type EffectiveGender = {
 	source: VoiceGenderSource,
 };
 
+export type EndpointProbe = EndpointProbe_Serialize | EndpointProbe_Deserialize;
+
+export type EndpointProbe_Deserialize = {
+	endpoint: string,
+	host: string,
+	reachable: boolean,
+	latencyMs?: number | null,
+};
+
+export type EndpointProbe_Serialize = {
+	endpoint: string,
+	host: string,
+	reachable: boolean,
+	latencyMs: number | null,
+};
+
 /**  引擎命令错误：类型化到前端可区分的程度。 */
 export type EngineCommandError =
 /**  引擎内部错误；可能含凭据的原始错误不跨 IPC 传播。 */
@@ -1501,6 +1525,13 @@ export type GenderSlots_Deserialize = {
 export type GenderSlots_Serialize = {
 	analysis: AnalyzedGender | null,
 	human: VoiceGender | null,
+};
+
+/**  Suggested description for a staged reference audio. */
+export type GeneratedVoiceDescription = {
+	description: string,
+	source: DescriptionSource,
+	llm_fallback: boolean,
 };
 
 export type GroupEditOption = {
@@ -1903,6 +1934,8 @@ export type ModelEntry_Deserialize = {
 	voice_catalog: PresetVoice_Deserialize[],
 	default_voice: string,
 	capabilities: ModelCapabilities,
+	/**  风格指令契约；不支持风格指令时为 `None`。 */
+	style_spec?: StyleSpec_Deserialize | null,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
 	voices: number,
 	resource: ResourceState_Deserialize,
@@ -1919,6 +1952,8 @@ export type ModelEntry_Serialize = {
 	voice_catalog: PresetVoice_Serialize[],
 	default_voice: string,
 	capabilities: ModelCapabilities,
+	/**  风格指令契约；不支持风格指令时为 `None`。 */
+	style_spec?: StyleSpec_Serialize,
 	/**  预置音色数量（含引擎目录中已导入的自定义音色）。 */
 	voices: number,
 	resource: ResourceState_Serialize,
@@ -2110,6 +2145,30 @@ export type Playback_Serialize = {
 	chapterClock: boolean,
 	entries: Entry_Serialize[],
 	gapIndex: number | null,
+};
+
+export type PreflightReport = PreflightReport_Serialize | PreflightReport_Deserialize;
+
+export type PreflightReport_Deserialize = {
+	os: string,
+	arch: string,
+	metalSupported: boolean,
+	cacheDir: string,
+	diskFreeGb: number | null,
+	official: EndpointProbe_Deserialize,
+	mirror: EndpointProbe_Deserialize,
+	recommendedEndpoint?: string | null,
+};
+
+export type PreflightReport_Serialize = {
+	os: string,
+	arch: string,
+	metalSupported: boolean,
+	cacheDir: string,
+	diskFreeGb: number | null,
+	official: EndpointProbe_Serialize,
+	mirror: EndpointProbe_Serialize,
+	recommendedEndpoint: string | null,
 };
 
 /**  应用阶段；转换进度与网络字节分开。 */
@@ -2872,7 +2931,47 @@ export type StyleChangeReport_Serialize = {
 	unsupportedVoices: string[],
 };
 
+export type StyleOption = StyleOption_Serialize | StyleOption_Deserialize;
+
+export type StyleOption_Deserialize = {
+	value: string,
+	label_zh: string,
+	label_en: string,
+	aliases?: string[],
+};
+
+export type StyleOption_Serialize = {
+	value: string,
+	label_zh: string,
+	label_en: string,
+	aliases?: string[],
+};
+
 export type StyleRedoOutcome = "started" | "no_adopted_audio" | "busy" | "no_effect" | "blocked";
+
+export type StyleSpec = StyleSpec_Serialize | StyleSpec_Deserialize;
+
+export type StyleSpec_Deserialize = { kind: "single_choice"; options: StyleOption_Deserialize[] } | { kind: "tag_groups"; separator: string; groups: StyleTagGroup_Deserialize[] } | { kind: "free_text"; max_chars: number; forbidden_substrings?: string[]; recommended_max_chars?: number | null; placeholder_zh: string; placeholder_en: string; presets?: StyleOption_Deserialize[] };
+
+export type StyleSpec_Serialize = { kind: "single_choice"; options: StyleOption_Serialize[] } | { kind: "tag_groups"; separator: string; groups: StyleTagGroup_Serialize[] } | { kind: "free_text"; max_chars: number; forbidden_substrings?: string[]; recommended_max_chars?: number; placeholder_zh: string; placeholder_en: string; presets?: StyleOption_Serialize[] };
+
+export type StyleTagGroup = StyleTagGroup_Serialize | StyleTagGroup_Deserialize;
+
+export type StyleTagGroup_Deserialize = {
+	id: string,
+	label_zh: string,
+	label_en: string,
+	exclusive_with?: string[],
+	options: StyleOption_Deserialize[],
+};
+
+export type StyleTagGroup_Serialize = {
+	id: string,
+	label_zh: string,
+	label_en: string,
+	exclusive_with?: string[],
+	options: StyleOption_Serialize[],
+};
 
 /**
  *  The application's collaboration state. Transcript entries travel through
@@ -3113,6 +3212,8 @@ export type VoiceAnalysis_Serialize = {
 	/**  Young minus mature cosine similarity in 1/10000 units, male then female. */
 	ecapa_v1: [number, number] | null,
 };
+
+export type VoiceAudioFormat = "wav" | "mp3" | "flac" | "ogg";
 
 export type VoiceConflict = "AlreadyPresent" | "MetadataDifference" | "IdentityConflict" | "SameName" | "DuplicateContent";
 

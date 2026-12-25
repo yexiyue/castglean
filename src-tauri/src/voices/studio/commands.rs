@@ -47,6 +47,20 @@ pub(super) async fn submit_job(
     let _admission =
         crate::desktop_updates::admit(gate.inner()).map_err(|()| "update_in_progress")?;
     validate(&request)?;
+    if let StudioRequest::Audition {
+        backend,
+        model,
+        style,
+        ..
+    } = &request
+        && style.as_deref().is_some_and(|value| !value.trim().is_empty())
+    {
+        let registry = app
+            .state::<crate::engine::EngineState>()
+            .registry()
+            .map_err(|error| error.to_string())?;
+        crate::engine::style::validate_for_model(&registry, backend, model, style.as_deref())?;
+    }
     // 章节生成独占引擎：新的试听/设计任务不排在整章合成之后。
     if app
         .state::<crate::chapter_audio::ChapterAudioState>()
@@ -218,6 +232,52 @@ pub(crate) async fn transcribe_voice_reference_audio(
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn analyze_voice_reference_audio(
+    app: tauri::AppHandle,
+    audio: String,
+) -> Result<crate::voices::analysis::VoiceAnalysis, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let wav = {
+            let state = app.state::<StudioState>();
+            let store = state.store.lock().map_err(|_| "studio unavailable")?;
+            store.read_media_bytes(&audio)?
+        };
+        let cache = crate::voices::analysis::cache(&app);
+        crate::voices::analysis::analyze_wav(&wav, cache.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn describe_voice_reference_audio(
+    app: tauri::AppHandle,
+    audio: String,
+    analysis: Option<crate::voices::analysis::VoiceAnalysis>,
+    transcript: Option<String>,
+    traits: Vec<String>,
+    locale: String,
+) -> Result<GeneratedVoiceDescription, String> {
+    let resolved_analysis = match analysis {
+        Some(existing) => existing,
+        None => analyze_voice_reference_audio(app.clone(), audio).await?,
+    };
+    let llm_state = app
+        .try_state::<std::sync::Arc<crate::llm::LlmState>>()
+        .map(|s| s.inner().clone());
+    Ok(description::generate(
+        llm_state.as_ref(),
+        resolved_analysis,
+        &traits,
+        transcript.as_deref(),
+        &locale,
+    )
+    .await)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn create_voice_reference_candidate(
     app: tauri::AppHandle,
     key: String,
@@ -358,6 +418,25 @@ pub(crate) async fn voice_reference_audio(
             .ok_or("studio audio unavailable")?
             .retained = false;
         Ok(audio)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_voice_audio(
+    app: tauri::AppHandle,
+    id: String,
+    suggested_name: String,
+    format: super::export::VoiceAudioFormat,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let wav = {
+            let state = app.state::<StudioState>();
+            let store = state.store.lock().map_err(|_| "studio unavailable")?;
+            store.read_media_bytes(&id)?
+        };
+        super::export::export_with_dialog(&app, &wav, &suggested_name, format)
     })
     .await
     .map_err(|e| e.to_string())?

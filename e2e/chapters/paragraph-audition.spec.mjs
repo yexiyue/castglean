@@ -192,8 +192,9 @@ test("English audition card stays operable in the narrow inspector", async ({ pa
   const card = panel.locator("[data-slot=chapter-audition]");
   await expect(panel.getByRole("heading", { name: "Auditions for this paragraph" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Show full audition text" })).toBeEnabled();
-  await expect(card.getByRole("slider")).toHaveCount(0);
-  await expect(card.locator('[data-slot="voice-inline-player"] button')).toBeEnabled();
+  await expect(card.getByRole("slider")).toBeDisabled();
+  await expect(card.locator('[data-slot="voice-play-button"]')).toBeEnabled();
+  await expect(card.locator('[data-slot="voice-export-button"]')).toBeEnabled();
   expect(
     await card.evaluate((card) => {
       const bounds = card.getBoundingClientRect();

@@ -102,11 +102,7 @@ export function VoiceCandidateCard({
       size="sm"
       role="article"
       aria-labelledby={titleId}
-      className={cn(
-        "min-w-0",
-        studioLayout &&
-          "gap-3 rounded-none border-b bg-transparent pb-5 ring-0 data-[size=sm]:[--card-spacing:0px] data-[size=sm]:has-data-[slot=card-footer]:pb-5",
-      )}
+      className="min-w-0"
     >
       <CardHeader className="min-w-0">
         <CardTitle className="min-w-0 wrap-anywhere">
@@ -136,71 +132,67 @@ export function VoiceCandidateCard({
         <p className="text-xs leading-relaxed wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {candidate.voice.transcript}
         </p>
-        <div
-          className={
-            studioLayout ? "flex flex-wrap items-center gap-2" : "contents"
-          }
-        >
-          <InlineVoicePreview
-            className={studioLayout ? "border-0 bg-transparent p-0" : undefined}
-            audioId={candidate.audio}
-            name={candidate.voice.name}
-            label={t({
-              comment: "播放候选的原始音频，不运行模型",
-              message: "播放原始录音",
-            })}
-            disabled={disabled}
-          />
-          {children && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={studioLayout ? "ghost" : "outline"}
-                className={studioLayout ? "text-muted-foreground" : undefined}
-                disabled={disabled}
-                aria-expanded={auditionOpen}
-                aria-controls={auditionPanelId}
-                onClick={() => setAuditionOpen(!auditionOpen)}
-              >
-                <ChevronRightIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  className={cn(
-                    "size-3.5 transition-transform",
-                    auditionOpen && "rotate-90",
-                  )}
-                />
-                {auditionOpen ? (
-                  <Trans comment="收起候选的模型试听设置">收起试听配置</Trans>
-                ) : (
-                  <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
-                )}
-              </Button>
-            </div>
-          )}
-        </div>
-        {children && auditionOpen && (
-          <section
-            id={auditionPanelId}
-            aria-label={t({
-              message: "试听配置",
-              comment: "候选卡片内展开的模型试听配置区域",
-            })}
-            data-slot="candidate-audition-panel"
-            className="border-t border-border/60 pt-3"
+        <InlineVoicePreview
+          audioId={candidate.audio}
+          duration={candidate.voice.duration}
+          name={candidate.voice.name}
+          label={t({
+            comment: "播放候选的原始音频，不运行模型",
+            message: "播放原始录音",
+          })}
+          disabled={disabled}
+        />
+        {(children || auditionResults) && (
+          <div
+            data-slot="candidate-auditions-section"
+            className="flex min-w-0 flex-col gap-2.5 rounded-md bg-muted/35 px-3 py-2.5"
           >
-            {children}
-          </section>
+            {children && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="-ml-1.5 text-muted-foreground hover:text-foreground"
+                  disabled={disabled}
+                  aria-expanded={auditionOpen}
+                  aria-controls={auditionPanelId}
+                  onClick={() => setAuditionOpen(!auditionOpen)}
+                >
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      auditionOpen && "rotate-90",
+                    )}
+                  />
+                  {auditionOpen ? (
+                    <Trans comment="收起候选的模型试听设置">收起试听配置</Trans>
+                  ) : (
+                    <Trans comment="打开候选的模型试听设置">打开试听配置</Trans>
+                  )}
+                </Button>
+              </div>
+            )}
+            {children && auditionOpen && (
+              <section
+                id={auditionPanelId}
+                aria-label={t({
+                  message: "试听配置",
+                  comment: "候选卡片内展开的模型试听配置区域",
+                })}
+                data-slot="candidate-audition-panel"
+                className="border-t border-border/60 pt-2.5"
+              >
+                {children}
+              </section>
+            )}
+            {auditionResults}
+          </div>
         )}
-        {auditionResults}
       </CardContent>
-      <CardFooter
-        className={cn(
-          "flex-col items-stretch gap-3",
-          studioLayout && "border-0 bg-transparent",
-        )}
-      >
+      <CardFooter className="flex-col items-stretch gap-3">
         {failure && (
           <p role="alert" className="text-sm leading-6 text-destructive">
             {failure === "save" ? (
@@ -235,7 +227,7 @@ export function VoiceCandidateCard({
           ) : (
             <Button
               size="sm"
-              variant={studioLayout ? "outline" : "default"}
+              variant="default"
               disabled={disabled || mutationDisabled || !onSave}
               onClick={onSave}
             >

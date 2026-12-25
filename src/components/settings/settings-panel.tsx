@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   AudioWaveformIcon,
@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTheme } from "@/hooks/use-theme";
+import { useOnboardingState } from "@/lib/onboarding-state";
 import { dynamicActivate, isLocaleKey, locales } from "@/lib/i18n";
 import type { SettingsSection } from "@/lib/settings-navigation";
 import { LlmSettings } from "./llm-settings";
@@ -45,6 +46,8 @@ export function SettingsPanel({
   active: boolean;
   section: SettingsSection;
 }) {
+  const navigate = useNavigate();
+  const { resetOnboarding } = useOnboardingState();
   const content = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (!active || !content.current) return;
@@ -206,6 +209,29 @@ export function SettingsPanel({
           >
             {activeSection === "general" && (
               <FieldGroup className="gap-0 divide-y divide-border/60">
+                <Field orientation="responsive" className="py-4 first:pt-2">
+                  <FieldContent>
+                    <FieldLabel>
+                      <Trans>初始设置向导</Trans>
+                    </FieldLabel>
+                    <FieldDescription>
+                      <Trans>
+                        重新运行首次启动引导，配置 HF 镜像、模型下载与 LLM 连接。
+                      </Trans>
+                    </FieldDescription>
+                  </FieldContent>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void resetOnboarding().then(() => {
+                        void navigate({ to: "/" });
+                      });
+                    }}
+                  >
+                    <Trans>重新运行引导</Trans>
+                  </Button>
+                </Field>
                 <Field orientation="responsive" className="py-4 first:pt-2">
                   <FieldContent>
                     <FieldLabel id="settings-theme-label">

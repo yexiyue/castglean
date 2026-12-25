@@ -23,6 +23,22 @@ pub(crate) struct ReferenceTranscript {
     pub language: String,
 }
 
+/// Source that produced a suggested voice description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DescriptionSource {
+    Llm,
+    Template,
+}
+
+/// Suggested description for a staged reference audio.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub(crate) struct GeneratedVoiceDescription {
+    pub description: String,
+    pub source: DescriptionSource,
+    pub llm_fallback: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum VoiceSelection {

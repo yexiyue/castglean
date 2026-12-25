@@ -454,13 +454,12 @@ test("shared audition words appear once and the active timer does not move actio
   const play = rows.first().getByRole("button", { name: "试听", exact: true });
   const adopt = rows.first().getByRole("button", { name: "采用", exact: true });
   const before = await adopt.boundingBox();
-  await expect(result.getByRole("slider")).toHaveCount(0);
-  await expect(play).toHaveText("试听");
-  await expect(play.locator('[data-slot="audition-waveform"]')).toBeVisible();
+  await expect(rows.first().getByRole("slider", { name: "播放进度" })).toBeDisabled();
+  await expect(play.locator('[data-slot="audition-play"]')).toBeVisible();
   expect(await page.evaluate(() => window.fixture.calls.some(
     (call) => call.command === "casting_preview_audio",
   ))).toBe(false);
-  await play.getByText("试听", { exact: true }).click();
+  await play.click();
   await expect(rows.first().getByRole("button", { name: /暂停/ })).toBeVisible();
   await expect(rows.first().getByText(/0:00/)).toBeVisible();
   const seek = rows.first().getByRole("slider", { name: "播放进度" });
@@ -497,18 +496,18 @@ test("shared audition words appear once and the active timer does not move actio
   expect(await adopt.boundingBox()).toEqual(before);
   await rows.last().getByRole("button", { name: "试听", exact: true }).click();
   await expect(play).toBeVisible();
-  await expect(seek).toHaveCount(0);
-  await expect(result.getByRole("slider")).toHaveCount(1);
+  await expect(seek).toBeDisabled();
+  await expect(rows.last().getByRole("slider", { name: "播放进度" })).toBeEnabled();
   await expect(rows.last().getByRole("button", { name: /暂停/ })).toBeVisible();
 });
 
 test("a subsecond audition keeps a steady timeline while playing, scrubbing and pausing", async ({ page }) => {
   const { result } = await openCasting(page, "castingApprovedPreset=1&castingBlind=1&briefClip=1", false);
   await result.getByRole("button", { name: "试听", exact: true }).first().click();
-  const seek = result.getByRole("slider", { name: "播放进度" });
-  const line = result.locator('[data-slot="slider-track"]');
   const player = result.locator('[data-slot="voice-inline-player"]').first();
-  const icon = player.locator('button svg');
+  const seek = player.getByRole("slider", { name: "播放进度" });
+  const line = player.locator('[data-slot="slider-track"]');
+  const icon = player.locator('[data-slot="voice-play-button"] svg');
   await expect(player.locator(':scope > svg')).toHaveCount(0);
   await expect(icon).toHaveAttribute("data-slot", "audition-pause");
   await expect(seek).toHaveAttribute("aria-valuetext", "0:00.00 / 0:00.35");
@@ -526,7 +525,7 @@ test("a subsecond audition keeps a steady timeline while playing, scrubbing and 
   }
   await result.getByRole("button", { name: /暂停/ }).click();
   await expect(player.getByRole("button", { name: "继续播放" })).toBeVisible();
-  await expect(icon).toHaveAttribute("data-slot", "audition-waveform");
+  await expect(icon).toHaveAttribute("data-slot", "audition-play");
   expect(await icon.boundingBox()).toEqual(original);
   await seek.press("End");
   await expect(seek).toHaveAttribute("aria-valuetext", "0:00.35 / 0:00.35");
@@ -540,10 +539,12 @@ test("a subsecond audition keeps a steady timeline while playing, scrubbing and 
 test("only the initiating card owns a recording shared by two results", async ({ page }) => {
   const { result } = await openCasting(page, "castingApprovedPreset=1&castingBlind=1&castingDuo=1&sharedRecording=1", false);
   const rows = result.locator('[data-slot="casting-target"]');
-  for (const row of [rows.first(), rows.last(), rows.first()]) {
+  for (const [activeIndex, idleIndex] of [[0, 1], [1, 0], [0, 1]]) {
+    const row = rows.nth(activeIndex);
+    const other = rows.nth(idleIndex);
     await row.getByRole("button", { name: "试听", exact: true }).click();
-    await expect(row.getByRole("slider")).toBeVisible();
-    await expect(result.getByRole("slider")).toHaveCount(1);
+    await expect(row.getByRole("slider")).toBeEnabled();
+    await expect(other.getByRole("slider")).toBeDisabled();
     await expect(row.getByRole("button", { name: /暂停/ })).toBeVisible();
   }
 });

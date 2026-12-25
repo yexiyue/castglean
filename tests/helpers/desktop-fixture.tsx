@@ -45,6 +45,13 @@ const writeFixtureOnboarding = () => {
     // 合成宿主忽略会话存储失败。
   }
 };
+const clearFixtureOnboarding = () => {
+  try {
+    sessionStorage.removeItem(onboardingKey);
+  } catch {
+    // 合成宿主忽略会话存储失败。
+  }
+};
 if (params.has("designListenFailure")) {
   window.fixture.failDesignListen = true;
   window.fixture.designListenAttempts = 0;
@@ -462,6 +469,19 @@ if (params.get("fixture") === "desktop") {
     if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
     if (command === "app_state_complete_onboarding") { writeFixtureOnboarding(); return { onboardingCompleted: true }; }
+    if (command === "app_state_reset_onboarding") { clearFixtureOnboarding(); return { onboardingCompleted: false }; }
+    if (command === "setup_preflight") {
+      return {
+        os: "macos",
+        arch: "aarch64",
+        metalSupported: true,
+        cacheDir: storage.cache_dir,
+        diskFreeGb: 120.5,
+        official: { endpoint: "https://huggingface.co", host: "huggingface.co", reachable: true, latencyMs: 180 },
+        mirror: { endpoint: "https://hf-mirror.com", host: "hf-mirror.com", reachable: true, latencyMs: 42 },
+        recommendedEndpoint: "https://hf-mirror.com",
+      };
+    }
     if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }
     if (command === "local_project_create") { created = { id: createdBooks.size ? `created-project-${createdBooks.size + 1}` : "created-project", title: args.title, description: args.description, revision: 1, sources: [], chapters: [], volumes: [], corrections: [], rules: [], issues: [], canUndo: false }; createdBooks.set(created.id, created); persistCreated(); return structuredClone(created); }
     if (command === "local_project_snapshot" && createdBooks.has(args.id)) {
@@ -863,6 +883,25 @@ if (params.get("fixture") === "desktop") {
     if (command === "transcribe_voice_reference_audio") {
       if (window.fixture.failAsr) throw new Error("asr failed");
       return { text: window.fixture.asrText ?? "自动识别的参考文本", language: "Chinese" };
+    }
+    if (command === "analyze_voice_reference_audio") {
+      return {
+        hz: 210,
+        span: 9,
+        balance: -17,
+        gender: "female",
+        band: "20s",
+        gender_checked: true,
+        age_checked: true,
+        ecapa_v1: null,
+      };
+    }
+    if (command === "describe_voice_reference_audio") {
+      return {
+        description: "青年女声（听感约 20–29 岁），中音，语调起伏适中，高频适中。",
+        source: "template",
+        llm_fallback: false,
+      };
     }
     if (params.has("referenceRecovery") && command === "create_voice_reference_candidate") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));

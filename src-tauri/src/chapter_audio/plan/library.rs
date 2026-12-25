@@ -294,6 +294,7 @@ mod tests {
                 style: false,
                 narration_style: false,
             },
+            style_spec: None,
             resource: ResourceState::Ready,
             unavailable_reason: None,
         };

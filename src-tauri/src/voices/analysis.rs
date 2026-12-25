@@ -187,11 +187,38 @@ impl Store {
     }
 }
 
-pub(super) fn cache(app: &tauri::AppHandle) -> Option<PathBuf> {
+pub(crate) fn cache(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.try_state::<EngineState>()?
         .download_config()
         .ok()
         .map(|c| c.cache_dir)
+}
+
+/// Analyze a single WAV buffer using deterministic acoustics plus any ready local classifiers.
+pub(crate) fn analyze_wav(
+    wav: &[u8],
+    cache: Option<&std::path::Path>,
+) -> anyhow::Result<VoiceAnalysis> {
+    let mut classifiers = Vec::new();
+    if let Some(cache) = cache {
+        for model in MODELS {
+            if model.present(cache)
+                && let Ok(classifier) = model.load(cache)
+            {
+                classifiers.push(classifier);
+            }
+        }
+    }
+    let mut row =
+        VoiceAnalysis::merge(castglean_voice_analysis::analyze(wav, &mut classifiers)?, None);
+    if let Some(cache) = cache
+        && ENCODER.present(cache)
+        && LABELS.present(cache)
+        && let Ok(comparator) = Comparator::load(cache)
+    {
+        row.ecapa_v1 = comparator.measure(wav).ok();
+    }
+    Ok(row)
 }
 
 #[derive(Default)]

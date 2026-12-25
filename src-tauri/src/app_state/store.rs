@@ -70,6 +70,17 @@ impl AppState {
         *inner = next;
         Ok(inner.snapshot())
     }
+
+    pub(super) fn reset_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
+        let mut next = inner.clone();
+        next.onboarding_completed = false;
+        crate::atomic_json::save(&self.path, &next, None)
+            .map_err(|_| AppStateError::WriteFailed)?;
+        *inner = next;
+        Ok(inner.snapshot())
+    }
 }
 
 /// 只有缺失状态文件时才创建默认值，读取或版本错误留待重试。

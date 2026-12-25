@@ -130,6 +130,7 @@ export function VoiceReference({
       <InlineVoicePreview
         key={voice.id}
         name={voice.name}
+        duration={voice.duration}
         label={t({
           comment: "播放库内音色的原始录音，不运行模型",
           message: "播放原始录音",
