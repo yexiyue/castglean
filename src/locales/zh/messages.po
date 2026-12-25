@@ -1167,8 +1167,8 @@ msgid "任务回答"
 msgstr "任务回答"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "任务已停止，可以重新发起。"
-msgstr "任务已停止，可以重新发起。"
+#~ msgid "任务已停止，可以重新发起。"
+#~ msgstr "任务已停止，可以重新发起。"
 
 #: src/components/voices/studio-recovery.tsx
 msgid "任务已创建，但当前列表中找不到；它可能已被移除。"
@@ -8567,8 +8567,8 @@ msgid "正在准备工作区，请稍候。"
 msgstr "正在准备工作区，请稍候。"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "正在准备所需资源，请稍候。"
-msgstr "正在准备所需资源，请稍候。"
+#~ msgid "正在准备所需资源，请稍候。"
+#~ msgstr "正在准备所需资源，请稍候。"
 
 #: src/components/listening/batch-progress.tsx
 #: src/components/projects/chapter-audio-controls.tsx
@@ -8958,8 +8958,8 @@ msgid "正在移除候选…"
 msgstr "正在移除候选…"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "正在等待模型停止并释放资源，请稍候。"
-msgstr "正在等待模型停止并释放资源，请稍候。"
+#~ msgid "正在等待模型停止并释放资源，请稍候。"
+#~ msgstr "正在等待模型停止并释放资源，请稍候。"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "正在缓冲"
@@ -9828,8 +9828,8 @@ msgstr "生成新版本"
 #~ msgstr "生成旁白音频"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "生成时长取决于文本和设备，当前不提供进度估算。"
-msgstr "生成时长取决于文本和设备，当前不提供进度估算。"
+#~ msgid "生成时长取决于文本和设备，当前不提供进度估算。"
+#~ msgstr "生成时长取决于文本和设备，当前不提供进度估算。"
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "生成未完成"
@@ -10402,8 +10402,8 @@ msgid "等待你的回答"
 msgstr "等待你的回答"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "等待前面的任务结束后开始。"
-msgstr "等待前面的任务结束后开始。"
+#~ msgid "等待前面的任务结束后开始。"
+#~ msgstr "等待前面的任务结束后开始。"
 
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "等待子任务输出…"

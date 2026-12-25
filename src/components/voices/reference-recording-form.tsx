@@ -95,7 +95,9 @@ export function ReferenceRecordingForm({
       }
     } catch {
       if (transcribeSeq.current !== seq) return;
-      setTranscribeError(t`自动识别失败，已保留当前转写内容，请重试或手动填写。`);
+      setTranscribeError(
+        t`自动识别失败，已保留当前转写内容，请重试或手动填写。`,
+      );
     } finally {
       if (transcribeSeq.current === seq) {
         setTranscribing(false);
@@ -111,7 +113,9 @@ export function ReferenceRecordingForm({
       const picked = await commands.pickVoiceReferenceAudio();
       if (!picked) return;
       if (stagedAudio && stagedAudio.audio !== picked.audio) {
-        void commands.discardVoiceReferenceAudio(stagedAudio.audio).catch(() => {});
+        void commands
+          .discardVoiceReferenceAudio(stagedAudio.audio)
+          .catch(() => {});
       }
       transcribeSeq.current++;
       setTranscribing(false);
@@ -217,21 +221,17 @@ export function ReferenceRecordingForm({
               variant="outline"
               className="w-fit"
               disabled={
-                !desktop ||
-                studioPending ||
-                picking ||
-                !!operations.reference
+                !desktop || studioPending || picking || !!operations.reference
               }
               onClick={() => void handlePickAudio()}
             >
               <AudioLinesIcon aria-hidden="true" />
-              <Trans comment="打开系统选择器导入参考音频">
-                选择参考音频
-              </Trans>
+              <Trans comment="打开系统选择器导入参考音频">选择参考音频</Trans>
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
               <Trans>
-                选择 25 MiB 以内的非空音频（WAV、MP3、M4A、FLAC、OGG）。试听和保存参考录音无需下载模型。
+                选择 25 MiB
+                以内的非空音频（WAV、MP3、M4A、FLAC、OGG）。试听和保存参考录音无需下载模型。
               </Trans>
             </p>
           </div>
@@ -270,9 +270,7 @@ export function ReferenceRecordingForm({
                 onClick={() => void runTranscribe(stagedAudio.audio, false)}
               >
                 <SparklesIcon aria-hidden="true" className="size-3.5" />
-                <Trans comment="使用本地 ASR 模型识别参考音频">
-                  自动识别
-                </Trans>
+                <Trans comment="使用本地 ASR 模型识别参考音频">自动识别</Trans>
               </Button>
             )
           )}
@@ -363,7 +361,14 @@ export function ReferenceRecordingForm({
         }
         onClick={handleCreateCandidate}
       >
-        <AudioLinesIcon aria-hidden="true" />
+        {operations.reference?.busy ? (
+          <LoaderCircleIcon
+            aria-hidden="true"
+            className="motion-safe:animate-spin"
+          />
+        ) : (
+          <AudioLinesIcon aria-hidden="true" />
+        )}
         <Trans comment="使用参考音频与转写建立录音候选">建立音色候选</Trans>
       </Button>
     </>

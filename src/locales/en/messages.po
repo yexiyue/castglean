@@ -1167,8 +1167,8 @@ msgid "任务回答"
 msgstr "Task answers"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "任务已停止，可以重新发起。"
-msgstr "The task has stopped. You can start it again."
+#~ msgid "任务已停止，可以重新发起。"
+#~ msgstr "The task has stopped. You can start it again."
 
 #: src/components/voices/studio-recovery.tsx
 msgid "任务已创建，但当前列表中找不到；它可能已被移除。"
@@ -8567,8 +8567,8 @@ msgid "正在准备工作区，请稍候。"
 msgstr "Preparing your workspace. Please wait."
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "正在准备所需资源，请稍候。"
-msgstr "Preparing the required resources. Please wait."
+#~ msgid "正在准备所需资源，请稍候。"
+#~ msgstr "Preparing the required resources. Please wait."
 
 #: src/components/listening/batch-progress.tsx
 #: src/components/projects/chapter-audio-controls.tsx
@@ -8958,8 +8958,8 @@ msgid "正在移除候选…"
 msgstr "Removing candidate…"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "正在等待模型停止并释放资源，请稍候。"
-msgstr "Waiting for the model to stop and release its resources."
+#~ msgid "正在等待模型停止并释放资源，请稍候。"
+#~ msgstr "Waiting for the model to stop and release its resources."
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "正在缓冲"
@@ -9828,8 +9828,8 @@ msgstr "Generate new version"
 #~ msgstr "Generate narration"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "生成时长取决于文本和设备，当前不提供进度估算。"
-msgstr "Generation time depends on the text and device. A progress estimate is not available."
+#~ msgid "生成时长取决于文本和设备，当前不提供进度估算。"
+#~ msgstr "Generation time depends on the text and device. A progress estimate is not available."
 
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "生成未完成"
@@ -10402,8 +10402,8 @@ msgid "等待你的回答"
 msgstr "Waiting for your answer"
 
 #: src/components/voices/studio-job-feedback.tsx
-msgid "等待前面的任务结束后开始。"
-msgstr "Waiting for earlier tasks to finish."
+#~ msgid "等待前面的任务结束后开始。"
+#~ msgstr "Waiting for earlier tasks to finish."
 
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "等待子任务输出…"

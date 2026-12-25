@@ -102,3 +102,35 @@ test("a dismissed identity or exhausted session does not silently start a new ta
     assert.equal(registry.entries.size, 0);
   }
 });
+test("operations stay non-recovering while in flight and enter recovery only on failure", async () => {
+  let release;
+  let fail = false;
+  const registry = new StudioOperationRegistry(
+    {
+      async startVoiceJob() {
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+        if (fail) throw new Error("lost reply");
+        return 7;
+      },
+      async voiceStudioSnapshot() {
+        return { jobs: [{ id: 7 }], candidates: [], sequence: 1 };
+      },
+    },
+    () => "key",
+  );
+  const first = registry.start("voice", request);
+  assert.equal(registry.entries.get("voice").busy, true);
+  assert.equal(registry.entries.get("voice").recovering, false);
+  release();
+  assert.equal(await first, true);
+  assert.equal(registry.entries.size, 0);
+
+  fail = true;
+  const second = registry.start("voice", request);
+  assert.equal(registry.entries.get("voice").recovering, false);
+  release();
+  assert.equal(await second, false);
+  assert.equal(registry.entries.get("voice").recovering, true);
+});

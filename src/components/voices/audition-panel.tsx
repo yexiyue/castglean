@@ -53,11 +53,12 @@ type Props = {
   duration?: number | null;
   fixedModel?: string;
   context?: ReactNode;
+  onSubmitted?: () => void;
   /**
    * - `dialog`: 独立试听弹窗（如预置音色），自带滚动正文与底部操作栏。
    * - `panel`: 独立非模态右侧检查器（如预置音色），自带滚动正文与吸底操作栏。
    * - `section`: 多分区详情页中的子区（如我的音色），带统一分区标签与原始录音区分。
-   * - `embedded`: 外层已有标题的轻弹窗（如候选试听配置）。
+   * - `embedded`: 嵌入候选卡片内的试听配置，由外层承载试听结果列表。
    */
   layout?: "dialog" | "panel" | "section" | "embedded";
 };
@@ -73,6 +74,7 @@ function AuditionForm({
   duration,
   fixedModel,
   context,
+  onSubmitted,
   identity,
   layout = "embedded",
 }: Props & { identity: string }) {
@@ -169,7 +171,7 @@ function AuditionForm({
     setDraft(baseline);
     operations.setDraftDirty(identity, false);
   }
-  const submit = form.handleSubmit((input) => {
+  const submit = form.handleSubmit(async (input) => {
     if (blocked || !model || !device) return;
     if (
       model.capabilities.style &&
@@ -178,7 +180,7 @@ function AuditionForm({
       form.setError("style", { message: "length" }, { shouldFocus: true });
       return;
     }
-    void operations.start(
+    const started = await operations.start(
       identity,
       {
         kind: "audition",
@@ -193,6 +195,7 @@ function AuditionForm({
       null,
       identity,
     );
+    if (started) onSubmitted?.();
   });
   const fields = (
     <>
@@ -201,7 +204,7 @@ function AuditionForm({
           <Trans comment="用所选模型合成新文字，与原始参考区分">模型试听</Trans>
         </SectionTag>
       )}
-      {pendingOperation && (
+      {pendingOperation?.recovering && (
         <p role="status" className="text-xs text-muted-foreground">
           <Trans>试听请求待确认，关闭此面板后可在页面顶部恢复。</Trans>
         </p>
@@ -262,7 +265,9 @@ function AuditionForm({
         )}
       </Field>
       {!fixedModel ? (
-        <FieldGroup layout="responsive-pair">
+        <FieldGroup
+          layout={layout === "embedded" ? undefined : "responsive-pair"}
+        >
           <Field>
             <FieldLabel htmlFor={`${formId}-model`}>
               <Trans>模型</Trans>
@@ -360,7 +365,10 @@ function AuditionForm({
               <Textarea
                 {...field}
                 id={`${formId}-style`}
-                className="max-h-36 min-h-16 resize-none leading-relaxed"
+                className={cn(
+                  "max-h-36 resize-none leading-relaxed",
+                  layout === "embedded" ? "min-h-10" : "min-h-16",
+                )}
                 disabled={busy}
                 aria-invalid={!!form.formState.errors.style}
                 aria-describedby={
@@ -599,7 +607,7 @@ function AuditionForm({
           {resetButton}
         </div>
       </form>
-      {jobs}
+      {layout !== "embedded" && jobs}
     </div>
   );
 }

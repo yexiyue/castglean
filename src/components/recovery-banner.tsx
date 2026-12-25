@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { CircleAlertIcon } from "@/components/icons";
 
 /**
- * Global recovery strip shown only when a cross-route host operation could not
- * be confirmed. Uses muted surface tokens so it stays subordinate to the main
- * workspace chrome.
+ * Cross-route recovery strip shown only when a host operation enters recovery
+ * (never during a normal in-flight submission). Uses muted surface tokens so it
+ * stays subordinate to the main workspace chrome.
  */
 export function RecoveryBanner({
   title,
@@ -31,7 +31,9 @@ export function RecoveryBanner({
         <span className="block text-muted-foreground">{description}</span>
         {error && <span className="block text-destructive">{error}</span>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      {actions && (
+        <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+      )}
     </div>
   );
 }

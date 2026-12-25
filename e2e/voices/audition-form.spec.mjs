@@ -12,8 +12,8 @@ try {
   const collapse = candidate.getByRole("button", { name: "收起试听配置" });
   const dialog = candidate.getByRole("region", { name: "试听配置" });
   const fields = dialog.locator('[data-slot="field-group"]').first();
-  const layout = await fields.evaluate(element => ({ display: getComputedStyle(element).display, columns: getComputedStyle(element).gridTemplateColumns.split(" ").length, gap: getComputedStyle(element).gap }));
-  assert.deepEqual(layout, { display: "grid", columns: 2, gap: "12px" });
+  const layout = await fields.evaluate(element => ({ display: getComputedStyle(element).display, direction: getComputedStyle(element).flexDirection }));
+  assert.deepEqual(layout, { display: "flex", direction: "column" });
   const text = dialog.getByRole("textbox", { name: "试听文本" });
   const submit = dialog.getByRole("button", { name: "生成试听" });
   await text.fill("");
@@ -65,12 +65,17 @@ try {
   assert.equal(await style.inputValue(), "平静叙述");
   await submit.click();
   await page.waitForFunction(() => window.fixture.calls.some((call) => call.command === "start_voice_job"));
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await candidate.locator('[data-slot="studio-job"]').count(), 1);
   const request = await page.evaluate(() => window.fixture.calls.find((call) => call.command === "start_voice_job").args.request);
   assert.equal(request.kind, "audition");
   assert.equal(request.device, "Metal");
   assert.deepEqual(request.voice, { kind: "candidate", id: "fixture-candidate" });
   assert.equal(request.text, "  公开试听文本\n第二行  ");
   assert.equal(request.style, "平静叙述");
+  await open.click();
+  await dialog.waitFor({ state: "visible" });
+  assert.equal(await candidate.locator('[data-slot="studio-job"]').count(), 1);
   const reset = dialog.getByRole("button", { name: "重置试听配置" });
   await page.waitForFunction((element) => !element.disabled, await reset.elementHandle());
   await reset.click();

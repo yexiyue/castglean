@@ -81,6 +81,11 @@ export function StudioJobs({
           <StudioJobFeedback
             key={job.id}
             job={job}
+            modelName={
+              request.kind === "audition"
+                ? (model?.name ?? request.model)
+                : undefined
+            }
             busy={studio.pending}
             inline={inline}
             compact={

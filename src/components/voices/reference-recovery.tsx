@@ -1,13 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { RecoveryBanner } from "@/components/recovery-banner";
 import { Button } from "@/components/ui/button";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
-import { RecoveryBanner } from "./recovery-banner";
 
 export function ReferenceRecovery() {
   const operations = useStudioOperations();
   const { t } = useLingui();
   const op = operations.reference;
-  if (!op) return null;
+  if (!op?.recovering) return null;
   return (
     <RecoveryBanner
       title={<Trans>参考录音：{op.name}</Trans>}

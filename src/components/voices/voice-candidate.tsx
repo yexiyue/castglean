@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useCandidateMutation } from "@/hooks/use-candidate-mutation";
+import { useModelResources } from "@/hooks/use-model-resources";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { CandidateView } from "@/lib/bindings";
 import { auditionIdentity } from "@/lib/studio-operations";
@@ -15,6 +17,8 @@ export function VoiceCandidate({
   studio: VoiceStudio;
 }) {
   const player = useVoicePlayer();
+  const resources = useModelResources("speech");
+  const [auditionOpen, setAuditionOpen] = useState(false);
   const voice = { kind: "candidate", id: candidate.id } as const;
   const mutation = useCandidateMutation(
     candidate.id,
@@ -25,6 +29,8 @@ export function VoiceCandidate({
     <VoiceCandidateCard
       studioLayout
       candidate={candidate}
+      auditionOpen={auditionOpen}
+      onAuditionOpenChange={setAuditionOpen}
       busy={
         studio.pending ||
         studio.loading ||
@@ -41,7 +47,9 @@ export function VoiceCandidate({
         <StudioJobs
           studio={studio}
           scope={auditionIdentity(voice)}
+          models={resources.entries}
           candidateId={candidate.id}
+          inline
         />
       }
       onSave={() => void mutation.save()}
@@ -51,6 +59,7 @@ export function VoiceCandidate({
         studio={studio}
         voice={voice}
         duration={candidate.voice.duration}
+        onSubmitted={() => setAuditionOpen(false)}
       />
     </VoiceCandidateCard>
   );

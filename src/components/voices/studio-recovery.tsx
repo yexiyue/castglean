@@ -1,17 +1,20 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { RecoveryBanner } from "@/components/recovery-banner";
 import { Button } from "@/components/ui/button";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import {
   canAbandonStudioOperation,
   canRetryStudioOperation,
 } from "@/lib/studio-operations";
-import { RecoveryBanner } from "./recovery-banner";
 
 export function StudioRecovery() {
   const operations = useStudioOperations();
   const { t } = useLingui();
   return Array.from(operations.entries.values())
-    .filter((operation) => operation.request.kind !== "audition")
+    .filter(
+      (operation) =>
+        operation.recovering && operation.request.kind !== "audition",
+    )
     .map((operation) => {
       if (operation.request.kind === "audition") return null;
       const target =
@@ -34,9 +37,7 @@ export function StudioRecovery() {
             operation.busy ? (
               <Trans>正在确认任务…</Trans>
             ) : operation.startError === "retired" ? (
-              <Trans>
-                原任务已移除，不会重复创建；可重新读取后停止恢复。
-              </Trans>
+              <Trans>原任务已移除，不会重复创建；可重新读取后停止恢复。</Trans>
             ) : operation.startError === "limit" ? (
               <Trans>
                 本次会话的任务身份数量已达上限；请停止恢复并重启应用后再创建任务。

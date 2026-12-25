@@ -56,6 +56,7 @@ export type CandidateMutation = {
   action: "save" | "remove";
   phase: "write" | "read";
   busy: boolean;
+  recovering: boolean;
   failed: boolean;
   checked: boolean;
   current: "missing" | "saved" | "unsaved" | null;
@@ -69,6 +70,7 @@ type ReferenceOperation = {
   transcript: string;
   phase: "create" | "read";
   busy: boolean;
+  recovering: boolean;
   failed: boolean;
   missing: boolean;
   candidateId: string | null;
@@ -79,6 +81,7 @@ export type StudioOperation = {
   request: StudioRequest_Deserialize;
   phase: "start" | "read";
   busy: boolean;
+  recovering: boolean;
   failed: boolean;
   startError: "retired" | "limit" | "unknown" | null;
   abandonFailed: boolean;
@@ -199,6 +202,7 @@ export class StudioOperationRegistry {
       request: structuredClone(request),
       phase: "start",
       busy: false,
+      recovering: false,
       failed: false,
       startError: null,
       abandonFailed: false,
@@ -209,7 +213,7 @@ export class StudioOperationRegistry {
     });
     this.notify();
     await this.resume(identity);
-    return true;
+    return !this.entries.has(identity);
   }
   async startReference(
     audio: string,
@@ -226,6 +230,7 @@ export class StudioOperationRegistry {
       transcript,
       phase: "create",
       busy: false,
+      recovering: false,
       failed: false,
       missing: false,
       candidateId: null,
@@ -247,6 +252,7 @@ export class StudioOperationRegistry {
       action,
       phase: "write",
       busy: false,
+      recovering: false,
       failed: false,
       checked: false,
       current: null,
@@ -287,6 +293,7 @@ export class StudioOperationRegistry {
             : "unsaved";
         op.checked = true;
         op.failed = true;
+        op.recovering = true;
         return undefined;
       }
       this.candidates.delete(id);
@@ -302,6 +309,7 @@ export class StudioOperationRegistry {
         return String(cause);
       }
       op.failed = true;
+      op.recovering = true;
       return undefined;
     } finally {
       op.busy = false;
@@ -365,6 +373,7 @@ export class StudioOperationRegistry {
       ) {
         op.missing = true;
         op.failed = true;
+        op.recovering = true;
         return false;
       }
       this.reference = null;
@@ -375,6 +384,7 @@ export class StudioOperationRegistry {
       return true;
     } catch {
       op.failed = true;
+      op.recovering = true;
       return false;
     } finally {
       op.busy = false;
@@ -429,6 +439,7 @@ export class StudioOperationRegistry {
       ) {
         op.missing = true;
         op.failed = true;
+        op.recovering = true;
         return;
       }
       op.missing = false;
@@ -436,6 +447,7 @@ export class StudioOperationRegistry {
       this.completion++;
     } catch (cause) {
       op.failed = true;
+      op.recovering = true;
       if (op.phase === "start") {
         op.startError =
           cause === "request already dismissed"

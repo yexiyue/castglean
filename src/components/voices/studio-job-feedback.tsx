@@ -33,6 +33,7 @@ import { InlineVoicePreview } from "./inline-voice-preview";
 
 export function StudioJobFeedback({
   job,
+  modelName,
   busy = false,
   onCancel,
   onRetry,
@@ -42,6 +43,7 @@ export function StudioJobFeedback({
   inline,
 }: {
   job: StudioJob;
+  modelName?: string;
   busy?: boolean;
   onCancel?: () => void;
   onRetry?: () => void;
@@ -66,16 +68,16 @@ export function StudioJobFeedback({
     ["Downloading", "Preparing", "Paused"].includes(variantOf(job.resource));
   const resourceFailure = job.resource ? failureKind(job.resource) : null;
   let title = t({ comment: "合成一段用于试听的声音", message: "生成试听" });
+  if (job.request.kind === "audition") {
+    title = modelName || job.request.model || job.request.backend || title;
+  }
   if (job.request.kind === "design") title = job.request.name;
   if (preparing)
     title = t({
       comment: "下载音色设计引擎所需资源的任务",
       message: "准备音色设计资源",
     });
-  const engine =
-    job.request.kind === "audition"
-      ? job.request.model || job.request.backend
-      : job.request.engine;
+  const engine = job.request.kind === "audition" ? null : job.request.engine;
   let runningStatus = t({
     comment: "未提供更细阶段的音色任务",
     message: "处理中",
@@ -121,11 +123,11 @@ export function StudioJobFeedback({
       <div
         data-slot="studio-job"
         data-state={job.state}
-        className="flex min-w-0 flex-col gap-2 border-t border-border/60 py-2"
+        className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5"
       >
         <div className="flex min-w-0 items-center gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium wrap-anywhere">
+            <p className="text-xs font-medium wrap-anywhere text-foreground">
               {compact?.name ?? title}
             </p>
             {active || job.state === "Cancelling" ? (
@@ -146,7 +148,7 @@ export function StudioJobFeedback({
           </div>
           {active && onCancel && (
             <Button
-              size="sm"
+              size="xs"
               variant="ghost"
               disabled={busy}
               onClick={onCancel}
@@ -156,7 +158,7 @@ export function StudioJobFeedback({
           )}
           {(job.state === "Failed" || job.state === "Cancelled") && onRetry && (
             <Button
-              size="sm"
+              size="xs"
               variant="secondary"
               disabled={busy}
               onClick={onRetry}
@@ -166,8 +168,9 @@ export function StudioJobFeedback({
           )}
           {terminal && onDismiss && (
             <Button
-              size="icon-sm"
+              size="icon-xs"
               variant="ghost"
+              className="text-muted-foreground"
               disabled={busy}
               aria-label={t({
                 message: "关闭结果",
@@ -190,6 +193,7 @@ export function StudioJobFeedback({
               message: "播放结果",
               comment: "播放音色任务生成的音频",
             })}
+            disabled={busy}
           />
         )}
         {resourceProgress && job.resource && (
@@ -234,9 +238,11 @@ export function StudioJobFeedback({
     >
       <CardHeader className="min-w-0">
         <CardTitle className="min-w-0 wrap-anywhere">{displayName}</CardTitle>
-        <CardDescription className="col-span-full min-w-0 text-xs wrap-anywhere">
-          {displaySubtitle}
-        </CardDescription>
+        {displaySubtitle && (
+          <CardDescription className="col-span-full min-w-0 text-xs wrap-anywhere">
+            {displaySubtitle}
+          </CardDescription>
+        )}
         <CardAction className="row-span-1">
           <div className="flex items-center gap-1">
             <StatusIndicator tone={tones[job.state]} role="status">
@@ -286,29 +292,13 @@ export function StudioJobFeedback({
             {job.state === "Running" && (
               <Progress value={null} aria-label={statuses[job.state]} />
             )}
-            <p className="text-xs leading-5 text-muted-foreground">
-              {job.state === "Queued" ? (
-                <Trans>等待前面的任务结束后开始。</Trans>
-              ) : preparing || job.stage === "loading" ? (
-                <Trans>正在准备所需资源，请稍候。</Trans>
-              ) : job.stage === "preparing_voice" ? (
+            {job.stage === "preparing_voice" && (
+              <p className="text-xs leading-5 text-muted-foreground">
                 <Trans>首次使用需要生成参考音频，之后会自动复用。</Trans>
-              ) : (
-                <Trans>生成时长取决于文本和设备，当前不提供进度估算。</Trans>
-              )}
-            </p>
+              </p>
+            )}
           </div>
         ) : null}
-        {!compact && job.state === "Cancelling" && (
-          <p className="text-xs leading-5 text-muted-foreground">
-            <Trans>正在等待模型停止并释放资源，请稍候。</Trans>
-          </p>
-        )}
-        {!compact && job.state === "Cancelled" && (
-          <p className="text-xs leading-5 text-muted-foreground">
-            <Trans>任务已停止，可以重新发起。</Trans>
-          </p>
-        )}
         {job.state === "Succeeded" && preparing && (
           <p className="text-xs leading-5 text-muted-foreground">
             <Trans>资源已准备完成，可以返回音色创建继续生成。</Trans>

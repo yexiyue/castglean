@@ -219,3 +219,38 @@ test("gender settings use the profile receipt and refresh the authoritative sett
   await registry.startGender(target, null, 5, 2);
   assert.equal(registry.latestProfiles[0].gender.human, null);
 });
+
+test("binding operations stay non-recovering while in flight and enter recovery only on failure", async () => {
+  let release;
+  let fail = false;
+  const host = {
+    async localProjectSnapshot() {
+      return { revision: 1 };
+    },
+    async voiceBindingBindings() {
+      return [];
+    },
+    async voiceBindingEdit() {
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+      if (fail) throw new Error("lost reply");
+    },
+  };
+  const registry = new BindingOperationRegistry("project", host, () => "cmd");
+  const pending = registry.start(target, { type: "unbind" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(registry.operation.busy, true);
+  assert.equal(registry.operation.recovering, false);
+  release();
+  await pending;
+  assert.equal(registry.operation, null);
+
+  fail = true;
+  const failing = registry.start(target, { type: "unbind" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(registry.operation.recovering, false);
+  release();
+  await failing;
+  assert.equal(registry.operation.recovering, true);
+});

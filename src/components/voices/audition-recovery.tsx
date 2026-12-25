@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { RecoveryBanner } from "@/components/recovery-banner";
 import { Button } from "@/components/ui/button";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import {
   canAbandonStudioOperation,
   canRetryStudioOperation,
 } from "@/lib/studio-operations";
-import { RecoveryBanner } from "./recovery-banner";
 
 export function AuditionRecovery() {
   const operations = useStudioOperations();
@@ -13,7 +13,10 @@ export function AuditionRecovery() {
   return (
     <>
       {Array.from(operations.entries.values())
-        .filter((operation) => operation.request.kind === "audition")
+        .filter(
+          (operation) =>
+            operation.recovering && operation.request.kind === "audition",
+        )
         .map((operation) => {
           if (operation.request.kind !== "audition") return null;
           const voice =
@@ -74,7 +77,9 @@ export function AuditionRecovery() {
                             ? t`重新读取「${target}」试听任务`
                             : t`重试「${target}」的原试听请求`
                         }
-                        onClick={() => void operations.resume(operation.identity)}
+                        onClick={() =>
+                          void operations.resume(operation.identity)
+                        }
                       >
                         {operation.phase === "read" ? (
                           <Trans>重试读取</Trans>
@@ -92,7 +97,9 @@ export function AuditionRecovery() {
                             ? t`停止跟踪「${target}」的试听任务`
                             : t`重新读取并停止恢复「${target}」的试听请求`
                         }
-                        onClick={() => void operations.abandon(operation.identity)}
+                        onClick={() =>
+                          void operations.abandon(operation.identity)
+                        }
                       >
                         {operation.missing ? (
                           <Trans>停止跟踪</Trans>

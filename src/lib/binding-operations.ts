@@ -78,6 +78,7 @@ export type IdentityOperation = {
   edit: CharacterEdit;
   phase: "prepare" | "write" | "read";
   busy: boolean;
+  recovering: boolean;
   error: "prepare" | "unknown" | "rejected" | "read" | null;
   abandonFailed: boolean;
 };
@@ -94,6 +95,7 @@ export type ProfileOperation = {
   profileRevision: number;
   phase: "write" | "read";
   busy: boolean;
+  recovering: boolean;
   error: "unknown" | "rejected" | "read" | null;
   abandonFailed: boolean;
 };
@@ -105,6 +107,7 @@ export type BindingOperation = {
   bindingRevision: number | null;
   phase: "prepare" | "write" | "read";
   busy: boolean;
+  recovering: boolean;
   error: "prepare" | "unknown" | "rejected" | "read" | null;
   abandonFailed: boolean;
 };
@@ -203,6 +206,7 @@ export class BindingOperationRegistry {
       bindingRevision: null,
       phase: "prepare",
       busy: false,
+      recovering: false,
       error: null,
       abandonFailed: false,
     };
@@ -265,6 +269,7 @@ export class BindingOperationRegistry {
       profileRevision,
       phase: "write",
       busy: false,
+      recovering: false,
       error: null,
       abandonFailed: false,
     };
@@ -301,6 +306,7 @@ export class BindingOperationRegistry {
       await this.readCommitted(true);
       this.profileOperation = null;
     } catch (cause) {
+      op.recovering = true;
       op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;
@@ -355,6 +361,7 @@ export class BindingOperationRegistry {
       edit: structuredClone(edit),
       phase: edit.type === "rename" ? "prepare" : "write",
       busy: false,
+      recovering: false,
       error: null,
       abandonFailed: false,
     };
@@ -398,6 +405,7 @@ export class BindingOperationRegistry {
       this.identityOperation = null;
       this.identityCompletion++;
     } catch (cause) {
+      op.recovering = true;
       op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;
@@ -463,6 +471,7 @@ export class BindingOperationRegistry {
       await this.readCommitted();
       this.operation = null;
     } catch (cause) {
+      op.recovering = true;
       op.error = op.phase === "write" ? bindingWriteFailure(cause) : op.phase;
     } finally {
       op.busy = false;

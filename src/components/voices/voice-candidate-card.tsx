@@ -44,6 +44,8 @@ export function VoiceCandidateCard({
   children,
   footerActions,
   auditionResults,
+  auditionOpen: controlledAuditionOpen,
+  onAuditionOpenChange,
 }: {
   candidate: CandidateView;
   studioLayout?: boolean;
@@ -56,12 +58,20 @@ export function VoiceCandidateCard({
   children?: ReactNode;
   footerActions?: ReactNode;
   auditionResults?: ReactNode;
+  auditionOpen?: boolean;
+  onAuditionOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useLingui();
   const titleId = useId();
   const auditionPanelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [auditionOpen, setAuditionOpen] = useState(false);
+  const [uncontrolledAuditionOpen, setUncontrolledAuditionOpen] =
+    useState(false);
+  const auditionOpen = controlledAuditionOpen ?? uncontrolledAuditionOpen;
+  function setAuditionOpen(next: boolean) {
+    if (onAuditionOpenChange) onAuditionOpenChange(next);
+    else setUncontrolledAuditionOpen(next);
+  }
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
@@ -151,7 +161,7 @@ export function VoiceCandidateCard({
                 disabled={disabled}
                 aria-expanded={auditionOpen}
                 aria-controls={auditionPanelId}
-                onClick={() => setAuditionOpen((open) => !open)}
+                onClick={() => setAuditionOpen(!auditionOpen)}
               >
                 <ChevronRightIcon
                   aria-hidden="true"
@@ -178,7 +188,7 @@ export function VoiceCandidateCard({
               comment: "候选卡片内展开的模型试听配置区域",
             })}
             data-slot="candidate-audition-panel"
-            className="rounded-lg border border-border/80 bg-muted/30 p-3.5"
+            className="border-t border-border/60 pt-3"
           >
             {children}
           </section>
