@@ -26,12 +26,24 @@ pub(crate) struct ImportSource {
     pub command_id: String,
 }
 
+#[cfg(test)]
 pub(crate) async fn confirm(
     db: &DatabaseConnection,
     root: &Path,
     selections: &Selections,
     request: ImportSource,
 ) -> Result<CommandResult, ProjectError> {
+    confirm_inner(db, root, selections, request)
+        .await
+        .map(|(result, _)| result)
+}
+
+async fn confirm_inner(
+    db: &DatabaseConnection,
+    root: &Path,
+    selections: &Selections,
+    request: ImportSource,
+) -> Result<(CommandResult, Option<usize>), ProjectError> {
     let hash = receipts::fingerprint(
         "import_source",
         &(
@@ -43,13 +55,14 @@ pub(crate) async fn confirm(
         ),
     )?;
     if let Some(result) = receipts::replay(db, &request.command_id, "import_source", &hash).await? {
-        return Ok(result);
+        return Ok((result, None));
     }
     let selected = match selections.get(&request.selection_id) {
         Ok(selected) => selected,
         Err(error) => {
             return receipts::replay(db, &request.command_id, "import_source", &hash)
                 .await?
+                .map(|result| (result, None))
                 .ok_or(error);
         }
     };
@@ -57,6 +70,7 @@ pub(crate) async fn confirm(
     if state.document.project.revision != request.revision {
         return receipts::replay(db, &request.command_id, "import_source", &hash)
             .await?
+            .map(|result| (result, None))
             .ok_or(ProjectError::Conflict);
     }
     let text = decode_source(&selected.raw, &request.encoding)?;
@@ -132,9 +146,10 @@ pub(crate) async fn confirm(
     store::lock(&tx, &request.project_id).await?;
     if let Some(result) = receipts::replay(&tx, &request.command_id, "import_source", &hash).await?
     {
-        return Ok(result);
+        return Ok((result, None));
     }
     store::write(&tx, &prepared, Some(request.revision)).await?;
+    let chapter_count = state.document.project.chapters.len();
     let result = CommandResult {
         version: 1,
         project_id: request.project_id,
@@ -144,7 +159,7 @@ pub(crate) async fn confirm(
     receipts::record(&tx, &request.command_id, "import_source", &hash, &result).await?;
     tx.commit().await.map_err(|_| ProjectError::WriteFailed)?;
     let _ = selections.release(&request.selection_id);
-    Ok(result)
+    Ok((result, Some(chapter_count)))
 }
 
 #[tauri::command]
@@ -157,11 +172,21 @@ pub(crate) async fn local_project_import(
     let db = app.state::<DatabaseConnection>().inner().clone();
     let root = crate::storage::data(&app).join("project-sources");
     let selections = selections.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        tauri::async_runtime::block_on(confirm(&db, &root, &selections, request))
+    let (result, imported_chapters) = tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(confirm_inner(&db, &root, &selections, request))
     })
     .await
-    .map_err(|_| ProjectError::WriteFailed)?
+    .map_err(|_| ProjectError::WriteFailed)??;
+    if let Some(chapter_count) = imported_chapters {
+        crate::telemetry::capture_analytics(
+            &app,
+            "project_imported",
+            serde_json::json!({
+                "chapter_count_bucket": crate::telemetry::chapter_count_bucket(chapter_count),
+            }),
+        );
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

@@ -170,6 +170,12 @@ if (params.get("fixture") === "desktop") {
   let created = params.has("persistImport") ? JSON.parse(sessionStorage.getItem("fixture-created-project") || "null") : null;
   const createdBooks = new Map();
   let bookmark = null;
+  let telemetry = {
+    analyticsEnabled: false,
+    errorReportingEnabled: false,
+    prompted: false,
+    installId: null,
+  };
   const persistCreated = () => { if (params.has("persistImport")) sessionStorage.setItem("fixture-created-project", JSON.stringify(created)); };
   window.fixture.advanceImportRevision = () => { created.revision++; persistCreated(); };
   const importReceipts = new Map();
@@ -466,10 +472,56 @@ if (params.get("fixture") === "desktop") {
     if (params.has("analysis")) { const result = analysisMock(command, args); if (result.handled) return result.value; }
     if (command === "local_project_chapter_cleanup") return { revision: readerFixture?.project.revision ?? 1, candidates: [], duplicateNumbers: [], excluded: [] };
     if (command === "local_project_list") { if (params.has("guideLoading")) return new Promise(() => {}); if (params.has("projectListFailure")) throw "read_failed"; if (params.has("empty")) return []; if (params.has("manyProjects")) return ["山海之间", "雨夜航班", "松林信使", "北境霜河", "南屏晚钟", "远山淡影"].map((title, index) => ({ id: `fixture-project-${index}`, title, description: "", revision: 1, sourceCount: 1, chapterCount: 3 + index * 7 })); return [{ id: "fixture-project", title: "山海之间", description: "", revision: 1, sourceCount: params.has("unfinishedProject") ? 0 : 1, chapterCount: params.has("unfinishedProject") ? 0 : 12 }]; }
-    if (command === "app_state_snapshot") return { bookmark, onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding() };
+    if (command === "app_state_snapshot") {
+      return {
+        bookmark,
+        bookmarks: {},
+        onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding(),
+        telemetry,
+        telemetryDisabled: false,
+      };
+    }
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
-    if (command === "app_state_complete_onboarding") { writeFixtureOnboarding(); return { onboardingCompleted: true }; }
-    if (command === "app_state_reset_onboarding") { clearFixtureOnboarding(); return { onboardingCompleted: false }; }
+    if (command === "app_state_complete_onboarding") {
+      writeFixtureOnboarding();
+      telemetry = { ...telemetry, prompted: true };
+      return {
+        bookmark,
+        bookmarks: {},
+        onboardingCompleted: true,
+        telemetry,
+        telemetryDisabled: false,
+      };
+    }
+    if (command === "app_state_reset_onboarding") {
+      clearFixtureOnboarding();
+      return {
+        bookmark,
+        bookmarks: {},
+        onboardingCompleted: false,
+        telemetry,
+        telemetryDisabled: false,
+      };
+    }
+    if (command === "app_state_set_telemetry") {
+      const analyticsEnabled = Boolean(args.analyticsEnabled);
+      const errorReportingEnabled = Boolean(args.errorReportingEnabled);
+      telemetry = {
+        analyticsEnabled,
+        errorReportingEnabled,
+        prompted: true,
+        installId:
+          telemetry.installId ??
+          (analyticsEnabled || errorReportingEnabled ? "inst_fixture_0001" : null),
+      };
+      return {
+        bookmark,
+        bookmarks: {},
+        onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding(),
+        telemetry,
+        telemetryDisabled: false,
+      };
+    }
     if (command === "setup_preflight") {
       return {
         os: "macos",

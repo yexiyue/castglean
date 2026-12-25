@@ -7,6 +7,8 @@ impl StoredState {
             onboarding_completed: self.onboarding_completed,
             bookmark: self.bookmark.clone(),
             bookmarks: self.bookmarks.clone(),
+            telemetry: self.telemetry.clone(),
+            telemetry_disabled: crate::telemetry::is_disabled_by_env(),
         }
     }
 }
@@ -60,11 +62,16 @@ impl AppState {
         Ok(inner.snapshot())
     }
 
+    pub(crate) fn snapshot_telemetry(&self) -> Result<TelemetryPreferences, AppStateError> {
+        Ok(self.snapshot()?.telemetry)
+    }
+
     pub(super) fn complete_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         let inner = inner.load(&self.path)?;
         let mut next = inner.clone();
         next.onboarding_completed = true;
+        next.telemetry.prompted = true;
         crate::atomic_json::save(&self.path, &next, None)
             .map_err(|_| AppStateError::WriteFailed)?;
         *inner = next;
@@ -76,6 +83,26 @@ impl AppState {
         let inner = inner.load(&self.path)?;
         let mut next = inner.clone();
         next.onboarding_completed = false;
+        crate::atomic_json::save(&self.path, &next, None)
+            .map_err(|_| AppStateError::WriteFailed)?;
+        *inner = next;
+        Ok(inner.snapshot())
+    }
+
+    pub(super) fn set_telemetry(
+        &self,
+        analytics_enabled: bool,
+        error_reporting_enabled: bool,
+    ) -> Result<AppStateSnapshot, AppStateError> {
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
+        let mut next = inner.clone();
+        next.telemetry.analytics_enabled = analytics_enabled;
+        next.telemetry.error_reporting_enabled = error_reporting_enabled;
+        next.telemetry.prompted = true;
+        if (analytics_enabled || error_reporting_enabled) && next.telemetry.install_id.is_none() {
+            next.telemetry.install_id = Some(format!("inst_{}", uuid::Uuid::new_v4().simple()));
+        }
         crate::atomic_json::save(&self.path, &next, None)
             .map_err(|_| AppStateError::WriteFailed)?;
         *inner = next;

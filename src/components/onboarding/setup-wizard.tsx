@@ -27,6 +27,7 @@ import {
   LlmConnectionSkeletons,
 } from "@/components/settings/llm-connection-browser";
 import { LlmConnectionDialog } from "@/components/settings/llm-connection-dialog";
+import { TelemetryPrivacyFields } from "@/components/settings/telemetry-privacy-fields";
 import { useLlmConnectionManager } from "@/components/settings/use-llm-connection-manager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -59,12 +60,19 @@ import {
   modelId,
   variantOf,
 } from "@/lib/models";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { SetupModelRow } from "./setup-model-row";
 
 const OFFICIAL_ENDPOINT = "https://huggingface.co";
 const MIRROR_ENDPOINT = "https://hf-mirror.com";
 const LOW_DISK_GB = 10;
+const STEP_NAMES = [
+  "environment",
+  "speech_models",
+  "llm_analysis",
+  "ready",
+] as const;
 
 type StepIndex = 0 | 1 | 2 | 3;
 type EndpointMode = "mirror" | "official" | "custom";
@@ -177,6 +185,20 @@ export function SetupWizard({
   const llmFormId = useId();
   const contentRef = useRef<HTMLElement>(null);
   const [step, setStep] = useState<StepIndex>(0);
+  const startedTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (startedTrackedRef.current) return;
+    startedTrackedRef.current = true;
+    captureAnalyticsEvent("setup_started", {});
+  }, []);
+
+  useEffect(() => {
+    captureAnalyticsEvent("setup_step_viewed", {
+      step: step + 1,
+      step_name: STEP_NAMES[step],
+    });
+  }, [step]);
 
   // Step 1: Preflight + HF 镜像 + 缓存目录
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
@@ -329,6 +351,9 @@ export function SetupWizard({
       setTokenDraft("");
       setCacheDirDraft(null);
       setEndpointFeedback("saved");
+      captureAnalyticsEvent("setup_endpoint_saved", {
+        endpoint_type: endpointMode,
+      });
       if (cacheChanged) {
         invalidateModelCache();
         void runPreflight();
@@ -739,6 +764,8 @@ export function SetupWizard({
                     )}
                   </div>
                 </FieldSet>
+
+                <TelemetryPrivacyFields variant="wizard" />
               </div>
             )}
 
@@ -1029,6 +1056,11 @@ export function SetupWizard({
                   <Button
                     size="lg"
                     onClick={() => {
+                      captureAnalyticsEvent("setup_completed", {
+                        speech_models_ready: allSpeechReadyCount,
+                        llm_configured: llmCount > 0,
+                        action: "import_first_book",
+                      });
                       onComplete();
                       onImportFirstBook();
                     }}
@@ -1036,7 +1068,18 @@ export function SetupWizard({
                     <BookPlusIcon data-icon="inline-start" />
                     <Trans>导入第一本小说</Trans>
                   </Button>
-                  <Button size="lg" variant="outline" onClick={onComplete}>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={() => {
+                      captureAnalyticsEvent("setup_completed", {
+                        speech_models_ready: allSpeechReadyCount,
+                        llm_configured: llmCount > 0,
+                        action: "enter_library",
+                      });
+                      onComplete();
+                    }}
+                  >
                     <Trans>进入书架</Trans>
                   </Button>
                 </div>
@@ -1060,7 +1103,13 @@ export function SetupWizard({
                 type="button"
                 variant="ghost"
                 className="text-muted-foreground"
-                onClick={() => goToStep(Math.min(3, step + 1) as StepIndex)}
+                onClick={() => {
+                  captureAnalyticsEvent("setup_skipped", {
+                    step: step + 1,
+                    step_name: STEP_NAMES[step],
+                  });
+                  goToStep(Math.min(3, step + 1) as StepIndex);
+                }}
               >
                 <Trans>跳过此步</Trans>
               </Button>
@@ -1073,7 +1122,17 @@ export function SetupWizard({
               </Button>
             </div>
           ) : (
-            <Button type="button" onClick={onComplete}>
+            <Button
+              type="button"
+              onClick={() => {
+                captureAnalyticsEvent("setup_completed", {
+                  speech_models_ready: allSpeechReadyCount,
+                  llm_configured: llmCount > 0,
+                  action: "finish",
+                });
+                onComplete();
+              }}
+            >
               <Trans>完成设置</Trans>
             </Button>
           )}

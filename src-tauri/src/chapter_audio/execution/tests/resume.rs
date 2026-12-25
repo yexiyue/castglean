@@ -47,6 +47,7 @@ pub(crate) async fn exercise_real_plan(
         let (_cancel, mut receiver) = watch::channel(false);
         drive(
             ChapterRun {
+                app: None,
                 db,
                 state: &state,
                 run_id: "integrated-run",
@@ -209,6 +210,7 @@ async fn fixture() -> Fixture {
 impl Fixture {
     fn job<'a>(&'a self, run_id: &'a str) -> ChapterRun<'a> {
         ChapterRun {
+            app: None,
             db: &self.db,
             state: &self.state,
             run_id,

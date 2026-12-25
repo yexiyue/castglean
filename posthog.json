@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/PostHog/hog/main/posthog.schema.json",
+  "host": "https://us.posthog.com",
+  "projectId": 844644,
+  "errorTracking": {
+    "sources": [
+      {
+        "path": "dist",
+        "kind": "js"
+      }
+    ]
+  }
+}

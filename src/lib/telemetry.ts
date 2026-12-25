@@ -1,0 +1,252 @@
+import posthog from "posthog-js/dist/module.no-external";
+import type { TelemetryPreferences_Serialize } from "@/lib/bindings";
+import { desktop } from "@/lib/local-projects";
+
+const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+const KNOWN_STATIC_ROUTES = new Set([
+  "/",
+  "/setup",
+  "/import",
+  "/models",
+  "/settings",
+  "/voices",
+  "/voices/new",
+]);
+
+export type FrontendExceptionCategory =
+  | "script_error"
+  | "unhandled_rejection"
+  | "render_error";
+
+export type SetupEndpointType = "official" | "mirror" | "custom";
+
+export type FrontendAnalyticsEvents = {
+  setup_started: Record<string, never>;
+  setup_step_viewed: { step: number; step_name: string };
+  setup_endpoint_saved: { endpoint_type: SetupEndpointType };
+  setup_completed: {
+    speech_models_ready: number;
+    llm_configured: boolean;
+    action: "import_first_book" | "enter_library" | "finish";
+  };
+  setup_skipped: { step: number; step_name: string };
+  casting_blind_compare_used: { action: "generate" | "vote" };
+};
+
+interface RuntimeState {
+  initialized: boolean;
+  analyticsEnabled: boolean;
+  errorReportingEnabled: boolean;
+  disabled: boolean;
+  installId: string | null;
+}
+
+const runtime: RuntimeState = {
+  initialized: false,
+  analyticsEnabled: false,
+  errorReportingEnabled: false,
+  disabled: false,
+  installId: null,
+};
+
+function readEnv(
+  name: "VITE_PUBLIC_POSTHOG_KEY" | "VITE_PUBLIC_POSTHOG_HOST",
+): string {
+  const value = import.meta.env[name];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isFixtureOrTestRuntime(): boolean {
+  if (import.meta.env.MODE === "test") return true;
+  if (typeof window === "undefined") return true;
+  const search = window.location?.search ?? "";
+  if (search.includes("fixture") || search.includes("onboardingCompleted")) {
+    return true;
+  }
+  return false;
+}
+
+export function sanitizeRoutePath(rawPath: string): string {
+  const withoutHash = rawPath.split("#")[0] ?? "/";
+  const withoutQuery = withoutHash.split("?")[0] ?? "/";
+  const normalized =
+    withoutQuery.length > 1
+      ? withoutQuery.replace(/\/+$/, "")
+      : withoutQuery || "/";
+
+  if (KNOWN_STATIC_ROUTES.has(normalized)) {
+    return normalized;
+  }
+  if (/^\/project\/[^/]+(?:\/.*)?$/.test(normalized)) {
+    return "/project/:id";
+  }
+  return "/other";
+}
+
+export function sanitizeErrorStack(rawStack: string | undefined): string {
+  if (!rawStack) return "";
+  const lines = rawStack.split("\n").slice(0, 8);
+  return lines
+    .map((line) =>
+      line
+        .replace(/(?:https?|tauri|asset|file):\/\/[^\s)]+/gi, "<app>")
+        .replace(/\/(?:Users|Volumes|home|var|private|tmp)\/[^\s):]+/g, "<path>")
+        .replace(/[A-Za-z]:\\[^\s):]+/g, "<path>")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 1200);
+}
+
+export function classifyEndpointType(
+  endpoint: string | null | undefined,
+): SetupEndpointType {
+  const trimmed = endpoint?.trim() ?? "";
+  if (!trimmed || trimmed.includes("huggingface.co")) return "official";
+  if (trimmed.includes("hf-mirror.com")) return "mirror";
+  return "custom";
+}
+
+function ensurePostHogInitialized(installId: string): boolean {
+  if (runtime.initialized) {
+    return true;
+  }
+  if (!desktop || isFixtureOrTestRuntime() || runtime.disabled) {
+    return false;
+  }
+  const apiKey = readEnv("VITE_PUBLIC_POSTHOG_KEY");
+  if (!apiKey) {
+    return false;
+  }
+  const apiHost = readEnv("VITE_PUBLIC_POSTHOG_HOST") || DEFAULT_POSTHOG_HOST;
+
+  posthog.init(apiKey, {
+    api_host: apiHost,
+    autocapture: false,
+    disable_session_recording: true,
+    disable_external_dependency_loading: true,
+    capture_pageview: false,
+    capture_pageleave: false,
+    persistence: "localStorage",
+    opt_out_capturing_by_default: true,
+    person_profiles: "identified_only",
+    before_send: (event) => {
+      if (!event) return null;
+      const props = event.properties ?? {};
+      const route =
+        typeof props.route_template === "string"
+          ? props.route_template
+          : sanitizeRoutePath(window.location?.pathname ?? "/");
+      props.$current_url = route;
+      props.$pathname = route;
+      delete props.$host;
+      delete props.$referrer;
+      delete props.$referring_domain;
+      event.properties = props;
+      return event;
+    },
+  });
+  posthog.identify(installId);
+  runtime.initialized = true;
+  return true;
+}
+
+export function syncTelemetryState(
+  prefs: TelemetryPreferences_Serialize,
+  disabled: boolean,
+): void {
+  runtime.analyticsEnabled = prefs.analyticsEnabled;
+  runtime.errorReportingEnabled = prefs.errorReportingEnabled;
+  runtime.disabled = disabled;
+  runtime.installId = prefs.installId;
+
+  const anyEnabled =
+    !disabled && (prefs.analyticsEnabled || prefs.errorReportingEnabled);
+
+  if (!anyEnabled || !prefs.installId) {
+    if (runtime.initialized) {
+      posthog.opt_out_capturing();
+    }
+    return;
+  }
+
+  if (!ensurePostHogInitialized(prefs.installId)) {
+    return;
+  }
+  posthog.identify(prefs.installId);
+  posthog.opt_in_capturing();
+}
+
+export function capturePageview(pathname: string): void {
+  if (!runtime.initialized || runtime.disabled || !runtime.analyticsEnabled) {
+    return;
+  }
+  const route = sanitizeRoutePath(pathname);
+  posthog.capture("$pageview", {
+    $current_url: route,
+    $pathname: route,
+    route_template: route,
+    source: "web_frontend",
+  });
+}
+
+export function captureAnalyticsEvent<K extends keyof FrontendAnalyticsEvents>(
+  event: K,
+  properties: FrontendAnalyticsEvents[K],
+): void {
+  if (!runtime.initialized || runtime.disabled || !runtime.analyticsEnabled) {
+    return;
+  }
+  posthog.capture(event, {
+    ...properties,
+    source: "web_frontend",
+  });
+}
+
+export function captureFrontendException(
+  error: unknown,
+  category: FrontendExceptionCategory,
+): void {
+  if (
+    !runtime.initialized ||
+    runtime.disabled ||
+    !runtime.errorReportingEnabled
+  ) {
+    return;
+  }
+  const errName =
+    error instanceof Error && error.name ? error.name.slice(0, 64) : "Error";
+  const stack =
+    error instanceof Error ? sanitizeErrorStack(error.stack) : "";
+  const route = sanitizeRoutePath(
+    typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/",
+  );
+
+  // Never transmit raw error.message because it may contain user text, paths, or credentials.
+  posthog.capture("$exception", {
+    $exception_list: [
+      {
+        type: errName,
+        value: category,
+        mechanism: {
+          handled: category === "render_error",
+          type: category,
+        },
+      },
+    ],
+    category,
+    error_type: errName,
+    sanitized_stack: stack || undefined,
+    route_template: route,
+    source: "web_frontend",
+  });
+}
+
+export function _resetTelemetryRuntimeForTest(): void {
+  runtime.initialized = false;
+  runtime.analyticsEnabled = false;
+  runtime.errorReportingEnabled = false;
+  runtime.disabled = false;
+  runtime.installId = null;
+}

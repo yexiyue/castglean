@@ -12,6 +12,7 @@ export const commands = {
 	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
+	appStateSetTelemetry: (analyticsEnabled: boolean, errorReportingEnabled: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_telemetry", { analyticsEnabled, errorReportingEnabled }),
 	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -420,6 +421,8 @@ export type AppStateSnapshot_Deserialize = {
 	onboardingCompleted: boolean,
 	bookmark?: ListeningBookmark | null,
 	bookmarks: { [key in string]: ListeningBookmark },
+	telemetry: TelemetryPreferences_Deserialize,
+	telemetryDisabled: boolean,
 };
 
 /**  前端可见的应用状态快照。 */
@@ -427,6 +430,8 @@ export type AppStateSnapshot_Serialize = {
 	onboardingCompleted: boolean,
 	bookmark: ListeningBookmark | null,
 	bookmarks: { [key in string]: ListeningBookmark },
+	telemetry: TelemetryPreferences_Serialize,
+	telemetryDisabled: boolean,
 };
 
 export type Arrangement = {
@@ -3076,6 +3081,25 @@ export type TargetUsageView = {
 	target: BindingTarget,
 	chapters: UsageChapterView[],
 	totalSegments: number,
+};
+
+/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+export type TelemetryPreferences = TelemetryPreferences_Serialize | TelemetryPreferences_Deserialize;
+
+/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+export type TelemetryPreferences_Deserialize = {
+	analyticsEnabled?: boolean,
+	errorReportingEnabled?: boolean,
+	prompted?: boolean,
+	installId?: string | null,
+};
+
+/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+export type TelemetryPreferences_Serialize = {
+	analyticsEnabled: boolean,
+	errorReportingEnabled: boolean,
+	prompted: boolean,
+	installId: string | null,
 };
 
 export type TextLine = {

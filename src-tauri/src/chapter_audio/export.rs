@@ -518,6 +518,13 @@ pub(crate) fn start(
                 .into()
             }
         });
+        if outcome.is_ok() {
+            crate::telemetry::capture_analytics(
+                &app,
+                "chapter_exported",
+                serde_json::json!({ "format": "wav" }),
+            );
+        }
     });
     Ok(Some(view))
 }

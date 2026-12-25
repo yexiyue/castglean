@@ -341,6 +341,7 @@ impl UnitSynth for ChapterSynth {
 }
 
 struct ChapterRun<'a> {
+    app: Option<&'a tauri::AppHandle>,
     db: &'a DatabaseConnection,
     state: &'a ChapterAudioState,
     run_id: &'a str,
@@ -356,7 +357,12 @@ async fn drive<S: UnitSynth>(
     cancel: &mut watch::Receiver<bool>,
     notify: &impl Fn(run::Model),
 ) -> Result<(), ChapterAudioError> {
-    let ChapterRun { db, state, run_id } = run;
+    let ChapterRun {
+        app,
+        db,
+        state,
+        run_id,
+    } = run;
     tokio::fs::create_dir_all(state.run_dir(run_id))
         .await
         .map_err(|_| ChapterAudioError::WriteFailed)?;
@@ -501,6 +507,17 @@ async fn drive<S: UnitSynth>(
                     error_code = code::SYNTHESIS,
                     duration_ms = unit_started.elapsed().as_millis() as u64,
                 );
+                if let Some(app) = app {
+                    crate::telemetry::capture_error(
+                        app,
+                        "synthesis_failed",
+                        serde_json::json!({
+                            "backend": engine.backend,
+                            "device": engine.device.as_str(),
+                            "error_code": crate::telemetry::classify_synth_error(&detail),
+                        }),
+                    );
+                }
                 notify(
                     store::finish(
                         db,
@@ -554,6 +571,25 @@ async fn drive<S: UnitSynth>(
         );
         notify(completed);
         if !*cancel.borrow() {
+            if let Some(app) = app {
+                let rtf = if duration_ms > 0.0 {
+                    (synth_ms / duration_ms * 1000.0).round() / 1000.0
+                } else {
+                    0.0
+                };
+                crate::telemetry::capture_analytics(
+                    app,
+                    "synthesis_completed",
+                    serde_json::json!({
+                        "backend": engine.backend,
+                        "device": engine.device.as_str(),
+                        "duration_ms": unit_started.elapsed().as_millis() as u64,
+                        "audio_duration_ms": duration_ms,
+                        "rtf": rtf,
+                        "char_bucket": crate::telemetry::char_bucket(slice.chars().count()),
+                    }),
+                );
+            }
             let first_ms = (first_new_audio && run.completed_units == 0)
                 .then(|| wait_ms + started.elapsed().as_secs_f64() * 1000.0);
             first_new_audio = false;
@@ -775,6 +811,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         );
         let driven = drive(
             ChapterRun {
+                app: Some(&app),
                 db: &db,
                 state: &state,
                 run_id: &run_id,

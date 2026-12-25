@@ -22,6 +22,22 @@ pub(crate) struct AppStateSnapshot {
     pub onboarding_completed: bool,
     pub bookmark: Option<ListeningBookmark>,
     pub bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
+    pub telemetry: TelemetryPreferences,
+    pub telemetry_disabled: bool,
+}
+
+/// 宿主持久化的遥测隐私偏好，默认全部关闭。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TelemetryPreferences {
+    #[serde(default)]
+    pub analytics_enabled: bool,
+    #[serde(default)]
+    pub error_reporting_enabled: bool,
+    #[serde(default)]
+    pub prompted: bool,
+    #[serde(default)]
+    pub install_id: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -64,6 +80,8 @@ struct StoredState {
     bookmark: Option<ListeningBookmark>,
     #[serde(default)]
     bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
+    #[serde(default)]
+    telemetry: TelemetryPreferences,
 }
 
 impl Default for StoredState {
@@ -77,6 +95,7 @@ impl Default for StoredState {
             onboarding_completed: false,
             bookmark: None,
             bookmarks: Default::default(),
+            telemetry: TelemetryPreferences::default(),
         }
     }
 }
@@ -129,6 +148,24 @@ pub(crate) async fn app_state_reset_onboarding(
     tauri::async_runtime::spawn_blocking(move || state.reset_onboarding())
         .await
         .map_err(|_| AppStateError::Unavailable)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn app_state_set_telemetry(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppState>>,
+    analytics_enabled: bool,
+    error_reporting_enabled: bool,
+) -> Result<AppStateSnapshot, AppStateError> {
+    let state = state.inner().clone();
+    let snapshot = tauri::async_runtime::spawn_blocking(move || {
+        state.set_telemetry(analytics_enabled, error_reporting_enabled)
+    })
+    .await
+    .map_err(|_| AppStateError::Unavailable)??;
+    crate::telemetry::sync_from_app(&app, &snapshot.telemetry);
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -188,6 +225,33 @@ mod tests {
         assert!(!state.reset_onboarding().unwrap().onboarding_completed);
         let reopened = AppState::open(path);
         assert!(!reopened.snapshot().unwrap().onboarding_completed);
+    }
+
+    #[test]
+    fn telemetry_defaults_off_and_generates_stable_install_id_on_opt_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        let state = AppState::open(path.clone());
+        let initial = state.snapshot().unwrap();
+        assert!(!initial.telemetry.analytics_enabled);
+        assert!(!initial.telemetry.error_reporting_enabled);
+        assert!(!initial.telemetry.prompted);
+        assert!(initial.telemetry.install_id.is_none());
+
+        let opted_in = state.set_telemetry(true, false).unwrap();
+        assert!(opted_in.telemetry.analytics_enabled);
+        assert!(!opted_in.telemetry.error_reporting_enabled);
+        assert!(opted_in.telemetry.prompted);
+        let install_id = opted_in.telemetry.install_id.clone().unwrap();
+        assert!(install_id.starts_with("inst_"));
+
+        let updated = state.set_telemetry(false, true).unwrap();
+        assert_eq!(updated.telemetry.install_id, Some(install_id.clone()));
+
+        let reopened = AppState::open(path).snapshot().unwrap();
+        assert!(!reopened.telemetry.analytics_enabled);
+        assert!(reopened.telemetry.error_reporting_enabled);
+        assert_eq!(reopened.telemetry.install_id, Some(install_id));
     }
 
     #[test]

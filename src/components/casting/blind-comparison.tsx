@@ -21,6 +21,7 @@ import {
   type VoiceRef,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type Attempt = { key: string; id: string };
 type ComparisonDraft = {
@@ -153,6 +154,9 @@ export function CastingBlindComparison({
       setView(comparison);
     }
     setView(await commands.ttsComparisonGenerate(projectId, comparison.id));
+    captureAnalyticsEvent("casting_blind_compare_used", {
+      action: "generate",
+    });
   }
 
   const allReady = view?.clips.every((clip) => clip.ready) ?? false;
@@ -344,6 +348,9 @@ export function CastingBlindComparison({
                     requestId("ballot", JSON.stringify([view.id, vote])),
                   ),
                 );
+                captureAnalyticsEvent("casting_blind_compare_used", {
+                  action: "vote",
+                });
               });
             }}
           >

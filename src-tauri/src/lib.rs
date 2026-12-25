@@ -23,6 +23,7 @@ mod project;
 mod request_registry;
 mod setup;
 mod storage;
+mod telemetry;
 mod timestamp;
 mod tts_routing;
 mod voice_binding;
@@ -61,6 +62,7 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             app_state::speech::style_analysis_mode,
             app_state::app_state_complete_onboarding,
             app_state::app_state_reset_onboarding,
+            app_state::app_state_set_telemetry,
             setup::setup_preflight,
             app_state::save_listening_bookmark,
             chapter_analysis::commands::chapter_analysis_result_target,
@@ -337,6 +339,7 @@ pub fn run() {
             }
             stage("llm", || llm::init(app.handle()))?;
             stage("app_state", || app_state::init(app.handle()))?;
+            telemetry::init(app.handle());
             stage("novel_import", || novel_import::init(app.handle()))?;
             stage("engine", || engine::init(app.handle()))?;
             stage("voices", || voices::init(app.handle()))?;
@@ -348,9 +351,11 @@ pub fn run() {
             stage("jobs", || jobs::init(app.handle(), owner))?;
             stage("desktop_window", || desktop_window::init(app.handle()))?;
             desktop_updates::start(app.handle());
+            let cold_start_ms = boot.elapsed().as_millis() as u64;
+            telemetry::on_startup_complete(app.handle(), cold_start_ms);
             tracing::info!(
                 event = "startup_complete",
-                duration_ms = boot.elapsed().as_millis() as u64
+                duration_ms = cold_start_ms
             );
             Ok(())
         })

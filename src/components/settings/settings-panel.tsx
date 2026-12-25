@@ -38,6 +38,7 @@ import { SettingsColumns } from "./settings-columns";
 import { SettingsPageHeader } from "./settings-page-header";
 import { ShortcutHelp } from "./shortcut-help";
 import { SpeechSettings } from "./speech-settings";
+import { TelemetryPrivacyFields } from "./telemetry-privacy-fields";
 
 export function SettingsPanel({
   active,
@@ -326,6 +327,7 @@ export function SettingsPanel({
                     )}
                   </div>
                 )}
+                <TelemetryPrivacyFields variant="settings" />
               </FieldGroup>
             )}
             {activeSection === "speech" && <SpeechSettings />}

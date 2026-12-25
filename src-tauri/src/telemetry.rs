@@ -1,0 +1,456 @@
+//! Opt-in PostHog host telemetry (product analytics + sanitized error reports).
+//!
+//! Strict privacy boundaries:
+//! - Disabled by default until the user explicitly opts in via `AppState`.
+//! - Withdrawing consent immediately clears queued events for that category.
+//! - Never transmits user text, book/chapter titles, audio, credentials, or local paths.
+//! - Never blocks startup, synthesis, or shutdown; network failures are silently dropped.
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use rig_reqwest::reqwest;
+use serde_json::{Map, Value, json};
+use tauri::Manager;
+use tokio::sync::Notify;
+
+use crate::app_state::{AppState, TelemetryPreferences};
+
+const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
+const MAX_QUEUE_LEN: usize = 64;
+const HTTP_TIMEOUT: Duration = Duration::from_secs(5);
+const REPORTED_PANIC_MARKER: &str = "last_panic.reported.v2.txt";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Category {
+    Analytics,
+    ErrorReport,
+}
+
+#[derive(Debug, Clone)]
+struct QueuedEvent {
+    category: Category,
+    event: &'static str,
+    properties: Map<String, Value>,
+}
+
+#[derive(Debug, Clone)]
+struct PostHogConfig {
+    api_key: String,
+    capture_url: String,
+}
+
+#[derive(Debug, Default)]
+struct Inner {
+    analytics_enabled: bool,
+    error_reporting_enabled: bool,
+    install_id: Option<String>,
+    queue: VecDeque<QueuedEvent>,
+}
+
+pub(crate) struct TelemetryState {
+    disabled_by_env: bool,
+    config: Option<PostHogConfig>,
+    inner: Mutex<Inner>,
+    notify: Notify,
+}
+
+pub(crate) fn is_disabled_by_env() -> bool {
+    std::env::var("CASTGLEAN_TELEMETRY_DISABLED")
+        .ok()
+        .is_some_and(|raw| {
+            matches!(
+                raw.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+}
+
+fn valid_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parsed = url::Url::parse(trimmed).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    if parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
+fn resolve_config() -> Option<PostHogConfig> {
+    let api_key = std::env::var("VITE_PUBLIC_POSTHOG_KEY")
+        .ok()
+        .or_else(|| std::env::var("POSTHOG_API_KEY").ok())
+        .or_else(|| option_env!("VITE_PUBLIC_POSTHOG_KEY").map(str::to_owned))
+        .or_else(|| option_env!("POSTHOG_API_KEY").map(str::to_owned))
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())?;
+
+    let raw_host = std::env::var("VITE_PUBLIC_POSTHOG_HOST")
+        .ok()
+        .or_else(|| std::env::var("POSTHOG_HOST").ok())
+        .or_else(|| option_env!("VITE_PUBLIC_POSTHOG_HOST").map(str::to_owned))
+        .or_else(|| option_env!("POSTHOG_HOST").map(str::to_owned))
+        .unwrap_or_else(|| DEFAULT_POSTHOG_HOST.to_owned());
+
+    let host = valid_host(&raw_host)?;
+    Some(PostHogConfig {
+        api_key,
+        capture_url: format!("{host}/capture/"),
+    })
+}
+
+fn app_channel() -> &'static str {
+    match option_env!("CASTGLEAN_UPDATE_CHANNEL") {
+        Some("candidate") => "candidate",
+        Some("stable") => "stable",
+        _ => {
+            if env!("CARGO_PKG_VERSION").contains("-rc.") {
+                "candidate"
+            } else {
+                "stable"
+            }
+        }
+    }
+}
+
+pub(crate) fn endpoint_type(endpoint: Option<&str>) -> &'static str {
+    match endpoint.map(str::trim).filter(|value| !value.is_empty()) {
+        None => "official",
+        Some(value) if value.contains("huggingface.co") => "official",
+        Some(value) if value.contains("hf-mirror.com") => "mirror",
+        Some(_) => "custom",
+    }
+}
+
+pub(crate) fn chapter_count_bucket(count: usize) -> &'static str {
+    match count {
+        0 => "0",
+        1..=10 => "1-10",
+        11..=50 => "11-50",
+        _ => "51+",
+    }
+}
+
+pub(crate) fn char_bucket(chars: usize) -> &'static str {
+    match chars {
+        0..=50 => "1-50",
+        51..=200 => "51-200",
+        201..=500 => "201-500",
+        _ => "501+",
+    }
+}
+
+pub(crate) fn classify_synth_error(raw: &str) -> &'static str {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("cancel") {
+        "cancelled"
+    } else if lower.contains("oom") || lower.contains("out of memory") || lower.contains("memory") {
+        "out_of_memory"
+    } else if lower.contains("timeout") || lower.contains("timed out") {
+        "timeout"
+    } else if lower.contains("cuda") || lower.contains("metal") || lower.contains("gpu") {
+        "device_error"
+    } else if lower.contains("no model loaded") || lower.contains("missing") {
+        "model_unavailable"
+    } else {
+        "synthesis_error"
+    }
+}
+
+impl TelemetryState {
+    fn new(disabled_by_env: bool, config: Option<PostHogConfig>, prefs: &TelemetryPreferences) -> Self {
+        Self {
+            disabled_by_env,
+            config,
+            inner: Mutex::new(Inner {
+                analytics_enabled: prefs.analytics_enabled,
+                error_reporting_enabled: prefs.error_reporting_enabled,
+                install_id: prefs.install_id.clone(),
+                queue: VecDeque::new(),
+            }),
+            notify: Notify::new(),
+        }
+    }
+
+    pub(crate) fn sync(&self, prefs: &TelemetryPreferences) {
+        let Ok(mut inner) = self.inner.lock() else {
+            return;
+        };
+        inner.analytics_enabled = prefs.analytics_enabled;
+        inner.error_reporting_enabled = prefs.error_reporting_enabled;
+        inner.install_id = prefs.install_id.clone();
+        if !prefs.analytics_enabled {
+            inner.queue.retain(|item| item.category != Category::Analytics);
+        }
+        if !prefs.error_reporting_enabled {
+            inner
+                .queue
+                .retain(|item| item.category != Category::ErrorReport);
+        }
+    }
+
+    pub(crate) fn capture_analytics(&self, event: &'static str, properties: Value) {
+        self.enqueue(Category::Analytics, event, properties);
+    }
+
+    pub(crate) fn capture_error(&self, event: &'static str, properties: Value) {
+        self.enqueue(Category::ErrorReport, event, properties);
+    }
+
+    fn enqueue(&self, category: Category, event: &'static str, properties: Value) {
+        if self.disabled_by_env || self.config.is_none() {
+            return;
+        }
+        let Ok(mut inner) = self.inner.lock() else {
+            return;
+        };
+        let allowed = match category {
+            Category::Analytics => inner.analytics_enabled,
+            Category::ErrorReport => inner.error_reporting_enabled,
+        };
+        if !allowed || inner.install_id.is_none() || inner.queue.len() >= MAX_QUEUE_LEN {
+            return;
+        }
+        let map = match properties {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        };
+        inner.queue.push_back(QueuedEvent {
+            category,
+            event,
+            properties: map,
+        });
+        drop(inner);
+        self.notify.notify_one();
+    }
+
+    fn pop_next(&self) -> Option<(QueuedEvent, String)> {
+        let mut inner = self.inner.lock().ok()?;
+        while let Some(item) = inner.queue.pop_front() {
+            let allowed = match item.category {
+                Category::Analytics => inner.analytics_enabled,
+                Category::ErrorReport => inner.error_reporting_enabled,
+            };
+            if allowed && let Some(install_id) = inner.install_id.clone() {
+                return Some((item, install_id));
+            }
+        }
+        None
+    }
+}
+
+fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
+    let mut props = item.properties;
+    props.insert("app_version".into(), json!(env!("CARGO_PKG_VERSION")));
+    props.insert("channel".into(), json!(app_channel()));
+    props.insert("os".into(), json!(std::env::consts::OS));
+    props.insert("arch".into(), json!(std::env::consts::ARCH));
+    props.insert("metal_supported".into(), json!(cfg!(target_os = "macos")));
+    props.insert("source".into(), json!("rust_host"));
+
+    json!({
+        "api_key": api_key,
+        "event": item.event,
+        "distinct_id": distinct_id,
+        "properties": Value::Object(props),
+    })
+}
+
+fn spawn_worker(state: Arc<TelemetryState>) {
+    let Some(config) = state.config.clone() else {
+        return;
+    };
+    if state.disabled_by_env {
+        return;
+    }
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(HTTP_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    else {
+        return;
+    };
+
+    tauri::async_runtime::spawn(async move {
+        loop {
+            while let Some((item, distinct_id)) = state.pop_next() {
+                let payload = build_payload(&config.api_key, &distinct_id, item);
+                let _ = client.post(&config.capture_url).json(&payload).send().await;
+            }
+            state.notify.notified().await;
+        }
+    });
+}
+
+pub(crate) fn init(app: &tauri::AppHandle) {
+    let prefs = app
+        .try_state::<Arc<AppState>>()
+        .and_then(|state| state.snapshot_telemetry().ok())
+        .unwrap_or_default();
+    let disabled_by_env = is_disabled_by_env();
+    let config = resolve_config();
+    if cfg!(debug_assertions) && config.is_none() && !disabled_by_env {
+        tracing::warn!(
+            target: "telemetry",
+            "VITE_PUBLIC_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_PUBLIC_POSTHOG_KEY is configured"
+        );
+    }
+    let state = Arc::new(TelemetryState::new(disabled_by_env, config, &prefs));
+    spawn_worker(state.clone());
+    app.manage(state);
+}
+
+pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        state.sync(prefs);
+    }
+}
+
+pub(crate) fn capture_analytics(app: &tauri::AppHandle, event: &'static str, properties: Value) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        state.capture_analytics(event, properties);
+    }
+}
+
+pub(crate) fn capture_error(app: &tauri::AppHandle, event: &'static str, properties: Value) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        state.capture_error(event, properties);
+    }
+}
+
+/// Checks `last_panic.v2.txt` against our reported marker and returns a sanitized
+/// panic record only once per distinct crash.
+fn take_unreported_panic(log_dir: &Path) -> Option<String> {
+    let panic_path = log_dir.join(crate::logging::LAST_PANIC);
+    let raw = std::fs::read_to_string(&panic_path).ok()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let marker_path = log_dir.join(REPORTED_PANIC_MARKER);
+    if let Ok(prev) = std::fs::read_to_string(&marker_path)
+        && prev.trim() == trimmed
+    {
+        return None;
+    }
+    let _ = std::fs::write(&marker_path, trimmed);
+    Some(trimmed.chars().take(120).collect())
+}
+
+pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
+    capture_analytics(app, "app_launched", json!({ "cold_start_ms": cold_start_ms }));
+    if let Ok(log_dir) = app.path().app_log_dir()
+        && let Some(state) = app.try_state::<Arc<TelemetryState>>()
+    {
+        let should_report_errors = state
+            .inner
+            .lock()
+            .map(|inner| inner.error_reporting_enabled && inner.install_id.is_some())
+            .unwrap_or(false);
+        if should_report_errors && let Some(panic_location) = take_unreported_panic(&log_dir) {
+            state.capture_error(
+                "app_panic_recovered",
+                json!({ "panic_location": panic_location }),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn enabled_prefs() -> TelemetryPreferences {
+        TelemetryPreferences {
+            analytics_enabled: true,
+            error_reporting_enabled: true,
+            prompted: true,
+            install_id: Some("inst_test1234".into()),
+        }
+    }
+
+    fn dummy_config() -> PostHogConfig {
+        PostHogConfig {
+            api_key: "phc_test".into(),
+            capture_url: "https://us.i.posthog.com/capture/".into(),
+        }
+    }
+
+    #[test]
+    fn withdrawal_clears_only_revoked_category() {
+        let state = TelemetryState::new(false, Some(dummy_config()), &enabled_prefs());
+        state.capture_analytics("app_launched", json!({}));
+        state.capture_error("synthesis_failed", json!({ "error_code": "timeout" }));
+        assert_eq!(state.inner.lock().unwrap().queue.len(), 2);
+
+        state.sync(&TelemetryPreferences {
+            analytics_enabled: false,
+            error_reporting_enabled: true,
+            prompted: true,
+            install_id: Some("inst_test1234".into()),
+        });
+        let queued = state.inner.lock().unwrap();
+        assert_eq!(queued.queue.len(), 1);
+        assert_eq!(queued.queue[0].event, "synthesis_failed");
+    }
+
+    #[test]
+    fn disabled_or_unconsented_never_enqueues() {
+        let off = TelemetryState::new(false, Some(dummy_config()), &TelemetryPreferences::default());
+        off.capture_analytics("app_launched", json!({}));
+        off.capture_error("app_panic_recovered", json!({}));
+        assert!(off.inner.lock().unwrap().queue.is_empty());
+
+        let env_disabled = TelemetryState::new(true, Some(dummy_config()), &enabled_prefs());
+        env_disabled.capture_analytics("app_launched", json!({}));
+        assert!(env_disabled.inner.lock().unwrap().queue.is_empty());
+    }
+
+    #[test]
+    fn endpoint_type_redacts_custom_hosts() {
+        assert_eq!(endpoint_type(None), "official");
+        assert_eq!(endpoint_type(Some("https://huggingface.co")), "official");
+        assert_eq!(endpoint_type(Some("https://hf-mirror.com")), "mirror");
+        assert_eq!(endpoint_type(Some("https://private.corp.internal/hf")), "custom");
+    }
+
+    #[test]
+    fn panic_marker_reports_each_crash_once() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(crate::logging::LAST_PANIC),
+            "panic (payload omitted), line 42",
+        )
+        .unwrap();
+        assert_eq!(
+            take_unreported_panic(dir.path()).as_deref(),
+            Some("panic (payload omitted), line 42")
+        );
+        assert_eq!(take_unreported_panic(dir.path()), None);
+    }
+
+    #[test]
+    fn buckets_and_host_validation() {
+        assert_eq!(chapter_count_bucket(0), "0");
+        assert_eq!(chapter_count_bucket(5), "1-10");
+        assert_eq!(chapter_count_bucket(30), "11-50");
+        assert_eq!(chapter_count_bucket(120), "51+");
+        assert_eq!(char_bucket(20), "1-50");
+        assert_eq!(char_bucket(120), "51-200");
+        assert_eq!(char_bucket(400), "201-500");
+        assert_eq!(char_bucket(900), "501+");
+        assert_eq!(
+            valid_host("https://us.i.posthog.com/").as_deref(),
+            Some("https://us.i.posthog.com")
+        );
+        assert!(valid_host("https://user:pass@us.i.posthog.com").is_none());
+        assert!(valid_host("javascript:alert(1)").is_none());
+    }
+}

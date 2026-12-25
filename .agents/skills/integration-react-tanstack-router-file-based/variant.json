@@ -1,0 +1,40 @@
+{
+  "id": "react-tanstack-router-file-based",
+  "displayName": "React with TanStack Router (file-based)",
+  "match": {
+    "framework": "tanstack-router",
+    "frameworkVariant": "file-based"
+  },
+  "rules": {
+    "file": "references/COMMANDMENTS.md",
+    "description": "Framework-specific rules the integration must follow"
+  },
+  "products": {
+    "integration": [
+      {
+        "file": "references/tanstack-start.md",
+        "description": "Tanstack start"
+      }
+    ],
+    "error-tracking": [
+      {
+        "file": "references/error-tracking/react.md",
+        "description": "React error tracking installation"
+      },
+      {
+        "file": "references/error-tracking/tanstack-start.md",
+        "description": "Tanstack start"
+      }
+    ],
+    "feature-flags": [
+      {
+        "file": "references/feature-flags/react.md",
+        "description": "React feature flags installation"
+      },
+      {
+        "file": "references/feature-flags/tanstack-start.md",
+        "description": "Tanstack start"
+      }
+    ]
+  }
+}

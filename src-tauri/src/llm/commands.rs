@@ -56,6 +56,7 @@ pub(crate) async fn llm_set_default(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn llm_list_remote_models(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Arc<LlmState>>,
     connection_id: Option<String>,
     protocol: LlmProtocol,
@@ -74,7 +75,20 @@ pub(crate) async fn llm_list_remote_models(
             None => String::new(),
         },
     };
-    providers::list(protocol, &endpoint, &key).await
+    let result = providers::list(protocol, &endpoint, &key).await;
+    if let Err(ref error) = result
+        && !matches!(error, LlmError::Cancelled)
+    {
+        crate::telemetry::capture_error(
+            &app,
+            "llm_request_failed",
+            serde_json::json!({
+                "provider_kind": format!("{protocol:?}").to_ascii_lowercase(),
+                "error_code": error.to_string(),
+            }),
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -104,6 +118,18 @@ pub(crate) async fn llm_probe(
         .lock()
         .map_err(|_| LlmError::ReadFailed)?
         .finish(request_id);
+    if let Err(ref error) = result
+        && !matches!(error, LlmError::Cancelled)
+    {
+        crate::telemetry::capture_error(
+            &app,
+            "llm_request_failed",
+            serde_json::json!({
+                "provider_kind": format!("{:?}", lease.connection.protocol).to_ascii_lowercase(),
+                "error_code": error.to_string(),
+            }),
+        );
+    }
     let probe = ProbeResult {
         model_id: selected.model_id.clone(),
         kind,

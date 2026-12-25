@@ -326,11 +326,25 @@ pub(crate) async fn save_voice_candidate(
 ) -> Result<super::super::LibraryVoice, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<StudioState>();
-        state
+        let voice = state
             .store
             .lock()
             .map_err(|_| "studio unavailable")?
-            .save(&id, &app.state::<super::super::VoiceState>().library)
+            .save(&id, &app.state::<super::super::VoiceState>().library)?;
+        let (kind, backend) = match &voice.origin {
+            super::super::VoiceOrigin::Designed { engine } => ("design", engine.as_str()),
+            super::super::VoiceOrigin::Imported => ("clone", "imported"),
+            super::super::VoiceOrigin::Official(_) => ("official", "official"),
+        };
+        crate::telemetry::capture_analytics(
+            &app,
+            "voice_created",
+            serde_json::json!({
+                "kind": kind,
+                "backend": backend,
+            }),
+        );
+        Ok(voice)
     })
     .await
     .map_err(|e| e.to_string())?

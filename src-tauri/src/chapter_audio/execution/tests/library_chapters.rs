@@ -157,6 +157,7 @@ async fn render(
     let start = Instant::now();
     drive(
         ChapterRun {
+            app: None,
             db,
             state: &state,
             run_id: chapter,

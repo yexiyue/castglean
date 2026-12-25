@@ -122,7 +122,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         let loading = started.elapsed();
         let (cancel, mut receiver) = watch::channel(false);
         let seen = RefCell::new(Vec::new());
-        drive(ChapterRun{db: &db, state:&state, run_id:"r-real"}, &text, || None,
+        drive(ChapterRun{app: None, db: &db, state:&state, run_id:"r-real"}, &text, || None,
             &mut EngineSynth(&engine),
             &mut receiver,
             &|row| seen.borrow_mut().push(row),

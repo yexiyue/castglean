@@ -455,6 +455,12 @@ async fn begin_prepare(
     let (task_backend, task_model) = key.clone();
     let active_tasks = tasks.clone();
     let downloads = registry.downloads().clone();
+    let prepare_started = std::time::Instant::now();
+    let endpoint_kind = state
+        .settings()
+        .ok()
+        .and_then(|settings| settings.download_endpoint);
+    let endpoint_kind = crate::telemetry::endpoint_type(endpoint_kind.as_deref());
     let handle = tokio::task::spawn_local(async move {
         // Forwarding belongs to this task and drops with cancellation.
         let forward = super::progress::forward(rx, |resource, metrics| {
@@ -494,6 +500,33 @@ async fn begin_prepare(
         active_tasks
             .borrow_mut()
             .remove(&(task_backend.clone(), task_model.clone()));
+        match &next {
+            ResourceState::Ready => {
+                crate::telemetry::capture_analytics(
+                    &app,
+                    "model_prepare_completed",
+                    serde_json::json!({
+                        "backend": task_backend,
+                        "model": task_model,
+                        "endpoint_type": endpoint_kind,
+                        "duration_ms": prepare_started.elapsed().as_millis() as u64,
+                    }),
+                );
+            }
+            ResourceState::Failed { error, .. } => {
+                crate::telemetry::capture_error(
+                    &app,
+                    "model_prepare_failed",
+                    serde_json::json!({
+                        "backend": task_backend,
+                        "model": task_model,
+                        "endpoint_type": endpoint_kind,
+                        "error_code": format!("{error:?}").to_ascii_lowercase(),
+                    }),
+                );
+            }
+            _ => {}
+        }
         ModelResourceUpdate::state(&task_backend, &task_model, next).publish_for(&app, task_id);
     });
     tasks.borrow_mut().insert(

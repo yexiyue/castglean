@@ -1,3 +1,5 @@
+import { captureFrontendException } from "@/lib/telemetry";
+
 // 异常只上传固定类别；异常文本、URL 与堆栈可能包含正文或凭据。
 export type FrontendCategory =
   | "script_error"
@@ -27,10 +29,17 @@ let installed = false;
 export function setupFrontendLogging(): void {
   if (installed) return;
   installed = true;
-  window.addEventListener("error", handlers.scriptError);
-  window.addEventListener("unhandledrejection", handlers.unhandledRejection);
+  window.addEventListener("error", (event) => {
+    handlers.scriptError();
+    captureFrontendException(event.error, "script_error");
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    handlers.unhandledRejection();
+    captureFrontendException(event.reason, "unhandled_rejection");
+  });
 }
 
-export function reportFrontendError(_error: unknown, _context: string): void {
+export function reportFrontendError(error: unknown, _context: string): void {
   handlers.renderError();
+  captureFrontendException(error, "render_error");
 }

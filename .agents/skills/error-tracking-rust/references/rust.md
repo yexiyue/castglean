@@ -1,0 +1,165 @@
+# Rust Error Tracking installation
+
+Canonical URL: https://posthog.com/docs/error-tracking/installation/rust
+
+> **Cloud region:** This page uses US Cloud hosts. For an EU Cloud project, use `https://eu.i.posthog.com` instead of `https://us.i.posthog.com` (ingestion host), and use `https://eu.posthog.com` instead of `https://app.posthog.com` (app host for links).
+
+## On this page
+
+- [Install PostHog](#install-posthog)
+- [Install the Rust SDK](#install-the-rust-sdk)
+- [Initialize the client](#initialize-the-client)
+- [Capture exceptions](#capture-exceptions)
+- [Capture panics](#capture-panics)
+- [Configure stack traces](#configure-stack-traces)
+- [Verify error tracking](#verify-error-tracking)
+
+## Install PostHog
+
+Install PostHog with hog, the PostHog CLI: run `curl -fsSL https://posthog.com/install.sh | sh`, then `hog setup error-tracking` in the project's folder, and follow its steps until it reports that PostHog is connected. When a step needs the person, `hog setup` gives you a link to pass on. Install the SDK by hand only when hog can't run here.
+
+## Install the Rust SDK
+
+Required
+
+Install the [PostHog Rust SDK](https://posthog.com/docs/libraries/rust.md):
+
+```bash
+cargo add posthog@1
+```
+
+Error tracking ships enabled by default through the `error-tracking` feature. With `default-features = false`, the Rust SDK 1.x.x has no error tracking and no TLS. Add the `error-tracking` and `tls` features:
+
+```toml
+[dependencies]
+posthog = { version = "1", default-features = false, features = ["error-tracking", "tls"] }
+```
+
+**Debug symbol uploads**
+
+The Rust SDK resolves stack traces in-process, so when the running binary carries debug info (as development builds do), captured frames include file names, line numbers, and function names without any symbol uploads. For resolved stack traces from release builds — which omit debug info by default — plus inlined frame resolution and source context (the surrounding lines of code in the error tracking UI), [upload debug symbols](https://posthog.com/docs/error-tracking/upload-source-maps/rust.md).
+
+## Initialize the client
+
+Required
+
+```rust
+let client = posthog::client((
+    "<ph_project_token>",
+    "https://us.i.posthog.com",
+)).await;
+```
+
+The default client is async (Tokio). Building with `default-features = false` gives you a blocking client instead, with the same methods without `.await`. With `default-features = false`, the Rust SDK 1.x.x has no error tracking and no TLS. Add the `error-tracking` and `tls` features:
+
+```toml
+posthog = { version = "1", default-features = false, features = ["error-tracking", "tls"] }
+```
+
+## Capture exceptions
+
+Required
+
+`capture_exception` works with any `std::error::Error` and captures it personlessly — the exception type, message, and full `source()` chain are sent, with a stack trace recorded at the call site:
+
+```rust
+let error = std::io::Error::new(std::io::ErrorKind::Other, "connection refused");
+
+client.capture_exception(&error).await.unwrap();
+```
+
+To associate the exception with a person or attach context, use `capture_exception_with`:
+
+```rust
+use posthog::CaptureExceptionOptions;
+
+client.capture_exception_with(
+    &error,
+    CaptureExceptionOptions::new()
+        .distinct_id("user_distinct_id")
+        .property("route", "/checkout").unwrap()
+        .group("company", "company_id")
+        .fingerprint("my-custom-fingerprint")
+        .level("warning"),
+).await.unwrap();
+```
+
+All options are optional: `distinct_id` links a person, `property` and `group` add context, `fingerprint` overrides [issue grouping](https://posthog.com/docs/error-tracking/grouping-issues.md), and `level` sets the severity (defaults to `error`).
+
+If you use `anyhow`, pass the underlying error with `err.as_ref()`:
+
+```rust
+let result: anyhow::Result<()> = do_work();
+if let Err(err) = result {
+    client.capture_exception(err.as_ref()).await.unwrap();
+}
+```
+
+## Capture panics
+
+Optional
+
+Panic autocapture is opt-in and uses the process-global client. Enable `capture_panics` and initialize the global client with `init_global`; the SDK then installs a process-wide `std::panic` hook:
+
+```rust
+use posthog::{ClientOptionsBuilder, ErrorTrackingOptionsBuilder};
+
+let options = ClientOptionsBuilder::default()
+    .api_key("<ph_project_token>".to_string())
+    .host("https://us.i.posthog.com")
+    .error_tracking(
+        ErrorTrackingOptionsBuilder::default()
+            .capture_panics(true)
+            .build()
+            .unwrap(),
+    )
+    .build()
+    .unwrap();
+
+// Installs the panic hook and routes panics through the global client.
+posthog::init_global(options).await.unwrap();
+```
+
+Each panic is captured as a personless `$exception` carrying the panic message, the panic-site location, and a call-site stack trace (subject to `capture_stacktrace`). The previously installed hook still runs afterwards.
+
+Because a panic hook is process-global, panic autocapture pairs with the global client — there is no per-`Client` panic API. Capture routes through the SDK's background worker, so it needs no async runtime, and the flush is bounded to a short timeout (2s) so a slow or unreachable PostHog can't freeze the crashing process. Delivery is best-effort: under sustained backpressure the event may not be sent before the process exits.
+
+## Configure stack traces
+
+Optional
+
+Stack trace capture and in-app frame classification are configured per client through `ErrorTrackingOptionsBuilder`:
+
+```rust
+use posthog::{ClientOptionsBuilder, ErrorTrackingOptionsBuilder};
+
+let options = ClientOptionsBuilder::default()
+    .api_key("<ph_project_token>".to_string())
+    .host("https://us.i.posthog.com")
+    .error_tracking(
+        ErrorTrackingOptionsBuilder::default()
+            // Skip the stack walk entirely, e.g. for high-volume handled errors
+            .capture_stacktrace(false)
+            // Mark frames from a crate as library code rather than in-app
+            .in_app_exclude_paths(vec!["other_crate::".to_string()])
+            .build()
+            .unwrap(),
+    )
+    .build()
+    .unwrap();
+
+let client = posthog::client(options).await;
+```
+
+In-app patterns match both file paths and function symbols, so crate prefixes like `"my_crate::"` and path fragments like `"/service/"` both work. By default, frames from the cargo registry, the standard library, and vendored or target paths are classified as library code.
+
+## Verify error tracking
+
+Recommended
+
+Trigger a test exception to confirm events are being sent to PostHog. You should see it appear in the [error tracking issues view](https://app.posthog.com/error_tracking).
+
+```rust
+let error = std::io::Error::new(std::io::ErrorKind::Other, "This is a test exception from Rust");
+client.capture_exception(&error).await.unwrap();
+```
