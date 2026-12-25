@@ -23,7 +23,12 @@ async function connectToInstalledApp() {
 const catalog = JSON.parse(await readFile("src-tauri/src/voices/official/catalog.json", "utf8"));
 const { browser, page } = await connectToInstalledApp();
 try {
-  await page.goto(new URL("/voices?library=official", page.url()).href);
+  await page.goto(
+    new URL(
+      `/voices?officialId=${encodeURIComponent(catalog.voices[0].id)}`,
+      page.url(),
+    ).href,
+  );
   const list = page.getByRole("listitem");
   for (const { name } of catalog.voices) {
     await expect(list.getByText(name, { exact: true })).toHaveCount(1, { timeout: 30000 });
