@@ -61,3 +61,9 @@ runs:
         echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
         npm install --global "pnpm@$PNPM_VERSION"
         pnpm install --frozen-lockfile
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: "castglean/src-tauri -> target"
+        shared-key: "desktop-release-${{ steps.pins.outputs.rust }}-${{ steps.pins.outputs.cuda }}-${{ steps.pins.outputs.cuda_cap }}"
+        key: "${{ steps.pins.outputs.talechime }}"
+        cache-on-failure: true

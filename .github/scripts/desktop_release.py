@@ -109,13 +109,17 @@ def cuda_libraries():
 
 
 def build_cuda_worker(staging, platform, certified, env):
-    target_dir = staging / "worker"
+    target_dir = TAURI / "target"
     command(
         "cargo", "build", "--locked", "--release", "--target", platform,
         "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
         "--bin", "castglean-cuda-worker", "--features", "cuda-worker", env=env,
     )
-    worker = target_dir / platform / "release" / "castglean-cuda-worker.exe"
+    built = target_dir / platform / "release" / "castglean-cuda-worker.exe"
+    staged_dir = staging / "worker"
+    staged_dir.mkdir(parents=True, exist_ok=True)
+    worker = staged_dir / built.name
+    shutil.copyfile(built, worker)
     runtimes = cuda_libraries()
     validate_windows_imports(worker, runtimes)
     pins = read_json(TAURI / "src/engine/cuda_runtime_assets.json")
