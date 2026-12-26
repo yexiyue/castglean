@@ -6,10 +6,26 @@ import {
   type ChapterAudioMode,
   type Configuration,
   commands,
+  type ListeningBatch_Serialize,
   type VoiceRef,
 } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
 import { chapterPlaybackIntent } from "@/lib/chapter-playback";
+
+export function hasVisibleListeningBatch(
+  batch: ListeningBatch_Serialize | null | undefined,
+): boolean {
+  if (!batch || batch.chapters.length === 0) return false;
+  if (
+    batch.status === "finished" &&
+    batch.total === 1 &&
+    batch.ready === 1 &&
+    !batch.settingsSaveFailed
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export type QueueWorkspace = {
   projectId: string;
@@ -24,18 +40,22 @@ export type QueueWorkspace = {
 export function usePlaybackQueue(
   player: ChapterPlayerSession,
   local?: QueueWorkspace,
+  enabled = true,
 ) {
   const { t } = useLingui();
   const target = player.state.target;
   const cursor = player.continuousControl;
-  const projectId = cursor?.waiting
-    ? cursor.projectId
-    : (target?.projectId ?? cursor?.projectId ?? local?.projectId);
+  const projectId = enabled
+    ? cursor?.waiting
+      ? cursor.projectId
+      : (target?.projectId ?? cursor?.projectId ?? local?.projectId)
+    : undefined;
   const workspace = local?.projectId === projectId ? local : undefined;
   const { batch, failed, refresh } = useListeningBatch(
     projectId,
     cursor?.batchId,
   );
+  const hasVisibleBatch = hasVisibleListeningBatch(batch);
   const waiting =
     cursor?.waiting && batch?.id === cursor.batchId
       ? batch.chapters[cursor.index]
@@ -52,6 +72,7 @@ export function usePlaybackQueue(
   const [loadFailed, setLoadFailed] = useState(false);
   const [lastError, setRowError] = useState<{
     id: string;
+    projectId: string;
     from?: string;
     message: string;
   } | null>(null);
@@ -71,7 +92,7 @@ export function usePlaybackQueue(
   }, [projectId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Retry the directory read on demand.
   useEffect(() => {
-    if (!projectId || provided) return;
+    if (!enabled || !projectId || provided) return;
     let live = true;
     setLoadFailed(false);
     void commands.localProjectSnapshot(projectId).then(
@@ -85,36 +106,55 @@ export function usePlaybackQueue(
     return () => {
       live = false;
     };
-  }, [projectId, provided, attempt]);
-  async function choose(id: string) {
+  }, [enabled, projectId, provided, attempt]);
+  async function choose(
+    id: string,
+    override?: { projectId: string; mode?: ChapterAudioMode },
+  ) {
     request.current?.abort();
     setRowError(null);
-    if (!projectId) return;
-    if (target?.chapterId === id && !waiting) {
+    const targetProjectId = override?.projectId ?? projectId;
+    if (!targetProjectId) return;
+    if (
+      target?.projectId === targetProjectId &&
+      target?.chapterId === id &&
+      !(targetProjectId === projectId && waiting)
+    ) {
       if (player.state.failed && player.state.gapIndex == null) player.retry();
       return;
     }
+    const matchingBatch =
+      batch?.projectId === targetProjectId ? batch : undefined;
     const mode =
-      (waiting ? batch?.mode : target?.mode) ?? workspace?.mode ?? batch?.mode;
+      override?.mode ??
+      (targetProjectId === projectId && waiting
+        ? matchingBatch?.mode
+        : undefined) ??
+      (target?.projectId === targetProjectId ? target?.mode : undefined) ??
+      (workspace?.projectId === targetProjectId
+        ? workspace?.mode
+        : undefined) ??
+      matchingBatch?.mode;
     if (!mode) return;
     const selection = player.beginChapterChoice();
     request.current = selection;
     const intent = chapterPlaybackIntent();
     const allowed = () =>
       !selection.signal.aborted && chapterPlaybackIntent() === intent;
-    const index = batch?.chapters.findIndex((c) => c.chapterId === id) ?? -1;
-    const item = batch?.chapters[index];
+    const index =
+      matchingBatch?.chapters.findIndex((c) => c.chapterId === id) ?? -1;
+    const item = matchingBatch?.chapters[index];
     const batchRun =
-      batch?.mode === mode &&
+      matchingBatch?.mode === mode &&
       item?.stage !== "failed" &&
-      (batch.status === "running" ||
-        player.continuousControl?.batchId === batch.id) &&
+      (matchingBatch.status === "running" ||
+        player.continuousControl?.batchId === matchingBatch.id) &&
       player.playBatchChapter
         ? item?.runId
         : null;
     try {
       const audio = await commands.chapterAudioStatus(
-        projectId,
+        targetProjectId,
         id,
         mode,
         batchRun ?? null,
@@ -126,13 +166,13 @@ export function usePlaybackQueue(
       if (
         audio &&
         first?.mediaId &&
-        audio.run.projectId === projectId &&
+        audio.run.projectId === targetProjectId &&
         audio.run.chapterId === id &&
         audio.run.mode === mode
       ) {
         if (
           batchRun &&
-          batch &&
+          matchingBatch &&
           audio.run.id === batchRun &&
           player.playBatchChapter
         )
@@ -140,7 +180,7 @@ export function usePlaybackQueue(
             index,
             audio,
             first.index,
-            batch.id,
+            matchingBatch.id,
             allowed,
             selection.signal,
           );
@@ -159,6 +199,7 @@ export function usePlaybackQueue(
       if (!started && allowed())
         setRowError({
           id,
+          projectId: targetProjectId,
           from: selected,
           message:
             started === false
@@ -169,6 +210,7 @@ export function usePlaybackQueue(
       if (allowed())
         setRowError({
           id,
+          projectId: targetProjectId,
           from: selected,
           message: t`未能读取章节音频，请重试`,
         });
@@ -182,6 +224,7 @@ export function usePlaybackQueue(
     projectId,
     workspace,
     batch,
+    hasVisibleBatch,
     failed,
     refresh,
     waiting,

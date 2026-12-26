@@ -20,6 +20,8 @@ pub(crate) async fn run(
     let db = db.clone();
     let worker_db = db.clone();
     let worker_job = job.clone();
+    let telemetry_app = app.cloned();
+    let started = std::time::Instant::now();
     let app = app.cloned();
     let work = ai::ecs::inherit_model_slots(async move {
         if token.is_cancelled() {
@@ -47,6 +49,17 @@ pub(crate) async fn run(
             job.fail(&db, error)
                 .await
                 .map_err(|_| RunFailure::StorageFailed)?;
+            if !matches!(error, RunFailure::Cancelled)
+                && let Some(app) = telemetry_app.as_ref()
+            {
+                crate::telemetry::capture_error(
+                    app,
+                    "chapter_analysis_failed",
+                    serde_json::json!({
+                        "error_code": format!("{error:?}").to_ascii_lowercase(),
+                    }),
+                );
+            }
             return Err(error);
         }
         let value = Entity::find_by_id(&job.id)
@@ -55,7 +68,17 @@ pub(crate) async fn run(
             .map_err(|_| RunFailure::StorageFailed)?
             .and_then(|row| row.result)
             .ok_or(RunFailure::StorageFailed)?;
-        serde_json::from_value(value).map_err(|_| RunFailure::StorageFailed)
+        let reference = serde_json::from_value(value).map_err(|_| RunFailure::StorageFailed)?;
+        if let Some(app) = telemetry_app.as_ref() {
+            crate::telemetry::capture_analytics(
+                app,
+                "chapter_analysis_completed",
+                serde_json::json!({
+                    "duration_ms": started.elapsed().as_millis() as u64,
+                }),
+            );
+        }
+        Ok(reference)
     })
     .await
     .map_err(|_| RunFailure::Unknown)?

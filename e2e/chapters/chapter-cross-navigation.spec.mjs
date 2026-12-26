@@ -57,19 +57,21 @@ try {
   await page.waitForFunction(() => window.fixture.calls.some(call => call.command === "chapter_audio_status" && call.args.chapterId === "chapter-1"));
   assert.equal(await bar.isVisible(), true);
   assert.match(await bar.innerText(), /山雨/);
-  // 章名是左区的只读状态，播放列表入口是右侧的图标按钮。
+  // 章名是左区的只读状态，连播队列入口是右侧的图标按钮。
   assert.equal(await bar.getByText("山雨", { exact: true }).first().evaluate(el => el.closest("button")), null);
   assert.equal((await bar.locator('[data-action="playback-queue"]').innerText()).trim(), "");
-  await bar.getByRole("button", { name: "播放列表", exact: true }).click();
+  await bar.getByRole("button", { name: "连播队列", exact: true }).click();
   const details = page.locator('[data-slot="playback-queue-panel"]');
   await details.getByRole("list").waitFor();
   assert.doesNotMatch(await details.innerText(), /山海之间|Metal|CPU|音色/);
   assert.match((await details.getByRole("listitem").first().innerText()).trim(), /^第1章 山雨\s+正在生成音频$/);
   assert.equal(await details.locator('button[aria-current="true"]').getAttribute("data-chapter-id"), "chapter-0");
-  await details.locator('button[data-chapter-id="chapter-1"]').press("Enter");
-  await details.getByText("所选章节还没有可播放的音频").waitFor();
-  assert.equal(await details.locator('button[aria-current="true"]').getAttribute("data-chapter-id"), "chapter-0");
+  assert.equal(await details.getByRole("listitem").count(), 1);
   await page.keyboard.press("Escape");
+  // 全书其他章节从左侧目录独立切播，无音频时在底栏状态区提示并保持原播放。
+  await page.locator('[data-slot="chapter-directory-scroll"] button[data-action="directory-play-chapter"][data-chapter-id="chapter-1"]').click({ force: true });
+  await bar.getByText("所选章节还没有可播放的音频").waitFor();
+  assert.equal(await page.locator('[data-slot="chapter-directory-row"][data-playing="true"]').count(), 1);
   assert.equal(await page.evaluate(() => window.testAudio[0].paused), false);
   await page.evaluate(() => { window.fixture.failAudioRead = true; });
   await page.waitForTimeout(2200);

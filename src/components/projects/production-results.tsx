@@ -213,6 +213,7 @@ function ProductionList({
     );
   }
   if (!runs.length) {
+    const firstChapter = project.chapters[0];
     return (
       <>
         {outside}
@@ -221,6 +222,16 @@ function ProductionList({
             icon={HeadphonesIcon}
             title={t`还没有制作记录`}
             description={t`在章节制作中开始听，生成的音频会出现在这里。`}
+            actions={
+              firstChapter ? (
+                <Button
+                  size="sm"
+                  onClick={() => onOpen(firstChapter)}
+                >
+                  <Trans>前往章节开始制作</Trans>
+                </Button>
+              ) : undefined
+            }
           />
         </ListResults>
       </>

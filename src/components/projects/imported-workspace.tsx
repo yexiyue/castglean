@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -38,7 +37,6 @@ import {
   UsersRoundIcon,
   UserVoiceIcon,
 } from "@/components/icons";
-import { InspectorHeader } from "@/components/inspector-header";
 import { ListeningBatchBanner } from "@/components/listening/batch-progress";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { BindingRecovery } from "@/components/projects/binding-recovery";
@@ -63,6 +61,10 @@ import { useChapterCleanup } from "@/components/projects/use-chapter-cleanup";
 import { usePauseNavigationGuard } from "@/components/projects/use-pause-navigation-guard";
 import { useWorkspaceAssistant } from "@/components/projects/use-workspace-assistant";
 import { useWorkspaceChapterAudio } from "@/components/projects/use-workspace-chapter-audio";
+import {
+  type QueueWorkspace,
+  usePlaybackQueue,
+} from "@/hooks/use-playback-queue";
 import {
   useReadingHandoff,
   useWorkspaceReading,
@@ -110,6 +112,7 @@ import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import { activeRun } from "@/lib/ai";
 import {
   type AnalysisSnapshot,
+  type ChapterAudioMode,
   type ChapterAudioRunView_Serialize as AudioTaskTarget,
   type ByteRange,
   commands,
@@ -127,8 +130,10 @@ import {
 } from "@/lib/projects/chapter-reading";
 import type { SelectionAttributionSuggestion } from "@/lib/projects/selection-attribution";
 import { structureOperations } from "@/lib/structure-operation";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
+import { BookModeGuideDialog } from "./book-mode-guide-dialog";
 import { ChapterInspector } from "./chapter-inspector";
 import { ChapterRecoveryNotices } from "./chapter-recovery-notices";
 import { PanelToggleIcon } from "./panel-toggle-icon";
@@ -253,7 +258,6 @@ export function ImportedWorkspace({
     panelId,
     directoryButton,
     rightPanelButton,
-    settingsOnly,
     inspectorPanel,
     small,
     inspectorOpen,
@@ -280,7 +284,6 @@ export function ImportedWorkspace({
     visible,
     reader.readOnly,
     inCharacterCenter,
-    dialogs.dismissSettings,
   );
   const inspectorTab = useRef<HTMLButtonElement>(null);
   const assistantTab = useRef<HTMLButtonElement>(null);
@@ -518,10 +521,12 @@ export function ImportedWorkspace({
   const {
     audio,
     audioMode,
+    modeConfigured,
     settings: bookSettings,
     settingsReady,
     inspectingOtherMode,
     setAudioMode,
+    confirmAudioMode,
     setViewMode,
     playback,
     setPlayback,
@@ -844,7 +849,6 @@ export function ImportedWorkspace({
     visibleInspectorWidth,
     headerGeometry,
   } = useWorkspacePaneGeometry({
-    settingsColumn: activeAudioDialog === "settings" && !settingsOnly,
     inCharacterCenter,
     small,
     directoryColumnOpen,
@@ -953,16 +957,33 @@ export function ImportedWorkspace({
     },
   );
   const trailing = !reader.readOnly && (
-    <IconAction
-      label={rightPanelLabel}
-      hint={assistantColumnOpen ? t`收起右侧面板` : t`显示右侧面板`}
-      buttonRef={rightPanelButton}
-      expanded={assistantColumnOpen}
-      controls={`${panelId}-assistant`}
-      onClick={toggleRightPanelAfterSave}
-    >
-      <PanelToggleIcon side="right" expanded={assistantColumnOpen} />
-    </IconAction>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            ref={rightPanelButton}
+            size="sm"
+            variant="ghost"
+            aria-label={rightPanelLabel}
+            aria-expanded={assistantColumnOpen}
+            aria-controls={`${panelId}-assistant`}
+            className={cn(
+              "h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground",
+              assistantColumnOpen && "bg-accent text-foreground",
+            )}
+            onClick={toggleRightPanelAfterSave}
+          />
+        }
+      >
+        <PanelToggleIcon side="right" expanded={assistantColumnOpen} />
+        <span>
+          {rightView === "assistant" ? t`AI 助手` : t`章节检查`}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {assistantColumnOpen ? t`收起右侧面板` : t`显示右侧面板`}
+      </TooltipContent>
+    </Tooltip>
   );
   const localIssues = issues.rows;
   function changed(next: LocalProjectSnapshot_Serialize) {
@@ -1753,41 +1774,123 @@ export function ImportedWorkspace({
     });
   }
 
-  const closeBookAudioSettings = useCallback(() => {
-    const trigger = audioDialogTrigger.current;
-    setAudioDialog(null);
-    if (
-      trigger instanceof HTMLElement &&
-      trigger.isConnected &&
-      !trigger.matches(":disabled")
-    ) {
-      requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
-    }
-  }, [audioDialogTrigger, setAudioDialog]);
+  const [modeGuideOpen, setModeGuideOpen] = useState(false);
+  const modeGuidePromptedRef = useRef<string | null>(null);
+  const llmConfigured = !!selectedModel;
 
-  useLayoutEffect(() => {
-    if (activeAudioDialog !== "settings") return;
-    audioDialogHeading.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !document.querySelector(
-          '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="combobox-content"], [data-slot="select-content"]',
-        )
-      ) {
-        event.preventDefault();
-        closeBookAudioSettings();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeAudioDialog, closeBookAudioSettings]);
+  useEffect(() => {
+    if (
+      reader.readOnly ||
+      !visible ||
+      !audio.desktop ||
+      !settingsReady ||
+      modeConfigured ||
+      activeAudioDialog !== null
+    ) {
+      return;
+    }
+    if (modeGuidePromptedRef.current === project.id) return;
+    modeGuidePromptedRef.current = project.id;
+    setModeGuideOpen(true);
+    captureAnalyticsEvent("book_mode_guide_shown", {
+      trigger: "first_open",
+      llm_configured: llmConfigured,
+    });
+  }, [
+    activeAudioDialog,
+    audio.desktop,
+    llmConfigured,
+    modeConfigured,
+    project.id,
+    reader.readOnly,
+    settingsReady,
+    visible,
+  ]);
+
+  const handleConfirmBookModeGuide = useCallback(
+    (nextMode: ChapterAudioMode) => {
+      const changed = nextMode !== audioMode;
+      setModeGuideOpen(false);
+      if (changed) setAudioMode(nextMode);
+      else confirmAudioMode();
+      captureAnalyticsEvent("book_mode_selected", {
+        mode: nextMode === "narrator" ? "single_voice" : "multi_role",
+        trigger: "first_open",
+        changed,
+      });
+    },
+    [audioMode, confirmAudioMode, setAudioMode],
+  );
+
+  const handleSkipBookModeGuide = useCallback(() => {
+    setModeGuideOpen(false);
+    confirmAudioMode();
+    captureAnalyticsEvent("book_mode_guide_skipped", {
+      llm_configured: llmConfigured,
+    });
+  }, [confirmAudioMode, llmConfigured]);
+
+  const handleOpenLlmFromModeGuide = useCallback(() => {
+    setModeGuideOpen(false);
+    openSettings("models");
+  }, [openSettings]);
+
+  const handleOpenBookAudioSettings = () => {
+    if (activeAudioDialog !== "settings") {
+      captureAnalyticsEvent("book_mode_guide_shown", {
+        trigger: "manual_settings",
+        llm_configured: llmConfigured,
+      });
+    }
+    openChapterAudioSettings();
+  };
 
   const showSettingsHint =
     bookSettings.snapshot &&
     !bookSettings.snapshot.guideSeen &&
     !bookSettings.failed;
+  const queueWorkspace: QueueWorkspace | undefined =
+    visible && !inCharacterCenter && audio.desktop && bookSettings.snapshot
+      ? {
+          projectId: project.id,
+          chapters: project.chapters,
+          chapterId: chapter.id,
+          mode: audioMode,
+          narrator: bookSettings.snapshot.preferences.voice,
+          settingsReady,
+          configuration,
+        }
+      : undefined;
+  const playbackQueue = usePlaybackQueue(player, queueWorkspace);
+  const directoryPlayback =
+    audio.desktop && bookSettings.snapshot
+      ? {
+          playingChapterId:
+            playbackQueue.waiting && playbackQueue.projectId === project.id
+              ? playbackQueue.waiting.chapterId
+              : playbackQueue.target?.projectId === project.id
+                ? playbackQueue.target.chapterId
+                : undefined,
+          playbackFailed:
+            playbackQueue.target?.projectId === project.id &&
+            player.state.failed &&
+            player.state.gapIndex == null,
+          batch:
+            playbackQueue.batch?.projectId === project.id &&
+            playbackQueue.hasVisibleBatch
+              ? playbackQueue.batch
+              : null,
+          rowError:
+            playbackQueue.rowError?.projectId === project.id
+              ? playbackQueue.rowError
+              : null,
+          onPlayChapter: (chapterIdToPlay: string) =>
+            void playbackQueue.choose(chapterIdToPlay, {
+              projectId: project.id,
+              mode: audioMode,
+            }),
+        }
+      : undefined;
   const audioSettingsProps = {
     projectId: project.id,
     chapter,
@@ -1800,7 +1903,16 @@ export function ImportedWorkspace({
     device: audioDevice,
     showMetal: isMac,
     narrator: currentNarrator,
-    onMode: setAudioMode,
+    onMode: (nextMode: ChapterAudioMode) => {
+      if (nextMode !== audioMode) {
+        captureAnalyticsEvent("book_mode_selected", {
+          mode: nextMode === "narrator" ? "single_voice" : "multi_role",
+          trigger: "manual_settings",
+          changed: true,
+        });
+      }
+      setAudioMode(nextMode);
+    },
     onDevice: setAudioDevice,
     onNarrator: setNarratorVoice,
     versionModels:
@@ -2024,6 +2136,7 @@ export function ImportedWorkspace({
               onSelect={(c) => setChapterId(c.id)}
               onLocate={locateSource}
               feedback={feedback("directory", "border-b")}
+              playback={directoryPlayback}
               onEdit={
                 reader.readOnly
                   ? undefined
@@ -2116,11 +2229,7 @@ export function ImportedWorkspace({
         <div
           ref={readerLayout}
           data-slot="chapter-reader"
-          inert={settingsOnly}
-          className={cn(
-            "col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col",
-            settingsOnly && "invisible",
-          )}
+          className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col"
         >
           {visible && (
             <div className="max-h-[25%] shrink-0 overflow-y-auto empty:hidden">
@@ -2154,6 +2263,19 @@ export function ImportedWorkspace({
                 speakerColors={speakerColors}
                 chapters={project.chapters}
                 selectedRange={selected?.range ?? null}
+                audioMode={audioMode}
+                onSwitchToMultiRole={() => {
+                  setAudioMode("multi_role");
+                  captureAnalyticsEvent("book_mode_selected", {
+                    mode: "multi_role",
+                    trigger: "manual_settings",
+                    changed: audioMode !== "multi_role",
+                  });
+                  void mode?.navigateSection("chapters");
+                }}
+                onBackToChapters={() => {
+                  void mode?.navigateSection("chapters");
+                }}
                 castRunning={ai.active}
                 reviewRequest={castReviewRequest}
                 reviewRunId={castReviewRunId}
@@ -2713,51 +2835,85 @@ export function ImportedWorkspace({
             </DialogContent>
           </Dialog>
         )}
-        {!reader.readOnly && activeAudioDialog === "settings" && (
-          <section
-            aria-label={t`本书音频设置`}
-            data-slot="book-audio-settings-panel"
-            tabIndex={-1}
-            className={cn(
-              "row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden bg-card outline-none",
-              settingsOnly
-                ? "col-span-full"
-                : "col-start-3 w-96 border-l xl:w-md",
-            )}
+        {!reader.readOnly && (
+          <Dialog
+            open={activeAudioDialog === "settings"}
+            onOpenChange={(open) => {
+              if (!open) setAudioDialog(null);
+            }}
           >
-            <InspectorHeader
-              headingRef={audioDialogHeading}
-              title={t`本书音频设置`}
-              onClose={closeBookAudioSettings}
-            />
-            {bookSettingsError}
-            {audioSettingsFeedback}
-            {listening.settingsSaveFailed &&
-              settingsReady &&
-              bookSettings.snapshot?.preferences.mode !== "multi_role" && (
-                <div
-                  role="status"
-                  className="flex items-center gap-2 px-5 py-2 text-xs"
-                >
-                  <Trans>已按多角色收听，本书的默认朗读方式未能保存。</Trans>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => setAudioMode("multi_role")}
-                  >
-                    <Trans>设为默认</Trans>
-                  </Button>
-                </div>
-              )}
-            <ChapterAudioSettings
-              key={chapter.id}
-              {...audioSettingsProps}
-              listening={{
-                ...listening,
-                start: () => closeAudioDialogFor(listening.start),
+            <DialogContent
+              scrollable="standard"
+              data-slot="book-audio-settings-panel"
+              className="gap-0"
+              initialFocus={audioDialogHeading}
+              finalFocus={() => {
+                const trigger = audioDialogTrigger.current;
+                if (trigger === false) return false;
+                if (trigger?.isConnected && !trigger.matches(":disabled"))
+                  return trigger;
+                return (
+                  chapterAudioFooter.current?.querySelector<HTMLButtonElement>(
+                    "[data-action=book-audio-settings]:enabled",
+                  ) ?? false
+                );
               }}
-            />
-          </section>
+            >
+              <DialogHeader>
+                <DialogTitle ref={audioDialogHeading} tabIndex={-1}>
+                  {t`本书音频设置`}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  <Trans>每本书独立保存制作方式、旁白音色与合成偏好。</Trans>
+                </DialogDescription>
+              </DialogHeader>
+              {activeAudioDialog === "settings" && (
+                <>
+                  {bookSettingsError}
+                  {audioSettingsFeedback}
+                  {listening.settingsSaveFailed &&
+                    settingsReady &&
+                    bookSettings.snapshot?.preferences.mode !==
+                      "multi_role" && (
+                      <div
+                        role="status"
+                        className="flex items-center gap-2 border-b px-5 py-2 text-xs"
+                      >
+                        <Trans>
+                          已按多角色收听，本书的默认朗读方式未能保存。
+                        </Trans>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => setAudioMode("multi_role")}
+                        >
+                          <Trans>设为默认</Trans>
+                        </Button>
+                      </div>
+                    )}
+                  <ChapterAudioSettings
+                    key={chapter.id}
+                    {...audioSettingsProps}
+                    listening={{
+                      ...listening,
+                      start: () => closeAudioDialogFor(listening.start),
+                    }}
+                  />
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        )}
+        {!reader.readOnly && (
+          <BookModeGuideDialog
+            open={modeGuideOpen}
+            currentMode={audioMode}
+            llmConfigured={llmConfigured}
+            busy={bookSettings.saving}
+            onConfirm={handleConfirmBookModeGuide}
+            onSkip={handleSkipBookModeGuide}
+            onOpenLlmSettings={handleOpenLlmFromModeGuide}
+          />
         )}
         {!reader.readOnly && (
           <div
@@ -2789,22 +2945,8 @@ export function ImportedWorkspace({
             {(!audio.desktop || bookSettings.snapshot) && (
               <ChapterAudioTrack
                 chapterId={chapter.id}
-                queueWorkspace={
-                  visible &&
-                  !inCharacterCenter &&
-                  audio.desktop &&
-                  bookSettings.snapshot
-                    ? {
-                        projectId: project.id,
-                        chapters: project.chapters,
-                        chapterId: chapter.id,
-                        mode: audioMode,
-                        narrator: bookSettings.snapshot.preferences.voice,
-                        settingsReady,
-                        configuration,
-                      }
-                    : undefined
-                }
+                queueWorkspace={queueWorkspace}
+                queue={playbackQueue}
                 nextAction={audio.desktop && renderWorkflowAction()}
                 onViewRun={showAudioRun}
                 audio={audio}
@@ -2812,7 +2954,7 @@ export function ImportedWorkspace({
                 settingsFailed={bookSettings.failed}
                 settingsOpen={activeAudioDialog === "settings"}
                 showSettingsHint={!!showSettingsHint}
-                onOptions={openChapterAudioSettings}
+                onOptions={handleOpenBookAudioSettings}
                 onReturn={() =>
                   returnToPlayback(inCharacterCenter ? undefined : project.id)
                 }

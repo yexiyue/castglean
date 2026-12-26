@@ -14,6 +14,7 @@ import {
   type BindingStateView_Serialize,
   type BindingTarget,
   type ByteRange,
+  type ChapterAudioMode,
   type Chapter_Serialize,
   type Character,
   commands,
@@ -57,6 +58,9 @@ function ProjectCharacterCenter({
   speakerColors,
   chapters,
   selectedRange,
+  audioMode,
+  onSwitchToMultiRole,
+  onBackToChapters,
   onLocate,
   onSaved,
   castRunning,
@@ -73,6 +77,9 @@ function ProjectCharacterCenter({
   speakerColors: ReadonlyMap<string, number>;
   chapters: Chapter_Serialize[];
   selectedRange: ByteRange | null;
+  audioMode?: ChapterAudioMode;
+  onSwitchToMultiRole?: () => void;
+  onBackToChapters?: () => void;
   onLocate: (
     chapterId: string,
     versionId: string,
@@ -517,6 +524,51 @@ function ProjectCharacterCenter({
         data-slot="character-detail"
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
+        {characters.length === 0 && (
+          <div
+            data-slot="character-center-mode-banner"
+            className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-3 text-xs"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium text-foreground">
+                {audioMode === "narrator" ? (
+                  <Trans>当前为单音色旁白模式，尚未识别章节角色</Trans>
+                ) : (
+                  <Trans>尚未分析章节角色</Trans>
+                )}
+              </p>
+              <p className="text-muted-foreground">
+                {audioMode === "narrator" ? (
+                  <Trans>
+                    切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。
+                  </Trans>
+                ) : (
+                  <Trans>
+                    回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。
+                  </Trans>
+                )}
+              </p>
+            </div>
+            {audioMode === "narrator" && onSwitchToMultiRole ? (
+              <Button
+                size="sm"
+                onClick={onSwitchToMultiRole}
+                className="shrink-0"
+              >
+                <Trans>切换为多角色并前往分析</Trans>
+              </Button>
+            ) : onBackToChapters ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onBackToChapters}
+                className="shrink-0"
+              >
+                <Trans>前往章节开始分析</Trans>
+              </Button>
+            ) : null}
+          </div>
+        )}
         <section
           ref={detailScroll}
           aria-label={t`目标详情`}

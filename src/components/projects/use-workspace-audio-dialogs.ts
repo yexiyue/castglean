@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 /** Settings follow the book. A generation check belongs to the chapter that opened it. */
 export function useWorkspaceAudioDialogs(chapterId: string, visible: boolean) {
@@ -32,14 +32,11 @@ export function useWorkspaceAudioDialogs(chapterId: string, visible: boolean) {
     action();
   }
 
-  const dismissSettings = useCallback(() => setAudioDialog(null), []);
   return {
     activeAudioDialog,
     audioDialogTrigger,
     setAudioDialog,
     showAudioDialog,
     closeAudioDialogFor,
-    dismissSettings:
-      activeAudioDialog === "settings" ? dismissSettings : undefined,
   };
 }

@@ -27,7 +27,10 @@ import {
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
-import type { QueueWorkspace } from "@/hooks/use-playback-queue";
+import type {
+  PlaybackQueueState,
+  QueueWorkspace,
+} from "@/hooks/use-playback-queue";
 import {
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
   type ChapterPauseEdit,
@@ -72,6 +75,7 @@ export function ChapterAudioTrack({
   onViewRun,
   nextAction,
   queueWorkspace,
+  queue,
   narratorSelected,
   settingsFailed,
   settingsOpen,
@@ -99,6 +103,7 @@ export function ChapterAudioTrack({
   onViewRun: (run: ChapterAudioRunView) => void;
   nextAction?: React.ReactNode;
   queueWorkspace?: QueueWorkspace;
+  queue?: PlaybackQueueState;
   narratorSelected: boolean;
   settingsFailed?: boolean;
   settingsOpen?: boolean;
@@ -507,6 +512,7 @@ export function ChapterAudioTrack({
       onViewRun={onViewRun}
       nextAction={nextAction}
       queueWorkspace={queueWorkspace}
+      queue={queue}
       player={player}
       open={open}
       narratorSelected={narratorSelected}

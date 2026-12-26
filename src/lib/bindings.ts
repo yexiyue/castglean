@@ -589,9 +589,9 @@ export type BindingTarget = { kind: "narrator" } | { kind: "character"; characte
 
 export type BookAudioChange = BookAudioChange_Serialize | BookAudioChange_Deserialize;
 
-export type BookAudioChange_Deserialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+export type BookAudioChange_Deserialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
 
-export type BookAudioChange_Serialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "dismiss_guide" };
+export type BookAudioChange_Serialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
 
 /**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
 export type BookAudioChanged = BookAudioChanged_Serialize | BookAudioChanged_Deserialize;
@@ -610,6 +610,7 @@ export type BookAudioPreferences_Deserialize = {
 	mode?: ChapterAudioMode | null,
 	device?: ChapterAudioDeviceChoice | null,
 	voice?: VoiceRef | null,
+	modeConfigured?: boolean,
 };
 
 export type BookAudioPreferences_Serialize = {
@@ -618,6 +619,7 @@ export type BookAudioPreferences_Serialize = {
 	mode: ChapterAudioMode | null,
 	device: ChapterAudioDeviceChoice | null,
 	voice: VoiceRef | null,
+	modeConfigured: boolean,
 };
 
 export type BookAudioSettings = BookAudioSettings_Serialize | BookAudioSettings_Deserialize;

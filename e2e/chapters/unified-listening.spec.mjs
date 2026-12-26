@@ -85,7 +85,7 @@ test("a rejected start and a failed preference save have separate recovery actio
   await expect(card.getByRole("button", { name: "正在检查" })).toBeDisabled();
   const bar = page.locator('[data-slot="chapter-playback-bar"]');
   await bar.getByRole("button", { name:"本书音频设置" }).click();
-  const settings = page.getByRole("region", {name:"本书音频设置"});
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await expect(settings.getByText(/未能保存/)).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("fixture-book-audio-fixture-project") ?? "{}").mode ?? null)).toBeNull();
   await settings.getByRole("button", {name: "设为默认", exact:true}).click();

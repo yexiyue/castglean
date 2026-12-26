@@ -76,7 +76,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await (await chapterTask(page, "分析本章角色")).click();
     await page.locator("[data-segment-id]").first().waitFor();
     await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-    const audioSettings = page.getByRole("region", { name: "本书音频设置" });
+    const audioSettings = page.getByRole("dialog", { name: "本书音频设置" });
     await audioSettings.getByRole("radio", { name: "多角色" }).check();
     await expect(audioSettings.getByRole("radio", { name: "多角色" })).toBeChecked();
     await expect(audioSettings.getByRole("button", { name: "自动配音并播放" })).toBeEnabled();

@@ -115,7 +115,7 @@ for (const [locale, theme, width] of [["zh", "light", 1440], ["en", "dark", 1024
     await page.goto(`/project/fixture-project?fixture=desktop&analysis=1&audio=1&batchProgress=1&locale=${locale}&theme=${theme}`);
     const bar = page.locator('[data-slot="chapter-playback-bar"]');
     const zh = locale === "zh";
-    const trigger = bar.getByRole("button", { name: zh ? "播放列表" : "Play queue" });
+    const trigger = bar.getByRole("button", { name: zh ? "连播队列" : "Play queue" });
     // 就绪章数是左区的只读状态；浮层打开期间只在浮层里显示一次。
     const ready = bar.getByText(zh ? "已就绪 1/3 章" : "1/3 chapters ready", { exact: true });
     const panel = page.locator('[data-slot="playback-queue-panel"]');
@@ -237,10 +237,14 @@ test("transport follows the listening chapter and scrubs only on release", async
   await expect(panel).toBeHidden();
   await expect(next).toBeFocused();
   await expect.poll(layout).toEqual(beforeFailure);
-  await queue.click();
-  await expect(panel.getByText("所选章节还没有可播放的音频")).toBeVisible();
   await expect(nowPlaying).toContainText("第2章");
-  await page.keyboard.press("Escape");
+  const dir = page.locator('[data-slot="chapter-directory-scroll"]');
+  await expect(dir.locator('[data-slot="chapter-directory-row"][data-playing="true"]')).toContainText("第2章");
+  const ch3Play = dir.locator('button[data-action="directory-play-chapter"]').nth(2);
+  await ch3Play.click({ force: true });
+  await expect(bar.getByText("所选章节还没有可播放的音频", { exact: true })).toBeVisible();
+  await expect(nowPlaying).toContainText("第2章");
+  await expect(reader).toHaveAttribute("data-chapter-id", reading);
   await page.evaluate(() => { window.lastReady = true; });
   await next.click();
   await expect(nowPlaying).toContainText("第3章");
@@ -248,23 +252,105 @@ test("transport follows the listening chapter and scrubs only on release", async
   await previous.click();
   await expect(nowPlaying).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", reading);
+  await queue.click();
+  await expect(panel.getByRole("list")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "生成并连播" })).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("a finished single chapter only reports completion in its own row", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&holdListening=1&groupSpeech=1");
   const bar = page.locator('[data-slot="chapter-playback-bar"]');
   await bar.getByRole("button", {name:"本书音频设置"}).click();
-  const settings = page.getByRole("region", {name:"本书音频设置"});
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio", {name:"多角色",exact:true}).check();
   await settings.getByRole("button", {name:"自动配音并播放"}).click();
   await expect.poll(() => page.evaluate(() => Boolean(window.fixture.singleBatch?.id))).toBe(true);
   if (await settings.isVisible()) await page.keyboard.press("Escape");
-  await bar.getByRole("button", {name:"播放列表"}).click();
+  await bar.getByRole("button", {name:"连播队列"}).click();
   const panel = page.locator('[data-slot="playback-queue-panel"]');
   await expect(panel.getByRole("status")).toContainText("0/1");
   await page.evaluate(() => window.fixture.checkpointListening("completed"));
-  await expect(panel.getByRole("listitem").first()).toContainText("已生成");
+  await expect(panel.getByRole("list")).toHaveCount(0);
   await expect(panel).not.toContainText("1/1");
   await expect(panel.getByRole("button", {name:"生成并连播"})).toBeEnabled();
   await expect(panel.getByRole("button", {name:"停止生成"})).toHaveCount(0);
+});
+
+test("left directory plays chapters independently, shows batch dots, and cross-page bar hides queue without a batch", async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await page.addInitScript(() => {
+    window.Audio = class extends EventTarget {
+      paused = true; currentTime = 0; src = "";
+      load() {
+        this.paused = true; this.currentTime = 0;
+        queueMicrotask(() => this.dispatchEvent(new Event("loadedmetadata")));
+      }
+      play() { this.paused = false; this.dispatchEvent(new Event("play")); return Promise.resolve(); }
+      pause() { this.paused = true; this.dispatchEvent(new Event("pause")); }
+      removeAttribute() {}
+    };
+  });
+
+  // 1. 有活跃批次时：左侧目录对未就绪章显示轻量状态点，离开工作台后跨页播放栏保留连播队列与返回原书。
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&batchProgress=1");
+  const dir = page.locator('[data-slot="chapter-directory-scroll"]');
+  await expect(dir.locator('[data-slot="chapter-batch-dot"]')).toHaveCount(2);
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    const { chapterPlaybackPlan } = await import("/tests/helpers/chapter-playback-plan.ts");
+    const book = await commands.localProjectSnapshot("fixture-project");
+    const recording = {
+      run: { id: "run-ch0", projectId: book.id, chapterId: book.chapters[0].id, chapterTitle: book.chapters[0].title, mode: "narrator", adoption: "adopted", status: "succeeded" },
+      units: [{ index: 0, status: "done", mediaId: "media-0-0", durationMs: 30000, range: { start: 0, end: 2 } }],
+      arrangement: { pauses: [], revision: 0 },
+    };
+    const original = commands.chapterAudioStatus;
+    commands.chapterAudioStatus = (project, chapter, mode, run, complete) =>
+      chapter === book.chapters[0].id && (run || complete)
+        ? Promise.resolve(recording)
+        : original(project, chapter, mode, run, complete);
+    commands.chapterAudioPlayback = async (_, run, from, clip) =>
+      chapterPlaybackPlan(recording, run, from, clip);
+  });
+  await dir.locator('button[data-action="directory-play-chapter"]').first().click({ force: true });
+  await expect(page.locator('[data-slot="chapter-playback-bar"]').getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "工程首页", exact: true }).click();
+  const globalBar = page.locator('[data-slot="chapter-playback-bar"]');
+  await expect(globalBar).toBeVisible();
+  const globalQueue = globalBar.locator('[data-action="playback-queue"]');
+  await expect(globalQueue).toBeVisible();
+  await globalQueue.click();
+  const panel = page.locator('[data-slot="playback-queue-panel"]');
+  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByRole("button", { name: "返回原书" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // 2. 无批次时：左侧目录可独立切播且不移动正文，离开工作台后跨页播放栏隐藏连播队列图标。
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    const { chapterPlaybackPlan } = await import("/tests/helpers/chapter-playback-plan.ts");
+    const book = await commands.localProjectSnapshot("fixture-project");
+    const recordings = new Map(book.chapters.map((c, i) => [c.id, {
+      run: { id: "run-" + c.id, projectId: book.id, chapterId: c.id, chapterTitle: c.title, mode: "narrator", adoption: "adopted", status: "succeeded" },
+      units: [0].map(index => ({ index, status: "done", mediaId: "media-" + i + "-" + index, durationMs: 30000, range: { start: 0, end: 2 } })),
+      arrangement: { pauses: [], revision: 0 },
+    }]));
+    const original = commands.chapterAudioStatus;
+    commands.chapterAudioStatus = (project, chapter, mode, run, complete) => {
+      if (run || complete) return Promise.resolve(recordings.get(chapter));
+      return original(project, chapter, mode, run, complete);
+    };
+    commands.chapterAudioPlayback = async (_, run, from, clip) =>
+      chapterPlaybackPlan(recordings.get(run.slice(4)), run, from, clip);
+  });
+  const reader = page.locator("main[data-chapter-id]");
+  const initialChapter = await reader.getAttribute("data-chapter-id");
+  await dir.locator('button[data-action="directory-play-chapter"]').nth(1).click({ force: true });
+  await expect(dir.locator('[data-slot="chapter-directory-row"][data-playing="true"]')).toContainText("第2章");
+  await expect(reader).toHaveAttribute("data-chapter-id", initialChapter);
+  await page.getByRole("link", { name: "工程首页", exact: true }).click();
+  await expect(globalBar).toBeVisible();
+  await expect(globalBar.locator('[data-action="playback-queue"]')).toHaveCount(0);
 });

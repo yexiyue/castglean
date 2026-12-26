@@ -61,6 +61,10 @@ export function useWorkspaceChapterAudio({
     setViewMode(null);
     settings.request({ kind: "mode", value });
   };
+  const confirmAudioMode = () => {
+    settings.request({ kind: "confirm_mode" });
+  };
+  const modeConfigured = preferences?.modeConfigured ?? true;
   const setPlayback = (value: PlaybackMode) =>
     settings.request({ kind: "playback", value });
   const setAutoStyle = (value: boolean) =>
@@ -211,9 +215,11 @@ export function useWorkspaceChapterAudio({
     audio,
     inspectingOtherMode,
     audioMode: inspectingOtherMode ? audioMode : audio.mode,
+    modeConfigured,
     settings,
     settingsReady,
     setAudioMode,
+    confirmAudioMode,
     setViewMode,
     playback: preferences?.playback ?? "continuous",
     setPlayback,

@@ -33,7 +33,7 @@ try {
    }
  }).toPass({timeout: 5000});
  await assertSharedFooter();
- await bar.getByRole("button",{name:"播放列表",exact:true}).click();
+ await bar.getByRole("button",{name:"连播队列",exact:true}).click();
  const progress = page.getByRole("progressbar", {name:"生成进度"});
  assert.equal(await progress.getAttribute("aria-valuenow"), "50");
  assert.match(await progress.getAttribute("aria-valuetext"), /2\/4/);

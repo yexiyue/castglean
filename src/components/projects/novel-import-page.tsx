@@ -392,10 +392,18 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     });
   }
 
-  function openShelfWithToast(bookCount: number) {
+  function openShelfWithToast(bookCount: number, firstProjectId?: string) {
     toast.add({
       type: "success",
       title: t`已导入 ${bookCount} 本书`,
+      actionProps: firstProjectId
+        ? {
+            children: t`打开第一本书`,
+            onClick: () => {
+              void openChapters(firstProjectId);
+            },
+          }
+        : undefined,
     });
     return navigate({
       to: "/",
@@ -536,7 +544,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       session.autoTitle = "";
       setDraft({ title: "", description: "" });
       if (modeAtStart === "separate") {
-        await openShelfWithToast(totalBooksInBatch);
+        await openShelfWithToast(totalBooksInBatch, firstId);
       } else {
         await openChapters(firstId);
       }
@@ -600,7 +608,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       finishSeparateCountRef.current = null;
       setDraft({ title: "", description: "" });
       if (separateCount) {
-        await openShelfWithToast(separateCount);
+        await openShelfWithToast(separateCount, current?.id ?? id);
       } else {
         await openChapters(current?.id ?? id);
       }
@@ -969,7 +977,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       fill="scroll"
       headerAlign="centered"
       title={t`导入小说`}
-      description={t`选择或拖入 TXT，确认后导入。`}
+      description={t`选择或拖入 TXT，导入后可按单音色快速听书或启用多角色演播。`}
       actions={
         <>
           {current?.sources.length ? (

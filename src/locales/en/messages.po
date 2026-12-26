@@ -585,6 +585,18 @@ msgstr "Enter to send a follow-up · Shift + Enter for a new line"
 msgid "Google Gemini API 官方端点或兼容代理。"
 msgstr "The official Google Gemini API endpoint or a compatible proxy."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "HF 下载源"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "Hugging Face Token（可选）"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "Hugging Face 端点"
+msgstr ""
+
 #. Kimi Code 中国区订阅连接预设
 #: src/components/settings/llm-provider-presets.ts
 msgid "Kimi Code（中国）"
@@ -604,6 +616,14 @@ msgstr "Kimi API (China)"
 #: src/components/settings/llm-provider-presets.ts
 msgid "Kimi 开放平台（国际）"
 msgstr "Kimi API (Global)"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "LLM 与分析"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "LLM 与分析能力"
+msgstr ""
 
 #. 模型中心的可选 NVIDIA 章节生成加速设置
 #: src/components/models/cuda-runtime-control.tsx
@@ -638,6 +658,10 @@ msgstr "WAV export progress"
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "上一个回复版本"
 msgstr "Previous reply version"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "上一步"
+msgstr ""
 
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "上一片段"
@@ -723,6 +747,10 @@ msgstr "Move up"
 msgid "下一个回复版本"
 msgstr "Next reply version"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "下一步"
+msgstr ""
+
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "下一片段"
 #~ msgstr "Next clip"
@@ -760,6 +788,10 @@ msgstr "Move down"
 #: src/components/projects/import-file-row.tsx
 msgid "下移一位"
 msgstr "Move down"
+
+#: src/components/onboarding/setup-model-row.tsx
+msgid "下载"
+msgstr ""
 
 #. placeholder {0}: formatBytes(voice.bytes)
 #: src/components/voices/official-catalog-dialog.tsx
@@ -837,6 +869,10 @@ msgstr "The download source is limiting requests. Please try again later."
 #: src/components/settings/engine-storage-settings.tsx
 msgid "下载源端点"
 msgstr "Download endpoint"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "下载源配置"
+msgstr ""
 
 #. placeholder {0}: missing.length
 #: src/components/voices/official-catalog-dialog.tsx
@@ -1058,6 +1094,10 @@ msgstr "Set manually"
 msgid "仅使用本地模型"
 msgstr "Local model only"
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "仅使用随机匿名安装 ID，不关联账号、设备序列号或 IP 身份。"
+msgstr ""
+
 #: src/components/analysis/version-history.tsx
 msgid "仅供查看，当前分析和人工修改会保留。"
 msgstr "Read-only. Your current analysis and manual edits will stay in place."
@@ -1093,6 +1133,10 @@ msgstr "Only TXT files are supported. Check the files you dropped or selected."
 msgid "仅用于新的多角色分析。单音色旁白只用本地 Liudev，未下载时保持原声。"
 msgstr "Applies to new multi-character analyses. Single narration uses local Liudev if installed, otherwise the original delivery."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "仅用于访问受限模型，不会发往第三方镜像。"
+msgstr ""
+
 #: src/components/projects/split-proposal.tsx
 msgid "仅看变化"
 msgstr "Changes only"
@@ -1101,6 +1145,14 @@ msgstr "Changes only"
 #: src/components/settings/llm-model-catalog.tsx
 msgid "仅看已选"
 msgstr "Selected only"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "仅看推荐"
+msgstr ""
+
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "仅记录脱敏的引导进度、功能使用频次、模型下载与合成耗时，帮助改进体验。默认关闭。"
+msgstr ""
 
 #: src/components/voices/official-catalog-dialog.tsx
 msgid "仅限非商业用途 · 来源与使用条件"
@@ -1335,6 +1387,7 @@ msgid "保存"
 msgstr "Save"
 
 #. 正在保存设置
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/settings/engine-storage-settings.tsx
 msgid "保存中…"
 msgstr "Saving…"
@@ -1483,6 +1536,10 @@ msgstr "Keep draft and edit from current version"
 #: src/lib/voice-messages.ts
 msgid "信息有差异，保留本地"
 msgstr "Different metadata; keep local"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "修改"
+msgstr ""
 
 #: src/components/assistant-ui/tools/casting-choices.tsx
 msgid "修改{targetName}的试听文本"
@@ -2051,6 +2108,10 @@ msgstr "Could not prepare the voice. Try again."
 msgid "准备导入"
 msgstr "Preparing import"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "准备就绪"
+msgstr ""
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "准备已中断"
 msgstr "Preparation interrupted"
@@ -2373,6 +2434,16 @@ msgstr "Create voice"
 #~ msgid "创建音色或导入已有音色包，即可跨工程使用。"
 #~ msgstr "Create a voice or import a voice package to use it across projects."
 
+#. 初始设置向导页头标题
+#: src/routes/index.tsx
+msgid "初始设置"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+#: src/components/settings/settings-panel.tsx
+msgid "初始设置向导"
+msgstr ""
+
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "初稿已保存"
 msgstr "Draft saved"
@@ -2538,6 +2609,10 @@ msgstr "Less than a minute left"
 msgid "剩余容量"
 msgstr "Remaining capacity"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "剩余空间不足 {LOW_DISK_GB} GB，下载大型语音模型可能失败，建议更换目录。"
+msgstr ""
+
 #. 从远程列表选择模型加入配置
 #. 从远程列表选择模型加入配置
 #: src/components/settings/llm-settings.tsx
@@ -2599,6 +2674,10 @@ msgstr "When the assistant input is focused"
 #: src/components/voices/import-voice-row.tsx
 msgid "包内参考文本：{0}"
 msgstr "Package transcript: {0}"
+
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "匿名使用分析"
+msgstr ""
 
 #: src/components/analysis/candidate-review.tsx
 #: src/components/analysis/group-attribution-dialog.tsx
@@ -2915,6 +2994,7 @@ msgstr "Send follow-up"
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/models/model-preparation-dialog.tsx
+#: src/components/onboarding/setup-model-row.tsx
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/character-target-detail.tsx
 #: src/components/projects/delete-book-dialog.tsx
@@ -2947,6 +3027,7 @@ msgstr "Cancel download"
 
 #. 取消下载命令失败时提示
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 msgid "取消下载失败，请重试。"
 msgstr "Could not cancel the download. Please try again."
 
@@ -3107,6 +3188,10 @@ msgstr "Possible duplicate"
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "可试听"
 #~ msgstr "Ready to audition"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "可选"
+msgstr ""
 
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "可选，本地服务可留空"
@@ -3290,6 +3375,10 @@ msgstr "Answer the question"
 #~ msgid "困惑"
 #~ msgstr "Confusion"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "国内镜像"
+msgstr ""
+
 #: src/components/models/model-center.tsx
 msgid "在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
 msgstr "Turn on Automatic narration style in Book audio settings to adjust the tone of supported preset voices. The assistant can also check emotions when identifying speakers."
@@ -3301,6 +3390,14 @@ msgstr "Split at cursor"
 #: src/components/analysis/boundary-editor.tsx
 msgid "在原文中点击拆分位置，也可使用方向键定位"
 msgstr "Place the cursor in the source, or use arrow keys to choose a split position"
+
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "在崩溃、模型准备或合成失败时发送脱敏错误类型与分类代码，不含正文、路径或凭据。默认关闭。"
+msgstr ""
+
+#: src/components/projects/playback-queue.tsx
+msgid "在左侧目录悬停章节可单章切播，或从当前章发起连播。"
+msgstr "Hover a chapter in the directory to play it, or start continuous playback from here."
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "在当前行建立分卷"
@@ -3354,6 +3451,10 @@ msgstr "View in Model Center"
 #: src/components/voices/voice-library.tsx
 msgid "在模型中心查看支持预置声音的模型。"
 msgstr "Find models with included voices in the Model Center."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "在线 LLM 连接"
+msgstr ""
 
 #: src/components/models/speech-recommendation.tsx
 msgid "在能跟上播放的模型中优先考虑听评分。"
@@ -3730,6 +3831,10 @@ msgstr "Done"
 msgid "完成后再做"
 msgstr "Queue for later"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "完成设置"
+msgstr ""
+
 #. placeholder {0}: officialGroupLabel(origin.group, i18n)
 #: src/lib/voice-origin.ts
 msgid "官方 · {0}"
@@ -3747,6 +3852,10 @@ msgstr "Official source"
 #: src/components/voices/voice-detail-content.tsx
 msgid "官方标识"
 msgstr "Official ID"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "官方源"
+msgstr ""
 
 #: src/components/voices/voice-library-panel.tsx
 #: src/lib/voice-origin.ts
@@ -3876,7 +3985,6 @@ msgstr "Import into"
 msgid "导入原文后，在这里检查分章和人物归属。"
 msgstr "Import a source to check chapter structure and speaker attribution here."
 
-#: src/components/onboarding/first-run-guide.tsx
 #: src/components/projects/novel-import-page.tsx
 #: src/components/projects/structure-actions.tsx
 #: src/routes/index.tsx
@@ -3908,6 +4016,10 @@ msgstr "Imported audio"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "导入所选音色"
 msgstr "Import selected voices"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "导入第一本小说"
+msgstr ""
 
 #: src/components/casting/prepare-resources.tsx
 msgid "导入结果"
@@ -4322,6 +4434,10 @@ msgstr "Used tool"
 msgid "已保存"
 msgstr "Saved"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已保存，后续下载立即生效。"
+msgstr ""
+
 #. 设置已保存的确认，说明生效范围
 #: src/components/settings/engine-storage-settings.tsx
 msgid "已保存，对后续任务生效。"
@@ -4381,6 +4497,10 @@ msgstr "Speaker assignments saved for this chapter."
 msgid "已保存的画像发生变化，草稿仍保留；请先核对或采用当前画像。"
 msgstr "The saved profile changed. Your draft is kept; review it or use the current profile."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已保存访问凭据（留空保持不变）"
+msgstr ""
+
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
 #: src/components/projects/chapter-audio-bar.tsx
@@ -4427,7 +4547,7 @@ msgid "已删除《{0}》"
 msgstr "Deleted “{0}”"
 
 #. placeholder {0}: connection.name
-#: src/components/settings/llm-settings.tsx
+#: src/components/settings/use-llm-connection-manager.ts
 msgid "已删除连接「{0}」"
 msgstr "Deleted connection “{0}”"
 
@@ -4607,6 +4727,14 @@ msgstr "Ready"
 #: src/components/listening/batch-progress.tsx
 msgid "已就绪 {0}/{1} 章"
 msgstr "{0}/{1} chapters ready"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已就绪 {allSpeechReadyCount} 个"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已就绪 {allSpeechReadyCount} 个模型"
+msgstr ""
 
 #: src/components/app-header-actions.tsx
 #~ msgid "已就绪 {ready} 个模型"
@@ -4793,6 +4921,14 @@ msgstr "Changed chapter"
 msgid "已跳过"
 msgstr "Skipped"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已跳过，稍后可在模型中心下载"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已跳过，稍后可在设置中配置"
+msgstr ""
+
 #: src/lib/chapter-emotions.ts
 #~ msgid "已达到本章保存选区的上限。"
 #~ msgstr "This chapter has reached the limit for saved selections."
@@ -4854,6 +4990,18 @@ msgstr "The selected device is unavailable. Choose another device."
 msgid "已选设备不可用，请重新选择或等待其恢复。"
 msgstr "The selected device is unavailable. Choose another or wait for it to return."
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "已通过环境变量 CASTGLEAN_TELEMETRY_DISABLED 强制关闭全部上报。"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已配置 {llmCount} 个"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已配置 {llmCount} 个连接"
+msgstr ""
+
 #. 连接已配置 API 密钥
 #: src/components/settings/llm-connection-browser.tsx
 msgid "已配置密钥"
@@ -4877,6 +5025,10 @@ msgstr "Settings were read again. Your draft remains available for review."
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
 msgstr "Connections reloaded. This list cannot confirm the credential or whether this save completed."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已预留本地文本/角色分析模型下载位；后续版本将复用上面的 HF 镜像与缓存目录直接下载离线分析模型。"
+msgstr ""
 
 #: src/components/settings/speech-model-order.tsx
 #~ msgid "已验证"
@@ -4965,6 +5117,10 @@ msgstr "Apply rules and check chapters"
 #~ msgid "应用退出时生成中断，未自动继续"
 #~ msgstr "Generation was interrupted when the app quit and was not resumed"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "应用配置"
+msgstr ""
+
 #. 使用参考音频与转写建立录音候选
 #: src/components/voices/reference-recording-form.tsx
 msgid "建立音色候选"
@@ -4992,6 +5148,10 @@ msgstr "Proposed directory"
 msgid "开头"
 msgstr "Beginning"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "开始使用"
+msgstr ""
+
 #: src/components/models/model-preparation-dialog.tsx
 msgid "开始准备"
 msgstr "Start preparation"
@@ -5002,12 +5162,16 @@ msgstr "Start listening"
 
 #. 首次使用引导标题
 #: src/components/onboarding/first-run-guide.tsx
-msgid "开始第一本书"
-msgstr "Start your first book"
+#~ msgid "开始第一本书"
+#~ msgstr "Start your first book"
 
 #: src/lib/narration-style.ts
 msgid "开心"
 msgstr "Happy"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "引导步骤"
+msgstr ""
 
 #. 设计引擎列表的名称列
 #: src/components/voices/design-resources.tsx
@@ -5169,6 +5333,10 @@ msgstr "Voices or analysis have changed. The previous audio is kept; redo the au
 #~ msgid "当前工程"
 #~ msgstr "Current project"
 
+#: src/components/projects/playback-queue.tsx
+msgid "当前已是最后一章，可在左侧目录切换其他章节播放。"
+msgstr "This is the last chapter. Switch to another chapter from the directory."
+
 #: src/components/projects/novel-import-page.tsx
 msgid "当前批次已开始，完成后才可更改导入方式。"
 msgstr "The batch has started; finish it before changing the import mode."
@@ -5185,6 +5353,10 @@ msgstr "You are in the browser preview — full features live in the desktop app
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "当前未找到该请求；停止核对不会撤销可能已启动的任务。"
 msgstr "The request was not found. Stopping recovery will not cancel a task that may have started."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "当前构建未包含 VoxCPM 或 Qwen 条目，可点击「显示全部语音模型」或前往模型中心查看。"
+msgstr ""
 
 #: src/components/models/model-center.tsx
 msgid "当前构建未包含此模型可用的计算设备。"
@@ -5270,6 +5442,14 @@ msgstr "Current binding"
 #: src/components/projects/chapter-voice-panel.tsx
 msgid "当前绑定的音色不可用。"
 msgstr "The assigned voice is unavailable."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "当前网络不可达"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "当前网络不可达，可切换下方国内镜像"
+msgstr ""
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "当前范围暂无待检查项"
@@ -5760,8 +5940,8 @@ msgid "技术详情"
 msgstr "Technical details"
 
 #: src/components/onboarding/first-run-guide.tsx
-msgid "把 TXT 拖到这里，自动分章并保存在本机。"
-msgstr "Drop a TXT file here to split it into chapters and save it on this device."
+#~ msgid "把 TXT 拖到这里，自动分章并保存在本机。"
+#~ msgstr "Drop a TXT file here to split it into chapters and save it on this device."
 
 #. 键盘快捷键说明
 #: src/components/settings/settings-panel.tsx
@@ -5901,6 +6081,14 @@ msgstr "Queued"
 #: src/components/projects/heading-rules-editor.tsx
 msgid "排除"
 msgstr "Exclude"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "控制模型权重的下载源，随时可在「设置 → 存储位置」中更改。"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "推荐 VoxCPM / Qwen"
+msgstr ""
 
 #. 首次准备时推荐先准备的模型
 #: src/components/models/speech-recommendation.tsx
@@ -6153,6 +6341,11 @@ msgstr "Undo pause edit"
 msgid "播放"
 msgstr "Play"
 
+#. placeholder {0}: chapter.title
+#: src/components/projects/chapter-directory.tsx
+msgid "播放 {0}"
+msgstr "Play {0}"
+
 #: src/components/projects/playback-queue.tsx
 msgid "播放上一章"
 msgstr "Play previous chapter"
@@ -6167,8 +6360,8 @@ msgid "播放中"
 msgstr "Playing"
 
 #: src/components/projects/playback-queue.tsx
-msgid "播放列表"
-msgstr "Play queue"
+#~ msgid "播放列表"
+#~ msgstr "Play queue"
 
 #. 播放候选的原始音频，不运行模型
 #. 播放库内音色的原始录音，不运行模型
@@ -6215,9 +6408,9 @@ msgstr "Play chapter"
 msgid "播放旧版本"
 msgstr "Play previous version"
 
-#: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
-#~ msgid "播放本章"
-#~ msgstr "Play chapter"
+#: src/components/projects/chapter-directory.tsx
+msgid "播放本章"
+msgstr "Play chapter"
 
 #: src/components/projects/source-actions.tsx
 msgid "播放此片段"
@@ -6270,8 +6463,8 @@ msgid "播放音色「{0}」的原始录音"
 msgstr "Play original recording of \"{0}\""
 
 #: src/components/projects/playback-queue.tsx
-msgid "播放章节"
-msgstr "Chapters to play"
+#~ msgid "播放章节"
+#~ msgstr "Chapters to play"
 
 #. 音色行末尾的操作列
 #: src/components/projects/production-results.tsx
@@ -6897,8 +7090,8 @@ msgid "无法读取所选音频，请确认文件为 25 MiB 以内的有效音�
 msgstr "Could not read the selected audio. Make sure it is a valid audio file up to 25 MiB."
 
 #: src/components/projects/playback-queue.tsx
-msgid "无法读取播放章节"
-msgstr "Could not load playback chapters"
+#~ msgid "无法读取播放章节"
+#~ msgstr "Could not load playback chapters"
 
 #: src/components/projects/split-proposal.tsx
 msgid "无法读取方案，原记录仍保留。"
@@ -7014,6 +7207,10 @@ msgstr "Time"
 #~ msgid "时间轴缩放"
 #~ msgstr "Timeline zoom"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "显示全部语音模型"
+msgstr ""
+
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "显示助手（⌘ / Ctrl + Alt + B）"
 #~ msgstr "Show assistant (⌘ / Ctrl + Alt + B)"
@@ -7090,6 +7287,7 @@ msgstr "Skip for now"
 
 #. 试听播放器暂停按钮
 #. 试听播放器暂停按钮
+#: src/components/onboarding/setup-model-row.tsx
 #: src/components/projects/chapter-transport.tsx
 #: src/components/voices/inline-voice-preview.tsx
 #: src/components/waves-cn/wave-player.tsx
@@ -7103,6 +7301,7 @@ msgstr "Pause download"
 
 #. 暂停下载命令失败时提示
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 msgid "暂停下载失败，请重试。"
 msgstr "Could not pause the download. Please try again."
 
@@ -7182,7 +7381,6 @@ msgstr "No voice design engines available"
 msgid "暂无音频"
 msgstr "No audio yet"
 
-#: src/components/projects/playback-queue.tsx
 #: src/components/projects/project-workspace.tsx
 msgid "暂无章节"
 msgstr "No chapters yet"
@@ -7263,6 +7461,10 @@ msgstr "Replace audio"
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "更改未确认"
 #~ msgstr "Changes not confirmed"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "更改目录"
+msgstr ""
 
 #. 更新库内音色的声音描述
 #: src/components/voices/library-voice-editor.tsx
@@ -7671,11 +7873,19 @@ msgstr "Voice for this line"
 msgid "本地分析未完成，请重试。"
 msgstr "Local analysis did not finish. Please try again."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "本地分析模型"
+msgstr ""
+
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
 #: src/components/voices/import-voice-row.tsx
 msgid "本地参考文本：{0}"
 msgstr "Local transcript: {0}"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "本地文本分析即将支持"
+msgstr ""
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "本地检测结果，点击定位原文；不代表 AI 诊断结论。"
@@ -8002,6 +8212,10 @@ msgstr "View speaker assignments"
 msgid "查看所属模型"
 msgstr "View model"
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "查看数据收集边界"
+msgstr ""
+
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看方案"
 #~ msgstr "Review proposal"
@@ -8251,6 +8465,10 @@ msgstr "Check voice packages"
 #~ msgid "检查章节"
 #~ msgstr "Check the chapters"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "检测本机环境、缓存空间与下载源连通性，默认推荐使用更快的端点。"
+msgstr ""
+
 #: src/components/voices/audition-panel.tsx
 msgid "模型"
 msgstr "Model"
@@ -8295,6 +8513,7 @@ msgstr "Model downloads, progress and availability checks need local resources. 
 #. 进入模型资源目录
 #: src/components/library-sidebar.tsx
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/voices/voice-library.tsx
 msgid "模型中心"
@@ -8442,6 +8661,7 @@ msgstr "The model cache drive is low on space."
 #~ msgstr "Model cache and download source changes take effect when saved. Application data and cache folders change after restart; existing folders are not moved or deleted."
 
 #. 模型权重缓存目录
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/settings/engine-storage-settings.tsx
 msgid "模型缓存目录"
 msgstr "Model cache directory"
@@ -8835,6 +9055,10 @@ msgstr "Running tool"
 #~ msgid "正在拼接整章"
 #~ msgstr "Joining chapter audio"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "正在探测连通性…"
+msgstr ""
+
 #: src/components/voices/audition-panel.tsx
 msgid "正在推荐试听模型…"
 msgstr "Finding a model for this preview…"
@@ -8851,9 +9075,15 @@ msgstr "Submitting the chapter proposal…"
 msgid "正在提交回答…"
 msgstr "Submitting answers…"
 
+#: src/components/projects/chapter-directory.tsx
 #: src/hooks/use-chapter-listening.ts
 msgid "正在播放"
 msgstr "Playing"
+
+#. placeholder {0}: chapter.title
+#: src/components/projects/chapter-directory.tsx
+msgid "正在播放 {0}"
+msgstr "Playing {0}"
 
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "正在整理处理结果…"
@@ -9113,6 +9343,7 @@ msgstr "Loading models…"
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/voices/audition-panel.tsx
 msgid "正在读取模型目录…"
 msgstr "Loading model catalog…"
@@ -9124,6 +9355,10 @@ msgstr "Loading the blind comparison…"
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "正在读取结果状态…"
 msgstr "Reading result status…"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "正在读取设备信息…"
+msgstr ""
 
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 msgid "正在读取选角建议…"
@@ -9148,8 +9383,8 @@ msgid "正在读取音色设计引擎…"
 msgstr "Loading voice design engines…"
 
 #: src/components/projects/playback-queue.tsx
-msgid "正在读取章节"
-msgstr "Loading chapters"
+#~ msgid "正在读取章节"
+#~ msgstr "Loading chapters"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "正在读取章节音频…"
@@ -9592,6 +9827,7 @@ msgstr "Add rule"
 
 #. 新增文本模型服务连接
 #. 添加 LLM 服务配置
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-settings.tsx
 msgid "添加连接"
@@ -9787,6 +10023,18 @@ msgstr "Status"
 #: src/components/assistant-ui/tools/agent-result.tsx
 msgid "状态未知"
 msgstr "Status unknown"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "环境与镜像"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "环境检测与 Hugging Face 镜像"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "环境预检失败，请稍后重试。"
+msgstr ""
 
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "生成 {count} 条试听"
@@ -10172,6 +10420,10 @@ msgstr "Confirm alias"
 #~ msgid "确认后才会更改目录"
 #~ msgstr "Your directory changes only after approval"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "确认并进入"
+msgstr ""
+
 #. Button to confirm the current attribution
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "确认归属"
@@ -10259,6 +10511,10 @@ msgstr "The sample has no audio"
 #: src/components/projects/imported-workspace.tsx
 msgid "示例工程仅供阅读；在真实工程中可管理角色与声音。"
 msgstr "The sample is read-only. Manage characters and voices in a real project."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "社区镜像 (hf-mirror.com)"
+msgstr ""
 
 #. 表格与卡片视图切换控件的无障碍名称
 #: src/components/resource-list.tsx
@@ -10553,6 +10809,10 @@ msgstr "Type"
 msgid "系统凭据不可用，请解锁或重新配置密钥后重试。"
 msgstr "System credentials unavailable. Unlock the store or configure the key again, then retry."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "系统预检"
+msgstr ""
+
 #: src/components/models/model-resource-feedback.tsx
 #~ msgid "约 {hours} 小时 {extraMinutes} 分钟"
 #~ msgstr "About {hours} hr {extraMinutes} min"
@@ -10679,16 +10939,21 @@ msgstr "Could not read the result status. Saved content may be out of date."
 msgid "给 AI 的反馈（选填）"
 msgstr "Feedback for AI (optional)"
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "绝不上报小说正文、书名、章节名、角色名、音频、API Key、HF Token 或本地文件路径。"
+msgstr ""
+
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "继续"
 msgstr "Resume"
 
 #: src/components/onboarding/first-run-guide.tsx
-msgid "继续上次的导入，完成后就能开始听。"
-msgstr "Finish your import to start listening."
+#~ msgid "继续上次的导入，完成后就能开始听。"
+#~ msgstr "Finish your import to start listening."
 
 #. 从保存的下载断点恢复任务
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-model-row.tsx
 msgid "继续下载"
 msgstr "Resume download"
 
@@ -10750,8 +11015,6 @@ msgstr "Resume listening or import a novel."
 #~ msgid "继续完成导入，章节列表出现后就可以绑定声音并生成音频。"
 #~ msgstr "Finish the import; once the chapter list appears you can assign voices and generate audio."
 
-#. 首次使用引导：继续未完成的导入
-#: src/components/onboarding/first-run-guide.tsx
 #: src/routes/index.tsx
 msgid "继续导入"
 msgstr "Continue import"
@@ -10996,6 +11259,14 @@ msgstr "Automatic casting"
 msgid "自动配音并播放"
 msgstr "Assign voices and play"
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "自动错误报告"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "自定义"
+msgstr ""
+
 #: src/components/projects/heading-rules-editor.tsx
 msgid "自定义规则"
 msgstr "Custom rules"
@@ -11006,6 +11277,14 @@ msgstr "Custom rules"
 #: src/components/settings/llm-provider-picker.tsx
 msgid "自定义连接"
 msgstr "Custom connection"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "自定义镜像"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "自定义镜像地址"
+msgstr ""
 
 #: src/lib/chapter-emotions.ts
 #~ msgid "自豪"
@@ -11069,6 +11348,10 @@ msgstr "Getting voice bundles ({0}/{1})"
 #: src/components/projects/workspace-assistant-composer.tsx
 #~ msgid "补充说明的接收者"
 #~ msgstr "Follow-up recipient"
+
+#: src/components/onboarding/setup-model-row.tsx
+msgid "补齐下载"
+msgstr ""
 
 #. 以紧凑表格浏览列表
 #: src/components/resource-list.tsx
@@ -11562,8 +11845,13 @@ msgstr "Speech synthesis"
 
 #. 语音合成模型列表与分页导航的名称
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 msgid "语音合成模型"
 msgstr "Speech synthesis models"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "语音模型"
+msgstr ""
 
 #: src/lib/models.ts
 msgid "语音转写"
@@ -11782,6 +12070,10 @@ msgstr "Enter a voice description (up to 16,384 bytes)."
 #: src/components/projects/novel-import-page.tsx
 #~ msgid "请输入工程名称。"
 #~ msgstr "Enter a project name."
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "请输入有效的 HTTP/HTTPS 镜像地址。"
+msgstr ""
 
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "请输入有效的显示名称，最多 120 个字符。"
@@ -12091,8 +12383,6 @@ msgstr "Follow model default"
 #~ msgstr "Jump to chapter"
 
 #. 跳过此项音色
-#. 首次使用引导：跳过引导
-#: src/components/onboarding/first-run-guide.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "跳过"
 msgstr "Skip"
@@ -12103,9 +12393,17 @@ msgstr "Skip"
 msgid "跳过 {0}"
 msgstr "Skipped {0}"
 
+#: src/routes/index.tsx
+msgid "跳过全部"
+msgstr ""
+
 #: src/components/assistant-ui/tools/casting-approval.tsx
 msgid "跳过并发布建议"
 msgstr "Skip and publish suggestions"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "跳过此步"
+msgstr ""
 
 #. Rate this synthesized audio negatively
 #. Rate this synthesized audio negatively
@@ -12260,6 +12558,10 @@ msgstr "Running"
 msgid "运行测试"
 msgstr "Run tests"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "运行环境"
+msgstr ""
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "运行目标"
 #~ msgstr "Run target"
@@ -12295,6 +12597,10 @@ msgstr "Go back"
 #: src/routes/new.tsx
 #~ msgid "返回分章检查"
 #~ msgstr "Back to chapter review"
+
+#: src/components/projects/playback-queue-production.tsx
+msgid "返回原书"
+msgstr "Back to book"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "返回原任务"
@@ -12448,6 +12754,10 @@ msgstr "This retake"
 #~ msgid "这里只配置服务地址和凭据。模型下载、安装与资源状态统一在模型中心管理。"
 #~ msgstr "Configure service URLs and credentials here. Downloads, installation, and resource states are managed in the Model Center."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "进入书架"
+msgstr ""
+
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "进入章节制作"
 #~ msgstr "Open chapter workspace"
@@ -12506,6 +12816,10 @@ msgstr "Connect a model to suggest or design voices."
 msgid "连接正在使用中，请等待任务结束后再试。"
 msgstr "Connection in use. Wait for the task to finish, then try again."
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "连接正常"
+msgstr ""
+
 #: src/components/settings/llm-settings.tsx
 #~ msgid "连接测试"
 #~ msgstr "Connection test"
@@ -12521,6 +12835,14 @@ msgstr "Connection settings could not be saved. Check disk space and permissions
 #: src/lib/llm.ts
 msgid "连接配置版本不受支持，原文件已保留。"
 msgstr "Unsupported connection settings version. The original file is kept."
+
+#: src/components/projects/playback-queue.tsx
+msgid "连播队列"
+msgstr "Play queue"
+
+#: src/components/projects/playback-queue.tsx
+msgid "连播队列章节"
+msgstr "Play queue chapters"
 
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "连续播放"
@@ -12869,6 +13191,10 @@ msgstr "Some old keys could not be removed. Unlock the system credential store a
 #~ msgid "配置 OpenAI 兼容、Anthropic 或 Gemini 服务的地址与密钥；本地小说导入不需要配置模型。"
 #~ msgstr "Add the address and key of an OpenAI-compatible, Anthropic, or Gemini service. Importing a local novel does not require a model."
 
+#: src/routes/index.tsx
+msgid "配置下载源、语音合成模型与在线 LLM。"
+msgstr ""
+
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "配置助手模型"
 msgstr "Set up assistant model"
@@ -12879,6 +13205,10 @@ msgstr "Set up assistant model"
 #: src/components/settings/llm-model-probe-row.tsx
 #~ msgid "配置参数"
 #~ msgstr "Edit parameters"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "配置在线 LLM 用于角色识别与对白分析，并支持直接测试连通性；也可以跳过。"
+msgstr ""
 
 #: src/lib/llm.ts
 msgid "配置已变化，请重新读取后再操作。"
@@ -13055,6 +13385,10 @@ msgstr "Recheck models"
 msgid "重新检查生成条件"
 msgstr "Recheck generation requirements"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "重新检测"
+msgstr ""
+
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "重新生成"
 msgstr "Regenerate"
@@ -13229,8 +13563,16 @@ msgid "重新读取音色"
 msgstr "Reload voices"
 
 #: src/components/projects/playback-queue.tsx
-msgid "重新读取章节"
-msgstr "Reload chapters"
+#~ msgid "重新读取章节"
+#~ msgstr "Reload chapters"
+
+#: src/components/settings/settings-panel.tsx
+msgid "重新运行引导"
+msgstr ""
+
+#: src/components/settings/settings-panel.tsx
+msgid "重新运行首次启动引导，配置 HF 镜像、模型下载与 LLM 连接。"
+msgstr ""
 
 #. 重新打开音色导入对话框，需选择并检查文件
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -13251,6 +13593,8 @@ msgstr "Reset audition settings"
 
 #. 重新读取真实音色库
 #. 重新读取设计引擎目录
+#: src/components/onboarding/setup-model-row.tsx
+#: src/components/onboarding/setup-wizard.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/voices/audition-panel.tsx
@@ -13409,10 +13753,16 @@ msgstr "Retry execution"
 msgid "重试提交操作"
 msgstr "Retry submitting operation"
 
+#: src/components/projects/chapter-directory.tsx
 #: src/components/projects/chapter-transport.tsx
 #: src/components/projects/continue-listening.tsx
 msgid "重试播放"
 msgstr "Retry playback"
+
+#. placeholder {0}: chapter.title
+#: src/components/projects/chapter-directory.tsx
+msgid "重试播放 {0}"
+msgstr "Retry playback for {0}"
 
 #. placeholder {0}: project.title
 #. placeholder {1}: bookmark.chapterTitle
@@ -13527,6 +13877,18 @@ msgstr "The queue changed. Review it and try again."
 #: src/components/settings/llm-provider-presets.ts
 msgid "阿里云百炼（中国）"
 msgstr "Alibaba Cloud Model Studio (China)"
+
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "隐私与产品改进（可选）"
+msgstr ""
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "随时可以在「设置」或「模型中心」调整下载源、补齐模型或配置 LLM。现在可以导入第一本小说，或直接进入书架。"
+msgstr ""
+
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "随时可在「设置 → 通用」中关闭，关闭后立即停止上报并清空待发队列。"
+msgstr ""
 
 #. 可选的音色生成随机种子
 #: src/components/voices/voice-studio-page.tsx
@@ -14132,8 +14494,8 @@ msgstr "Style instructions cannot exceed {0} bytes."
 
 #. 首次使用引导层
 #: src/components/onboarding/first-run-guide.tsx
-msgid "首次使用引导"
-msgstr "First-time guide"
+#~ msgid "首次使用引导"
+#~ msgstr "First-time guide"
 
 #: src/components/voices/studio-job-feedback.tsx
 msgid "首次使用需要生成参考音频，之后会自动复用。"
@@ -14204,6 +14566,10 @@ msgstr "Uses character dialogue by default. Enter text to use your own sample."
 #: src/components/assistant-ui/input/reasoning-picker.tsx
 msgid "默认思考"
 msgstr "Default thinking"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "默认推荐 VoxCPM 与 Qwen（macOS 优先 Metal）。下载在后台进行，也可跳过后在模型中心补齐。"
+msgstr ""
 
 #. 当前默认旁白：模型名与音色名
 #. placeholder {0}: entry.name

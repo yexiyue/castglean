@@ -1,5 +1,5 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { useCallback, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { appHotkeys } from "@/lib/hotkeys";
@@ -9,7 +9,6 @@ export function useWorkspacePanes(
   visible: boolean,
   readOnly: boolean,
   inCharacterCenter: boolean,
-  dismissSettings?: () => void,
 ) {
   const small = useMediaQuery("(max-width: 1100px)");
   const panelId = useId();
@@ -22,7 +21,7 @@ export function useWorkspacePanes(
     "analysisDirectoryOpen",
     true,
   );
-  const [inspectorOpen, setInspectorPreference] = useWorkspaceState(
+  const [inspectorOpen, setInspectorOpen] = useWorkspaceState(
     projectId,
     "analysisInspectorOpen",
     false,
@@ -47,28 +46,14 @@ export function useWorkspacePanes(
     "characterAssistantOpen",
     false,
   );
-  const settingsOpen = Boolean(dismissSettings);
-  const fitsSettings = useMediaQuery("(min-width: 768px)");
-  const fitsThreeColumns = useMediaQuery("(min-width: 1160px)");
-  const settingsOnly = settingsOpen && !fitsSettings;
-  const directorySuppressed = settingsOpen && !fitsThreeColumns;
-  const setInspectorOpen = useCallback(
-    (open: boolean) => {
-      if (open) dismissSettings?.();
-      setInspectorPreference(open);
-    },
-    [dismissSettings, setInspectorPreference],
-  );
   const rightView = inCharacterCenter ? "assistant" : panel;
   const [directoryOverlay, setDirectoryOverlay] = useState(false);
   const directoryVisible =
-    !directorySuppressed &&
     directoryOpen &&
     (!small || !inspectorOpen || directoryOverlay);
   const inspectorVisible = inspectorOpen && (!small || !directoryVisible);
   const directoryColumnOpen = directoryVisible && !inCharacterCenter;
   const assistantColumnOpen =
-    !settingsOpen &&
     !readOnly &&
     (inCharacterCenter ? characterAssistantOpen : inspectorVisible);
 
@@ -80,7 +65,6 @@ export function useWorkspacePanes(
         : null;
   };
   const toggleDirectory = () => {
-    if (directorySuppressed) dismissSettings?.();
     if (small && !directoryVisible) {
       if (inspectorPanel.current?.contains(document.activeElement))
         rememberInspectorFocus();
@@ -103,7 +87,6 @@ export function useWorkspacePanes(
   };
   const toggleRightPanel = () => {
     if (inCharacterCenter) {
-      dismissSettings?.();
       setCharacterAssistantOpen(!assistantColumnOpen);
       rightPanelButton.current?.focus();
       return;
@@ -129,14 +112,12 @@ export function useWorkspacePanes(
   }
   function openAssistant() {
     if (inCharacterCenter) {
-      dismissSettings?.();
       setCharacterAssistantOpen(true);
     } else openChapterPanel("assistant");
   }
   return {
     panelId,
     directoryButton,
-    settingsOnly,
     rightPanelButton,
     inspectorPanel,
     small,

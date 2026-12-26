@@ -107,7 +107,7 @@ export function ChapterPlaybackControls({
         data-slot="playback-actions"
         className="flex min-w-0 items-center justify-end gap-1"
       >
-        <PlaybackQueue queue={queue} />
+        <PlaybackQueue queue={queue} onReturn={onReturn} />
         <Button
           size="icon-sm"
           variant="ghost"

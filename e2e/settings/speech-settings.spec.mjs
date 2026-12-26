@@ -190,7 +190,7 @@ test("the model center and narration settings lead to the speech section and ret
   const book = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   await book.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   await book.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const dialog = book.getByRole("region", { name: "本书音频设置" });
+  const dialog = book.getByRole("dialog", { name: "本书音频设置" });
   await dialog.getByRole("button", { name: "模型优先级", exact: true }).click();
   await expect(book).toHaveURL(inSpeech);
   await expect(book.locator('[data-slot="settings-content"]').getByRole("heading", { name: "朗读", exact: true })).toBeFocused();

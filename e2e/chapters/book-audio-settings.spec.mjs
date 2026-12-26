@@ -20,7 +20,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await expect(page.getByRole("tooltip")).toContainText("选择旁白音色，或切换多角色朗读。");
   await expect(settings).toHaveAccessibleDescription("选择旁白音色，或切换多角色朗读。");
   await settings.click();
-  const dialog = page.getByRole("region", { name: "本书音频设置" });
+  const dialog = page.getByRole("dialog", { name: "本书音频设置" });
   const style = dialog.getByRole("switch", { name: "自动朗读风格" });
   await expect(style).toBeChecked();
   await style.press("Space");
@@ -83,7 +83,7 @@ test("book narration settings follow chapters and survive reopening the book", a
 test("automatic style links to the shared model center without starting downloads or analysis", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&traits");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const prepare = settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" });
   await expect(style).toBeChecked();
@@ -140,7 +140,7 @@ test("the audio settings button is fully clickable before and after track expans
   await expect(page.locator('[data-slot="audio-track-scroll"]')).toBeVisible();
   await expectFullHitArea(page,settings);
   await settings.click({position: {x:22,y:5}});
-  await expect(page.getByRole("region",{name:"本书音频设置"})).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "本书音频设置" })).toBeVisible();
 });
 
 test("an open book follows host mode changes while keeping its device override", async ({ page }) => {
@@ -205,7 +205,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await page.setViewportSize({ width: 900, height: 620 });
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&emotionModel=ready");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const listen = settings.getByRole("button", { name: "分析角色并播放" });
@@ -222,13 +222,13 @@ test("multi-role generation waits until the book style is saved", async ({ page 
   await expect(primary).toBeDisabled();
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   await expect(listen).toBeDisabled();
-  await page.getByRole("button", { name: "播放列表", exact: true }).click();
+  await page.getByRole("button", { name: "连播队列", exact: true }).click();
   const batch = page.getByRole("button", { name: "生成并连播" });
   await expect(batch).toBeDisabled();
   await page.evaluate(() => window.releaseStyleSave());
   await expect(batch).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", {name:"播放列表",exact:true})).toBeFocused();
+  await expect(page.getByRole("button", {name:"连播队列",exact:true})).toBeFocused();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(style).not.toBeChecked();
   await expect(listen).toBeEnabled();
@@ -243,7 +243,7 @@ test("multi-role generation waits until the book style is saved", async ({ page 
 test("failed style saves block new production until the saved preferences are reloaded", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&emotionModel=ready");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
   const listen = settings.getByRole("button", { name: "分析角色并播放" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
@@ -256,7 +256,7 @@ test("failed style saves block new production until the saved preferences are re
   await expect(retry).toBeVisible();
   await expect(listen).toBeDisabled();
   await expect(style).toBeChecked();
-  await page.getByRole("button", { name: "播放列表", exact: true }).click();
+  await page.getByRole("button", { name: "连播队列", exact: true }).click();
   await expect(page.getByRole("button", { name: "生成并连播" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await retry.click();
@@ -273,7 +273,7 @@ for (const { mode, start, runId, fixture } of [
   test(`a chapter can regenerate with style without new AI analysis (${mode})`, async ({ page }) => {
     await page.goto(`/project/fixture-project?fixture=desktop&audio=1&emotionModel=ready${fixture}`);
     const open = page.getByRole("button", { name: "本书音频设置", exact: true });
-    const settings = page.getByRole("region", { name: "本书音频设置" });
+    const settings = page.getByRole("dialog", { name: "本书音频设置" });
     await open.click();
     await settings.getByRole("radio", { name: mode }).check();
     await page.keyboard.press("Escape");
@@ -313,7 +313,7 @@ for (const { mode, start, runId, fixture } of [
 test("book audio settings show style analysis mode, hide local prepare link in llm mode, and open speech settings", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await expect(settings).toContainText("只用本地 Liudev");
   await expect(settings.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toBeVisible();
   await expect(settings).not.toContainText("始终由 LLM 分析");
@@ -327,7 +327,7 @@ test("book audio settings show style analysis mode, hide local prepare link in l
 test("a failed mode read offers retry without claiming a default analysis mode", async ({ page }) => {
   await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm&styleModeReadFailure");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
   await expect(settings.getByRole("alert")).toContainText("朗读语气分析方式读取失败");
   await expect(settings).not.toContainText("优先本地模型");

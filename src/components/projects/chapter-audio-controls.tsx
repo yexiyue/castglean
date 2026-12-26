@@ -6,11 +6,11 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
-  HeadphonesIcon,
   HistoryIcon,
   LocateFixedIcon,
-  SquareCheckIcon,
   SquareIcon,
+  UsersRoundIcon,
+  UserVoiceIcon,
 } from "@/components/icons";
 import {
   GenerationMeter,
@@ -40,8 +40,11 @@ import { TtsArtifactRating } from "@/components/voices/tts-rating";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
-import type { QueueWorkspace } from "@/hooks/use-playback-queue";
-import { usePlaybackQueue } from "@/hooks/use-playback-queue";
+import {
+  type PlaybackQueueState,
+  type QueueWorkspace,
+  usePlaybackQueue,
+} from "@/hooks/use-playback-queue";
 import {
   type ChapterAudioRedo,
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
@@ -244,6 +247,71 @@ function AudioIconButton({
         }
       >
         <Icon />
+      </TooltipTrigger>
+      <TooltipContent id={tipId}>
+        {hint ? (
+          <span className="flex flex-col gap-0.5">
+            <span aria-hidden="true" className="font-medium">
+              {label}
+            </span>
+            {hint}
+          </span>
+        ) : (
+          label
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function BookAudioModeButton({
+  mode,
+  failed,
+  expanded,
+  hint,
+  onClick,
+}: {
+  mode: "narrator" | "multi_role";
+  failed?: boolean;
+  expanded?: boolean;
+  hint?: string;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const { t } = useLingui();
+  const tipId = useId();
+  const Icon = failed
+    ? CircleAlertIcon
+    : mode === "multi_role"
+      ? UsersRoundIcon
+      : UserVoiceIcon;
+  const modeLabel = mode === "multi_role" ? t`多角色` : t`单音色`;
+  const label = failed
+    ? t`无法读取或保存本书的音频设置。`
+    : t`本书音频设置`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            data-action="book-audio-settings"
+            size="sm"
+            variant="ghost"
+            className={cn(
+              "h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground",
+              expanded && "bg-accent text-foreground",
+              failed && "text-destructive hover:text-destructive",
+            )}
+            aria-label={label}
+            aria-description={hint}
+            aria-describedby={hint ? tipId : undefined}
+            aria-haspopup="dialog"
+            aria-expanded={expanded}
+            onClick={onClick}
+          />
+        }
+      >
+        <Icon className="size-3.5" aria-hidden="true" />
+        <span>{modeLabel}</span>
       </TooltipTrigger>
       <TooltipContent id={tipId}>
         {hint ? (
@@ -830,6 +898,7 @@ export function ChapterAudioControls({
   onViewRun,
   nextAction,
   queueWorkspace,
+  queue: externalQueue,
   player,
   open,
   narratorSelected,
@@ -849,6 +918,7 @@ export function ChapterAudioControls({
   onViewRun: (run: ChapterAudioRunView) => void;
   nextAction?: React.ReactNode;
   queueWorkspace?: QueueWorkspace;
+  queue?: PlaybackQueueState;
   player: ChapterPlayerSession;
   open: boolean;
   narratorSelected: boolean;
@@ -903,7 +973,12 @@ export function ChapterAudioControls({
   else if (audio.readState === "failed") idleLabel = t`章节音频读取失败`;
   const needsNarrator = audio.mode === "narrator" && !narratorSelected;
   const multiRole = audio.mode === "multi_role";
-  const queue = usePlaybackQueue(player, queueWorkspace);
+  const fallbackQueue = usePlaybackQueue(
+    player,
+    queueWorkspace,
+    !externalQueue,
+  );
+  const queue = externalQueue ?? fallbackQueue;
   const preview = useMemo(() => playablePreview(current), [current]);
   const retry =
     state.failed &&
@@ -1002,7 +1077,6 @@ export function ChapterAudioControls({
   const listen = multiRole && !showNewVersion;
   const showStart =
     audio.desktop &&
-    !(settingsOpen && listen) &&
     !activeHere &&
     !listening.preparing &&
     !needsCheck &&
@@ -1321,33 +1395,20 @@ export function ChapterAudioControls({
         )}
         {/* 播放器工具图标作为一组锚定右缘，换行时也不会被拆开。 */}
         <div className="flex shrink-0 items-center gap-1">
-          {showCheck && !needsCheck && (
-            <AudioIconButton
-              icon={SquareCheckIcon}
-              action="chapter-audio-check"
-              label={t`生成前检查`}
-              expanded={checkOpen}
-              onClick={(event) => onCheck?.(event.currentTarget)}
-            />
-          )}
           <PlaybackQueue
             queue={queue}
             progress={backgroundProgress ? progress : undefined}
+            onReturn={onReturn}
           />
           {audio.desktop && (
-            <AudioIconButton
-              icon={settingsFailed ? CircleAlertIcon : HeadphonesIcon}
-              action="book-audio-settings"
+            <BookAudioModeButton
+              mode={audio.mode}
+              failed={settingsFailed}
               expanded={settingsOpen}
               hint={
                 showSettingsHint
                   ? t`选择旁白音色，或切换多角色朗读。`
                   : undefined
-              }
-              label={
-                settingsFailed
-                  ? t`无法读取或保存本书的音频设置。`
-                  : t`本书音频设置`
               }
               onClick={onOptions}
             />

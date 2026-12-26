@@ -31,6 +31,18 @@ export type FrontendAnalyticsEvents = {
   };
   setup_skipped: { step: number; step_name: string };
   casting_blind_compare_used: { action: "generate" | "vote" };
+  book_mode_guide_shown: {
+    trigger: "first_open" | "manual_settings";
+    llm_configured: boolean;
+  };
+  book_mode_selected: {
+    mode: "single_voice" | "multi_role";
+    trigger: "first_open" | "manual_settings";
+    changed: boolean;
+  };
+  book_mode_guide_skipped: {
+    llm_configured: boolean;
+  };
 };
 
 interface RuntimeState {

@@ -25,6 +25,10 @@ fn default_auto_style() -> bool {
     true
 }
 
+fn default_mode_configured() -> bool {
+    true
+}
+
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BookAudioPreferences {
@@ -35,6 +39,8 @@ pub(crate) struct BookAudioPreferences {
     pub(crate) mode: Option<ChapterAudioMode>,
     pub(crate) device: Option<ChapterAudioDeviceChoice>,
     pub(crate) voice: Option<VoiceRef>,
+    #[serde(default = "default_mode_configured")]
+    pub(crate) mode_configured: bool,
 }
 
 impl Default for BookAudioPreferences {
@@ -45,6 +51,7 @@ impl Default for BookAudioPreferences {
             mode: None,
             device: None,
             voice: None,
+            mode_configured: false,
         }
     }
 }
@@ -64,6 +71,7 @@ pub(crate) enum BookAudioChange {
     Playback(PlaybackMode),
     Device(Option<ChapterAudioDeviceChoice>),
     Voice(VoiceRef),
+    ConfirmMode,
     DismissGuide,
 }
 
@@ -88,13 +96,21 @@ impl AppState {
                     next.book_audio.entry(id.to_owned()).or_default().playback = playback;
                 }
                 BookAudioChange::Mode(mode) => {
-                    next.book_audio.entry(id.to_owned()).or_default().mode = Some(mode)
+                    let entry = next.book_audio.entry(id.to_owned()).or_default();
+                    entry.mode = Some(mode);
+                    entry.mode_configured = true;
                 }
                 BookAudioChange::Device(device) => {
                     next.book_audio.entry(id.to_owned()).or_default().device = device
                 }
                 BookAudioChange::Voice(voice) => {
                     next.book_audio.entry(id.to_owned()).or_default().voice = Some(voice)
+                }
+                BookAudioChange::ConfirmMode => {
+                    next.book_audio
+                        .entry(id.to_owned())
+                        .or_default()
+                        .mode_configured = true;
                 }
                 BookAudioChange::DismissGuide => next.audio_guide_seen = true,
             }
@@ -237,5 +253,30 @@ mod tests {
                 .mode
                 .is_none()
         );
+    }
+
+    #[test]
+    fn mode_configured_defaults_false_for_new_books_and_true_for_legacy_records() {
+        let legacy: BookAudioPreferences = serde_json::from_str(r#"{"mode":"narrator"}"#).unwrap();
+        assert!(legacy.mode_configured);
+        assert!(!BookAudioPreferences::default().mode_configured);
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("state.json");
+        let app = AppState::open(path.clone());
+        assert!(!app.book_audio("book-a", None).unwrap().preferences.mode_configured);
+
+        app.book_audio("book-a", Some(BookAudioChange::ConfirmMode))
+            .unwrap();
+        app.book_audio(
+            "book-b",
+            Some(BookAudioChange::Mode(ChapterAudioMode::MultiRole)),
+        )
+        .unwrap();
+
+        let reopened = AppState::open(path);
+        assert!(reopened.book_audio("book-a", None).unwrap().preferences.mode_configured);
+        assert!(reopened.book_audio("book-b", None).unwrap().preferences.mode_configured);
+        assert!(!reopened.book_audio("book-c", None).unwrap().preferences.mode_configured);
     }
 }

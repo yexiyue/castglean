@@ -38,7 +38,7 @@ test("chapter audio stays in chapter controls when opening a new assistant conve
   const log = page.getByRole("log");
   await expect(log.locator('[data-slot="chapter-suggestions"]').getByRole("button").first()).toBeVisible();
   await expect(log.locator('[data-chapter-audio-run]')).toHaveCount(0);
-  await bar.getByRole("button",{name:"播放列表",exact:true}).click();
+  await bar.getByRole("button",{name:"连播队列",exact:true}).click();
   await expect(page.locator('[data-slot="playback-queue-panel"]').getByRole("progressbar",{name:"「山雨」的生成进度"})).toHaveAttribute("aria-valuenow", "50");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
@@ -127,7 +127,7 @@ test("locating an audio clip retries in the playback area without moving the rea
   await page.screenshot({ path: testInfo.outputPath("locate-failure.png"), animations: "disabled" });
 
   await bar.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "本书音频设置" });
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await expect(settings.locator('[data-slot="workspace-read-failure"]')).toHaveCount(0);
   await expect(feedback).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -161,7 +161,7 @@ test("locating an audio clip retries in the playback area without moving the rea
 test("the multi-role listening button uses host admission without sending chat", async ({page}) => {
   await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
   await page.getByRole("button", {name:"本书音频设置",exact:true}).click();
-  const settings = page.getByRole("region", {name:"本书音频设置"});
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio",{name:"多角色",exact:true}).check();
   await settings.getByRole("button",{name:"分析角色并播放",exact:true}).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls

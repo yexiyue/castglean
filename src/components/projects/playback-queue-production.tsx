@@ -9,12 +9,20 @@ import { commands } from "@/lib/bindings";
 import { startListeningRange } from "@/lib/listening-batch-start";
 
 export function QueueProduction({
-  queue: { workspace, chapters, batch, refresh, failed: readFailed },
+  queue: {
+    workspace,
+    batch,
+    hasVisibleBatch,
+    refresh,
+    failed: readFailed,
+  },
+  onReturn,
 }: {
   queue: Pick<
     PlaybackQueueState,
-    "workspace" | "chapters" | "batch" | "refresh" | "failed"
+    "workspace" | "batch" | "hasVisibleBatch" | "refresh" | "failed"
   >;
+  onReturn?: () => void;
 }) {
   const { t } = useLingui();
   const at =
@@ -24,16 +32,14 @@ export function QueueProduction({
   const { busy, failed, run: submit } = useBatchAction(refresh);
   const running = batch?.status === "running";
   const resumable = batch && !running && batch.ready < batch.total;
-  // A completed single chapter in a longer book already has its own row.
-  const hasSummary =
-    batch &&
-    (batch.status !== "finished" ||
-      batch.total !== 1 ||
-      batch.ready !== 1 ||
-      !chapters ||
-      chapters.length <= 1 ||
-      !chapters.some((chapter) => chapter.id === batch.chapters[0]?.chapterId));
-  if (!hasSummary && !batch?.settingsSaveFailed && !readFailed && remaining < 2)
+  const hasSummary = hasVisibleBatch && Boolean(batch);
+  if (
+    !hasSummary &&
+    !batch?.settingsSaveFailed &&
+    !readFailed &&
+    remaining < 2 &&
+    !onReturn
+  )
     return null;
   const size = Number(count);
   const canProduce = !busy && workspace?.settingsReady;
@@ -47,7 +53,7 @@ export function QueueProduction({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <BatchSummary batch={batch} />
               <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
-                {workspace && (running || resumable) && (
+                {(running || (workspace && resumable)) && (
                   <Button
                     size="xs"
                     variant="outline"
@@ -62,7 +68,7 @@ export function QueueProduction({
                           : commands.listeningBatchResume(
                               batch.projectId,
                               batch.id,
-                              workspace.configuration,
+                              workspace?.configuration ?? null,
                             ),
                       )
                     }
@@ -74,6 +80,11 @@ export function QueueProduction({
                     )}
                   </Button>
                 )}
+                {onReturn && (
+                  <Button size="xs" variant="ghost" onClick={onReturn}>
+                    <Trans>返回原书</Trans>
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -83,6 +94,13 @@ export function QueueProduction({
             </p>
           )}
         </>
+      )}
+      {!hasSummary && onReturn && (
+        <div className="flex justify-end">
+          <Button size="xs" variant="ghost" onClick={onReturn}>
+            <Trans>返回原书</Trans>
+          </Button>
+        </div>
       )}
       {readFailed && (
         <Button

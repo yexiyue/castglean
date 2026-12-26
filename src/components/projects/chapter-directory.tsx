@@ -16,6 +16,8 @@ import {
   EllipsisIcon,
   FileSplitIcon,
   PencilIcon,
+  PlayIcon,
+  VolumeIcon,
 } from "@/components/icons";
 import { ProjectSearch } from "@/components/projects/project-search";
 import { Button, PlainButton } from "@/components/ui/button";
@@ -38,9 +40,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useWorkspaceChrome } from "@/components/workspace-chrome";
 import type {
   Chapter_Serialize,
+  ListeningBatch_Serialize,
   LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { listeningStage } from "@/lib/listening-status";
 import { chapterLineIndex } from "@/lib/projects/chapter-reading";
 import { cn } from "@/lib/utils";
 import {
@@ -72,6 +76,7 @@ export function ChapterDirectory({
   editDisabled,
   feedback,
   selectedId,
+  playback,
   review,
 }: {
   project: LocalProjectSnapshot_Serialize;
@@ -82,6 +87,13 @@ export function ChapterDirectory({
   editDisabled?: boolean;
   feedback?: React.ReactNode;
   selectedId?: string;
+  playback?: {
+    playingChapterId?: string;
+    playbackFailed?: boolean;
+    batch?: ListeningBatch_Serialize | null;
+    rowError?: { id: string; message: string } | null;
+    onPlayChapter: (chapterId: string) => void;
+  };
   review?: {
     issues: {
       id: string;
@@ -103,9 +115,18 @@ export function ChapterDirectory({
     failed?: boolean;
   };
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const id = useId();
   const chrome = useWorkspaceChrome();
+  const batchStages = useMemo(() => {
+    const map = new Map<string, ListeningBatch_Serialize["chapters"][number]>();
+    if (!playback?.batch) return map;
+    for (const item of playback.batch.chapters) {
+      if (item.stage === "completed" || item.stage === "reused") continue;
+      map.set(item.chapterId, item);
+    }
+    return map;
+  }, [playback?.batch]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [issueTop, setIssueTop] = useState(0);
   const [issueHeight, setIssueHeight] = useState(0);
@@ -655,10 +676,35 @@ export function ChapterDirectory({
           {indices.map((index) => {
             const row = rows[index];
             const chapter = row.chapter;
+            const isSelected = row.key === (selectedId ?? selected);
+            const isPlaying =
+              Boolean(chapter) && playback?.playingChapterId === chapter?.id;
+            const batchItem = chapter ? batchStages.get(chapter.id) : undefined;
+            const batchStatus = playback?.batch?.status;
+            const batchDotLabel =
+              batchItem && batchStatus
+                ? listeningStage(batchItem, batchStatus, i18n)
+                : undefined;
+            const batchDotActive =
+              batchStatus === "running" &&
+              (batchItem?.stage === "checking" ||
+                batchItem?.stage === "analyzing" ||
+                batchItem?.stage === "casting" ||
+                batchItem?.stage === "generating" ||
+                batchItem?.stage === "waiting_for_audio");
+            const batchDotQueued =
+              batchStatus === "running" && batchItem?.stage === "queued";
+            const rowPlayError =
+              chapter && playback?.rowError?.id === chapter.id
+                ? playback.rowError.message
+                : undefined;
+            const hasBothActions = Boolean(chapter && playback && onEdit);
+            const hasSingleAction = Boolean(chapter && (playback || onEdit));
             return (
               <div
                 key={row.key}
                 data-slot="chapter-directory-row"
+                data-playing={isPlaying ? "true" : undefined}
                 className="group/row absolute inset-x-1.5"
                 style={{ top: index * ROW_HEIGHT + 2, height: ROW_HEIGHT - 4 }}
               >
@@ -670,7 +716,7 @@ export function ChapterDirectory({
                   aria-level={row.level}
                   aria-posinset={row.position}
                   aria-setsize={row.size}
-                  aria-selected={row.key === (selectedId ?? selected)}
+                  aria-selected={isSelected}
                   aria-expanded={
                     row.chapter ? undefined : !collapsed.has(row.key)
                   }
@@ -680,9 +726,14 @@ export function ChapterDirectory({
                   }}
                   className={cn(
                     "flex size-full cursor-pointer items-center gap-2 rounded-md pr-2 text-left text-sm hover:bg-muted/70",
-                    chapter && onEdit && "pr-9",
+                    hasSingleAction &&
+                      "group-focus-within/row:pr-9 group-hover/row:pr-9",
+                    hasBothActions &&
+                      "group-focus-within/row:pr-16 group-hover/row:pr-16",
+                    (isPlaying || Boolean(batchItem)) && "pr-9",
                     !chapter && "font-medium text-muted-foreground",
-                    row.key === (selectedId ?? selected) &&
+                    !isSelected && isPlaying && "bg-playback/8",
+                    isSelected &&
                       "bg-accent font-medium text-foreground hover:bg-accent",
                     row.key === activeRow?.key &&
                       "group-focus-visible/directory:ring-1 group-focus-visible/directory:ring-ring group-focus-visible/directory:ring-inset",
@@ -709,29 +760,105 @@ export function ChapterDirectory({
                   )}
                   <span className="min-w-0 flex-1 truncate">{row.title}</span>
                 </button>
-                {chapter && onEdit && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={t`编辑章节`}
-                          disabled={editDisabled}
-                          tabIndex={row.key === activeRow?.key ? 0 : -1}
-                          className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-open:opacity-100"
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onEdit(chapter)}>
-                        <PencilIcon />
-                        <Trans>编辑章节</Trans>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                {chapter && (playback || onEdit) && (
+                  <div className="pointer-events-none absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
+                    {!isPlaying && batchItem && batchDotLabel && (
+                      <span
+                        data-slot="chapter-batch-dot"
+                        data-stage={batchItem.stage}
+                        role="img"
+                        aria-label={batchDotLabel}
+                        title={batchDotLabel}
+                        className={cn(
+                          "pointer-events-auto mr-1.5 size-2 shrink-0 rounded-full group-focus-within/row:hidden group-hover/row:hidden",
+                          batchItem.stage === "failed"
+                            ? "bg-destructive"
+                            : batchDotActive
+                              ? "bg-playback motion-safe:animate-pulse"
+                              : batchDotQueued
+                                ? "bg-playback/50"
+                                : "bg-muted-foreground/55",
+                        )}
+                      />
+                    )}
+                    {playback && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        data-action="directory-play-chapter"
+                        data-chapter-id={chapter.id}
+                        aria-label={
+                          isPlaying
+                            ? playback.playbackFailed
+                              ? t`重试播放 ${chapter.title}`
+                              : t`正在播放 ${chapter.title}`
+                            : t`播放 ${chapter.title}`
+                        }
+                        aria-description={rowPlayError}
+                        title={
+                          rowPlayError ??
+                          (isPlaying
+                            ? playback.playbackFailed
+                              ? t`重试播放`
+                              : t`正在播放`
+                            : t`播放本章`)
+                        }
+                        tabIndex={row.key === activeRow?.key ? 0 : -1}
+                        className={cn(
+                          "pointer-events-auto",
+                          isPlaying
+                            ? "opacity-100"
+                            : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                        )}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          playback.onPlayChapter(chapter.id);
+                        }}
+                      >
+                        {isPlaying ? (
+                          <VolumeIcon
+                            aria-hidden
+                            className={cn(
+                              "size-3.5",
+                              playback.playbackFailed
+                                ? "text-destructive"
+                                : "text-playback",
+                            )}
+                          />
+                        ) : (
+                          <PlayIcon
+                            aria-hidden
+                            className="size-3.5 text-muted-foreground"
+                          />
+                        )}
+                      </Button>
+                    )}
+                    {onEdit && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={t`编辑章节`}
+                              disabled={editDisabled}
+                              tabIndex={row.key === activeRow?.key ? 0 : -1}
+                              className="pointer-events-auto opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-open:opacity-100"
+                            />
+                          }
+                        >
+                          <EllipsisIcon />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => onEdit(chapter)}>
+                            <PencilIcon />
+                            <Trans>编辑章节</Trans>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
                 )}
               </div>
             );

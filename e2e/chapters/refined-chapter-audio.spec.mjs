@@ -30,7 +30,7 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
     call.command === "chapter_audio_check" && call.args.input.mode === "narrator"));
   await expect(page.locator('[data-slot="combobox-content"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("region", { name: "本书音频设置" })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "本书音频设置" })).toBeHidden();
   await bar.getByRole("button", { name: "开始听" }).click();
   await expandChapterTrack(page);
   const track = page.getByRole("region", { name: "章节音频轨道" });

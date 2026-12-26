@@ -124,7 +124,7 @@ test("an unreadable paragraph never submits sample text and can be retried", asy
 
 async function auditionBookNarrator(page) {
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
-  const book = page.getByRole("region", { name: "本书音频设置" });
+  const book = page.getByRole("dialog", { name: "本书音频设置" });
   await book.getByRole("radio", { name: "单音色旁白" }).check();
   await book.getByRole("button", { name: /试听音色「/ }).click();
   await expect.poll(() => jobs(page)).toEqual([second]);

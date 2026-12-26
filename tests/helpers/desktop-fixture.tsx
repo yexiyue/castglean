@@ -288,9 +288,12 @@ if (params.get("fixture") === "desktop") {
     window.fixture.calls.push({ command, args });
     if (command === "book_audio_settings") {
       const key = "fixture-book-audio-" + args.projectId;
-      const preferences = JSON.parse(sessionStorage.getItem(key) || '{"autoStyle":true,"mode":null,"voice":null,"device":null}');
+      const defaultModeConfigured = !params.has("unconfiguredMode");
+      const preferences = JSON.parse(sessionStorage.getItem(key) || JSON.stringify({ autoStyle: true, mode: null, voice: null, device: null, modeConfigured: defaultModeConfigured }));
       if (args.change) {
         if (args.change.kind === "auto_style") preferences.autoStyle = args.change.value;
+        else if (args.change.kind === "confirm_mode") preferences.modeConfigured = true;
+        else if (args.change.kind === "mode") { preferences.mode = args.change.value; preferences.modeConfigured = true; }
         else if ("value" in args.change) preferences[args.change.kind] = args.change.value;
         sessionStorage.setItem(key, JSON.stringify(preferences));
         const guide = args.change.kind === "dismiss_guide";

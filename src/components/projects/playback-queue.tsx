@@ -1,6 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef } from "react";
-import { AppState } from "@/components/app-state";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
   ListMusicIcon,
@@ -13,7 +12,6 @@ import {
   activeAnalysisJob,
   BatchCount,
 } from "@/components/listening/batch-progress";
-import { ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import {
   Popover,
@@ -21,7 +19,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
@@ -74,14 +71,19 @@ export function ChapterSkipButton({
   );
 }
 
-function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
-  const { chapters, rowError, choose, loadFailed, batch } = queue;
+function QueueBatchChapters({ queue }: { queue: PlaybackQueueState }) {
+  const { chapters, rowError, choose, batch } = queue;
   const { t, i18n } = useLingui();
   const list = useRef<HTMLOListElement>(null);
   const selected = rowError?.id ?? queue.selected;
+  const items = batch?.chapters;
+  const titles = useMemo(
+    () => new Map(chapters?.map((chapter) => [chapter.id, chapter.title])),
+    [chapters],
+  );
   useEffect(() => {
     const container = list.current;
-    if (!selected || !chapters || !container) return;
+    if (!selected || !items?.length || !container) return;
     const target = container.querySelector<HTMLElement>(
       `[data-chapter-id="${CSS.escape(selected)}"]`,
     );
@@ -93,69 +95,32 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
     } else if (targetRect.bottom > containerRect.bottom) {
       container.scrollTop += targetRect.bottom - containerRect.bottom;
     }
-  }, [selected, chapters]);
-  if (!chapters?.length)
-    return (
-      <ListResults
-        className="min-h-36"
-        loadingLabel={!chapters && !loadFailed ? t`正在读取章节` : undefined}
-      >
-        {loadFailed ? (
-          <AppState
-            kind="error"
-            compact
-            title={<Trans>无法读取播放章节</Trans>}
-            actions={
-              <Button size="xs" variant="ghost" onClick={queue.retry}>
-                <Trans>重新读取章节</Trans>
-              </Button>
-            }
-          />
-        ) : chapters ? (
-          <AppState compact title={<Trans>暂无章节</Trans>} />
-        ) : (
-          <ol className="px-1.5 py-1">
-            {[1, 2, 3, 4].map((row) => (
-              <li
-                key={row}
-                className="flex min-h-9 items-center justify-between gap-2 px-2"
-              >
-                <Skeleton className="h-4 w-36" />
-                <Skeleton className="size-3.5 shrink-0" />
-              </li>
-            ))}
-          </ol>
-        )}
-      </ListResults>
-    );
-
-  const progress =
-    batch && (batch.ready < batch.total || batch.total < chapters.length)
-      ? batch
-      : null;
-  const stages = new Map(progress?.chapters.map((c) => [c.chapterId, c]));
+  }, [selected, items]);
+  if (!batch || !items?.length) return null;
   return (
     <ol
-      aria-label={t`播放章节`}
+      aria-label={t`连播队列章节`}
       ref={list}
       className="min-h-0 overflow-y-auto overscroll-contain px-1.5 py-1"
     >
-      {chapters.map((chapter) => {
-        const current = queue.target?.chapterId === chapter.id;
-        const item = stages.get(chapter.id);
-        const analysisJob = batch ? activeAnalysisJob(batch, item) : undefined;
+      {items.map((item) => {
+        const current =
+          queue.target?.projectId === batch.projectId &&
+          queue.target?.chapterId === item.chapterId;
+        const analysisJob = activeAnalysisJob(batch, item);
+        const title = titles.get(item.chapterId) ?? item.title;
         return (
           <li
-            key={chapter.id}
+            key={item.chapterId}
             className={cn("rounded-md", current && "bg-playback/10")}
           >
             <PlainButton
               type="button"
-              data-chapter-id={chapter.id}
+              data-chapter-id={item.chapterId}
               aria-current={current || undefined}
-              title={chapter.title}
+              title={title}
               className="group/row flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              onClick={() => void choose(chapter.id)}
+              onClick={() => void choose(item.chapterId)}
             >
               <span
                 className={cn(
@@ -163,9 +128,9 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
                   current && "font-medium",
                 )}
               >
-                {chapter.title}
+                {title}
               </span>
-              {item && batch && !analysisJob && (
+              {!analysisJob && (
                 <span
                   className={cn(
                     "max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground",
@@ -193,11 +158,11 @@ function QueueChapters({ queue }: { queue: PlaybackQueueState }) {
                   key={analysisJob.id}
                   jobId={analysisJob.id}
                   status={analysisJob.status}
-                  chapterTitle={chapter.title}
+                  chapterTitle={title}
                 />
               </div>
             )}
-            {rowError?.id === chapter.id && (
+            {rowError?.id === item.chapterId && (
               <p
                 role="status"
                 className="px-2 pb-2 text-xs text-muted-foreground"
@@ -294,19 +259,26 @@ export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
   );
 }
 
-/** 右区的播放列表入口。章名与就绪章数在左区只读显示，这里只负责打开浮层。 */
+/** 右区的连播队列入口。章名与就绪章数在左区只读显示，这里只负责展示当前批次与发起连播。 */
 export function PlaybackQueue({
   queue,
   progress,
+  onReturn,
 }: {
   queue: PlaybackQueueState;
   progress?: React.ReactNode;
+  onReturn?: () => void;
 }) {
   const { t } = useLingui();
   const panel = useRef<HTMLDivElement>(null);
   const returningFocus = useRef(false);
-  const { projectId, open, setOpen, workspace } = queue;
+  const { projectId, open, setOpen, workspace, hasVisibleBatch } = queue;
   if (!projectId) return null;
+  // 跨页/跨书且无可见连播批次时直接隐藏入口图标。
+  if (!workspace && !hasVisibleBatch && !progress) return null;
+  const at =
+    workspace?.chapters.findIndex((c) => c.id === workspace.chapterId) ?? -1;
+  const remaining = !workspace || at < 0 ? 0 : workspace.chapters.length - at;
   return (
     <Popover
       open={open}
@@ -338,7 +310,7 @@ export function PlaybackQueue({
                   variant="ghost"
                   className="text-muted-foreground hover:text-foreground"
                   data-action="playback-queue"
-                  aria-label={t`播放列表`}
+                  aria-label={t`连播队列`}
                 />
               }
             />
@@ -347,7 +319,7 @@ export function PlaybackQueue({
           <ListMusicIcon />
         </TooltipTrigger>
         <TooltipContent>
-          <Trans>播放列表</Trans>
+          <Trans>连播队列</Trans>
         </TooltipContent>
       </Tooltip>
       <PopoverContent
@@ -366,15 +338,35 @@ export function PlaybackQueue({
         className="max-h-[min(28rem,var(--available-height,65vh))] w-92 max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
         <PopoverTitle className="shrink-0 border-b px-3.5 py-2 text-xs font-medium text-muted-foreground">
-          <Trans>播放列表</Trans>
+          <Trans>连播队列</Trans>
         </PopoverTitle>
-        {open && <QueueChapters queue={queue} />}
+        {open && hasVisibleBatch && <QueueBatchChapters queue={queue} />}
+        {open && !hasVisibleBatch && !progress && workspace && (
+          <p className="px-3.5 py-2.5 text-xs text-muted-foreground">
+            {remaining >= 2 ? (
+              <Trans>在左侧目录悬停章节可单章切播，或从当前章发起连播。</Trans>
+            ) : (
+              <Trans>当前已是最后一章，可在左侧目录切换其他章节播放。</Trans>
+            )}
+          </p>
+        )}
         {progress && (
           <div className="flex items-center gap-2 border-t px-3.5 py-2 text-xs text-muted-foreground tabular-nums">
             {progress}
           </div>
         )}
-        <QueueProduction key={workspace?.chapterId} queue={queue} />
+        <QueueProduction
+          key={workspace?.chapterId}
+          queue={queue}
+          onReturn={
+            !workspace && onReturn
+              ? () => {
+                  setOpen(false);
+                  onReturn();
+                }
+              : undefined
+          }
+        />
       </PopoverContent>
     </Popover>
   );
