@@ -1,7 +1,7 @@
 //! Choose a model only for a new reference audition or an unbound role.
 //! A stored binding and an approved audition always keep their exact route.
+use super::policy::MEASURED_VOXCPM as VOXCPM_Q8_REVISION;
 use super::{policy, priority_rank};
-use crate::voice_binding::VOXCPM_Q8_REVISION;
 use crate::{
     app_state::speech::{SpeechModelKey, SpeechPreference, SpeechPreferences},
     engine::{self, InferenceDevice, ModelEntry, ResourceState},

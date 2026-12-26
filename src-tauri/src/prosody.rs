@@ -1,12 +1,12 @@
 //! Optional offline Baker frontend. Model preparation belongs to the model center.
-use ort::session::Session;
-use ort::value::Tensor;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 use talechime::{PinnedFile, PinnedManifest};
+use talechime_ort::session::Session;
+use talechime_ort::value::Tensor;
 
 pub(crate) const BACKEND: &str = "wetts";
 pub(crate) const MODEL: &str = "baker-bert";
@@ -104,7 +104,7 @@ impl Baker {
             .enumerate()
             .map(|(i, s)| (s.trim().to_owned(), i as i64))
             .collect();
-        let session = Session::builder()
+        let session = talechime_ort::session_builder()
             .ok()?
             .with_intra_threads(2)
             .ok()?
@@ -139,7 +139,10 @@ impl Baker {
             tokens.push(*self.ids.get("[SEP]")?);
             let len = tokens.len();
             let input = Tensor::from_array(([1, len], tokens)).ok()?;
-            let outputs = self.session.run(ort::inputs!["input" => input]).ok()?;
+            let outputs = self
+                .session
+                .run(talechime_ort::inputs!["input" => input])
+                .ok()?;
             let (shape, scores) = outputs
                 .get("prosody_output")?
                 .try_extract_tensor::<f32>()

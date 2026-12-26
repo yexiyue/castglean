@@ -28,7 +28,7 @@ mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "api-21"] }
+talechime-ort = { path = "../../talechime/crates/talechime-ort" }
 ag-ui = { version = "=1.0.0", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
@@ -110,13 +110,13 @@ talechime = { path = "../../talechime/crates/talechime", default-features = fals
 
 # 与 talechime workspace 的 patch 保持一致：[patch.crates-io] 跨 workspace
 # 不传递，宿主必须重复声明 candle fork，否则会错误地解析到 crates.io 官方
-# 0.11.0 而不是 talechime 依赖的 fork（见 talechime/Cargo.toml 与其
+# 0.11.1 而不是 talechime 依赖的 fork（见 talechime/Cargo.toml 与其
 # docs/legal/candle/SOURCE.md）。
 [patch.crates-io]
-candle-core = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708", package = "candle-core" }
-candle-nn = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708", package = "candle-nn" }
-candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708", package = "candle-transformers" }
-candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "884b359895a16c8fbd3647789b1f7c7974894708", package = "candle-metal-kernels" }
+candle-core = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-core" }
+candle-nn = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-nn" }
+candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-transformers" }
+candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-metal-kernels" }
 
 
 # Model inventory verifies multi-GB Hub blobs even in development. Keep the

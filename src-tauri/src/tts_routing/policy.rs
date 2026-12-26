@@ -183,6 +183,11 @@ impl CompatibilityEvidence {
     }
 }
 
+// Historical listening evidence is tied to the exact front end tested.
+pub(super) const MEASURED_VOXCPM: &str = "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3";
+pub(super) const MEASURED_QWEN: &str =
+    "backend-owned-text-v2:0c0e3051f131929182e2c023b9537f8b1c68adfe:official-backend-text-v3";
+
 pub(crate) fn evidence_for(
     entry: &ModelEntry,
     language: Language,
@@ -193,7 +198,7 @@ pub(crate) fn evidence_for(
     // precise text front end. A new revision needs fresh evidence.
     if entry.backend == "voxcpm"
         && entry.model == "2b-q8_0"
-        && revision == crate::voice_binding::VOXCPM_Q8_REVISION
+        && revision == MEASURED_VOXCPM
         && language == Language::Chinese
         && matches!(device, InferenceDevice::Metal | InferenceDevice::Cpu)
         && entry.capabilities.narration_style
@@ -205,7 +210,7 @@ pub(crate) fn evidence_for(
     // and style input on Metal only. They do not establish a listener score.
     if entry.backend == "qwen"
         && entry.model == crate::voice_binding::QWEN_MODEL
-        && revision == crate::voice_binding::QWEN_REVISION
+        && revision == MEASURED_QWEN
         && language == Language::Chinese
         && device == InferenceDevice::Metal
         && entry.capabilities.preset
@@ -939,20 +944,20 @@ mod tests {
     }
     #[test]
     fn qwen_qualification_is_scoped_to_the_measured_chinese_metal_path() {
-        use crate::voice_binding::{QWEN_MODEL, QWEN_REVISION};
+        use crate::voice_binding::QWEN_MODEL;
         use InferenceDevice::*;
         let mut entry = model("qwen", QWEN_MODEL, ResourceState::Ready);
         entry.capabilities.preset = true;
         entry.capabilities.narration_style = true;
         assert_eq!(
-            evidence_for(&entry, Language::Chinese, Metal, QWEN_REVISION),
+            evidence_for(&entry, Language::Chinese, Metal, MEASURED_QWEN),
             Some(CompatibilityEvidence::Expressive)
         );
-        assert!(!verified(&entry, Language::English, Metal, QWEN_REVISION));
-        assert!(!verified(&entry, Language::Chinese, Cpu, QWEN_REVISION));
+        assert!(!verified(&entry, Language::English, Metal, MEASURED_QWEN));
+        assert!(!verified(&entry, Language::Chinese, Cpu, MEASURED_QWEN));
         assert!(!verified(&entry, Language::Chinese, Metal, "new"));
         entry.capabilities.narration_style = false;
-        assert!(!verified(&entry, Language::Chinese, Metal, QWEN_REVISION));
+        assert!(!verified(&entry, Language::Chinese, Metal, MEASURED_QWEN));
     }
 
     #[test]
@@ -999,7 +1004,7 @@ mod tests {
     #[test]
     fn vox_evidence_requires_the_verified_front_end_capabilities_and_memory() {
         let mut vox = model("voxcpm", "2b-q8_0", ResourceState::Ready);
-        let rev = crate::voice_binding::VOXCPM_Q8_REVISION;
+        let rev = MEASURED_VOXCPM;
         use InferenceDevice::*;
         assert!(!verified(&vox, Language::Chinese, Metal, rev));
         vox.capabilities.narration_style = true;

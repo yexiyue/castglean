@@ -3,14 +3,14 @@ use super::types::{PresetCatalogEntry, VoiceGender, VoiceRef};
 
 use crate::tts_routing::Language;
 
-pub(crate) const VOXCPM_Q8_REVISION: &str = "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v3";
+pub(crate) const VOXCPM_Q8_REVISION: &str = "backend-owned-text-v2:169f64d8b98bbaab1761e4ca3a83e6af653456cc-candle-v1:official-backend-text-v4";
 pub(crate) const QWEN_MODEL: &str = "1.7b-customvoice";
 pub(crate) const QWEN_REVISION: &str =
-    "backend-owned-text-v2:0c0e3051f131929182e2c023b9537f8b1c68adfe:official-backend-text-v3";
+    "backend-owned-text-v2:0c0e3051f131929182e2c023b9537f8b1c68adfe:official-backend-text-v4";
 
-pub(super) const KOKORO_REVISION: &str = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:official-backend-text-v3";
+pub(super) const KOKORO_REVISION: &str = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:official-backend-text-v4";
 const MOSS_REVISION: &str =
-    "backend-owned-text-v2:44502f80dbf9743528fa921cc544d662c685ebec:official-backend-text-v3";
+    "backend-owned-text-v2:44502f80dbf9743528fa921cc544d662c685ebec:official-backend-text-v4";
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

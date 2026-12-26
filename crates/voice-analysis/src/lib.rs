@@ -3,8 +3,8 @@ mod acoustic;
 pub use acoustic::decode;
 mod features;
 use anyhow::{Result, ensure};
-use ort::{session::Session, value::Tensor};
 use std::path::Path;
+use talechime_ort::{session::Session, value::Tensor};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -18,8 +18,8 @@ pub struct Classifier {
 }
 impl Classifier {
     pub fn load(kind: Kind, path: &Path) -> Result<Self> {
-        fn open(path: &Path) -> ort::Result<Session> {
-            Session::builder()?
+        fn open(path: &Path) -> talechime_ort::Result<Session> {
+            talechime_ort::session_builder()?
                 .with_intra_threads(5)?
                 .commit_from_file(path)
         }
@@ -38,13 +38,13 @@ impl Classifier {
                 let mut values = x.to_vec();
                 features::normalize(&mut values, 1, 0);
                 self.session
-                    .run(ort::inputs!["input_values"=>Tensor::from_array(([1,x.len()],values))?])?
+                    .run(talechime_ort::inputs!["input_values"=>Tensor::from_array(([1,x.len()],values))?])?
             }
             Kind::Age => {
                 let features = features::mel(x);
                 let n = features.len() / 160;
                 self.session.run(
-                    ort::inputs!["input_features"=>Tensor::from_array(([1,n,160],features))?,
+                    talechime_ort::inputs!["input_features"=>Tensor::from_array(([1,n,160],features))?,
         "attention_mask"=>Tensor::from_array(([1,n],vec![1i64;n]))?],
                 )?
             }
