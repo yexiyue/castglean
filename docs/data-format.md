@@ -375,4 +375,6 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 `app-state.json` v1 的 `telemetry` 保存 `analyticsEnabled`、`errorReportingEnabled`、`prompted` 和 `installId`。仅在文件不存在且未通过环境禁用时，宿主首次启动生成并保存随机安装 ID，默认开启两项采集。`prompted` 初始为 false，修改偏好或完成引导后为 true。旧文件缺失的开关按关闭处理，重置引导保留选择。读取失败时不启用采集。
 
+[反馈会话](../src/lib/support/session.ts)使用 WebView 本地存储，按 PostHog 项目隔离。首次发送前写入一份含两个随机 UUID 的记录。字段 `widget` 用于访问本机会话，`contact` 是独立的客服身份。不要导出这份记录或将它写入日志、分析事件、工程或诊断包。应用不持久化草稿和消息正文。断开后清除本地记录和内存草稿，云端工单保留。重装、清除 WebView 存储或更换系统用户都可能失去访问权限。
+
 [收听分析事件](../openspec/changes/measure-listening-activation/validation.md)使用独立的 `analytics_schema=2`，不升级应用状态文件。设备产品型号、处理器型号、加速器型号、操作系统版本和内存分档仅用于获准的使用分析，不写入工程。收听时长里程碑仅在当前窗口内存中累计，撤回或切换安装身份后重置。

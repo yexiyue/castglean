@@ -60,7 +60,7 @@ test("settings use one centered content column and preferences stack in tight sp
     return { left: bounds.left - area.left, right: area.left + content.clientWidth - bounds.right, width: bounds.width };
   });
 
-  for (const name of ["General", "Service connections", "Storage", "Keyboard shortcuts", "About", "Language"]) {
+  for (const name of ["Service connections", "Storage", "Reading", "Keyboard shortcuts", "About", "General"]) {
     await categories.getByRole("link", { name, exact: true }).press("Enter");
     await expect(header.getByRole("heading", { name })).toBeFocused();
     const { left, right } = await measure();
@@ -96,7 +96,7 @@ test("settings use one centered content column and preferences stack in tight sp
   expect(narrow.left).toBeCloseTo(narrow.right, 0);
   expect(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await header.getByRole("heading").press("Tab");
-  await expect(language).toBeFocused();
+  await expect(pane.locator('[data-slot="field"]:visible').first().getByRole("button")).toBeFocused();
 });
 
 test("settings sidebar resizes with pointer and keyboard and adapts to the available width", async ({ flowBrowser }) => {
@@ -129,7 +129,7 @@ test("settings sidebar resizes with pointer and keyboard and adapts to the avail
   await splitter.press("ArrowLeft");
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
 
-  await sidebar.getByRole("link", { name: "Language" }).click();
+  await sidebar.getByRole("link", { name: "General" }).click();
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
   await page.setViewportSize({ width: 620, height: 680 });
   await expect.poll(async () => Number(await splitter.getAttribute("aria-valuenow"))).toBeLessThan(344);
@@ -143,11 +143,11 @@ test("settings sidebar resizes with pointer and keyboard and adapts to the avail
   await expect(header.getByRole("button", { name: "Save settings" })).toBeVisible();
   expect((await header.boundingBox()).height).toBe(cleanHeight);
   await header.getByRole("button", { name: "Discard changes" }).click();
-  await sidebar.getByRole("link", { name: "Language" }).click();
+  await sidebar.getByRole("link", { name: "General" }).click();
   await splitter.press("ArrowRight");
   await page.setViewportSize({ width: 520, height: 680 });
   await expect(splitter).toBeHidden();
-  await expect(sidebar.getByRole("link", { name: "Language" })).toBeFocused();
+  await expect(sidebar.getByRole("link", { name: "General" })).toBeFocused();
   await page.setViewportSize({ width: 1360, height: 900 });
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
 

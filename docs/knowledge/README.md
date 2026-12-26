@@ -2,6 +2,8 @@
 
 [设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。
 
+[匿名反馈与工单访问](../../openspec/changes/add-in-app-feedback/design.md)说明为何隔离客服身份与分析身份，以及[线上工单往返](../../openspec/changes/add-in-app-feedback/validation.md#线上工单往返)中发现的远端 GUID 校验差异与原生验证边界。
+
 [可变队列与收听位置](decisions/playback-bar-zones.md#2026-12-26-可变队列)记录制作排序、自动接播、定时与资源回收的边界。
 
 [共享推理环境](decisions/native-runtime.md)记录 ORT 会话、Candle 依赖与历史路由证据边界。

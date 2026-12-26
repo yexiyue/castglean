@@ -190,8 +190,8 @@ if (params.get("fixture") === "desktop") {
   const createdBooks = new Map();
   let bookmark = null;
   let telemetry = {
-    analyticsEnabled: true,
-    errorReportingEnabled: true,
+    analyticsEnabled: !params.has("analyticsOff"),
+    errorReportingEnabled: !params.has("analyticsOff"),
     prompted: false,
     installId: "inst_fixture_0001",
   };
@@ -524,7 +524,7 @@ if (params.get("fixture") === "desktop") {
         bookmarks: {},
         onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding(),
         telemetry,
-        telemetryDisabled: false,
+        telemetryDisabled: params.has("telemetryDisabled"),
       };
     }
     if (command === "listening_library") {

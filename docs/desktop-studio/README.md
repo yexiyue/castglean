@@ -2,6 +2,8 @@
 
 [收听与设备分析](../../openspec/changes/measure-listening-activation/validation.md)分别统计生成、实际开播和到达章末，记录设备能力与实际合成设备。引导与通用设置提供独立的匿名使用分析和错误报告开关。
 
+[应用内反馈](../../openspec/changes/add-in-app-feedback/design.md)入口在共享侧栏底部。应用内支持匿名文本工单、本机历史、未读提示和追问。草稿随窗口会话保存，断开本机需确认。「设置 → 关于」保留公开的 GitHub Issues。
+
 中文章节优先使用原标点。Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 可在相同声音和风格下连续朗读，可在模型中心的分析模型中下载或移除 WeTTS Baker，缺少断点时按需使用。见[安装及声音策略](../knowledge/decisions/narration-boundaries.md)。
 
 模型详情可单独移除合成、设计、情绪、转写及声线模型的独占资源。确认前检查缓存路径和共用入口。设置中的应用缓存清理范围保持不变。见[删除流程](../../openspec/changes/add-model-removal/design.md)。

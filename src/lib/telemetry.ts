@@ -1,4 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
 import posthog from "posthog-js/dist/module.no-external";
 import type {
   BatchEdit,
@@ -6,9 +5,9 @@ import type {
   ListeningStorageScope,
   TelemetryPreferences_Serialize,
 } from "@/lib/bindings";
+import { desktopPostHogConfig } from "@/lib/posthog-config";
 import { version } from "../../package.json";
 
-const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 const KNOWN_STATIC_ROUTES = new Set([
   "/",
   "/setup",
@@ -100,23 +99,6 @@ const runtime: RuntimeState = {
   installId: null,
 };
 
-function readEnv(
-  name: "VITE_PUBLIC_POSTHOG_KEY" | "VITE_PUBLIC_POSTHOG_HOST",
-): string {
-  const value = import.meta.env[name];
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function isFixtureOrTestRuntime(): boolean {
-  if (import.meta.env.DEV || import.meta.env.MODE === "test") return true;
-  if (typeof window === "undefined") return true;
-  const search = window.location?.search ?? "";
-  if (search.includes("fixture") || search.includes("onboardingCompleted")) {
-    return true;
-  }
-  return false;
-}
-
 export function sanitizeRoutePath(rawPath: string): string {
   const withoutHash = rawPath.split("#")[0] ?? "/";
   const withoutQuery = withoutHash.split("?")[0] ?? "/";
@@ -173,14 +155,9 @@ function ensurePostHogInitialized(): boolean {
   if (runtime.initialized) {
     return true;
   }
-  if (!isTauri() || isFixtureOrTestRuntime()) {
-    return false;
-  }
-  const apiKey = readEnv("VITE_PUBLIC_POSTHOG_KEY");
-  if (!apiKey) {
-    return false;
-  }
-  const apiHost = readEnv("VITE_PUBLIC_POSTHOG_HOST") || DEFAULT_POSTHOG_HOST;
+  const config = desktopPostHogConfig();
+  if (!config) return false;
+  const { apiKey, apiHost } = config;
 
   posthog.init(apiKey, {
     api_host: apiHost,
@@ -188,6 +165,8 @@ function ensurePostHogInitialized(): boolean {
     advanced_disable_flags: true,
     request_batching: false,
     disable_session_recording: true,
+    disable_conversations: true,
+    disable_surveys: true,
     disable_external_dependency_loading: true,
     capture_pageview: false,
     capture_pageleave: false,

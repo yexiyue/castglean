@@ -1,7 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { type FillableIcon, HomeIcon, SettingsIcon } from "@/components/icons";
+import {
+  type FillableIcon,
+  HomeIcon,
+  MessageCircleQuestionIcon,
+  SettingsIcon,
+} from "@/components/icons";
+import { useSupportLauncher } from "@/components/support/support-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,
@@ -96,11 +102,36 @@ function SettingsTrigger() {
 
 /** 应用级侧栏底部：设置入口固定在最左侧底部。 */
 export function RailFooter() {
+  const { t } = useLingui();
+  const support = useSupportLauncher();
   return (
     <div
       data-slot="rail-footer"
-      className="mt-auto flex shrink-0 items-center justify-center pb-3"
+      className="mt-auto flex shrink-0 flex-col items-center justify-center gap-1 pb-3"
     >
+      {support && (
+        <div className="relative">
+          <RailItem
+            active={false}
+            icon={MessageCircleQuestionIcon}
+            label={support.unread ? t`意见反馈，有新回复` : t`意见反馈`}
+            render={
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                aria-haspopup="dialog"
+                onClick={support.open}
+              />
+            }
+          />
+          {support.unread && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+            />
+          )}
+        </div>
+      )}
       <SettingsTrigger />
     </div>
   );

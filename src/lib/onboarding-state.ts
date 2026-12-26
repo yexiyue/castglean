@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import {
-  commands,
-  type TelemetryPreferences_Serialize,
-} from "@/lib/bindings";
+import { commands, type TelemetryPreferences_Serialize } from "@/lib/bindings";
 import { desktop } from "@/lib/local-projects";
 import { syncTelemetryState } from "@/lib/telemetry";
 
@@ -61,7 +58,11 @@ function ensureLoaded() {
     })
     .catch(() => {
       // 读取失败按未完成处理：引导仍可继续，不向用户暴露底层异常。
-      publish({ onboardingCompleted: false, loading: false });
+      publish({
+        onboardingCompleted: false,
+        loading: false,
+        telemetryDisabled: true,
+      });
     });
 }
 

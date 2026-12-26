@@ -7,6 +7,10 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh\n"
 
+#: src/components/support/support-dialog.tsx
+msgid " · 已解决"
+msgstr " · 已解决"
+
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 msgid " · 新增 {addedCount}"
 msgstr " · 新增 {addedCount}"
@@ -3133,6 +3137,18 @@ msgstr "双样本盲听"
 #~ msgid "反馈（选填）"
 #~ msgstr "反馈（选填）"
 
+#: src/components/support/support-dialog.tsx
+msgid "反馈内容"
+msgstr "反馈内容"
+
+#: src/components/support/support-dialog.tsx
+msgid "反馈列表更新失败"
+msgstr "反馈列表更新失败"
+
+#: src/components/support/support-dialog.tsx
+msgid "反馈对话"
+msgstr "反馈对话"
+
 #. 模型准备阶段，将完整资源版本设为可用
 #: src/lib/models.ts
 msgid "发布中"
@@ -3153,9 +3169,21 @@ msgstr "发起新一轮盲听"
 msgid "发送"
 msgstr "发送"
 
+#: src/components/support/support-dialog.tsx
+msgid "发送中…"
+msgstr "发送中…"
+
 #: src/components/settings/shortcut-help.tsx
 msgid "发送助手消息"
 msgstr "发送助手消息"
+
+#: src/components/support/support-dialog.tsx
+msgid "发送反馈"
+msgstr "发送反馈"
+
+#: src/components/support/support-dialog.tsx
+msgid "发送回复"
+msgstr "发送回复"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "发送消息…"
@@ -3190,6 +3218,7 @@ msgstr "发送补充"
 #: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
+#: src/components/support/support-dialog.tsx
 #: src/components/voices/library-voice-editor.tsx
 msgid "取消"
 msgstr "取消"
@@ -4176,6 +4205,10 @@ msgstr "审阅调整"
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "密钥保存在系统凭据库。本地服务可留空。"
 msgstr "密钥保存在系统凭据库。本地服务可留空。"
+
+#: src/components/support/support-thread.tsx
+msgid "对话更新失败"
+msgstr "对话更新失败"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "导入 {count} 个文件"
@@ -5444,6 +5477,10 @@ msgstr "建议控制在 {recommended} 字以内，简短描述更稳定。"
 msgid "建议目录"
 msgstr "建议目录"
 
+#: src/components/support/support-thread.tsx
+msgid "开发团队"
+msgstr "开发团队"
+
 #: src/components/projects/import-file-row.tsx
 msgid "开头"
 msgstr "开头"
@@ -6068,6 +6105,15 @@ msgstr "情绪分类"
 msgid "惊讶"
 msgstr "惊讶"
 
+#: src/components/app-header-actions.tsx
+#: src/components/support/support-dialog.tsx
+msgid "意见反馈"
+msgstr "意见反馈"
+
+#: src/components/app-header-actions.tsx
+msgid "意见反馈，有新回复"
+msgstr "意见反馈，有新回复"
+
 #: src/lib/chapter-emotions.ts
 #~ msgid "感激"
 #~ msgstr "感激"
@@ -6087,6 +6133,10 @@ msgstr "成熟女声"
 #: src/lib/voice-origin.ts
 msgid "成熟男声"
 msgstr "成熟男声"
+
+#: src/components/support/support-thread.tsx
+msgid "我"
+msgstr "我"
 
 #: src/components/assistant-ui/tools/start-recovery.tsx
 msgid "我已了解"
@@ -6464,6 +6514,10 @@ msgstr "描述已更新。"
 #: src/components/voices/library-voice-editor.tsx
 msgid "描述未保存，请检查存储位置后重试。"
 msgstr "描述未保存，请检查存储位置后重试。"
+
+#: src/components/support/support-dialog.tsx
+msgid "描述遇到的问题，或告诉我们你的建议…"
+msgstr "描述遇到的问题，或告诉我们你的建议…"
 
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "提交候选方案"
@@ -7105,9 +7159,29 @@ msgstr "文本模型连接"
 #~ msgid "文本模型连接需要桌面应用"
 #~ msgstr "文本模型连接需要桌面应用"
 
+#: src/components/support/support-dialog.tsx
+msgid "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
+msgstr "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
+
+#: src/components/support/support-dialog.tsx
+msgid "断开失败，请检查存储权限。"
+msgstr "断开失败，请检查存储权限。"
+
+#: src/components/support/support-dialog.tsx
+msgid "断开本机"
+msgstr "断开本机"
+
+#: src/components/support/support-dialog.tsx
+msgid "断开本机反馈会话？"
+msgstr "断开本机反馈会话？"
+
 #: src/components/projects/structure-actions.tsx
 msgid "新卷标题"
 msgstr "新卷标题"
+
+#: src/components/support/support-dialog.tsx
+msgid "新回复"
+msgstr "新回复"
 
 #. 候选目录中新增的章节起点
 #: src/components/projects/split-proposal.tsx
@@ -7145,6 +7219,10 @@ msgstr "新导入 {0}"
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "新建会话"
 msgstr "新建会话"
+
+#: src/components/support/support-dialog.tsx
+msgid "新建反馈"
+msgstr "新建反馈"
 
 #. 使用指南：进入新建工程
 #: src/components/settings/guide-settings.tsx
@@ -7265,6 +7343,10 @@ msgstr "无明显差别"
 msgid "无法保存到当前版本，请关闭后重新选择原文。"
 msgstr "无法保存到当前版本，请关闭后重新选择原文。"
 
+#: src/components/support/support-dialog.tsx
+msgid "无法保存本机会话，消息未发送。请检查存储权限。"
+msgstr "无法保存本机会话，消息未发送。请检查存储权限。"
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "无法写入模型目录"
 msgstr "无法写入模型目录"
@@ -7372,6 +7454,10 @@ msgstr "无法确认自动配音权限，请刷新音色库。"
 #: src/components/models/model-removal.tsx
 msgid "无法确认这些文件可以安全删除。请检查模型缓存目录。"
 msgstr "无法确认这些文件可以安全删除。请检查模型缓存目录。"
+
+#: src/components/support/support-dialog.tsx
+msgid "无法确认送达，请先查看对话记录再重试。"
+msgstr "无法确认送达，请先查看对话记录再重试。"
 
 #: src/components/voices/voice-library-panel.tsx
 msgid "无法确认音色状态，请重试。"
@@ -7491,6 +7577,10 @@ msgstr "无法读取本地工程。"
 #: src/routes/index.tsx
 msgid "无法读取本地工程列表。"
 msgstr "无法读取本地工程列表。"
+
+#: src/components/support/support-dialog.tsx
+msgid "无法读取本机反馈记录。请检查存储权限，或断开后重新开始。"
+msgstr "无法读取本机反馈记录。请检查存储权限，或断开后重新开始。"
 
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "无法读取本章台词。"
@@ -7727,6 +7817,10 @@ msgstr "暂无分析模型"
 #: src/components/models/speech-recommendation.tsx
 msgid "暂无匹配的测评，使用本机可用的模型。"
 msgstr "暂无匹配的测评，使用本机可用的模型。"
+
+#: src/components/support/support-dialog.tsx
+msgid "暂无反馈"
+msgstr "暂无反馈"
 
 #: src/components/casting/design-form.tsx
 #: src/components/voices/voice-studio-page.tsx
@@ -8618,6 +8712,10 @@ msgstr "查看子任务：{title}"
 msgid "查看安装选项"
 msgstr "查看安装选项"
 
+#: src/components/support/support-dialog.tsx
+msgid "查看对话"
+msgstr "查看对话"
+
 #. 打开已检查音色包的选择列表
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "查看导入预览"
@@ -9376,6 +9474,14 @@ msgstr "正在刷新官方音色…"
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在加载会话"
 msgstr "正在加载会话"
+
+#: src/components/support/support-dialog.tsx
+msgid "正在加载反馈…"
+msgstr "正在加载反馈…"
+
+#: src/components/support/support-thread.tsx
+msgid "正在加载对话…"
+msgstr "正在加载对话…"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在加载更早的消息"
@@ -10272,6 +10378,10 @@ msgstr "浏览预置音色"
 msgid "消息输入"
 msgstr "消息输入"
 
+#: src/components/support/support-dialog.tsx
+msgid "消息通过 PostHog 发给开发团队。你可以在这台设备上查看回复。请勿发送小说原文、密钥或个人信息。"
+msgstr "消息通过 PostHog 发给开发团队。你可以在这台设备上查看回复。请勿发送小说原文、密钥或个人信息。"
+
 #: src/lib/chapter-emotions.ts
 #~ msgid "消极"
 #~ msgstr "消极"
@@ -10964,6 +11074,10 @@ msgstr "确认排除（{selectedCount}）"
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "确认撤回"
 msgstr "确认撤回"
+
+#: src/components/support/support-dialog.tsx
+msgid "确认断开"
+msgstr "确认断开"
 
 #: src/components/projects/character-target-detail.tsx
 msgid "确认更名"
@@ -11767,6 +11881,10 @@ msgstr "自动（最低支持档位）"
 msgid "自动（推荐）"
 msgstr "自动（推荐）"
 
+#: src/components/support/support-thread.tsx
+msgid "自动回复"
+msgstr "自动回复"
+
 #: src/components/projects/playback-queue.tsx
 msgid "自动开播已暂停"
 msgstr "自动开播已暂停"
@@ -11915,6 +12033,10 @@ msgstr "获取真人特征库"
 #: src/components/voices/package-progress.tsx
 msgid "获取音色包（{0}/{1}）"
 msgstr "获取音色包（{0}/{1}）"
+
+#: src/components/support/support-dialog.tsx
+msgid "补充信息或回复…"
+msgstr "补充信息或回复…"
 
 #: src/components/projects/workspace-assistant-composer.tsx
 #~ msgid "补充说明的接收者"
@@ -13226,6 +13348,10 @@ msgstr "返回原任务"
 msgid "返回原章节可核对这条建议。"
 msgstr "返回原章节可核对这条建议。"
 
+#: src/components/support/support-dialog.tsx
+msgid "返回反馈列表"
+msgstr "返回反馈列表"
+
 #: src/components/assistant-ui/input/session-input.tsx
 #~ msgid "返回回答"
 #~ msgstr "返回回答"
@@ -14238,6 +14364,8 @@ msgstr "重置试听配置"
 #: src/components/onboarding/setup-wizard.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/workspace-assistant-composer.tsx
+#: src/components/support/support-dialog.tsx
+#: src/components/support/support-thread.tsx
 #: src/components/voices/audition-panel.tsx
 #: src/components/voices/design-resources.tsx
 #: src/components/voices/voice-library-panel.tsx
