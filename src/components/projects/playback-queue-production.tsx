@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useBatchAction } from "@/hooks/use-listening-batch";
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
 import { stopListeningBatch } from "@/lib/listening-ahead";
+import { trackQueueAction } from "@/lib/telemetry";
 import { QueueClear } from "./playback-queue-actions";
 import { QueueRange } from "./playback-queue-range";
 
@@ -68,7 +69,9 @@ export function QueueProduction({
                         return;
                       }
                       await submit(() =>
-                        stopListeningBatch(batch.projectId, batch.id),
+                        trackQueueAction("pause", () =>
+                          stopListeningBatch(batch.projectId, batch.id),
+                        ),
                       );
                     }}
                   >

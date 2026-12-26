@@ -6,6 +6,8 @@
 //! - Never transmits user text, book/chapter titles, audio, credentials, or local paths.
 //! - Never blocks startup, synthesis, or shutdown; network failures are silently dropped.
 
+mod device;
+
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -48,6 +50,18 @@ struct Inner {
     error_reporting_enabled: bool,
     install_id: Option<String>,
     queue: VecDeque<QueuedEvent>,
+}
+
+impl Inner {
+    fn permits(&self, category: Category) -> bool {
+        self.install_id
+            .as_ref()
+            .is_some_and(|id| !id.trim().is_empty())
+            && match category {
+                Category::Analytics => self.analytics_enabled,
+                Category::ErrorReport => self.error_reporting_enabled,
+            }
+    }
 }
 
 pub(crate) struct TelemetryState {
@@ -187,19 +201,16 @@ impl TelemetryState {
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
+        if inner.install_id != prefs.install_id {
+            inner.queue.clear();
+            inner.install_id.clone_from(&prefs.install_id);
+        }
         inner.analytics_enabled = prefs.analytics_enabled;
         inner.error_reporting_enabled = prefs.error_reporting_enabled;
-        inner.install_id = prefs.install_id.clone();
-        if !prefs.analytics_enabled {
-            inner
-                .queue
-                .retain(|item| item.category != Category::Analytics);
-        }
-        if !prefs.error_reporting_enabled {
-            inner
-                .queue
-                .retain(|item| item.category != Category::ErrorReport);
-        }
+        inner.queue.retain(|item| match item.category {
+            Category::Analytics => prefs.analytics_enabled,
+            Category::ErrorReport => prefs.error_reporting_enabled,
+        });
     }
 
     pub(crate) fn capture_analytics(&self, event: &'static str, properties: Value) {
@@ -217,11 +228,7 @@ impl TelemetryState {
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
-        let allowed = match category {
-            Category::Analytics => inner.analytics_enabled,
-            Category::ErrorReport => inner.error_reporting_enabled,
-        };
-        if !allowed || inner.install_id.is_none() || inner.queue.len() >= MAX_QUEUE_LEN {
+        if !inner.permits(category) || inner.queue.len() >= MAX_QUEUE_LEN {
             return;
         }
         let map = match properties {
@@ -239,16 +246,8 @@ impl TelemetryState {
 
     fn pop_next(&self) -> Option<(QueuedEvent, String)> {
         let mut inner = self.inner.lock().ok()?;
-        while let Some(item) = inner.queue.pop_front() {
-            let allowed = match item.category {
-                Category::Analytics => inner.analytics_enabled,
-                Category::ErrorReport => inner.error_reporting_enabled,
-            };
-            if allowed && let Some(install_id) = inner.install_id.clone() {
-                return Some((item, install_id));
-            }
-        }
-        None
+        // sync() prunes withdrawn categories and clears the queue on identity change.
+        Some((inner.queue.pop_front()?, inner.install_id.clone()?))
     }
 }
 
@@ -258,7 +257,7 @@ fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
     props.insert("channel".into(), json!(app_channel()));
     props.insert("os".into(), json!(std::env::consts::OS));
     props.insert("arch".into(), json!(std::env::consts::ARCH));
-    props.insert("metal_supported".into(), json!(cfg!(target_os = "macos")));
+    props.insert("analytics_schema".into(), json!(2));
     props.insert("source".into(), json!("rust_host"));
 
     json!({
@@ -301,13 +300,12 @@ pub(crate) fn init(app: &tauri::AppHandle) {
         .and_then(|state| state.snapshot_telemetry().ok())
         .unwrap_or_default();
     let disabled_by_env = is_disabled_by_env();
-    let config = resolve_config();
-    if cfg!(debug_assertions) && config.is_none() && !disabled_by_env {
-        tracing::warn!(
-            target: "telemetry",
-            "VITE_PUBLIC_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_PUBLIC_POSTHOG_KEY is configured"
-        );
-    }
+    // Native development windows can use the same project token as releases.
+    let config = if cfg!(debug_assertions) {
+        None
+    } else {
+        resolve_config()
+    };
     let state = Arc::new(TelemetryState::new(disabled_by_env, config, &prefs));
     spawn_worker(state.clone());
     app.manage(state);
@@ -350,19 +348,39 @@ fn take_unreported_panic(log_dir: &Path) -> Option<String> {
     Some(trimmed.chars().take(120).collect())
 }
 
+fn report_device(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<Arc<TelemetryState>>() else {
+        return;
+    };
+    if state.disabled_by_env
+        || state.config.is_none()
+        || !state
+            .inner
+            .lock()
+            .is_ok_and(|inner| inner.permits(Category::Analytics))
+    {
+        return;
+    }
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        state.capture_analytics("device_profiled", device::properties().await);
+    });
+}
+
 pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
     capture_analytics(
         app,
         "app_launched",
         json!({ "cold_start_ms": cold_start_ms }),
     );
+    report_device(app);
     if let Ok(log_dir) = app.path().app_log_dir()
         && let Some(state) = app.try_state::<Arc<TelemetryState>>()
     {
         let should_report_errors = state
             .inner
             .lock()
-            .map(|inner| inner.error_reporting_enabled && inner.install_id.is_some())
+            .map(|inner| inner.permits(Category::ErrorReport))
             .unwrap_or(false);
         if should_report_errors && let Some(panic_location) = take_unreported_panic(&log_dir) {
             state.capture_error(
@@ -409,6 +427,20 @@ mod tests {
         let queued = state.inner.lock().unwrap();
         assert_eq!(queued.queue.len(), 1);
         assert_eq!(queued.queue[0].event, "synthesis_failed");
+    }
+
+    #[test]
+    fn installation_change_cannot_relabel_pending_events() {
+        let mut prefs = enabled_prefs();
+        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        state.capture_analytics("app_launched", json!({}));
+        prefs.install_id = Some("another".into());
+        state.sync(&prefs);
+        assert!(state.pop_next().is_none());
+        prefs.install_id = Some(" ".into());
+        state.sync(&prefs);
+        state.capture_analytics("app_launched", json!({}));
+        assert!(state.pop_next().is_none());
     }
 
     #[test]

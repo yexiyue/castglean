@@ -3485,8 +3485,8 @@ msgstr "Background listening task"
 #~ msgstr "The following clip is not ready yet."
 
 #: src/components/settings/telemetry-privacy-fields.tsx
-msgid "向 PostHog 发送引导进度、功能使用频次、模型下载与合成耗时。新安装默认开启。"
-msgstr "Share setup progress, feature usage, and model download and synthesis times with PostHog. Enabled by default on new installs."
+msgid "向 PostHog 发送系统版本、整机与 CPU/GPU 型号、内存分档、引导与收听操作、模型下载与合成耗时。不含序列号、书名或音频。新安装默认开启。"
+msgstr "Share OS version, computer and CPU/GPU models, memory ranges, setup and listening activity, and model download and synthesis times with PostHog. Excludes serial numbers, book titles and audio. Enabled by default on new installs."
 
 #: src/components/settings/telemetry-privacy-fields.tsx
 msgid "向 PostHog 发送脱敏错误类型与分类代码，不含正文、路径或凭据。新安装默认开启。"

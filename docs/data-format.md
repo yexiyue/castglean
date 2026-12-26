@@ -374,3 +374,5 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 ## 应用状态中的采集偏好
 
 `app-state.json` v1 的 `telemetry` 保存 `analyticsEnabled`、`errorReportingEnabled`、`prompted` 和 `installId`。仅在文件不存在且未通过环境禁用时，宿主首次启动生成并保存随机安装 ID，默认开启两项采集。`prompted` 初始为 false，修改偏好或完成引导后为 true。旧文件缺失的开关按关闭处理，重置引导保留选择。读取失败时不启用采集。
+
+[收听分析事件](../openspec/changes/measure-listening-activation/validation.md)使用独立的 `analytics_schema=2`，不升级应用状态文件。设备产品型号、处理器型号、加速器型号、操作系统版本和内存分档仅用于获准的使用分析，不写入工程。收听时长里程碑仅在当前窗口内存中累计，撤回或切换安装身份后重置。

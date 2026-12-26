@@ -145,6 +145,15 @@ async fn checkpoint(
 ) -> anyhow::Result<()> {
     batch.items[index].chapter.stage = stage;
     batch.save(db).await?;
+    if stage.ready() {
+        crate::telemetry::capture_analytics(
+            app,
+            "listening_chapter_ready",
+            serde_json::json!({
+                "mode": batch.mode, "reused": stage == ChapterStage::Reused,
+            }),
+        );
+    }
     batch.notify(app);
     Ok(())
 }
@@ -206,6 +215,13 @@ async fn produce_ordered(
             };
             batch.items[index].chapter.error = Some(code.to_owned());
             checkpoint(app, db, batch, index, ChapterStage::Failed).await?;
+            crate::telemetry::capture_analytics(
+                app,
+                "listening_chapter_failed",
+                serde_json::json!({
+                    "mode": batch.mode, "reason": code,
+                }),
+            );
         }
     }
     Ok(())

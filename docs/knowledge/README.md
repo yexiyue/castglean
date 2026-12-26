@@ -1,5 +1,7 @@
 # 项目知识库
 
+[设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。
+
 [可变队列与收听位置](decisions/playback-bar-zones.md#2026-12-26-可变队列)记录制作排序、自动接播、定时与资源回收的边界。
 
 [共享推理环境](decisions/native-runtime.md)记录 ORT 会话、Candle 依赖与历史路由证据边界。

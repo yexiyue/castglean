@@ -84,7 +84,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 ## 开发
 
-当前开发版首次创建应用状态时默认开启匿名使用分析和自动错误报告，首次启动即可向 PostHog 上报。可在初始化向导或「设置 → 通用」分别关闭。启动前设置 `CASTGLEAN_TELEMETRY_DISABLED=1` 可禁用全部上报。已有偏好保持不变。
+首次创建应用状态时默认开启匿名使用分析和自动错误报告。配置了 PostHog 的发行构建可上报，开发调试窗口和测试夹具跳过采集。使用分析包括系统版本、整机和 CPU/推理加速器型号、内存分档、制作与收听里程碑。详见[事件口径与验收](openspec/changes/measure-listening-activation/validation.md)。可在初始化向导或「设置 → 通用」分别关闭。启动前设置 `CASTGLEAN_TELEMETRY_DISABLED=1` 可禁用全部上报。已有偏好保持不变。
 
 ```bash
 pnpm install        # 安装前端依赖

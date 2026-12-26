@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-26 [设备、激活与收听留存](../../openspec/changes/measure-listening-activation/tasks.md)已建立 PostHog 看板，新增采集逻辑在开发工作区完成自动化验证。历史事件只支持部分指标，新增事件的发行包上报和留存窗口待验证。
+
 2026-12-26 [章节断句与音色](../knowledge/decisions/narration-boundaries.md)更新了早期 120 字分段策略。单音色和多角色中文新计划共用规则优先的候选断点、由模型中心管理的可选 WeTTS Baker 韵律预测和 Nano 本地回读。D 版在 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 的中文单元上合并候选，按模型预算整段生成，缩短内部过长静音。
 
 2026-12-26 [单模型删除](../../openspec/changes/add-model-removal/tasks.md)进入验证。当前采用全局模型任务互斥，暂不支持并发删除、批量删除或自动淘汰。

@@ -19,8 +19,12 @@ import {
   type PlaybackUnit as Unit,
 } from "@/lib/chapter-playback";
 import { interruptedByPause } from "@/lib/media-playback";
-
 import { sleepAtChapterEnd } from "@/lib/sleep-timer";
+import {
+  captureAnalyticsEvent,
+  type ListeningContext,
+  sampleListeningTime,
+} from "@/lib/telemetry";
 import { finishListening } from "./use-listening-bookmark";
 
 const PROTOCOL = "chapter-audio";
@@ -69,7 +73,26 @@ const IDLE: ChapterPlayerState = {
   failed: false,
 };
 
+function confirmPlayback(session: Session) {
+  if (!session.listening || session.listeningStarted) return;
+  session.listeningStarted = true;
+  captureAnalyticsEvent("listening_started", session.listening);
+}
+
+function reportPlaybackFailure(
+  listening: ListeningContext | undefined,
+  reason: "media" | "plan",
+) {
+  if (listening)
+    captureAnalyticsEvent("listening_playback_failed", {
+      ...listening,
+      reason,
+    });
+}
+
 interface Session {
+  listening?: ListeningContext;
+  listeningStarted: boolean;
   continueBook: boolean;
   batchId?: string;
   follow: boolean;
@@ -191,6 +214,11 @@ export function useChapterPlayer(
     const session = sessionRef.current;
     const entry = entryRef.current;
     if (!audio || !session || !entry || pendingSeekRef.current !== null) return;
+    if (session.listeningStarted && !audio.paused && !audio.seeking)
+      sampleListeningTime(
+        entry.unit.pauseAfter == null ? entry : null,
+        audio.currentTime,
+      );
     const time = Math.min(entry.end, entry.start + audio.currentTime);
     const { unit } = entry;
     setState((current) => ({
@@ -226,6 +254,7 @@ export function useChapterPlayer(
     const session = sessionRef.current;
     const entry = entryRef.current;
     if (!session || !entry) return;
+    reportPlaybackFailure(session.listening, "media");
     const checkpoint = session.resume?.checkpoint;
     const offset = Math.max(
       0,
@@ -258,7 +287,13 @@ export function useChapterPlayer(
     patch({ failed: false });
     audio.play().then(
       () => {
-        if (request !== playRequestRef.current || !session.resume) return;
+        if (
+          request !== playRequestRef.current ||
+          sessionRef.current !== session
+        )
+          return;
+        confirmPlayback(session);
+        if (!session.resume) return;
         const { onStarted } = session.resume;
         session.resume = undefined;
         onStarted();
@@ -308,7 +343,9 @@ export function useChapterPlayer(
     if (!next || next.unit.mediaId == null) {
       releaseMedia();
       setState(IDLE);
-      if (session.gapIndex != null && current)
+      if (session.gapIndex != null && current) {
+        if (session.listening && session.listeningStarted)
+          captureAnalyticsEvent("listening_buffering", session.listening);
         patch({
           batchId: session.batchId,
           continueBook: session.continueBook,
@@ -319,7 +356,9 @@ export function useChapterPlayer(
           target: session.target,
           revision: session.revision,
         });
-      else if (current && (session.batchId || session.continueBook)) {
+      } else if (current && (session.batchId || session.continueBook)) {
+        if (session.listening && session.listeningStarted)
+          captureAnalyticsEvent("listening_finished", session.listening);
         finishListening(session.target);
         if (sleepAtChapterEnd()) return;
         const intent = chapterPlaybackIntent();
@@ -365,7 +404,11 @@ export function useChapterPlayer(
       on("play", () => {
         if (sessionRef.current) patch({ playing: true });
       });
+      const resetClock = () => sampleListeningTime(null, 0);
+      on("waiting", resetClock);
+      on("seeking", resetClock);
       on("pause", () => {
+        resetClock();
         cancelPausedChoice();
         if (sessionRef.current) patch({ playing: false });
       });
@@ -404,6 +447,7 @@ export function useChapterPlayer(
         follow = false,
         continueBook = false,
         clipOnly = false,
+        afterGap = false,
         resume,
         offsetMs = 0,
         pausedAt,
@@ -417,6 +461,7 @@ export function useChapterPlayer(
         follow?: boolean;
         continueBook?: boolean;
         clipOnly?: boolean;
+        afterGap?: boolean;
         resume?: GapResume;
         offsetMs?: number;
         pausedAt?: number;
@@ -455,9 +500,15 @@ export function useChapterPlayer(
         mode: status.run.mode,
         runId: status.run.id,
       };
+      const listening =
+        !clipOnly && (batchId || continueBook)
+          ? { mode: target.mode, batch: !!batchId }
+          : undefined;
       function failedPlan() {
+        if (!isCurrentRequest()) return;
+        reportPlaybackFailure(listening, "plan");
         // A queue error belongs to its button even when the old session is at a gap.
-        if (choice || !isCurrentRequest() || sessionRef.current) return;
+        if (choice || sessionRef.current) return;
         if (resume) {
           setState({ ...resume.checkpoint, failed: true });
           return;
@@ -467,6 +518,7 @@ export function useChapterPlayer(
           prepare: () =>
             prepare(unitIndex, status, {
               clipOnly,
+              afterGap,
               follow,
               continueBook,
               offsetMs,
@@ -515,6 +567,7 @@ export function useChapterPlayer(
             candidate.ended ||
             candidate.error
           ) {
+            if (isCurrentRequest()) reportPlaybackFailure(listening, "media");
             discardAudio(candidate);
             return false;
           }
@@ -523,6 +576,7 @@ export function useChapterPlayer(
           try {
             candidate.currentTime = local;
           } catch {
+            reportPlaybackFailure(listening, "media");
             discardAudio(candidate);
             return false;
           }
@@ -538,6 +592,8 @@ export function useChapterPlayer(
         claimChapterPlayback(audio, target.runId);
         retryRef.current = null;
         sessionRef.current = {
+          listening,
+          listeningStarted: afterGap && !!listening,
           continueBook: continueBook && !clipOnly,
           follow,
           batchId,
@@ -571,6 +627,7 @@ export function useChapterPlayer(
           pendingSeekRef.current = null;
           sourceIdRef.current = mediaId;
           candidate.muted = wasMuted;
+          confirmPlayback(sessionRef.current);
         } else {
           load(audio, mediaId, local, pausedAt === undefined);
         }

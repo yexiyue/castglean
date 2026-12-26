@@ -1483,6 +1483,7 @@ dependencies = [
  "url",
  "uuid",
  "vorbis-enc",
+ "windows-registry",
  "zip",
 ]
 

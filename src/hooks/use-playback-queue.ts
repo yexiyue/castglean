@@ -16,6 +16,7 @@ import {
   chapterPlaybackIntent,
   requestChapterPlayback,
 } from "@/lib/chapter-playback";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { useListeningManagement } from "./use-listening-management";
 
 export function hasVisibleListeningBatch(
@@ -53,8 +54,12 @@ export function usePlaybackQueue(
   const cursor = player.continuousControl;
   const [open, setPanelOpen] = useState(false);
   const [rangeProject, setRangeProject] = useState<string>();
-  function setOpen(next: boolean) {
+  function setOpen(next: boolean, hasBatch = hasVisibleBatch) {
     if (!next) setRangeProject(undefined);
+    if (next && !open)
+      captureAnalyticsEvent("listening_queue_opened", {
+        has_batch: hasBatch,
+      });
     setPanelOpen(next);
   }
   const playbackProject = cursor?.waiting
@@ -151,6 +156,14 @@ export function usePlaybackQueue(
         (player.continuousControl?.toggle ?? player.toggle)();
       return true;
     }
+    captureAnalyticsEvent("listening_chapter_selected", {
+      entry: open ? "queue" : override ? "directory" : "transport",
+      action: override?.restart
+        ? "restart"
+        : override?.bookmark
+          ? "resume"
+          : "play",
+    });
     const matchingBatch = [localPlan, batch].find(
       (plan) => plan?.projectId === targetProjectId,
     );
@@ -278,7 +291,7 @@ export function usePlaybackQueue(
     open,
     (next) => {
       setRangeProject(next ? local?.projectId : undefined);
-      setPanelOpen(next);
+      setOpen(next, hasVisibleListeningBatch(localPlan));
     },
     () => setRowError(null),
   );

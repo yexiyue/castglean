@@ -29,6 +29,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { commands } from "@/lib/bindings";
 import { cleanIdleRecordings } from "@/lib/chapter-playback";
 import { formatBytes } from "@/lib/models";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type Props = { projectId: string; activeRunId?: string; onChanged: () => void };
 type Scope = Parameters<typeof commands.listeningStoragePreview>[1];
@@ -145,9 +146,14 @@ function StorageOptions({
           activeRunId ?? null,
         ),
       );
+      captureAnalyticsEvent("listening_cleanup", {
+        scope,
+        outcome: failed ? "partial" : "success",
+      });
       setOutcome({ versions: plan.versions, failed });
       refresh();
     } catch (cause) {
+      captureAnalyticsEvent("listening_cleanup", { scope, outcome: "failed" });
       setError(
         cause === "busy"
           ? t`请先结束本书的生成或导出任务。`

@@ -1,10 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  type BatchEdit,
   type ListeningBatch_Serialize as Batch,
-  type ListeningLibrary_Serialize as Library,
+  type BatchEdit,
   commands,
+  type ListeningLibrary_Serialize as Library,
   type ListeningBookmark,
 } from "@/lib/bindings";
 import {
@@ -19,9 +19,21 @@ import {
   suspendPreparation,
 } from "@/lib/listening-ahead";
 import { startListeningRange } from "@/lib/listening-batch-start";
+import {
+  captureAnalyticsEvent,
+  type QueueAction,
+  trackQueueAction,
+} from "@/lib/telemetry";
 import type { ChapterPlayerSession } from "./use-chapter-player";
 import { writePosition } from "./use-listening-bookmark";
 import type { QueueWorkspace } from "./use-playback-queue";
+
+const aheadPresets: Record<number, "off" | "one" | "three" | "five"> = {
+  0: "off",
+  1: "one",
+  3: "three",
+  5: "five",
+};
 
 export type ListeningManagement = {
   activeRunId?: string;
@@ -156,7 +168,7 @@ export function useListeningManagement(
   }, [workspace]);
   if (!workspace) return;
   const { projectId, configuration, narrator } = workspace;
-  async function run(operation: () => Promise<void>) {
+  async function run(operation: () => Promise<void>, action?: QueueAction) {
     if (pending.current) return false;
     const serial = session.current;
     pending.current = true;
@@ -164,7 +176,8 @@ export function useListeningManagement(
     setError(null);
     clearError();
     try {
-      await operation();
+      if (action) await trackQueueAction(action, operation);
+      else await operation();
       if (serial === session.current) {
         refresh();
         void refreshBatch();
@@ -221,13 +234,15 @@ export function useListeningManagement(
       action = "listen";
     }
     const kind = action;
-    return run(async () => {
-      if (kind === "finish" || kind === "reset") {
+    if (kind === "finish" || kind === "reset") {
+      return run(async () => {
         await writePosition(() =>
           commands.listeningChange(projectId, { kind, chapterId }),
         );
-        return;
-      }
+        captureAnalyticsEvent("listening_history_changed", { action: kind });
+      });
+    }
+    return run(async () => {
       if (kind === "pause") {
         if (!batch) throw "conflict";
         await stopListeningBatch(projectId, batch.id);
@@ -295,7 +310,7 @@ export function useListeningManagement(
         if (at < 0 || !player.followPrepared) throw "conflict";
         player.followPrepared(projectId, receipt.id, at, chapterId);
       }
-    });
+    }, kind);
   };
   return {
     activeRunId: target?.runId,
@@ -318,6 +333,9 @@ export function useListeningManagement(
       void run(async () => {
         await commands.listeningChange(projectId, { kind: "ahead", count });
         preferencesChanged(projectId);
+        captureAnalyticsEvent("listening_ahead_changed", {
+          window: aheadPresets[count] ?? "custom",
+        });
       });
     },
   };

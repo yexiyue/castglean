@@ -27,7 +27,8 @@ export function TelemetryPrivacyFields({
   const { telemetry, telemetryDisabled, telemetrySaving, setTelemetry } =
     useOnboardingState();
   const interactive = desktop && !telemetryDisabled && !telemetrySaving;
-  const idPrefix = variant === "wizard" ? "setup-telemetry" : "settings-telemetry";
+  const idPrefix =
+    variant === "wizard" ? "setup-telemetry" : "settings-telemetry";
   const rowPadding = variant === "wizard" ? "py-3.5" : "py-4";
 
   const rows = (
@@ -39,7 +40,8 @@ export function TelemetryPrivacyFields({
           </FieldLabel>
           <FieldDescription>
             <Trans>
-              向 PostHog 发送引导进度、功能使用频次、模型下载与合成耗时。新安装默认开启。
+              向 PostHog 发送系统版本、整机与 CPU/GPU
+              型号、内存分档、引导与收听操作、模型下载与合成耗时。不含序列号、书名或音频。新安装默认开启。
             </Trans>
           </FieldDescription>
         </FieldContent>
@@ -62,7 +64,8 @@ export function TelemetryPrivacyFields({
           </FieldLabel>
           <FieldDescription>
             <Trans>
-              向 PostHog 发送脱敏错误类型与分类代码，不含正文、路径或凭据。新安装默认开启。
+              向 PostHog
+              发送脱敏错误类型与分类代码，不含正文、路径或凭据。新安装默认开启。
             </Trans>
           </FieldDescription>
         </FieldContent>
@@ -99,12 +102,14 @@ export function TelemetryPrivacyFields({
               </li>
               <li>
                 <Trans>
-                  绝不上报小说正文、书名、章节名、角色名、音频、API Key、HF Token 或本地文件路径。
+                  绝不上报小说正文、书名、章节名、角色名、音频、API Key、HF
+                  Token 或本地文件路径。
                 </Trans>
               </li>
               <li>
                 <Trans>
-                  随时可在「设置 → 通用」中关闭，关闭后立即停止上报并清空待发队列。
+                  随时可在「设置 →
+                  通用」中关闭，关闭后立即停止上报并清空待发队列。
                 </Trans>
               </li>
             </ul>

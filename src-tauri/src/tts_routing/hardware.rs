@@ -30,6 +30,9 @@ pub(crate) enum ComputeTier {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DeviceProfile {
     pub chip_name: Option<String>,
+    // CUDA replaces chip_name with the GPU. Keep the CPU label host-only.
+    #[serde(skip)]
+    pub cpu_model: Option<String>,
     pub accelerator: InferenceDevice,
     pub tier: ComputeTier,
     pub total_ram_gb: Option<f64>,
@@ -224,6 +227,7 @@ pub(crate) async fn detect_profile() -> DeviceProfile {
     .unwrap_or((None, None, None));
 
     let profile = DeviceProfile {
+        cpu_model: cpu_brand.clone(),
         chip_name: cpu_brand,
         accelerator: InferenceDevice::Cpu,
         tier: cpu_tier_from_ram(total_ram_bytes, available_ram_bytes),
@@ -300,19 +304,24 @@ fn read_host_ram_and_brand() -> (Option<u64>, Option<String>) {
     };
     let total_ram = (total_rc == 0 && total_size == size_of::<u64>() && total > 0).then_some(total);
 
+    (total_ram, mac_system_value(c"machdep.cpu.brand_string"))
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_system_value(key: &std::ffi::CStr) -> Option<String> {
     let mut buf = [0_u8; 256];
     let mut size = buf.len();
-    // SAFETY: C string literal is NUL-terminated and buf/size are valid writable pointers.
-    let brand_rc = unsafe {
+    // SAFETY: key is NUL-terminated and buf/size are valid writable pointers.
+    let rc = unsafe {
         libc::sysctlbyname(
-            c"machdep.cpu.brand_string".as_ptr(),
+            key.as_ptr(),
             buf.as_mut_ptr().cast(),
             &raw mut size,
             std::ptr::null_mut(),
             0,
         )
     };
-    let brand = if brand_rc == 0 && size > 0 {
+    if rc == 0 && size > 0 {
         let len = buf[..size.min(buf.len())]
             .iter()
             .position(|&b| b == 0)
@@ -324,9 +333,7 @@ fn read_host_ram_and_brand() -> (Option<u64>, Option<String>) {
             .map(str::to_owned)
     } else {
         None
-    };
-
-    (total_ram, brand)
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

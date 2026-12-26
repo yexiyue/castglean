@@ -260,6 +260,19 @@ pub(crate) async fn start_batch(
         && prefs.mode != Some(ChapterAudioMode::MultiRole);
     let playback = request.target.requests_playback();
     let mut record = admit_batch(db.inner(), request, prefs, assistant).await?;
+    // Idempotent retries return above, so each accepted request counts only once.
+    crate::telemetry::capture_analytics(
+        &app,
+        "listening_batch_accepted",
+        serde_json::json!({
+            "mode": record.mode,
+            "playback_requested": playback,
+            "assistant": assistant.is_some(),
+            "chapter_band": match record.items.len() {
+                1 => "one", 2..=5 => "2_5", 6..=10 => "6_10", _ => "11_plus"
+            },
+        }),
+    );
     // The batch is durable. A failed preference write must not orphan or resubmit it.
     if switch_mode {
         record.settings_save_failed = book_audio_settings(

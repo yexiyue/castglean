@@ -84,6 +84,7 @@ export function useBufferedPlayback(
         if (next?.mediaId) {
           const started = await start(next.index, status, {
             follow: true,
+            afterGap: true,
             continueBook,
             batchId,
             allowed: () => live && chapterPlaybackIntent() === expected,

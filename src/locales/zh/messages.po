@@ -3485,8 +3485,8 @@ msgstr "后台收听任务"
 #~ msgstr "后续片段尚未生成。"
 
 #: src/components/settings/telemetry-privacy-fields.tsx
-msgid "向 PostHog 发送引导进度、功能使用频次、模型下载与合成耗时。新安装默认开启。"
-msgstr "向 PostHog 发送引导进度、功能使用频次、模型下载与合成耗时。新安装默认开启。"
+msgid "向 PostHog 发送系统版本、整机与 CPU/GPU 型号、内存分档、引导与收听操作、模型下载与合成耗时。不含序列号、书名或音频。新安装默认开启。"
+msgstr "向 PostHog 发送系统版本、整机与 CPU/GPU 型号、内存分档、引导与收听操作、模型下载与合成耗时。不含序列号、书名或音频。新安装默认开启。"
 
 #: src/components/settings/telemetry-privacy-fields.tsx
 msgid "向 PostHog 发送脱敏错误类型与分类代码，不含正文、路径或凭据。新安装默认开启。"

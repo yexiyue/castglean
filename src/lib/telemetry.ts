@@ -1,6 +1,12 @@
+import { isTauri } from "@tauri-apps/api/core";
 import posthog from "posthog-js/dist/module.no-external";
-import type { TelemetryPreferences_Serialize } from "@/lib/bindings";
-import { desktop } from "@/lib/local-projects";
+import type {
+  BatchEdit,
+  ChapterAudioMode,
+  ListeningStorageScope,
+  TelemetryPreferences_Serialize,
+} from "@/lib/bindings";
+import { version } from "../../package.json";
 
 const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 const KNOWN_STATIC_ROUTES = new Set([
@@ -20,7 +26,42 @@ export type FrontendExceptionCategory =
 
 export type SetupEndpointType = "official" | "mirror" | "custom";
 
+export type ListeningContext = { mode: ChapterAudioMode; batch: boolean };
+export type QueueAction =
+  | BatchEdit["kind"]
+  | "prepare"
+  | "listen"
+  | "pause"
+  | "continue";
 export type FrontendAnalyticsEvents = {
+  listening_chapter_selected: {
+    entry: "directory" | "queue" | "transport";
+    action: "play" | "restart" | "resume";
+  };
+  listening_started: ListeningContext;
+  listening_milestone: { minutes: 1 | 5 | 15 };
+  listening_finished: ListeningContext;
+  listening_buffering: ListeningContext;
+  listening_playback_failed: ListeningContext & { reason: "plan" | "media" };
+  listening_queue_opened: { has_batch: boolean };
+  listening_queue_action: { action: QueueAction };
+  listening_queue_result: {
+    action: QueueAction;
+    outcome: "success" | "failed";
+  };
+  listening_history_changed: { action: "finish" | "reset" };
+  listening_ahead_changed: {
+    window: "off" | "one" | "three" | "five" | "custom";
+  };
+  listening_timer_set: {
+    timer_type: "minutes" | "chapters";
+    stop_generation: boolean;
+  };
+  listening_cleanup: {
+    scope: ListeningStorageScope;
+    outcome: "success" | "partial" | "failed";
+  };
+
   setup_started: Record<string, never>;
   setup_step_viewed: { step: number; step_name: string };
   setup_endpoint_saved: { endpoint_type: SetupEndpointType };
@@ -49,7 +90,6 @@ interface RuntimeState {
   initialized: boolean;
   analyticsEnabled: boolean;
   errorReportingEnabled: boolean;
-  disabled: boolean;
   installId: string | null;
 }
 
@@ -57,7 +97,6 @@ const runtime: RuntimeState = {
   initialized: false,
   analyticsEnabled: false,
   errorReportingEnabled: false,
-  disabled: false,
   installId: null,
 };
 
@@ -69,7 +108,7 @@ function readEnv(
 }
 
 function isFixtureOrTestRuntime(): boolean {
-  if (import.meta.env.MODE === "test") return true;
+  if (import.meta.env.DEV || import.meta.env.MODE === "test") return true;
   if (typeof window === "undefined") return true;
   const search = window.location?.search ?? "";
   if (search.includes("fixture") || search.includes("onboardingCompleted")) {
@@ -97,18 +136,19 @@ export function sanitizeRoutePath(rawPath: string): string {
 
 export function sanitizeErrorStack(rawStack: string | undefined): string {
   if (!rawStack) return "";
-  const lines = rawStack.split("\n").slice(0, 8);
-  return lines
-    .map((line) =>
-      line
-        .replace(/(?:https?|tauri|asset|file):\/\/[^\s)]+/gi, "<app>")
-        .replace(/\/(?:Users|Volumes|home|var|private|tmp)\/[^\s):]+/g, "<path>")
-        .replace(/[A-Za-z]:\\[^\s):]+/g, "<path>")
-        .trim(),
-    )
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 1200);
+  // Error messages and function names can include book text. Keep frame positions only.
+  return rawStack
+    .split("\n")
+    .flatMap((line) => {
+      const location = /:(\d{1,9}:\d{1,9})\)?\s*$/.exec(line);
+      if (!location) return [];
+      const origin = /(?:https?|tauri|asset|file):\/\//i.test(line)
+        ? "<app>"
+        : "<path>";
+      return [`${origin}:${location[1]}`];
+    })
+    .slice(0, 8)
+    .join("\n");
 }
 
 export function classifyEndpointType(
@@ -120,11 +160,20 @@ export function classifyEndpointType(
   return "custom";
 }
 
-function ensurePostHogInitialized(installId: string): boolean {
+function canSend(event: string) {
+  if (!runtime.installId) return false;
+  if (event === "$exception") return runtime.errorReportingEnabled;
+  return (
+    runtime.analyticsEnabled &&
+    (!event.startsWith("$") || event === "$pageview")
+  );
+}
+
+function ensurePostHogInitialized(): boolean {
   if (runtime.initialized) {
     return true;
   }
-  if (!desktop || isFixtureOrTestRuntime() || runtime.disabled) {
+  if (!isTauri() || isFixtureOrTestRuntime()) {
     return false;
   }
   const apiKey = readEnv("VITE_PUBLIC_POSTHOG_KEY");
@@ -136,6 +185,8 @@ function ensurePostHogInitialized(installId: string): boolean {
   posthog.init(apiKey, {
     api_host: apiHost,
     autocapture: false,
+    advanced_disable_flags: true,
+    request_batching: false,
     disable_session_recording: true,
     disable_external_dependency_loading: true,
     capture_pageview: false,
@@ -144,22 +195,37 @@ function ensurePostHogInitialized(installId: string): boolean {
     opt_out_capturing_by_default: true,
     person_profiles: "identified_only",
     before_send: (event) => {
-      if (!event) return null;
-      const props = event.properties ?? {};
-      const route =
-        typeof props.route_template === "string"
-          ? props.route_template
-          : sanitizeRoutePath(window.location?.pathname ?? "/");
+      if (!event || !canSend(event.event)) return null;
+      const props = event.properties;
+      if (props?.source !== "web_frontend") return null;
+      const route = sanitizeRoutePath(
+        props.route_template ?? window.location.pathname,
+      );
+      if (props.route_template != null) props.route_template = route;
+      props.app_version = version;
+      props.analytics_schema = 2;
       props.$current_url = route;
       props.$pathname = route;
-      delete props.$host;
-      delete props.$referrer;
-      delete props.$referring_domain;
-      event.properties = props;
+      delete event.$set;
+      delete event.$set_once;
+      // Discard SDK attribution including previous initial URLs and query parameters.
+      for (const key of Object.keys(props)) {
+        if (
+          key.startsWith("$initial_") ||
+          [
+            "$set",
+            "$set_once",
+            "$host",
+            "$referrer",
+            "$referring_domain",
+            "$title",
+          ].includes(key)
+        )
+          delete props[key];
+      }
       return event;
     },
   });
-  posthog.identify(installId);
   runtime.initialized = true;
   return true;
 }
@@ -168,75 +234,118 @@ export function syncTelemetryState(
   prefs: TelemetryPreferences_Serialize,
   disabled: boolean,
 ): void {
-  runtime.analyticsEnabled = prefs.analyticsEnabled;
-  runtime.errorReportingEnabled = prefs.errorReportingEnabled;
-  runtime.disabled = disabled;
-  runtime.installId = prefs.installId;
-
-  const anyEnabled =
-    !disabled && (prefs.analyticsEnabled || prefs.errorReportingEnabled);
-
-  if (!anyEnabled || !prefs.installId) {
-    if (runtime.initialized) {
-      posthog.opt_out_capturing();
+  const id = disabled ? null : prefs.installId?.trim() || null;
+  const analytics = !!id && prefs.analyticsEnabled;
+  const errors = !!id && prefs.errorReportingEnabled;
+  if (!analytics || id !== runtime.installId)
+    listeningTime = newListeningTime();
+  runtime.analyticsEnabled = analytics;
+  runtime.errorReportingEnabled = errors;
+  const nextId = analytics || errors ? id : null;
+  if (nextId === runtime.installId) return;
+  runtime.installId = null;
+  try {
+    if (!nextId) {
+      if (runtime.initialized) posthog.opt_out_capturing();
+    } else if (ensurePostHogInitialized()) {
+      posthog.opt_in_capturing();
+      posthog.identify(nextId);
+      runtime.installId = nextId;
     }
-    return;
+  } catch {
+    // Keep reporting disabled on SDK failure. Local preferences must still be usable.
   }
+}
 
-  if (!ensurePostHogInitialized(prefs.installId)) {
-    return;
+function capture(event: string, properties: Record<string, unknown>) {
+  if (!canSend(event)) return;
+  try {
+    posthog.capture(event, { ...properties, source: "web_frontend" });
+  } catch {
+    // Analytics must never interrupt the user's operation.
   }
-  posthog.identify(prefs.installId);
-  posthog.opt_in_capturing();
 }
 
 export function capturePageview(pathname: string): void {
-  if (!runtime.initialized || runtime.disabled || !runtime.analyticsEnabled) {
-    return;
-  }
-  const route = sanitizeRoutePath(pathname);
-  posthog.capture("$pageview", {
-    $current_url: route,
-    $pathname: route,
-    route_template: route,
-    source: "web_frontend",
-  });
+  capture("$pageview", { route_template: sanitizeRoutePath(pathname) });
 }
 
 export function captureAnalyticsEvent<K extends keyof FrontendAnalyticsEvents>(
   event: K,
   properties: FrontendAnalyticsEvents[K],
 ): void {
-  if (!runtime.initialized || runtime.disabled || !runtime.analyticsEnabled) {
-    return;
+  capture(event, properties);
+}
+
+export async function trackQueueAction(
+  action: QueueAction,
+  operation: () => Promise<unknown>,
+) {
+  captureAnalyticsEvent("listening_queue_action", { action });
+  let outcome: "success" | "failed" = "failed";
+  try {
+    await operation();
+    outcome = "success";
+  } finally {
+    captureAnalyticsEvent("listening_queue_result", { action, outcome });
   }
-  posthog.capture(event, {
-    ...properties,
-    source: "web_frontend",
-  });
+}
+
+// Count only short intervals of confirmed playback, across chapters in one
+// app window. Ignore seek jumps, suspended windows and time spent buffering.
+const milestones = [1, 5, 15] as const;
+function newListeningTime() {
+  return {
+    elapsed: 0,
+    next: 0,
+    at: 0,
+    position: 0,
+    source: null as object | null,
+  };
+}
+let listeningTime = newListeningTime();
+export function sampleListeningTime(
+  source: object | null,
+  position: number,
+  now = performance.now(),
+) {
+  if (!runtime.installId || !runtime.analyticsEnabled) return;
+  const clock = listeningTime;
+  const minutes = milestones[clock.next];
+  if (!minutes) return;
+  if (source && source === clock.source) {
+    const wall = now - clock.at;
+    const media = (position - clock.position) * 1000;
+    if (wall > 0 && wall <= 2000 && media > 0 && media <= wall * 4 + 100) {
+      clock.elapsed += Math.min(wall, media);
+      if (clock.elapsed >= minutes * 60000) {
+        clock.next++;
+        captureAnalyticsEvent("listening_milestone", { minutes });
+      }
+    }
+  }
+  clock.at = now;
+  clock.position = position;
+  clock.source = source;
 }
 
 export function captureFrontendException(
   error: unknown,
   category: FrontendExceptionCategory,
 ): void {
-  if (
-    !runtime.initialized ||
-    runtime.disabled ||
-    !runtime.errorReportingEnabled
-  ) {
-    return;
-  }
+  if (!runtime.installId || !runtime.errorReportingEnabled) return;
+  const name = error instanceof Error ? error.name : "";
   const errName =
-    error instanceof Error && error.name ? error.name.slice(0, 64) : "Error";
-  const stack =
-    error instanceof Error ? sanitizeErrorStack(error.stack) : "";
+    /^(Type|Range|Syntax|Reference|URI|Eval|Aggregate)?Error$/.test(name)
+      ? name
+      : "Error";
+  const stack = error instanceof Error ? sanitizeErrorStack(error.stack) : "";
   const route = sanitizeRoutePath(
     typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/",
   );
 
   // Never transmit raw error.message because it may contain user text, paths, or credentials.
-  posthog.capture("$exception", {
+  capture("$exception", {
     $exception_list: [
       {
         type: errName,
@@ -251,14 +360,13 @@ export function captureFrontendException(
     error_type: errName,
     sanitized_stack: stack || undefined,
     route_template: route,
-    source: "web_frontend",
   });
 }
 
 export function _resetTelemetryRuntimeForTest(): void {
+  listeningTime = newListeningTime();
   runtime.initialized = false;
   runtime.analyticsEnabled = false;
   runtime.errorReportingEnabled = false;
-  runtime.disabled = false;
   runtime.installId = null;
 }

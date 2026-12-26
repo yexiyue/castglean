@@ -24,6 +24,7 @@ import {
   startSleepTimer,
   subscribeSleepTimer,
 } from "@/lib/sleep-timer";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 export function SleepTimer() {
   const { t, i18n } = useLingui();
@@ -38,6 +39,10 @@ export function SleepTimer() {
   const valid = Number.isSafeInteger(chapters) && chapters > 0;
   const start = (choice: Parameters<typeof startSleepTimer>[0]) => {
     startSleepTimer(choice);
+    captureAnalyticsEvent("listening_timer_set", {
+      timer_type: "minutes" in choice ? "minutes" : "chapters",
+      stop_generation: sleepTimerSnapshot().stopGeneration,
+    });
     setOpen(false);
   };
   let status = "";
