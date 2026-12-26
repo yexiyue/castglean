@@ -29,11 +29,13 @@ try {
       page.url(),
     ).href,
   );
-  const list = page.getByRole("listitem");
+  const dialog = page.getByRole("dialog");
+  const list = dialog.getByRole("listitem");
+  await expect(list.getByText(catalog.voices[0].name, { exact: true })).toBeVisible({ timeout: 30000 });
+  await dialog.locator("input").first().fill("");
   for (const { name } of catalog.voices) {
     await expect(list.getByText(name, { exact: true })).toHaveCount(1, { timeout: 30000 });
   }
-  await expect(list.getByText(catalog.voices[0].name, { exact: true })).toBeVisible();
   console.log(`Installed WebView2 rendered all ${catalog.voices.length} voices from catalog ${catalog.release}.`);
 } finally {
   await browser.close();
