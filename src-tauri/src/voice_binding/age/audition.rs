@@ -2,7 +2,7 @@
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires cached Qwen CustomVoice and VoxCPM2 Q8 on Metal"]
 async fn age_audition_pair() -> anyhow::Result<()> {
-    use crate::engine::{PcmBudget, SynthVoice, encode_wav};
+    use crate::engine::{SynthVoice, SynthesisMode, encode_wav};
     use talechime::{Device, Engine, ModelOptions, Registry, ResourceStatus};
     talechime::run_local(async {
         let root = tempfile::tempdir()?;
@@ -47,7 +47,7 @@ async fn age_audition_pair() -> anyhow::Result<()> {
                     "你先回去吧，等天亮了，我自己去渡口。",
                     None,
                     Default::default(),
-                    PcmBudget::Short,
+                    SynthesisMode::Preview,
                     &mut cancel,
                 )
                 .await

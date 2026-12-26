@@ -1,5 +1,6 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
 use super::{EngineState, asr, designs, emotion, voice_models};
+use crate::prosody;
 use serde::Serialize;
 use talechime::{Registry, ResourceInventory, ResourcePlan, ResourceStatus};
 use tokio::sync::mpsc;
@@ -19,12 +20,17 @@ pub(super) enum Target {
 pub(super) enum Analysis {
     Emotion,
     Asr,
+    Prosody,
     Voice(voice_models::Model),
 }
 
 impl Analysis {
+    pub(super) const FIXED: [Self; 3] = [Self::Emotion, Self::Asr, Self::Prosody];
+
     pub(super) fn resolve(backend: &str, id: &str) -> Option<Self> {
-        if emotion::matches(backend, id) {
+        if prosody::matches(backend, id) {
+            Some(Self::Prosody)
+        } else if emotion::matches(backend, id) {
             Some(Self::Emotion)
         } else if asr::matches(backend, id) {
             Some(Self::Asr)
@@ -34,6 +40,7 @@ impl Analysis {
     }
     pub(super) fn descriptor(self) -> (&'static str, &'static str, talechime::PinnedManifest) {
         match self {
+            Self::Prosody => (prosody::BACKEND, prosody::MODEL, prosody::MANIFEST),
             Self::Emotion => (emotion::BACKEND, emotion::MODEL, emotion::MANIFEST),
             Self::Asr => (
                 asr::BACKEND,
@@ -49,6 +56,9 @@ impl Analysis {
                 .verify(cache)
                 .await
                 .map_err(|_| "音色分析模型文件缺失、损坏或无法运行".into()),
+            Self::Prosody => prosody::verify(cache)
+                .await
+                .map_err(|_| "韵律预测模型文件缺失、损坏或无法加载".into()),
             Self::Emotion => emotion::verify(cache)
                 .await
                 .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into()),

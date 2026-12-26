@@ -42,7 +42,7 @@ pub(super) async fn model_facts<F>(
     voices: Vec<&VoiceRef>,
     style_start: Option<u32>,
     select: F,
-) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + use<F>, ChapterAudioError>
+) -> Result<impl Fn(&str, &str) -> Option<ModelFacts> + Send + 'static + use<F>, ChapterAudioError>
 where
     F: Fn(&crate::engine::ModelEntry, &str) -> Result<InferenceDevice, ChapterAudioBlockerKind>,
 {
@@ -196,11 +196,7 @@ pub(crate) async fn build(
         .filter(|chapter| !chapter.is_empty())
         .ok_or(ChapterAudioError::InvalidData)?;
 
-    let style = |choices| PlanOptions {
-        choices,
-        overrides: &overrides,
-        auto_style,
-    };
+    let cache = engine.download_config().ok().map(|c| c.cache_dir);
     let style_start = auto_style.then_some(binding.start);
     let language = crate::tts_routing::Language::of(chapter);
     let select =
@@ -219,13 +215,22 @@ pub(crate) async fn build(
         } else {
             library::Choices::new()
         };
-        return Ok(assemble_narrator(
-            &text,
-            &binding,
-            voice,
-            facts,
-            style(&choices),
-        ));
+        return tokio::task::spawn_blocking(move || {
+            assemble_narrator(
+                &text,
+                &binding,
+                voice,
+                facts,
+                PlanOptions {
+                    cache: cache.as_deref(),
+                    choices: &choices,
+                    overrides: &overrides,
+                    auto_style,
+                },
+            )
+        })
+        .await
+        .map_err(|_| ChapterAudioError::ReadFailed);
     }
     let Some(state) = crate::chapter_analysis::analysis_state(db, project_id, chapter_id).await?
     else {
@@ -318,17 +323,26 @@ pub(crate) async fn build(
     }));
     let multirole_style_start = style_start.filter(|_| version.format_version < 4);
     let facts = model_facts(engine, voices, multirole_style_start, select).await?;
-    Ok(assemble_multirole(
-        &text,
-        &binding,
-        &version.id,
-        &version.segments,
-        Casting {
-            characters: &characters,
-            bindings: &bindings,
-            group_settings: &group_settings,
-        },
-        facts,
-        style(&choices),
-    ))
+    tokio::task::spawn_blocking(move || {
+        assemble_multirole(
+            &text,
+            &binding,
+            &version.id,
+            &version.segments,
+            Casting {
+                characters: &characters,
+                bindings: &bindings,
+                group_settings: &group_settings,
+            },
+            facts,
+            PlanOptions {
+                cache: cache.as_deref(),
+                choices: &choices,
+                overrides: &overrides,
+                auto_style,
+            },
+        )
+    })
+    .await
+    .map_err(|_| ChapterAudioError::ReadFailed)
 }

@@ -22,6 +22,12 @@ pub(crate) enum Language {
     Unknown,
 }
 
+pub(crate) fn is_han(c: char) -> bool {
+    matches!(c as u32,
+            0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff |
+            0x20000..=0x2a6df | 0x2a700..=0x2ee5f | 0x2f800..=0x2fa1f | 0x30000..=0x3347f)
+}
+
 impl Language {
     const SAMPLE_CHARS: usize = 80;
 
@@ -34,7 +40,7 @@ impl Language {
         let (mut han, mut latin, mut other) = (0, 0, 0);
         for character in text.chars() {
             match character {
-                '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}' => han += 1,
+                c if is_han(c) => han += 1,
                 'a'..='z' | 'A'..='Z' => latin += 1,
                 '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}' => return Self::Other,
                 character if character.is_alphabetic() => other += 1,

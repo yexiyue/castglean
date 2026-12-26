@@ -125,6 +125,7 @@ async fn render(
             }
             let preview = synth
                 .synthesize(Utterance {
+                    continuous: false,
                     text: "车到了，我们走吧。",
                     voice: &unit.voice,
                     reference: config.reference.as_ref(),

@@ -2,6 +2,8 @@
 
 用本地语音模型把 TXT 做成有声书。可以直接听第一章，也可以给角色分配声音、重录台词，最后导出整章 WAV。
 
+开发版中文章节对 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 统一规划连续朗读单元，合成后压缩过长的内部静音。可在模型中心的分析模型中下载 WeTTS Baker 辅助长句断句，Nano 可通过本地回读复核漏读。见[安装与适用范围](docs/knowledge/decisions/narration-boundaries.md)。
+
 **[下载 CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0)** · [macOS Apple Silicon](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.1.0/SHA256SUMS)
 
 首版 Mac 应用使用临时签名，未经 Apple 公证。Windows 应用和安装器未签名。Gatekeeper 或 SmartScreen 可能拦截安装。两个平台的应用内更新均使用正式渠道的独立密钥签名。候选版工程不会自动迁移，请先备份数据。

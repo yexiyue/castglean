@@ -20,6 +20,7 @@ mod llm;
 mod logging;
 mod novel_import;
 mod project;
+mod prosody;
 mod request_registry;
 mod setup;
 mod storage;

@@ -104,8 +104,19 @@ impl CudaClient {
         }
     }
 
-    pub(crate) async fn synthesize(&mut self, text: String, voice: String) -> anyhow::Result<Pcm> {
-        let outcome = self.request(Command::Synthesize { text, voice }).await?;
+    pub(crate) async fn synthesize(
+        &mut self,
+        text: String,
+        voice: String,
+        planned: bool,
+    ) -> anyhow::Result<Pcm> {
+        let outcome = self
+            .request(Command::Synthesize {
+                text,
+                voice,
+                planned,
+            })
+            .await?;
         ensure!(matches!(outcome, Outcome::Audio), "CUDA synthesis failed");
         let scratch = self.scratch.as_ref().context("CUDA worker is closed")?;
         let scratch = scratch.path().to_owned();

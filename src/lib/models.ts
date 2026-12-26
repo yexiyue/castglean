@@ -40,6 +40,7 @@ export function designEngines(entries: ModelEntry[]) {
 }
 
 export function analysisCapability(entry: ModelEntry) {
+  if (entry.purpose === "prosody") return msg`中文韵律预测`;
   if (entry.purpose === "asr") return msg`语音转写`;
   if (entry.purpose === "voice_analysis") {
     if (entry.model === "speaker-ecapa") return msg`声线特征提取`;

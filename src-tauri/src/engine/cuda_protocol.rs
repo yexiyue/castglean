@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 pub const BACKEND: &str = "kokoro";
 pub const MODEL: &str = "1.1-zh-g2pw";
 pub const MAX_FRAME: usize = 64 * 1024;
@@ -20,8 +20,15 @@ pub struct Request {
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     Probe,
-    Load { model: String, hub_cache: PathBuf },
-    Synthesize { text: String, voice: String },
+    Load {
+        model: String,
+        hub_cache: PathBuf,
+    },
+    Synthesize {
+        text: String,
+        voice: String,
+        planned: bool,
+    },
     Shutdown,
 }
 

@@ -134,7 +134,7 @@ pub(crate) async fn remove_model(
 
 fn pinned() -> Vec<talechime::PinnedManifest> {
     use preparation::Analysis;
-    [Analysis::Emotion, Analysis::Asr]
+    Analysis::FIXED
         .into_iter()
         .chain(super::voice_models::all().map(Analysis::Voice))
         .map(|kind| kind.descriptor().2)
@@ -202,6 +202,9 @@ async fn process(
         if !report.complete && (report.removed_bytes == 0 || report.remaining_bytes == 0) {
             return Err(RemovalError::Failed);
         }
+        if crate::prosody::matches(owner, variant) {
+            crate::prosody::unload();
+        }
         Ok(ModelRemoval {
             token: String::new(),
             path,
@@ -246,6 +249,132 @@ mod tests {
             assert_eq!(alias("design", id), Some(format!("{owner}/{variant}")));
             assert_eq!(alias(owner, variant), Some(format!("design/{id}")));
         }
+    }
+
+    fn prosody_host(root: &std::path::Path) -> EngineState {
+        EngineState::new(
+            root.join("settings.json"),
+            root.join("hub"),
+            root.join("data"),
+            root.join("cache"),
+        )
+    }
+
+    #[tokio::test]
+    async fn wetts_is_optional_and_only_managed_as_analysis() -> anyhow::Result<()> {
+        use crate::{
+            engine::{ModelPurpose, ResourceKey, ResourceState, catalog},
+            prosody::{BACKEND, MANIFEST, MODEL},
+        };
+        let dir = tempfile::tempdir()?;
+        let state = prosody_host(dir.path());
+        let registry = state.registry()?;
+        assert_eq!(ResourceKey::model(BACKEND, MODEL), ResourceKey::Prosody);
+        assert!(ResourceKey::Prosody.valid());
+        assert!(
+            !ResourceKey::Synthesis {
+                backend: BACKEND.into(),
+                model: MODEL.into()
+            }
+            .valid()
+        );
+        assert!(preparation::Target::resolve(&registry, BACKEND, Some("unknown")).is_err());
+        let rows = catalog::resource_entries(&state, |_, _| {}).await?;
+        let entry = rows.iter().find(|row| row.backend == BACKEND).unwrap();
+        assert_eq!(entry.purpose, ModelPurpose::Prosody);
+        assert!(matches!(entry.resource, ResourceState::Missing { .. }));
+        assert!(!entry.capabilities.preset && !entry.capabilities.reference_cloning);
+        assert!(
+            catalog::list_models(&state)
+                .await?
+                .iter()
+                .all(|row| row.backend != BACKEND)
+        );
+        let plan = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
+        assert_eq!(plan.download_bytes, 430644758.);
+        let hub = registry.downloads().cache_dir();
+        assert!(crate::prosody::boundaries(hub, "缺失时不下载").is_empty());
+        assert!(!MANIFEST.present(hub));
+        assert!(pinned().iter().any(|m| m.revision == MANIFEST.revision));
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "downloads the pinned WeTTS snapshot into a temporary Hub"]
+    async fn wetts_download_with_confirmed_plan() -> anyhow::Result<()> {
+        use crate::prosody::{BACKEND, MODEL};
+        let dir = tempfile::tempdir()?;
+        let state = prosody_host(dir.path());
+        state.settings.lock().unwrap().download_endpoint =
+            std::env::var("CASTGLEAN_TEST_ENDPOINT").ok();
+        let registry = state.registry()?;
+        let model = preparation::Target::resolve(&registry, BACKEND, Some(MODEL))?;
+        let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
+        let (confirmed, transfer) = model
+            .plan_download(&registry, &state.download_config()?)
+            .await?;
+        assert_eq!(confirmed.fingerprint, preview.fingerprint);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let progress = async {
+            let mut seen = false;
+            while let Some(event) = rx.recv().await {
+                if matches!(event, talechime::Event::ModelProgress { .. }) {
+                    seen = true;
+                }
+            }
+            seen
+        };
+        let (result, seen) = tokio::join!(transfer.prepare(tx), progress);
+        result?;
+        assert!(seen);
+        assert_eq!(
+            preparation::plan(&state, BACKEND, Some(MODEL))
+                .await?
+                .download_bytes,
+            0.
+        );
+        model.verify().await.map_err(anyhow::Error::msg)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the model center WeTTS Baker snapshot in HF_HUB_CACHE"]
+    async fn wetts_verify_predict_and_remove_in_isolated_hub() -> anyhow::Result<()> {
+        use crate::prosody::{self, BACKEND, MANIFEST, MODEL};
+        let dir = tempfile::tempdir()?;
+        let state = prosody_host(dir.path());
+        let registry = state.registry()?;
+        let cache = registry.downloads().cache_dir();
+        let source = std::path::PathBuf::from(std::env::var_os("HF_HUB_CACHE").unwrap());
+        let snapshot = cache
+            .join(format!("models--{}", MANIFEST.repo.replace('/', "--")))
+            .join("snapshots")
+            .join(MANIFEST.revision);
+        for file in MANIFEST.files {
+            let dest = snapshot.join(file.name);
+            std::fs::create_dir_all(dest.parent().unwrap())?;
+            std::fs::copy(MANIFEST.cached_path(&source, file.name)?.unwrap(), dest)?;
+        }
+        let model = preparation::Target::resolve(&registry, BACKEND, Some(MODEL))?;
+        assert_eq!(
+            preparation::plan(&state, BACKEND, Some(MODEL))
+                .await?
+                .download_bytes,
+            0.
+        );
+        model.verify().await.map_err(anyhow::Error::msg)?;
+        let text = "他站在窗前望着远处渐渐消失在夜色中的身影，心里忽然涌起一种说不出的悲凉。";
+        assert!(!prosody::boundaries(cache, text).is_empty());
+        let plan = registry
+            .removal_plan(target(BACKEND, MODEL), &pinned())
+            .await?;
+        let report = registry.execute_removal(&plan).await?;
+        assert!(report.complete);
+        assert!(!MANIFEST.present(cache));
+        assert!(prosody::boundaries(cache, text).is_empty());
+        assert!(MANIFEST.present(&source));
+        prosody::unload();
+        Ok(())
     }
 
     #[tokio::test]

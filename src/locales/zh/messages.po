@@ -1039,6 +1039,10 @@ msgstr "中年"
 msgid "中文"
 msgstr "中文"
 
+#: src/lib/models.ts
+msgid "中文韵律预测"
+msgstr "中文韵律预测"
+
 #: src/components/projects/import-file-row.tsx
 msgid "中间"
 msgstr "中间"
@@ -3301,6 +3305,10 @@ msgstr "可选，本地服务可留空"
 #: src/components/settings/llm-model-catalog.tsx
 msgid "可选模型"
 msgstr "可选模型"
+
+#: src/components/models/model-center.tsx
+msgid "可选模型。中文长句缺少合适的标点时，预测停顿位置。未下载时仍可按规则断句。"
+msgstr "可选模型。中文长句缺少合适的标点时，预测停顿位置。未下载时仍可按规则断句。"
 
 #: src/components/analysis/candidate-review.tsx
 #: src/components/analysis/group-attribution-dialog.tsx

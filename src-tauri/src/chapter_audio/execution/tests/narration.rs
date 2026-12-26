@@ -106,9 +106,9 @@ async fn mixed_cast(emotion: Option<Arc<EmotionSession>>) -> anyhow::Result<()> 
         }
     }
     let last_direction = if emotion.is_some() {
-        "语气中透着克制的怒意"
+        "生气"
     } else {
-        "语气轻快愉悦"
+        "愉悦"
     };
     let mut synth = Fake::default();
     let (_signal, mut cancel) = idle();

@@ -1,10 +1,14 @@
 //! Bound synthesis units without losing source bytes.
 use super::ByteRange;
+use crate::tts_routing::policy::is_han;
 /// 单元文本上限（字符，含标点）。约 26 s @ 4.6 字/秒，留出预算余量。
 pub(super) const MAX_UNIT_CHARS: usize = 120;
 
 fn is_sentence_end(c: char) -> bool {
-    matches!(c, '。' | '！' | '？' | '；' | '…' | '\n' | '!' | '?' | ';')
+    matches!(
+        c,
+        '。' | '！' | '？' | '；' | '…' | '\r' | '\n' | '!' | '?' | ';'
+    )
 }
 
 fn is_closer(c: char) -> bool {
@@ -127,4 +131,349 @@ pub(super) fn narrator_ranges(text: &str, range: ByteRange) -> Vec<ByteRange> {
         }
     }
     vec![range]
+}
+
+/// Keep the chapter, role and opening-sentence limits imposed by the caller.
+/// Only Chinese long spans need the phonetic boundary predictor.
+pub(in crate::chapter_audio) fn speech_ranges(
+    text: &str,
+    range: ByteRange,
+    cache: Option<&std::path::Path>,
+) -> Vec<ByteRange> {
+    let Some(slice) = text.get(range.start as usize..range.end as usize) else {
+        return vec![range];
+    };
+    if !slice.contains(is_han) {
+        return split_range(text, range);
+    }
+    let mut result = Vec::new();
+    let mut from = 0;
+    let mut closing = false;
+    for (pos, c) in slice.char_indices() {
+        if closing && !is_closer(c) && !is_sentence_end(c) && !c.is_whitespace() {
+            push_sentence(
+                &slice[from..pos],
+                range.start + from as u32,
+                cache,
+                &mut result,
+            );
+            from = pos;
+            closing = false;
+        }
+        closing |= is_sentence_end(c) && !slice[from..pos].trim().is_empty();
+    }
+    push_sentence(
+        &slice[from..],
+        range.start + from as u32,
+        cache,
+        &mut result,
+    );
+    result
+}
+
+fn push_sentence(
+    sentence: &str,
+    base: u32,
+    cache: Option<&std::path::Path>,
+    result: &mut Vec<ByteRange>,
+) {
+    let end = base + sentence.len() as u32;
+    if sentence.trim_end().chars().count() <= 45 {
+        result.push(ByteRange { start: base, end });
+        return;
+    }
+    let mut start = base;
+    for offset in cuts(sentence, |s| {
+        cache.map_or_else(Vec::new, |p| crate::prosody::boundaries(p, s))
+    }) {
+        let cut = base + offset as u32;
+        result.push(ByteRange { start, end: cut });
+        start = cut;
+    }
+    result.push(ByteRange { start, end });
+}
+
+/// Minimum-cost partition. Punctuation wins over a weaker predicted break.
+/// A high penalty on arbitrary cuts keeps an intact phrase whenever possible.
+fn cuts(sentence: &str, predict: impl Fn(&str) -> Vec<(usize, u8)>) -> Vec<usize> {
+    let body = sentence.trim_end();
+    let chars: Vec<_> = body.char_indices().collect();
+    // Use the punctuation-only audition policy first. Only a stretch without
+    // usable punctuation warrants a model call. Never reweight existing commas.
+    let mut levels = vec![0u8; body.len() + 1];
+    let mut gap = 0;
+    let needs_help = chars.iter().any(|&(_, c)| {
+        if matches!(c, '，' | '；' | '：' | ',' | ':' | ';') {
+            gap = 0;
+        } else {
+            gap += 1;
+        }
+        gap > 55
+    });
+    if needs_help {
+        for (offset, level) in predict(body) {
+            if offset < body.len() && body.is_char_boundary(offset) {
+                levels[offset] = level;
+            }
+        }
+    }
+    // Each item holds the character count, source byte end, cost and predecessor.
+    let mut states = vec![(0, 0, 0, 0)];
+    for (i, &(byte, left)) in chars.iter().enumerate() {
+        let end = byte + left.len_utf8();
+        let penalty = if let Some(&(_, right)) = chars.get(i + 1) {
+            if !safe_text_boundary(left, right)
+                || is_closer(right)
+                || is_sentence_end(right)
+                || matches!(right, '，' | ',' | '、' | '：' | ':')
+                || matches!(left, '“' | '「' | '『' | '（' | '《')
+                || (left == ','
+                    && right.is_ascii_digit()
+                    && i > 0
+                    && chars[i - 1].1.is_ascii_digit())
+            {
+                continue;
+            }
+            match left {
+                '，' | ',' | '：' | ':' => 0,
+                '、' => 28,
+                _ if levels[end] == 3 => 26,
+                _ if levels[end] == 2 => 46,
+                _ if left.is_whitespace() => 50,
+                _ => 110,
+            }
+        } else {
+            0
+        };
+        let n = i + 1;
+        let mut best = (usize::MAX, 0);
+        for (j, &(previous, _, cost, _)) in states.iter().enumerate().rev() {
+            let len = n - previous;
+            if len > MAX_UNIT_CHARS && j + 1 != states.len() {
+                break;
+            }
+            let score = cost
+                + penalty
+                + 34usize.abs_diff(len)
+                + len.saturating_sub(45) * 6
+                + 12usize.saturating_sub(len) * 8;
+            best = best.min((score, j));
+        }
+        states.push((n, end, best.0, best.1));
+    }
+    let mut index = states.last().map_or(0, |state| state.3);
+    let mut offsets = Vec::new();
+    while index != 0 {
+        offsets.push(states[index].1);
+        index = states[index].3;
+    }
+    offsets.reverse();
+    offsets
+}
+
+/// Group adjacent candidate ranges without crossing paragraph or assignment
+/// boundaries. A single model request pays a startup and prosody reset cost.
+pub(in crate::chapter_audio) fn continuous_ranges(
+    text: &str,
+    range: ByteRange,
+    cache: Option<&std::path::Path>,
+    limit: usize,
+) -> Vec<ByteRange> {
+    let Some(body) = text.get(range.start as usize..range.end as usize) else {
+        return vec![range];
+    };
+    if !body.contains(is_han) {
+        return split_range(text, range);
+    }
+    if !body.trim().contains(['\n', '\r']) && body.trim().chars().count() <= limit {
+        return vec![range];
+    }
+    let pieces = speech_ranges(text, range, cache);
+    let mut states = vec![(0usize, 0usize)];
+    for (i, piece) in pieces.iter().enumerate() {
+        let mut best = (usize::MAX, 0);
+        let mut size = 0;
+        for j in (0..=i).rev() {
+            let part = &text[pieces[j].start as usize..pieces[j].end as usize];
+            if j < i && part.contains(['\n', '\r']) {
+                break;
+            }
+            size += part.chars().count();
+            if size > limit && j < i {
+                break;
+            }
+            let tail = text[pieces[j].start as usize..piece.end as usize]
+                .trim_end()
+                .trim_end_matches(is_closer);
+            let mid_clause = i + 1 < pieces.len() && !tail.ends_with(is_sentence_end);
+            let cost = states[j].0
+                + 100
+                + limit.saturating_sub(size).pow(2) / 40
+                + usize::from(mid_clause) * 34;
+            best = best.min((cost, j));
+        }
+        states.push(best);
+    }
+    let mut out = Vec::new();
+    let mut end = pieces.len();
+    while end > 0 {
+        let start = states[end].1;
+        out.push(ByteRange {
+            start: pieces[start].start,
+            end: pieces[end - 1].end,
+        });
+        end = start;
+    }
+    out.reverse();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::narration::unit_budget as budget;
+    #[test]
+    fn continuous_groups_without_resetting_at_each_sentence() {
+        let body = format!(
+            "{}，{}。{}。",
+            "甲".repeat(32),
+            "乙".repeat(44),
+            "丙".repeat(15)
+        );
+        let range = ByteRange {
+            start: 0,
+            end: body.len() as u32,
+        };
+        for backend in ["qwen", "voxcpm"] {
+            assert_eq!(
+                continuous_ranges(&body, range.clone(), None, budget(backend, "x").unwrap()),
+                vec![range.clone()]
+            );
+        }
+        let nano = continuous_ranges(
+            &body,
+            range.clone(),
+            None,
+            budget("moss", "nano-candle").unwrap(),
+        );
+        assert_eq!(nano.len(), 2);
+        assert_eq!(nano[0].end, nano[1].start);
+        assert_eq!(nano[1].end, range.end);
+        let lines = "甲。\n乙。";
+        assert_eq!(
+            continuous_ranges(
+                lines,
+                ByteRange {
+                    start: 0,
+                    end: lines.len() as u32
+                },
+                None,
+                96
+            )
+            .len(),
+            2
+        );
+    }
+    #[test]
+    fn extended_budgets_cover_text_once_and_keep_paragraphs_separate() {
+        let text = format!(
+            "{}。{}。\n{}。",
+            "甲".repeat(32),
+            "乙".repeat(32),
+            "丙".repeat(60)
+        );
+        for (backend, model) in [
+            ("kokoro", "1.1-zh-g2pw"),
+            ("moss", "realtime-1.7b"),
+            ("omnivoice", "0.6b"),
+            ("indextts", "2.5"),
+            ("cosyvoice3", "0.5b"),
+        ] {
+            let limit = budget(backend, model).unwrap();
+            let units = continuous_ranges(
+                &text,
+                ByteRange {
+                    start: 0,
+                    end: text.len() as u32,
+                },
+                None,
+                limit,
+            );
+            assert_eq!(units.len(), 2);
+            let parts: Vec<_> = units
+                .iter()
+                .map(|r| &text[r.start as usize..r.end as usize])
+                .collect();
+            assert!(parts[0].ends_with('\n'));
+            assert!(parts.iter().all(|p| p.chars().count() <= limit));
+            assert_eq!(parts.concat(), text);
+        }
+        assert!(budget("moss", "unknown").is_none());
+    }
+    #[test]
+    fn natural_commas_do_not_invoke_inference() {
+        let text = format!(
+            "{}，{}，{}。",
+            "甲".repeat(24),
+            "乙".repeat(5),
+            "丙".repeat(30)
+        );
+        let plain = cuts(&text, |_| panic!("punctuation suffices"));
+
+        assert_eq!(plain, vec![31 * 3]);
+        let ascii = text.replace('，', ",");
+        assert_eq!(
+            cuts(&ascii, |_| panic!("ASCII commas suffice")),
+            vec![29 * 3 + 2]
+        );
+    }
+    #[test]
+    fn audition_b_keeps_a_balanced_pair_across_many_commas() {
+        let text = [12, 10, 6, 5, 13, 10, 12, 10]
+            .into_iter()
+            .map(|n| format!("{}，", "字".repeat(n - 1)))
+            .collect::<String>();
+        assert_eq!(
+            cuts(&text, |_| panic!("do not re-rank commas")),
+            vec![33 * 3]
+        );
+    }
+
+    #[test]
+    fn no_punctuation_still_uses_predicted_utf8_boundary() {
+        let text = "雨".repeat(56);
+        assert_eq!(cuts(&text, |_| vec![(25 * 3, 3)]), vec![25 * 3]);
+    }
+    #[test]
+    fn rules_preserve_literals_quotes_and_absolute_ranges() {
+        let body = format!(
+            "“{}，{}。”\n{}。",
+            "甲".repeat(24),
+            "乙".repeat(23),
+            "丙".repeat(17)
+        );
+        let text = format!("序{body}后");
+        let units = speech_ranges(
+            &text,
+            ByteRange {
+                start: 3,
+                end: 3 + body.len() as u32,
+            },
+            None,
+        );
+        let parts: Vec<_> = units
+            .iter()
+            .map(|r| &text[r.start as usize..r.end as usize])
+            .collect();
+        assert_eq!(parts.concat(), body);
+        assert!(parts.iter().all(|x| x.chars().count() <= MAX_UNIT_CHARS));
+        assert!(parts[0].ends_with('，'));
+        assert!(parts[1].ends_with("。”\n"));
+        for token in ["S600", "1,200.50%", "２０２６/１２/０１", "hello-world"] {
+            let s = format!("{}{token}{}。", "字".repeat(39), "乙".repeat(22));
+            let offsets = cuts(&s, |_| vec![]);
+            let i = s.find(token).unwrap();
+            assert!(!offsets.iter().any(|&j| i < j && j < i + token.len()));
+        }
+    }
 }

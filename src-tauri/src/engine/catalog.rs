@@ -38,17 +38,69 @@ pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<Model
         .to_vec())
 }
 
+impl ModelEntry {
+    pub(super) fn cpu_analysis(
+        purpose: super::ModelPurpose,
+        backend: &str,
+        model: &str,
+        name: &str,
+        technical_spec: Option<String>,
+        resource: super::ResourceState,
+    ) -> Self {
+        Self {
+            purpose,
+            technical_spec,
+            design: None,
+            backend: backend.into(),
+            model: model.into(),
+            name: name.into(),
+            compiled_devices: vec![super::InferenceDevice::Cpu],
+            available_devices: vec![super::InferenceDevice::Cpu],
+            voice_catalog: vec![],
+            default_voice: String::new(),
+            capabilities: ModelCapabilities {
+                preset: false,
+                reference_cloning: false,
+                narration_style: false,
+                style: false,
+            },
+            style_spec: None,
+            voices: 0,
+            resource,
+            unavailable_reason: None,
+        }
+    }
+}
+
+async fn prosody_entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
+    use crate::prosody;
+    let cache = state.download_config()?.cache_dir;
+    let scan = prosody::MANIFEST.inspect(&cache).await;
+    Ok(ModelEntry::cpu_analysis(
+        super::ModelPurpose::Prosody,
+        prosody::BACKEND,
+        prosody::MODEL,
+        "WeTTS Baker",
+        None,
+        inventory::from_scan(scan.map(|s| s.status)),
+    ))
+}
+
 /// Join non-narration capabilities for the resource stream only.
 async fn auxiliary_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    let (emotion, asr, voice, designers) = tokio::try_join!(
+    let (emotion, asr, prosody, voice, designers) = tokio::try_join!(
         super::emotion::entry(state),
         super::asr::entry(state),
+        prosody_entry(state),
         super::voice_models::entries(state),
         super::designs::list(state),
     )?;
-    let mut entries = Vec::with_capacity(2 + voice.len() + designers.len());
+    let mut entries = Vec::with_capacity(
+        super::preparation::Analysis::FIXED.len() + voice.len() + designers.len(),
+    );
     entries.push(emotion);
     entries.push(asr);
+    entries.push(prosody);
     entries.extend(voice);
     entries.extend(designers.into_iter().map(ModelEntry::from));
     Ok(entries)
@@ -370,7 +422,7 @@ mod tests {
         assert_eq!(
             entries.len(),
             total
-                + 2
+                + super::super::preparation::Analysis::FIXED.len()
                 + crate::engine::voice_models::all().count()
                 + super::super::designs::list(&state).await.unwrap().len()
         );

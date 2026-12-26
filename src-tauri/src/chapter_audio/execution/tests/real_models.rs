@@ -368,7 +368,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                     BindingTarget::Narrator
                 }).into(),
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
-                config: Some(UnitConfig { reference:None,
+                config: Some(UnitConfig { narration:None, reference:None,
                     engine: if alternate { other.clone() } else { kokoro.clone() },
                     style: NarrationStyle::Off {},
                 }),
@@ -535,4 +535,103 @@ async fn exercise_cpu_cache_lifecycle(
     );
     synth.close().await.map_err(anyhow::Error::msg)?;
     Ok(())
+}
+
+/// A real single-voice regression probe. Input and audit files stay outside the repository.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires local Metal weights, input and a new audit directory"]
+async fn real_narration_boundaries() -> anyhow::Result<()> {
+    let output = std::path::PathBuf::from(std::env::var("CASTGLEAN_PROBE_DIR")?);
+    let text = std::fs::read_to_string(std::env::var("CASTGLEAN_PROBE_TEXT")?)?;
+    let (backend, model, voice) = match std::env::var("CASTGLEAN_PROBE_BACKEND")?.as_str() {
+        "moss" => ("moss", "nano-candle", "Xiaoyu"),
+        "qwen" => ("qwen", "1.7b-customvoice", "vivian"),
+        "voxcpm" => ("voxcpm", "2b-q8_0", "narrator"),
+        "kokoro" => ("kokoro", "1.1-zh-g2pw", "zf_001"),
+        "realtime" => ("moss", "realtime-1.7b", "narrator"),
+        "omnivoice" => ("omnivoice", "0.6b", "narrator"),
+        "indextts" => ("indextts", "2.5", ""),
+        "cosy" => ("cosyvoice3", "0.5b", ""),
+        _ => anyhow::bail!("unknown backend"),
+    };
+    let dir = tempfile::tempdir()?;
+    let hub = std::env::var("CASTGLEAN_HUB_CACHE")?;
+    talechime::run_local(async {
+        let registry = talechime::Registry::with_storage_paths(
+            dir.path().join("data"),
+            dir.path().join("cache"),
+            &talechime::DownloadConfig {
+                cache_dir: hub.into(),
+                endpoint: None,
+                token: None,
+            },
+            Default::default(),
+        )?;
+        let mut config = cpu_engine(&registry, backend, model).await?;
+        config.device = InferenceDevice::Metal;
+        let (_signal, cancel) = idle();
+        let mut synth = ChapterSynth::new(
+            registry.clone(),
+            registry.root().join(talechime::VOICE_LIBRARY_DIR),
+            cancel,
+        );
+        synth
+            .load(config.clone())
+            .await
+            .map_err(anyhow::Error::msg)?;
+        let installed;
+        let voice = if voice.is_empty() {
+            let Some((_, LoadedModel::Local(engine, _, _))) = synth.loaded.as_ref() else {
+                anyhow::bail!("expected local engine")
+            };
+            let transcript = std::fs::read_to_string(std::env::var("CASTGLEAN_PROBE_TRANSCRIPT")?)?;
+            let candidate = talechime::VoiceCandidate::new(
+                "cg-probe-reference",
+                "Probe",
+                std::fs::read(std::env::var("CASTGLEAN_PROBE_REFERENCE")?)?,
+                transcript.trim(),
+                None,
+                talechime::VoiceSource::Imported,
+            )?;
+            installed = engine.install_candidate(&candidate).await?;
+            installed.as_str()
+        } else {
+            voice
+        };
+        if model == "nano-candle" {
+            anyhow::ensure!(
+                matches!(synth.loaded, Some((_, LoadedModel::Local(_, _, true)))),
+                "prepare both readback models"
+            );
+        }
+        std::fs::create_dir(&output)?;
+        let ranges = crate::chapter_audio::plan::continuous_ranges(
+            &text,
+            crate::chapter_analysis::ByteRange {
+                start: 0,
+                end: text.len().try_into()?,
+            },
+            Some(registry.downloads().cache_dir()),
+            crate::chapter_audio::plan::budget(backend, model).unwrap(),
+        );
+        anyhow::ensure!(!ranges.is_empty());
+        for (i, r) in ranges.iter().enumerate() {
+            let pcm = synth
+                .synthesize(Utterance {
+                    continuous: true,
+                    text: &text[r.start as usize..r.end as usize],
+                    voice,
+                    reference: None,
+                    style: None,
+                })
+                .await
+                .map_err(anyhow::Error::msg)?;
+            let ms =
+                write_wav(&output.join(format!("{i:03}.wav")), &pcm).map_err(anyhow::Error::msg)?;
+            eprintln!("{backend} {}..{} {ms:.0} ms", r.start, r.end);
+        }
+        synth.close().await.map_err(anyhow::Error::msg)
+    })
+    .await
 }

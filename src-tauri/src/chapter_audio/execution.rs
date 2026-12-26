@@ -10,7 +10,7 @@ use super::{
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
-use crate::engine::{EmotionSession, InferenceDevice, PcmBudget, SynthVoice, cancelled};
+use crate::engine::{EmotionSession, InferenceDevice, SynthVoice, SynthesisMode, cancelled};
 use sea_orm::DatabaseConnection;
 use std::{collections::HashMap, rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
@@ -37,6 +37,7 @@ fn brief(detail: &str) -> String {
 
 /// Per-call inputs never change the identity of the loaded speech engine.
 struct Utterance<'a> {
+    continuous: bool,
     text: &'a str,
     voice: &'a str,
     reference: Option<&'a super::plan::Reference>,
@@ -81,6 +82,7 @@ async fn synthesize_unit(
     engine: &Engine,
     installed: &mut HashMap<String, String>,
     Utterance {
+        continuous,
         text,
         voice,
         style,
@@ -124,14 +126,18 @@ async fn synthesize_unit(
             text,
             style.map(str::to_owned),
             options,
-            PcmBudget::Unit,
+            if continuous {
+                SynthesisMode::Planned
+            } else {
+                SynthesisMode::Chapter
+            },
             cancel,
         )
         .await
 }
 
 enum LoadedModel {
-    Local(Box<Engine>, HashMap<String, String>),
+    Local(Box<Engine>, HashMap<String, String>, bool),
     #[cfg(windows)]
     Cuda(Box<crate::engine::cuda::Client>),
 }
@@ -196,7 +202,7 @@ impl ChapterSynth {
 
     async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> Result<(), String> {
         match model {
-            Some((_, LoadedModel::Local(mut engine, _))) => {
+            Some((_, LoadedModel::Local(mut engine, _, _))) => {
                 engine.close().await.map_err(|e| e.to_string())
             }
             #[cfg(windows)]
@@ -254,11 +260,31 @@ impl ChapterSynth {
         {
             self.load_count += 1;
         }
-        Engine::load(&self.registry, options, |_| {})
+        let mut engine = Engine::load(&self.registry, options, |_| {})
             .await
-            .map(Box::new)
-            .map(|engine| LoadedModel::Local(engine, HashMap::new()))
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        let mut readback = false;
+        let downloads = self.registry.downloads();
+        if config.backend == "moss"
+            && config.model == "nano-candle"
+            && crate::engine::asr_available(downloads.cache_dir())
+            && !*self.cancel.borrow()
+        {
+            match talechime::load_cached_readback(Default::default(), downloads).await {
+                Ok(pair) => {
+                    engine
+                        .set_verifier(std::rc::Rc::new(pair.review_insertions_and_deletions()))
+                        .map_err(|e| e.to_string())?;
+                    readback = true;
+                }
+                Err(_) => tracing::debug!(event = "nano_cached_readback_unavailable"),
+            }
+        }
+        Ok(LoadedModel::Local(
+            Box::new(engine),
+            HashMap::new(),
+            readback,
+        ))
     }
 }
 
@@ -307,16 +333,24 @@ impl UnitSynth for ChapterSynth {
     }
 
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
-        match self.loaded.as_mut().map(|(_, model)| model) {
-            Some(LoadedModel::Local(engine, installed)) => {
-                let options = talechime::SynthesisOptions::default();
+        let continuous = utterance.continuous;
+        let mut pcm = match self.loaded.as_mut().map(|(_, model)| model) {
+            Some(LoadedModel::Local(engine, installed, readback)) => {
+                let mut options = talechime::SynthesisOptions::default();
+                if *readback
+                    && crate::tts_routing::Language::of(utterance.text)
+                        == crate::tts_routing::Language::Chinese
+                {
+                    options.verification.timeout_ms = 120_000;
+                    options.verification.policy = talechime::VerificationPolicy::Gate {
+                        max_retries: 1,
+                        strict_suspect: false,
+                    };
+                }
                 #[cfg(test)]
-                let options = self.benchmark_seed.map_or_else(Default::default, |seed| {
-                    talechime::SynthesisOptions {
-                        seed: talechime::SeedPolicy::Pinned(seed),
-                        ..options
-                    }
-                });
+                if let Some(seed) = self.benchmark_seed {
+                    options.seed = talechime::SeedPolicy::Pinned(seed);
+                }
                 synthesize_unit(engine, installed, utterance, &mut self.cancel, options).await
             }
             #[cfg(windows)]
@@ -327,8 +361,9 @@ impl UnitSynth for ChapterSynth {
                 }
                 debug_assert!(utterance.style.is_none());
                 tokio::select! {
-                    result = client.synthesize(utterance.text.to_owned(), utterance.voice.to_owned()) =>
-                        result.map_err(|error| error.to_string()),
+                    result = client.synthesize(
+                        utterance.text.to_owned(), utterance.voice.to_owned(), continuous,
+                    ) => result.map_err(|error| error.to_string()),
                     _ = cancelled(&mut self.cancel) => {
                         let _ = client.terminate().await;
                         Err("cancelled".into())
@@ -336,7 +371,11 @@ impl UnitSynth for ChapterSynth {
                 }
             }
             None => Err("no model loaded".into()),
+        }?;
+        if continuous {
+            super::pauses::compact(&mut pcm);
         }
+        Ok(pcm)
     }
 }
 
@@ -489,6 +528,7 @@ async fn drive<S: UnitSynth>(
         let unit_started = std::time::Instant::now();
         let result = synth
             .synthesize(Utterance {
+                continuous: config.narration == Some(super::plan::NarrationRevision::ContinuousV2),
                 text: slice,
                 voice: &unit.voice,
                 reference: config.reference.as_ref(),

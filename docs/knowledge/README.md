@@ -1,5 +1,7 @@
 # 项目知识库
 
+[中文章节断句、漏读和音色](decisions/narration-boundaries.md)记录八种本地模型的 D 版连续规划、B 版候选规则、WeTTS 模型中心与权重许可、Nano 回读和声音参考。
+
 [共享缓存与单模型删除](decisions/hub-cache-separation.md)区分整套权重的共用入口和不同模型之间的共用文件。
 
 [ONNX Runtime 离线链接](lessons/ort-offline-link.md)记录 macOS 调试构建中 Cargo 离线环境变量与静态库缓存的关系。

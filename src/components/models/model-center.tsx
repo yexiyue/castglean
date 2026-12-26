@@ -656,6 +656,13 @@ export function ModelCenter(): ReactElement {
                             </Trans>
                           </p>
                         )}
+                        {selected.purpose === "prosody" && (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            <Trans>
+                              可选模型。中文长句缺少合适的标点时，预测停顿位置。未下载时仍可按规则断句。
+                            </Trans>
+                          </p>
+                        )}
                         {selected.purpose === "asr" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>

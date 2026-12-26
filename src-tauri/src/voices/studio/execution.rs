@@ -1,7 +1,7 @@
 //! Inference objects never leave the existing engine owner thread.
 use super::tasks::exclusive;
 use super::*;
-use crate::engine::{PcmBudget, SynthVoice, cancelled, encode_wav};
+use crate::engine::{SynthVoice, SynthesisMode, cancelled, encode_wav};
 use std::rc::Rc;
 use talechime::{DesignOptions, Engine, ModelOptions, VoiceStudio};
 use tauri::Manager;
@@ -251,7 +251,7 @@ async fn audition(
                 text,
                 style,
                 Default::default(),
-                PcmBudget::Short,
+                SynthesisMode::Preview,
                 cancel,
             )
             .await?;

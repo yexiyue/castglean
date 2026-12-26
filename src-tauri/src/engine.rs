@@ -19,13 +19,16 @@ mod emotion;
 pub(crate) mod events;
 pub(crate) mod inventory;
 mod names;
+pub(crate) mod narration;
 mod pcm;
 mod preparation;
 pub(crate) mod removal;
 mod role_voice;
 pub(crate) mod style;
 pub(crate) mod voice_models;
-pub(crate) use pcm::{PcmBudget, cancelled, encode_wav};
+pub(crate) use narration::{SynthesisMode, use_narrator};
+use pcm::PcmBudget;
+pub(crate) use pcm::{cancelled, encode_wav};
 pub(crate) use role_voice::{SynthVoice, role_preset};
 pub(crate) use style::StyleSpec;
 pub(crate) mod progress;
@@ -46,6 +49,7 @@ pub(crate) enum ModelPurpose {
     Speech,
     Emotion,
     Asr,
+    Prosody,
     VoiceAnalysis,
     Design,
 }
@@ -151,11 +155,15 @@ pub(crate) enum ResourceKey {
     Design { engine: String },
     Emotion,
     Asr,
+    Prosody,
     VoiceAnalysis { model: String },
 }
 
 pub(crate) fn is_analysis_backend(backend: &str) -> bool {
-    backend == emotion::BACKEND || backend == asr::BACKEND || backend == voice_models::BACKEND
+    backend == crate::prosody::BACKEND
+        || backend == emotion::BACKEND
+        || backend == asr::BACKEND
+        || backend == voice_models::BACKEND
 }
 
 impl ResourceKey {
@@ -174,6 +182,9 @@ impl ResourceKey {
         if emotion::matches(backend, model) {
             return Self::Emotion;
         }
+        if crate::prosody::matches(backend, model) {
+            return Self::Prosody;
+        }
         if asr::matches(backend, model) {
             return Self::Asr;
         }
@@ -191,8 +202,7 @@ impl ResourceKey {
                     && backend.len() <= 256
                     && model.len() <= 256
             }
-            Self::Emotion => true,
-            Self::Asr => true,
+            Self::Emotion | Self::Asr | Self::Prosody => true,
             Self::VoiceAnalysis { model } => {
                 voice_models::resolve(voice_models::BACKEND, model).is_some()
             }

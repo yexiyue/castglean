@@ -1,5 +1,5 @@
 //! Host WAV adapter for TaleChime's offline single-model transcription session.
-use super::{EngineState, InferenceDevice, ModelCapabilities, ModelEntry, inventory};
+use super::{EngineState, ModelEntry, inventory};
 use std::{io::Cursor, path::Path};
 use talechime::{PinnedScan, QwenTranscriber};
 
@@ -17,28 +17,14 @@ pub(crate) fn matches(backend: &str, model: &str) -> bool {
 pub(super) async fn entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
     let cache = state.download_config()?.cache_dir;
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
-    Ok(ModelEntry {
-        purpose: super::ModelPurpose::Asr,
-        technical_spec: Some("0.6B".into()),
-        design: None,
-        backend: BACKEND.into(),
-        model: MODEL.into(),
-        name: NAME.into(),
-        compiled_devices: vec![InferenceDevice::Cpu],
-        available_devices: vec![InferenceDevice::Cpu],
-        voice_catalog: vec![],
-        default_voice: String::new(),
-        capabilities: ModelCapabilities {
-            preset: false,
-            reference_cloning: false,
-            narration_style: false,
-            style: false,
-        },
-        style_spec: None,
-        voices: 0,
+    Ok(ModelEntry::cpu_analysis(
+        super::ModelPurpose::Asr,
+        BACKEND,
+        MODEL,
+        NAME,
+        Some("0.6B".into()),
         resource,
-        unavailable_reason: None,
-    })
+    ))
 }
 
 pub(super) async fn inspect(cache: &Path) -> anyhow::Result<PinnedScan> {

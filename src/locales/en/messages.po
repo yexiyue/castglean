@@ -1039,6 +1039,10 @@ msgstr "Middle-aged"
 msgid "中文"
 msgstr "Chinese"
 
+#: src/lib/models.ts
+msgid "中文韵律预测"
+msgstr "Chinese prosody prediction"
+
 #: src/components/projects/import-file-row.tsx
 msgid "中间"
 msgstr "Middle"
@@ -3301,6 +3305,10 @@ msgstr "Optional; leave blank for local services"
 #: src/components/settings/llm-model-catalog.tsx
 msgid "可选模型"
 msgstr "Available models"
+
+#: src/components/models/model-center.tsx
+msgid "可选模型。中文长句缺少合适的标点时，预测停顿位置。未下载时仍可按规则断句。"
+msgstr "This optional model predicts where to pause in long Chinese sentences with little punctuation. Without it, CastGlean uses rules to split sentences."
 
 #: src/components/analysis/candidate-review.tsx
 #: src/components/analysis/group-attribution-dialog.tsx

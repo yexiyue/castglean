@@ -1,6 +1,9 @@
-//! CastGlean voices built from a neutral, reproducible VoxCPM reference.
+//! CastGlean voices built from a neutral, reproducible model-scoped reference.
 //! The model owns its revision-scoped cache. No library entry or book text is involved.
-use super::{PcmBudget, encode_wav};
+use super::{
+    PcmBudget, encode_wav,
+    narration::{SynthesisMode, use_narrator},
+};
 use crate::voice_binding::VoiceGender::{self, Female, Male};
 use sha2::{Digest, Sha256};
 use talechime::{Capabilities, Engine, SeedPolicy, SynthesisOptions, VoiceCandidate, VoiceSource};
@@ -112,12 +115,41 @@ fn role_by_id(voice: &str) -> Option<&'static Role> {
     ROLES.iter().find(|role| role.id == voice)
 }
 
-impl Role {
+// Separate from casting roles: preserve the native unstyled narrator when
+// producing the anchor. Never bootstrap from book audio or a library voice.
+struct Anchor {
+    id: &'static str,
+    name: &'static str,
+    seed: u64,
+    description: Option<&'static str>,
+}
+
+const NARRATOR: Anchor = Anchor {
+    id: "cg-v1-natural-narrator",
+    name: "CastGlean 固定旁白",
+    seed: 42,
+    description: None,
+};
+
+impl From<&Role> for Anchor {
+    fn from(role: &Role) -> Self {
+        Self {
+            id: role.id,
+            name: role.name,
+            seed: role.seed,
+            description: Some(role.description),
+        }
+    }
+}
+
+impl Anchor {
     fn reference_id(&self) -> String {
         // Keep engine ids separate from both public presets and user asset ids.
         let key = format!(
             "{}\n{}\n{}\n{REFERENCE}",
-            self.id, self.seed, self.description
+            self.id,
+            self.seed,
+            self.description.unwrap_or_default()
         );
         format!("cg-{:x}", Sha256::digest(key))
             .chars()
@@ -149,7 +181,7 @@ impl Role {
             .synthesize_with_options(
                 REFERENCE,
                 "narrator",
-                Some(self.description.into()),
+                self.description.map(str::to_owned),
                 options,
             )
             .await
@@ -160,7 +192,7 @@ impl Role {
             self.name,
             encode_wav(&pcm)?,
             REFERENCE,
-            Some(self.description),
+            self.description,
             VoiceSource::Designed(caps.backend.clone()),
         )
         .map_err(|error| error.to_string())?;
@@ -190,6 +222,18 @@ impl SynthVoice {
         if *cancel.borrow() {
             return Err("cancelled".into());
         }
+        if voice == "narrator" {
+            let caps = engine.capabilities().map_err(|error| error.to_string())?;
+            if use_narrator(&caps.backend, caps.model.as_deref(), voice) {
+                if !caps.cloning || !caps.voices.iter().any(|id| id == voice) {
+                    return Err("missing fixed narrator capabilities".into());
+                }
+                return NARRATOR
+                    .materialize(engine, &caps, cancel, preparing)
+                    .await
+                    .map(Self::Direct);
+            }
+        }
         let Some(role) = role_by_id(voice) else {
             return Ok(Self::Direct(voice.to_owned()));
         };
@@ -197,7 +241,8 @@ impl SynthVoice {
         if !supports(&caps) {
             return Err("unsupported role voice".into());
         }
-        role.materialize(engine, &caps, cancel, preparing)
+        Anchor::from(role)
+            .materialize(engine, &caps, cancel, preparing)
             .await
             .map(Self::Role)
     }
@@ -208,18 +253,16 @@ impl SynthVoice {
         text: &str,
         style: Option<String>,
         options: SynthesisOptions,
-        budget: PcmBudget,
+        mode: SynthesisMode,
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<talechime::Pcm, String> {
         if *cancel.borrow() {
             return Err("cancelled".into());
         }
         let (Self::Direct(id) | Self::Role(id)) = self;
-        let stream = engine
-            .synthesize_with_options(text, id, style, options)
-            .await
-            .map_err(|error| error.to_string())?;
-        let mut pcm = budget.collect(stream, cancel).await?;
+        let mut pcm = mode
+            .synthesize(engine, text, id, style, options, cancel)
+            .await?;
         if matches!(self, Self::Role(_)) {
             balance_role(&mut pcm.samples);
         }
@@ -259,10 +302,33 @@ fn balance_role(samples: &mut [f32]) {
 mod tests {
     use super::*;
     #[test]
+    fn narrator_is_isolated_from_roles_clones_and_other_backends() {
+        for model in ["2b-q8_0", "2b-bf16"] {
+            assert!(use_narrator("voxcpm", Some(model), "narrator"));
+            assert!(!use_narrator("voxcpm", Some(model), "custom:chosen"));
+            assert!(!use_narrator("voxcpm", Some(model), ROLES[0].id));
+            assert!(!use_narrator("other", Some(model), "narrator"));
+        }
+        for (backend, model) in [("moss", "realtime-1.7b"), ("omnivoice", "0.6b")] {
+            assert!(use_narrator(backend, Some(model), "narrator"));
+            assert!(!use_narrator(backend, Some(model), "custom:chosen"));
+        }
+        assert!(!use_narrator("moss", Some("nano-candle"), "narrator"));
+        assert!(NARRATOR.description.is_none());
+        assert!(
+            NARRATOR
+                .reference_id()
+                .parse::<talechime::VoiceId>()
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn reference_ids_are_valid_unique_and_distinct_from_public_voices() {
         let mut ids = std::collections::HashSet::new();
+        ids.insert(NARRATOR.reference_id());
         for role in ROLES {
-            let id = role.reference_id();
+            let id = Anchor::from(role).reference_id();
             assert_ne!(role.profile, role.description);
             assert!(!role.profile.contains(REFERENCE));
             assert!(!role.profile.contains(&role.seed.to_string()));

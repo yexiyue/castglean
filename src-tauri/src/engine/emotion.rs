@@ -1,5 +1,5 @@
 //! Text analysis shares the host's download client, never a speech backend.
-use super::{InferenceDevice, ModelCapabilities, ModelEntry, inventory};
+use super::{ModelEntry, inventory};
 use castglean_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
 use std::path::{Path, PathBuf};
 use talechime::{PinnedFile, PinnedManifest, PinnedScan};
@@ -14,28 +14,14 @@ pub(super) fn matches(backend: &str, model: &str) -> bool {
 pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEntry> {
     let cache = state.download_config()?.cache_dir;
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
-    Ok(ModelEntry {
-        purpose: super::ModelPurpose::Emotion,
-        technical_spec: None,
-        design: None,
-        backend: BACKEND.into(),
-        model: MODEL.into(),
-        name: "Liudev RoBERTa".into(),
-        compiled_devices: vec![InferenceDevice::Cpu],
-        available_devices: vec![InferenceDevice::Cpu],
-        voice_catalog: vec![],
-        default_voice: String::new(),
-        capabilities: ModelCapabilities {
-            preset: false,
-            reference_cloning: false,
-            narration_style: false,
-            style: false,
-        },
-        style_spec: None,
-        voices: 0,
+    Ok(ModelEntry::cpu_analysis(
+        super::ModelPurpose::Emotion,
+        BACKEND,
+        MODEL,
+        "Liudev RoBERTa",
+        None,
         resource,
-        unavailable_reason: None,
-    })
+    ))
 }
 
 const fn pinned(file: ModelFile) -> PinnedFile {
@@ -218,7 +204,7 @@ mod tests {
         assert_eq!(
             entries.len(),
             speech.len()
-                + 2
+                + super::super::preparation::Analysis::FIXED.len()
                 + crate::engine::voice_models::all().count()
                 + super::super::designs::list(&restored).await?.len()
         );

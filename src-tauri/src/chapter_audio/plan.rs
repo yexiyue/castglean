@@ -1,8 +1,6 @@
 //! 生成前检查与合成单元构建：纯核心（切分、归属解析、阻塞聚合）+ 数据库装配。
 //!
-//! 单元边界即进度、失败定位与持久化粒度。切分上限按 Kokoro 单次 forward
-//! 预算（512 音素 / 30 s 采样）保守取 120 字符；原文不可变，单元字节范围
-//! 精确分区每个 segment 范围。
+//! 单元边界即进度、失败定位与持久化粒度。按引擎预算规划，保持原文字节分区。
 use super::{
     group_voices::{self, GroupVoiceSetting},
     style::{NarrationCue, NarrationStyle},
@@ -18,9 +16,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub(super) mod library;
 mod preflight;
 mod segmentation;
+mod units;
+pub(super) use crate::engine::narration::unit_budget as budget;
 pub(super) use preflight::casting_scope;
 pub(crate) use preflight::{Request, build};
+#[cfg(test)]
+pub(super) use segmentation::continuous_ranges;
 pub(crate) use segmentation::split_range;
+use units::build_units;
 
 pub(super) fn mode_for_version(version_id: Option<&str>) -> ChapterAudioMode {
     if version_id.is_some() {
@@ -65,8 +68,17 @@ pub(super) struct Reference {
 pub(super) struct UnitConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<Reference>,
+    // Never splice previously unanchored takes into a new anchored recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narration: Option<NarrationRevision>,
     pub engine: EngineConfig,
     pub style: NarrationStyle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum NarrationRevision {
+    StableV1,
+    ContinuousV2,
 }
 
 impl UnitConfig {
@@ -84,7 +96,8 @@ impl UnitConfig {
     }
 
     pub(super) fn matches_plan(&self, planned: &Self) -> bool {
-        self.reference == planned.reference
+        self.narration == planned.narration
+            && self.reference == planned.reference
             && self.engine == planned.engine
             && self.style.matches_plan(&planned.style)
     }
@@ -93,6 +106,7 @@ impl UnitConfig {
     pub(super) fn fixture() -> Self {
         Self {
             reference: None,
+            narration: None,
             engine: EngineConfig {
                 backend: "kokoro".into(),
                 model: "1.1-zh-g2pw".into(),
@@ -242,6 +256,7 @@ struct Casting<'a> {
 
 #[derive(Clone, Copy)]
 struct PlanOptions<'a> {
+    cache: Option<&'a std::path::Path>,
     choices: &'a library::Choices,
     overrides: &'a BTreeMap<ByteRange, NarrationCue>,
     auto_style: bool,
@@ -565,6 +580,7 @@ fn resolve_voices<'a>(
                                 supports_style: *supports_style,
                                 config: UnitConfig {
                                     reference: None,
+                                    narration: None,
                                     engine: EngineConfig {
                                         backend: backend.clone(),
                                         model: model.clone(),
@@ -600,90 +616,6 @@ fn check_model(
     Ok(facts)
 }
 
-fn resolve_override(
-    overrides: &BTreeMap<ByteRange, NarrationCue>,
-    unit_range: &ByteRange,
-    span_range: &ByteRange,
-) -> Option<NarrationCue> {
-    if let Some(&cue) = overrides
-        .get(unit_range)
-        .or_else(|| overrides.get(span_range))
-    {
-        return Some(cue);
-    }
-    let mut enclosing: Option<(u32, NarrationCue)> = None;
-    let mut overlapping: Option<(u32, NarrationCue)> = None;
-    for (range, &cue) in overrides {
-        if range.start >= unit_range.end {
-            break;
-        }
-        if range.end <= unit_range.start {
-            continue;
-        }
-        if range.start <= unit_range.start && range.end >= unit_range.end {
-            let span_len = range.end - range.start;
-            if enclosing.is_none_or(|(best_len, _)| span_len < best_len) {
-                enclosing = Some((span_len, cue));
-            }
-            continue;
-        }
-        let overlap = range.end.min(unit_range.end) - range.start.max(unit_range.start);
-        if overlapping.is_none_or(|(best_overlap, _)| overlap > best_overlap) {
-            overlapping = Some((overlap, cue));
-        }
-    }
-    enclosing.or(overlapping).map(|(_, cue)| cue)
-}
-
-fn build_units(
-    input: &AssemblyInput<'_>,
-    segments: &[Span<'_>],
-    first_target: &PlanTarget,
-    voices: &HashMap<PlanTarget, ResolvedVoice<'_>>,
-    lines: &LineIndex,
-) -> Vec<PlannedUnit> {
-    let text = input.text;
-    let PlanOptions {
-        overrides,
-        auto_style,
-        ..
-    } = input.style;
-    let mut units = Vec::new();
-    for segment in segments {
-        let unassigned = *segment.attribution == Attribution::Unassigned;
-        let target = segment.target().unwrap_or_else(|| first_target.clone());
-        let resolved = &voices[&target];
-        for range in split_range(text, (*segment.range).clone()) {
-            let empty = unassigned
-                || text
-                    .get(range.start as usize..range.end as usize)
-                    .is_none_or(|s| s.trim().is_empty());
-            let config = (!empty).then(|| {
-                let mut config = resolved.config.clone();
-                if resolved.supports_style {
-                    if let Some(cue) = resolve_override(overrides, &range, segment.range) {
-                        config.style = NarrationStyle::explicit(cue);
-                    } else if auto_style && let Some(cue) = segment.cue {
-                        config.style = NarrationStyle::analyzed(cue);
-                    } else if !auto_style {
-                        config.style = NarrationStyle::Off {};
-                    }
-                }
-                config
-            });
-            units.push(PlannedUnit {
-                segment_id: segment.id.to_owned(),
-                line: lines.at(range.start),
-                range,
-                target: target.clone(),
-                voice: resolved.voice.to_owned(),
-                config,
-            });
-        }
-    }
-    units
-}
-
 pub(crate) fn narrator_unit_ranges(
     text: &str,
     source: &crate::chapter_analysis::SourceBinding,
@@ -694,7 +626,7 @@ pub(crate) fn narrator_unit_ranges(
     };
     segmentation::narrator_ranges(text, range)
         .into_iter()
-        .flat_map(|span| split_range(text, span))
+        .flat_map(|span| segmentation::speech_ranges(text, span, None))
         .filter(|unit| {
             text.get(unit.start as usize..unit.end as usize)
                 .is_some_and(|slice| !slice.trim().is_empty())
@@ -717,7 +649,26 @@ fn assemble_narrator(
         start: source.start,
         end: source.end,
     };
-    let ranges = segmentation::narrator_ranges(text, range);
+    let continuous = match voice.as_ref() {
+        Some(VoiceRef::Preset { backend, model, .. }) => budget(backend, model).is_some(),
+        Some(VoiceRef::Library { .. }) => style
+            .choices
+            .get(&BindingTarget::Narrator)
+            .and_then(|v| v.as_ref().ok())
+            .and_then(|v| budget(&v.engine.backend, &v.engine.model))
+            .is_some(),
+        None => false,
+    };
+    let ranges = if continuous
+        && text
+            .get(range.start as usize..range.end as usize)
+            .is_some_and(|s| {
+                crate::tts_routing::Language::of(s) == crate::tts_routing::Language::Chinese
+            }) {
+        vec![range]
+    } else {
+        segmentation::narrator_ranges(text, range)
+    };
     let spans = ranges
         .iter()
         .map(|range| Span {

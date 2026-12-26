@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-26 [章节断句与音色](../knowledge/decisions/narration-boundaries.md)更新了早期 120 字分段策略。单音色和多角色中文新计划共用规则优先的候选断点、由模型中心管理的可选 WeTTS Baker 韵律预测和 Nano 本地回读。D 版在 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 的中文单元上合并候选，按模型预算整段生成，缩短内部过长静音。
+
 2026-12-26 [单模型删除](../../openspec/changes/add-model-removal/tasks.md)进入验证。当前采用全局模型任务互斥，暂不支持并发删除、批量删除或自动淘汰。
 
 2026-12-21 [工程助手模型记忆](../../openspec/changes/remember-assistant-model-choice/design.md)已实现。全局默认由连接配置管理，SQLite 按工程记录最后打开的会话，按会话保存下次请求的模型和思考强度。运行重试继续使用原配置。验证覆盖宿主测试和浏览器模拟接口，未调用真实模型服务。

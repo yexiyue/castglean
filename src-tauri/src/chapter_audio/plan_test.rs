@@ -64,6 +64,7 @@ fn assemble(
         },
         facts,
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
@@ -531,6 +532,7 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
         Some(voice.clone()),
         facts,
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
@@ -560,6 +562,7 @@ fn both_modes_use_the_same_style_for_speech_and_skip_whitespace() {
         },
         facts,
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
@@ -632,6 +635,7 @@ fn explicit_override_applies_without_auto_style_on_supported_models_only() {
         },
         facts,
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &overrides,
             auto_style: false,
@@ -650,7 +654,6 @@ fn explicit_override_applies_without_auto_style_on_supported_models_only() {
 #[test]
 fn narrator_mode_matches_contained_segment_and_enclosing_overrides_deterministically() {
     let text = "林舟抬头说：“别走。”\n第二段保持默认语气。";
-    let split = text.find('\n').unwrap() + 1;
     let quote_start = text.find('“').unwrap() as u32;
     let quote_end = (text.find('”').unwrap() + '”'.len_utf8()) as u32;
     let source = crate::chapter_analysis::SourceBinding {
@@ -686,22 +689,53 @@ fn narrator_mode_matches_contained_segment_and_enclosing_overrides_deterministic
         Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
         facts,
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &overrides,
             auto_style: true,
         },
     ));
-    assert!(plan.units.len() >= 2);
-    assert_eq!(plan.units[0].range.end, split as u32);
+    let spoken: Vec<_> = plan
+        .units
+        .iter()
+        .filter_map(|unit| {
+            unit.config.as_ref().map(|cfg| {
+                (
+                    &text[unit.range.start as usize..unit.range.end as usize],
+                    &cfg.style,
+                )
+            })
+        })
+        .collect();
     assert_eq!(
-        plan.units[0].config.as_ref().unwrap().style,
-        NarrationStyle::explicit(NarrationCue::Anger)
-    );
-    assert_eq!(
-        plan.units[1].config.as_ref().unwrap().style,
-        NarrationStyle::pending(0)
+        spoken,
+        [
+            ("林舟抬头说：", &NarrationStyle::pending(0)),
+            ("“别走。”", &NarrationStyle::explicit(NarrationCue::Anger)),
+            ("\n第二段保持默认语气。", &NarrationStyle::pending(0)),
+        ]
     );
 }
+
+#[test]
+fn nested_cues_keep_adjacent_text_and_utf8_boundaries() {
+    let outer = ByteRange { start: 0, end: 12 };
+    let inner = ByteRange { start: 3, end: 9 };
+    let cues = BTreeMap::from([
+        (outer.clone(), NarrationCue::Anger),
+        (inner.clone(), NarrationCue::Sadness),
+    ]);
+    let parts = units::styled_ranges("甲乙丙丁", outer, &cues);
+    assert_eq!(
+        parts,
+        [
+            (ByteRange { start: 0, end: 3 }, Some(NarrationCue::Anger)),
+            (inner, Some(NarrationCue::Sadness)),
+            (ByteRange { start: 9, end: 12 }, Some(NarrationCue::Anger)),
+        ]
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
 async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
@@ -799,6 +833,28 @@ fn assemble_splits_long_segments_into_contiguous_units() {
 }
 
 #[test]
+fn indivisible_chinese_unit_never_falls_back_to_native_splitting() {
+    let text = format!("甲{}", "！".repeat(110));
+    let plan = ready(assemble(
+        &text,
+        "v1",
+        &[segment("s1", 0, text.len(), Attribution::Narrator)],
+        &[],
+        &[binding(
+            BindingTarget::Narrator,
+            Some(preset("kokoro", "1.1-zh-g2pw", "zf_001")),
+        )],
+        kokoro(&["zf_001"]),
+    ));
+    assert_eq!(plan.units.len(), 1);
+    assert_eq!(plan.units[0].range, whole(&text));
+    assert_eq!(
+        plan.units[0].config.as_ref().unwrap().narration,
+        Some(NarrationRevision::ContinuousV2)
+    );
+}
+
+#[test]
 fn split_keeps_numeric_percent_together_at_the_unit_limit() {
     for percent in ["50%", "50％", "５０％", "12.5％", "-0.5％"] {
         for prefix in 112..=MAX_UNIT_CHARS {
@@ -837,6 +893,7 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
         Some(preset("kokoro", "1.1-zh-g2pw", "a")),
         kokoro(&["a"]),
         PlanOptions {
+            cache: None,
             choices: &library::Choices::new(),
             overrides: &BTreeMap::new(),
             auto_style: true,
@@ -869,6 +926,7 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             None,
             kokoro(&["a"]),
             PlanOptions {
+                cache: None,
                 choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true
@@ -884,6 +942,7 @@ fn narrator_plan_covers_the_chapter_without_an_analysis_version() {
             Some(preset("kokoro", "1.1-zh-g2pw", "missing")),
             kokoro(&["a"]),
             PlanOptions {
+                cache: None,
                 choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true
@@ -972,6 +1031,7 @@ fn group_voice_selection_is_independent_of_voice_mode_and_unknown_attribution() 
             },
             kokoro(&["a", "b"]),
             PlanOptions {
+                cache: None,
                 choices: &library::Choices::new(),
                 overrides: &BTreeMap::new(),
                 auto_style: true,
@@ -1126,6 +1186,7 @@ fn multirole_uses_analyzed_cues_and_overrides_only_on_supported_presets() {
             },
             mixed_style_facts,
             PlanOptions {
+                cache: None,
                 choices: &library::Choices::new(),
                 overrides: &overrides,
                 auto_style,
@@ -1199,6 +1260,7 @@ fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
         fingerprint: "a".repeat(64),
     });
     let choices = library::Choices::from([(role("c1"), Ok(config.clone()))]);
+    config.narration = Some(NarrationRevision::ContinuousV2);
     for chapter in ["c1", "c2"] {
         let source = crate::chapter_analysis::SourceBinding {
             project_id: "p".into(),
@@ -1220,6 +1282,7 @@ fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
             },
             kokoro(&["zf_001", "zm_008"]),
             PlanOptions {
+                cache: None,
                 choices: &choices,
                 overrides: &BTreeMap::new(),
                 auto_style: true,
@@ -1230,4 +1293,49 @@ fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
         assert_eq!(plan.models().len(), 2);
         assert!(plan.units[1].config.as_ref().unwrap().reference.is_none());
     }
+}
+
+#[test]
+fn continuous_narrator_keeps_opening_and_next_sentence_together_until_edited() {
+    let text = format!("{}。{}。", "甲".repeat(77), "乙".repeat(15));
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "s".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let build = |overrides: &BTreeMap<ByteRange, NarrationCue>| {
+        ready(assemble_narrator(
+            &text,
+            &source,
+            Some(preset("qwen", "1.7b-customvoice", "uncle_fu")),
+            mixed_style_facts,
+            PlanOptions {
+                cache: None,
+                choices: &library::Choices::new(),
+                overrides,
+                auto_style: false,
+            },
+        ))
+    };
+    let plan = build(&BTreeMap::new());
+    assert_eq!(plan.units.len(), 1);
+    let config = plan.units[0].config.as_ref().unwrap();
+    assert_eq!(config.narration, Some(NarrationRevision::ContinuousV2));
+    let mut old = config.clone();
+    old.narration = Some(NarrationRevision::StableV1);
+    assert!(!old.matches_plan(config));
+    let second = ByteRange {
+        start: 78 * 3,
+        end: source.end,
+    };
+    let edited = build(&BTreeMap::from([(second.clone(), NarrationCue::Anger)]));
+    let last = edited.units.last().unwrap();
+    assert_eq!(last.range, second);
+    assert_eq!(
+        last.config.as_ref().unwrap().style,
+        NarrationStyle::explicit(NarrationCue::Anger)
+    );
 }

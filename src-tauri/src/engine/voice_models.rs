@@ -1,6 +1,6 @@
 //! Optional CPU classifiers. Model preparation uses the engine's pinned Hub client.
 mod ecapa;
-use super::{EngineState, InferenceDevice, ModelCapabilities, ModelEntry, inventory};
+use super::{EngineState, ModelEntry, inventory};
 use castglean_voice_analysis::{Classifier, Kind};
 pub(crate) use ecapa::{Comparator, ENCODER, LABELS};
 use std::path::{Path, PathBuf};
@@ -112,28 +112,14 @@ pub(super) async fn entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntr
     let mut entries = Vec::new();
     for model in all() {
         let resource = inventory::from_scan(model.inspect(&cache).await.map(|scan| scan.0));
-        entries.push(ModelEntry {
-            purpose: super::ModelPurpose::VoiceAnalysis,
-            technical_spec: None,
-            design: None,
-            backend: BACKEND.into(),
-            model: model.id.into(),
-            name: model.name.into(),
-            compiled_devices: vec![InferenceDevice::Cpu],
-            available_devices: vec![InferenceDevice::Cpu],
-            voice_catalog: vec![],
-            default_voice: String::new(),
-            capabilities: ModelCapabilities {
-                preset: false,
-                reference_cloning: false,
-                narration_style: false,
-                style: false,
-            },
-            style_spec: None,
-            voices: 0,
+        entries.push(ModelEntry::cpu_analysis(
+            super::ModelPurpose::VoiceAnalysis,
+            BACKEND,
+            model.id,
+            model.name,
+            None,
             resource,
-            unavailable_reason: None,
-        });
+        ));
     }
     Ok(entries)
 }

@@ -1,5 +1,7 @@
 # CastGlean 桌面有声书工作台企划
 
+中文章节优先使用原标点。Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 可在相同声音和风格下连续朗读，可在模型中心的分析模型中下载或移除 WeTTS Baker，缺少断点时按需使用。见[安装及声音策略](../knowledge/decisions/narration-boundaries.md)。
+
 模型详情可单独移除合成、设计、情绪、转写及声线模型的独占资源。确认前检查缓存路径和共用入口。设置中的应用缓存清理范围保持不变。见[删除流程](../../openspec/changes/add-model-removal/design.md)。
 
 [本地模型](../knowledge/plans/local-model-boundaries.md)共用资源目录与下载确认。模型中心、音色设计和朗读选择统一使用[模型短名](../../src-tauri/src/engine/names.rs)。Qwen3 朗读保留规模和用途，版本、量化和推理框架等规格可在「模型详情 → 技术详情」查看。在线 LLM 可单独配置，跳过设置仍可导入。

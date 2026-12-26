@@ -2029,7 +2029,7 @@ export type ModelPreparationPlan_Serialize = {
 };
 
 /**  Host classification is explicit. Consumers never infer a model's role from an SDK id. */
-export type ModelPurpose = "speech" | "emotion" | "asr" | "voice_analysis" | "design";
+export type ModelPurpose = "speech" | "emotion" | "asr" | "prosody" | "voice_analysis" | "design";
 
 export type ModelReasoning = {
 	protocol: LlmProtocol,

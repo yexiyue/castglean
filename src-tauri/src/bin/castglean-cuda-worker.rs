@@ -64,8 +64,12 @@ async fn run() -> anyhow::Result<()> {
                     },
                 }
             }
-            Command::Synthesize { text, voice } => match engine.as_ref() {
-                Some(engine) => synthesize(engine, &scratch, id, &text, &voice).await,
+            Command::Synthesize {
+                text,
+                voice,
+                planned,
+            } => match engine.as_ref() {
+                Some(engine) => synthesize(engine, &scratch, id, &text, &voice, planned).await,
                 None => Outcome::Failed {
                     reason: Failure::UnexpectedCommand,
                 },
@@ -133,11 +137,28 @@ async fn load(scratch: &Path, hub_cache: PathBuf) -> anyhow::Result<Engine> {
     Ok(Engine::load(&registry, options, |_| {}).await?)
 }
 
-async fn synthesize(engine: &Engine, scratch: &Path, id: u32, text: &str, voice: &str) -> Outcome {
-    let Ok(pcm) = engine
-        .synthesize_pcm(text, voice, None, MAX_PCM_BYTES)
-        .await
-    else {
+async fn synthesize(
+    engine: &Engine,
+    scratch: &Path,
+    id: u32,
+    text: &str,
+    voice: &str,
+    planned: bool,
+) -> Outcome {
+    let result = if planned {
+        match engine
+            .synthesize_unit_with_options(text, voice, None, Default::default())
+            .await
+        {
+            Ok(stream) => stream.collect(MAX_PCM_BYTES).await,
+            Err(e) => Err(e),
+        }
+    } else {
+        engine
+            .synthesize_pcm(text, voice, None, MAX_PCM_BYTES)
+            .await
+    };
+    let Ok(pcm) = result else {
         return Outcome::Failed {
             reason: Failure::SynthesisFailed,
         };
@@ -199,7 +220,7 @@ mod tests {
             Outcome::Loaded
         ));
         let pcm = client
-            .synthesize("春天来了，院子里的花开了。".into(), "zf_001".into())
+            .synthesize("春天来了，院子里的花开了。".into(), "zf_001".into(), true)
             .await?;
         assert_eq!((pcm.sample_rate, pcm.channels), (24_000, 1));
         assert!(pcm.samples.iter().any(|sample| sample.abs() > 0.001));

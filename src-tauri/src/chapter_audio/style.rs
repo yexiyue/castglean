@@ -98,7 +98,9 @@ impl NarrationStyle {
         let (Self::Resolved { cue, .. } | Self::Explicit { cue }) = self else {
             return None;
         };
-        if crate::engine::role_preset(backend, model, voice).is_some() {
+        if crate::engine::role_preset(backend, model, voice).is_some()
+            || (backend == "voxcpm" && crate::engine::use_narrator(backend, Some(model), voice))
+        {
             cue.role_instruction()
         } else {
             cue.instruction(backend)
@@ -156,7 +158,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_registered_reference_roles_use_short_directions() {
+    fn anchored_roles_and_narrator_use_short_directions() {
         use NarrationCue::*;
         for (cue, expected) in [
             (Plain, None),
@@ -172,7 +174,8 @@ mod tests {
                     style.instruction("voxcpm", "2b-q8_0", "cg-v1-m-deep"),
                     expected
                 );
-                for (model, voice) in [("2b-q8_0", "narrator"), ("2b-bf16", "cg-v1-m-deep")] {
+                assert_eq!(style.instruction("voxcpm", "2b-q8_0", "narrator"), expected);
+                for (model, voice) in [("2b-q8_0", "unknown"), ("2b-bf16", "cg-v1-m-deep")] {
                     assert_eq!(
                         style.instruction("voxcpm", model, voice),
                         cue.instruction("voxcpm")

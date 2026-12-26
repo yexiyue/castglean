@@ -44,6 +44,7 @@ fn validate(
             )
         })?;
     Ok(UnitConfig {
+        narration: None,
         engine: EngineConfig {
             backend: route.backend.clone(),
             model: route.model.clone(),
