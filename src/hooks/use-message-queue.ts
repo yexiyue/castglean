@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   commands,
   events,
-  type QueueEdit_Deserialize as QueueEdit,
   type MessageQueue_Serialize as MessageQueue,
+  type QueueEdit_Deserialize as QueueEdit,
 } from "@/lib/bindings";
 
 /** Events invalidate the cached queue. The host remains its only writer. */
@@ -13,6 +13,8 @@ export function useMessageQueue(session: string | null) {
     queue: MessageQueue;
   } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
+  // The composer remounts on session switches. Keep unconfirmed IDs with the queue.
+  const pendingAdds = useRef(new Map<string, { key: string; id: string }>());
   const current = useRef(session);
   current.current = session;
   const accept = useCallback((id: string, queue: MessageQueue) => {
@@ -66,6 +68,7 @@ export function useMessageQueue(session: string | null) {
   }
   return {
     queue,
+    pendingAdds,
     edit,
     reload,
     unavailable: !!session && unavailable === session,

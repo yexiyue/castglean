@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -7,15 +8,14 @@ import {
   PencilIcon,
   TrashIcon,
 } from "@/components/icons";
-import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
 import type { useAiSession } from "@/hooks/use-ai-session";
 import type {
   QueueEdit_Deserialize as QueueEdit,
@@ -50,7 +50,7 @@ export function FollowupQueue({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const pending = useRef<{ key: string; id: string } | null>(null);
+  const pending = ai.messageQueue.pendingAdds;
   async function change(action: QueueEdit, revision = queue?.revision) {
     if (lock.current) return false;
     lock.current = true;
@@ -76,9 +76,10 @@ export function FollowupQueue({
     if (!showAdd || !requestReady || !binding?.workspaceContext || !text.trim())
       return;
     const key = JSON.stringify([text, binding, context]);
-    if (pending.current?.key !== key)
-      pending.current = { key, id: crypto.randomUUID() };
-    const id = pending.current.id;
+    const session = ai.sessionId;
+    const previous = pending.current.get(session);
+    const id = previous?.key === key ? previous.id : crypto.randomUUID();
+    pending.current.set(session, { key, id });
     if (
       queue?.lastStarted === id ||
       queue?.items.some((i) => i.id === id) ||
@@ -92,7 +93,8 @@ export function FollowupQueue({
         },
       }))
     ) {
-      pending.current = null;
+      if (pending.current.get(session)?.id === id)
+        pending.current.delete(session);
       onAdded();
     }
   }
