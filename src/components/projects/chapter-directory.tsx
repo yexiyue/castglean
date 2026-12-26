@@ -13,11 +13,9 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  EllipsisIcon,
   FileSplitIcon,
-  PencilIcon,
-  PlayIcon,
-  VolumeIcon,
+  HistoryIcon,
+  UndoIcon,
 } from "@/components/icons";
 import { ProjectSearch } from "@/components/projects/project-search";
 import { Button, PlainButton } from "@/components/ui/button";
@@ -30,29 +28,34 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useWorkspaceChrome } from "@/components/workspace-chrome";
+import type { ListeningManagement } from "@/hooks/use-listening-management";
 import type {
   Chapter_Serialize,
   ListeningBatch_Serialize,
   LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
+import { formatClock } from "@/lib/chapter-playback";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { listeningStage } from "@/lib/listening-status";
 import { chapterLineIndex } from "@/lib/projects/chapter-reading";
 import { cn } from "@/lib/utils";
+import { ChapterDirectoryActions } from "./chapter-directory-actions";
+import { ChapterDirectoryFilters } from "./chapter-directory-filters";
 import {
   type ChapterGrouping,
   defaultChapterGrouping,
   directoryEntries,
 } from "./chapter-directory-groups";
+import {
+  type DirectoryFilter,
+  filteredDirectory,
+  previousListeningChapter,
+  processingChapter,
+} from "./chapter-directory-listening";
 import { ChapterDirectoryOptions } from "./chapter-directory-options";
+import { ListeningStorage } from "./listening-storage";
 
 type Row = {
   key: string;
@@ -77,6 +80,7 @@ export function ChapterDirectory({
   feedback,
   selectedId,
   playback,
+  management,
   review,
 }: {
   project: LocalProjectSnapshot_Serialize;
@@ -87,6 +91,7 @@ export function ChapterDirectory({
   editDisabled?: boolean;
   feedback?: React.ReactNode;
   selectedId?: string;
+  management?: ListeningManagement;
   playback?: {
     playingChapterId?: string;
     playbackFailed?: boolean;
@@ -127,6 +132,27 @@ export function ChapterDirectory({
     }
     return map;
   }, [playback?.batch]);
+  const [listeningFilter, setListeningFilter] =
+    useState<DirectoryFilter>("all");
+  const filter = management?.libraryReady ? listeningFilter : "all";
+  const history = useMemo(
+    () =>
+      new Map(
+        management?.history.map((item) => [item.chapterId, item] as const),
+      ),
+    [management?.history],
+  );
+  const batchStatus = playback?.batch?.status;
+  const generatingId = useMemo(
+    () =>
+      playback?.batch?.chapters.find(
+        (item) => item.stage === "generating" && batchStatus === "running",
+      )?.chapterId ??
+      playback?.batch?.chapters.find((item) =>
+        processingChapter(item, batchStatus),
+      )?.chapterId,
+    [playback?.batch, batchStatus],
+  );
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [issueTop, setIssueTop] = useState(0);
   const [issueHeight, setIssueHeight] = useState(0);
@@ -137,6 +163,7 @@ export function ChapterDirectory({
   const issuesTrigger = useRef<HTMLButtonElement>(null);
   const openingStructureFromIssues = useRef(false);
   const revealChapter = useRef<string | null>(null);
+  const focusOnReveal = useRef(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [active, setActive] = useState("");
   const [selected, setSelected] = useState("");
@@ -149,7 +176,7 @@ export function ChapterDirectory({
     defaultChapterGrouping,
   );
   const groupSize = grouping.enabled ? grouping.size : undefined;
-  const entries = useMemo(
+  const allEntries = useMemo(
     () =>
       directoryEntries(
         project.chapters,
@@ -159,6 +186,34 @@ export function ChapterDirectory({
       ),
     [project.chapters, project.volumes, project.chapterNumbers, groupSize],
   );
+  const entries = useMemo(
+    () =>
+      filteredDirectory(
+        allEntries,
+        filter,
+        management?.playable,
+        history,
+        batchStages,
+        batchStatus,
+      ),
+    [
+      allEntries,
+      filter,
+      management?.playable,
+      history,
+      batchStages,
+      batchStatus,
+    ],
+  );
+  const previousChapter =
+    filter === "recent" && management
+      ? previousListeningChapter(
+          entries,
+          playback?.playingChapterId,
+          history,
+          management.resumable,
+        )
+      : undefined;
   const rows = useMemo(() => {
     const result: Row[] = [];
     for (const [index, entry] of entries.entries()) {
@@ -359,6 +414,10 @@ export function ChapterDirectory({
   useLayoutEffect(() => {
     if (revealChapter.current !== active || !activeRow?.chapter) return;
     revealChapter.current = null;
+    if (focusOnReveal.current) {
+      focusOnReveal.current = false;
+      viewport.current?.focus({ preventScroll: true });
+    }
     scrollToIndex(activeIndex);
   }, [active, activeIndex, activeRow, scrollToIndex]);
 
@@ -372,7 +431,7 @@ export function ChapterDirectory({
   }, [issueViewportEl]);
 
   function revealDirectoryChapter(chapterId: string, resetRanges = false) {
-    const group = entries.find(
+    const group = allEntries.find(
       (entry) =>
         "children" in entry &&
         entry.children.some(({ chapter }) => chapter.id === chapterId),
@@ -402,14 +461,29 @@ export function ChapterDirectory({
     setGrouping(next);
   }
 
+  function changeFilter(next: DirectoryFilter) {
+    if (filter === next) return;
+    setListeningFilter(next);
+    setActive("");
+    setScrollTop(0);
+    if (viewport.current) viewport.current.scrollTop = 0;
+  }
+
+  function locateListeningChapter(chapterId: string) {
+    setListeningFilter("all");
+    focusOnReveal.current = true;
+    revealDirectoryChapter(chapterId);
+  }
+
   function selectSearchChapter(chapter: Chapter_Serialize) {
+    setListeningFilter("all");
     revealDirectoryChapter(chapter.id);
     setSelected(chapter.id);
     onSelect(chapter);
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header
         data-slot="directory-toolbar"
         className="flex h-12 shrink-0 items-center gap-1 border-b px-2"
@@ -423,7 +497,15 @@ export function ChapterDirectory({
           grouping={grouping}
           onChange={changeGrouping}
           onCheckStructure={onCheckStructure}
-        />
+        >
+          {management && (
+            <ListeningStorage
+              projectId={project.id}
+              activeRunId={management.activeRunId}
+              onChanged={management.refresh}
+            />
+          )}
+        </ChapterDirectoryOptions>
         <Dialog
           open={issuesOpen}
           onOpenChange={(open) => {
@@ -637,9 +719,84 @@ export function ChapterDirectory({
         </Dialog>
       </header>
       {feedback}
+      {management?.error && (filter === "all" || rows.length > 0) && (
+        <div
+          role="alert"
+          className="flex items-center gap-1 px-2 py-1 text-xs text-destructive"
+        >
+          <span className="min-w-0 flex-1">{management.error}</span>
+          <Button size="xs" variant="ghost" onClick={management.refresh}>
+            <Trans>重试读取</Trans>
+          </Button>
+        </div>
+      )}
+      {management?.libraryReady && (
+        <ChapterDirectoryFilters
+          filter={filter}
+          onFilter={changeFilter}
+          playingId={playback?.playingChapterId}
+          generatingId={generatingId}
+          onReveal={locateListeningChapter}
+        />
+      )}
+      {management && previousChapter && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mx-1.5 my-1 min-w-0 justify-start gap-1.5 px-2"
+          title={previousChapter.title}
+          disabled={management.busy}
+          onClick={async () => {
+            await management.act(previousChapter.id, "resume");
+          }}
+        >
+          <UndoIcon />
+          <Trans>返回上次位置</Trans>
+          <span className="min-w-0 truncate font-normal text-muted-foreground">
+            {previousChapter.title}
+          </span>
+        </Button>
+      )}
+      {management && filter !== "all" && rows.length === 0 && (
+        <AppState
+          compact
+          kind={
+            management.error
+              ? "error"
+              : filter === "recent"
+                ? "empty"
+                : "search"
+          }
+          title={
+            management.error ??
+            (filter === "recent" ? t`暂无收听记录` : t`没有符合条件的章节`)
+          }
+          actions={
+            <>
+              {management.error && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={management.refresh}
+                >
+                  <Trans>重试读取</Trans>
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => changeFilter("all")}
+              >
+                <Trans>显示全部章节</Trans>
+              </Button>
+            </>
+          }
+        />
+      )}
       <div
         ref={viewport}
         data-slot="chapter-directory-scroll"
+        hidden={filter !== "all" && rows.length === 0}
         className="group/directory min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         role="tree"
         aria-label={t`章节树`}
@@ -680,23 +837,42 @@ export function ChapterDirectory({
             const isPlaying =
               Boolean(chapter) && playback?.playingChapterId === chapter?.id;
             const batchItem = chapter ? batchStages.get(chapter.id) : undefined;
-            const batchStatus = playback?.batch?.status;
             const batchDotLabel =
               batchItem && batchStatus
                 ? listeningStage(batchItem, batchStatus, i18n)
                 : undefined;
             const batchDotActive =
-              batchStatus === "running" &&
-              (batchItem?.stage === "checking" ||
-                batchItem?.stage === "analyzing" ||
-                batchItem?.stage === "casting" ||
-                batchItem?.stage === "generating" ||
-                batchItem?.stage === "waiting_for_audio");
+              batchItem && processingChapter(batchItem, batchStatus);
             const batchDotQueued =
               batchStatus === "running" && batchItem?.stage === "queued";
             const rowPlayError =
               chapter && playback?.rowError?.id === chapter.id
                 ? playback.rowError.message
+                : undefined;
+            const record = history.get(row.key);
+            const bookmark = record?.bookmark;
+            const position =
+              bookmark && !record?.finished
+                ? t`第 ${bookmark.unitIndex + 1} 段 · ${formatClock(bookmark.offsetMs / 1000)}`
+                : undefined;
+            const historyLabel = record?.finished
+              ? t`已听完`
+              : (position ?? (record ? t`未听完` : t`未听`));
+            const description =
+              chapter && management?.libraryReady
+                ? [
+                    management.playable.has(chapter.id) ? t`可播放` : t`未生成`,
+                    batchDotLabel,
+                    historyLabel,
+                    isPlaying &&
+                      (playback?.playbackFailed
+                        ? t`播放失败`
+                        : management.playing
+                          ? t`正在播放`
+                          : t`已暂停`),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
                 : undefined;
             const hasBothActions = Boolean(chapter && playback && onEdit);
             const hasSingleAction = Boolean(chapter && (playback || onEdit));
@@ -720,7 +896,10 @@ export function ChapterDirectory({
                   aria-expanded={
                     row.chapter ? undefined : !collapsed.has(row.key)
                   }
-                  title={row.title}
+                  aria-description={description}
+                  title={
+                    description ? `${row.title} · ${description}` : row.title
+                  }
                   style={{
                     paddingLeft: row.level === 2 ? 22 : 8,
                   }}
@@ -731,6 +910,8 @@ export function ChapterDirectory({
                     hasBothActions &&
                       "group-focus-within/row:pr-16 group-hover/row:pr-16",
                     (isPlaying || Boolean(batchItem)) && "pr-9",
+                    chapter && management && "pr-16",
+                    chapter && management && batchItem && "pr-20",
                     !chapter && "font-medium text-muted-foreground",
                     !isSelected && isPlaying && "bg-playback/8",
                     isSelected &&
@@ -758,106 +939,72 @@ export function ChapterDirectory({
                       )}
                     />
                   )}
-                  <span className="min-w-0 flex-1 truncate">{row.title}</span>
-                </button>
-                {chapter && (playback || onEdit) && (
-                  <div className="pointer-events-none absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
-                    {!isPlaying && batchItem && batchDotLabel && (
-                      <span
-                        data-slot="chapter-batch-dot"
-                        data-stage={batchItem.stage}
-                        role="img"
-                        aria-label={batchDotLabel}
-                        title={batchDotLabel}
-                        className={cn(
-                          "pointer-events-auto mr-1.5 size-2 shrink-0 rounded-full group-focus-within/row:hidden group-hover/row:hidden",
-                          batchItem.stage === "failed"
-                            ? "bg-destructive"
-                            : batchDotActive
-                              ? "bg-playback motion-safe:animate-pulse"
-                              : batchDotQueued
-                                ? "bg-playback/50"
-                                : "bg-muted-foreground/55",
-                        )}
+                  {record &&
+                    filter !== "recent" &&
+                    (record.finished ? (
+                      <CircleCheckIcon
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-muted-foreground"
                       />
-                    )}
-                    {playback && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        data-action="directory-play-chapter"
-                        data-chapter-id={chapter.id}
-                        aria-label={
-                          isPlaying
-                            ? playback.playbackFailed
-                              ? t`重试播放 ${chapter.title}`
-                              : t`正在播放 ${chapter.title}`
-                            : t`播放 ${chapter.title}`
-                        }
-                        aria-description={rowPlayError}
-                        title={
-                          rowPlayError ??
-                          (isPlaying
-                            ? playback.playbackFailed
-                              ? t`重试播放`
-                              : t`正在播放`
-                            : t`播放本章`)
-                        }
-                        tabIndex={row.key === activeRow?.key ? 0 : -1}
-                        className={cn(
-                          "pointer-events-auto",
-                          isPlaying
-                            ? "opacity-100"
-                            : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          playback.onPlayChapter(chapter.id);
-                        }}
-                      >
-                        {isPlaying ? (
-                          <VolumeIcon
-                            aria-hidden
-                            className={cn(
-                              "size-3.5",
-                              playback.playbackFailed
-                                ? "text-destructive"
-                                : "text-playback",
-                            )}
-                          />
-                        ) : (
-                          <PlayIcon
-                            aria-hidden
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        )}
-                      </Button>
-                    )}
-                    {onEdit && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={t`编辑章节`}
-                              disabled={editDisabled}
-                              tabIndex={row.key === activeRow?.key ? 0 : -1}
-                              className="pointer-events-auto opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-open:opacity-100"
-                            />
-                          }
-                        >
-                          <EllipsisIcon />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => onEdit(chapter)}>
-                            <PencilIcon />
-                            <Trans>编辑章节</Trans>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
+                    ) : (
+                      <HistoryIcon
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                    ))}
+                  {filter === "recent" && record ? (
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate leading-4">{row.title}</span>
+                      <span className="truncate text-xs leading-4 font-normal text-muted-foreground tabular-nums">
+                        {historyLabel}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                  )}
+                </button>
+                {chapter && (management || playback || onEdit) && (
+                  <div className="pointer-events-none absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
+                    {(management || !isPlaying) &&
+                      batchItem &&
+                      batchDotLabel && (
+                        <span
+                          data-slot="chapter-batch-dot"
+                          data-stage={batchItem.stage}
+                          role="img"
+                          aria-label={batchDotLabel}
+                          title={batchDotLabel}
+                          className={cn(
+                            "pointer-events-auto mr-1.5 size-2 shrink-0 rounded-full group-focus-within/row:hidden group-hover/row:hidden",
+                            batchItem.stage === "failed"
+                              ? "bg-destructive"
+                              : batchDotActive
+                                ? "bg-playback motion-safe:animate-pulse"
+                                : batchDotQueued
+                                  ? "bg-playback/50"
+                                  : "bg-muted-foreground/55",
+                          )}
+                        />
+                      )}
+                    <ChapterDirectoryActions
+                      chapter={chapter}
+                      tabIndex={row.key === activeRow?.key ? 0 : -1}
+                      current={isPlaying}
+                      failed={playback?.playbackFailed}
+                      error={rowPlayError}
+                      onPlay={playback?.onPlayChapter}
+                      management={
+                        management?.libraryReady ? management : undefined
+                      }
+                      description={description}
+                      resume={Boolean(
+                        position && management?.resumable.has(chapter.id),
+                      )}
+                      finished={record?.finished}
+                      retry={batchItem?.stage === "failed"}
+                      onEdit={onEdit}
+                      editDisabled={editDisabled}
+                    />
                   </div>
                 )}
               </div>

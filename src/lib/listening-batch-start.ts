@@ -1,7 +1,7 @@
 import {
-  type BatchRequest_Deserialize as Request,
-  commands,
   type ListeningBatch_Serialize as Batch,
+  commands,
+  type BatchRequest_Deserialize as Request,
 } from "./bindings";
 import {
   acceptListeningRequest,
@@ -25,7 +25,8 @@ export function startListeningRange(input: Input) {
   };
   if (attempt.pending) return attempt.pending;
   unanswered.set(key, attempt);
-  reserveListeningRequest(input.projectId, attempt.request.requestId);
+  if (input.target.kind !== "prepare_range")
+    reserveListeningRequest(input.projectId, attempt.request.requestId);
   attempt.pending = admit(key, attempt.request).finally(() => {
     attempt.pending = undefined;
   });
@@ -57,6 +58,7 @@ async function admit(key: string, request: Request) {
   )
     throw new Error("Unexpected listening receipt");
   unanswered.delete(key);
-  acceptListeningRequest({ projectId: batch.projectId, batchId: batch.id });
+  if (request.target.kind !== "prepare_range")
+    acceptListeningRequest({ projectId: batch.projectId, batchId: batch.id });
   return batch;
 }

@@ -31,6 +31,10 @@ pub(crate) enum ChapterStage {
     Failed,
 }
 impl ChapterStage {
+    pub(super) fn pending(self) -> bool {
+        !self.ready() && self != Self::Failed
+    }
+
     pub(super) fn ready(self) -> bool {
         matches!(self, Self::Completed | Self::Reused)
     }
@@ -54,6 +58,10 @@ pub(super) struct Item {
 pub(super) struct Record {
     #[serde(rename = "formatVersion")]
     pub format_version: u32,
+    // The idempotency key describes the original request, even after an empty clear.
+    #[serde(default)]
+    // A missing target inside the pair is an ambiguous legacy single multi-role chapter.
+    pub initial: Option<(String, Option<super::BatchTarget>)>,
     pub id: String,
     pub project: String,
     pub status: BatchStatus,
@@ -168,7 +176,7 @@ pub(super) async fn read(
 ) -> anyhow::Result<Option<Record>> {
     let query = Statement::from_sql_and_values(
         DbBackend::Sqlite,
-        "SELECT record FROM listening_batches WHERE project_id=?1 AND (?2 IS NULL OR id=?2) ORDER BY rowid DESC LIMIT 1",
+        "SELECT id,record FROM listening_batches WHERE project_id=?1 AND (?2 IS NULL OR id=?2) ORDER BY rowid DESC LIMIT 1",
         [project.into(), id.map(str::to_owned).into()],
     );
     let row = db.query_one_raw(query).await?;
@@ -177,6 +185,10 @@ pub(super) async fn read(
         anyhow::ensure!(
             record.format_version == record_version(),
             "unsupported listening batch version"
+        );
+        anyhow::ensure!(
+            record.project == project && record.id == r.try_get::<String>("", "id")?,
+            "listening batch identity conflict"
         );
         Ok(record)
     })
@@ -205,6 +217,7 @@ mod tests {
         .unwrap();
         let mut record = Record {
             format_version: record_version(),
+            initial: None,
             id: "batch".into(),
             project: "p".into(),
             status: BatchStatus::Running,

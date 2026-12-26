@@ -242,7 +242,8 @@ test("transport follows the listening chapter and scrubs only on release", async
   await expect(dir.locator('[data-slot="chapter-directory-row"][data-playing="true"]')).toContainText("第2章");
   const ch3Play = dir.locator('button[data-action="directory-play-chapter"]').nth(2);
   await ch3Play.click({ force: true });
-  await expect(bar.getByText("所选章节还没有可播放的音频", { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.fixture.singleBatch?.chapters[0].chapterId)).toBe("chapter-2");
+  await expect(bar.getByText("所选章节还没有可播放的音频", { exact: true })).toHaveCount(0);
   await expect(nowPlaying).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", reading);
   await page.evaluate(() => { window.lastReady = true; });
@@ -253,8 +254,8 @@ test("transport follows the listening chapter and scrubs only on release", async
   await expect(nowPlaying).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", reading);
   await queue.click();
-  await expect(panel.getByRole("list")).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "生成并连播" })).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  await expect(panel.getByRole("listitem")).toContainText("第3章");
   await page.keyboard.press("Escape");
 });
 
@@ -316,6 +317,8 @@ test("left directory plays chapters independently, shows batch dots, and cross-p
   await dir.locator('button[data-action="directory-play-chapter"]').first().click({ force: true });
   await expect(page.locator('[data-slot="chapter-playback-bar"]').getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "工程首页", exact: true }).click();
+  // The workspace and global players use the same controls during navigation.
+  await expect(page.getByRole("navigation", { name: "应用导航" })).toBeVisible();
   const globalBar = page.locator('[data-slot="chapter-playback-bar"]');
   await expect(globalBar).toBeVisible();
   const globalQueue = globalBar.locator('[data-action="playback-queue"]');
@@ -351,6 +354,7 @@ test("left directory plays chapters independently, shows batch dots, and cross-p
   await expect(dir.locator('[data-slot="chapter-directory-row"][data-playing="true"]')).toContainText("第2章");
   await expect(reader).toHaveAttribute("data-chapter-id", initialChapter);
   await page.getByRole("link", { name: "工程首页", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "应用导航" })).toBeVisible();
   await expect(globalBar).toBeVisible();
   await expect(globalBar.locator('[data-action="playback-queue"]')).toHaveCount(0);
 });

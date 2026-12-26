@@ -7,18 +7,22 @@ import {
   useState,
 } from "react";
 import { commands } from "@/lib/bindings";
-import { onListeningRequest } from "@/lib/listening-batches";
-import { useListeningBatch } from "./use-listening-batch";
 import {
   chapterPlaybackIntent,
   pauseChapterPlayback,
 } from "@/lib/chapter-playback";
+import { nextListeningChapter } from "@/lib/listening-ahead";
+import { onListeningRequest } from "@/lib/listening-batches";
 import type { ChapterPlayerSession } from "./use-chapter-player";
+import { useListeningBatch } from "./use-listening-batch";
 
 type Cursor = {
   projectId: string;
   batchId: string;
   index: number;
+  chapterId?: string;
+  previousId?: string;
+  handoff?: boolean;
   intent: number;
   runId: string | null;
   paused: boolean;
@@ -50,6 +54,23 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
     },
     [select, stopPlayer],
   );
+  // Keep the original session audible until the requested chapter can actually play.
+  const followPrepared = useCallback(
+    (projectId: string, batchId: string, index: number, chapterId: string) => {
+      select({
+        projectId,
+        batchId,
+        index,
+        chapterId,
+        paused: false,
+        advancing: false,
+        handoff: player.state.active,
+        intent: chapterPlaybackIntent(),
+        runId: null,
+      });
+    },
+    [select, player.state.active],
+  );
   const pause = useCallback(() => {
     const c = current.current;
     if (!c) return;
@@ -79,6 +100,11 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
     );
   }, [follow]);
 
+  const { batch } = useListeningBatch(cursor?.projectId, cursor?.batchId);
+  const index =
+    cursor && batch && cursor.chapterId
+      ? batch.chapters.findIndex((c) => c.chapterId === cursor.chapterId)
+      : (cursor?.index ?? -1);
   const finished = player.state.finishedBatchChapter;
   useEffect(() => {
     if (
@@ -87,9 +113,13 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
       cursor.batchId === finished.batchId
     ) {
       let live = true;
-      void commands
-        .bookAudioSettings(cursor.projectId, null)
-        .then((settings) => {
+      void Promise.all([
+        commands.bookAudioSettings(cursor.projectId, null),
+        cursor.chapterId
+          ? nextListeningChapter(cursor.projectId, cursor.chapterId)
+          : undefined,
+      ])
+        .then(([settings, nextId]) => {
           if (!live || current.current !== cursor) return;
           if (
             settings.preferences.playback === "chapter" ||
@@ -98,9 +128,17 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
             select(null);
             return;
           }
+          const nextIndex =
+            batch?.chapters.findIndex((c) => c.chapterId === nextId) ?? -1;
+          if (index < 0 || nextIndex < 0 || !nextId) {
+            select(null);
+            return;
+          }
           select({
             ...cursor,
-            index: cursor.index + 1,
+            index: nextIndex,
+            previousId: cursor.chapterId,
+            chapterId: nextId,
             advancing: true,
             intent: finished.intent,
             runId: null,
@@ -113,13 +151,14 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
         live = false;
       };
     }
-  }, [cursor, finished, select]);
+  }, [cursor, finished, select, batch, index]);
 
   const start = useEffectEvent(player.start);
-  const { batch } = useListeningBatch(cursor?.projectId, cursor?.batchId);
-  const item = cursor && batch?.chapters[cursor.index];
+  const item = cursor && batch?.chapters[index];
   const previous =
-    cursor?.advancing && batch ? batch.chapters[cursor.index - 1] : undefined;
+    cursor?.advancing && batch
+      ? batch.chapters.find((c) => c.chapterId === cursor.previousId)
+      : undefined;
   const unavailable =
     !!batch &&
     (!item ||
@@ -143,11 +182,13 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
 
     // Batch stages and the first readable unit advance independently.
     const target = cursor;
+    const choice = target.handoff ? player.beginChapterChoice() : undefined;
     let live = true;
     let failedReads = 0;
     let timer: ReturnType<typeof setTimeout>;
     const allowed = () =>
       live &&
+      !choice?.signal.aborted &&
       current.current === target &&
       chapterPlaybackIntent() === target.intent;
     const stillWaiting = () => {
@@ -178,6 +219,7 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
         if (first?.mediaId) {
           const played = await start(first.index, status, {
             batchId: target.batchId,
+            choice: choice?.signal,
             follow: true,
             allowed,
           });
@@ -186,6 +228,8 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
               played || allowed()
                 ? {
                     ...target,
+                    chapterId: chapter,
+                    handoff: false,
                     runId: readyRun,
                     intent: chapterPlaybackIntent(),
                   }
@@ -211,8 +255,17 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
     return () => {
       live = false;
       clearTimeout(timer);
+      choice?.abort();
     };
-  }, [cursor, chapter, mode, readyRun, unavailable, select]);
+  }, [
+    cursor,
+    chapter,
+    mode,
+    readyRun,
+    unavailable,
+    select,
+    player.beginChapterChoice,
+  ]);
 
   // Manual playback from another surface supersedes this batch.
   useEffect(() => {
@@ -251,6 +304,7 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
     if (played && !choice.aborted)
       select({
         projectId: status.run.projectId,
+        chapterId: status.run.chapterId,
         batchId,
         index,
         runId: status.run.id,
@@ -264,5 +318,16 @@ export function useBatchPlayback(player: ChapterPlayerSession) {
     select(null);
     stopPlayer();
   }, [select, stopPlayer]);
-  return { cursor, follow, pause, resume, stop, playChapter };
+  return {
+    cursor:
+      cursor && index >= 0 && index !== cursor.index
+        ? { ...cursor, index }
+        : cursor,
+    follow,
+    followPrepared,
+    pause,
+    resume,
+    stop,
+    playChapter,
+  };
 }

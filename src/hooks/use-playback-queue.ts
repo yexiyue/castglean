@@ -7,10 +7,16 @@ import {
   type Configuration,
   commands,
   type ListeningBatch_Serialize,
+  type ListeningBookmark,
   type VoiceRef,
 } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
-import { chapterPlaybackIntent } from "@/lib/chapter-playback";
+import {
+  bookmarkStart,
+  chapterPlaybackIntent,
+  requestChapterPlayback,
+} from "@/lib/chapter-playback";
+import { useListeningManagement } from "./use-listening-management";
 
 export function hasVisibleListeningBatch(
   batch: ListeningBatch_Serialize | null | undefined,
@@ -34,27 +40,37 @@ export type QueueWorkspace = {
   mode: ChapterAudioMode;
   narrator: VoiceRef | null;
   settingsReady: boolean;
+  recordingRevision?: string;
   configuration: Configuration | null;
 };
 
 export function usePlaybackQueue(
   player: ChapterPlayerSession,
   local?: QueueWorkspace,
-  enabled = true,
 ) {
   const { t } = useLingui();
   const target = player.state.target;
   const cursor = player.continuousControl;
-  const projectId = enabled
-    ? cursor?.waiting
-      ? cursor.projectId
-      : (target?.projectId ?? cursor?.projectId ?? local?.projectId)
-    : undefined;
+  const [open, setPanelOpen] = useState(false);
+  const [rangeProject, setRangeProject] = useState<string>();
+  function setOpen(next: boolean) {
+    if (!next) setRangeProject(undefined);
+    setPanelOpen(next);
+  }
+  const playbackProject = cursor?.waiting
+    ? cursor.projectId
+    : (target?.projectId ?? cursor?.projectId ?? local?.projectId);
+  const projectId =
+    open && rangeProject && rangeProject === local?.projectId
+      ? rangeProject
+      : playbackProject;
   const workspace = local?.projectId === projectId ? local : undefined;
   const { batch, failed, refresh } = useListeningBatch(
     projectId,
-    cursor?.batchId,
+    cursor?.waiting && cursor.projectId === projectId ? cursor.batchId : null,
   );
+  const otherBook = useListeningBatch(workspace ? undefined : local?.projectId);
+  const localPlan = workspace ? batch : otherBook.batch;
   const hasVisibleBatch = hasVisibleListeningBatch(batch);
   const waiting =
     cursor?.waiting && batch?.id === cursor.batchId
@@ -63,7 +79,7 @@ export function usePlaybackQueue(
   const selected = cursor?.waiting
     ? waiting?.chapterId
     : (target?.chapterId ?? workspace?.chapterId);
-  const [open, setOpen] = useState(false);
+
   const [directory, setDirectory] = useState<{
     projectId: string;
     chapters: QueueWorkspace["chapters"];
@@ -85,14 +101,15 @@ export function usePlaybackQueue(
   // biome-ignore lint/correctness/useExhaustiveDependencies: Pending choices and feedback belong to one book.
   useEffect(() => {
     setRowError(null);
-    setOpen(false);
+    setPanelOpen(false);
+    setRangeProject(undefined);
     return () => {
       request.current?.abort();
     };
-  }, [projectId]);
+  }, [playbackProject, local?.projectId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Retry the directory read on demand.
   useEffect(() => {
-    if (!enabled || !projectId || provided) return;
+    if (!projectId || provided) return;
     let live = true;
     setLoadFailed(false);
     void commands.localProjectSnapshot(projectId).then(
@@ -106,25 +123,37 @@ export function usePlaybackQueue(
     return () => {
       live = false;
     };
-  }, [enabled, projectId, provided, attempt]);
+  }, [projectId, provided, attempt]);
   async function choose(
     id: string,
-    override?: { projectId: string; mode?: ChapterAudioMode },
+    override?: {
+      projectId: string;
+      mode?: ChapterAudioMode;
+      bookmark?: ListeningBookmark;
+      restart?: boolean;
+      prepare?: boolean;
+    },
   ) {
     request.current?.abort();
     setRowError(null);
     const targetProjectId = override?.projectId ?? projectId;
     if (!targetProjectId) return;
     if (
+      (player.state.active || player.state.failed) &&
+      !override?.restart &&
+      !override?.bookmark &&
       target?.projectId === targetProjectId &&
       target?.chapterId === id &&
       !(targetProjectId === projectId && waiting)
     ) {
       if (player.state.failed && player.state.gapIndex == null) player.retry();
-      return;
+      else if (player.state.active)
+        (player.continuousControl?.toggle ?? player.toggle)();
+      return true;
     }
-    const matchingBatch =
-      batch?.projectId === targetProjectId ? batch : undefined;
+    const matchingBatch = [localPlan, batch].find(
+      (plan) => plan?.projectId === targetProjectId,
+    );
     const mode =
       override?.mode ??
       (targetProjectId === projectId && waiting
@@ -136,9 +165,14 @@ export function usePlaybackQueue(
         : undefined) ??
       matchingBatch?.mode;
     if (!mode) return;
+    // Invalidate any earlier pending handoff before it can obtain a candidate.
+    // Preserve a buffered gap until a replacement has actually started.
+    const intent =
+      player.state.bufferIntent == null
+        ? requestChapterPlayback()
+        : chapterPlaybackIntent();
     const selection = player.beginChapterChoice();
     request.current = selection;
-    const intent = chapterPlaybackIntent();
     const allowed = () =>
       !selection.signal.aborted && chapterPlaybackIntent() === intent;
     const index =
@@ -170,7 +204,20 @@ export function usePlaybackQueue(
         audio.run.chapterId === id &&
         audio.run.mode === mode
       ) {
-        if (
+        const bookmark = override?.bookmark;
+        const position =
+          bookmark && bookmark.runId === audio.run.id
+            ? bookmarkStart(audio, bookmark)
+            : null;
+        if (position && !position.atEnd) {
+          started = await player.start(position.unit.index, audio, {
+            offsetMs: position.offsetMs,
+            follow: true,
+            continueBook: true,
+            allowed,
+            choice: selection.signal,
+          });
+        } else if (
           batchRun &&
           matchingBatch &&
           audio.run.id === batchRun &&
@@ -196,6 +243,8 @@ export function usePlaybackQueue(
             choice: selection.signal,
           });
       }
+      if (started === undefined && allowed() && override?.prepare)
+        return "missing" as const;
       if (!started && allowed())
         setRowError({
           id,
@@ -206,6 +255,7 @@ export function usePlaybackQueue(
               ? t`未能读取章节音频，请重试`
               : t`所选章节还没有可播放的音频`,
         });
+      return started === true;
     } catch {
       if (allowed())
         setRowError({
@@ -219,10 +269,26 @@ export function usePlaybackQueue(
       if (request.current === selection) request.current = null;
     }
   }
+  const management = useListeningManagement(
+    local,
+    player,
+    localPlan,
+    workspace ? refresh : otherBook.refresh,
+    choose,
+    open,
+    (next) => {
+      setRangeProject(next ? local?.projectId : undefined);
+      setPanelOpen(next);
+    },
+    () => setRowError(null),
+  );
   const at = chapters?.findIndex((chapter) => chapter.id === selected) ?? -1;
   return {
     projectId,
     workspace,
+    management: workspace ? management : undefined,
+    directoryManagement: management,
+    directoryBatch: hasVisibleListeningBatch(localPlan) ? localPlan : null,
     batch,
     hasVisibleBatch,
     failed,

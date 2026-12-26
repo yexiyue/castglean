@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { ChapterAnalysisTask } from "@/components/assistant-ui/tools/chapter-analysis-task";
 import {
   ListMusicIcon,
+  PauseIcon,
   PlayIcon,
   SkipBackIcon,
   SkipForwardIcon,
@@ -29,6 +30,7 @@ import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
 import type { RunStatus } from "@/lib/bindings";
 import { analysisTaskLabel, listeningStage } from "@/lib/listening-status";
 import { cn } from "@/lib/utils";
+import { QueueChapterActions } from "./playback-queue-actions";
 import { QueueProduction } from "./playback-queue-production";
 
 export function ChapterSkipButton({
@@ -72,7 +74,7 @@ export function ChapterSkipButton({
 }
 
 function QueueBatchChapters({ queue }: { queue: PlaybackQueueState }) {
-  const { chapters, rowError, choose, batch } = queue;
+  const { chapters, rowError, choose, batch, management } = queue;
   const { t, i18n } = useLingui();
   const list = useRef<HTMLOListElement>(null);
   const selected = rowError?.id ?? queue.selected;
@@ -81,6 +83,14 @@ function QueueBatchChapters({ queue }: { queue: PlaybackQueueState }) {
     () => new Map(chapters?.map((chapter) => [chapter.id, chapter.title])),
     [chapters],
   );
+  const successors = useMemo(() => {
+    const next = new Map<string, string>();
+    chapters?.forEach((chapter, index) => {
+      const following = chapters[index + 1];
+      if (following) next.set(chapter.id, following.id);
+    });
+    return next;
+  }, [chapters]);
   useEffect(() => {
     const container = list.current;
     if (!selected || !items?.length || !container) return;
@@ -97,6 +107,14 @@ function QueueBatchChapters({ queue }: { queue: PlaybackQueueState }) {
     }
   }, [selected, items]);
   if (!batch || !items?.length) return null;
+  // The worker owns the first pending item. Later chapters may already be analyzing.
+  const active =
+    batch.status === "running"
+      ? items.find(
+          ({ stage }) =>
+            stage !== "failed" && stage !== "completed" && stage !== "reused",
+        )
+      : undefined;
   return (
     <ol
       aria-label={t`连播队列章节`}
@@ -109,49 +127,79 @@ function QueueBatchChapters({ queue }: { queue: PlaybackQueueState }) {
           queue.target?.chapterId === item.chapterId;
         const analysisJob = activeAnalysisJob(batch, item);
         const title = titles.get(item.chapterId) ?? item.title;
+        const CurrentIcon = !management
+          ? VolumeIcon
+          : management.playing
+            ? PauseIcon
+            : PlayIcon;
+        const action = current
+          ? management?.playing
+            ? t`暂停播放`
+            : t`继续播放`
+          : management?.playable.has(item.chapterId) ||
+              item.stage === "completed" ||
+              item.stage === "reused"
+            ? t`播放本章`
+            : t`生成并播放`;
         return (
           <li
             key={item.chapterId}
             className={cn("rounded-md", current && "bg-playback/10")}
           >
-            <PlainButton
-              type="button"
-              data-chapter-id={item.chapterId}
-              aria-current={current || undefined}
-              title={title}
-              className="group/row flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              onClick={() => void choose(item.chapterId)}
-            >
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate",
-                  current && "font-medium",
-                )}
+            <div className="flex items-center">
+              <PlainButton
+                type="button"
+                data-chapter-id={item.chapterId}
+                aria-current={current || undefined}
+                title={management ? t`${action} ${title}` : title}
+                aria-description={management ? action : undefined}
+                disabled={management?.busy}
+                className="group/row flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                onClick={async () => {
+                  if (management) await management.act(item.chapterId, "play");
+                  else await choose(item.chapterId);
+                }}
               >
-                {title}
-              </span>
-              {!analysisJob && (
                 <span
                   className={cn(
-                    "max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground",
-                    item.stage === "failed" && "text-destructive",
+                    "min-w-0 flex-1 truncate",
+                    current && "font-medium",
                   )}
                 >
-                  {listeningStage(item, batch.status, i18n)}
+                  {title}
                 </span>
-              )}
-              {current ? (
-                <VolumeIcon
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-playback"
+                {!analysisJob && (
+                  <span
+                    className={cn(
+                      "max-w-1/2 shrink-0 text-right text-xs wrap-anywhere text-muted-foreground",
+                      item.stage === "failed" && "text-destructive",
+                    )}
+                  >
+                    {listeningStage(item, batch.status, i18n)}
+                  </span>
+                )}
+                {current ? (
+                  <CurrentIcon
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-playback"
+                  />
+                ) : (
+                  <PlayIcon
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
+                  />
+                )}
+              </PlainButton>
+              {management && (
+                <QueueChapterActions
+                  management={management}
+                  item={item}
+                  title={title}
+                  active={active === item}
+                  successor={successors.get(item.chapterId)}
                 />
-              ) : (
-                <PlayIcon
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
-                />
               )}
-            </PlainButton>
+            </div>
             {analysisJob && (
               <div className="px-2 pb-2">
                 <ChapterAnalysisTask
@@ -259,7 +307,7 @@ export function PlaybackQueueStatus({ queue }: { queue: PlaybackQueueState }) {
   );
 }
 
-/** 右区的连播队列入口。章名与就绪章数在左区只读显示，这里只负责展示当前批次与发起连播。 */
+/** 右区的连播队列入口。工作台内可编辑本书的生成计划，跨页保留当前批次与返回入口。 */
 export function PlaybackQueue({
   queue,
   progress,
@@ -276,9 +324,6 @@ export function PlaybackQueue({
   if (!projectId) return null;
   // 跨页/跨书且无可见连播批次时直接隐藏入口图标。
   if (!workspace && !hasVisibleBatch && !progress) return null;
-  const at =
-    workspace?.chapters.findIndex((c) => c.id === workspace.chapterId) ?? -1;
-  const remaining = !workspace || at < 0 ? 0 : workspace.chapters.length - at;
   return (
     <Popover
       open={open}
@@ -341,15 +386,6 @@ export function PlaybackQueue({
           <Trans>连播队列</Trans>
         </PopoverTitle>
         {open && hasVisibleBatch && <QueueBatchChapters queue={queue} />}
-        {open && !hasVisibleBatch && !progress && workspace && (
-          <p className="px-3.5 py-2.5 text-xs text-muted-foreground">
-            {remaining >= 2 ? (
-              <Trans>在左侧目录悬停章节可单章切播，或从当前章发起连播。</Trans>
-            ) : (
-              <Trans>当前已是最后一章，可在左侧目录切换其他章节播放。</Trans>
-            )}
-          </p>
-        )}
         {progress && (
           <div className="flex items-center gap-2 border-t px-3.5 py-2 text-xs text-muted-foreground tabular-nums">
             {progress}

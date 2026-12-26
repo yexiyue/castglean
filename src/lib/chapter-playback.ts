@@ -11,6 +11,36 @@ import type {
  */
 let current: HTMLAudioElement | null = null;
 let playbackIntent = 0;
+let currentRun: string | undefined;
+let preparing = 0;
+let cleaning: Promise<unknown> | undefined;
+
+// Only the player knows about uncommitted candidates. Keep the run passed to
+// the host fixed for the whole cleanup, including any asynchronous media load.
+export async function prepareChapterPlayback(start: () => Promise<boolean>) {
+  preparing++;
+  try {
+    if (cleaning) await cleaning.catch(() => {});
+    return await start();
+  } finally {
+    preparing--;
+  }
+}
+
+export async function cleanIdleRecordings(
+  activeRunId: string | undefined,
+  clean: () => Promise<number>,
+) {
+  if (preparing || cleaning || (currentRun && currentRun !== activeRunId))
+    throw "conflict";
+  try {
+    const result = clean();
+    cleaning = result;
+    return await result;
+  } finally {
+    cleaning = undefined;
+  }
+}
 
 export function chapterPlaybackIntent() {
   return playbackIntent;
@@ -20,14 +50,17 @@ export function requestChapterPlayback() {
   return ++playbackIntent;
 }
 
-export function claimChapterPlayback(audio: HTMLAudioElement) {
+export function claimChapterPlayback(audio: HTMLAudioElement, runId: string) {
+  currentRun = runId;
   playbackIntent++;
   if (current && current !== audio) current.pause();
   current = audio;
 }
 
 export function releaseChapterPlayback(audio: HTMLAudioElement) {
-  if (current === audio) current = null;
+  if (current !== audio) return;
+  current = null;
+  currentRun = undefined;
 }
 
 export function pauseChapterPlayback() {

@@ -22,7 +22,9 @@ SQLite v24 新增 `ai_plans` 和 `ai_message_queues`，两表均随所属会话�
 
 `listening_batches.record` 使用 `formatVersion: 2`。升级时移除 v1 逐章保存的旧助手运行标识 `analysis_id`，保留顺序、来源、音频引用及各章制作状态。显式继续时，缺少有效归属的章节可以重新受理分析。新记录的 `analysis_id` 只指向本批次的分析任务。批次按书保存每次单章多角色或连续收听请求的有序章节及来源、朗读模式、设备选择、音色选择、模型配置引用和逐章任务 ID。逐章分析运行关联在分析准入事务中与归属阶段一起保存，查询时关联已经受理的分析输入和运行状态。公开快照只显示已受理的分析。当前章开始生成音频后，宿主可登记下一章分析，整条批次仍由同一个工作器保存。音频工作器忙时保存在途章的 `waiting_for_audio` 阶段。播放列表与助手按同一批次 ID 读取，原文窗口的阶段和计数仍由归属检查点提供。一次提交冻结目标，重复读取或重放按原批次返回。就绪数等于已生成和沿用已有音频的章节数。启动恢复将在途批次标为中断，显式继续时重新核对已完成项的媒体。
 
-`listening_batch_start` 的 `target` 明确区分单章多角色 `multi_role_chapter` 和按本书模式制作的 `book_range { count }`。单章和连续收听均使用请求 ID 去重，按提交时的设备与旁白准备。单章受理后同步本书多角色模式，保存失败保留已受理的任务，在记录中写入 `settings_save_failed`（缺省为假），公开为 `settingsSaveFailed`。仅缺少可用归属且需要分析时才要求模型配置。IPC 的 `chapter_audio_start` 和 `chapter_audio_check` 不接受个人代读输入，严格多角色检查仍保留。
+v2 增加可缺省的 `initial` 保存首次范围的起点和目标，防止后续编辑 items 改变原始请求身份。旧记录无法区分单章多角色与按多角色模式连续听一章时，首次修改或清理会将起点和空目标保存为 [chapterId, null]。仅此旧格式兼容两种播放请求，仍拒绝仅生成和其他数量。批次编辑以工程、批次和章节 ID 为准。生成顺序允许调整，下一收听章依目录相邻关系确定。prepare_range 仅制作，受理和修改都不发布开播意图；用户主动点播时由当前播放器携带可撤销的切换意图。
+
+`listening_batch_start` 的 `target` 明确区分单章多角色 `multi_role_chapter`、按本书模式连播的 `book_range { count }` 和只制作的 `prepare_range { count }`。单章和连续收听均使用请求 ID 去重，按提交时的设备与旁白准备。单章受理后同步本书多角色模式，保存失败保留已受理的任务，在记录中写入 `settings_save_failed`（缺省为假），公开为 `settingsSaveFailed`。仅缺少可用归属且需要分析时才要求模型配置。IPC 的 `chapter_audio_start` 和 `chapter_audio_check` 不接受个人代读输入，严格多角色检查仍保留。
 
 `listening-batch-requested` 只在首次受理后通知本次开听意图。`listening-batch-changed` 在阶段、继续和终态提交后携带 `projectId`、`batchId`，只使状态读取失效。补声完成后进入 `waiting_for_audio` 已可读取最新绑定。未指定批次的查询优先返回工程内正在运行的任务。归属快照的 `speakerCount` 是有正文的已归属人物去重数，`fallbackCount` 是本次个人收听将由旁白代读的非空片段数。确认未知归属仍需代读，所以该数与待检查数 `pendingCount` 分开计算。
 
@@ -344,6 +346,8 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 `character.status=candidate` 继续表示 AI 来源，不再限制配音绑定、声音画像、选角输入或后续分析上下文；不得批量改成 confirmed 来伪造人工确认。下拉修改仍通过带修订和幂等身份的 `chapter_analysis_edit` 提交并产生人工保护。同来源重分析保存原始模型版本后，自动发布未受保护差异的合并版本；原始版本唯一关联 run_id，合并版本 run_id 为空，`analysis_edits.operation=auto_analysis` 支持单步撤销。人工保护差异保持原值；来源范围变化继续保存独立候选。没有数据删除或旧音频迁移。
 
 ### 听书位置
+
+应用状态 v1 新增可缺省的 `listening`，以工程 ID 映射到 `{ahead, history}`。ahead 默认 0，最大 20。history 逐章保存 chapterId、finished 和可空的 bookmark，最近播放优先。首次读取兼容单一书签和按书书签；手动标记完成不伪造播放位置。睡眠定时限当前进程。清理使用短期一次性预览标识，保留收听进度，恢复前重新检查录音。
 
 宿主将最近一次连续播放的位置原子保存到应用配置目录的 `app-state.json`。可选的 `bookmark` 包含工程、章节、章节标题、音频版本、单元序号及从该单元语音起点计算的毫秒偏移。段后停顿沿用前一单元序号，偏移包含整段语音时长及已播放的停顿时长。同一文件的 `bookmarks` 按工程 ID 保存各书最近位置，`bookmark` 提供首页最近收听入口。预览单句音色不更新书签。恢复前重新读取该版本并检查媒体。书签恰好到达语音及段后停顿末尾时，优先从紧接的可播单元恢复，不跨越缺口。整章已结束时由宿主判断是否可续听下一章。无法续听时从最后听过的单元起点重播。此规则只影响恢复位置，未改变书签格式。
 

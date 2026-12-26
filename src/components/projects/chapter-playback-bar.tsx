@@ -8,6 +8,7 @@ import { formatClock } from "@/lib/chapter-playback";
 import { useChapterPlayback } from "./chapter-playback-provider";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
+import { SleepTimer } from "./sleep-timer";
 
 export function ChapterPlaybackClock({
   time,
@@ -107,6 +108,7 @@ export function ChapterPlaybackControls({
         data-slot="playback-actions"
         className="flex min-w-0 items-center justify-end gap-1"
       >
+        <SleepTimer />
         <PlaybackQueue queue={queue} onReturn={onReturn} />
         <Button
           size="icon-sm"

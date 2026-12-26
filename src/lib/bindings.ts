@@ -9,6 +9,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	appStateSnapshot: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_snapshot"),
 	bookAudioSettings: (projectId: string, change: BookAudioChange_Deserialize | null) => __TAURI_INVOKE<BookAudioSettings_Serialize>("book_audio_settings", { projectId, change }),
+	listeningLibrary: (projectId: string, mode: ChapterAudioMode) => __TAURI_INVOKE<ListeningLibrary_Serialize>("listening_library", { projectId, mode }),
+	/**  Playback can check the window without copying history or inspecting any recordings. */
+	listeningAhead: (projectId: string) => __TAURI_INVOKE<number>("listening_ahead", { projectId }),
+	listeningStoragePreview: (projectId: string, scope: ListeningStorageScope, keepRecent: number, activeRunId: string | null) => __TAURI_INVOKE<ListeningStoragePreview>("listening_storage_preview", { projectId, scope, keepRecent, activeRunId }),
+	/**  Returns the number of staged versions whose files could not be fully unlinked. */
+	listeningStorageClean: (projectId: string, previewId: string, activeRunId: string | null) => __TAURI_INVOKE<number>("listening_storage_clean", { projectId, previewId, activeRunId }),
+	listeningChange: (projectId: string, change: ListeningChange) => __TAURI_INVOKE<null>("listening_change", { projectId, change }),
 	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
@@ -57,6 +64,7 @@ export const commands = {
 	/**  发起生成：全局至多一个活动任务；阻塞时不落任何任务记录。 */
 	chapterAudioStart: (projectId: string, chapterId: string, input: ChapterAudioInput_Deserialize, request: ChapterAudioStart_Deserialize, autoplay: boolean | null) => __TAURI_INVOKE<ChapterAudioStatusView_Serialize>("chapter_audio_start", { projectId, chapterId, input, request, autoplay }),
 	listeningBatchStart: (request: BatchRequest_Deserialize) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_start", { request }),
+	listeningBatchEdit: (projectId: string, batchId: string, edit: BatchEdit) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_edit", { projectId, batchId, edit }),
 	listeningBatchStatus: (projectId: string, batchId: string | null) => __TAURI_INVOKE<ListeningBatch_Serialize | null>("listening_batch_status", { projectId, batchId }),
 	listeningBatchResume: (projectId: string, batchId: string, configuration: Configuration_Deserialize | null) => __TAURI_INVOKE<ListeningBatch_Serialize>("listening_batch_resume", { projectId, batchId, configuration }),
 	listeningBatchStop: (projectId: string, batchId: string) => __TAURI_INVOKE<null>("listening_batch_stop", { projectId, batchId }),
@@ -417,7 +425,7 @@ export type AnalyzedGender = {
 	versionId: string,
 };
 
-export type AppStateError = "unavailable" | "write_failed";
+export type AppStateError = "unavailable" | "write_failed" | "invalid_change";
 
 /**  前端可见的应用状态快照。 */
 export type AppStateSnapshot = AppStateSnapshot_Serialize | AppStateSnapshot_Deserialize;
@@ -521,6 +529,8 @@ export type BatchChapter_Serialize = {
 	error: string | null,
 };
 
+export type BatchEdit = { kind: "append"; chapterId: string; count: number } | { kind: "next"; chapterId: string; count: number } | { kind: "now"; chapterId: string; count: number } | { kind: "remove"; chapterId: string } | { kind: "skip"; chapterId: string } | { kind: "retry"; chapterId: string } | { kind: "clear" } | { kind: "retry_failed" };
+
 export type BatchRequest = BatchRequest_Serialize | BatchRequest_Deserialize;
 
 export type BatchRequest_Deserialize = {
@@ -544,7 +554,7 @@ export type BatchRequest_Serialize = {
 export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
 
 /**  Selecting a chapter with character voices is explicit even on a narrator book. */
-export type BatchTarget = { kind: "multi_role_chapter" } | { kind: "book_range"; count: number };
+export type BatchTarget = { kind: "multi_role_chapter" } | { kind: "book_range"; count: number } | { kind: "prepare_range"; count: number };
 
 export type BindingAdoptionSource = { kind: "preview"; previewId: string } | { kind: "comparison"; comparisonId: string; side: SampleSide };
 
@@ -1815,6 +1825,53 @@ export type ListeningBookmark = {
 	unitIndex: number,
 	offsetMs: number,
 };
+
+export type ListeningChange = { kind: "ahead"; count: number } | { kind: "finish"; chapterId: string } | { kind: "reset"; chapterId: string };
+
+export type ListeningEntry = ListeningEntry_Serialize | ListeningEntry_Deserialize;
+
+export type ListeningEntry_Deserialize = {
+	chapterId: string,
+	finished: boolean,
+	bookmark?: ListeningBookmark | null,
+};
+
+export type ListeningEntry_Serialize = {
+	chapterId: string,
+	finished: boolean,
+	bookmark: ListeningBookmark | null,
+};
+
+export type ListeningLibrary = ListeningLibrary_Serialize | ListeningLibrary_Deserialize;
+
+export type ListeningLibrary_Deserialize = {
+	ahead: number,
+	playable: string[],
+	history: ListeningEntry_Deserialize[],
+};
+
+export type ListeningLibrary_Serialize = {
+	ahead: number,
+	playable: string[],
+	history: ListeningEntry_Serialize[],
+};
+
+export type ListeningStorageChapter = {
+	chapterId: string,
+	title: string,
+};
+
+export type ListeningStoragePreview = {
+	previewId: string,
+	totalBytes: number | null,
+	selectedBytes: number | null,
+	versions: number,
+	chapters: ListeningStorageChapter[],
+	unavailable: number,
+	busy: boolean,
+};
+
+export type ListeningStorageScope = "finished" | "unused";
 
 export type LlmConnection = LlmConnection_Serialize | LlmConnection_Deserialize;
 

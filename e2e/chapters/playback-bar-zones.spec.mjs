@@ -115,6 +115,7 @@ for (const locale of ["zh", "en"]) {
       expect(idle.statusText).toContain("第1章 山雨");
       expect(idle.center).toBe(text(locale, "开始听", "Start listening"));
       expect(idle.actions.map((action) => action.label)).toEqual([
+        text(locale, "睡眠定时", "Sleep timer"),
         text(locale, "连播队列", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
       ]);
@@ -141,6 +142,7 @@ for (const locale of ["zh", "en"]) {
       expect(generating.statusText).toMatch(/0:00\s*\/\s*0:02/);
       expect(generating.actions.map((action) => action.label)).toEqual([
         text(locale, "停止生成", "Stop generating"),
+        text(locale, "睡眠定时", "Sleep timer"),
         text(locale, "连播队列", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
         text(locale, "更多播放与制作操作", "More playback and production options"),
@@ -171,6 +173,7 @@ for (const locale of ["zh", "en"]) {
       expect(state.center).toBe(text(locale, "自动配音并播放", "Assign voices and play"));
       expect(state.actions.map((action) => action.label)).toEqual([
         text(locale, "生成前检查", "Generation check"),
+        text(locale, "睡眠定时", "Sleep timer"),
         text(locale, "连播队列", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),
       ]);

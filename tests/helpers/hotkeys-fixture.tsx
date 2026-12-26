@@ -10,6 +10,7 @@ import { SessionInput } from "../../src/components/assistant-ui/input/session-in
 import { ChapterAudioTrack } from "../../src/components/projects/chapter-audio-track";
 import { ChapterPlaybackControls } from "../../src/components/projects/chapter-playback-bar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../src/components/ui/dialog";
+import { usePlaybackQueue } from "../../src/hooks/use-playback-queue";
 import { commands } from "../../src/lib/bindings";
 import { appHotkeys } from "../../src/lib/hotkeys";
 import { messages as sourceMessages } from "../../src/locales/zh/messages.po";
@@ -46,12 +47,14 @@ export async function checkHotkeys() {
   function Harness() {
     const [visible, updateVisible] = useState(true); setVisible = updateVisible;
     const [open, updateOpen] = useState(false); setDialog = updateOpen;
+    const trackPlayer = { state: { active: true, playing: false, time: 0.5, duration: 2, fromIndex: 0, toIndex: 1, unit: { index: 0, range: { start: 0, end: 1 } }, failed: false }, seek: () => {} } as any;
+    const queue = usePlaybackQueue(trackPlayer);
     useHotkey(appHotkeys["workspace.toggleDirectory"], () => toggles++, { enabled: visible });
     return <>
       <button type="button" data-test-outside>outside</button>
       {[0, 1].map(index => <HotkeyComposer key={index} index={index} onSend={async () => { sent[index]++; }} />)}
       <Dialog open={open} onOpenChange={updateOpen}><DialogContent><DialogHeader><DialogTitle>Hotkeys test</DialogTitle></DialogHeader></DialogContent></Dialog>
-      <ChapterAudioTrack listening={listening} chapterId="chapter" onViewRun={() => {}} audio={{ desktop: true, projectId: "test", status, starting: false } as any} player={{ state: { active: true, playing: false, time: 0.5, duration: 2, fromIndex: 0, toIndex: 1, unit: { index: 0, range: { start: 0, end: 1 } }, failed: false }, seek: () => {} } as any} selectedSegmentId={null} pauseContainer={null} requestedPause={null} onPauseSelect={async () => true} onPauseCommitted={() => {}} onStart={() => {}} onLocate={() => {}} />
+      <ChapterAudioTrack listening={listening} chapterId="chapter" onViewRun={() => {}} audio={{ desktop: true, projectId: "test", status, starting: false } as any} player={trackPlayer} queue={queue} chapterTitle="Chapter" selectedSegmentId={null} pauseContainer={null} requestedPause={null} onPauseSelect={async () => true} onPauseCommitted={() => {}} onStart={() => {}} onLocate={() => {}} />
       <ChapterPlaybackControls player={{ state: { active: true, playing: false, time: 0.5, duration: 2, unit: { index: 0, range: { start: 0, end: 1 } }, target: { projectId: "test", chapterId: "chapter", chapterTitle: "Chapter", runId: "run" } }, seek: () => {}, toggle: () => {}, stop: () => {} } as any} onReturn={() => {}} />
     </>;
   }

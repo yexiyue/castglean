@@ -6,11 +6,17 @@ import type { ChapterPlayerSession } from "./use-chapter-player";
 /** Poll the playing run even when the reader is browsing a different chapter. */
 export function useBufferedPlayback(
   { state, start, stop }: ChapterPlayerSession,
-  batch: { batchId: string; paused: boolean; intent: number } | null,
+  batch: {
+    batchId: string;
+    paused: boolean;
+    intent: number;
+    handoff?: boolean;
+  } | null,
 ) {
   const { target, gapIndex, bufferIntent, batchId, continueBook } = state;
   const suspended =
-    !!batchId && (!batch || batch.batchId !== batchId || batch.paused);
+    !!batch?.handoff ||
+    (!!batchId && (!batch || batch.batchId !== batchId || batch.paused));
   const expected =
     batchId && batch && bufferIntent != null
       ? Math.max(batch.intent, bufferIntent)
@@ -44,6 +50,31 @@ export function useBufferedPlayback(
             status.run.status,
           )
         ) {
+          // A priority change can temporarily yield this run to a different
+          // chapter. Keep the exact gap only while this same run is retained.
+          if (
+            batchId &&
+            status &&
+            ["cancelled", "cancelling"].includes(status.run.status)
+          ) {
+            const plan = await commands.listeningBatchStatus(
+              target.projectId,
+              batchId,
+            );
+            if (!live || chapterPlaybackIntent() !== expected) return;
+            if (
+              plan?.status === "running" &&
+              plan.chapters.some(
+                (item) =>
+                  item.chapterId === target.chapterId &&
+                  item.runId === target.runId &&
+                  item.stage !== "failed",
+              )
+            ) {
+              timer = setTimeout(() => void attempt(), 750);
+              return;
+            }
+          }
           stop();
           return;
         }

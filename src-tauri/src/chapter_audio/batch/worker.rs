@@ -1,5 +1,6 @@
 //! One producer drives each frozen item; ready audio is consumed separately by the player.
 use super::{
+    edit::{self, Pending},
     prepare,
     store::{ChapterStage, Record},
 };
@@ -15,14 +16,126 @@ use ai::RunStatus;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use std::sync::Arc;
 use tauri::Manager;
+use tokio::sync::mpsc::Receiver;
 use tokio_util::sync::CancellationToken;
 
-async fn wait_for_update(token: &CancellationToken) {
-    tokio::select! {
-        () = token.cancelled() => {},
-        () = tokio::time::sleep(std::time::Duration::from_millis(350)) => {},
+async fn cancel_analysis(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &str,
+    id: &str,
+) -> anyhow::Result<()> {
+    if analysis::cancel_batch(db, batch, id).await? {
+        app.state::<Arc<crate::jobs::Runtime>>().cancel_analysis(id);
+    }
+    Ok(())
+}
+
+// An edit may move the current chapter without displacing it. Only an explicit
+// switch, skip or clear may release its audio slot before completion.
+async fn apply_edit(
+    app: &tauri::AppHandle,
+    db: &DatabaseConnection,
+    batch: &mut Record,
+    current: Option<usize>,
+    Pending { edit, reply }: Pending,
+) -> Option<usize> {
+    let (updated, view) = match edit::commit(db, batch, edit, current).await {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = reply.send(Err(error));
+            return current;
+        }
+    };
+    let next = updated.continuing(batch, current);
+    for item in &batch.items {
+        if item.chapter.stage == ChapterStage::Analyzing
+            && let Some(id) = &item.analysis_id
+            && updated
+                .position(&item.source.chapter_id)
+                .is_none_or(|i| updated.items[i].chapter.stage != ChapterStage::Analyzing)
+            && let Err(error) = cancel_analysis(app, db, &batch.id, id).await
+        {
+            tracing::error!(%error, "could not stop displaced chapter analysis");
+        }
+    }
+    *batch = updated;
+    batch.notify(app);
+    let _ = reply.send(Ok(view));
+    next
+}
+
+struct Current<'a> {
+    index: usize,
+    token: &'a CancellationToken,
+    edits: &'a mut Receiver<Pending>,
+}
+
+impl Current<'_> {
+    async fn analyze(
+        &mut self,
+        app: &tauri::AppHandle,
+        db: &DatabaseConnection,
+        batch: &mut Record,
+    ) -> anyhow::Result<bool> {
+        let mut id = start_analysis(app, db, batch, self.index).await?;
+        loop {
+            match analysis::batch_status(db, &batch.id, &id).await? {
+                RunStatus::Succeeded => return Ok(true),
+                RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling => {
+                    if !self.wait(app, db, batch).await {
+                        return Ok(false);
+                    }
+                }
+                // The previous analysis can still be cancelling when an interrupted
+                // chapter reaches the front again. Wait for its lease to close first.
+                RunStatus::Cancelled => {
+                    batch.items[self.index].requeue();
+                    id = start_analysis(app, db, batch, self.index).await?;
+                }
+                _ => anyhow::bail!("analysis_failed"),
+            }
+        }
+    }
+
+    async fn process_pending(
+        &mut self,
+        app: &tauri::AppHandle,
+        db: &DatabaseConnection,
+        batch: &mut Record,
+    ) -> bool {
+        while !self.token.is_cancelled()
+            && let Ok(edit) = self.edits.try_recv()
+        {
+            let Some(index) = apply_edit(app, db, batch, Some(self.index), edit).await else {
+                return false;
+            };
+            self.index = index;
+        }
+        !self.token.is_cancelled()
+    }
+
+    async fn wait(
+        &mut self,
+        app: &tauri::AppHandle,
+        db: &DatabaseConnection,
+        batch: &mut Record,
+    ) -> bool {
+        tokio::select! {
+            biased;
+            () = self.token.cancelled() => false,
+            Some(edit) = self.edits.recv() => {
+                let Some(index) = apply_edit(app, db, batch, Some(self.index), edit).await else {
+                    return false;
+                };
+                self.index = index;
+                true
+            },
+            () = tokio::time::sleep(std::time::Duration::from_millis(350)) => true,
+        }
     }
 }
+
 async fn checkpoint(
     app: &tauri::AppHandle,
     db: &DatabaseConnection,
@@ -40,15 +153,15 @@ pub(super) async fn produce(
     db: &DatabaseConnection,
     batch: &mut Record,
     token: &CancellationToken,
+    edits: &mut Receiver<Pending>,
 ) -> anyhow::Result<()> {
-    let result = produce_ordered(app, db, batch, token).await;
+    let result = produce_ordered(app, db, batch, token, edits).await;
     if token.is_cancelled() || result.is_err() {
         for item in &batch.items {
             if item.chapter.stage == ChapterStage::Analyzing
                 && let Some(id) = &item.analysis_id
-                && analysis::cancel_batch(db, &batch.id, id).await?
             {
-                app.state::<Arc<crate::jobs::Runtime>>().cancel_analysis(id);
+                cancel_analysis(app, db, &batch.id, id).await?;
             }
         }
     }
@@ -60,18 +173,25 @@ async fn produce_ordered(
     db: &DatabaseConnection,
     batch: &mut Record,
     token: &CancellationToken,
+    edits: &mut Receiver<Pending>,
 ) -> anyhow::Result<()> {
-    for index in 0..batch.items.len() {
-        if token.is_cancelled() {
-            break;
-        }
-        if batch.items[index].chapter.stage.ready() {
+    while !token.is_cancelled() {
+        let pending = batch.pending();
+        if let Ok(edit) = edits.try_recv() {
+            let _ = apply_edit(app, db, batch, pending, edit).await;
             continue;
         }
+        let Some(index) = pending else { break };
         if batch.items[index].chapter.stage != ChapterStage::Analyzing {
             checkpoint(app, db, batch, index, ChapterStage::Checking).await?;
         }
-        if let Err(error) = chapter(app, db, batch, index, token).await {
+        let mut current = Current {
+            index,
+            token,
+            edits,
+        };
+        if let Err(error) = chapter(app, db, batch, &mut current).await {
+            let index = current.index;
             if token.is_cancelled() {
                 break;
             }
@@ -102,7 +222,7 @@ async fn start_analysis(
             status,
             RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling
         ) || (batch.items[index].chapter.stage == ChapterStage::Analyzing
-            && status != RunStatus::Interrupted)
+            && !matches!(status, RunStatus::Interrupted | RunStatus::Cancelled))
         {
             checkpoint(app, db, batch, index, ChapterStage::Analyzing).await?;
             return Ok(id);
@@ -127,23 +247,6 @@ async fn start_analysis(
     Ok(id)
 }
 
-async fn await_analysis(
-    db: &DatabaseConnection,
-    batch: &str,
-    id: &str,
-    token: &CancellationToken,
-) -> anyhow::Result<()> {
-    loop {
-        anyhow::ensure!(!token.is_cancelled(), "stopped");
-        match analysis::batch_status(db, batch, id).await? {
-            RunStatus::Succeeded => return Ok(()),
-            RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling => {
-                wait_for_update(token).await
-            }
-            _ => anyhow::bail!("analysis_failed"),
-        }
-    }
-}
 async fn admit_analysis(
     db: &DatabaseConnection,
     batch: &mut Record,
@@ -188,10 +291,10 @@ async fn chapter(
     app: &tauri::AppHandle,
     db: &DatabaseConnection,
     batch: &mut Record,
-    index: usize,
-    token: &CancellationToken,
+    current: &mut Current<'_>,
 ) -> anyhow::Result<()> {
-    let source = batch.items[index].source.clone();
+    let token = current.token;
+    let source = batch.items[current.index].source.clone();
     anyhow::ensure!(
         chapter_analysis::analysis_binding(db, &batch.project, &source.chapter_id).await? == source,
         "source_changed"
@@ -204,8 +307,8 @@ async fn chapter(
     )
     .await?
     {
-        batch.items[index].chapter.run_id = Some(row.id);
-        return checkpoint(app, db, batch, index, ChapterStage::Reused).await;
+        batch.items[current.index].chapter.run_id = Some(row.id);
+        return checkpoint(app, db, batch, current.index, ChapterStage::Reused).await;
     }
     if batch.mode == ChapterAudioMode::Narrator && batch.narrator.is_none() {
         batch.narrator = voice_binding::single_narrator(
@@ -240,12 +343,16 @@ async fn chapter(
             )
         };
         let mut preflight = check().await?;
+        if !current.process_pending(app, db, batch).await {
+            return Ok(());
+        }
         if prepare::needs_analysis(&preflight) {
-            let id = start_analysis(app, db, batch, index).await?;
-            await_analysis(db, &batch.id, &id, token).await?;
+            if !current.analyze(app, db, batch).await? {
+                return Ok(());
+            }
             preflight = check().await?
         }
-        checkpoint(app, db, batch, index, ChapterStage::Casting).await?;
+        checkpoint(app, db, batch, current.index, ChapterStage::Casting).await?;
         prepare::complete_cast(app, &source, batch, preflight, token)
             .await
             .map_err(|error| match error {
@@ -254,10 +361,12 @@ async fn chapter(
                 prepare::PrepareError::Blocked => anyhow::anyhow!("casting_blocked"),
             })?;
         // Committed bindings are now readable, even if the synthesizer is busy.
-        checkpoint(app, db, batch, index, ChapterStage::WaitingForAudio).await?;
+        checkpoint(app, db, batch, current.index, ChapterStage::WaitingForAudio).await?;
     }
     let (status, owned) = loop {
-        anyhow::ensure!(!token.is_cancelled(), "stopped");
+        if !current.process_pending(app, db, batch).await {
+            return Ok(());
+        }
         match audio::admission::start_audio(
             app.clone(),
             batch.project.clone(),
@@ -270,25 +379,33 @@ async fn chapter(
         {
             Ok(accepted) => break accepted,
             Err(audio::ChapterAudioError::Busy) => {
-                if batch.items[index].chapter.stage != ChapterStage::WaitingForAudio {
-                    checkpoint(app, db, batch, index, ChapterStage::WaitingForAudio).await?;
+                if batch.items[current.index].chapter.stage != ChapterStage::WaitingForAudio {
+                    checkpoint(app, db, batch, current.index, ChapterStage::WaitingForAudio)
+                        .await?;
                 }
-                wait_for_update(token).await;
+                if !current.wait(app, db, batch).await {
+                    return Ok(());
+                }
             }
             Err(error) => return Err(error.into()),
         }
     };
     let id = status.run.id.clone();
-    batch.items[index].chapter.run_id = Some(id.clone());
-    if let Err(error) = checkpoint(app, db, batch, index, ChapterStage::Generating).await {
+    batch.items[current.index].chapter.run_id = Some(id.clone());
+    if let Err(error) = checkpoint(app, db, batch, current.index, ChapterStage::Generating).await {
         if owned {
             prepare::cancel_and_wait(app, &id).await?;
         }
         return Err(error);
     }
     if !token.is_cancelled()
+        && current.edits.is_empty()
         && batch.mode == ChapterAudioMode::MultiRole
-        && let Err(error) = prepare_next_analysis(app, db, batch, index + 1, input).await
+        && !batch
+            .items
+            .iter()
+            .any(|item| item.chapter.stage == ChapterStage::Analyzing)
+        && let Err(error) = prepare_next_analysis(app, db, batch, current.index + 1, input).await
     {
         // The next iteration owns failures and retries for this chapter.
         tracing::debug!(%error, "deferred next chapter analysis");
@@ -311,7 +428,7 @@ async fn chapter(
                     app,
                     db,
                     batch,
-                    index,
+                    current.index,
                     if owned {
                         ChapterStage::Completed
                     } else {
@@ -320,7 +437,14 @@ async fn chapter(
                 )
                 .await;
             }
-            "running" | "queued" => wait_for_update(token).await,
+            "running" | "queued" => {
+                if !current.wait(app, db, batch).await {
+                    if owned && let Err(error) = prepare::cancel_and_wait(app, &id).await {
+                        tracing::error!(%error, "could not persist synthesis cancellation");
+                    }
+                    return Ok(());
+                }
+            }
             _ => anyhow::bail!("generation_failed"),
         }
     }
@@ -336,7 +460,7 @@ async fn prepare_next_analysis(
     let Some(item) = batch
         .items
         .get(index)
-        .filter(|item| !item.chapter.stage.ready())
+        .filter(|item| item.chapter.stage == ChapterStage::Queued)
     else {
         return Ok(());
     };

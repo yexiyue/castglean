@@ -1,5 +1,7 @@
 # 项目知识库
 
+[可变队列与收听位置](decisions/playback-bar-zones.md#2026-12-26-可变队列)记录制作排序、自动接播、定时与资源回收的边界。
+
 [共享推理环境](decisions/native-runtime.md)记录 ORT 会话、Candle 依赖与历史路由证据边界。
 
 [中文章节断句、漏读和音色](decisions/narration-boundaries.md)记录八种本地模型的 D 版连续规划、B 版候选规则、WeTTS 模型中心与权重许可、Nano 回读和声音参考。

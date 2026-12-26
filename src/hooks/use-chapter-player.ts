@@ -1,4 +1,3 @@
-import { interruptedByPause } from "@/lib/media-playback";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -6,18 +5,23 @@ import {
   type ChapterAudioStatusView_Serialize as StatusView,
 } from "@/lib/bindings";
 import {
+  bookmarkOffset,
   chapterPlaybackIntent,
   claimChapterPlayback,
+  extendPlaybackTimeline,
+  prepareChapterPlayback,
   releaseChapterPlayback,
   requestChapterPlayback,
+  resolvePlaybackStart,
   type TimelineEntry,
   timelineAt,
   timelineTotal,
-  extendPlaybackTimeline,
-  resolvePlaybackStart,
-  bookmarkOffset,
   type PlaybackUnit as Unit,
 } from "@/lib/chapter-playback";
+import { interruptedByPause } from "@/lib/media-playback";
+
+import { sleepAtChapterEnd } from "@/lib/sleep-timer";
+import { finishListening } from "./use-listening-bookmark";
 
 const PROTOCOL = "chapter-audio";
 
@@ -315,24 +319,27 @@ export function useChapterPlayer(
           target: session.target,
           revision: session.revision,
         });
-      else if (session.batchId && current)
-        patch({
-          target: session.target,
-          finishedBatchChapter: {
-            batchId: session.batchId,
-            runId: session.target.runId,
-            intent: chapterPlaybackIntent(),
-          },
-        });
-      else if (session.continueBook && current)
-        patch({
-          target: session.target,
-          finishedChapter: {
-            target: session.target,
-            mode: session.target.mode,
-            intent: chapterPlaybackIntent(),
-          },
-        });
+      else if (current && (session.batchId || session.continueBook)) {
+        finishListening(session.target);
+        if (sleepAtChapterEnd()) return;
+        const intent = chapterPlaybackIntent();
+        const target = session.target;
+        if (session.batchId) {
+          patch({
+            target,
+            finishedBatchChapter: {
+              batchId: session.batchId,
+              runId: target.runId,
+              intent,
+            },
+          });
+        } else {
+          patch({
+            target,
+            finishedChapter: { target, mode: target.mode, intent },
+          });
+        }
+      }
       return;
     }
     entryRef.current = next;
@@ -469,94 +476,106 @@ export function useChapterPlayer(
         };
         setState({ ...IDLE, failed: true, target, batchId });
       }
-      let plan: Awaited<ReturnType<typeof commands.chapterAudioPlayback>>;
-      try {
-        plan = await commands.chapterAudioPlayback(
-          status.run.projectId,
-          status.run.id,
-          unitIndex,
-          clipOnly,
-        );
-      } catch {
-        failedPlan();
-        return false;
-      }
-      if (!isCurrentRequest()) return false;
-      const position = resolvePlaybackStart(status.units, plan, {
-        unitIndex,
-        offsetMs,
-        pausedAt,
-      });
-      if (!position) {
-        failedPlan();
-        return false;
-      }
-      const { timeline, entry, mediaId, local, duration } = position;
-      let clock: ChapterPlayerState["clock"] = "chapter";
-      if (clipOnly) clock = "clip";
-      else if (!plan.chapterClock) clock = "range";
-      const candidate = choice ? new Audio() : null;
-      const wasMuted = candidate?.muted ?? false;
-      if (candidate && choice) {
-        const started = await startMuted(candidate, mediaId, choice);
-        if (
-          !started ||
-          !isCurrentRequest() ||
-          candidate.paused ||
-          candidate.ended ||
-          candidate.error
-        ) {
-          discardAudio(candidate);
+      return prepareChapterPlayback(async () => {
+        if (!isCurrentRequest()) return false;
+        let plan: Awaited<ReturnType<typeof commands.chapterAudioPlayback>>;
+        try {
+          plan = await commands.chapterAudioPlayback(
+            status.run.projectId,
+            status.run.id,
+            unitIndex,
+            clipOnly,
+          );
+        } catch {
+          failedPlan();
           return false;
         }
-      }
-      const previous = audioRef.current;
-      const audio = candidate ? attachAudio(candidate) : ensureAudio();
-      if (candidate && previous) {
-        playRequestRef.current++;
-        releaseChapterPlayback(previous);
-        discardAudio(previous);
-      }
-      stopOthersRef.current?.();
-      claimChapterPlayback(audio);
-      retryRef.current = null;
-      sessionRef.current = {
-        continueBook: continueBook && !clipOnly,
-        follow,
-        batchId,
-        target,
-        timeline,
-        duration,
-        gapIndex: clipOnly ? null : plan.gapIndex,
-        revision: plan.revision,
-        runRevision: status.run.revision,
-        resume,
-      };
-      entryRef.current = entry;
-      setState({
-        ...IDLE,
-        active: true,
-        playing: !!candidate,
-        batchId,
-        time: entry.start + local,
-        offsetMs: bookmarkOffset(entry, local),
-        duration,
-        clock,
-        unit: entry.unit,
-        pauseAfter: entry.unit.pauseAfter,
-        gapIndex: resume?.checkpoint.gapIndex ?? null,
-        stoppedAfterIndex: resume?.checkpoint.stoppedAfterIndex,
-        revision: plan.revision,
-        target,
+        if (!isCurrentRequest()) return false;
+        const position = resolvePlaybackStart(status.units, plan, {
+          unitIndex,
+          offsetMs,
+          pausedAt,
+        });
+        if (!position) {
+          failedPlan();
+          return false;
+        }
+        const { timeline, entry, mediaId, local, duration } = position;
+        let clock: ChapterPlayerState["clock"] = "chapter";
+        if (clipOnly) clock = "clip";
+        else if (!plan.chapterClock) clock = "range";
+        const candidate = choice ? new Audio() : null;
+        const wasMuted = candidate?.muted ?? false;
+        if (candidate && choice) {
+          const started = await startMuted(candidate, mediaId, choice);
+          if (
+            !started ||
+            !isCurrentRequest() ||
+            candidate.paused ||
+            candidate.ended ||
+            candidate.error
+          ) {
+            discardAudio(candidate);
+            return false;
+          }
+        }
+        if (candidate && local > 0) {
+          try {
+            candidate.currentTime = local;
+          } catch {
+            discardAudio(candidate);
+            return false;
+          }
+        }
+        const previous = audioRef.current;
+        const audio = candidate ? attachAudio(candidate) : ensureAudio();
+        if (candidate && previous) {
+          playRequestRef.current++;
+          releaseChapterPlayback(previous);
+          discardAudio(previous);
+        }
+        stopOthersRef.current?.();
+        claimChapterPlayback(audio, target.runId);
+        retryRef.current = null;
+        sessionRef.current = {
+          continueBook: continueBook && !clipOnly,
+          follow,
+          batchId,
+          target,
+          timeline,
+          duration,
+          gapIndex: clipOnly ? null : plan.gapIndex,
+          revision: plan.revision,
+          runRevision: status.run.revision,
+          resume,
+        };
+        entryRef.current = entry;
+        setState({
+          ...IDLE,
+          active: true,
+          playing: !!candidate,
+          continueBook: continueBook && !clipOnly,
+          batchId,
+          time: entry.start + local,
+          offsetMs: bookmarkOffset(entry, local),
+          duration,
+          clock,
+          unit: entry.unit,
+          pauseAfter: entry.unit.pauseAfter,
+          gapIndex: resume?.checkpoint.gapIndex ?? null,
+          stoppedAfterIndex: resume?.checkpoint.stoppedAfterIndex,
+          revision: plan.revision,
+          target,
+        });
+        if (candidate) {
+          pendingSeekRef.current = null;
+          sourceIdRef.current = mediaId;
+          candidate.muted = wasMuted;
+        } else {
+          load(audio, mediaId, local, pausedAt === undefined);
+        }
+        return true;
       });
-      if (candidate) {
-        pendingSeekRef.current = null;
-        sourceIdRef.current = mediaId;
-        candidate.muted = wasMuted;
-      } else {
-        load(audio, mediaId, local, pausedAt === undefined);
-      }
-      return true;
     },
     [attachAudio, cancelPausedChoice, ensureAudio, load],
   );
@@ -570,7 +589,7 @@ export function useChapterPlayer(
     if (!entry.unit.mediaId) return;
     const audio = ensureAudio();
     stopOthersRef.current?.();
-    claimChapterPlayback(audio);
+    claimChapterPlayback(audio, session.target.runId);
     retryRef.current = null;
     sessionRef.current = session;
     entryRef.current = entry;
@@ -588,7 +607,7 @@ export function useChapterPlayer(
       audio.pause();
       return;
     }
-    claimChapterPlayback(audio);
+    claimChapterPlayback(audio, session.target.runId);
     stopOthersRef.current?.();
     playOrFail();
   }, [playOrFail]);
@@ -762,6 +781,12 @@ export function useChapterPlayer(
 }
 
 export type ChapterPlayerSession = ReturnType<typeof useChapterPlayer> & {
+  followPrepared?: (
+    projectId: string,
+    batchId: string,
+    index: number,
+    chapterId: string,
+  ) => void;
   playBatchChapter?: (
     index: number,
     status: StatusView,

@@ -31,7 +31,9 @@ export function ChapterDirectoryOptions({
   grouping,
   onChange,
   onCheckStructure,
+  children,
 }: {
+  children?: React.ReactNode;
   grouping: ChapterGrouping;
   onChange: (grouping: ChapterGrouping) => void;
   onCheckStructure?: (returnFocusTo?: HTMLElement) => void;
@@ -203,6 +205,12 @@ export function ChapterDirectoryOptions({
               <FileSplitIcon />
               <Trans>检查分章</Trans>
             </Button>
+          </>
+        )}
+        {children && (
+          <>
+            <Separator />
+            {children}
           </>
         )}
       </PopoverContent>

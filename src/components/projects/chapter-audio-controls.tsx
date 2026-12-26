@@ -8,6 +8,7 @@ import {
   CircleAlertIcon,
   HistoryIcon,
   LocateFixedIcon,
+  SquareCheckIcon,
   SquareIcon,
   UsersRoundIcon,
   UserVoiceIcon,
@@ -40,11 +41,8 @@ import { TtsArtifactRating } from "@/components/voices/tts-rating";
 import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
-import {
-  type PlaybackQueueState,
-  type QueueWorkspace,
-  usePlaybackQueue,
-} from "@/hooks/use-playback-queue";
+import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
+import { stopListeningBatch } from "@/lib/listening-ahead";
 import {
   type ChapterAudioRedo,
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
@@ -64,6 +62,7 @@ import { ChapterPlaybackClock } from "./chapter-playback-bar";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
 import { usePrepareNarrator } from "./prepare-narrator";
+import { SleepTimer } from "./sleep-timer";
 import { useWorkspaceMode } from "./workspace-mode";
 
 /** 一项内容拆到左区和右区后的两个落点；任一侧都可以没有内容。 */
@@ -285,9 +284,7 @@ function BookAudioModeButton({
       ? UsersRoundIcon
       : UserVoiceIcon;
   const modeLabel = mode === "multi_role" ? t`多角色` : t`单音色`;
-  const label = failed
-    ? t`无法读取或保存本书的音频设置。`
-    : t`本书音频设置`;
+  const label = failed ? t`无法读取或保存本书的音频设置。` : t`本书音频设置`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -897,8 +894,8 @@ export function ChapterAudioControls({
   chapterId,
   onViewRun,
   nextAction,
-  queueWorkspace,
-  queue: externalQueue,
+  chapterTitle,
+  queue,
   player,
   open,
   narratorSelected,
@@ -917,8 +914,8 @@ export function ChapterAudioControls({
   chapterId: string;
   onViewRun: (run: ChapterAudioRunView) => void;
   nextAction?: React.ReactNode;
-  queueWorkspace?: QueueWorkspace;
-  queue?: PlaybackQueueState;
+  chapterTitle: string;
+  queue: PlaybackQueueState;
   player: ChapterPlayerSession;
   open: boolean;
   narratorSelected: boolean;
@@ -973,12 +970,6 @@ export function ChapterAudioControls({
   else if (audio.readState === "failed") idleLabel = t`章节音频读取失败`;
   const needsNarrator = audio.mode === "narrator" && !narratorSelected;
   const multiRole = audio.mode === "multi_role";
-  const fallbackQueue = usePlaybackQueue(
-    player,
-    queueWorkspace,
-    !externalQueue,
-  );
-  const queue = externalQueue ?? fallbackQueue;
   const preview = useMemo(() => playablePreview(current), [current]);
   const retry =
     state.failed &&
@@ -991,14 +982,11 @@ export function ChapterAudioControls({
     : !!target &&
       sessionClock &&
       (target.projectId !== audio.projectId || target.chapterId !== chapterId);
-  const chapterTitle = useMemo(
-    () => queueWorkspace?.chapters.find((c) => c.id === chapterId)?.title,
-    [chapterId, queueWorkspace?.chapters],
-  );
   const selectedTitle = browsing ? chapterTitle : null;
   const playbackNotice = retry
     ? t`播放失败`
-    : state.gapIndex == null && queue.rowError?.message;
+    : state.gapIndex == null &&
+      (queue.management?.error ?? queue.rowError?.message);
   const duration = queue.waiting
     ? 0
     : sessionClock
@@ -1131,8 +1119,7 @@ export function ChapterAudioControls({
       batch?.status === "running" &&
       batch.chapters.some((item) => item.runId === active.id)
     )
-      void commands
-        .listeningBatchStop(batch.projectId, batch.id)
+      void stopListeningBatch(batch.projectId, batch.id)
         .finally(queue.refresh)
         .catch(() => {});
     else void audio.cancel(active.id);
@@ -1395,6 +1382,28 @@ export function ChapterAudioControls({
         )}
         {/* 播放器工具图标作为一组锚定右缘，换行时也不会被拆开。 */}
         <div className="flex shrink-0 items-center gap-1">
+          {showCheck && !needsCheck && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    data-action="chapter-audio-check"
+                    aria-label={t`生成前检查`}
+                    aria-haspopup="dialog"
+                    aria-expanded={checkOpen}
+                    onClick={(event) => onCheck?.(event.currentTarget)}
+                  />
+                }
+              >
+                <SquareCheckIcon aria-hidden />
+              </TooltipTrigger>
+              <TooltipContent>{t`生成前检查`}</TooltipContent>
+            </Tooltip>
+          )}
+          {audio.desktop && <SleepTimer />}
           <PlaybackQueue
             queue={queue}
             progress={backgroundProgress ? progress : undefined}

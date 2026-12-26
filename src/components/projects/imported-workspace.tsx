@@ -62,10 +62,6 @@ import { usePauseNavigationGuard } from "@/components/projects/use-pause-navigat
 import { useWorkspaceAssistant } from "@/components/projects/use-workspace-assistant";
 import { useWorkspaceChapterAudio } from "@/components/projects/use-workspace-chapter-audio";
 import {
-  type QueueWorkspace,
-  usePlaybackQueue,
-} from "@/hooks/use-playback-queue";
-import {
   useReadingHandoff,
   useWorkspaceReading,
 } from "@/components/projects/use-workspace-reading";
@@ -108,13 +104,17 @@ import { useChapterAnalysis } from "@/hooks/use-chapter-analysis";
 import { useChapterAnalysisIssues } from "@/hooks/use-chapter-analysis-issues";
 import { useChapterListening } from "@/hooks/use-chapter-listening";
 import { useChapterNarrationStyles } from "@/hooks/use-chapter-narration-styles";
+import {
+  type QueueWorkspace,
+  usePlaybackQueue,
+} from "@/hooks/use-playback-queue";
 import { useSegmentEditDrafts } from "@/hooks/use-segment-edit-drafts";
 import { activeRun } from "@/lib/ai";
 import {
   type AnalysisSnapshot,
-  type ChapterAudioMode,
   type ChapterAudioRunView_Serialize as AudioTaskTarget,
   type ByteRange,
+  type ChapterAudioMode,
   commands,
   type LocalProjectSnapshot_Serialize,
   type ResultReference,
@@ -976,9 +976,7 @@ export function ImportedWorkspace({
         }
       >
         <PanelToggleIcon side="right" expanded={assistantColumnOpen} />
-        <span>
-          {rightView === "assistant" ? t`AI 助手` : t`章节检查`}
-        </span>
+        <span>{rightView === "assistant" ? t`AI 助手` : t`章节检查`}</span>
       </TooltipTrigger>
       <TooltipContent>
         {assistantColumnOpen ? t`收起右侧面板` : t`显示右侧面板`}
@@ -1858,6 +1856,12 @@ export function ImportedWorkspace({
           mode: audioMode,
           narrator: bookSettings.snapshot.preferences.voice,
           settingsReady,
+          recordingRevision:
+            audio.status?.run.id +
+            "-" +
+            audio.status?.run.status +
+            "-" +
+            audio.status?.run.adoption,
           configuration,
         }
       : undefined;
@@ -1875,23 +1879,25 @@ export function ImportedWorkspace({
             playbackQueue.target?.projectId === project.id &&
             player.state.failed &&
             player.state.gapIndex == null,
-          batch:
-            playbackQueue.batch?.projectId === project.id &&
-            playbackQueue.hasVisibleBatch
-              ? playbackQueue.batch
-              : null,
+          batch: playbackQueue.directoryBatch,
           rowError:
             playbackQueue.rowError?.projectId === project.id
               ? playbackQueue.rowError
               : null,
           onPlayChapter: (chapterIdToPlay: string) =>
-            void playbackQueue.choose(chapterIdToPlay, {
-              projectId: project.id,
-              mode: audioMode,
-            }),
+            playbackQueue.directoryManagement
+              ? void playbackQueue.directoryManagement.act(
+                  chapterIdToPlay,
+                  "play",
+                )
+              : void playbackQueue.choose(chapterIdToPlay, {
+                  projectId: project.id,
+                  mode: audioMode,
+                }),
         }
       : undefined;
   const audioSettingsProps = {
+    management: playbackQueue.directoryManagement,
     projectId: project.id,
     chapter,
     auditionRange,
@@ -2136,6 +2142,7 @@ export function ImportedWorkspace({
               onSelect={(c) => setChapterId(c.id)}
               onLocate={locateSource}
               feedback={feedback("directory", "border-b")}
+              management={playbackQueue.directoryManagement}
               playback={directoryPlayback}
               onEdit={
                 reader.readOnly
@@ -2945,7 +2952,7 @@ export function ImportedWorkspace({
             {(!audio.desktop || bookSettings.snapshot) && (
               <ChapterAudioTrack
                 chapterId={chapter.id}
-                queueWorkspace={queueWorkspace}
+                chapterTitle={chapter.title}
                 queue={playbackQueue}
                 nextAction={audio.desktop && renderWorkflowAction()}
                 onViewRun={showAudioRun}

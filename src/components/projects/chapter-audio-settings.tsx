@@ -13,6 +13,7 @@ import {
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
+import type { ListeningManagement } from "@/hooks/use-listening-management";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
@@ -34,9 +35,11 @@ import {
   useChapterVoiceAudition,
 } from "./chapter-voice-auditions";
 import { CharacterVoicePicker } from "./character-voice-picker";
+import { ListeningAheadSetting } from "./listening-ahead-setting";
 
 export function ChapterAudioSettings({
   projectId,
+  management,
   chapter,
   auditionRange,
   playback,
@@ -59,6 +62,7 @@ export function ChapterAudioSettings({
   onRegenerate,
 }: {
   projectId: string;
+  management?: ListeningManagement;
   chapter: Chapter;
   auditionRange?: ByteRange;
   playback: PlaybackMode;
@@ -212,6 +216,12 @@ export function ChapterAudioSettings({
             }
           />
         </div>
+        {management && (
+          <ListeningAheadSetting
+            key={management.ahead}
+            management={management}
+          />
+        )}
         <SynthesisDevice
           device={device}
           showMetal={showMetal}
@@ -378,9 +388,7 @@ function NarrationStyleSetting({
           entry={model}
           onReady={() => void refresh()}
           description={
-            <Trans>
-              下载 {modelName} 后即可自动按段落情绪调整朗读语气。
-            </Trans>
+            <Trans>下载 {modelName} 后即可自动按段落情绪调整朗读语气。</Trans>
           }
         />
       )}

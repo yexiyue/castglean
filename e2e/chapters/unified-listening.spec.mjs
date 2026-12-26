@@ -47,7 +47,7 @@ test("an analyzed chapter without a chat model uses host admission and can retry
   await page.goto(route + "&no-default=1&groupSpeech=1&theme=dark&locale=en");
   const bar = page.locator('[data-slot="chapter-playback-bar"]');
   await bar.getByRole("button", {name:"Book audio settings"}).click();
-  const settings = page.getByRole("region", {name:"Book audio settings"});
+  const settings = page.getByRole("dialog", {name:"Book audio settings"});
   await settings.getByRole("radio",{name:"Multiple characters"}).check();
   const start = settings.getByRole("button",{name:"Assign voices and play"});
   await expect(start).toBeEnabled();

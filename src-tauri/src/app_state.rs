@@ -1,5 +1,6 @@
 //! 宿主持久化引导状态、书籍朗读设置、朗读模型顺序及续听书签。
 pub(crate) mod book_audio;
+pub(crate) mod listening;
 pub(crate) mod speech;
 mod store;
 use serde::{Deserialize, Serialize};
@@ -46,7 +47,7 @@ pub(crate) struct ListeningBookmark {
     project_id: String,
     chapter_id: String,
     chapter_title: String,
-    run_id: String,
+    pub(crate) run_id: String,
     unit_index: u32,
     offset_ms: u32,
 }
@@ -60,6 +61,8 @@ pub(crate) enum AppStateError {
     Unavailable,
     #[error("app_state_write_failed")]
     WriteFailed,
+    #[error("app_state_invalid_change")]
+    InvalidChange,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -81,6 +84,8 @@ struct StoredState {
     #[serde(default)]
     bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
     #[serde(default)]
+    listening: std::collections::BTreeMap<String, listening::BookListening>,
+    #[serde(default)]
     telemetry: TelemetryPreferences,
 }
 
@@ -95,6 +100,7 @@ impl Default for StoredState {
             onboarding_completed: false,
             bookmark: None,
             bookmarks: Default::default(),
+            listening: Default::default(),
             telemetry: TelemetryPreferences::default(),
         }
     }
@@ -175,24 +181,9 @@ pub(crate) async fn save_listening_bookmark(
     bookmark: ListeningBookmark,
 ) -> Result<(), AppStateError> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut inner = state.inner.lock().map_err(|_| AppStateError::Unavailable)?;
-        if inner.deleted_books.contains(&bookmark.project_id) {
-            return Ok(());
-        }
-        let inner = inner.load(&state.path)?;
-        let mut next = inner.clone();
-        next.bookmarks
-            .insert(bookmark.project_id.clone(), bookmark.clone());
-        next.bookmark = Some(bookmark);
-        next.onboarding_completed = true;
-        crate::atomic_json::save(&state.path, &next, None)
-            .map_err(|_| AppStateError::WriteFailed)?;
-        *inner = next;
-        Ok(())
-    })
-    .await
-    .map_err(|_| AppStateError::Unavailable)?
+    tauri::async_runtime::spawn_blocking(move || state.save_bookmark(bookmark))
+        .await
+        .map_err(|_| AppStateError::Unavailable)?
 }
 
 #[cfg(test)]

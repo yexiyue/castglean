@@ -4,20 +4,36 @@ import { commands, type ListeningBookmark } from "@/lib/bindings";
 import type { ChapterPlayerState } from "./use-chapter-player";
 
 /** Serialize writes so an older position cannot replace a newer one. */
-const pending = new Map<string, ListeningBookmark>();
-let writing = false;
-async function persist(bookmark: ListeningBookmark) {
-  pending.set(bookmark.projectId, bookmark);
-  if (writing) return;
-  writing = true;
-  try {
-    for (const [id, next] of pending) {
-      pending.delete(id);
-      await commands.saveListeningBookmark(next);
-    }
-  } finally {
-    writing = false;
-  }
+let writes = Promise.resolve();
+export function writePosition(operation: () => Promise<unknown>) {
+  const next = writes.then(operation);
+  writes = next.then(
+    () => {},
+    () => {},
+  );
+  return next;
+}
+
+export function finishListening({
+  projectId,
+  chapterId,
+}: NonNullable<ChapterPlayerState["target"]>) {
+  if (!isTauri()) return;
+  void writePosition(() =>
+    commands.listeningChange(projectId, { kind: "finish", chapterId }),
+  )
+    .then(() => {
+      window.dispatchEvent(
+        new CustomEvent("listening-history", { detail: projectId }),
+      );
+    })
+    .catch(() => {
+      /* The most recent playable bookmark still exists. */
+    });
+}
+
+function persist(bookmark: ListeningBookmark) {
+  return writePosition(() => commands.saveListeningBookmark(bookmark));
 }
 
 export function useListeningBookmark(state: ChapterPlayerState) {

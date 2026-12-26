@@ -527,6 +527,24 @@ if (params.get("fixture") === "desktop") {
         telemetryDisabled: false,
       };
     }
+    if (command === "listening_library") {
+      if (params.has("libraryFailure") && !window.fixture.libraryRecovered) throw "read_failed";
+      const ready = params.has("batchProgress") ? (window.fixture.batchCurrentChapter ?? 1) : 0;
+      return window.fixture.listeningLibrary ?? {ahead:0,playable:Array.from({length:ready},(_,i)=>`chapter-${i}`),history:[]};
+    }
+    if (command === "listening_ahead") return window.fixture.listeningLibrary?.ahead ?? 0;
+    if (command === "listening_change") {
+      const library=window.fixture.listeningLibrary ??= {ahead:0,playable:[],history:[]};
+      const { kind, chapterId, count } = args.change;
+      if (kind === "ahead") library.ahead=count;
+      else {
+        library.history=library.history.filter(entry=>entry.chapterId!==chapterId);
+        if(kind==="finish")library.history.push({chapterId,finished:true,bookmark:null});
+      }
+      return null;
+    }
+    if(command==="listening_storage_preview") return {previewId:"preview",totalBytes:4096,selectedBytes:1024,versions:1,chapters:[{title:"第1章",chapterId:"chapter-0"}],unavailable:0,busy:false};
+    if(command==="listening_storage_clean") {window.fixture.cleaned=args.previewId;return 0;}
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
     if (command === "app_state_complete_onboarding") {
       writeFixtureOnboarding();
@@ -772,11 +790,28 @@ if (params.get("fixture") === "desktop") {
     if (["chapter_analysis_characters","chapter_analysis_directory"].includes(command)) return [];
     if (command === "chapter_analysis_issues") return {issues:[],next:null};
     if (command === "chapter_audio_next") return null;
+    if (command === "listening_batch_edit") {
+      const f=window.fixture;
+      (f.queueEdits??=[]).push(args.edit);
+      return commands.listeningBatchStatus(args.projectId,args.batchId).then(batch=>{
+        if (!batch) throw "not_found";
+        return batch;
+      });
+    }
     if (command === "listening_batch_start") {
       const f = window.fixture;
       const { projectId, firstChapterId: chapterId, requestId: id, target } = args.request;
       if (f.singleBatch?.id === id) return structuredClone(f.singleBatch);
       if (f.failStart) throw f.failStart;
+      if (target.kind === "prepare_range") {
+        return commands.localProjectSnapshot(projectId).then(book=>{
+        const at=book.chapters.findIndex(item=>item.id===chapterId);
+        const chapters=book.chapters.slice(at,at+target.count).map((item,i)=>({chapterId:item.id,title:item.title,stage:i===0?"generating":"queued",runId:null,error:null}));
+        f.singleBatch={id,projectId,mode:"narrator",status:"running",total:chapters.length,ready:0,failed:0,chapters,analysisJobs:{}};
+        f.notifyBatchChange(id,projectId);
+        return structuredClone(f.singleBatch);
+        });
+      }
       if (target.kind !== "multi_role_chapter") throw "invalid_data";
       const key = "fixture-book-audio-" + projectId;
       const prefs = JSON.parse(sessionStorage.getItem(key) || '{"autoStyle":true,"mode":null,"device":null,"voice":null}');

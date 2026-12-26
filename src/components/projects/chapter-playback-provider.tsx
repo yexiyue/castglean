@@ -16,12 +16,15 @@ import {
   type ChapterPlayerSession,
   useChapterPlayer,
 } from "@/hooks/use-chapter-player";
+import { useListeningAhead } from "@/hooks/use-listening-ahead";
 import { useListeningBookmark } from "@/hooks/use-listening-bookmark";
+import { useSleepTimer } from "@/hooks/use-sleep-timer";
 import {
   type ChapterAudioStatusView_Serialize,
   commands,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent } from "@/lib/chapter-playback";
+import { preparedSuccessor } from "@/lib/listening-ahead";
 
 type Source = ChapterAudioStatusView_Serialize | null;
 type ReturnTarget = {
@@ -69,40 +72,52 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
   const start = media.start;
   const startNext = useEffectEvent(start);
   const stop = media.stop;
-  const finished = media.state.finishedChapter;
+  const batchPlayback = useBatchPlayback(media);
+  const switching = !!batchPlayback.cursor?.handoff;
+  const waitForSuccessor = useEffectEvent(batchPlayback.followPrepared);
+  // The batch handles its own chapters first. Only an opted-in lookahead may
+  // continue past the end of an explicitly bounded range.
+  const batchEnded = !batchPlayback.cursor && media.state.finishedBatchChapter;
+  const finished = switching
+    ? undefined
+    : batchEnded || media.state.finishedChapter;
+  const endedTarget = media.state.target;
   useEffect(() => {
-    if (!finished) return;
+    if (!finished || !endedTarget) return;
     let live = true;
     const allowed = () => live && finished.intent === chapterPlaybackIntent();
-    const { target, mode } = finished;
-    void commands
-      .chapterAudioNext(target.projectId, target.chapterId, mode)
-      .then(async (next) => {
-        const first = next?.units.find((unit) => unit.status !== "empty");
-        if (!allowed()) return;
-        if (!next || !first?.mediaId) {
-          stop();
-          return;
-        }
-        await startNext(first.index, next, {
+    const { projectId, chapterId, mode } = endedTarget;
+    const advance = async () => {
+      if (batchEnded && !(await commands.listeningAhead(projectId)))
+        return false;
+      const next = await commands.chapterAudioNext(projectId, chapterId, mode);
+      if (!allowed()) return false;
+      const first = next?.units.find((unit) => unit.status !== "empty");
+      if (next && first?.mediaId)
+        return startNext(first.index, next, {
           follow: true,
           continueBook: true,
           allowed,
         });
-      })
-      .catch(() => {
-        if (allowed()) stop();
+      const pending = await preparedSuccessor(projectId, chapterId, mode);
+      if (!allowed() || !pending) return false;
+      waitForSuccessor(
+        projectId,
+        pending.batchId,
+        pending.index,
+        pending.chapterId,
+      );
+      return true;
+    };
+    void advance()
+      .catch(() => false)
+      .then((started) => {
+        if (!started && allowed()) stop();
       });
     return () => {
       live = false;
     };
-  }, [finished, stop]);
-  const batchPlayback = useBatchPlayback(media);
-  const batchEnded =
-    !!media.state.finishedBatchChapter && !batchPlayback.cursor;
-  useEffect(() => {
-    if (batchEnded) stop();
-  }, [batchEnded, stop]);
+  }, [finished, batchEnded, endedTarget, stop]);
   const paused =
     batchPlayback.cursor?.paused ||
     (media.state.active && !media.state.playing);
@@ -113,18 +128,22 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
     ...media,
     stop: batchPlayback.stop,
     playBatchChapter: batchPlayback.playChapter,
-    continuousControl: batchPlayback.cursor
-      ? {
-          projectId: batchPlayback.cursor.projectId,
-          batchId: batchPlayback.cursor.batchId,
-          index: batchPlayback.cursor.index,
-          waiting: !batchPlayback.cursor.runId,
-          mediaFailed: batchPlayback.cursor.mediaFailed,
-          paused,
-          toggle: toggleBatchPlayback,
-        }
-      : undefined,
+    followPrepared: batchPlayback.followPrepared,
+    continuousControl:
+      batchPlayback.cursor && !(switching && media.state.active)
+        ? {
+            projectId: batchPlayback.cursor.projectId,
+            batchId: batchPlayback.cursor.batchId,
+            index: batchPlayback.cursor.index,
+            waiting: !batchPlayback.cursor.runId,
+            mediaFailed: batchPlayback.cursor.mediaFailed,
+            paused,
+            toggle: toggleBatchPlayback,
+          }
+        : undefined,
   };
+  useSleepTimer(player);
+  useListeningAhead(player.state);
   useListeningBookmark(player.state);
   useBufferedPlayback(player, batchPlayback.cursor);
   function returnToPlayback(readerProjectId?: string) {

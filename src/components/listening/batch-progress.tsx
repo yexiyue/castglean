@@ -6,13 +6,16 @@ import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CircularProgress } from "@/components/ui/progress";
 import { useBatchAction, useListeningBatch } from "@/hooks/use-listening-batch";
-import {
-  type BatchChapter_Serialize,
-  type Configuration,
-  commands,
-  type ListeningBatch_Serialize as Batch,
+import type {
+  BatchChapter_Serialize,
+  Configuration,
+  ListeningBatch_Serialize as Batch,
 } from "@/lib/bindings";
 import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
+import {
+  resumeListeningBatch,
+  stopListeningBatch,
+} from "@/lib/listening-ahead";
 import { batchStatusText, listeningStage } from "@/lib/listening-status";
 
 export function activeBatchChapter(
@@ -238,7 +241,7 @@ export function ListeningBatchBanner({
               disabled={busy}
               onClick={() =>
                 void runAction(() =>
-                  commands.listeningBatchStop(batch.projectId, batch.id),
+                  stopListeningBatch(batch.projectId, batch.id),
                 )
               }
             >
@@ -252,7 +255,7 @@ export function ListeningBatchBanner({
               disabled={!canResume}
               onClick={() =>
                 void runAction(() =>
-                  commands.listeningBatchResume(
+                  resumeListeningBatch(
                     batch.projectId,
                     batch.id,
                     configuration,

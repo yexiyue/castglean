@@ -1,4 +1,5 @@
 //! Ordered chapter production, independent of playback and the assistant lifetime.
+mod edit;
 mod prepare;
 mod store;
 mod worker;
@@ -9,6 +10,7 @@ use crate::{
     chapter_analysis,
     database::entity::chapter,
 };
+pub(crate) use edit::BatchEdit;
 use sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, TransactionTrait,
 };
@@ -17,18 +19,34 @@ pub(crate) use store::ListeningBatch;
 use store::{BatchChapter, BatchStatus, ChapterStage, Item, Record};
 use tauri::Manager;
 use tauri_specta::Event;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]
-struct Controller {
+pub(super) struct Controller {
     admission: Mutex<Option<ActiveBatch>>,
     active: AtomicBool,
+}
+
+impl Controller {
+    // Editing and resuming hold this gate from the first read through publication.
+    // A cleanup must not let a stale snapshot restore deleted run IDs.
+    pub(super) fn guard_cleanup(&self, project: &str) -> Result<impl Drop + '_, Error> {
+        let slot = self.admission.try_lock().map_err(|_| Error::Busy)?;
+        if slot
+            .as_ref()
+            .is_some_and(|active| active.request.project_id == project)
+        {
+            return Err(Error::Busy);
+        }
+        Ok(slot)
+    }
 }
 
 struct ActiveBatch {
     request: ListeningBatchRequested,
     token: CancellationToken,
+    edits: mpsc::Sender<edit::Pending>,
 }
 
 impl ActiveBatch {
@@ -86,7 +104,9 @@ fn start_worker<'a>(
     slot: &'a mut Option<ActiveBatch>,
 ) -> &'a ListeningBatchRequested {
     let token = CancellationToken::new();
+    let (edits, mut inbox) = mpsc::channel(16);
     let active = slot.insert(ActiveBatch {
+        edits,
         request: record.identity(),
         token: token.clone(),
     });
@@ -97,11 +117,17 @@ fn start_worker<'a>(
     tauri::async_runtime::spawn(async move {
         let mut record = record;
         let db = app.state::<DatabaseConnection>();
-        let execution = worker::produce(&app, &db, &mut record, &token).await;
         let ctl = app.state::<Controller>();
         let mut delay = std::time::Duration::from_millis(350);
-        loop {
-            let mut guard = ctl.admission.lock().await;
+        let mut guard = loop {
+            let execution = worker::produce(&app, &db, &mut record, &token, &mut inbox).await;
+            // Close the mailbox and decide to finish under the same lock as admission.
+            // An append racing the last checkpoint must either run here or start a worker.
+            let guard = ctl.admission.lock().await;
+            if execution.is_ok() && !token.is_cancelled() && !inbox.is_empty() {
+                continue;
+            }
+            drop(inbox);
             record.status = if token.is_cancelled() {
                 BatchStatus::Stopped
             } else if execution.is_err() {
@@ -109,6 +135,9 @@ fn start_worker<'a>(
             } else {
                 BatchStatus::Finished
             };
+            break guard;
+        };
+        loop {
             match record.save(db.inner()).await {
                 Ok(()) => {
                     *guard = None;
@@ -121,31 +150,39 @@ fn start_worker<'a>(
             drop(guard);
             tokio::time::sleep(delay).await;
             delay = (delay * 2).min(std::time::Duration::from_secs(10));
+            guard = ctl.admission.lock().await;
         }
     });
     &active.request
 }
 
 /// Selecting a chapter with character voices is explicit even on a narrator book.
-#[derive(Clone, Copy, serde::Deserialize, specta::Type)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum BatchTarget {
     MultiRoleChapter,
     BookRange { count: u32 },
+    PrepareRange { count: u32 },
 }
 
 impl BatchTarget {
     fn count(self) -> u32 {
         match self {
             Self::MultiRoleChapter => 1,
-            Self::BookRange { count } => count,
+            Self::BookRange { count } | Self::PrepareRange { count } => count,
         }
+    }
+
+    fn requests_playback(self) -> bool {
+        !matches!(self, Self::PrepareRange { .. })
     }
 
     fn mode(self, prefs: &BookAudioPreferences) -> ChapterAudioMode {
         match self {
             Self::MultiRoleChapter => ChapterAudioMode::MultiRole,
-            Self::BookRange { .. } => prefs.mode.unwrap_or(ChapterAudioMode::Narrator),
+            Self::BookRange { .. } | Self::PrepareRange { .. } => {
+                prefs.mode.unwrap_or(ChapterAudioMode::Narrator)
+            }
         }
     }
 }
@@ -192,19 +229,11 @@ pub(crate) async fn start_batch(
     let mut slot = ctl.admission.lock().await;
     let db = app.state::<DatabaseConnection>();
     let project = &request.project_id;
-    let same_range = |r: &Record| {
-        r.items.len() == request.target.count() as usize
-            && (!matches!(request.target, BatchTarget::MultiRoleChapter)
-                || r.mode == ChapterAudioMode::MultiRole)
-            && r.items
-                .first()
-                .is_some_and(|i| i.source.chapter_id == request.first_chapter_id)
-    };
     if let Some(previous) = store::read(db.inner(), project, Some(&request.request_id))
         .await
         .map_err(|_| Error::ReadFailed)?
     {
-        if !same_range(&previous) {
+        if !previous.matches_request(&request) {
             return Err(Error::Conflict);
         }
         if let Some(lease) = assistant {
@@ -229,6 +258,7 @@ pub(crate) async fn start_batch(
         .preferences;
     let switch_mode = matches!(request.target, BatchTarget::MultiRoleChapter)
         && prefs.mode != Some(ChapterAudioMode::MultiRole);
+    let playback = request.target.requests_playback();
     let mut record = admit_batch(db.inner(), request, prefs, assistant).await?;
     // The batch is durable. A failed preference write must not orphan or resubmit it.
     if switch_mode {
@@ -242,7 +272,11 @@ pub(crate) async fn start_batch(
     }
     // Once admitted the worker owns the batch, even if reading the reply fails.
     let view = record.view(db.inner()).await.map_err(|_| Error::ReadFailed);
-    if start_worker(&app, record, &mut slot).emit(&app).is_err() {
+    if !playback {
+        record.notify(&app);
+    }
+    let identity = start_worker(&app, record, &mut slot);
+    if playback && identity.emit(&app).is_err() {
         tracing::debug!(event = "listening_batch_notification_failed");
     }
     view
@@ -268,42 +302,17 @@ async fn admit_batch(
             return Err(Error::Conflict);
         }
     }
-    let first = chapter::Entity::find_by_id(&request.first_chapter_id)
-        .one(&tx)
-        .await
-        .map_err(|_| Error::ReadFailed)?
-        .filter(|c| &c.project_id == project)
-        .ok_or(Error::NotFound)?;
-    use sea_orm::QuerySelect;
-    let chapters = chapter::Entity::find()
-        .filter(chapter::Column::ProjectId.eq(project))
-        .filter(chapter::Column::Ordinal.gte(first.ordinal))
-        .order_by_asc(chapter::Column::Ordinal)
-        .limit(u64::from(request.target.count()))
-        .all(&tx)
-        .await
-        .map_err(|_| Error::ReadFailed)?;
-    if chapters.len() != request.target.count() as usize {
-        return Err(Error::InvalidData);
-    }
-    let mut items = Vec::with_capacity(chapters.len());
-    for c in chapters {
-        let source = chapter_analysis::analysis_binding(&tx, project, &c.id).await?;
-        items.push(Item {
-            source,
-            analysis_id: None,
-            chapter: BatchChapter {
-                chapter_id: c.id,
-                title: c.title,
-                stage: ChapterStage::Queued,
-                run_id: None,
-                error: None,
-            },
-        });
-    }
+    let items = freeze_range(
+        &tx,
+        project,
+        &request.first_chapter_id,
+        request.target.count(),
+    )
+    .await?;
     let record = Record {
         format_version: store::record_version(),
         id: request.request_id,
+        initial: Some((request.first_chapter_id, Some(request.target))),
         project: request.project_id,
         status: BatchStatus::Running,
         items,
@@ -320,6 +329,51 @@ async fn admit_batch(
         tx.commit().await.map_err(|_| Error::WriteFailed)?;
     }
     Ok(record)
+}
+
+async fn freeze_range(
+    tx: &sea_orm::DatabaseTransaction,
+    project: &str,
+    first_chapter_id: &str,
+    count: u32,
+) -> Result<Vec<Item>, Error> {
+    if count == 0 {
+        return Err(Error::InvalidData);
+    }
+    let first = chapter::Entity::find_by_id(first_chapter_id)
+        .one(tx)
+        .await
+        .map_err(|_| Error::ReadFailed)?
+        .filter(|c| c.project_id == project)
+        .ok_or(Error::NotFound)?;
+    use sea_orm::QuerySelect;
+    let chapters = chapter::Entity::find()
+        .filter(chapter::Column::ProjectId.eq(project))
+        .filter(chapter::Column::Ordinal.gte(first.ordinal))
+        .order_by_asc(chapter::Column::Ordinal)
+        .limit(u64::from(count))
+        .all(tx)
+        .await
+        .map_err(|_| Error::ReadFailed)?;
+    if chapters.len() != count as usize {
+        return Err(Error::InvalidData);
+    }
+    let mut items = Vec::with_capacity(chapters.len());
+    for c in chapters {
+        let source = chapter_analysis::analysis_binding(tx, project, &c.id).await?;
+        items.push(Item {
+            source,
+            analysis_id: None,
+            chapter: BatchChapter {
+                chapter_id: c.id,
+                title: c.title,
+                stage: ChapterStage::Queued,
+                run_id: None,
+                error: None,
+            },
+        });
+    }
+    Ok(items)
 }
 
 async fn publish_result(
@@ -380,6 +434,41 @@ pub(crate) async fn listening_batch_status(
 }
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn listening_batch_edit(
+    app: tauri::AppHandle,
+    project_id: String,
+    batch_id: String,
+    edit: BatchEdit,
+) -> Result<ListeningBatch, Error> {
+    let gate = app.state::<crate::desktop_updates::InstallGate>();
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()
+        .map_err(|_| Error::Busy)?;
+    let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
+    let ctl = app.state::<Controller>();
+    let mut slot = ctl.admission.lock().await;
+    if let Some(active) = slot.as_ref() {
+        let receipt = active.submit(&project_id, &batch_id, edit)?;
+        drop(slot);
+        return receipt.await.map_err(|_| Error::Busy)?;
+    }
+    let db = app.state::<DatabaseConnection>();
+    let record = store::read(db.inner(), &project_id, Some(&batch_id))
+        .await
+        .map_err(|_| Error::ReadFailed)?
+        .ok_or(Error::NotFound)?;
+    let (updated, view) = edit::commit(db.inner(), &record, edit, None).await?;
+    updated.notify(&app);
+    if updated.status == BatchStatus::Running {
+        start_worker(&app, updated, &mut slot);
+    }
+    Ok(view)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn listening_batch_resume(
     app: tauri::AppHandle,
     project_id: String,
@@ -435,9 +524,7 @@ pub(crate) async fn listening_batch_resume(
                     .await?;
         }
         if !valid {
-            i.chapter.stage = ChapterStage::Queued;
-            i.chapter.error = None;
-            i.chapter.run_id = None;
+            i.requeue();
         }
     }
     if record.items.iter().all(|i| i.chapter.stage.ready()) {
@@ -469,6 +556,39 @@ pub(crate) async fn listening_batch_stop(
         && active.matches(&project_id, &batch_id)
     {
         active.token.cancel();
+    }
+    Ok(())
+}
+
+/// Keep the initial request identity, but never advertise a cleaned version as playable.
+pub(super) async fn forget_recordings(
+    db: &impl sea_orm::ConnectionTrait,
+    project: &str,
+    ids: &[String],
+) -> anyhow::Result<()> {
+    use sea_orm::{DbBackend, Statement};
+    let rows = db.query_all_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "SELECT DISTINCT b.id FROM listening_batches b, json_each(b.record,'$.items') item
+         WHERE b.project_id=?1 AND json_extract(item.value,'$.chapter.runId') IN (SELECT value FROM json_each(?2))",
+        [project.into(), serde_json::to_string(ids)?.into()],
+    )).await?;
+    let removed = ids.iter().collect::<std::collections::HashSet<_>>();
+    for row in rows {
+        let id: String = row.try_get("", "id")?;
+        let mut record = store::read(db, project, Some(&id))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("missing batch"))?;
+        anyhow::ensure!(record.status == BatchStatus::Finished, "batch still in use");
+        record.preserve_initial();
+        record.items.retain(|item| {
+            !item
+                .chapter
+                .run_id
+                .as_ref()
+                .is_some_and(|id| removed.contains(id))
+        });
+        record.save(db).await?;
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
 import { createElement, StrictMode } from "react";
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
+import { messages } from "../../src/locales/zh/messages.po";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { commands, type ChapterAudioStatusView_Serialize as StatusView } from "../../src/lib/bindings";
@@ -38,6 +39,7 @@ class TestAudio extends EventTarget {
 }
 
 export function mountPlayer(real = false, workspace?: QueueWorkspace) {
+  if (workspace && !i18n.locale) i18n.loadAndActivate({ locale: "zh", messages });
   const originalAudio = window.Audio;
   const originalPrepare = commands.chapterAudioPlayback;
   let current: StatusView | null = null;
@@ -85,6 +87,8 @@ export function mountPlayer(real = false, workspace?: QueueWorkspace) {
   return {
     choose: (id: string) => queue.choose(id),
     choiceError: () => queue.rowError?.id ?? null,
+    canResume: (id: string) => queue.management?.resumable.has(id),
+    resumeChapter: (id: string) => queue.management?.act(id, "resume"),
     latestMedia: () => elements.at(-1),
     render(status: StatusView | null) {
       current = status;
@@ -104,6 +108,7 @@ export function mountPlayer(real = false, workspace?: QueueWorkspace) {
       return player.start(unitIndex, undefined, { offsetMs, follow: true, continueBook: true });
     },
     follow() { flushSync(() => batch.follow("p","batch")); },
+    followPrepared: (chapterId:string,index:number) => flushSync(()=>batch.followPrepared("p","batch",index,chapterId)),
     batchCursor: () => batch.cursor,
     pauseBatch() { flushSync(() => batch.pause()); },
     resumeBatch() { flushSync(() => batch.resume()); },

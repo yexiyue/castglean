@@ -6,6 +6,7 @@
 mod admission;
 mod arrangement;
 pub(crate) mod batch;
+pub(crate) mod cleanup;
 pub(crate) mod commands;
 mod execution;
 mod export;

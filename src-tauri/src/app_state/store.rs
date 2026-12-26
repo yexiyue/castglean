@@ -48,7 +48,8 @@ impl AppState {
             stored.bookmark = None;
         }
         let removed_position = stored.bookmarks.remove(id).is_some();
-        if removed || clear_bookmark || removed_position {
+        let removed_listening = stored.listening.remove(id).is_some();
+        if removed || clear_bookmark || removed_position || removed_listening {
             crate::atomic_json::save(&self.path, &stored, None)
                 .map_err(|_| AppStateError::WriteFailed)?;
             *state = stored;
@@ -136,7 +137,10 @@ fn read(path: &Path) -> Result<StoredState, AppStateError> {
         Err(_) => return Err(AppStateError::Unavailable),
     };
     match serde_json::from_str::<StoredState>(&raw) {
-        Ok(state) if state.version == STATE_VERSION => Ok(state),
+        Ok(mut state) if state.version == STATE_VERSION => {
+            state.restore_listening();
+            Ok(state)
+        }
         _ => {
             tracing::warn!(
                 target: "app_state",
