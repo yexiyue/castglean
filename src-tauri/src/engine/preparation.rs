@@ -1,28 +1,62 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
-use super::{EngineState, asr, emotion, voice_models};
+use super::{EngineState, asr, designs, emotion, voice_models};
 use serde::Serialize;
-use talechime::{Event, Registry, ResourceInventory, ResourceStatus};
+use talechime::{Registry, ResourceInventory, ResourcePlan, ResourceStatus};
 use tokio::sync::mpsc;
 
 /// Only the model-specific operations differ. Admission,
 /// confirmation, task ownership and progress all stay in the engine thread.
 pub(super) enum Target {
     Speech(Box<talechime::ResolvedModel>),
-    Voice {
-        model: voice_models::Model,
+    Design(String),
+    Analysis {
+        kind: Analysis,
         downloads: talechime::Downloads,
-        missing: bool,
     },
-    Emotion {
-        downloads: talechime::Downloads,
-        // Freeze the exact missing files at confirmation. If a cached file
-        // disappears later, the final scan reports it for the next plan.
-        missing: Vec<castglean_emotion::ModelFile>,
-    },
-    Asr {
-        downloads: talechime::Downloads,
-        missing: Vec<castglean_emotion::ModelFile>,
-    },
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Analysis {
+    Emotion,
+    Asr,
+    Voice(voice_models::Model),
+}
+
+impl Analysis {
+    fn resolve(backend: &str, id: &str) -> Option<Self> {
+        if emotion::matches(backend, id) {
+            Some(Self::Emotion)
+        } else if asr::matches(backend, id) {
+            Some(Self::Asr)
+        } else {
+            voice_models::resolve(backend, id).map(Self::Voice)
+        }
+    }
+    fn descriptor(self) -> (&'static str, &'static str, talechime::PinnedManifest) {
+        match self {
+            Self::Emotion => (emotion::BACKEND, emotion::MODEL, emotion::MANIFEST),
+            Self::Asr => (
+                asr::BACKEND,
+                asr::MODEL,
+                talechime::QwenTranscriber::manifest(),
+            ),
+            Self::Voice(model) => (voice_models::BACKEND, model.id, model.manifest()),
+        }
+    }
+    async fn verify(self, cache: &std::path::Path) -> Result<(), String> {
+        match self {
+            Self::Voice(model) => model
+                .verify(cache)
+                .await
+                .map_err(|_| "音色分析模型文件缺失、损坏或无法运行".into()),
+            Self::Emotion => emotion::verify(cache)
+                .await
+                .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into()),
+            Self::Asr => asr::verify(cache)
+                .await
+                .map_err(|_| "语音识别模型文件缺失、损坏或无法加载".into()),
+        }
+    }
 }
 
 impl Target {
@@ -31,21 +65,20 @@ impl Target {
         backend: &str,
         model: Option<&str>,
     ) -> anyhow::Result<Self> {
-        if let Some(model) = voice_models::resolve(backend, model.unwrap_or_default()) {
-            Ok(Self::Voice {
-                model,
+        if backend == designs::BACKEND {
+            let id = model
+                .filter(|id| !id.is_empty() && id.len() <= 256)
+                .ok_or_else(|| anyhow::anyhow!("invalid design engine"))?;
+            let (owner, variant) = designs::resource_id(backend, id);
+            if owner != designs::BACKEND {
+                return Self::resolve(registry, owner, Some(variant));
+            }
+            return Ok(Self::Design(id.to_owned()));
+        }
+        if let Some(kind) = Analysis::resolve(backend, model.unwrap_or_default()) {
+            Ok(Self::Analysis {
+                kind,
                 downloads: registry.downloads().clone(),
-                missing: false,
-            })
-        } else if emotion::matches(backend, model.unwrap_or_default()) {
-            Ok(Self::Emotion {
-                downloads: registry.downloads().clone(),
-                missing: vec![],
-            })
-        } else if asr::matches(backend, model.unwrap_or_default()) {
-            Ok(Self::Asr {
-                downloads: registry.downloads().clone(),
-                missing: vec![],
             })
         } else {
             Ok(Self::Speech(Box::new(registry.resolve(backend, model)?)))
@@ -54,110 +87,56 @@ impl Target {
 
     pub(super) fn id(&self) -> &str {
         match self {
+            Self::Design(engine) => engine,
             Self::Speech(model) => model.capabilities().model.as_deref().unwrap_or_default(),
-            Self::Emotion { .. } => emotion::MODEL,
-            Self::Asr { .. } => asr::MODEL,
-            Self::Voice { model, .. } => model.id,
+            Self::Analysis { kind, .. } => kind.descriptor().1,
         }
     }
 
-    pub(super) fn peak_additional_bytes(&self, missing: u64) -> f64 {
-        // The pinned Hub client publishes a copy of each blob on Windows.
-        if cfg!(windows) && !matches!(self, Self::Speech(_)) {
-            return (missing * 2) as f64;
-        }
-        missing as f64
-    }
-
-    /// Both preview and confirmation bind the same source, paths and files.
-    /// Keep the approved subset for transfer, never rescan to expand it.
+    /// Preview and execution use the same inventory. Only the confirmed plan
+    /// holds the files eligible for transfer, even if the cache changes later.
     pub(super) async fn plan_download(
-        &mut self,
+        &self,
         registry: &Registry,
         config: &talechime::DownloadConfig,
-    ) -> anyhow::Result<ResourceInventory> {
-        let (backend, model_id, inventory) = match self {
-            Self::Speech(model) => {
-                let caps = model.capabilities();
-                let id = caps.model.as_deref().unwrap_or_default();
-                let inventory = registry.resource_inventory(&caps.backend, Some(id)).await?;
-                (caps.backend.as_str(), id, inventory)
-            }
-            Self::Voice {
-                model,
-                downloads,
-                missing,
-            } => {
-                let (_, inventory) = model.inspect(downloads.cache_dir()).await?;
-                *missing = inventory.missing_bytes > 0;
-                (voice_models::BACKEND, model.id, inventory)
-            }
-            Self::Emotion { downloads, missing } => {
-                let scan = emotion::inspect(downloads.cache_dir()).await?;
-                *missing = scan.missing;
-                (emotion::BACKEND, emotion::MODEL, scan.inventory)
-            }
-            Self::Asr { downloads, missing } => {
-                let scan = asr::inspect(downloads.cache_dir()).await?;
-                *missing = scan.missing;
-                (asr::BACKEND, asr::MODEL, scan.inventory)
+    ) -> anyhow::Result<(ResourceInventory, ResourcePlan)> {
+        let (backend, plan) = match self {
+            Self::Design(engine) => (designs::BACKEND, registry.design_plan(engine).await?),
+            Self::Speech(model) => (
+                model.capabilities().backend.as_str(),
+                model.resource_plan().await?,
+            ),
+            Self::Analysis { kind, downloads } => {
+                let (backend, _, manifest) = kind.descriptor();
+                (backend, manifest.plan(downloads).await?)
             }
         };
+        let inventory = plan.inventory();
         let fingerprint = download_fingerprint(
             config,
             backend,
-            model_id,
+            self.id(),
             inventory.missing_bytes,
             &inventory.fingerprint,
             registry.root(),
             registry.cache(),
         );
-        Ok(ResourceInventory {
-            fingerprint,
-            ..inventory
-        })
-    }
-
-    pub(super) async fn prepare_resources(&self, tx: mpsc::Sender<Event>) -> anyhow::Result<()> {
-        match self {
-            Self::Speech(model) => model.prepare_resources(tx).await,
-            Self::Voice {
-                model,
-                downloads,
-                missing,
-            } => {
-                if *missing {
-                    model.prepare(downloads, tx).await
-                } else {
-                    Ok(())
-                }
-            }
-            Self::Emotion { downloads, missing } => emotion::prepare(downloads, missing, tx).await,
-            Self::Asr { downloads, missing } => asr::prepare(downloads, missing, tx).await,
-        }
+        Ok((
+            ResourceInventory {
+                fingerprint,
+                missing_bytes: inventory.missing_bytes,
+            },
+            plan,
+        ))
     }
 
     pub(super) async fn verify(&self) -> Result<(), String> {
         let model = match self {
+            Self::Design(_) => return Err("音色设计引擎不支持单独加载验证".into()),
             Self::Speech(model) => model,
-            Self::Voice {
-                model, downloads, ..
-            } => {
-                return model
-                    .verify(downloads.cache_dir())
-                    .await
-                    .map_err(|_| "音色分析模型文件缺失、损坏或无法运行".into());
-            }
-            Self::Emotion { downloads, .. } => {
-                return emotion::verify(downloads.cache_dir())
-                    .await
-                    .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into());
-            }
-            Self::Asr { downloads, .. } => {
-                return asr::verify(downloads.cache_dir())
-                    .await
-                    .map_err(|_| "语音识别模型文件缺失、损坏或无法加载".into());
-            }
+            Self::Analysis {
+                kind, downloads, ..
+            } => return kind.verify(downloads.cache_dir()).await,
         };
         let Some(device) = super::InferenceDevice::preferred_order(model.available_devices())
             .first()
@@ -176,19 +155,32 @@ impl Target {
     }
 }
 
+// Windows publishes the Hub snapshot as a second copy of every blob.
+pub(super) fn peak_additional_bytes(missing: u64) -> f64 {
+    missing as f64 * if cfg!(windows) { 2. } else { 1. }
+}
+
 pub(super) async fn status(
     registry: &Registry,
     backend: &str,
     model: &str,
 ) -> anyhow::Result<ResourceStatus> {
-    if let Some(model) = voice_models::resolve(backend, model) {
-        Ok(model.inspect(registry.downloads().cache_dir()).await?.0)
-    } else if emotion::matches(backend, model) {
-        Ok(emotion::inspect(registry.downloads().cache_dir())
+    let (backend, model) = designs::resource_id(backend, model);
+    if backend == designs::BACKEND {
+        let missing_bytes = registry.design_inventory(model).await?.missing_bytes;
+        return Ok(if missing_bytes == 0 {
+            ResourceStatus::Ready
+        } else {
+            ResourceStatus::Missing { missing_bytes }
+        });
+    }
+    if let Some(kind) = Analysis::resolve(backend, model) {
+        Ok(kind
+            .descriptor()
+            .2
+            .inspect(registry.downloads().cache_dir())
             .await?
             .status)
-    } else if asr::matches(backend, model) {
-        Ok(asr::inspect(registry.downloads().cache_dir()).await?.status)
     } else {
         registry.resource_status(backend, Some(model)).await
     }
@@ -210,13 +202,13 @@ pub(crate) async fn plan(
     let settings = state.settings()?;
     let config = settings.download_config(&state.default_cache_dir)?;
     let registry = state.registry_for(&settings)?;
-    let mut resolved = Target::resolve(&registry, backend, model)?;
-    let inventory = resolved.plan_download(&registry, &config).await?;
+    let resolved = Target::resolve(&registry, backend, model)?;
+    let (inventory, _) = resolved.plan_download(&registry, &config).await?;
     let missing = inventory.missing_bytes;
     Ok(ModelPreparationPlan {
         fingerprint: inventory.fingerprint,
         download_bytes: missing as f64,
-        peak_additional_bytes: resolved.peak_additional_bytes(missing),
+        peak_additional_bytes: peak_additional_bytes(missing),
         cache_dir: config.cache_dir.display().to_string(),
         available_bytes: super::inventory::available_for(&config.cache_dir).ok(),
     })

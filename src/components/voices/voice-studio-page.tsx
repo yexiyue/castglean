@@ -36,14 +36,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useModelResources } from "@/hooks/use-model-resources";
 import { useLlmConnections } from "@/hooks/use-llm-connections";
+import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import {
   ASR_MODEL_ID,
+  designEngines,
   findModel,
   synthesisDeviceLabel,
   variantOf,
@@ -111,17 +112,20 @@ export function VoiceStudioPage() {
   const formId = useId();
   const studio = useVoiceStudio();
   const candidateLoadingLabel = t`正在读取音色候选…`;
-  const designReadFailed = studio.loadError && !studio.hasCatalog;
-  const designCatalogStatus = studio.loading
-    ? t`正在读取音色设计引擎…`
-    : designReadFailed
-      ? t`无法读取声音工作室状态`
-      : null;
+  const modelResources = useModelResources("all");
+  const engines = designEngines(modelResources.entries);
+  const candidateReadFailed = studio.loadError && !studio.hasSnapshot;
+  const designCatalogStatus =
+    modelResources.loading && !modelResources.hasSnapshot
+      ? t`正在读取音色设计引擎…`
+      : modelResources.error
+        ? t`模型目录读取失败`
+        : null;
   const designCandidates = studio.candidates.filter(
     (candidate) => !studio.originForCandidate(candidate.id),
   );
   const operations = useStudioOperations();
-  const modelResources = useModelResources("analysis");
+
   const asrModel = findModel(modelResources.entries, ASR_MODEL_ID);
   const asrReady = asrModel != null && variantOf(asrModel.resource) === "Ready";
   const asrKnown = modelResources.hasSnapshot;
@@ -149,9 +153,8 @@ export function VoiceStudioPage() {
   });
   const draft = form.watch();
   const engine = draft.engine
-    ? studio.engines.find((entry) => entry.id === draft.engine)
-    : (studio.engines.find((entry) => entry.devices.length > 0) ??
-      studio.engines[0]);
+    ? engines.find((entry) => entry.id === draft.engine)
+    : (engines.find((entry) => entry.devices.length > 0) ?? engines[0]);
   const maxBytes = Math.min(16384, engine?.description_max_bytes ?? 16384);
   const maxChars = engine?.description_max_chars;
   const descriptionBytes = byteLength(draft.description);
@@ -350,7 +353,7 @@ export function VoiceStudioPage() {
                                   : t`暂无可用引擎`)}
                             </option>
                           )}
-                          {studio.engines.map((e) => (
+                          {engines.map((e) => (
                             <option key={e.id} value={e.id}>
                               {e.name}
                             </option>
@@ -590,6 +593,7 @@ export function VoiceStudioPage() {
                         studio.pending ||
                         studio.loading ||
                         studio.loadError ||
+                        !!designCatalogStatus ||
                         !engine?.ready ||
                         !device ||
                         !validSeed
@@ -619,7 +623,7 @@ export function VoiceStudioPage() {
                       </Trans>
                     </Button>
                   </div>
-                  {!studio.loading && !studio.loadError && !engine && (
+                  {!designCatalogStatus && !engine && (
                     <p role="status" className="text-sm text-muted-foreground">
                       {draft.engine ? (
                         <Trans>已选引擎不可用，请重新选择或等待其恢复。</Trans>
@@ -639,12 +643,8 @@ export function VoiceStudioPage() {
                       )}
                     </p>
                   )}
-                  {(!engine?.ready || studio.loadError) && (
-                    <DesignResources
-                      studio={studio}
-                      query={engine?.name ?? ""}
-                      embedded
-                    />
+                  {(!engine?.ready || modelResources.error) && (
+                    <DesignResources query={engine?.name ?? ""} embedded />
                   )}
                 </>
               ) : (
@@ -675,7 +675,7 @@ export function VoiceStudioPage() {
                   <Trans comment="尚未正式保存的声音">音色候选</Trans>
                 </h2>
                 {!studio.loading &&
-                  !designReadFailed &&
+                  !candidateReadFailed &&
                   designCandidates.length > 0 && (
                     <span className="text-sm text-muted-foreground tabular-nums">
                       {designCandidates.length}
@@ -693,6 +693,14 @@ export function VoiceStudioPage() {
                   studio.loading ? candidateLoadingLabel : undefined
                 }
               >
+                {studio.loadError && studio.hasSnapshot && (
+                  <div role="alert">
+                    <Trans>无法读取声音工作室状态</Trans>{" "}
+                    <Button variant="outline" onClick={studio.retryLoad}>
+                      <Trans>重试读取</Trans>
+                    </Button>
+                  </div>
+                )}
                 {studio.loading ? (
                   <article className="rounded-xl border">
                     <div className="space-y-3 p-4">
@@ -707,7 +715,7 @@ export function VoiceStudioPage() {
                       <Skeleton className="h-8 w-20" />
                     </div>
                   </article>
-                ) : designReadFailed ? (
+                ) : candidateReadFailed ? (
                   <AppState
                     kind="error"
                     title={<Trans>无法读取声音工作室状态</Trans>}

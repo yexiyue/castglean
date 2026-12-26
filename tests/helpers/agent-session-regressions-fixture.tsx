@@ -169,7 +169,19 @@ mockIPC((command, args) => {
   switch (command) {
     case "subscribe_model_resources": {
       const onEvent = args!.onEvent as { onmessage: (event: unknown) => void };
-      const entries = [{backend:"qwen", model:"clone", name:"Qwen 3", resource:"Ready", available_devices:["Cpu"]}];
+      const refreshed = calls.filter(c=>c==="subscribe_model_resources").length > 1;
+      const designModel = (id:string,name:string,ready:boolean,text_max_chars:number) => {
+        const resource = ready ? "Ready" : {Missing:{missing_bytes:1000}};
+        const devices = ["Metal"];
+        return {purpose:"design", backend:"design", model:id,name,resource,available_devices:devices,
+          design:{id,name,ready,resource,devices,text_max_chars,missing_bytes:ready ? 0 : 1000,
+            reuses_synthesis_model:false,description_max_chars:null,description_max_bytes:1000,forbid_parentheses:false}};
+      };
+      const entries = [
+        {purpose:"speech",design:null,backend:"qwen", model:"clone", name:"Qwen 3", resource:"Ready", available_devices:["Cpu"]},
+        designModel("designer","音色设计",true,fixtureParams.has("shorterDesignLimit") && refreshed ? 10 : 120),
+        designModel("missing","本地设计",refreshed,100),
+      ];
       if (fixtureParams.has("holdModelList")) {
         return new Promise((resolve) => {
           Object.assign(window.agentRegression, { deliverModels() {
@@ -185,11 +197,6 @@ mockIPC((command, args) => {
       return 1;
     }
     case "unsubscribe_model_resources": return;
-    case "list_design_engines": return [
-      {id:"designer",name:"音色设计",ready:true,devices:["Metal"],text_max_chars:
-        fixtureParams.has("shorterDesignLimit") && calls.filter(c=>c==="list_design_engines").length > 1 ? 10 : 120},
-      {id:"missing",name:"本地设计",ready:calls.filter(c=>c==="list_design_engines").length>1,devices:["Metal"],text_max_chars:100},
-    ];
     case "agent_queue": return { revision: 0, items: [], paused: false, lastStarted: null, latestRunId: current.run.id };
     case "agent_remember_model": return null;
     case "agent_sessions": return { sessions: [current.session], before: null };

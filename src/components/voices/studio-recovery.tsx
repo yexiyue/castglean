@@ -17,22 +17,13 @@ export function StudioRecovery() {
     )
     .map((operation) => {
       if (operation.request.kind === "audition") return null;
-      const target =
-        operation.request.kind === "design"
-          ? operation.request.name
-          : operation.request.engine;
+      const target = operation.request.name;
       const showRetry = canRetryStudioOperation(operation);
       const showAbandon = canAbandonStudioOperation(operation);
       return (
         <RecoveryBanner
           key={operation.identity}
-          title={
-            operation.request.kind === "design" ? (
-              <Trans>音色设计：{target}</Trans>
-            ) : (
-              <Trans>准备设计引擎：{target}</Trans>
-            )
-          }
+          title={<Trans>音色设计：{target}</Trans>}
           description={
             operation.busy ? (
               <Trans>正在确认任务…</Trans>

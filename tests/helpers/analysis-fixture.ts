@@ -55,7 +55,7 @@ let comparison: { id: string; vote: "a" | "b" | "tie" | null; clips: Array<{
 const comparisons: NonNullable<typeof comparison>[] = [];
 const castModel = {
   backend: "kokoro", model: "nano", name: "Kokoro Nano",
-  compiled_devices: ["Cpu"], available_devices: ["Cpu"],
+  purpose: "speech", design: null, compiled_devices: ["Cpu"], available_devices: ["Cpu"],
   voice_catalog: [{ name: "weiguo", description: "低沉稳定" }],
   capabilities: {}, voices: 1, resource: "Ready" as const, unavailable_reason: null,
 };

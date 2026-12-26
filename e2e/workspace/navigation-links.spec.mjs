@@ -25,7 +25,7 @@ try {
   await home.press("Enter");
   await page.waitForURL(url => url.pathname === "/");
 
-  await page.goto("http://localhost:1437/?fixture=desktop&unfinishedProject=1");
+  await page.goto("http://localhost:1437/?fixture=desktop&onboardingCompleted=1&unfinishedProject=1");
   const unfinished = page.getByRole("button", { name: /山海之间.*继续导入/ });
   await unfinished.waitFor();
   await page.keyboard.press("Tab");

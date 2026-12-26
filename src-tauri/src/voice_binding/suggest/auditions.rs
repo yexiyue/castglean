@@ -275,13 +275,15 @@ impl Item {
                     .find(|entry| entry.id == *engine && entry.devices.contains(device))
                     .ok_or(InvalidPlan::Resource)?;
                 validate_design_prompt(description).map_err(|_| InvalidPlan::Input)?;
-                if text.chars().count() > entry.text_max_chars as usize
+                if text.chars().count() > entry.limits.text_max_chars as usize
                     || description.contains('\0')
-                    || description.len() > entry.description_max_bytes as usize
+                    || description.len() > entry.limits.description_max_bytes as usize
                     || entry
+                        .limits
                         .description_max_chars
                         .is_some_and(|max| description.chars().count() > max as usize)
-                    || entry.forbid_parentheses && description.contains(['(', ')', '（', '）'])
+                    || entry.limits.forbid_parentheses
+                        && description.contains(['(', ')', '（', '）'])
                 {
                     return Err(InvalidPlan::Input);
                 }
@@ -359,7 +361,7 @@ fn prepare(
                             .as_ref()
                             .is_none_or(|engine| *engine == entry.id)
                 })
-                .min_by_key(|entry| (!entry.ready, &entry.id))
+                .min_by_key(|entry| (!matches!(entry.resource, ResourceState::Ready), &entry.id))
                 .ok_or(InvalidPlan::Resource)?;
             Source::Design {
                 engine: selected.id.clone(),
@@ -376,6 +378,7 @@ fn prepare(
                 .iter()
                 .find(|entry| &entry.id == engine)
                 .ok_or(InvalidPlan::Resource)?
+                .limits
                 .text_max_chars
                 .min(MAX_TEXT_CHARS as u32) as usize,
         };
@@ -593,9 +596,14 @@ async fn read_inventory(
     };
     let designers = async {
         if needs_design {
-            crate::engine::designs::list_design_engines(app.clone())
-                .await
-                .map_err(|_| AiError::StorageFailed)
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let state = app.state::<crate::engine::EngineState>();
+                tauri::async_runtime::block_on(crate::engine::designs::list(&state))
+            })
+            .await
+            .map_err(|_| AiError::StorageFailed)?
+            .map_err(|_| AiError::StorageFailed)
         } else {
             Ok(vec![])
         }

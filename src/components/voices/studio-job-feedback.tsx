@@ -3,10 +3,6 @@ import { Link } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { TriangleAlertIcon, XIcon } from "@/components/icons";
-import {
-  ModelFailureNotice,
-  ResourceProgressPanel,
-} from "@/components/models/model-resource-feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   StatusIndicator,
@@ -18,7 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { StudioJob } from "@/lib/bindings";
-import { failureKind, variantOf } from "@/lib/models";
+
 import { AuditionText } from "./audition-text";
 import { InlineVoicePreview } from "./inline-voice-preview";
 
@@ -29,7 +25,7 @@ export function StudioJobFeedback({
   onCancel,
   onRetry,
   onDismiss,
-  onOpenSettings,
+
   compact,
 }: {
   job: StudioJob;
@@ -38,7 +34,7 @@ export function StudioJobFeedback({
   onCancel?: () => void;
   onRetry?: () => void;
   onDismiss?: () => void;
-  onOpenSettings?: () => void;
+
   compact?: {
     anchor?: Ref<HTMLDivElement>;
     name: string;
@@ -49,33 +45,16 @@ export function StudioJobFeedback({
   const { t } = useLingui();
   const active = job.state === "Queued" || job.state === "Running";
   const terminal = ["Succeeded", "Cancelled", "Failed"].includes(job.state);
-  const preparing = job.request.kind === "prepare_design";
-  const resourceProgress =
-    job.state === "Running" &&
-    job.stage === "downloading" &&
-    job.resource != null &&
-    ["Downloading", "Preparing", "Paused"].includes(variantOf(job.resource));
-  const resourceFailure = job.resource ? failureKind(job.resource) : null;
   let title = t({ comment: "合成一段用于试听的声音", message: "生成试听" });
   if (job.request.kind === "audition") {
     title = modelName || job.request.model || job.request.backend || title;
   }
   if (job.request.kind === "design") title = job.request.name;
-  if (preparing)
-    title = t({
-      comment: "下载音色设计引擎所需资源的任务",
-      message: "准备音色设计资源",
-    });
   const engine = job.request.kind === "audition" ? null : job.request.engine;
   let runningStatus = t({
     comment: "未提供更细阶段的音色任务",
     message: "处理中",
   });
-  if (job.stage === "downloading")
-    runningStatus = t({
-      comment: "音色任务正在下载所需模型资源",
-      message: "准备资源中",
-    });
   if (job.stage === "generating")
     runningStatus = t({
       comment: "正在用声音模型合成音频",
@@ -211,23 +190,13 @@ export function StudioJobFeedback({
       {job.request.kind === "audition" ? (
         <AuditionText text={job.request.text} />
       ) : (
-        job.request.kind === "design" && (
-          <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-            {job.request.text}
-          </p>
-        )
-      )}
-      {resourceProgress && job.resource && (
-        <ResourceProgressPanel resource={job.resource} />
+        <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+          {job.request.text}
+        </p>
       )}
       {active && !compact && job.stage === "preparing_voice" && (
         <p className="text-xs leading-5 text-muted-foreground">
           <Trans>首次使用需要生成参考音频，之后会自动复用。</Trans>
-        </p>
-      )}
-      {job.state === "Succeeded" && preparing && (
-        <p className="text-xs leading-5 text-muted-foreground">
-          <Trans>资源已准备完成，可以返回音色创建继续生成。</Trans>
         </p>
       )}
       {job.state === "Succeeded" && job.audio && (
@@ -242,12 +211,7 @@ export function StudioJobFeedback({
         />
       )}
       {job.state === "Failed" &&
-        (resourceFailure ? (
-          <ModelFailureNotice
-            failure={resourceFailure}
-            onOpenSettings={onOpenSettings}
-          />
-        ) : compact ? (
+        (compact ? (
           <p role="alert" className="text-xs text-destructive">
             <Trans>音色任务未能完成</Trans>
           </p>
@@ -263,33 +227,23 @@ export function StudioJobFeedback({
                 <Trans>音色任务未能完成</Trans>
               </p>
               <p className="text-xs leading-5 text-muted-foreground">
-                {preparing ? (
-                  <Trans>请检查下载源与存储位置后重试。</Trans>
-                ) : (
-                  <Trans>
-                    本次任务没有生成可用结果。请检查模型资源和计算设备，再重试生成。
-                  </Trans>
-                )}
+                <Trans>
+                  本次任务没有生成可用结果。请检查模型资源和计算设备，再重试生成。
+                </Trans>
               </p>
-              {preparing && onOpenSettings ? (
-                <Button variant="link" size="xs" onClick={onOpenSettings}>
-                  <Trans>检查存储与下载源</Trans>
-                </Button>
-              ) : !preparing ? (
-                <Link
-                  to="/models"
-                  search={
-                    job.request.kind === "audition"
-                      ? { model: `${job.request.backend}/${job.request.model}` }
-                      : {}
-                  }
-                  className={buttonVariants({ size: "xs", variant: "outline" })}
-                >
-                  <Trans comment="查看导致音色任务无法执行的模型资源">
-                    检查模型资源
-                  </Trans>
-                </Link>
-              ) : null}
+              <Link
+                to="/models"
+                search={
+                  job.request.kind === "audition"
+                    ? { model: `${job.request.backend}/${job.request.model}` }
+                    : { model: `design/${job.request.engine}` }
+                }
+                className={buttonVariants({ size: "xs", variant: "outline" })}
+              >
+                <Trans comment="查看导致音色任务无法执行的模型资源">
+                  检查模型资源
+                </Trans>
+              </Link>
             </div>
           </div>
         ))}

@@ -1,5 +1,7 @@
 # CastGlean 桌面有声书工作台企划
 
+[本地模型](../knowledge/plans/local-model-boundaries.md)共用资源目录与下载确认。在线 LLM 可单独配置，跳过设置仍可导入。
+
 [CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 已公开。首版的系统拦截风险与平台范围见[发布说明](../../.github/release-notes/v0.1.0.md)。
 
 官方音色可以按需下载，也可在「音色中心 → 导入音色包」多选从同一发行取得的原包。[离线导入](voice-center-validation.md#离线原包导入)按宿主验过的内容显示使用条件，导入成功后可直接选声。模型与试听样音另行准备。

@@ -63,7 +63,7 @@ export function SpeechSettings() {
   const styleErrorId = `${styleModeId}-error`;
   const analysisModels = useModelResources("analysis");
   const emotionModel = analysisModels.entries.find(
-    (entry) => entry.backend === "emotion",
+    (entry) => entry.purpose === "emotion",
   );
   const styleModeOptions = STYLE_ANALYSIS_MODES.map((value) => ({
     value,

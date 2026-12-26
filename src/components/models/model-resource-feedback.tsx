@@ -150,7 +150,7 @@ export function ResourceStatus({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <ResourceStateBadge resource={resource} />
-      {missing > 0 && (
+      {missing != null && missing > 0 && (
         <span className="text-xs text-muted-foreground tabular-nums">
           {formatBytes(missing)}
         </span>

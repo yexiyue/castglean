@@ -104,6 +104,13 @@ impl ModelStream {
             stream.subscribers.remove(&id);
         }
     }
+    fn alias_update(id: &str, source: &ModelResourceUpdate) -> ModelResourceUpdate {
+        ModelResourceUpdate {
+            backend: super::designs::BACKEND.into(),
+            model: id.into(),
+            ..source.clone()
+        }
+    }
     fn publish(
         &self,
         mut update: ModelResourceUpdate,
@@ -167,15 +174,22 @@ impl ModelStream {
             subscribers,
             ..
         } = &mut *stream;
-        let entry = latest.entry(key).insert_entry(update);
-        subscribers.retain(|_, subscriber| {
-            subscriber
-                .channel
-                .send(ModelResourceMessage::Update {
-                    update: entry.get().clone(),
-                })
-                .is_ok()
-        });
+        // One journal record, two capability rows. Preserve the same task and
+        // sequence fence so reconnects and late transfers cannot split them.
+        let alias = super::designs::shared_designer(&key.0, &key.1)
+            .map(|id| Self::alias_update(id, &update));
+        for update in std::iter::once(update).chain(alias) {
+            let key = (update.backend.clone(), update.model.clone());
+            subscribers.retain(|_, subscriber| {
+                subscriber
+                    .channel
+                    .send(ModelResourceMessage::Update {
+                        update: update.clone(),
+                    })
+                    .is_ok()
+            });
+            latest.insert(key, update);
+        }
         Ok(task_id)
     }
 }
@@ -272,6 +286,8 @@ mod tests {
     }
     fn entry(resource: ResourceState) -> ModelEntry {
         ModelEntry {
+            purpose: crate::engine::ModelPurpose::Speech,
+            design: None,
             backend: "moss".into(),
             model: "nano".into(),
             name: "model".into(),
@@ -500,6 +516,56 @@ mod tests {
         assert_eq!(remaining(25.0, Some(0.0)), None);
         assert_eq!(remaining(100.0, Some(10.0)), None);
     }
+    #[test]
+    fn shared_design_and_speech_rows_follow_one_fenced_transfer() {
+        let (_root, state) = state();
+        let &(engine, backend, model) =
+            talechime::Registry::shared_design_models().first().unwrap();
+        let stream = &state.model_stream;
+        let task = stream
+            .publish(
+                ModelResourceUpdate::progress(backend, model, 10., 100., "weights"),
+                None,
+                &state,
+            )
+            .unwrap();
+        assert_eq!(state.active_preparations(), Ok(1));
+        let (channel, values) = capture();
+        let mut shared = entry(ResourceState::Ready);
+        shared.backend = super::super::designs::BACKEND.into();
+        shared.model = engine.into();
+        stream
+            .subscribe("main".into(), channel, vec![shared], 0)
+            .unwrap();
+        stream
+            .publish(
+                ModelResourceUpdate::state(backend, model, ResourceState::Ready),
+                Some(task),
+                &state,
+            )
+            .unwrap();
+        assert_eq!(state.active_preparations(), Ok(0));
+        assert!(
+            stream
+                .publish(
+                    ModelResourceUpdate::progress(backend, model, 20., 100., "weights"),
+                    Some(task),
+                    &state
+                )
+                .is_ok()
+        );
+        let values = values.lock().unwrap();
+        assert_eq!(values.len(), 3);
+        assert_eq!(
+            values[0]["entries"][0]["resource"]["Downloading"]["downloaded_bytes"],
+            10.
+        );
+        assert_eq!(values[1]["update"]["task_id"], task);
+        assert_eq!(values[2]["update"]["task_id"], task);
+        assert_eq!(values[2]["update"]["model"], engine);
+        assert_eq!(values[2]["update"]["state"], "Ready");
+    }
+
     #[test]
     fn reconnect_snapshot_covers_updates_racing_inventory_and_orders_later_delivery() {
         let (_root, state) = state();

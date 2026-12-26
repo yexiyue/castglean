@@ -1,32 +1,43 @@
-import assert from "node:assert/strict";
-import { test } from "../managed-browser.mjs";
+import { expect, test } from "@playwright/test";
 
-test("design-catalog-failure", async ({ flowBrowser: browser }) => {
-const page = await browser.newPage();
-page.setDefaultTimeout(20000);
-try {
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&voiceAudition=1");
+test("model retry preserves creation draft and does not reload candidates", async ({
+  page,
+}) => {
+  await page.goto("/voices/new?fixture=desktop&modelListFailure=1");
   await page.getByLabel("音色名称").fill("公开音色");
-  await page.getByLabel("声音描述").fill("柔和的声音");
-  await page.evaluate(() => { window.fixture.failDesignRead = true; });
-  await page.getByRole("button", { name: "生成音色候选" }).click();
-  await page.getByText("无法读取声音工作室状态").waitFor();
-  assert.equal(await page.getByRole("button", { name: "生成音色候选" }).isDisabled(), true);
-  assert.equal(await page.getByLabel("声音描述").inputValue(), "柔和的声音");
-  await page.evaluate(() => { window.fixture.failDesignRead = false; });
-  await page.getByRole("button", { name: "重试", exact: true }).click();
-  await page.getByText("无法读取声音工作室状态").waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("button", { name: "生成音色候选" }).isEnabled(), true);
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => call.command === "start_voice_job").length), 1);
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&designListenFailure=1");
-  const engine = page.getByRole("region", { name: "音色设计引擎" });
-  await engine.getByText("无法读取声音工作室状态").waitFor();
-  const attempts = await page.evaluate(() => window.fixture.designListenAttempts);
-  await page.evaluate(() => { window.fixture.failDesignListen = false; });
-  await engine.getByRole("button", { name: "重试", exact: true }).click();
-  await engine.getByText("无法读取声音工作室状态").waitFor({ state: "hidden" });
-  assert.ok(await page.evaluate(() => window.fixture.designListenAttempts) > attempts);
-  await page.getByLabel("设计引擎", { exact: true }).waitFor();
-  console.log("PASS failed engine catalog refresh blocks stale selection and retries read only");
-} finally { await browser.close(); }
+  const region = page.getByRole("region", { name: "音色设计引擎" });
+  await expect(region).toContainText("模型目录读取失败");
+  await expect(page.getByText("还没有候选音色")).toBeVisible();
+  const reads = () =>
+    page.evaluate(
+      () =>
+        window.fixture.calls.filter(
+          (c) => c.command === "voice_studio_snapshot",
+        ).length,
+    );
+  const initial = await reads();
+  await page.evaluate(() => {
+    window.fixture.failModelRead = false;
+  });
+  await region.getByRole("button", { name: "重试" }).click();
+  await expect(page.getByLabel("设计引擎", { exact: true })).toHaveValue(
+    "qwen-design",
+  );
+  await expect(page.getByLabel("音色名称")).toHaveValue("公开音色");
+  expect(await reads()).toBe(initial);
+});
+
+test("Studio listener failure does not hide the design catalog", async ({
+  page,
+}) => {
+  await page.goto("/voices/new?fixture=desktop&designListenFailure=1");
+  await expect(page.getByText("无法读取声音工作室状态")).toBeVisible();
+  await expect(page.getByLabel("设计引擎", { exact: true })).toHaveValue(
+    "qwen-design",
+  );
+  await page.evaluate(() => {
+    window.fixture.failDesignListen = false;
+  });
+  await page.getByRole("button", { name: "重试读取", exact: true }).click();
+  await expect(page.getByText("还没有候选音色")).toBeVisible();
 });

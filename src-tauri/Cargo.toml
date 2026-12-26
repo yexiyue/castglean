@@ -28,10 +28,6 @@ mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-talechime-qwen3-tts = { path = "../../talechime/crates/qwen3-tts" }
-talechime-qwen3-asr = { path = "../../talechime/crates/qwen3-asr" }
-candle-core = "=0.11.0"
-candle-nn = "=0.11.0"
 ag-ui = { version = "=1.0.0", default-features = false }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
@@ -82,11 +78,9 @@ apalis-sqlite = { version = "=1.0.0", default-features = false, features = ["tok
 tokio-util = "0.7"
 castglean-emotion = { path = "../crates/emotion" }
 castglean-voice-analysis = { path = "../crates/voice-analysis" }
-# HubResource is public in the existing backend crate but not re-exported by talechime.
-talechime-backends = { path = "../../talechime/crates/talechime-backends", default-features = false }
 # Explicit CPU backends on every platform; Metal stays target-scoped.
 talechime = { path = "../../talechime/crates/talechime", default-features = false, features = [
-    "moss-nano-candle", "moss-candle", "kokoro", "qwen", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
+    "moss-nano-candle", "moss-candle", "kokoro", "qwen", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
 ] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "registry", "env-filter", "tracing-log", "ansi"] }

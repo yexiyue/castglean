@@ -1,7 +1,7 @@
 //! 引擎域：TaleChime 的宿主接入层。
 //!
-//! 职责边界（design D1/D2）：引擎细节（hf-hub、缓存布局、清单格式）封在
-//! 本模块内；IPC 命令只出现应用语义类型。状态的权威来源是离线盘点，
+//! TaleChime owns Hub layout and manifest integrity. This host projects only
+//! application capabilities and resource tasks across IPC.
 //! 下载/失败只是事件流上的任务视图。
 pub(crate) mod asr;
 pub(crate) mod catalog;
@@ -37,9 +37,22 @@ use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// Host classification is explicit. Consumers never infer a model's role from an SDK id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ModelPurpose {
+    Speech,
+    Emotion,
+    Asr,
+    VoiceAnalysis,
+    Design,
+}
+
 /// 模型中心的一个条目：真实构建支持 + 真实资源状态。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct ModelEntry {
+    pub purpose: ModelPurpose,
+    pub design: Option<designs::DesignCapabilities>,
     pub backend: String,
     pub model: String,
     pub name: String,
@@ -143,6 +156,12 @@ pub(crate) fn is_analysis_backend(backend: &str) -> bool {
 
 impl ResourceKey {
     pub(crate) fn model(backend: &str, model: &str) -> Self {
+        let (backend, model) = designs::resource_id(backend, model);
+        if backend == designs::BACKEND {
+            return Self::Design {
+                engine: model.to_owned(),
+            };
+        }
         if voice_models::resolve(backend, model).is_some() {
             return Self::VoiceAnalysis {
                 model: model.into(),
@@ -163,6 +182,7 @@ impl ResourceKey {
         match self {
             Self::Synthesis { backend, model } => {
                 !is_analysis_backend(backend)
+                    && backend != designs::BACKEND
                     && !backend.is_empty()
                     && backend.len() <= 256
                     && model.len() <= 256
@@ -272,7 +292,7 @@ pub(crate) struct EngineState {
     task_states: std::sync::Mutex<HashMap<ResourceKey, ResourceState>>,
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
     catalog_memo: catalog::Memo<std::sync::Arc<[ModelEntry]>>,
-    analysis_memo: catalog::Memo<Vec<ModelEntry>>,
+    auxiliary_memo: catalog::Memo<Vec<ModelEntry>>,
     pub(crate) emotion_pool: EmotionPool,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。
@@ -329,7 +349,7 @@ impl EngineState {
             task_states,
             resource_tasks: std::sync::Mutex::new(journal),
             catalog_memo: Default::default(),
-            analysis_memo: Default::default(),
+            auxiliary_memo: Default::default(),
             emotion_pool: Default::default(),
             model_stream: Default::default(),
             config_path,

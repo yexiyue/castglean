@@ -41,7 +41,7 @@ test("import format opens over the current chapter; deleting is explicit and ret
 
 test("shelf removal leaves other books available in a small dark window", async ({page}) => {
   await page.setViewportSize({width: 960,height:680});
-  await page.goto("/?fixture=desktop&manyProjects=1&theme=dark&locale=en");
+  await page.goto("/?fixture=desktop&onboardingCompleted=1&manyProjects=1&theme=dark&locale=en");
   const trigger = page.getByRole("button",{name:"Delete “雨夜航班”",exact:true});
   await trigger.click();
   const dialog = page.getByRole("alertdialog",{name:"Delete “雨夜航班”?"});
@@ -70,6 +70,7 @@ test("append from the chapter directory refreshes the same open book", async ({p
   await page.getByRole("button", {name:"导入小说",exact:true}).click();
   await page.waitForURL("**/import**");
   await page.getByRole("button", {name:"选择 TXT 文件",exact:true}).click();
+  await page.getByRole("button",{name:"导入 1 个文件",exact:true}).click();
   await page.waitForURL("**/project/created-project**");
   await page.getByTitle("章节更多操作",{exact:true}).click();
   await page.getByRole("menuitem", {name:"小说格式",exact:true}).click();

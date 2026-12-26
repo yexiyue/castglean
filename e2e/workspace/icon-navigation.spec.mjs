@@ -35,7 +35,7 @@ for (const [locale, labels] of Object.entries(names)) {
   for (const theme of ["light", "dark"]) {
     test(`icon navigation ${locale} ${theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1024, height: 680 });
-      await page.goto(`/?fixture=desktop&locale=${locale}&theme=${theme}`);
+      await page.goto(`/?fixture=desktop&onboardingCompleted=1&locale=${locale}&theme=${theme}`);
       const rail = page.locator('[data-slot="library-sidebar"]');
       const nav = rail.getByRole("navigation", { name: labels.nav, exact: true });
       const home = nav.getByRole("link", { name: labels.home, exact: true });

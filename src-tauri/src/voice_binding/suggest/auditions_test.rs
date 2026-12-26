@@ -234,6 +234,8 @@ async fn configured_model_proposes_valid_auditions() {
 
 fn model(name: &str, resource: ResourceState) -> ModelEntry {
     ModelEntry {
+        purpose: crate::engine::ModelPurpose::Speech,
+        design: None,
         backend: "cpu".into(),
         model: name.into(),
         name: name.into(),
@@ -463,14 +465,14 @@ fn design_limits_apply_to_edited_text_and_description() {
             id: "designer".into(),
             name: "Designer".into(),
             devices: vec![InferenceDevice::Cpu],
-            ready: true,
             resource: ResourceState::Ready,
-            missing_bytes: 0.0,
-            reuses_synthesis_model: false,
-            text_max_chars: 3,
-            description_max_chars: Some(10),
-            description_max_bytes: 30,
-            forbid_parentheses: true,
+            limits: crate::engine::designs::DesignCapabilities {
+                reuses_synthesis_model: false,
+                text_max_chars: 3,
+                description_max_chars: Some(10),
+                description_max_bytes: 30,
+                forbid_parentheses: true,
+            },
         }],
     };
     let mut draft = Draft::new(input.clone());

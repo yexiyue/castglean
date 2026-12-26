@@ -4,7 +4,6 @@ pub(crate) mod commands;
 pub(crate) mod description;
 pub(crate) mod execution;
 pub(crate) mod export;
-mod preparation;
 mod reference;
 mod store;
 mod tasks;

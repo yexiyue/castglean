@@ -242,7 +242,7 @@ mod tests {
         assert!(opted_in.telemetry.analytics_enabled);
         assert!(!opted_in.telemetry.error_reporting_enabled);
         assert!(opted_in.telemetry.prompted);
-        let install_id = opted_in.telemetry.install_id.clone().unwrap();
+        let install_id = opted_in.telemetry.install_id.unwrap();
         assert!(install_id.starts_with("inst_"));
 
         let updated = state.set_telemetry(false, true).unwrap();

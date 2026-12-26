@@ -85,7 +85,7 @@ try {
  await page.getByRole("region", { name: "音色设计引擎", exact: true }).waitFor();
  assert.equal(await page.getByRole("button", { name: "生成音色候选", exact: true }).isDisabled(), true);
  await page.getByRole("button", { name: /Qwen Voice Design/ }).click();
- await page.getByRole("button", { name: "准备资源", exact: true }).waitFor();
+ await page.getByRole("button", { name: "准备模型", exact: true }).waitFor();
  assert.equal(await calls(page, "start_voice_job"), 0);
  await close(page);
  assert.deepEqual(errors, []);

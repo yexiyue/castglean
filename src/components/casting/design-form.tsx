@@ -17,11 +17,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
+import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { BindingTarget, DesignDraft } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { synthesisDeviceLabel } from "@/lib/models";
+import { designEngines, synthesisDeviceLabel } from "@/lib/models";
 import { AUDITION_TEXT } from "@/lib/voice-audition";
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -71,12 +72,13 @@ export function CharacterDesignForm({
   const { t } = useLingui();
   const id = useId();
   const operations = useStudioOperations();
+  const resources = useModelResources("all");
+  const engines = designEngines(resources.entries);
   const findEngine = (id?: string | null) =>
     id
-      ? studio.engines.find((entry) => entry.id === id)
-      : (studio.engines.find(
-          (entry) => entry.ready && entry.devices.length > 0,
-        ) ?? studio.engines[0]);
+      ? engines.find((entry) => entry.id === id)
+      : (engines.find((entry) => entry.ready && entry.devices.length > 0) ??
+        engines[0]);
   const initialLimit = findEngine(initial.engine)?.text_max_chars ?? 500;
   const identity =
     scope ?? `character-design:${projectId}:${JSON.stringify(target)}`;
@@ -128,6 +130,7 @@ export function CharacterDesignForm({
     studio.pending ||
     studio.loading ||
     studio.loadError ||
+    !!resources.error ||
     !engine?.ready ||
     !device;
   const submit = form.handleSubmit((input) => {
@@ -249,7 +252,7 @@ export function CharacterDesignForm({
                       {values.engine ? t`已选引擎不可用` : t`暂无可用引擎`}
                     </option>
                   )}
-                  {studio.engines.map((entry) => (
+                  {engines.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.name}
                       {entry.ready ? "" : t`（未就绪）`}
@@ -310,7 +313,23 @@ export function CharacterDesignForm({
           </FieldError>
         </Field>
       </FieldGroup>
-      {studio.loadError ? (
+      {resources.error ? (
+        <div role="alert">
+          <Trans>模型目录读取失败</Trans>{" "}
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void resources.refresh()}
+          >
+            <Trans>重试读取</Trans>
+          </Button>
+        </div>
+      ) : !resources.hasSnapshot && resources.loading ? (
+        <p role="status">
+          <Trans>正在读取音色设计引擎…</Trans>
+        </p>
+      ) : studio.loadError ? (
         <div role="alert" className="text-xs text-destructive">
           <Trans>无法读取声音工作室状态</Trans>{" "}
           <Button

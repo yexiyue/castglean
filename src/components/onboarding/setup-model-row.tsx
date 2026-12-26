@@ -45,7 +45,9 @@ export function SetupModelRow({
     <li className="space-y-3 py-3.5 first:pt-2 last:pb-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <ModelLogo backend={entry.backend} />
+          <ModelLogo
+            backend={entry.purpose === "design" ? entry.model : entry.backend}
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="truncate text-sm font-medium">{entry.name}</span>
@@ -72,21 +74,27 @@ export function SetupModelRow({
         <div className="flex shrink-0 items-center gap-1.5">
           {isActive ? (
             <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => onStop(entry, "pause")}
-              >
-                <PauseIcon data-icon="inline-start" />
-                <Trans>暂停</Trans>
-              </Button>
+              {state === "Downloading" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onStop(entry, "pause")}
+                >
+                  <PauseIcon data-icon="inline-start" />
+                  <Trans>暂停</Trans>
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  (typeof entry.resource !== "string" &&
+                    entry.resource.Preparing?.phase === "Cancelling")
+                }
                 onClick={() => onStop(entry, "cancel")}
               >
                 <SquareIcon data-icon="inline-start" />
@@ -103,7 +111,12 @@ export function SetupModelRow({
                 onClick={() => onPrepare(entry)}
               >
                 <DownloadIcon data-icon="inline-start" />
-                <Trans>继续下载</Trans>
+                {typeof entry.resource !== "string" &&
+                entry.resource.Interrupted ? (
+                  <Trans>继续准备</Trans>
+                ) : (
+                  <Trans>继续下载</Trans>
+                )}
               </Button>
               <Button
                 type="button"
@@ -119,6 +132,10 @@ export function SetupModelRow({
             <Button
               type="button"
               size="sm"
+              disabled={
+                busy ||
+                (entry.purpose === "design" && !entry.available_devices.length)
+              }
               variant={state === "Failed" ? "outline" : "default"}
               onClick={() => onPrepare(entry)}
             >

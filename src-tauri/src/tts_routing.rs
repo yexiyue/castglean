@@ -26,6 +26,8 @@ mod test_support {
     use crate::engine::{self, InferenceDevice, ModelEntry, ResourceState};
     pub(super) fn model(backend: &str, model: &str, resource: ResourceState) -> ModelEntry {
         ModelEntry {
+            purpose: crate::engine::ModelPurpose::Speech,
+            design: None,
             backend: backend.into(),
             model: model.into(),
             name: model.into(),

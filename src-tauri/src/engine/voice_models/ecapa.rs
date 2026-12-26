@@ -1,13 +1,8 @@
 //! Paired, independently downloadable ECAPA weights and group centroids.
 use super::{Model, ModelFile, Resource};
 use anyhow::{Result, ensure};
-use candle_core::{DType, Device};
-use candle_nn::VarBuilder;
 use std::path::Path;
-use talechime_qwen3_tts::{
-    audio::{AudioBuffer, resample},
-    models::{SpeakerEncoderConfig, speaker::SpeakerEncoder},
-};
+use talechime::speaker::EcapaEncoder;
 
 const REPO: &str = "yexiyue/talechime-resources";
 const REV: &str = "1933134b213b9cd46099cbb0c1ade969f88be17d";
@@ -18,7 +13,7 @@ pub(crate) const ENCODER: Model = Model {
     kind: Resource::Encoder,
     repo: REPO,
     revision: REV,
-    file: ModelFile {
+    file: &ModelFile {
         name: "native/castglean-voice-traits-v1/ecapa.safetensors",
         size: 17717712,
         sha256: SHA,
@@ -30,13 +25,13 @@ pub(crate) const LABELS: Model = Model {
     kind: Resource::Centers,
     repo: REPO,
     revision: REV,
-    file: ModelFile {
+    file: &ModelFile {
         name: "native/castglean-voice-traits-v1/aishell3-centers.json",
         size: 50964,
         sha256: "5813af82937bd51b349395a14dca95c33a5649b47d9a57101d1884b7e12fdadf",
     },
 };
-const DIM: usize = 1024;
+const DIM: usize = EcapaEncoder::DIM;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Centers {
@@ -89,15 +84,8 @@ impl Centers {
         ])
     }
 }
-fn encoder(cache: &Path) -> Result<SpeakerEncoder> {
-    let weights = ENCODER.read_bytes(cache)?;
-    let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, &Device::Cpu)?;
-    let config = SpeakerEncoderConfig {
-        enc_dim: DIM,
-        sample_rate: 24000,
-        ..Default::default()
-    };
-    SpeakerEncoder::new(config, vb.pp("speaker_encoder"))
+fn encoder(cache: &Path) -> Result<EcapaEncoder> {
+    EcapaEncoder::load(ENCODER.read_bytes(cache)?)
 }
 pub(super) fn verify(kind: Resource, cache: &Path) -> Result<()> {
     match kind {
@@ -112,7 +100,7 @@ pub(super) fn verify(kind: Resource, cache: &Path) -> Result<()> {
     Ok(())
 }
 pub(crate) struct Comparator {
-    encoder: SpeakerEncoder,
+    encoder: EcapaEncoder,
     centers: Centers,
 }
 impl Comparator {
@@ -124,15 +112,8 @@ impl Comparator {
     }
     pub(crate) fn measure(&self, wav: &[u8]) -> Result<[i16; 2]> {
         let (samples, rate) = castglean_voice_analysis::decode(wav)?;
-        let audio = AudioBuffer {
-            samples: samples.into_iter().map(|x| x as f32).collect(),
-            sample_rate: rate as u32,
-        };
-        let embedding = self
-            .encoder
-            .encode(&resample(&audio, 24000)?)?
-            .flatten_all()?
-            .to_vec1::<f32>()?;
+        let samples = samples.into_iter().map(|x| x as f32).collect();
+        let embedding = self.encoder.encode(samples, rate as u32)?;
         self.centers.compare(&embedding)
     }
 }

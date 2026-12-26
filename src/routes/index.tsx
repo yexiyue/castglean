@@ -74,7 +74,7 @@ function HomePage() {
         fill
         projectSwitcher={false}
         title={t({ comment: "初始设置向导页头标题", message: "初始设置" })}
-        description={t`配置下载源、语音合成模型与在线 LLM。`}
+        description={t`配置下载源、本地模型与在线 LLM。`}
         actions={
           <Button
             variant="ghost"

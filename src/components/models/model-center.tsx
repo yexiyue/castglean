@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { type ReactElement, useState } from "react";
 import { AppState } from "@/components/app-state";
@@ -7,12 +7,7 @@ import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
 import {
   AudioWaveformIcon,
   ChevronRightIcon,
-  DownloadIcon,
   FolderIcon,
-  PauseIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  SquareIcon,
 } from "@/components/icons";
 import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
@@ -38,7 +33,6 @@ import {
   ListPage,
   ListPagination,
   ListRefreshError,
-  ListRefreshing,
   ListResults,
   ListSkeletonRows,
   ListTable,
@@ -47,7 +41,7 @@ import {
   ListViewToggle,
   openFromRow,
 } from "@/components/resource-list";
-import { Button, buttonVariants, PlainButton } from "@/components/ui/button";
+import { Button, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -70,7 +64,6 @@ import { DesignResources } from "@/components/voices/design-resources";
 import { useListPagination } from "@/hooks/use-list-pagination";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
-import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { useDesktopSession, useWorkspaceState } from "@/lib/desktop-session";
@@ -81,8 +74,8 @@ import {
   findModel,
   modelCategory,
   modelId,
-  variantOf,
 } from "@/lib/models";
+import { PrepareActions, usePreparationControls } from "./prepare-actions";
 
 type ModelEntryProps = { entry: ModelEntry };
 
@@ -109,7 +102,7 @@ export function ModelCenter(): ReactElement {
   const { model: selectedId } = useSearch({ from: "/models" });
   const navigate = useNavigate({ from: "/models" });
   const resources = useModelResources("all");
-  const studio = useVoiceStudio();
+
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("speech");
   const [view, setView] = useWorkspaceState<ListView>(
@@ -118,11 +111,8 @@ export function ModelCenter(): ReactElement {
     "table",
   );
   const [preparing, setPreparing] = useState<ModelEntry | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [actionIssue, setActionIssue] = useState<{
-    modelId: string;
-    message: string;
-  } | null>(null);
+  const { busy, actionIssue, setActionIssue, stopPrepare } =
+    usePreparationControls();
   const [verifying, setVerifying] = useState<string | null>(null);
 
   function requestPreparation(entry: ModelEntry) {
@@ -231,50 +221,18 @@ export function ModelCenter(): ReactElement {
     );
   }
 
-  function reportIssue(entry: ModelEntry, message: string): void {
-    setActionIssue({ modelId: modelId(entry), message });
-  }
-
-  async function stopPrepare(
-    entry: ModelEntry,
-    action: "pause" | "cancel",
-  ): Promise<void> {
-    const id = modelId(entry);
-    setActionIssue(null);
-    setBusy(id);
-    try {
-      if (action === "pause")
-        await commands.pausePrepare(entry.backend, entry.model);
-      else await commands.cancelPrepare(entry.backend, entry.model);
-    } catch {
-      const message =
-        action === "pause"
-          ? t({
-              comment: "暂停下载命令失败时提示",
-              message: "暂停下载失败，请重试。",
-            })
-          : t({
-              comment: "取消下载命令失败时提示",
-              message: "取消下载失败，请重试。",
-            });
-      reportIssue(entry, message);
-    } finally {
-      setBusy((current) => (current === id ? null : current));
-    }
-  }
-
   const startVerify = async (entry: ModelEntry) => {
     setActionIssue(null);
     setVerifying(modelId(entry));
     try {
       await commands.verifyModel(entry.backend, entry.model || null);
     } catch (cause) {
-      reportIssue(
-        entry,
-        t({
+      setActionIssue({
+        modelId: modelId(entry),
+        message: t({
           message: "模型验证未完成，请重试验证；若仍然失败，请重新准备资源。",
         }),
-      );
+      });
       console.error("verify failed", cause);
       // 已就绪的模型文件可能已移除，重新盘点后才能补齐资源。
       await resources.refresh();
@@ -356,21 +314,14 @@ export function ModelCenter(): ReactElement {
                 })}
                 placeholder={t({ message: "名称或模型用途…" })}
                 value={query}
-                disabled={
-                  isDesign
-                    ? studio.loadError && !studio.hasCatalog
-                    : resources.error !== null && !resources.hasSnapshot
-                }
+                disabled={resources.error !== null && !resources.hasSnapshot}
                 onValueChange={setQuery}
               />
             }
             trailing={
               <>
-                {!isDesign && resources.loading && (
+                {resources.loading && (
                   <ModelInventoryRefresh label={loadingLabel} />
-                )}
-                {isDesign && studio.refreshing && (
-                  <ListRefreshing label={t`正在读取音色设计引擎…`} />
                 )}
                 <ListViewToggle value={view} onChange={setView} />
               </>
@@ -401,7 +352,11 @@ export function ModelCenter(): ReactElement {
           />
         ) : isDesign ? (
           <DesignResources
-            studio={studio}
+            selectedModel={selected?.model}
+            onCloseModel={() => {
+              setTab("design");
+              void navigate({ search: {} });
+            }}
             query={query}
             view={view}
             onClearSearch={() => setQuery("")}
@@ -680,7 +635,7 @@ export function ModelCenter(): ReactElement {
                           </p>
                         )}
                         <ModelProperties entry={selected} />
-                        {selected.backend === "voice-analysis" && (
+                        {selected.purpose === "voice_analysis" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             {selected.model === "speaker-ecapa" ||
                             selected.model === "speaker-centers" ? (
@@ -695,17 +650,18 @@ export function ModelCenter(): ReactElement {
                             )}
                           </p>
                         )}
-                        {selected.backend === "emotion" && (
+                        {selected.purpose === "emotion" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>
                               在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。
                             </Trans>
                           </p>
                         )}
-                        {selected.backend === "asr" && (
+                        {selected.purpose === "asr" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>
-                              准备后，在「创建音色 → 参考录音」选择参考音频时自动识别文本，也可随时手动触发识别。
+                              准备后，在「创建音色 →
+                              参考录音」选择参考音频时自动识别文本，也可随时手动触发识别。
                             </Trans>
                           </p>
                         )}
@@ -742,160 +698,5 @@ export function ModelCenter(): ReactElement {
         />
       )}
     </PageShell>
-  );
-}
-
-function PrepareActions({
-  entry,
-  busy,
-  verifying,
-  onPrepare,
-  onPause,
-  onResume,
-  onCancel,
-  onVerify,
-}: {
-  entry: ModelEntry;
-  busy: boolean;
-  verifying: boolean;
-  onPrepare: () => void;
-  onPause: () => Promise<void>;
-  onResume: () => void;
-  onCancel: () => Promise<void>;
-  onVerify: () => void;
-}): ReactElement {
-  const variant = variantOf(entry.resource);
-  if (variant === "Preparing") {
-    const cancelling =
-      typeof entry.resource !== "string" &&
-      entry.resource.Preparing?.phase === "Cancelling";
-    return (
-      <Button
-        variant="outline"
-        disabled={busy || cancelling}
-        onClick={() => void onCancel()}
-      >
-        <SquareIcon data-icon="inline-start" />
-        <Trans comment="取消模型准备并等待后台转换退出">取消准备</Trans>
-      </Button>
-    );
-  }
-  if (variant === "Downloading") {
-    return (
-      <>
-        <Button
-          variant="ghost"
-          className="text-muted-foreground hover:text-foreground sm:mr-auto"
-          disabled={busy}
-          onClick={() => void onCancel()}
-        >
-          <SquareIcon data-icon="inline-start" />
-          <Trans comment="取消任务，已下载的缓存仍保留">取消下载</Trans>
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => void onPause()}
-        >
-          <PauseIcon data-icon="inline-start" />
-          <Trans comment="停止网络请求，保存断点和任务">暂停下载</Trans>
-        </Button>
-      </>
-    );
-  }
-  if (variant === "Paused") {
-    return (
-      <>
-        <Button
-          variant="ghost"
-          className="text-muted-foreground hover:text-foreground sm:mr-auto"
-          disabled={busy}
-          onClick={() => void onCancel()}
-        >
-          <Trans comment="移除暂停任务记录，保留共享缓存">取消下载</Trans>
-        </Button>
-        <Button disabled={busy} onClick={onResume}>
-          <PlayIcon data-icon="inline-start" />
-          {typeof entry.resource !== "string" && entry.resource.Interrupted ? (
-            <Trans comment="重新确认中断的模型准备计划">继续准备</Trans>
-          ) : (
-            <Trans comment="从保存的下载断点恢复任务">继续下载</Trans>
-          )}
-        </Button>
-      </>
-    );
-  }
-  if (variant === "Ready") {
-    const hasPreset = entry.capabilities.preset;
-    const hasClone = entry.capabilities.reference_cloning;
-    const hasPrimaryAction = hasPreset || hasClone;
-    return (
-      <>
-        <Button
-          variant={hasPrimaryAction ? "ghost" : "outline"}
-          className={
-            hasPrimaryAction
-              ? "text-muted-foreground hover:text-foreground sm:mr-auto"
-              : undefined
-          }
-          disabled={verifying || entry.available_devices.length === 0}
-          onClick={onVerify}
-        >
-          {verifying ? (
-            <Trans comment="加载验证进行中">正在验证…</Trans>
-          ) : (
-            <Trans comment="加载一次模型以验证可用，随后释放">验证可用性</Trans>
-          )}
-        </Button>
-        {hasClone && (
-          <Link
-            to="/voices/new"
-            search={{ model: modelId(entry) }}
-            className={buttonVariants({
-              variant: hasPreset ? "outline" : "default",
-            })}
-          >
-            <Trans comment="用该模型进入音色创建">创建音色</Trans>
-          </Link>
-        )}
-        {hasPreset && (
-          <Link
-            to="/voices"
-            search={{ model: modelId(entry), library: "preset" }}
-            className={buttonVariants({ variant: "default" })}
-          >
-            <Trans comment="查看该模型随附的声音">浏览预置音色</Trans>
-          </Link>
-        )}
-      </>
-    );
-  }
-  const isRetry = variant === "Failed" || variant === "Partial";
-  let label = <Trans comment="确认需求后准备模型资源">准备模型</Trans>;
-  if (variant === "Partial") {
-    label = <Trans comment="重新确认后补齐模型资源">继续准备</Trans>;
-  } else if (variant === "Failed") {
-    label = <Trans comment="重新确认失败的模型准备任务">重试准备</Trans>;
-  }
-  return (
-    <>
-      {entry.capabilities.reference_cloning && (
-        <Link
-          to="/voices/new"
-          search={{ model: modelId(entry) }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          <Trans comment="用该模型进入音色创建">创建音色</Trans>
-        </Link>
-      )}
-      <Button disabled={busy} onClick={onPrepare}>
-        {isRetry ? (
-          <RotateCcwIcon data-icon="inline-start" />
-        ) : (
-          <DownloadIcon data-icon="inline-start" />
-        )}
-        {label}
-      </Button>
-    </>
   );
 }

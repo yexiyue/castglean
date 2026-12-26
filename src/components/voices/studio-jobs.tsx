@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { ModelEntry } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
-import { useDesktopSession } from "@/lib/desktop-session";
+
 import { cn } from "@/lib/utils";
 import { StudioJobFeedback } from "./studio-job-feedback";
 import { useVoicePlayer } from "./voice-player";
@@ -24,7 +24,7 @@ export function StudioJobs({
   className?: string;
 }) {
   const player = useVoicePlayer();
-  const { openSettings } = useDesktopSession();
+
   const [failedScope, setFailedScope] = useState<string | null>(null);
   async function runAction(action: () => Promise<unknown>): Promise<void> {
     setFailedScope(null);
@@ -96,7 +96,6 @@ export function StudioJobs({
                     }
                   : undefined
               }
-              onOpenSettings={() => openSettings("storage")}
               onRetry={() =>
                 void studio.start(
                   job.request,

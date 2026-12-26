@@ -61,11 +61,6 @@ if (params.has("designListenFailure")) {
     return () => {};
   };
 }
-if (params.has("designAvailability")) {
-  const listeners = new Set();
-  events.studioUpdate.listen = async (handler) => { listeners.add(handler); return () => listeners.delete(handler); };
-  window.fixture.notifyDesignChange = () => { for (const handler of listeners) handler({ payload: { id: 0, sequence: 0, state: "Succeeded" } }); };
-}
 window.fixture.changeBookAudio = (projectId, change) => commands.bookAudioSettings(projectId, change);
 window.fixture.failRelease = params.has("failRelease");
 if (params.has("windowFixture")) {
@@ -90,7 +85,7 @@ if (params.get("fixture") === "desktop") {
   window.isTauri = true;
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
-  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
+  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
   if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
@@ -111,7 +106,7 @@ if (params.get("fixture") === "desktop") {
   const defaultEmotionResource = params.get("emotionModel") === "ready" ? "Ready" : emotionMissing;
   const emotion: ModelEntry = {
     backend: "emotion", model: "roberta-multilabel-28-3-classes", name: "Liudev RoBERTa",
-    available_devices: ["Cpu"], compiled_devices: ["Cpu"], voices: 0, voice_catalog: [], default_voice: "",
+    available_devices: ["Cpu"], purpose:"emotion", design:null, compiled_devices: ["Cpu"], voices: 0, voice_catalog: [], default_voice: "",
     capabilities: { preset: false, reference_cloning: false, style: false, narration_style: false }, unavailable_reason: null,
     resource: defaultEmotionResource,
   };
@@ -154,18 +149,23 @@ if (params.get("fixture") === "desktop") {
   if (params.has("duplicateVoiceNames")) entries[0].voice_catalog = [{ id: "one", name: "同名声音" }, { id: "two", name: "同名声音" }];
   // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
   if (params.has("speechCandidates")) {
-    const candidate = (backend, model, name, resource) => ({ backend, model, name, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 1, resource, unavailable_reason: null });
+    const candidate = (backend, model, name, resource) => ({ backend, model, name, purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 1, resource, unavailable_reason: null });
     entries.push(candidate("moss", "nano-candle", "MOSS Nano Candle", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 固定音色", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
   const otherAuditionModel = entries.find((entry) => entry.model === "other");
-  window.fixture.setAuditionModelAvailable = (available) => { const index = entries.findIndex((entry) => entry.model === "other"); if (!available && index >= 0) entries.splice(index, 1); if (available && index < 0 && otherAuditionModel) entries.push(otherAuditionModel); window.fixture.modelChannel?.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); };
-  window.fixture.setAuditionDeviceAvailable = (available) => { entries[0].available_devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.modelChannel?.onmessage({ type: "snapshot", entries: structuredClone(entries), updates: [] }); };
+  window.fixture.setAuditionModelAvailable = (available) => { const index = entries.findIndex((entry) => entry.model === "other"); if (!available && index >= 0) entries.splice(index, 1); if (available && index < 0 && otherAuditionModel) entries.push(otherAuditionModel); window.fixture.publishCatalog?.(); };
+  window.fixture.setAuditionDeviceAvailable = (available) => { entries[0].available_devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.publishCatalog?.(); };
   const engines = [{ id: "qwen-design", name: "Qwen Voice Design", devices: ["Cpu"], ready: true, resource: "Ready", missing_bytes: 0, reuses_synthesis_model: false, text_max_chars: 500, description_max_chars: 200, description_max_bytes: 1000, forbid_parentheses: false }];
   if (params.has("designAvailability")) engines.push({ ...structuredClone(engines[0]), id: "other-design", name: "Other Design", devices: ["Cpu", "Metal"] });
+  const sharedDesign = params.has("sharedDesign");
+  if (sharedDesign) {
+    engines[0].reuses_synthesis_model = true;
+    if (params.has("unready")) entries[0].resource = {Missing:{missing_bytes:1000}};
+  }
   const otherDesign = engines.find((engine) => engine.id === "other-design");
-  window.fixture.setDesignAvailable = (available) => { const index = engines.findIndex((engine) => engine.id === "other-design"); if (!available && index >= 0) engines.splice(index, 1); if (available && index < 0 && otherDesign) engines.push(otherDesign); window.fixture.notifyDesignChange?.(); };
-  window.fixture.setDesignDeviceAvailable = (available) => { if (otherDesign) otherDesign.devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.notifyDesignChange?.(); };
+  window.fixture.setDesignAvailable = (available) => { const index = engines.findIndex((engine) => engine.id === "other-design"); if (!available && index >= 0) engines.splice(index, 1); if (available && index < 0 && otherDesign) engines.push(otherDesign); window.fixture.publishCatalog?.(); };
+  window.fixture.setDesignDeviceAvailable = (available) => { if (otherDesign) otherDesign.devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.publishCatalog?.(); };
   if (params.has("unready")) { engines[0].ready = false; engines[0].resource = { Missing: { missing_bytes: 1000 } }; engines[0].missing_bytes = 1000; }
   let created = params.has("persistImport") ? JSON.parse(sessionStorage.getItem("fixture-created-project") || "null") : null;
   const createdBooks = new Map();
@@ -812,27 +812,37 @@ if (params.get("fixture") === "desktop") {
       if (window.fixture.failModelRead) throw "read_failed";
       const id = ++subscriptionId;
       window.fixture.modelChannel = args.onEvent;
-      const resources = includeEmotion ? [...entries, emotion] : [...entries];
-      if (params.has("ecapa")) {
-        resources.unshift(
-          { ...emotion, backend: "voice-analysis", model: "speaker-ecapa", name: "ECAPA-TDNN", resource: "Ready" },
-          { ...emotion, backend: "voice-analysis", model: "speaker-centers", name: "AISHELL-3",
-            resource: params.has("encoderOnly") ? { Missing: { missing_bytes: 50964 } } : "Ready" },
-        );
-      }
-      if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
-      if (params.has("asrReady") || params.has("asrMissing")) {
-        resources.unshift({
-          ...emotion,
-          backend: "asr",
-          model: "qwen3-asr-0.6b",
-          name: "Qwen3-ASR 0.6B",
-          resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: 1576376677 } },
-        });
-      }
-      const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
-      const snapshot = structuredClone({ type: "snapshot", entries: resources, updates });
-      if (window.fixture.delayNextModelRead) {
+      const catalog = () => {
+        const resources = includeEmotion ? [...entries, emotion] : [...entries];
+        if (params.has("ecapa")) {
+          resources.unshift(
+            { ...emotion, purpose:"voice_analysis", backend: "voice-analysis", model: "speaker-ecapa", name: "ECAPA-TDNN", resource: "Ready" },
+            { ...emotion, purpose:"voice_analysis", backend: "voice-analysis", model: "speaker-centers", name: "AISHELL-3",
+              resource: params.has("encoderOnly") ? { Missing: { missing_bytes: 50964 } } : "Ready" },
+          );
+        }
+        if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,purpose:"voice_analysis",backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
+        if (params.has("asrReady") || params.has("asrMissing")) {
+          resources.unshift({
+            ...emotion,
+            purpose:"asr", backend: "asr",
+            model: "qwen3-asr-0.6b",
+            name: "Qwen3-ASR 0.6B",
+            resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: 1576376677 } },
+          });
+        }
+        const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
+        for (const {id, name, devices, resource, ready, missing_bytes, ...design} of engines) {
+          resources.push({
+            ...emotion, purpose: "design", backend: "design", model: id, name,
+            available_devices: devices, compiled_devices: devices, resource, design,
+          });
+        }
+        return structuredClone({ type: "snapshot", entries: resources, updates });
+      };
+      window.fixture.publishCatalog = () => args.onEvent.onmessage(catalog());
+      const snapshot = catalog();
+      if (window.fixture.delayNextModelRead || params.has("holdCatalog")) {
         window.fixture.delayNextModelRead = false;
         return new Promise((resolve, reject) => {
           window.fixture.releaseModelRead = (failed = false) => {
@@ -913,17 +923,6 @@ if (params.get("fixture") === "desktop") {
       );
       return args.mode;
     }
-    if (command === "list_design_engines") {
-      if (params.has("holdDesignRead"))
-        return new Promise((resolve, reject) => {
-          window.fixture.finishDesignRead = (failed: boolean) => {
-            if (failed) reject("read_failed");
-            else resolve(structuredClone(engines));
-          };
-        });
-      if (window.fixture.failDesignRead) throw "read_failed";
-      return structuredClone(engines);
-    }
     if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
     if (command === "pick_voice_reference_audio") {
       window.fixture.referenceSelections++;
@@ -980,7 +979,7 @@ if (params.get("fixture") === "desktop") {
         id, sequence: ++studioSequence, request: structuredClone(args.request),
         state: queued ? (id === 1 ? "Running" : "Queued") : "Succeeded",
         stage: queued ? (id === 1 ? (params.has("roleVoices") ? "preparing_voice" : "generating") : "queued") : "completed",
-        resource: null, error: null, candidate: candidateId,
+        error: null, candidate: candidateId,
         audio: queued ? null : "synthetic-audition-audio",
       });
       studioReceipts.set(args.key, id); window.fixture.auditionStarts++;
@@ -1162,6 +1161,11 @@ if (params.get("fixture") === "desktop") {
       }
       if (args.settings.expected_revision !== String(engineRevision)) { engineReceipts.set(args.operationId, { fingerprint, error: "Conflict" }); throw "Conflict"; }
       const { download_token, expected_revision, ...settings } = args.settings;
+      if (settings.cache_dir !== engineSettings.cache_dir) {
+        engines[0].resource = settings.cache_dir ? {Missing:{missing_bytes:4000}} : "Ready";
+        engines[0].ready = !settings.cache_dir;
+        if (sharedDesign) entries[0].resource = engines[0].resource;
+      }
       if (includeEmotion && settings.cache_dir !== engineSettings.cache_dir) {
         emotion.resource = settings.cache_dir ? emotionMissing : defaultEmotionResource;
         latestEmotionUpdate = undefined;
@@ -1177,6 +1181,43 @@ if (params.get("fixture") === "desktop") {
     if (command === "clear_application_cache" && params.has("storageFixture")) return 2;
     if (command === "plugin:dialog|open" && params.has("storageFixture")) return window.fixture.cancelDirectory ? null : "/synthetic/new-data";
     if (command === "get_storage_status") return { cache_dir: "/synthetic/cache", available_bytes: 10000000000 };
+    if ((args?.backend === "design" && args.model === engines[0]?.id) ||
+        (sharedDesign && args?.backend === entries[0].backend && args.model === entries[0].model)) {
+      const engine = engines[0];
+      const publish = (state) => {
+        engine.resource = state;
+        engine.ready = state === "Ready";
+        const update = {sequence:++modelSequence, task_id:42, state};
+        const send = (backend,model) => window.fixture.modelChannel.onmessage({
+          type:"update", update:{backend,model,...update},
+        });
+        if (sharedDesign) {
+          entries[0].resource = state;
+          send(entries[0].backend,entries[0].model);
+        }
+        send("design",engine.id);
+      };
+      const paused = engine.resource.Paused;
+      const failed = engine.resource.Failed;
+      const fingerprint = failed ? "design-retry" : paused ? "design-resume" : "design-plan";
+      const transfer = {current_file:"design.bin",downloaded_bytes:250,total_bytes:1000};
+      if (command === "model_preparation_plan") {
+        const bytes = failed?.missing_bytes ?? (paused ? 750 : 1000);
+        return {fingerprint,download_bytes:bytes,
+          cache_dir:"/synthetic/cache",available_bytes:1000000,peak_additional_bytes:bytes};
+      }
+      if (command === "prepare_model") {
+        if (args.fingerprint !== fingerprint) throw "invalid plan";
+        if (params.has("designNetworkFailure")) {
+          publish(failed ? "Ready" : {Failed:{error:"Network",missing_bytes:625}});
+          return "Started";
+        }
+        publish(paused ? "Ready" : {Downloading:{...transfer,stalled:false}});
+        return "Started";
+      }
+      if (command === "pause_prepare") { publish({Paused:transfer}); return true; }
+      if (command === "cancel_prepare") { publish({Missing:{missing_bytes:750}}); return true; }
+    }
     const emotionRequest = includeEmotion && args?.backend === emotion.backend && args.model === emotion.model;
     const paused = typeof emotion.resource === "string" ? undefined : emotion.resource.Paused;
     if (params.has("jointPreparation") && command === "prepare_model") {

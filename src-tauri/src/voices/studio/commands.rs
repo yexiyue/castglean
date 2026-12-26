@@ -53,7 +53,9 @@ pub(super) async fn submit_job(
         style,
         ..
     } = &request
-        && style.as_deref().is_some_and(|value| !value.trim().is_empty())
+        && style
+            .as_deref()
+            .is_some_and(|value| !value.trim().is_empty())
     {
         let registry = app
             .state::<crate::engine::EngineState>()
@@ -118,13 +120,6 @@ fn validate(request: &StudioRequest) -> Result<(), String> {
                 return Err("style is too long".into());
             }
             validate_text(text)
-        }
-        StudioRequest::PrepareDesign { engine } => {
-            if engine.is_empty() || engine.len() > 128 {
-                Err("invalid design engine".into())
-            } else {
-                Ok(())
-            }
         }
     }
 }
@@ -703,12 +698,7 @@ mod tests {
             .tasks
             .lock()
             .unwrap()
-            .begin(
-                "active".into(),
-                StudioRequest::PrepareDesign {
-                    engine: "fake".into(),
-                },
-            )
+            .begin("active".into(), super::super::tasks::design_request())
             .unwrap();
         assert!(remove_if_idle(&voices, &studio, asset.id()).is_err());
         studio

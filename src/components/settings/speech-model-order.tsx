@@ -50,7 +50,11 @@ function ModelFacts({
   for (const blocker of row.blockers) {
     switch (blocker) {
       case "not_ready":
-        facts.push(missing > 0 ? t`需下载 ${formatBytes(missing)}` : t`未就绪`);
+        facts.push(
+          missing != null && missing > 0
+            ? t`需下载 ${formatBytes(missing)}`
+            : t`未就绪`,
+        );
         break;
       case "device":
         facts.push(t`本机没有可用的计算设备`);

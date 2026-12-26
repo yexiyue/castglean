@@ -11,8 +11,6 @@ import {
 
 export type ModelResources = {
   entries: ModelEntry[];
-  /** Changes only when the host supplies a complete resource catalog. */
-  catalogRevision: number;
   hasSnapshot: boolean;
   loading: boolean;
   error: string | null;
@@ -24,7 +22,6 @@ type Inventory = Extract<ModelResourceMessage, { type: "inventory" }>;
 let inventory: Inventory | null = null;
 let state: ModelResources = {
   entries: [],
-  catalogRevision: 0,
   hasSnapshot: false,
   loading: true,
   error: null,
@@ -104,7 +101,6 @@ function readResources(cacheChanged: boolean): Promise<void> {
           latest.set(modelId(update), update);
         publish({
           entries: message.entries.map((entry) => displayModel(entry)),
-          catalogRevision: current,
           hasSnapshot: true,
           loading: false,
           error: null,

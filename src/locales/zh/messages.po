@@ -617,14 +617,6 @@ msgstr "Kimi 开放平台（中国）"
 msgid "Kimi 开放平台（国际）"
 msgstr "Kimi 开放平台（国际）"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "LLM 与分析"
-msgstr "LLM 与分析"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "LLM 与分析能力"
-msgstr "LLM 与分析能力"
-
 #. 模型中心的可选 NVIDIA 章节生成加速设置
 #: src/components/models/cuda-runtime-control.tsx
 msgid "NVIDIA CUDA 加速"
@@ -1145,10 +1137,6 @@ msgstr "仅看变化"
 #: src/components/settings/llm-model-catalog.tsx
 msgid "仅看已选"
 msgstr "仅看已选"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "仅看推荐"
-msgstr "仅看推荐"
 
 #: src/components/settings/telemetry-privacy-fields.tsx
 msgid "仅记录脱敏的引导进度、功能使用频次、模型下载与合成耗时，帮助改进体验。默认关闭。"
@@ -2131,7 +2119,7 @@ msgstr "准备旁白 · {0}"
 #~ msgstr "准备旁白音色"
 
 #. 确认需求后准备模型资源
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "准备模型"
 msgstr "准备模型"
 
@@ -2153,33 +2141,13 @@ msgstr "准备模型资源"
 msgid "准备计划已变化"
 msgstr "准备计划已变化"
 
-#: src/components/voices/studio-recovery.tsx
-msgid "准备设计引擎：{target}"
-msgstr "准备设计引擎：{target}"
-
-#. 查看设计权重下载确认
-#: src/components/voices/design-resources.tsx
-msgid "准备资源"
-msgstr "准备资源"
-
 #: src/components/voices/design-resources.tsx
 msgid "准备资源不影响已保存的音色和工程。"
 msgstr "准备资源不影响已保存的音色和工程。"
 
-#. 音色任务正在下载所需模型资源
-#: src/components/voices/studio-job-feedback.tsx
-msgid "准备资源中"
-msgstr "准备资源中"
-
 #: src/components/casting/prepare-resources.tsx
 msgid "准备选角资源"
 msgstr "准备选角资源"
-
-#. 下载音色设计引擎所需资源的任务
-#: src/components/voices/design-resources.tsx
-#: src/components/voices/studio-job-feedback.tsx
-msgid "准备音色设计资源"
-msgstr "准备音色设计资源"
 
 #. 与参考音频完全对应的准确转写
 #: src/components/voices/reference-recording-form.tsx
@@ -2424,7 +2392,7 @@ msgstr "创建结果尚未确认；重试保留原请求，停止恢复前请检
 #. 独立音色制作页标题
 #. 用该模型进入音色创建
 #. 用该模型进入音色创建
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 #: src/components/voices/voice-library.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "创建音色"
@@ -2609,15 +2577,15 @@ msgstr "剩余不足 1 分钟"
 msgid "剩余容量"
 msgstr "剩余容量"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "剩余空间不足 {LOW_DISK_GB} GB，下载大型语音模型可能失败，建议更换目录。"
-msgstr "剩余空间不足 {LOW_DISK_GB} GB，下载大型语音模型可能失败，建议更换目录。"
-
 #. 从远程列表选择模型加入配置
 #. 从远程列表选择模型加入配置
 #: src/components/settings/llm-settings.tsx
 #~ msgid "加入"
 #~ msgstr "加入"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "剩余空间不足 {LOW_DISK_GB} GB，下载大型模型可能失败，建议更换目录。"
+msgstr "剩余空间不足 {LOW_DISK_GB} GB，下载大型模型可能失败，建议更换目录。"
 
 #. 将选择器勾选项加入当前连接草稿
 #: src/components/settings/llm-model-catalog.tsx
@@ -2982,7 +2950,6 @@ msgid "发送补充"
 msgstr "发送补充"
 
 #. 关闭模型选择器并丢弃此次勾选
-#. 关闭资源准备确认，不发起下载
 #. 取消手动添加模型
 #. 取消添加或编辑连接
 #. 放弃删除并关闭确认
@@ -3003,7 +2970,6 @@ msgstr "发送补充"
 #: src/components/settings/llm-connection-browser.tsx
 #: src/components/settings/llm-connection-dialog.tsx
 #: src/components/settings/llm-model-catalog.tsx
-#: src/components/voices/design-resources.tsx
 #: src/components/voices/library-voice-editor.tsx
 msgid "取消"
 msgstr "取消"
@@ -3020,14 +2986,13 @@ msgstr "取消 {0}"
 
 #. 取消任务，已下载的缓存仍保留
 #. 移除暂停任务记录，保留共享缓存
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "取消下载"
 msgstr "取消下载"
 
 #. 取消下载命令失败时提示
-#: src/components/models/model-center.tsx
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "取消下载失败，请重试。"
 msgstr "取消下载失败，请重试。"
 
@@ -3047,7 +3012,7 @@ msgid "取消全选"
 msgstr "取消全选"
 
 #. 取消模型准备并等待后台转换退出
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "取消准备"
 msgstr "取消准备"
@@ -3160,9 +3125,7 @@ msgstr "可用内存不足，或暂时无法确认内存满足模型要求。"
 msgid "可用版本 {version}"
 msgstr "可用版本 {version}"
 
-#. 存储位置所在磁盘的可用空间
 #: src/components/models/model-preparation-dialog.tsx
-#: src/components/voices/design-resources.tsx
 msgid "可用空间"
 msgstr "可用空间"
 
@@ -3453,6 +3416,10 @@ msgid "在模型中心查看支持预置声音的模型。"
 msgstr "在模型中心查看支持预置声音的模型。"
 
 #: src/components/onboarding/setup-wizard.tsx
+msgid "在线 LLM"
+msgstr "在线 LLM"
+
+#: src/components/onboarding/setup-wizard.tsx
 msgid "在线 LLM 连接"
 msgstr "在线 LLM 连接"
 
@@ -3518,6 +3485,10 @@ msgstr "声线偏年轻"
 #: src/components/voices/voice-analysis.tsx
 msgid "声线偏成熟"
 msgstr "声线偏成熟"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "声线分析"
+msgstr "声线分析"
 
 #: src/lib/models.ts
 msgid "声线特征提取"
@@ -3787,11 +3758,9 @@ msgstr "子任务当前不可用"
 msgid "子任务目录"
 msgstr "子任务目录"
 
-#. 下载缓存所在目录
 #. 设置类别，工程与模型文件目录
 #: src/components/models/model-preparation-dialog.tsx
 #: src/components/settings/settings-panel.tsx
-#: src/components/voices/design-resources.tsx
 msgid "存储位置"
 msgstr "存储位置"
 
@@ -4728,17 +4697,17 @@ msgstr "已就绪"
 msgid "已就绪 {0}/{1} 章"
 msgstr "已就绪 {0}/{1} 章"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "已就绪 {allSpeechReadyCount} 个"
-msgstr "已就绪 {allSpeechReadyCount} 个"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "已就绪 {allSpeechReadyCount} 个模型"
-msgstr "已就绪 {allSpeechReadyCount} 个模型"
-
 #: src/components/app-header-actions.tsx
 #~ msgid "已就绪 {ready} 个模型"
 #~ msgstr "已就绪 {ready} 个模型"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已就绪 {readyCount} 个"
+msgstr "已就绪 {readyCount} 个"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "已就绪：语音合成 {allSpeechReadyCount} 个，分析 {analysisReadyCount} 个，音色设计 {designReadyCount} 个"
+msgstr "已就绪：语音合成 {allSpeechReadyCount} 个，分析 {analysisReadyCount} 个，音色设计 {designReadyCount} 个"
 
 #. placeholder {0}: counts.reasoning
 #: src/components/assistant-ui/elements/activity-group.tsx
@@ -4922,10 +4891,6 @@ msgid "已跳过"
 msgstr "已跳过"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "已跳过，稍后可在模型中心下载"
-msgstr "已跳过，稍后可在模型中心下载"
-
-#: src/components/onboarding/setup-wizard.tsx
 msgid "已跳过，稍后可在设置中配置"
 msgstr "已跳过，稍后可在设置中配置"
 
@@ -5025,10 +4990,6 @@ msgstr "已重新读取设置；草稿仍保留，请核对后决定如何处理
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
 msgstr "已重新读取连接。列表不能确认密钥内容或证明本次保存是否完成。"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "已预留本地文本/角色分析模型下载位；后续版本将复用上面的 HF 镜像与缓存目录直接下载离线分析模型。"
-msgstr "已预留本地文本/角色分析模型下载位；后续版本将复用上面的 HF 镜像与缓存目录直接下载离线分析模型。"
 
 #: src/components/settings/speech-model-order.tsx
 #~ msgid "已验证"
@@ -5354,10 +5315,6 @@ msgstr "当前是浏览器预览，完整功能在桌面应用中"
 msgid "当前未找到该请求；停止核对不会撤销可能已启动的任务。"
 msgstr "当前未找到该请求；停止核对不会撤销可能已启动的任务。"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "当前构建未包含 VoxCPM 或 Qwen 条目，可点击「显示全部语音模型」或前往模型中心查看。"
-msgstr "当前构建未包含 VoxCPM 或 Qwen 条目，可点击「显示全部语音模型」或前往模型中心查看。"
-
 #: src/components/models/model-center.tsx
 msgid "当前构建未包含此模型可用的计算设备。"
 msgstr "当前构建未包含此模型可用的计算设备。"
@@ -5411,6 +5368,10 @@ msgstr "当前版本暂无已发布的官方音色。"
 #: src/components/settings/speech-settings.tsx
 msgid "当前版本没有可朗读的模型。"
 msgstr "当前版本没有可朗读的模型。"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "当前版本没有可用的本地模型。"
+msgstr "当前版本没有可用的本地模型。"
 
 #. placeholder {0}: profile.text
 #: src/components/casting/suggestion-panel.tsx
@@ -5732,6 +5693,7 @@ msgstr "恢复默认模型缓存目录"
 #~ msgid "情绪分析未完成，请重试。"
 #~ msgstr "情绪分析未完成，请重试。"
 
+#: src/components/onboarding/setup-wizard.tsx
 #: src/lib/models.ts
 msgid "情绪分类"
 msgstr "情绪分类"
@@ -5808,6 +5770,10 @@ msgstr "所有文件并入同一本书，按标题自动分章。"
 #: src/components/projects/novel-import-page.tsx
 msgid "所有文件并入同一本书，每个文件作为一章。"
 msgstr "所有文件并入同一本书，每个文件作为一章。"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "所有本地模型共用此下载源和缓存目录。"
+msgstr "所有本地模型共用此下载源和缓存目录。"
 
 #: src/components/projects/character-alias-form.tsx
 msgid "所选原文如何支持此别名"
@@ -6055,6 +6021,10 @@ msgstr "按角色画像匹配"
 #~ msgid "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
 #~ msgstr "按问题类型、章节标题或原文行号筛选；按 Enter 定位"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "按需下载，稍后也可在模型中心继续。下载会在后台进行。"
+msgstr "按需下载，稍后也可在模型中心继续。下载会在后台进行。"
+
 #. Groups unvolumed audiobook chapters into ranges of their printed chapter numbers.
 #: src/components/projects/chapter-directory-options.tsx
 msgid "按章号分组"
@@ -6081,14 +6051,6 @@ msgstr "排队中"
 #: src/components/projects/heading-rules-editor.tsx
 msgid "排除"
 msgstr "排除"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "控制模型权重的下载源，随时可在「设置 → 存储位置」中更改。"
-msgstr "控制模型权重的下载源，随时可在「设置 → 存储位置」中更改。"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "推荐 VoxCPM / Qwen"
-msgstr "推荐 VoxCPM / Qwen"
 
 #. 首次准备时推荐先准备的模型
 #: src/components/models/speech-recommendation.tsx
@@ -7046,7 +7008,6 @@ msgid "无法读取可用于试听的原文。"
 msgstr "无法读取可用于试听的原文。"
 
 #: src/components/casting/design-form.tsx
-#: src/components/voices/design-resources.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "无法读取声音工作室状态"
 msgstr "无法读取声音工作室状态"
@@ -7113,6 +7074,10 @@ msgstr "无法读取本地工程列表。"
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "无法读取本章台词。"
 msgstr "无法读取本章台词。"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "无法读取模型目录"
+msgstr "无法读取模型目录"
 
 #: src/components/analysis/boundary-editor.tsx
 msgid "无法读取片段，请关闭后重试。"
@@ -7207,10 +7172,6 @@ msgstr "时间"
 #~ msgid "时间轴缩放"
 #~ msgstr "时间轴缩放"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "显示全部语音模型"
-msgstr "显示全部语音模型"
-
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "显示助手（⌘ / Ctrl + Alt + B）"
 #~ msgstr "显示助手（⌘ / Ctrl + Alt + B）"
@@ -7295,13 +7256,12 @@ msgid "暂停"
 msgstr "暂停"
 
 #. 停止网络请求，保存断点和任务
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "暂停下载"
 msgstr "暂停下载"
 
 #. 暂停下载命令失败时提示
-#: src/components/models/model-center.tsx
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "暂停下载失败，请重试。"
 msgstr "暂停下载失败，请重试。"
 
@@ -7873,19 +7833,11 @@ msgstr "本句音色"
 msgid "本地分析未完成，请重试。"
 msgstr "本地分析未完成，请重试。"
 
-#: src/components/onboarding/setup-wizard.tsx
-msgid "本地分析模型"
-msgstr "本地分析模型"
-
 #. 已在本地保存音色的参考文本
 #. placeholder {0}: entry.existing_voice.transcript
 #: src/components/voices/import-voice-row.tsx
 msgid "本地参考文本：{0}"
 msgstr "本地参考文本：{0}"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "本地文本分析即将支持"
-msgstr "本地文本分析即将支持"
 
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "本地检测结果，点击定位原文；不代表 AI 诊断结论。"
@@ -7894,6 +7846,10 @@ msgstr "本地文本分析即将支持"
 #: src/components/projects/chapter-directory.tsx
 #~ msgid "本地规则未发现待检查位置，AI 建议请在右侧助手中审阅。"
 #~ msgstr "本地规则未发现待检查位置，AI 建议请在右侧助手中审阅。"
+
+#: src/components/onboarding/setup-wizard.tsx
+msgid "本地模型"
+msgstr "本地模型"
 
 #: src/components/voices/reference-recording-form.tsx
 msgid "本地语音识别模型未就绪，可直接手动填写转写，或前往 <0>模型中心</0> 准备 Qwen3-ASR 以启用自动识别。"
@@ -8393,7 +8349,6 @@ msgid "检查可用磁盘空间和目录写入权限，再重新准备资源。"
 msgstr "检查可用磁盘空间和目录写入权限，再重新准备资源。"
 
 #: src/components/models/model-resource-feedback.tsx
-#: src/components/voices/studio-job-feedback.tsx
 msgid "检查存储与下载源"
 msgstr "检查存储与下载源"
 
@@ -8635,7 +8590,10 @@ msgstr "模型的可用档位已变化，部分模型已恢复自动档，请检
 msgid "模型目录由应用构建决定；重新构建时选择需要的声音引擎。"
 msgstr "模型目录由应用构建决定；重新构建时选择需要的声音引擎。"
 
+#: src/components/casting/design-form.tsx
 #: src/components/models/model-center.tsx
+#: src/components/voices/design-resources.tsx
+#: src/components/voices/voice-studio-page.tsx
 msgid "模型目录读取失败"
 msgstr "模型目录读取失败"
 
@@ -9376,7 +9334,7 @@ msgstr "正在读取音色候选…"
 msgid "正在读取音色库…"
 msgstr "正在读取音色库…"
 
-#: src/components/models/model-center.tsx
+#: src/components/casting/design-form.tsx
 #: src/components/voices/design-resources.tsx
 #: src/components/voices/voice-studio-page.tsx
 msgid "正在读取音色设计引擎…"
@@ -9410,7 +9368,7 @@ msgid "正在预审"
 msgstr "正在预审"
 
 #. 加载验证进行中
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "正在验证…"
 msgstr "正在验证…"
 
@@ -9768,7 +9726,7 @@ msgid "浏览器预览说明"
 msgstr "浏览器预览说明"
 
 #. 查看该模型随附的声音
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "浏览预置音色"
 msgstr "浏览预置音色"
 
@@ -10401,8 +10359,6 @@ msgstr "确认使用"
 msgid "确认入库并绑定"
 msgstr "确认入库并绑定"
 
-#. 确认下载所列设计资源
-#: src/components/voices/design-resources.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "确认准备"
 msgstr "确认准备"
@@ -10952,7 +10908,7 @@ msgstr "继续"
 #~ msgstr "继续上次的导入，完成后就能开始听。"
 
 #. 从保存的下载断点恢复任务
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 #: src/components/onboarding/setup-model-row.tsx
 msgid "继续下载"
 msgstr "继续下载"
@@ -10973,7 +10929,8 @@ msgstr "继续使用 AI 检查"
 
 #. 重新确认中断的模型准备计划
 #. 重新确认后补齐模型资源
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
+#: src/components/onboarding/setup-model-row.tsx
 #: src/components/projects/prepare-narrator.tsx
 msgid "继续准备"
 msgstr "继续准备"
@@ -11840,19 +11797,16 @@ msgstr "语速舒缓"
 
 #. 用于生成朗读音频的模型分类
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 msgid "语音合成"
 msgstr "语音合成"
 
 #. 语音合成模型列表与分页导航的名称
 #: src/components/models/model-center.tsx
-#: src/components/onboarding/setup-wizard.tsx
 msgid "语音合成模型"
 msgstr "语音合成模型"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "语音模型"
-msgstr "语音模型"
-
 #: src/lib/models.ts
 msgid "语音转写"
 msgstr "语音转写"
@@ -11953,10 +11907,6 @@ msgstr "请手动确认片段类型或说话人。"
 #: src/components/projects/imported-workspace.tsx
 msgid "请根据附近原文判断这段选区的归属，并说明依据。"
 msgstr "请根据附近原文判断这段选区的归属，并说明依据。"
-
-#: src/components/voices/studio-job-feedback.tsx
-msgid "请检查下载源与存储位置后重试。"
-msgstr "请检查下载源与存储位置后重试。"
 
 #: src/components/projects/imported-workspace.tsx
 msgid "请检查全书分章结构，提出可审阅的修复方案。"
@@ -12315,10 +12265,6 @@ msgstr "调整章节边界后，相关分析可能失效；历史与人工记录
 #: src/components/models/model-properties.tsx
 #~ msgid "资源"
 #~ msgstr "资源"
-
-#: src/components/voices/studio-job-feedback.tsx
-msgid "资源已准备完成，可以返回音色创建继续生成。"
-msgstr "资源已准备完成，可以返回音色创建继续生成。"
 
 #. 固定资源或配方验证失败
 #: src/lib/models.ts
@@ -12800,6 +12746,10 @@ msgstr "连接 {0} 的更多操作"
 msgid "连接名称"
 msgstr "连接名称"
 
+#: src/components/onboarding/setup-wizard.tsx
+msgid "连接在线服务，用于角色识别和对白分析。也可以稍后在设置中添加。"
+msgstr "连接在线服务，用于角色识别和对白分析。也可以稍后在设置中添加。"
+
 #: src/components/projects/imported-workspace.tsx
 msgid "连接模型后，即可分析角色、检查分章。"
 msgstr "连接模型后，即可分析角色、检查分章。"
@@ -13192,8 +13142,8 @@ msgstr "部分旧密钥尚未清理，请解锁系统凭据库后重试。"
 #~ msgstr "配置 OpenAI 兼容、Anthropic 或 Gemini 服务的地址与密钥；本地小说导入不需要配置模型。"
 
 #: src/routes/index.tsx
-msgid "配置下载源、语音合成模型与在线 LLM。"
-msgstr "配置下载源、语音合成模型与在线 LLM。"
+msgid "配置下载源、本地模型与在线 LLM。"
+msgstr "配置下载源、本地模型与在线 LLM。"
 
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "配置助手模型"
@@ -13205,10 +13155,6 @@ msgstr "配置助手模型"
 #: src/components/settings/llm-model-probe-row.tsx
 #~ msgid "配置参数"
 #~ msgstr "配置参数"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "配置在线 LLM 用于角色识别与对白分析，并支持直接测试连通性；也可以跳过。"
-msgstr "配置在线 LLM 用于角色识别与对白分析，并支持直接测试连通性；也可以跳过。"
 
 #: src/lib/llm.ts
 msgid "配置已变化，请重新读取后再操作。"
@@ -13661,7 +13607,7 @@ msgid "重试停顿操作"
 msgstr "重试停顿操作"
 
 #. 重新确认失败的模型准备任务
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "重试准备"
 msgstr "重试准备"
 
@@ -14117,6 +14063,7 @@ msgstr "音色绑定已保存，无法刷新章节音频状态。"
 
 #. 用于从描述生成声音的模型分类
 #: src/components/models/model-center.tsx
+#: src/components/onboarding/setup-wizard.tsx
 msgid "音色设计"
 msgstr "音色设计"
 
@@ -14502,7 +14449,7 @@ msgid "首次使用需要生成参考音频，之后会自动复用。"
 msgstr "首次使用需要生成参考音频，之后会自动复用。"
 
 #. 加载一次模型以验证可用，随后释放
-#: src/components/models/model-center.tsx
+#: src/components/models/prepare-actions.tsx
 msgid "验证可用性"
 msgstr "验证可用性"
 
@@ -14566,10 +14513,6 @@ msgstr "默认使用角色台词，可改为自定义试听文本"
 #: src/components/assistant-ui/input/reasoning-picker.tsx
 msgid "默认思考"
 msgstr "默认思考"
-
-#: src/components/onboarding/setup-wizard.tsx
-msgid "默认推荐 VoxCPM 与 Qwen（macOS 优先 Metal）。下载在后台进行，也可跳过后在模型中心补齐。"
-msgstr "默认推荐 VoxCPM 与 Qwen（macOS 优先 Metal）。下载在后台进行，也可跳过后在模型中心补齐。"
 
 #. 当前默认旁白：模型名与音色名
 #. placeholder {0}: entry.name

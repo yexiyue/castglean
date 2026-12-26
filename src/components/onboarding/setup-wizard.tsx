@@ -22,6 +22,7 @@ import {
   TriangleAlertIcon,
 } from "@/components/icons";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
+import { usePreparationControls } from "@/components/models/prepare-actions";
 import {
   LlmConnectionList,
   LlmConnectionSkeletons,
@@ -46,17 +47,19 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
+
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
 import {
   invalidateModelCache,
   useModelResources,
 } from "@/hooks/use-model-resources";
+
 import type { PreflightReport } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { desktop } from "@/lib/local-projects";
 import {
-  modelCategory,
   type ModelEntry,
+  modelCategory,
   modelId,
   variantOf,
 } from "@/lib/models";
@@ -69,8 +72,8 @@ const MIRROR_ENDPOINT = "https://hf-mirror.com";
 const LOW_DISK_GB = 10;
 const STEP_NAMES = [
   "environment",
-  "speech_models",
-  "llm_analysis",
+  "local_models",
+  "online_llm",
   "ready",
 ] as const;
 
@@ -96,7 +99,6 @@ function isValidEndpointUrl(value: string): boolean {
 function sortSpeechModels(
   entries: readonly ModelEntry[],
   preferMetal: boolean,
-  showAll: boolean,
 ): ModelEntry[] {
   const priority = (entry: ModelEntry): number => {
     const isVoxcpm = entry.backend === "voxcpm";
@@ -106,13 +108,7 @@ function sortSpeechModels(
     const metalBoost = preferMetal && hasMetal ? 0 : 2;
     return base + metalBoost;
   };
-  return entries
-    .filter(
-      (entry) =>
-        modelCategory(entry) === "speech" &&
-        (showAll || entry.backend === "voxcpm" || entry.backend === "qwen"),
-    )
-    .sort((left, right) => priority(left) - priority(right));
+  return [...entries].sort((left, right) => priority(left) - priority(right));
 }
 
 function CheckRow({
@@ -217,14 +213,18 @@ export function SetupWizard({
   const userTouchedEndpoint = useRef(false);
   const settingsSynced = useRef(false);
 
-  // Step 2: 语音合成模型下载
-  const modelResources = useModelResources("all");
-  const [showAllSpeech, setShowAllSpeech] = useState(false);
-  const [preparingModel, setPreparingModel] = useState<ModelEntry | null>(null);
-  const [busyModelId, setBusyModelId] = useState<string | null>(null);
-  const [modelActionError, setModelActionError] = useState<string | null>(null);
+  // Step 2: 本地模型下载
 
-  // Step 3: 在线 LLM 连接 + 本地分析模型
+  const modelResources = useModelResources("all");
+  const [preparingModel, setPreparingModel] = useState<ModelEntry | null>(null);
+  const {
+    busy: busyModelId,
+    actionIssue,
+    setActionIssue,
+    stopPrepare,
+  } = usePreparationControls();
+
+  // Step 3: 在线 LLM 连接
   const llm = useLlmConnectionManager();
   const mounted = useRef(true);
 
@@ -248,12 +248,8 @@ export function SetupWizard({
       const report = await commands.setupPreflight();
       if (!mounted.current) return;
       setPreflight(report);
-    } catch (cause) {
-      if (mounted.current) {
-        setPreflightError(
-          cause instanceof Error ? cause.message : t`环境预检失败，请稍后重试。`,
-        );
-      }
+    } catch {
+      if (mounted.current) setPreflightError(t`环境预检失败，请稍后重试。`);
     } finally {
       if (mounted.current) setPreflightLoading(false);
     }
@@ -356,6 +352,7 @@ export function SetupWizard({
       });
       if (cacheChanged) {
         invalidateModelCache();
+
         void runPreflight();
       }
       return true;
@@ -367,57 +364,55 @@ export function SetupWizard({
     }
   };
 
-  const speechModels = useMemo(
-    () =>
-      sortSpeechModels(
-        modelResources.entries,
-        preflight?.metalSupported ?? false,
-        showAllSpeech,
-      ),
-    [modelResources.entries, preflight?.metalSupported, showAllSpeech],
-  );
+  const groups = useMemo(() => {
+    const entries: Record<ModelEntry["purpose"], ModelEntry[]> = {
+      speech: [],
+      emotion: [],
+      asr: [],
+      voice_analysis: [],
+      design: [],
+    };
+    for (const entry of modelResources.entries)
+      entries[entry.purpose].push(entry);
+    return [
+      {
+        label: t`语音合成`,
+        entries: sortSpeechModels(
+          entries.speech,
+          preflight?.metalSupported ?? false,
+        ),
+      },
+      {
+        label: t`情绪分类`,
+        entries: entries.emotion,
+      },
+      {
+        label: t`语音转写`,
+        entries: entries.asr,
+      },
+      {
+        label: t`声线分析`,
+        entries: entries.voice_analysis,
+      },
+      { label: t`音色设计`, entries: entries.design },
+    ].filter((group) => group.entries.length > 0);
+  }, [modelResources.entries, preflight?.metalSupported, t]);
 
-  const analysisModels = useMemo(
-    () =>
-      modelResources.entries.filter(
-        (entry) => modelCategory(entry) === "analysis",
-      ),
-    [modelResources.entries],
+  const ready = modelResources.entries.filter(
+    (entry) => variantOf(entry.resource) === "Ready",
   );
-
-  const allSpeechReadyCount = useMemo(
-    () =>
-      modelResources.entries.filter(
-        (entry) =>
-          modelCategory(entry) === "speech" &&
-          variantOf(entry.resource) === "Ready",
-      ).length,
-    [modelResources.entries],
-  );
-
-  const stopModelPrepare = async (
-    entry: ModelEntry,
-    action: "pause" | "cancel",
-  ) => {
-    const id = modelId(entry);
-    setModelActionError(null);
-    setBusyModelId(id);
-    try {
-      if (action === "pause") {
-        await commands.pausePrepare(entry.backend, entry.model);
-      } else {
-        await commands.cancelPrepare(entry.backend, entry.model);
-      }
-    } catch {
-      setModelActionError(
-        action === "pause"
-          ? t`暂停下载失败，请重试。`
-          : t`取消下载失败，请重试。`,
-      );
-    } finally {
-      setBusyModelId((current) => (current === id ? null : current));
-    }
-  };
+  const allSpeechReadyCount = ready.filter(
+    (entry) => modelCategory(entry) === "speech",
+  ).length;
+  const analysisReadyCount = ready.filter(
+    (entry) => modelCategory(entry) === "analysis",
+  ).length;
+  const designReadyCount = ready.filter(
+    (entry) => entry.purpose === "design",
+  ).length;
+  const catalogError = modelResources.error;
+  const catalogPending = !modelResources.hasSnapshot;
+  const readyCount = ready.length;
 
   const llmCount = llm.snapshot?.connections.length ?? 0;
   const lowDisk =
@@ -442,14 +437,14 @@ export function SetupWizard({
             : t`自定义镜像`,
     },
     {
-      label: t`语音模型`,
+      label: t`本地模型`,
       hint:
-        allSpeechReadyCount > 0
-          ? t`已就绪 ${allSpeechReadyCount} 个`
-          : t`推荐 VoxCPM / Qwen`,
+        !catalogError && !catalogPending && readyCount
+          ? t`已就绪 ${readyCount} 个`
+          : t`可选`,
     },
     {
-      label: t`LLM 与分析`,
+      label: t`在线 LLM`,
       hint: llmCount > 0 ? t`已配置 ${llmCount} 个` : t`可选`,
     },
     {
@@ -458,12 +453,13 @@ export function SetupWizard({
     },
   ];
 
-  const handleNext = async () => {
+  const advanceTo = async (next: StepIndex) => {
+    if (savingEndpoint || next === step) return;
     if (step === 0 && envDirty) {
       const ok = await handleSaveEnvironment();
       if (!ok) return;
     }
-    goToStep(Math.min(3, step + 1) as StepIndex);
+    goToStep(next);
   };
 
   return (
@@ -484,7 +480,7 @@ export function SetupWizard({
               type="button"
               variant={active ? "secondary" : "ghost"}
               aria-current={active ? "step" : undefined}
-              onClick={() => goToStep(idx as StepIndex)}
+              onClick={() => void advanceTo(idx as StepIndex)}
               className="h-auto min-h-11 w-full min-w-0 justify-start gap-2.5 px-2.5 py-2 text-left"
             >
               <span
@@ -514,10 +510,7 @@ export function SetupWizard({
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <main
-          ref={contentRef}
-          className="min-h-0 flex-1 overflow-y-auto p-6"
-        >
+        <main ref={contentRef} className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className="mx-auto w-full max-w-2xl">
             {step === 0 && (
               <div className="space-y-8">
@@ -571,11 +564,7 @@ export function SetupWizard({
                     />
                     <CheckRow
                       tone={
-                        preflightLoading
-                          ? "loading"
-                          : lowDisk
-                            ? "warn"
-                            : "pass"
+                        preflightLoading ? "loading" : lowDisk ? "warn" : "pass"
                       }
                       label={<Trans>模型缓存目录</Trans>}
                       detail={
@@ -584,7 +573,8 @@ export function SetupWizard({
                           {lowDisk && (
                             <span className="mt-0.5 block text-warning-foreground">
                               <Trans>
-                                剩余空间不足 {LOW_DISK_GB} GB，下载大型语音模型可能失败，建议更换目录。
+                                剩余空间不足 {LOW_DISK_GB}{" "}
+                                GB，下载大型模型可能失败，建议更换目录。
                               </Trans>
                             </span>
                           )}
@@ -679,9 +669,7 @@ export function SetupWizard({
                           <Trans>Hugging Face 端点</Trans>
                         </FieldLabel>
                         <FieldDescription>
-                          <Trans>
-                            控制模型权重的下载源，随时可在「设置 → 存储位置」中更改。
-                          </Trans>
+                          <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
                         </FieldDescription>
                       </FieldContent>
                       <div className="min-w-0 shrink-0">
@@ -774,28 +762,15 @@ export function SetupWizard({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold">
-                      <Trans>语音合成模型</Trans>
+                      <Trans>本地模型</Trans>
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        默认推荐 VoxCPM 与 Qwen（macOS 优先 Metal）。下载在后台进行，也可跳过后在模型中心补齐。
+                        按需下载，稍后也可在模型中心继续。下载会在后台进行。
                       </Trans>
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={showAllSpeech ? "secondary" : "outline"}
-                      aria-pressed={showAllSpeech}
-                      onClick={() => setShowAllSpeech((value) => !value)}
-                    >
-                      {showAllSpeech ? (
-                        <Trans>仅看推荐</Trans>
-                      ) : (
-                        <Trans>显示全部语音模型</Trans>
-                      )}
-                    </Button>
                     <Link
                       to="/models"
                       className={buttonVariants({
@@ -808,39 +783,63 @@ export function SetupWizard({
                   </div>
                 </div>
 
-                {modelActionError && (
+                {actionIssue && (
                   <Alert variant="destructive">
-                    <AlertDescription>{modelActionError}</AlertDescription>
+                    <AlertDescription>{actionIssue.message}</AlertDescription>
                   </Alert>
                 )}
 
-                {modelResources.loading && speechModels.length === 0 ? (
-                  <div className="flex items-center gap-2 border-y border-border/60 py-6 text-sm text-muted-foreground">
+                {modelResources.error ? (
+                  <Alert variant="destructive">
+                    <AlertDescription className="flex items-center justify-between gap-2">
+                      <Trans>无法读取模型目录</Trans>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => void modelResources.refresh()}
+                      >
+                        <Trans>重试</Trans>
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                ) : modelResources.loading && !groups.length ? (
+                  <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                     <LoaderCircleIcon className="size-4 animate-spin" />
                     <Trans>正在读取模型目录…</Trans>
                   </div>
-                ) : speechModels.length === 0 ? (
-                  <p className="border-y border-border/60 py-6 text-sm text-muted-foreground">
-                    <Trans>
-                      当前构建未包含 VoxCPM 或 Qwen 条目，可点击「显示全部语音模型」或前往模型中心查看。
-                    </Trans>
+                ) : !groups.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    <Trans>当前版本没有可用的本地模型。</Trans>
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border/60 border-y border-border/60">
-                    {speechModels.map((entry) => (
-                      <SetupModelRow
-                        key={modelId(entry)}
-                        entry={entry}
-                        metalSupported={preflight?.metalSupported ?? false}
-                        busy={busyModelId === modelId(entry)}
-                        onPrepare={setPreparingModel}
-                        onStop={(target, action) =>
-                          void stopModelPrepare(target, action)
-                        }
-                        onOpenEndpointSettings={() => goToStep(0)}
-                      />
-                    ))}
-                  </ul>
+                  groups.map((group) => (
+                    <section
+                      key={group.label}
+                      aria-label={group.label}
+                      className="space-y-2"
+                    >
+                      <h3 className="text-sm font-medium">{group.label}</h3>
+                      <ul className="divide-y divide-border/60 border-t border-border/60">
+                        {group.entries.map((entry) => (
+                          <SetupModelRow
+                            key={modelId(entry)}
+                            entry={entry}
+                            showCapability={entry.purpose === "voice_analysis"}
+                            metalSupported={preflight?.metalSupported ?? false}
+                            busy={busyModelId === modelId(entry)}
+                            onPrepare={(model) => {
+                              setActionIssue(null);
+                              setPreparingModel(model);
+                            }}
+                            onStop={(target, action) =>
+                              void stopPrepare(target, action)
+                            }
+                            onOpenEndpointSettings={() => goToStep(0)}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))
                 )}
               </div>
             )}
@@ -850,11 +849,11 @@ export function SetupWizard({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold">
-                      <Trans>LLM 与分析能力</Trans>
+                      <Trans>在线 LLM</Trans>
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        配置在线 LLM 用于角色识别与对白分析，并支持直接测试连通性；也可以跳过。
+                        连接在线服务，用于角色识别和对白分析。也可以稍后在设置中添加。
                       </Trans>
                     </p>
                   </div>
@@ -894,9 +893,6 @@ export function SetupWizard({
                 )}
 
                 <section aria-label={t`在线 LLM 连接`} className="space-y-3">
-                  <h3 className="text-xs font-medium text-muted-foreground">
-                    <Trans>在线 LLM 连接</Trans>
-                  </h3>
                   {llm.readingConnections && !llm.snapshot ? (
                     <LlmConnectionSkeletons />
                   ) : llm.snapshot ? (
@@ -920,42 +916,11 @@ export function SetupWizard({
                           expandAdvanced: true,
                         });
                       }}
-                      onDelete={(connection) => llm.deleteConnection(connection)}
+                      onDelete={(connection) =>
+                        llm.deleteConnection(connection)
+                      }
                     />
                   ) : null}
-                </section>
-
-                <section aria-label={t`本地分析模型`} className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-medium text-muted-foreground">
-                      <Trans>本地分析模型</Trans>
-                    </h3>
-                    <Badge variant="outline">
-                      <Trans>本地文本分析即将支持</Trans>
-                    </Badge>
-                  </div>
-                  {analysisModels.length > 0 && (
-                    <ul className="divide-y divide-border/60 border-y border-border/60">
-                      {analysisModels.map((entry) => (
-                        <SetupModelRow
-                          key={modelId(entry)}
-                          entry={entry}
-                          showCapability
-                          busy={busyModelId === modelId(entry)}
-                          onPrepare={setPreparingModel}
-                          onStop={(target, action) =>
-                            void stopModelPrepare(target, action)
-                          }
-                          onOpenEndpointSettings={() => goToStep(0)}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                  <p className="text-xs leading-5 text-muted-foreground">
-                    <Trans>
-                      已预留本地文本/角色分析模型下载位；后续版本将复用上面的 HF 镜像与缓存目录直接下载离线分析模型。
-                    </Trans>
-                  </p>
                 </section>
 
                 <LlmConnectionDialog
@@ -987,7 +952,8 @@ export function SetupWizard({
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     <Trans>
-                      随时可以在「设置」或「模型中心」调整下载源、补齐模型或配置 LLM。现在可以导入第一本小说，或直接进入书架。
+                      随时可以在「设置」或「模型中心」调整下载源、补齐模型或配置
+                      LLM。现在可以导入第一本小说，或直接进入书架。
                     </Trans>
                   </p>
                 </div>
@@ -1013,12 +979,22 @@ export function SetupWizard({
                     }
                   />
                   <CheckRow
-                    tone={allSpeechReadyCount > 0 ? "pass" : "warn"}
-                    label={<Trans>语音合成模型</Trans>}
+                    tone={
+                      catalogError
+                        ? "fail"
+                        : catalogPending
+                          ? "loading"
+                          : allSpeechReadyCount
+                            ? "pass"
+                            : "warn"
+                    }
+                    label={<Trans>本地模型</Trans>}
                     detail={
-                      allSpeechReadyCount > 0
-                        ? t`已就绪 ${allSpeechReadyCount} 个模型`
-                        : t`已跳过，稍后可在模型中心下载`
+                      catalogError
+                        ? t`无法读取模型目录`
+                        : catalogPending
+                          ? t`正在读取模型目录…`
+                          : t`已就绪：语音合成 ${allSpeechReadyCount} 个，分析 ${analysisReadyCount} 个，音色设计 ${designReadyCount} 个`
                     }
                     action={
                       <Button
@@ -1102,6 +1078,7 @@ export function SetupWizard({
               <Button
                 type="button"
                 variant="ghost"
+                disabled={savingEndpoint}
                 className="text-muted-foreground"
                 onClick={() => {
                   captureAnalyticsEvent("setup_skipped", {
@@ -1116,7 +1093,7 @@ export function SetupWizard({
               <Button
                 type="button"
                 disabled={savingEndpoint}
-                onClick={() => void handleNext()}
+                onClick={() => void advanceTo((step + 1) as StepIndex)}
               >
                 <Trans>下一步</Trans>
               </Button>
@@ -1143,7 +1120,10 @@ export function SetupWizard({
         <ModelPreparationDialog
           model={preparingModel}
           onClose={() => setPreparingModel(null)}
-          onStarted={() => setPreparingModel(null)}
+          onStarted={(outcome) => {
+            setPreparingModel(null);
+            if (outcome === "AlreadyReady") void modelResources.refresh();
+          }}
         />
       )}
     </section>

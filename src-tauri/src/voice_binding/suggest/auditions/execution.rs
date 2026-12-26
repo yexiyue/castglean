@@ -183,7 +183,6 @@ pub(in crate::voice_binding::suggest) async fn resume(
         }
         let text = match &attempt.request {
             StudioRequest::Audition { text, .. } | StudioRequest::Design { text, .. } => text,
-            StudioRequest::PrepareDesign { .. } => return Err(RunFailure::InvalidResponse),
         };
         let digest = super::super::current_character_digest(db, &cast.project_id)
             .await
@@ -348,7 +347,6 @@ fn retry_entries(
             .ok_or(RunFailure::StorageFailed)?;
         item.text = match attempt.request {
             StudioRequest::Audition { text, .. } | StudioRequest::Design { text, .. } => text,
-            StudioRequest::PrepareDesign { .. } => return Err(RunFailure::InvalidResponse),
         };
         retry_items.push(item);
     }

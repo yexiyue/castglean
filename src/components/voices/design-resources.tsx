@@ -1,15 +1,21 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { isTauri } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AppState } from "@/components/app-state";
 import { Property } from "@/components/detail-properties";
 import { Disclosure } from "@/components/disclosure";
 import { ChevronRightIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
+import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
   ResourceStatus,
 } from "@/components/models/model-resource-feedback";
+import {
+  PrepareActions,
+  usePreparationControls,
+} from "@/components/models/prepare-actions";
 import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import {
   ListCard,
@@ -28,9 +34,7 @@ import { Button, PlainButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
-  DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -44,24 +48,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useListPagination } from "@/hooks/use-list-pagination";
-import type { VoiceStudio } from "@/hooks/use-voice-studio";
+import { useModelResources } from "@/hooks/use-model-resources";
+import type { ResourceState } from "@/lib/bindings";
+import { useDesktopSession } from "@/lib/desktop-session";
 import {
-  commands,
+  designEngine,
   type DesignEngineEntry,
-  type ResourceState,
-  type StorageStatus,
-} from "@/lib/bindings";
-import {
+  designEngines,
   failureKind,
   formatBytes,
+  modelId,
   resourceProgress,
   synthesisDeviceLabel,
 } from "@/lib/models";
-import { StudioJobs } from "./studio-jobs";
-
-function preparationScope(engineId: string): string {
-  return JSON.stringify(["design-engine-resource", engineId]);
-}
 
 function EngineProperties({
   engine,
@@ -113,13 +112,15 @@ function EngineProperties({
 }
 
 export function DesignResources({
-  studio,
+  selectedModel,
+  onCloseModel,
   query = "",
   view = "table",
   embedded = false,
   onClearSearch,
 }: {
-  studio: VoiceStudio;
+  selectedModel?: string;
+  onCloseModel?: () => void;
   query?: string;
   view?: ListView;
   /**
@@ -131,11 +132,13 @@ export function DesignResources({
 }) {
   const { t } = useLingui();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<{
-    engine: DesignEngineEntry;
-    storage: StorageStatus;
-  } | null>(null);
-  const engines = studio.engines.filter((engine) =>
+  const resources = useModelResources("all");
+  const { openSettings } = useDesktopSession();
+  const { busy, actionIssue, setActionIssue, stopPrepare } =
+    usePreparationControls();
+  const [confirming, setConfirming] = useState(false);
+  const loading = resources.loading && !resources.hasSnapshot;
+  const engines = designEngines(resources.entries).filter((engine) =>
     `${engine.name} ${engine.id}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
@@ -150,33 +153,42 @@ export function DesignResources({
     resetKey: query.trim(),
   });
   const loadingLabel = t`正在读取音色设计引擎…`;
-  const errorTitle = t`无法读取声音工作室状态`;
+  const errorTitle = t`模型目录读取失败`;
   const retry = (
-    <Button variant="outline" onClick={studio.retryLoad}>
+    <Button variant="outline" onClick={() => void resources.refresh()}>
       <Trans comment="重新读取设计引擎目录">重试</Trans>
     </Button>
   );
-  const preparationOf = (engine: DesignEngineEntry) =>
-    [...studio.jobs]
-      .reverse()
-      .find(
-        (job) =>
-          job.request.kind === "prepare_design" &&
-          job.request.engine === engine.id &&
-          ["Queued", "Running", "Cancelling"].includes(job.state),
-      );
-  const selected = engines.find((engine) => engine.id === selectedId);
-  const openEngine = (engine: DesignEngineEntry) => setSelectedId(engine.id);
+  const selected = resources.entries.find(
+    (entry) =>
+      entry.purpose === "design" &&
+      entry.model === (selectedModel ?? selectedId),
+  );
+  const engine = selected && designEngine(selected);
+  const failure = selected && failureKind(selected.resource);
+  const openEngine = (entry: DesignEngineEntry) => {
+    setActionIssue(null);
+    setSelectedId(entry.id);
+  };
+  const prepare = () => {
+    setActionIssue(null);
+    setConfirming(true);
+  };
+  const close = () => {
+    setSelectedId(null);
+    setConfirming(false);
+    if (selectedModel) onCloseModel?.();
+  };
   const content = (
     <>
-      {!studio.desktop ? (
+      {!isTauri() ? (
         <AppState
           kind="unavailable"
           title={<Trans>音色设计需要桌面应用</Trans>}
         />
-      ) : studio.loadError && !studio.hasCatalog ? (
+      ) : resources.error && !resources.hasSnapshot ? (
         <AppState kind="error" title={errorTitle} actions={retry} />
-      ) : !studio.loading && !engines.length ? (
+      ) : !loading && !engines.length ? (
         query.trim() ? (
           <AppState
             kind="search"
@@ -197,9 +209,9 @@ export function DesignResources({
         )
       ) : !embedded && view === "cards" ? (
         <ListCards scrollKey={pagination.page}>
-          {studio.loading && <ListCardSkeletons status />}
+          {loading && <ListCardSkeletons status />}
           {pagination.slice(engines).map((engine) => {
-            const resource = preparationOf(engine)?.resource ?? engine.resource;
+            const resource = engine.resource;
             return (
               <ListCard
                 key={engine.id}
@@ -247,7 +259,7 @@ export function DesignResources({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {studio.loading && (
+            {loading && (
               <ListSkeletonRows compact={embedded}>
                 <TableCell>
                   <div className="flex items-center gap-2.5">
@@ -264,9 +276,8 @@ export function DesignResources({
                 <TableCell width="icon" />
               </ListSkeletonRows>
             )}
-            {pagination.slice(engines).map((engine) => {
-              const resource =
-                preparationOf(engine)?.resource ?? engine.resource;
+            {(embedded ? engines : pagination.slice(engines)).map((engine) => {
+              const resource = engine.resource;
               return (
                 <TableRow
                   key={engine.id}
@@ -323,13 +334,15 @@ export function DesignResources({
   );
   const results = (
     <>
-      {embedded && studio.refreshing && <ListRefreshing label={loadingLabel} />}
-      {studio.loadError && studio.hasCatalog && (
+      {embedded && resources.loading && resources.hasSnapshot && (
+        <ListRefreshing label={loadingLabel} />
+      )}
+      {resources.error && resources.hasSnapshot && (
         <ListRefreshError message={errorTitle} action={retry} />
       )}
       <ListResults
         scroll={!embedded}
-        loadingLabel={studio.loading ? loadingLabel : undefined}
+        loadingLabel={loading ? loadingLabel : undefined}
       >
         {content}
       </ListResults>
@@ -346,167 +359,62 @@ export function DesignResources({
         results
       )}
 
-      <DesignEngineDetails
-        engine={selected}
-        studio={studio}
-        preparation={selected ? preparationOf(selected) : undefined}
-        onClose={() => setSelectedId(null)}
-        onPrepare={() =>
-          void studio.run(async () => {
-            if (!selected) return;
-            setConfirming({
-              engine: selected,
-              storage: await commands.getStorageStatus(),
-            });
-          })
-        }
-      />
-
-      <Dialog
-        open={!!confirming}
-        onOpenChange={(open) => {
-          if (!open) setConfirming(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              <Trans>准备音色设计资源</Trans>
-            </DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <DialogDescription className="font-medium text-foreground">
-              {confirming?.engine.name}
-            </DialogDescription>
-            {confirming && (
-              <dl className="flex flex-col gap-2.5 text-sm">
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    <Trans>待下载体积</Trans>
-                  </dt>
-                  <dd className="font-medium tabular-nums">
-                    {formatBytes(confirming.engine.missing_bytes)}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    <Trans comment="存储位置所在磁盘的可用空间">可用空间</Trans>
-                  </dt>
-                  <dd
-                    className={
-                      confirming.storage.available_bytes != null &&
-                      confirming.storage.available_bytes <
-                        (confirming.engine.missing_bytes ?? 0)
-                        ? "font-medium text-destructive tabular-nums"
-                        : "tabular-nums"
-                    }
-                  >
-                    {formatBytes(confirming.storage.available_bytes)}
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-1 border-t border-border pt-2.5">
-                  <dt className="text-xs text-muted-foreground">
-                    <Trans comment="下载缓存所在目录">存储位置</Trans>
-                  </dt>
-                  <dd
-                    className="text-xs wrap-anywhere text-muted-foreground"
-                    title={confirming.storage.cache_dir}
-                  >
-                    {confirming.storage.cache_dir}
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </DialogBody>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
-              <Trans comment="关闭资源准备确认，不发起下载">取消</Trans>
-            </DialogClose>
-            <Button
-              disabled={
-                !confirming ||
-                studio.pending ||
-                (confirming.storage.available_bytes != null &&
-                  confirming.storage.available_bytes <
-                    (confirming.engine.missing_bytes ?? 0))
-              }
-              onClick={() => {
-                if (confirming) {
-                  void studio.start(
-                    {
-                      kind: "prepare_design",
-                      engine: confirming.engine.id,
-                    },
-                    null,
-                    preparationScope(confirming.engine.id),
-                  );
-                  setConfirming(null);
-                }
+      {selected && engine && (
+        <>
+          <Dialog open onOpenChange={(open) => !open && close()}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>{engine.name}</DialogTitle>
+              </DialogHeader>
+              <DialogBody>
+                {actionIssue?.modelId === modelId(selected) && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {actionIssue.message}
+                  </p>
+                )}
+                <ResourceProgressPanel resource={selected.resource} />
+                {failure && (
+                  <ModelFailureNotice
+                    failure={failure}
+                    onOpenSettings={() => openSettings("storage")}
+                  />
+                )}
+                <EngineProperties
+                  engine={engine}
+                  resource={selected.resource}
+                />
+                {!engine.ready && (
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    <Trans>准备资源不影响已保存的音色和工程。</Trans>
+                  </p>
+                )}
+              </DialogBody>
+              {!engine.ready && (
+                <DialogFooter>
+                  <PrepareActions
+                    entry={selected}
+                    busy={busy === modelId(selected)}
+                    onPrepare={prepare}
+                    onResume={prepare}
+                    onPause={() => stopPrepare(selected, "pause")}
+                    onCancel={() => stopPrepare(selected, "cancel")}
+                  />
+                </DialogFooter>
+              )}
+            </DialogContent>
+          </Dialog>
+          {confirming && (
+            <ModelPreparationDialog
+              model={selected}
+              onClose={() => setConfirming(false)}
+              onStarted={(outcome) => {
+                setConfirming(false);
+                if (outcome === "AlreadyReady") void resources.refresh();
               }}
-            >
-              <Trans comment="确认下载所列设计资源">确认准备</Trans>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            />
+          )}
+        </>
+      )}
     </>
   );
 }
-
-const DesignEngineDetails = ({
-  engine,
-  studio,
-  preparation,
-  onClose,
-  onPrepare,
-}: {
-  engine: DesignEngineEntry | undefined;
-  studio: VoiceStudio;
-  preparation: VoiceStudio["jobs"][number] | undefined;
-  onClose: () => void;
-  onPrepare: () => void;
-}) => {
-  const resource = preparation?.resource ?? engine?.resource;
-  const failure = resource != null ? failureKind(resource) : null;
-  const scope = engine ? preparationScope(engine.id) : "";
-  const hasScopedJob =
-    !!scope && studio.jobs.some((job) => studio.scopeForJob(job.id) === scope);
-  return (
-    <Dialog open={!!engine} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        {engine && resource != null && (
-          <>
-            <DialogHeader>
-              <DialogTitle>{engine.name}</DialogTitle>
-            </DialogHeader>
-            <DialogBody>
-              {hasScopedJob && <StudioJobs studio={studio} scope={scope} />}
-              {!hasScopedJob && <ResourceProgressPanel resource={resource} />}
-              {!hasScopedJob && failure && (
-                <ModelFailureNotice failure={failure} />
-              )}
-              <EngineProperties engine={engine} resource={resource} />
-              {!engine.ready && (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  <Trans>准备资源不影响已保存的音色和工程。</Trans>
-                </p>
-              )}
-            </DialogBody>
-            {!engine.ready && (
-              <DialogFooter>
-                <Button
-                  disabled={
-                    !engine.devices.length || studio.pending || !!preparation
-                  }
-                  onClick={onPrepare}
-                >
-                  <Trans comment="查看设计权重下载确认">准备资源</Trans>
-                </Button>
-              </DialogFooter>
-            )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-};

@@ -98,7 +98,6 @@ impl Tasks {
             request,
             state: JobState::Queued,
             stage: "queued".into(),
-            resource: None,
             error: None,
             candidate: None,
             audio: None,
@@ -146,16 +145,6 @@ impl Tasks {
         }
         Some(slot.job.clone())
     }
-    pub fn resource_progress(
-        &mut self,
-        id: u32,
-        resource: crate::engine::ResourceState,
-    ) -> Option<StudioJob> {
-        self.update(id, JobState::Running, "downloading", None)?;
-        let job = &mut self.slots.get_mut(&id)?.job;
-        job.resource = Some(resource);
-        Some(job.clone())
-    }
     pub fn dismiss(&mut self, id: u32) -> Result<StudioJob, String> {
         let slot = self.slots.get(&id).ok_or("unknown job")?;
         if !slot.job.state.terminal() {
@@ -196,6 +185,18 @@ where
         return Err("cancelled".into());
     }
     work(cancel).await
+}
+
+#[cfg(test)]
+pub(super) fn design_request() -> StudioRequest {
+    StudioRequest::Design {
+        engine: "fake".into(),
+        device: crate::engine::InferenceDevice::Cpu,
+        name: "test".into(),
+        description: "calm".into(),
+        text: "hello".into(),
+        seed: None,
+    }
 }
 
 #[cfg(test)]
@@ -256,9 +257,7 @@ mod tests {
     #[test]
     fn queue_budget_is_bounded_and_replay_does_not_consume_another_slot() {
         let mut tasks = Tasks::default();
-        let request = StudioRequest::PrepareDesign {
-            engine: "fake".into(),
-        };
+        let request = design_request();
         for key in 0..5 {
             tasks.begin(key.to_string(), request.clone()).unwrap();
         }
@@ -274,9 +273,7 @@ mod tests {
     #[test]
     fn replay_cancel_and_late_updates_preserve_identity() {
         let mut tasks = Tasks::default();
-        let request = StudioRequest::PrepareDesign {
-            engine: "fake".into(),
-        };
+        let request = design_request();
         let (job, created) = tasks.begin("one".into(), request.clone()).unwrap();
         assert!(created);
         assert!(!tasks.begin("one".into(), request).unwrap().1);
@@ -302,9 +299,7 @@ mod tests {
     #[test]
     fn blind_samples_are_only_visible_to_internal_callers() {
         let mut tasks = Tasks::default();
-        let request = StudioRequest::PrepareDesign {
-            engine: "fake".into(),
-        };
+        let request = design_request();
         let (hidden, _) = tasks
             .begin("blind-tts:sample".into(), request.clone())
             .unwrap();
@@ -319,9 +314,7 @@ mod tests {
     #[test]
     fn dismissed_identity_cannot_start_a_duplicate_task() {
         let mut tasks = Tasks::default();
-        let request = StudioRequest::PrepareDesign {
-            engine: "fake".into(),
-        };
+        let request = design_request();
         let (job, _) = tasks.begin("original".into(), request.clone()).unwrap();
         tasks
             .update(job.id, JobState::Succeeded, "done", None)
@@ -337,9 +330,7 @@ mod tests {
     #[test]
     fn identity_bound_never_evicts_old_keys_or_blocks_live_replay() {
         let mut tasks = Tasks::default();
-        let request = StudioRequest::PrepareDesign {
-            engine: "fake".into(),
-        };
+        let request = design_request();
         let (job, _) = tasks.begin("live".into(), request.clone()).unwrap();
         tasks
             .retired

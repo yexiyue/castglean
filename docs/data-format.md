@@ -195,12 +195,14 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 应用配置目录 `resource-preparations.json` 保存 version 1 和 tasks 数组。每条包含
 `cache_dir`、`data_dir`、`app_cache_dir`、类型化 `target` 与应用资源状态。旧记录缺少后两个目录时使用默认引擎路径。任务按三个生效目录及目标区分。支持的目标包括
 `{ "kind": "synthesis", "backend": "moss", "model": "nano-candle" }`、
-`{ "kind": "design", "engine": "qwen-voicedesign" }` 和
-`{ "kind": "emotion" }`（情绪分类），以及 `{ "kind": "voice_analysis", "model": "speaker-age" }`（同样支持 `speaker-gender`）。重启后未完成的下载恢复为暂停，继续前重新盘点。此记录不包含模型文件、凭据或正文。
+`{ "kind": "design", "engine": "qwen-voicedesign" }` 、
+`{ "kind": "asr" }` 和 `{ "kind": "emotion" }`（情绪分类），以及 `{ "kind": "voice_analysis", "model": "speaker-age" }`（同样支持 `speaker-gender`）。重启后未完成的下载恢复为暂停，继续前重新盘点。此记录不包含模型文件、凭据或正文。
 
 ### 资源进度消息（仅运行时）
 
-`subscribe_model_resources` 的通道在完整快照前可以发出 `{type: "inventory", checked, total}`。两个整数只计算本次完整检查的语音模型，不含并行检查的情绪和音色分析模型。`checked` 包括检查后发现文件缺失的模型。缓存命中、等待另一项检查或过滤后的局部查询可能没有计数。`snapshot` 仍是更新完整目录和目录修订的依据，资源变更按原有 `update` 处理。更换订阅或读取失败后丢弃之前的进度。
+目录条目的 `purpose` 取 `speech`、`emotion`、`asr`、`voice_analysis` 或 `design`，设计条目的 `design` 仅携带输入约束和权重复用标志。设备、资源状态和模型身份统一从外层条目读取。完全共享合成权重的设计入口使用合成目标记账，两个用途收到相同任务 ID 与序号。独立设计计划使用设计目标。
+
+`subscribe_model_resources` 的通道在完整快照前可以发出 `{type: "inventory", checked, total}`。两个整数只计算本次完整检查的语音模型，不含分析与设计条目。`checked` 包括检查后发现文件缺失的模型。缓存命中、等待另一项检查或过滤后的局部查询可能没有计数。`snapshot` 仍是更新完整目录和目录修订的依据，资源变更按原有 `update` 处理。更换订阅或读取失败后丢弃之前的进度。
 
 `official_voice_packages` 使用单次请求的 `Channel<OfficialPackageProgress>`。`retrieving` 提供当前包序号 `index`、包数 `packages` 和当前包 `bytes/total`。`verifying` 提供 `checked/packages`。传输结束后仍需校验与用户确认导入。上述消息不写入任务记录、音色包或用户工程。
 

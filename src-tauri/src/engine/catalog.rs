@@ -38,39 +38,41 @@ pub(crate) async fn list_models(state: &EngineState) -> anyhow::Result<Vec<Model
         .to_vec())
 }
 
-/// Collect all analysis model entries (emotion, ASR, voice traits).
-async fn analysis_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    let (emotion, asr, voice) = tokio::try_join!(
+/// Join non-narration capabilities for the resource stream only.
+async fn auxiliary_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
+    let (emotion, asr, voice, designers) = tokio::try_join!(
         super::emotion::entry(state),
         super::asr::entry(state),
         super::voice_models::entries(state),
+        super::designs::list(state),
     )?;
-    let mut entries = Vec::with_capacity(2 + voice.len());
+    let mut entries = Vec::with_capacity(2 + voice.len() + designers.len());
     entries.push(emotion);
     entries.push(asr);
     entries.extend(voice);
+    entries.extend(designers.into_iter().map(ModelEntry::from));
     Ok(entries)
 }
 
-/// Only the shared resource stream includes analysis models. Voice routing,
+/// Only the shared resource stream includes analysis and design models. Voice routing,
 /// diagnostics and casting keep their existing speech-only catalog.
 pub(super) async fn resource_entries(
     state: &EngineState,
     report: impl FnMut(usize, usize),
 ) -> anyhow::Result<Vec<ModelEntry>> {
-    let analysis = memoized(
+    let auxiliary = memoized(
         state,
-        &state.analysis_memo,
+        &state.auxiliary_memo,
         SNAPSHOT_TTL,
-        analysis_entries(state),
+        auxiliary_entries(state),
     );
     let speech = catalog_snapshot(state, SNAPSHOT_TTL, report);
-    let (entries, mut analysis) = tokio::try_join!(speech, analysis)?;
+    let (entries, mut auxiliary) = tokio::try_join!(speech, auxiliary)?;
     let mut entries = entries.to_vec();
-    for entry in &mut analysis {
+    for entry in &mut auxiliary {
         overlay_task(state, entry);
     }
-    entries.extend(analysis);
+    entries.extend(auxiliary);
     Ok(entries)
 }
 
@@ -267,6 +269,8 @@ fn to_entry(
         && capabilities.style
         && accepts_narration_style(&capabilities.backend, &model);
     ModelEntry {
+        purpose: crate::engine::ModelPurpose::Speech,
+        design: None,
         backend: capabilities.backend,
         model,
         name: capabilities.model_name,
@@ -362,7 +366,10 @@ mod tests {
         assert!(total > 0);
         assert_eq!(
             entries.len(),
-            total + 2 + crate::engine::voice_models::all().count()
+            total
+                + 2
+                + crate::engine::voice_models::all().count()
+                + super::super::designs::list(&state).await.unwrap().len()
         );
         assert_eq!(
             progress,

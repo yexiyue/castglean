@@ -12,7 +12,7 @@ const i18n = setupI18n({ locale: "zh", messages: { zh: {} } });
 
 test("tone support uses the host catalog and distinguishes missing capability data", () => {
   const active = { backend: "test", model: "voice" };
-  const entries = [{ ...active, capabilities: { style: true, narration_style: false } }];
+  const entries = [{ purpose: "speech", design: null, ...active, capabilities: { style: true, narration_style: false } }];
   assert.equal(narrationStyleSupport([], active), undefined);
   assert.equal(narrationStyleSupport(entries, null), undefined);
   assert.equal(narrationStyleSupport(entries, active), false);

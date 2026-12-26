@@ -146,7 +146,7 @@ test("voice results keep their layout through loading, retry and search", async 
 
 test("model catalogs share first-load skeletons and a centered result region", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 520, height: 680 }, reducedMotion: "reduce" });
-  await page.goto("/models?fixture=desktop&guideLoading=1&holdDesignRead=1&designAvailability=1&theme=dark");
+  await page.goto("/models?fixture=desktop&holdCatalog=1&designAvailability=1&theme=dark");
   const results = page.locator('[data-slot="list-page"] [data-slot="list-results"]');
   const search = page.getByRole("searchbox", { name: "搜索模型" });
   await expect(results.locator("thead")).toContainText("模型名称");
@@ -159,15 +159,15 @@ test("model catalogs share first-load skeletons and a centered result region", a
   await expect(results.locator("ul > li")).toHaveCount(10);
   await expect(results.locator("button")).toHaveCount(0);
   const finishRead = (failed) => page.waitForFunction((failed) => {
-    const finish = window.fixture.finishDesignRead;
+    const finish = window.fixture.releaseModelRead;
     if (!finish) return false;
-    window.fixture.finishDesignRead = null;
+    window.fixture.releaseModelRead = null;
     finish(failed);
     return true;
   }, failed);
   await finishRead(true);
   const error = results.getByRole("alert");
-  await expect(error).toContainText("无法读取声音工作室状态");
+  await expect(error).toContainText("模型目录读取失败");
   await error.getByRole("button", { name: "重试", exact: true }).click();
   await expect(results.locator("ul > li")).toHaveCount(10);
   await finishRead(false);
@@ -194,19 +194,18 @@ test("embedded lists show their own loading shapes", async ({ flowBrowser: brows
   await expect(order.locator("ul > li")).toHaveCount(3);
   await expect(order).toHaveAttribute("aria-busy", "true");
 
-  await page.goto("/voices/new?fixture=desktop&holdDesignRead=1");
+  await page.goto("/voices/new?fixture=desktop&holdCatalog=1");
   const candidates = page.locator("section").filter({ has: page.getByRole("heading", { name: "音色候选" }) }).locator('[data-slot="list-results"]');
-  await expect(candidates.locator("article [data-slot=skeleton]").first()).toBeVisible();
-  await expect(candidates.locator('[data-app-state="empty"]')).toHaveCount(0);
+  await expect(candidates.locator('[data-app-state="empty"]')).toContainText("还没有候选音色");
   const engine = page.getByRole("combobox", { name: "设计引擎" });
   await expect(engine).toBeDisabled();
   await expect(engine.locator("option:checked")).toHaveText("正在读取音色设计引擎…");
   await page.waitForFunction(() => {
-    if (!window.fixture.finishDesignRead) return false;
-    window.fixture.finishDesignRead(false);
+    if (!window.fixture.releaseModelRead) return false;
+    window.fixture.releaseModelRead(false);
     return true;
   });
-  await expect(candidates.locator('[data-app-state="empty"]')).toContainText("还没有候选音色");
+  await expect(engine).toBeEnabled();
 });
 
 test("model preparation explains a space failure inside the active dialog", async ({ flowBrowser: browser }) => {

@@ -17,17 +17,8 @@ import {
 export function ModelProperties({ entry }: { entry: ModelEntry }) {
   const { t, i18n } = useLingui();
   const state = variantOf(entry.resource);
-  const pendingResource =
-    typeof entry.resource === "string"
-      ? null
-      : (entry.resource.Missing ??
-        entry.resource.Partial ??
-        entry.resource.Failed);
-  const remaining =
-    pendingResource?.missing_bytes === null ||
-    (state === "Failed" && pendingResource?.missing_bytes === 0)
-      ? null
-      : missingBytes(entry.resource);
+  const bytes = missingBytes(entry.resource);
+  const remaining = state === "Failed" && bytes === 0 ? null : bytes;
   const supported = (value: boolean) =>
     value ? (
       <span className="font-medium text-foreground">
@@ -61,7 +52,7 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
             .join(" / ") ||
             t({ comment: "没有可用的模型计算设备", message: "无可用设备" })}
         </Property>
-        {pendingResource && (
+        {(state === "Missing" || state === "Partial" || state === "Failed") && (
           <Property
             label={<Trans comment="尚需准备的模型资源大小">待准备资源</Trans>}
           >

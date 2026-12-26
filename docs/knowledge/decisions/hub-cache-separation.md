@@ -1,5 +1,7 @@
 # Hub 缓存与应用数据分离
 
+2026-12-26 补充。五类本地模型均由 TaleChime 解析共享 Hub 缓存，应用负责下载确认与任务恢复。见[资源归属](../plans/local-model-boundaries.md)。
+
 2026-11-12，实施中。TaleChime 的固定模型清单按仓库、revision、文件名和 SHA-256 解析共享 Hub 缓存，加载器直接消费资源路径；CastGlean 不再组装模型目录。旧 Hub 缓存下的 `castglean/` 不自动读取、迁移或删除。各模型与识别、音色设计入口已接入固定资源，见[活动变更](../../../openspec/changes/archive/2026-11-19-use-hf-cache-directly/tasks.md)及相邻 TaleChime 同名变更。
 
 2026-12-12，CastGlean 的[情绪模型适配](../../../src-tauri/src/engine/emotion.rs)复用现有下载客户端、配置及任务。当前固定版 TaleChime 的通用离线解析函数只在其 crate 内可见，因此宿主只读解析固定快照下的三个文件，逐个检查真实路径位于共享缓存内，分类器直接接收文件路径。不要假设三个文件在同一个 blob 目录，也无需为推理另建模型目录。检查与加载共用[固定清单](../../../crates/emotion/src/files.rs)。[验证记录](../../../openspec/changes/manage-emotion-model/validation.md)区分本地 Hub、浏览器与真实桌面验收。

@@ -1,59 +1,14 @@
-//! Local CPU speech recognition (Qwen3-ASR 0.6B) sharing the host Hub cache.
-use super::{
-    EngineState, InferenceDevice, ModelCapabilities, ModelEntry, emotion::checked_path, inventory,
-};
-use castglean_emotion::ModelFile;
-use std::{
-    io::Cursor,
-    path::{Path, PathBuf},
-};
-use talechime::{Downloads, Event, FileProgressBridge, ResourceInventory, ResourceStatus};
-use talechime_backends::downloads::HubResource;
-use talechime_qwen3_asr::{AsrInference, TranscribeOptions};
-use talechime_qwen3_tts::audio::{AudioBuffer, resample};
-use tokio::sync::mpsc;
+//! Host WAV adapter for TaleChime's offline single-model transcription session.
+use super::{EngineState, InferenceDevice, ModelCapabilities, ModelEntry, inventory};
+use std::{io::Cursor, path::Path};
+use talechime::{PinnedScan, QwenTranscriber};
 
 pub(crate) const BACKEND: &str = "asr";
 pub(crate) const MODEL: &str = "qwen3-asr-0.6b";
 const NAME: &str = "Qwen3-ASR 0.6B";
-const REPO: &str = "Qwen/Qwen3-ASR-0.6B-hf";
-const REVISION: &str = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c";
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
-const MIN_SEGMENT_SAMPLES: usize = 400;
-const MAX_SEGMENT_SAMPLES: usize = 480_000;
-const SILENCE_THRESHOLD: f32 = 1e-7;
-
-/// Pinned snapshot files matching TaleChime's `asr/qwen06.json` manifest so both
-/// apps share the exact same Hugging Face Hub cache entries.
-const FILES: [ModelFile; 4] = [
-    ModelFile {
-        name: "model.safetensors",
-        size: 1_564_928_088,
-        sha256: "d3f212dd20abecd315d830bc54ae3865e56ebfc3276484e57b771288ba27fd35",
-    },
-    ModelFile {
-        name: "config.json",
-        size: 2_398,
-        sha256: "9eecf6f1b383e343889c2e6010e632590fa57d4bc678e151c7d6a160a0dfb04a",
-    },
-    ModelFile {
-        name: "tokenizer.json",
-        size: 11_429_653,
-        sha256: "fe1fad59be22a41ee293363fcf95fdedbc7c93f3b49270b1d2e18bd1399a7a05",
-    },
-    ModelFile {
-        name: "README.md",
-        size: 16_538,
-        sha256: "742006d0f99ce6475b1c5e7b66e4a2f166cce836dd7ce3d7f20707252859195a",
-    },
-];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AsrTranscript {
-    pub text: String,
-    pub language: String,
-}
+pub(crate) use talechime::transcription::Transcript as AsrTranscript;
 
 pub(crate) fn matches(backend: &str, model: &str) -> bool {
     backend == BACKEND && model == MODEL
@@ -63,6 +18,8 @@ pub(super) async fn entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
     let cache = state.download_config()?.cache_dir;
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
     Ok(ModelEntry {
+        purpose: super::ModelPurpose::Asr,
+        design: None,
         backend: BACKEND.into(),
         model: MODEL.into(),
         name: NAME.into(),
@@ -83,133 +40,30 @@ pub(super) async fn entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
     })
 }
 
-fn repo_folder() -> String {
-    format!("models--{}", REPO.replace('/', "--"))
+pub(super) async fn inspect(cache: &Path) -> anyhow::Result<PinnedScan> {
+    QwenTranscriber::manifest().inspect(cache).await
 }
 
-fn snapshot(cache: &Path) -> PathBuf {
-    cache.join(repo_folder()).join("snapshots").join(REVISION)
-}
-
-fn cached(cache: &Path, name: &str) -> anyhow::Result<Option<PathBuf>> {
-    checked_path(cache, &snapshot(cache).join(name))
-}
-
-fn check_destinations(cache: &Path) -> anyhow::Result<()> {
-    let repo = repo_folder();
-    checked_path(cache, &cache.join(&repo).join("blobs"))?;
-    checked_path(cache, &cache.join(".locks").join(&repo))?;
-    checked_path(cache, &snapshot(cache))?;
-    Ok(())
-}
-
-pub(super) struct Scan {
-    pub status: ResourceStatus,
-    pub inventory: ResourceInventory,
-    pub missing: Vec<ModelFile>,
-}
-
-pub(super) async fn inspect(cache: &Path) -> anyhow::Result<Scan> {
-    let cache = cache.to_owned();
-    tokio::task::spawn_blocking(move || {
-        let mut missing = Vec::new();
-        let mut missing_bytes = 0;
-        let mut fingerprint = format!("{REPO}@{REVISION}");
-        for file in FILES {
-            let valid = match cached(&cache, file.name)? {
-                Some(path) => file.verified(&path)?,
-                None => false,
-            };
-            if !valid {
-                missing.push(file);
-                missing_bytes += file.size;
-            }
-            fingerprint.push_str(&format!(
-                "/{}:{}:{}:{valid}",
-                file.name, file.size, file.sha256
-            ));
-        }
-        if !missing.is_empty() {
-            check_destinations(&cache)?;
-        }
-        let ready = FILES.len() - missing.len();
-        let status = match ready {
-            0 => ResourceStatus::Missing { missing_bytes },
-            n if n == FILES.len() => ResourceStatus::Ready,
-            _ => ResourceStatus::Partial {
-                ready,
-                total: FILES.len(),
-                missing_bytes,
-            },
-        };
-        Ok(Scan {
-            status,
-            inventory: ResourceInventory {
-                missing_bytes,
-                fingerprint,
-            },
-            missing,
-        })
-    })
-    .await?
-}
-
-pub(super) async fn prepare(
-    downloads: &Downloads,
-    missing: &[ModelFile],
-    tx: mpsc::Sender<Event>,
-) -> anyhow::Result<()> {
-    for file in missing {
-        check_destinations(downloads.cache_dir())?;
-        let resource = HubResource {
-            repo: REPO,
-            revision: REVISION,
-            filename: file.name,
-            size: file.size,
-            sha256: file.sha256,
-        };
-        let progress = FileProgressBridge::new(tx.clone(), file.name.to_owned(), file.size);
-        downloads.ensure_resource(resource, progress).await?;
-    }
-    Ok(())
-}
-
-/// Metadata-only availability check; loading verifies the actual model files.
 pub(crate) fn available(cache: &Path) -> bool {
-    FILES.into_iter().all(|file| {
-        let Ok(Some(path)) = cached(cache, file.name) else {
-            return false;
-        };
-        path.metadata()
-            .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
-    })
-}
-
-fn resolve_required_file(cache: &Path, name: &str) -> anyhow::Result<PathBuf> {
-    let file = FILES
-        .into_iter()
-        .find(|entry| entry.name == name)
-        .ok_or_else(|| anyhow::anyhow!("unknown ASR file {name}"))?;
-    let path = cached(cache, name)?.ok_or_else(|| anyhow::anyhow!("missing {name}"))?;
-    anyhow::ensure!(file.verified(&path)?, "invalid ASR file {name}");
-    Ok(path)
-}
-
-fn load_inference(cache: &Path) -> anyhow::Result<AsrInference> {
-    let config = resolve_required_file(cache, "config.json")?;
-    let tokenizer = resolve_required_file(cache, "tokenizer.json")?;
-    let weights = resolve_required_file(cache, "model.safetensors")?;
-    AsrInference::load_files(&config, &tokenizer, &weights, candle_core::Device::Cpu)
-        .map_err(Into::into)
+    QwenTranscriber::manifest().present(cache)
 }
 
 pub(super) async fn verify(cache: &Path) -> anyhow::Result<()> {
     let cache = cache.to_owned();
-    tokio::task::spawn_blocking(move || load_inference(&cache).map(drop)).await?
+    tokio::task::spawn_blocking(move || QwenTranscriber::load(&cache).map(drop)).await?
+}
+
+#[derive(Default)]
+pub(super) struct Session(QwenTranscriber);
+
+impl Session {
+    pub(super) fn transcribe(&mut self, cache: &Path, wav: &[u8]) -> anyhow::Result<AsrTranscript> {
+        self.0.transcribe(cache, &wav_to_mono_16k(wav)?)
+    }
 }
 
 /// Decode a WAV payload to mono 16 kHz `f32` samples suitable for Qwen3-ASR.
-pub(crate) fn wav_to_mono_16k(wav: &[u8]) -> anyhow::Result<Vec<f32>> {
+fn wav_to_mono_16k(wav: &[u8]) -> anyhow::Result<Vec<f32>> {
     let mut reader = hound::WavReader::new(Cursor::new(wav))?;
     let spec = reader.spec();
     anyhow::ensure!(
@@ -244,51 +98,7 @@ pub(crate) fn wav_to_mono_16k(wav: &[u8]) -> anyhow::Result<Vec<f32>> {
             .map(|frame| frame.iter().sum::<f32>() / channels as f32)
             .collect()
     };
-    if spec.sample_rate == TARGET_SAMPLE_RATE {
-        return Ok(mono);
-    }
-    let resampled = resample(
-        &AudioBuffer::new(mono, spec.sample_rate),
-        TARGET_SAMPLE_RATE,
-    )?;
-    Ok(resampled.samples)
-}
-
-/// Return true when a slice is too short or effectively silent for ASR.
-fn is_silent(samples: &[f32]) -> bool {
-    samples.len() < MIN_SEGMENT_SAMPLES || samples.iter().all(|s| s.abs() <= SILENCE_THRESHOLD)
-}
-
-/// Run local Qwen3-ASR transcription on a decoded WAV payload.
-pub(crate) fn transcribe_wav(cache: &Path, wav: &[u8]) -> anyhow::Result<AsrTranscript> {
-    let samples = wav_to_mono_16k(wav)?;
-    if is_silent(&samples) {
-        return Ok(AsrTranscript {
-            text: String::new(),
-            language: String::new(),
-        });
-    }
-    let model = load_inference(cache)?;
-    let mut texts = Vec::new();
-    let mut language = String::new();
-    for chunk in samples.chunks(MAX_SEGMENT_SAMPLES) {
-        if is_silent(chunk) {
-            continue;
-        }
-        let options = TranscribeOptions::default().with_max_new_tokens(512);
-        let result = model.transcribe_samples(chunk, options)?;
-        let text = result.text.trim();
-        if !text.is_empty() {
-            texts.push(text.to_owned());
-        }
-        if language.is_empty() && !result.language.trim().is_empty() {
-            language = result.language.trim().to_owned();
-        }
-    }
-    Ok(AsrTranscript {
-        text: texts.join(" "),
-        language,
-    })
+    talechime::speaker::resample_mono(mono, spec.sample_rate, TARGET_SAMPLE_RATE)
 }
 
 #[cfg(test)]
@@ -337,18 +147,23 @@ mod tests {
         let key = ResourceKey::model(BACKEND, MODEL);
         assert!(key.valid());
 
-        let total_size: u64 = FILES.iter().map(|file| file.size).sum();
+        let manifest = QwenTranscriber::manifest();
+        let total_size: u64 = manifest.files.iter().map(|file| file.size).sum();
         let plan = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
         assert_eq!(plan.download_bytes, total_size as f64);
         assert!(!available(&state.default_cache_dir));
 
-        let snap = snapshot(&state.default_cache_dir);
+        let snap = state
+            .default_cache_dir
+            .join(format!("models--{}", manifest.repo.replace('/', "--")))
+            .join("snapshots")
+            .join(manifest.revision);
         std::fs::create_dir_all(&snap)?;
         std::fs::write(snap.join("config.json"), b"corrupted")?;
         let scan = inspect(&state.default_cache_dir).await?;
         assert!(matches!(
             scan.status,
-            ResourceStatus::Missing { missing_bytes } if missing_bytes == total_size
+            talechime::ResourceStatus::Missing { missing_bytes } if missing_bytes == total_size
         ));
         assert!(verify(&state.default_cache_dir).await.is_err());
         Ok(())
@@ -371,7 +186,7 @@ mod tests {
     fn silence_returns_empty_transcript_without_loading_model() -> anyhow::Result<()> {
         let root = tempfile::tempdir()?;
         let wav = synth_wav(16_000, 1, 1600, 0);
-        let transcript = transcribe_wav(root.path(), &wav)?;
+        let transcript = Session::default().transcribe(root.path(), &wav)?;
         assert_eq!(transcript.text, "");
         assert_eq!(transcript.language, "");
         Ok(())

@@ -2,9 +2,7 @@
 use super::{InferenceDevice, ModelCapabilities, ModelEntry, inventory};
 use castglean_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
 use std::path::{Path, PathBuf};
-use talechime::{Downloads, Event, FileProgressBridge, ResourceInventory, ResourceStatus};
-use talechime_backends::downloads::HubResource;
-use tokio::sync::mpsc;
+use talechime::{PinnedFile, PinnedManifest, PinnedScan};
 
 pub(super) const BACKEND: &str = "emotion";
 pub(super) const MODEL: &str = "roberta-multilabel-28-3-classes";
@@ -17,6 +15,8 @@ pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEnt
     let cache = state.download_config()?.cache_dir;
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
     Ok(ModelEntry {
+        purpose: super::ModelPurpose::Emotion,
+        design: None,
         backend: BACKEND.into(),
         model: MODEL.into(),
         name: "Liudev RoBERTa".into(),
@@ -37,141 +37,35 @@ pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEnt
     })
 }
 
-// TaleChime's generic transfer API returns canonical blob paths. Offline
-// lookup must follow snapshot links individually, never assume sibling blobs.
-fn repo_folder() -> String {
-    format!("models--{}", MODEL_ID.replace('/', "--"))
-}
-
-fn snapshot(cache: &Path) -> PathBuf {
-    cache.join(repo_folder()).join("snapshots").join(REVISION)
-}
-
-fn cached(cache: &Path, name: &str) -> anyhow::Result<Option<PathBuf>> {
-    checked_path(cache, &snapshot(cache).join(name))
-}
-
-pub(super) fn checked_path(cache: &Path, path: &Path) -> anyhow::Result<Option<PathBuf>> {
-    // Missing files still need a safe destination. Check the nearest
-    // existing directory too, in case the snapshot itself is a link.
-    for candidate in path.ancestors().take_while(|p| *p != cache) {
-        match candidate.canonicalize() {
-            Ok(resolved) => {
-                anyhow::ensure!(
-                    resolved.starts_with(cache.canonicalize()?),
-                    "resource outside Hub cache"
-                );
-                return Ok((candidate == path).then_some(resolved));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                // A dangling link is not a safe destination for new data.
-                if candidate.symlink_metadata().is_ok() {
-                    anyhow::bail!("unresolved Hub cache link");
-                }
-            }
-            Err(error) => return Err(error.into()),
-        }
+const fn pinned(file: ModelFile) -> PinnedFile {
+    PinnedFile {
+        name: file.name,
+        size: file.size,
+        sha256: file.sha256,
     }
-    Ok(None)
 }
 
-// The Hub writes to these paths before publishing a snapshot. Only the
-// existing SDK creates directories, takes locks and writes model files.
-fn check_destinations(cache: &Path) -> anyhow::Result<()> {
-    let repo = repo_folder();
-    checked_path(cache, &cache.join(&repo).join("blobs"))?;
-    checked_path(cache, &cache.join(".locks").join(&repo))?;
-    checked_path(cache, &snapshot(cache))?;
-    Ok(())
-}
+pub(super) const MANIFEST: PinnedManifest = PinnedManifest {
+    repo: MODEL_ID,
+    revision: REVISION,
+    files: &[pinned(FILES[0]), pinned(FILES[1]), pinned(FILES[2])],
+};
 
-pub(super) struct Scan {
-    pub status: ResourceStatus,
-    pub inventory: ResourceInventory,
-    pub missing: Vec<ModelFile>,
-}
-
-pub(super) async fn inspect(cache: &Path) -> anyhow::Result<Scan> {
-    let cache = cache.to_owned();
-    tokio::task::spawn_blocking(move || {
-        let mut missing = Vec::new();
-        let mut missing_bytes = 0;
-        let mut fingerprint = format!("{MODEL_ID}@{REVISION}");
-        for file in FILES {
-            let valid = match cached(&cache, file.name)? {
-                Some(path) => file.verified(&path)?,
-                None => false,
-            };
-            if !valid {
-                missing.push(file);
-                missing_bytes += file.size;
-            }
-            fingerprint.push_str(&format!(
-                "/{}:{}:{}:{valid}",
-                file.name, file.size, file.sha256
-            ));
-        }
-        if !missing.is_empty() {
-            check_destinations(&cache)?;
-        }
-        let ready = FILES.len() - missing.len();
-        let status = match ready {
-            0 => ResourceStatus::Missing { missing_bytes },
-            n if n == FILES.len() => ResourceStatus::Ready,
-            _ => ResourceStatus::Partial {
-                ready,
-                total: FILES.len(),
-                missing_bytes,
-            },
-        };
-        Ok(Scan {
-            status,
-            inventory: ResourceInventory {
-                missing_bytes,
-                fingerprint,
-            },
-            missing,
-        })
-    })
-    .await?
-}
-
-pub(super) async fn prepare(
-    downloads: &Downloads,
-    missing: &[ModelFile],
-    tx: mpsc::Sender<Event>,
-) -> anyhow::Result<()> {
-    for file in missing {
-        check_destinations(downloads.cache_dir())?;
-        let resource = HubResource {
-            repo: MODEL_ID,
-            revision: REVISION,
-            filename: file.name,
-            size: file.size,
-            sha256: file.sha256,
-        };
-        let progress = FileProgressBridge::new(tx.clone(), file.name.to_owned(), file.size);
-        downloads.ensure_resource(resource, progress).await?;
-    }
-    Ok(())
+pub(super) async fn inspect(cache: &Path) -> anyhow::Result<PinnedScan> {
+    MANIFEST.inspect(cache).await
 }
 
 /// Metadata-only hint for chapter planning. Loading verifies the actual bytes.
 pub(crate) fn available(cache: &Path) -> bool {
-    FILES.into_iter().all(|file| {
-        let Ok(Some(path)) = cached(cache, file.name) else {
-            return false;
-        };
-        path.metadata()
-            .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
-    })
+    MANIFEST.present(cache)
 }
 
 fn load_classifier(cache: &Path) -> anyhow::Result<Classifier> {
     let mut paths = FILES.map(|_| PathBuf::new());
     for (file, path) in FILES.into_iter().zip(&mut paths) {
-        *path =
-            cached(cache, file.name)?.ok_or_else(|| anyhow::anyhow!("missing {}", file.name))?;
+        *path = MANIFEST
+            .cached_path(cache, file.name)?
+            .ok_or_else(|| anyhow::anyhow!("missing {}", file.name))?;
     }
     Classifier::load_files(paths.each_ref().map(PathBuf::as_path)).map_err(Into::into)
 }
@@ -197,6 +91,18 @@ mod tests {
         net::TcpListener,
         time::Duration,
     };
+    use talechime::Event;
+    use tokio::sync::mpsc;
+
+    use talechime::ResourceStatus;
+
+    fn repo_folder() -> String {
+        format!("models--{}", MODEL_ID.replace('/', "--"))
+    }
+
+    fn snapshot(cache: &Path) -> PathBuf {
+        cache.join(repo_folder()).join("snapshots").join(REVISION)
+    }
 
     fn host(root: &Path, cache: &str) -> EngineState {
         EngineState::new(
@@ -215,9 +121,9 @@ mod tests {
         let dir = snapshot(&cache);
         fs::create_dir_all(dir.parent().unwrap())?;
         std::os::unix::fs::symlink(root.path(), dir)?;
-        assert!(cached(&cache, FILES[0].name).is_err());
+        assert!(MANIFEST.cached_path(&cache, FILES[0].name).is_err());
         fs::write(root.path().join(FILES[0].name), b"outside")?;
-        assert!(cached(&cache, FILES[0].name).is_err());
+        assert!(MANIFEST.cached_path(&cache, FILES[0].name).is_err());
         assert!(!available(&cache));
         assert!(load_classifier(&cache).is_err());
         Ok(())
@@ -252,7 +158,7 @@ mod tests {
                 return Ok(());
             }
             result?;
-            assert!(check_destinations(&cache).is_err());
+            assert!(MANIFEST.cached_path(&cache, FILES[0].name).is_err());
         }
         Ok(())
     }
@@ -285,7 +191,7 @@ mod tests {
         fs::create_dir_all(&dir)?;
         fs::write(dir.join(FILES[0].name), vec![0; FILES[0].size as usize])?;
         assert!(!available(cache));
-        assert_eq!(inspect(cache).await?.missing, FILES);
+        assert_eq!(inspect(cache).await?.missing, FILES.map(pinned));
         assert!(target.verify().await.is_err());
         assert!(!dir.join(FILES[1].name).exists());
         Ok(())
@@ -310,13 +216,18 @@ mod tests {
         let speech = catalog::routing_models(&restored).await?;
         assert_eq!(
             entries.len(),
-            speech.len() + 2 + crate::engine::voice_models::all().count()
+            speech.len()
+                + 2
+                + crate::engine::voice_models::all().count()
+                + super::super::designs::list(&restored).await?.len()
         );
         assert!(speech.iter().all(|entry| entry.backend != BACKEND));
         let analysis = entries
             .iter()
             .find(|entry| entry.backend == BACKEND)
             .unwrap();
+        assert_eq!(analysis.purpose, crate::engine::ModelPurpose::Emotion);
+        assert!(analysis.design.is_none());
         assert_eq!(analysis.resource, paused);
         assert!(analysis.voice_catalog.is_empty() && !analysis.capabilities.preset);
         assert_eq!(restored.active_preparations(), Ok(0));
@@ -355,9 +266,9 @@ mod tests {
         state.settings.lock().unwrap().download_endpoint =
             Some(format!("http://{}", listener.local_addr()?));
         let registry = state.registry()?;
-        let mut target = Target::resolve(&registry, BACKEND, Some(MODEL))?;
+        let target = Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
-        let inventory = target
+        let (inventory, transfer) = target
             .plan_download(&registry, &state.download_config()?)
             .await?;
         assert_eq!(inventory.fingerprint, preview.fingerprint);
@@ -416,7 +327,7 @@ mod tests {
             }
             last
         };
-        let (result, bytes) = tokio::join!(target.prepare_resources(tx), collect);
+        let (result, bytes) = tokio::join!(transfer.prepare(tx), collect);
         result?;
         server.join().unwrap()?;
         assert_eq!(bytes, config.size);

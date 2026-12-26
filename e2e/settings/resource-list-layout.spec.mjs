@@ -294,7 +294,7 @@ test("resource lists align numbers to the right and grade resource states", asyn
     await page.getByRole("button", { name: "Kokoro", exact: true }).waitFor();
     // 合成状态谱：就绪、下载中、未下载、部分、暂停、失败、准备中。
     const capabilities = (list) => ({ preset: list.includes("preset"), reference_cloning: list.includes("clone"), style: list.includes("style") });
-    const model = (backend, name, resource, voices, list) => ({ backend, model: backend, name, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "x", voice_catalog: [], capabilities: capabilities(list), voices, resource, unavailable_reason: null });
+    const model = (backend, name, resource, voices, list) => ({ backend, model: backend, name, purpose: "speech", design: null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "x", voice_catalog: [], capabilities: capabilities(list), voices, resource, unavailable_reason: null });
     await page.evaluate((entries) => { window.fixture.modelChannel.onmessage({ type: "snapshot", entries, updates: [] }); }, [
       model("kokoro", "Kokoro", "Ready", 110, ["preset"]),
       model("qwen", "Qwen3-TTS 12Hz", { Downloading: { downloaded_bytes: 21e9, total_bytes: 62e9, current_file: "model.safetensors", bytes_per_second: 23.6e6, remaining_seconds: 1745, stalled: false } }, 16, ["preset", "clone", "style"]),
@@ -373,7 +373,7 @@ test("long resource lists scroll inside the list area and keep the footer in vie
     await page.goto(base + "/models?fixture=desktop");
     await page.getByRole("button", { name: "Kokoro", exact: true }).waitFor();
     await page.evaluate(() => {
-      const entries = Array.from({ length: 25 }, (_, index) => ({ backend: "kokoro", model: `m${index}`, name: `Model ${index}`, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "x", voice_catalog: [], capabilities: { preset: true, reference_cloning: false, style: false }, voices: index, resource: "Ready", unavailable_reason: null }));
+      const entries = Array.from({ length: 25 }, (_, index) => ({ backend: "kokoro", model: `m${index}`, name: `Model ${index}`, purpose: "speech", design: null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "x", voice_catalog: [], capabilities: { preset: true, reference_cloning: false, style: false }, voices: index, resource: "Ready", unavailable_reason: null }));
       window.fixture.modelChannel.onmessage({ type: "snapshot", entries, updates: [] });
     });
     await page.getByRole("button", { name: "Model 19", exact: true }).waitFor();
@@ -552,7 +552,7 @@ test("wide desktop keeps page headers aligned with full-width content across lib
     }
 
     // 书架与创建音色页同样铺满画布并与页头共享左右内距。
-    await page.goto(`${base}/?fixture=desktop`);
+    await page.goto(`${base}/?fixture=desktop&onboardingCompleted=1`);
     await page.locator('[data-slot="page-heading"] h1').waitFor();
     const shelf = await page.evaluate(() => {
       const header = document.querySelector('[data-slot="page-heading"]');

@@ -49,7 +49,8 @@ function verifyModels(
       (m) => m.backend === model.backend && m.model === model.model,
     );
     if (
-      !entry?.available_devices.length ||
+      entry?.purpose !== "speech" ||
+      !entry.available_devices.length ||
       (requireReady && entry.resource !== "Ready")
     )
       throw Error("unavailable");

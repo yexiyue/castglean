@@ -13,18 +13,33 @@ export type { ModelEntry, PrepareOutcome, ResourceState };
 /** 本地参考录音 ASR 模型标识。 */
 export const ASR_MODEL_ID = "asr/qwen3-asr-0.6b";
 
-/** 分析模型使用同一资源订阅，但不参与语音模型选择。 */
-export function modelCategory(entry: ModelEntry): "analysis" | "speech" {
-  return entry.backend === "emotion" ||
-    entry.backend === "asr" ||
-    entry.backend === "voice-analysis"
-    ? "analysis"
-    : "speech";
+export function modelCategory({ purpose }: ModelEntry) {
+  return purpose === "speech" || purpose === "design" ? purpose : "analysis";
+}
+
+/** Design constraints are static. Identity, devices and progress belong to the catalog row. */
+export function designEngine(entry: ModelEntry) {
+  if (entry.purpose !== "design" || !entry.design) return null;
+  return {
+    ...entry.design,
+    id: entry.model,
+    name: entry.name,
+    devices: entry.available_devices,
+    resource: entry.resource,
+    ready: entry.resource === "Ready",
+    missing_bytes: missingBytes(entry.resource),
+  };
+}
+
+export type DesignEngineEntry = NonNullable<ReturnType<typeof designEngine>>;
+
+export function designEngines(entries: ModelEntry[]) {
+  return entries.map(designEngine).filter((engine) => engine !== null);
 }
 
 export function analysisCapability(entry: ModelEntry) {
-  if (entry.backend === "asr") return msg`语音转写`;
-  if (entry.backend === "voice-analysis") {
+  if (entry.purpose === "asr") return msg`语音转写`;
+  if (entry.purpose === "voice_analysis") {
     if (entry.model === "speaker-ecapa") return msg`声线特征提取`;
     if (entry.model === "speaker-centers") return msg`真人声线特征库`;
     return entry.model === "speaker-age" ? msg`听感年龄` : msg`声音性别`;
@@ -89,30 +104,18 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 /** 该条目准备资源还需下载的字节量。 */
-export function missingBytes(state: ResourceState): number {
-  if (typeof state !== "string" && state.Missing) {
-    return state.Missing.missing_bytes ?? 0;
+export function missingBytes(state: ResourceState): number | null {
+  if (state === "Ready") return 0;
+  const transfer = state.Downloading ?? state.Paused;
+  if (transfer) {
+    const { total_bytes, downloaded_bytes } = transfer;
+    return total_bytes == null || downloaded_bytes == null
+      ? null
+      : Math.max(0, total_bytes - downloaded_bytes);
   }
-  if (typeof state !== "string" && state.Partial) {
-    return state.Partial.missing_bytes ?? 0;
-  }
-  if (typeof state !== "string" && state.Failed) {
-    return state.Failed.missing_bytes ?? 0;
-  }
-  if (typeof state !== "string" && state.Downloading) {
-    return Math.max(
-      0,
-      (state.Downloading.total_bytes ?? 0) -
-        (state.Downloading.downloaded_bytes ?? 0),
-    );
-  }
-  if (typeof state !== "string" && state.Paused) {
-    return Math.max(
-      0,
-      (state.Paused.total_bytes ?? 0) - (state.Paused.downloaded_bytes ?? 0),
-    );
-  }
-  return 0;
+  return (
+    (state.Missing ?? state.Partial ?? state.Failed)?.missing_bytes ?? null
+  );
 }
 
 export const resourceStateLabels = {

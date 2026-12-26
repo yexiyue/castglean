@@ -280,6 +280,8 @@ mod tests {
             updated_at: "1".into(),
         };
         let mut entry = ModelEntry {
+            purpose: crate::engine::ModelPurpose::Speech,
+            design: None,
             backend: "qwen".into(),
             model: "1.7b-base".into(),
             name: "test".into(),

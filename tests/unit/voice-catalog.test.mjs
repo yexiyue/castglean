@@ -3,13 +3,13 @@ import { test } from "vitest";
 import { presetVoiceCatalog, voiceRecordingSummary } from "../../src/lib/voices.ts";
 
 test("voice IDs stay visible when a filter removes a same-name sibling", () => {
-  const first = { backend: "one", model: "first", name: "First", voice_catalog: [
+  const first = { purpose: "speech", design: null, backend: "one", model: "first", name: "First", voice_catalog: [
     { id: "v1", name: "细雨" },
     { id: "v2", name: " 细雨 " },
     { id: "v3", name: "Winter" },
     { id: "v4", name: "ＷＩＮＴＥＲ" },
   ] };
-  const second = {backend: "two", model:"second", name:"Second", voice_catalog: [{id:"v1",name:"细雨"}]};
+  const second = {purpose: "speech", design: null, backend: "two", model:"second", name:"Second", voice_catalog: [{id:"v1",name:"细雨"}]};
   const catalog = presetVoiceCatalog([first,second]);
   assert.deepEqual(catalog.map(v=>v.showId),[true,true,true,true,false]);
   assert.equal(catalog.filter(v=>v.id==="v2")[0].showId,true);

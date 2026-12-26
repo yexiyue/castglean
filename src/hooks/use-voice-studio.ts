@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import {
   commands,
-  type DesignEngineEntry,
   events,
   type StudioJob,
   type StudioRequest,
@@ -27,8 +26,8 @@ export function useVoiceStudio() {
     jobs: [],
     candidates: [],
   });
-  const [engines, setEngines] = useState<DesignEngineEntry[]>([]);
-  const [hasCatalog, setHasCatalog] = useState(false);
+
+  const [hasSnapshot, setHasSnapshot] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [subscriptionError, setSubscriptionError] = useState(false);
@@ -44,10 +43,7 @@ export function useVoiceStudio() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [next, catalog] = await Promise.all([
-        commands.voiceStudioSnapshot(),
-        commands.listDesignEngines(),
-      ]);
+      const next = await commands.voiceStudioSnapshot();
       if (mounted.current && current === generation.current) {
         operations.rememberJobs(next.jobs);
         setSnapshot((old) => ({
@@ -62,8 +58,8 @@ export function useVoiceStudio() {
           ),
           candidates: next.candidates,
         }));
-        setEngines(catalog);
-        setHasCatalog(true);
+
+        setHasSnapshot(true);
       }
     } catch (cause) {
       if (mounted.current && current === generation.current) setLoadError(true);
@@ -160,8 +156,8 @@ export function useVoiceStudio() {
   };
   return {
     ...snapshot,
-    engines,
-    hasCatalog,
+
+    hasSnapshot,
     error,
     loadError,
     retryLoad: () => {
@@ -174,8 +170,8 @@ export function useVoiceStudio() {
     pending:
       pending ||
       [...operations.entries.keys()].some((key) => key.startsWith("studio:")),
-    loading: loading && !hasCatalog,
-    refreshing: loading && hasCatalog,
+    loading: loading && !hasSnapshot,
+    refreshing: loading && hasSnapshot,
     desktop,
     refresh,
     run,

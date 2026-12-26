@@ -111,10 +111,6 @@ async fn execute(
         .to_owned();
     let studio = VoiceStudio::at_registry(&registry, &voices).map_err(|e| e.to_string())?;
     match &job.request {
-        StudioRequest::PrepareDesign { engine } => {
-            super::preparation::run(app, job.id, &studio, &registry, engine, cancel).await?;
-            Ok(JobOutput::default())
-        }
         StudioRequest::Design {
             engine,
             device,

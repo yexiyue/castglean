@@ -17,7 +17,7 @@ use super::{
     config::{EngineSettingsView, SettingsRevision},
     events::ModelResourceUpdate,
     inventory,
-    preparation::{Target, status},
+    preparation::{Target, peak_additional_bytes, status},
 };
 
 mod channel;
@@ -85,8 +85,22 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
         let mut settings_receipts = super::config::SettingsReceipts::default();
         let mut settings_revision = SettingsRevision::default();
         let pending: PendingStarts = Default::default();
+        // ASR is CPU-only and Send. Blocking inference never occupies the engine inbox.
+        let mut transcriber =
+            std::sync::Arc::new(std::sync::Mutex::new(super::asr::Session::default()));
         let studio_gate = Rc::new(tokio::sync::Semaphore::new(1));
         while let Some(request) = rx.recv().await {
+            // Evict idle ASR weights before loading other large models. An accepted
+            // transcription owns its session until the blocking worker returns.
+            if matches!(
+                &request,
+                EngineRequest::Studio(_)
+                    | EngineRequest::ChapterAudio { .. }
+                    | EngineRequest::Verify { .. }
+                    | EngineRequest::UpdateSettings { .. }
+            ) {
+                transcriber = Default::default();
+            }
             match request {
                 EngineRequest::Plan {
                     backend,
@@ -209,6 +223,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                 EngineRequest::TranscribeAudio { wav, reply } => {
                     let app = app.clone();
                     let gate = studio_gate.clone();
+                    let session = transcriber.clone();
                     tokio::task::spawn_local(async move {
                         let Ok(_permit) = gate.acquire().await else {
                             respond(reply, Err("引擎线程已停止".into()));
@@ -222,7 +237,10 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                             }
                         };
                         let result = tokio::task::spawn_blocking(move || {
-                            super::asr::transcribe_wav(&cache, &wav)
+                            session
+                                .lock()
+                                .map_err(|_| anyhow::anyhow!("transcription session unavailable"))?
+                                .transcribe(&cache, &wav)
                         })
                         .await
                         .map_err(|error| error.to_string())
@@ -236,6 +254,8 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                     model,
                     reply,
                 } => {
+                    let (owner, variant) = super::designs::resource_id(&backend, &model);
+                    let (backend, model) = (owner.to_owned(), variant.to_owned());
                     if cancel_pending(&pending, &backend, &model).await {
                         respond(reply, Ok(true));
                         continue;
@@ -269,6 +289,8 @@ fn schedule_prepare(
             return;
         }
     };
+    let (owner, _) = super::designs::resource_id(&backend, model.as_deref().unwrap_or_default());
+    let backend = owner.to_owned();
     let key = (backend.clone(), resolved.id().to_owned());
     if pending.borrow().contains_key(&key) {
         respond(reply, Ok(PrepareOutcome::AlreadyPreparing));
@@ -322,7 +344,9 @@ fn schedule_verification(
             respond(reply, Err(error.to_string()));
         }
         Ok(resolved) => {
-            let key = (backend, resolved.id().to_owned());
+            let (owner, _) =
+                super::designs::resource_id(&backend, model.as_deref().unwrap_or_default());
+            let key = (owner.to_owned(), resolved.id().to_owned());
             if tasks.borrow().contains_key(&key) {
                 respond(reply, Err("模型任务正在运行".into()));
                 return;
@@ -340,8 +364,10 @@ fn schedule_verification(
                 let result = resolved.verify().await;
                 if result.is_err() {
                     let state = app.state::<EngineState>();
-                    if super::is_analysis_backend(&task_key.0) {
-                        *state.analysis_memo.lock().await = None;
+                    if super::is_analysis_backend(&task_key.0)
+                        || task_key.0 == super::designs::BACKEND
+                    {
+                        *state.auxiliary_memo.lock().await = None;
                     } else {
                         *state.catalog_memo.lock().await = None;
                     }
@@ -365,7 +391,7 @@ async fn begin_prepare(
     tasks: &LocalTasks,
     backend: String,
     registry: talechime::Registry,
-    mut resolved: Target,
+    resolved: Target,
     fingerprint: String,
 ) -> Result<PrepareOutcome, String> {
     if app.state::<crate::voices::studio::StudioState>().active() {
@@ -387,7 +413,7 @@ async fn begin_prepare(
     }
 
     let config = state.download_config().map_err(|_| "无法读取资源设置")?;
-    let inventory = resolved
+    let (inventory, transfer) = resolved
         .plan_download(&registry, &config)
         .await
         .map_err(|_| "无法计算资源准备计划")?;
@@ -417,11 +443,12 @@ async fn begin_prepare(
     let progress_total = prior_total.max(missing_total);
     let ready_before = progress_total.saturating_sub(missing_total);
     if missing_total == 0 {
+        ModelResourceUpdate::state(backend, model_id, ResourceState::Ready).publish(app)?;
         return Ok(PrepareOutcome::AlreadyReady);
     }
     // Paused progress is historical, and its temporary files may have been
     // removed or invalidated. Only the current inventory is authoritative.
-    if let Some(outcome) = space_check(&state, resolved.peak_additional_bytes(missing_total)) {
+    if let Some(outcome) = space_check(&state, peak_additional_bytes(missing_total)) {
         return Ok(outcome);
     }
 
@@ -474,7 +501,7 @@ async fn begin_prepare(
             .with_metrics(metrics)
             .publish_for(&app, task_id);
         });
-        let (result, ()) = tokio::join!(resolved.prepare_resources(tx), forward);
+        let (result, ()) = tokio::join!(transfer.prepare(tx), forward);
 
         let result = match result {
             Ok(()) => status(&registry, &task_backend, &task_model).await,

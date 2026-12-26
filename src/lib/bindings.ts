@@ -185,7 +185,6 @@ export const commands = {
 	recommendCloneModel: (duration: number | null) => __TAURI_INVOKE<SpeechModelKey | null>("recommend_clone_model", { duration }),
 	speechModelOrder: (language: Language) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order", { language }),
 	speechModelOrderSave: (language: Language, order: SpeechModelKey[] | null, preference: SpeechPreference | null) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order_save", { language, order, preference }),
-	listDesignEngines: () => __TAURI_INVOKE<DesignEngineEntry_Serialize[]>("list_design_engines"),
 	voiceStudioSnapshot: () => __TAURI_INVOKE<StudioSnapshot_Serialize>("voice_studio_snapshot"),
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
 	cancelVoiceJob: (id: number) => __TAURI_INVOKE<null>("cancel_voice_job", { id }),
@@ -1260,6 +1259,24 @@ export type DeleteLibraryVoiceError_Serialize = { kind: "busy" } | { kind: "unav
 /**  Source that produced a suggested voice description. */
 export type DescriptionSource = "llm" | "template";
 
+export type DesignCapabilities = DesignCapabilities_Serialize | DesignCapabilities_Deserialize;
+
+export type DesignCapabilities_Deserialize = {
+	reuses_synthesis_model: boolean,
+	text_max_chars: number,
+	description_max_chars?: number | null,
+	description_max_bytes: number,
+	forbid_parentheses: boolean,
+};
+
+export type DesignCapabilities_Serialize = {
+	reuses_synthesis_model: boolean,
+	text_max_chars: number,
+	description_max_chars: number | null,
+	description_max_bytes: number,
+	forbid_parentheses: boolean,
+};
+
 /**  A design draft suggested for a target; the engine hint is advisory. */
 export type DesignDraft = DesignDraft_Serialize | DesignDraft_Deserialize;
 
@@ -1273,36 +1290,6 @@ export type DesignDraft_Deserialize = {
 export type DesignDraft_Serialize = {
 	engine: string | null,
 	prompt: string,
-};
-
-export type DesignEngineEntry = DesignEngineEntry_Serialize | DesignEngineEntry_Deserialize;
-
-export type DesignEngineEntry_Deserialize = {
-	id: string,
-	name: string,
-	devices: InferenceDevice[],
-	ready: boolean,
-	resource: ResourceState_Deserialize,
-	missing_bytes: number | null,
-	reuses_synthesis_model: boolean,
-	text_max_chars: number,
-	description_max_chars?: number | null,
-	description_max_bytes: number,
-	forbid_parentheses: boolean,
-};
-
-export type DesignEngineEntry_Serialize = {
-	id: string,
-	name: string,
-	devices: InferenceDevice[],
-	ready: boolean,
-	resource: ResourceState_Serialize,
-	missing_bytes: number | null,
-	reuses_synthesis_model: boolean,
-	text_max_chars: number,
-	description_max_chars: number | null,
-	description_max_bytes: number,
-	forbid_parentheses: boolean,
 };
 
 export type DesktopPlatform = "macos" | "windows" | "linux";
@@ -1933,6 +1920,8 @@ export type ModelEntry = ModelEntry_Serialize | ModelEntry_Deserialize;
 
 /**  模型中心的一个条目：真实构建支持 + 真实资源状态。 */
 export type ModelEntry_Deserialize = {
+	purpose: ModelPurpose,
+	design?: DesignCapabilities_Deserialize | null,
 	backend: string,
 	model: string,
 	name: string,
@@ -1951,6 +1940,8 @@ export type ModelEntry_Deserialize = {
 
 /**  模型中心的一个条目：真实构建支持 + 真实资源状态。 */
 export type ModelEntry_Serialize = {
+	purpose: ModelPurpose,
+	design: DesignCapabilities_Serialize | null,
 	backend: string,
 	model: string,
 	name: string,
@@ -1984,6 +1975,9 @@ export type ModelPreparationPlan_Serialize = {
 	cache_dir: string,
 	available_bytes: number | null,
 };
+
+/**  Host classification is explicit. Consumers never infer a model's role from an SDK id. */
+export type ModelPurpose = "speech" | "emotion" | "asr" | "voice_analysis" | "design";
 
 export type ModelReasoning = {
 	protocol: LlmProtocol,
@@ -2865,7 +2859,6 @@ export type StudioJob_Deserialize = {
 	request: StudioRequest_Deserialize,
 	state: JobState,
 	stage: string,
-	resource?: ResourceState_Deserialize | null,
 	error?: string | null,
 	candidate?: string | null,
 	audio?: string | null,
@@ -2877,7 +2870,6 @@ export type StudioJob_Serialize = {
 	request: StudioRequest_Serialize,
 	state: JobState,
 	stage: string,
-	resource: ResourceState_Serialize | null,
 	error: string | null,
 	candidate: string | null,
 	audio: string | null,
@@ -2885,9 +2877,9 @@ export type StudioJob_Serialize = {
 
 export type StudioRequest = StudioRequest_Serialize | StudioRequest_Deserialize;
 
-export type StudioRequest_Deserialize = { kind: "prepare_design"; engine: string } | { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style?: string | null };
+export type StudioRequest_Deserialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style?: string | null };
 
-export type StudioRequest_Serialize = { kind: "prepare_design"; engine: string } | { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style: string | null };
+export type StudioRequest_Serialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style: string | null };
 
 export type StudioSnapshot = StudioSnapshot_Serialize | StudioSnapshot_Deserialize;
 

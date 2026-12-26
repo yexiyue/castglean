@@ -49,9 +49,6 @@ pub(crate) enum VoiceSelection {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum StudioRequest {
-    PrepareDesign {
-        engine: String,
-    },
     Design {
         engine: String,
         device: InferenceDevice,
@@ -97,7 +94,6 @@ pub(crate) struct StudioJob {
     pub request: StudioRequest,
     pub state: JobState,
     pub stage: String,
-    pub resource: Option<crate::engine::ResourceState>,
     pub error: Option<String>,
     pub candidate: Option<String>,
     pub audio: Option<String>,

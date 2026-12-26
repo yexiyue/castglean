@@ -3,7 +3,7 @@ import {test} from "vitest";
 import {planResources,prepareModels,assertCurrent} from "../../src/lib/casting-preparation.ts";
 
 function fixture() {
-  const model={backend:"qwen",model:"base",name:"Qwen Base",available_devices:["Cpu"],capabilities:{reference_cloning:true}};
+  const model={ purpose: "speech", design: null,backend:"qwen",model:"base",name:"Qwen Base",available_devices:["Cpu"],capabilities:{reference_cloning:true}};
   const voice={id:"narrator-01",models:["qwen/base"],bytes:50,terms:"fixture",attribution:"recording",installed:false};
   const narrator = {kind:"narrator"};
   const hero = {kind:"character",character_id:"hero"};

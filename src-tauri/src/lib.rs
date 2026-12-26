@@ -208,7 +208,6 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             tts_routing::cloning::recommend_clone_model,
             tts_routing::order::speech_model_order,
             tts_routing::order::speech_model_order_save,
-            engine::designs::list_design_engines,
             voices::studio::commands::voice_studio_snapshot,
             voices::studio::commands::start_voice_job,
             voices::studio::commands::cancel_voice_job,
@@ -353,10 +352,7 @@ pub fn run() {
             desktop_updates::start(app.handle());
             let cold_start_ms = boot.elapsed().as_millis() as u64;
             telemetry::on_startup_complete(app.handle(), cold_start_ms);
-            tracing::info!(
-                event = "startup_complete",
-                duration_ms = cold_start_ms
-            );
+            tracing::info!(event = "startup_complete", duration_ms = cold_start_ms);
             Ok(())
         })
         .invoke_handler(move |invoke| {
