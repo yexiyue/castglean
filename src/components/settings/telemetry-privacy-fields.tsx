@@ -39,7 +39,7 @@ export function TelemetryPrivacyFields({
           </FieldLabel>
           <FieldDescription>
             <Trans>
-              仅记录脱敏的引导进度、功能使用频次、模型下载与合成耗时，帮助改进体验。默认关闭。
+              向 PostHog 发送引导进度、功能使用频次、模型下载与合成耗时。新安装默认开启。
             </Trans>
           </FieldDescription>
         </FieldContent>
@@ -62,7 +62,7 @@ export function TelemetryPrivacyFields({
           </FieldLabel>
           <FieldDescription>
             <Trans>
-              在崩溃、模型准备或合成失败时发送脱敏错误类型与分类代码，不含正文、路径或凭据。默认关闭。
+              向 PostHog 发送脱敏错误类型与分类代码，不含正文、路径或凭据。新安装默认开启。
             </Trans>
           </FieldDescription>
         </FieldContent>

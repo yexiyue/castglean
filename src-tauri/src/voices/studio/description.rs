@@ -104,7 +104,10 @@ fn template_zh(analysis: VoiceAnalysis, traits: &[String]) -> String {
                 VoiceGender::Male => "男声",
                 VoiceGender::Female => "女声",
             };
-            parts.push(format!("{age}{gender_word}（听感约 {} 岁）", age_range_str(band)));
+            parts.push(format!(
+                "{age}{gender_word}（听感约 {} 岁）",
+                age_range_str(band)
+            ));
         }
         (None, Some(gender)) => {
             parts.push(match gender {
@@ -248,7 +251,10 @@ fn build_prompt(
         11.. => "wide pitch variation",
         _ => "moderate pitch variation",
     };
-    facts.push(format!("Intonation span: {span_desc} ({} st)", analysis.span));
+    facts.push(format!(
+        "Intonation span: {span_desc} ({} st)",
+        analysis.span
+    ));
     let balance_desc = if analysis.balance <= -20 {
         "low-leaning / warmer (less high frequency)"
     } else if analysis.balance >= -14 {

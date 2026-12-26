@@ -1,5 +1,4 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import {
@@ -9,6 +8,7 @@ import {
   SparklesIcon,
   XIcon,
 } from "@/components/icons";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +18,7 @@ import {
   type StagedReferenceAudio,
   type VoiceAnalysis,
 } from "@/lib/bindings";
-import { ASR_MODEL_ID } from "@/lib/models";
+import type { ModelEntry } from "@/lib/models";
 import type { StudioOperationRegistry } from "@/lib/studio-operations";
 import { InlineVoicePreview } from "./inline-voice-preview";
 import { VoiceAnalysisLine } from "./voice-analysis";
@@ -53,9 +53,12 @@ type ReferenceRecordingFormProps = {
   operations: StudioOperationRegistry;
   asrReady: boolean;
   asrKnown: boolean;
+  asrModel?: ModelEntry;
   llmReady: boolean;
   hasVoiceClassifier: boolean;
+  voiceAnalysisModel?: ModelEntry | null;
   analysisModelsKnown: boolean;
+  onRefreshModels?: () => void;
   stagedAudio: StagedReferenceAudio | null;
   onStagedAudioChange: (next: StagedReferenceAudio | null) => void;
 };
@@ -71,9 +74,12 @@ export function ReferenceRecordingForm({
   operations,
   asrReady,
   asrKnown,
+  asrModel,
   llmReady,
   hasVoiceClassifier,
+  voiceAnalysisModel,
   analysisModelsKnown,
+  onRefreshModels,
   stagedAudio,
   onStagedAudioChange,
 }: ReferenceRecordingFormProps) {
@@ -438,19 +444,15 @@ export function ReferenceRecordingForm({
           </p>
         )}
         {asrKnown && !asrReady && (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            <Trans>
-              本地语音识别模型未就绪，可直接手动填写转写，或前往{" "}
-              <Link
-                to="/models"
-                search={{ model: ASR_MODEL_ID }}
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                模型中心
-              </Link>{" "}
-              准备 Qwen3-ASR 以启用自动识别。
-            </Trans>
-          </p>
+          <InlineModelPrompt
+            entry={asrModel}
+            onReady={onRefreshModels}
+            description={
+              <Trans>
+                下载 Qwen3-ASR 即可自动识别参考录音文本，也可以直接手动填写。
+              </Trans>
+            }
+          />
         )}
       </Field>
 
@@ -568,19 +570,15 @@ export function ReferenceRecordingForm({
           </p>
         )}
         {stagedAudio && analysisModelsKnown && !hasVoiceClassifier && (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            <Trans>
-              未准备性别与年龄分析模型，当前仅使用基础声学特征；可前往{" "}
-              <Link
-                to="/models"
-                search={{ model: "voice-analysis/speaker-gender" }}
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                模型中心
-              </Link>{" "}
-              按需准备。
-            </Trans>
-          </p>
+          <InlineModelPrompt
+            entry={voiceAnalysisModel}
+            onReady={onRefreshModels}
+            description={
+              <Trans>
+                下载声音特征模型即可自动识别性别与听感年龄，当前仅使用基础声学特征。
+              </Trans>
+            }
+          />
         )}
       </Field>
 

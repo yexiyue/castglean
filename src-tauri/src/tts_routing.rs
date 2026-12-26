@@ -1,5 +1,6 @@
 //! Local TTS preference evidence and device-aware recommendations.
 pub(crate) mod cloning;
+pub(crate) mod hardware;
 mod observations;
 pub(crate) mod order;
 pub(crate) mod policy;
@@ -27,6 +28,7 @@ mod test_support {
     pub(super) fn model(backend: &str, model: &str, resource: ResourceState) -> ModelEntry {
         ModelEntry {
             purpose: crate::engine::ModelPurpose::Speech,
+            technical_spec: None,
             design: None,
             backend: backend.into(),
             model: model.into(),

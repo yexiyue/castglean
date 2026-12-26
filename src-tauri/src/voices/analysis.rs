@@ -209,8 +209,10 @@ pub(crate) fn analyze_wav(
             }
         }
     }
-    let mut row =
-        VoiceAnalysis::merge(castglean_voice_analysis::analyze(wav, &mut classifiers)?, None);
+    let mut row = VoiceAnalysis::merge(
+        castglean_voice_analysis::analyze(wav, &mut classifiers)?,
+        None,
+    );
     if let Some(cache) = cache
         && ENCODER.present(cache)
         && LABELS.present(cache)
@@ -290,7 +292,13 @@ pub(crate) async fn analyze_library_voices(
     if ids.is_empty() || ids.len() > 128 {
         return Err(VoiceError::new(VoiceFailure::LimitExceeded));
     }
+    let usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()
+        .map_err(|_| VoiceError::new(VoiceFailure::Busy))?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _usage = usage;
         let state = app.state::<VoiceState>();
         let _guard = state
             .analysis

@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { Channel, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ModelResourceMessage, ModelResourceUpdate } from "@/lib/bindings";
@@ -100,7 +101,7 @@ function readResources(cacheChanged: boolean): Promise<void> {
         for (const update of message.updates)
           latest.set(modelId(update), update);
         publish({
-          entries: message.entries.map((entry) => displayModel(entry)),
+          entries: message.entries,
           hasSnapshot: true,
           loading: false,
           error: null,
@@ -156,6 +157,7 @@ function readResources(cacheChanged: boolean): Promise<void> {
 export function useModelResources(
   scope: "speech" | "analysis" | "all" = "speech",
 ): ModelResources {
+  const { i18n } = useLingui();
   const snapshot = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
     if (!initialized) {
@@ -164,12 +166,11 @@ export function useModelResources(
     }
   }, []);
   return useMemo(() => {
-    if (scope === "all") return snapshot;
-    const entries = snapshot.entries.filter(
-      (entry) => modelCategory(entry) === scope,
-    );
+    const entries = snapshot.entries
+      .filter((entry) => scope === "all" || modelCategory(entry) === scope)
+      .map((entry) => displayModel(entry, i18n));
     return { ...snapshot, entries };
-  }, [scope, snapshot]);
+  }, [scope, snapshot, i18n]);
 }
 
 if (import.meta.hot) {

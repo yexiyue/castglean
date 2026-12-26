@@ -7,7 +7,7 @@ test("a prepared voice model explains a temporary memory constraint without prom
   try {
     const url = "http://localhost:1437/settings?fixture=desktop&section=speech&roleVoices=1";
     await page.goto(url);
-    const model = page.getByRole("listitem").filter({hasText: "VoxCPM 2B Q8"});
+    const model = page.getByRole("listitem").filter({hasText: "VoxCPM 2"});
     await expect(model).toContainText("支持朗读语气");
     await expect(page.getByRole("listitem").filter({hasText:"Kokoro"})).not.toContainText("Candle/ORT CPU");
     await page.goto(url + "&voiceMemoryLimit=1");

@@ -266,6 +266,11 @@ async fn admit_audio(
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _admission =
         crate::desktop_updates::admit(gate.inner()).map_err(|()| ChapterAudioError::Busy)?;
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()
+        .map_err(|_| ChapterAudioError::Busy)?;
     // 串行化“检查活动任务 → 写入新任务”，同一时间只允许一个启动路径。
     let _starting = state.starting.lock().await;
     store::reconcile_idle(&db, &state).await?;

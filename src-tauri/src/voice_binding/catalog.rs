@@ -178,6 +178,7 @@ impl CatalogSnapshot {
             "",
             Language::Chinese,
             PresetUse::Suggest,
+            tts_routing::hardware::detect_profile().await.tier,
         )
         .await;
         ready.set_priority(&tts_routing::model_priority(app));

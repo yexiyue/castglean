@@ -180,6 +180,13 @@ export const commands = {
 	dismissVoiceTransfer: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_transfer", { id }),
 	releaseVoiceSelection: (id: number) => __TAURI_INVOKE<null>("release_voice_selection", { id }),
 	listModels: (backend: string | null, model: string | null) => __TAURI_INVOKE<ModelEntry_Serialize[]>("list_models", { backend, model }),
+	/**
+	 *  Interrupted ranges can exist even if no full snapshot file was published.
+	 *  Only probe the selected detail. Do not issue or replace a confirmation.
+	 */
+	hasModelResidue: (backend: string, model: string) => __TAURI_INVOKE<boolean>("has_model_residue", { backend, model }),
+	planModelRemoval: (backend: string, model: string) => __TAURI_INVOKE<ModelRemoval_Serialize>("plan_model_removal", { backend, model }),
+	removeModel: (backend: string, model: string, token: string) => __TAURI_INVOKE<ModelRemoval_Serialize>("remove_model", { backend, model, token }),
 	ttsRecommend: (projectId: string | null, chapterId: string | null, device: ChapterAudioDeviceChoice | null, language: Language | null) => __TAURI_INVOKE<Recommendation_Serialize>("tts_recommend", { projectId, chapterId, device, language }),
 	/**  Local hint only. Studio revalidates the actual audio and model on submission. */
 	recommendCloneModel: (duration: number | null) => __TAURI_INVOKE<SpeechModelKey | null>("recommend_clone_model", { duration }),
@@ -1164,6 +1171,29 @@ export type ComparisonView_Serialize = {
 
 export type ComparisonVote = "a" | "b" | "tie";
 
+/**
+ *  Coarse compute/bandwidth tier used to pick the highest-quality model that
+ *  still synthesizes smoothly on this machine.
+ */
+export type ComputeTier =
+/**  Low available memory (< 3 GiB), unknown memory budget, or < 6 GB VRAM. */
+"compact" |
+/**
+ *  Apple Silicon base chips (M1-M4), Intel Mac, CPU-only Windows/Linux, or
+ *  entry-level GPUs (6 GB VRAM / older architectures).
+ */
+"standard" |
+/**
+ *  Apple Silicon M1-M3 Pro (150-200 GB/s), or mid-range NVIDIA RTX GPUs
+ *  (e.g. RTX 3060 / 4060 / 5060 with >= 8 GB VRAM).
+ */
+"high" |
+/**
+ *  Apple Silicon M4+ Pro / any Max / any Ultra (>= 273 GB/s), or high-end
+ *  NVIDIA RTX GPUs (e.g. RTX 3080 12GB / 3090 / 4070+ / 5060 Ti 16GB / 5070+).
+ */
+"ultra";
+
 export type Configuration = Configuration_Serialize | Configuration_Deserialize;
 
 export type Configuration_Deserialize = {
@@ -1307,6 +1337,26 @@ export type DesktopUpdateStatus = DesktopUpdateStatus_Serialize | DesktopUpdateS
 export type DesktopUpdateStatus_Deserialize = { status: "idle" } | { status: "disabled" } | { status: "checking" } | { status: "current" } | { status: "available"; offer: UpdateOffer } | { status: "downloading"; offer: UpdateOffer; received: number; total?: number | null } | { status: "ready"; offer: UpdateOffer } | { status: "installing"; offer: UpdateOffer } | { status: "failed"; problem: UpdateProblem; offer?: UpdateOffer | null };
 
 export type DesktopUpdateStatus_Serialize = { status: "idle" } | { status: "disabled" } | { status: "checking" } | { status: "current" } | { status: "available"; offer: UpdateOffer } | { status: "downloading"; offer: UpdateOffer; received: number; total: number | null } | { status: "ready"; offer: UpdateOffer } | { status: "installing"; offer: UpdateOffer } | { status: "failed"; problem: UpdateProblem; offer: UpdateOffer | null };
+
+export type DeviceProfile = DeviceProfile_Serialize | DeviceProfile_Deserialize;
+
+export type DeviceProfile_Deserialize = {
+	chipName?: string | null,
+	accelerator: InferenceDevice,
+	tier: ComputeTier,
+	totalRamGb?: number | null,
+	availableRamGb?: number | null,
+	gpuVramGb?: number | null,
+};
+
+export type DeviceProfile_Serialize = {
+	chipName: string | null,
+	accelerator: InferenceDevice,
+	tier: ComputeTier,
+	totalRamGb: number | null,
+	availableRamGb: number | null,
+	gpuVramGb: number | null,
+};
 
 /**  诊断相关的稳定失败码；界面按码映射文案，不透出底层错误。 */
 export type DiagnosticsError = "Unavailable" | "PreviewExpired" | "WriteFailed";
@@ -1925,6 +1975,7 @@ export type ModelEntry_Deserialize = {
 	backend: string,
 	model: string,
 	name: string,
+	technical_spec?: string | null,
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
 	voice_catalog: PresetVoice_Deserialize[],
@@ -1945,6 +1996,7 @@ export type ModelEntry_Serialize = {
 	backend: string,
 	model: string,
 	name: string,
+	technical_spec?: string,
 	compiled_devices: InferenceDevice[],
 	available_devices: InferenceDevice[],
 	voice_catalog: PresetVoice_Serialize[],
@@ -1983,6 +2035,24 @@ export type ModelReasoning = {
 	protocol: LlmProtocol,
 	modelId: string,
 	choices: ReasoningSetting[],
+};
+
+export type ModelRemoval = ModelRemoval_Serialize | ModelRemoval_Deserialize;
+
+export type ModelRemoval_Deserialize = {
+	token: string,
+	path: string,
+	bytes: number | null,
+	remaining: number | null,
+	alias?: string | null,
+};
+
+export type ModelRemoval_Serialize = {
+	token: string,
+	path: string,
+	bytes: number | null,
+	remaining: number | null,
+	alias: string | null,
 };
 
 export type ModelResourceMessage = ModelResourceMessage_Serialize | ModelResourceMessage_Deserialize;
@@ -2154,6 +2224,7 @@ export type PreflightReport_Deserialize = {
 	os: string,
 	arch: string,
 	metalSupported: boolean,
+	deviceProfile: DeviceProfile_Deserialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
 	official: EndpointProbe_Deserialize,
@@ -2165,6 +2236,7 @@ export type PreflightReport_Serialize = {
 	os: string,
 	arch: string,
 	metalSupported: boolean,
+	deviceProfile: DeviceProfile_Serialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
 	official: EndpointProbe_Serialize,
@@ -2396,6 +2468,7 @@ export type Recommendation_Deserialize = {
 	preference: SpeechPreference,
 	reason?: SpeechReason | null,
 	language: Language,
+	deviceProfile: DeviceProfile_Deserialize,
 	readyVoice?: VoiceRef | null,
 	primary?: RecommendedModel_Deserialize | null,
 	lighter?: RecommendedModel_Deserialize | null,
@@ -2406,6 +2479,7 @@ export type Recommendation_Serialize = {
 	preference: SpeechPreference,
 	reason: SpeechReason | null,
 	language: Language,
+	deviceProfile: DeviceProfile_Serialize,
 	readyVoice: VoiceRef | null,
 	primary: RecommendedModel_Serialize | null,
 	lighter: RecommendedModel_Serialize | null,
@@ -2480,6 +2554,8 @@ export type RejectedEntry_Serialize = {
 	voiceKey: string,
 	reason: string,
 };
+
+export type RemovalError = "Busy" | "Unsafe" | "Changed" | "Failed";
 
 /**
  *  资源状态：盘点事实（权威）+ 任务视图（下载中/失败，经事件流推送）。
@@ -3077,10 +3153,10 @@ export type TargetUsageView = {
 	totalSegments: number,
 };
 
-/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+/**  宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。 */
 export type TelemetryPreferences = TelemetryPreferences_Serialize | TelemetryPreferences_Deserialize;
 
-/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+/**  宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。 */
 export type TelemetryPreferences_Deserialize = {
 	analyticsEnabled?: boolean,
 	errorReportingEnabled?: boolean,
@@ -3088,7 +3164,7 @@ export type TelemetryPreferences_Deserialize = {
 	installId?: string | null,
 };
 
-/**  宿主持久化的遥测隐私偏好，默认全部关闭。 */
+/**  宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。 */
 export type TelemetryPreferences_Serialize = {
 	analyticsEnabled: boolean,
 	errorReportingEnabled: boolean,

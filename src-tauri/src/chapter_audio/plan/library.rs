@@ -281,6 +281,7 @@ mod tests {
         };
         let mut entry = ModelEntry {
             purpose: crate::engine::ModelPurpose::Speech,
+            technical_spec: None,
             design: None,
             backend: "qwen".into(),
             model: "1.7b-base".into(),

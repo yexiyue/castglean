@@ -1,6 +1,6 @@
 //! Only comparable release measurements belong here. Legacy local timing
 //! aggregates have no language key and cannot establish real-time performance.
-use super::{Language, Purpose, policy::CompatibilityEvidence};
+use super::{Language, Purpose, hardware::ComputeTier, policy::CompatibilityEvidence};
 use crate::{
     app_state::speech::SpeechPreference,
     engine::{InferenceDevice, ModelEntry},
@@ -88,11 +88,13 @@ impl Metrics {
         mode: SpeechPreference,
         evidence: Option<CompatibilityEvidence>,
         device: InferenceDevice,
+        tier: ComputeTier,
+        min_tier: ComputeTier,
     ) -> (Rank, SpeechReason) {
         use SpeechPreference::*;
         let rtf = self.rtf.unwrap_or(u32::MAX);
         let quality = Reverse(self.score);
-        let expressive = evidence.is_some_and(|e| e.preferred(device));
+        let expressive = evidence.is_some_and(|e| e.preferred(device, tier, min_tier));
         let compact = evidence == Some(CompatibilityEvidence::Compact);
         let (fallback, reason) = if mode == Speed && compact {
             (0, SpeechReason::Compact)

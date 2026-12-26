@@ -1,6 +1,8 @@
 # CastGlean 桌面有声书工作台企划
 
-[本地模型](../knowledge/plans/local-model-boundaries.md)共用资源目录与下载确认。在线 LLM 可单独配置，跳过设置仍可导入。
+模型详情可单独移除合成、设计、情绪、转写及声线模型的独占资源。确认前检查缓存路径和共用入口。设置中的应用缓存清理范围保持不变。见[删除流程](../../openspec/changes/add-model-removal/design.md)。
+
+[本地模型](../knowledge/plans/local-model-boundaries.md)共用资源目录与下载确认。模型中心、音色设计和朗读选择统一使用[模型短名](../../src-tauri/src/engine/names.rs)。Qwen3 朗读保留规模和用途，版本、量化和推理框架等规格可在「模型详情 → 技术详情」查看。在线 LLM 可单独配置，跳过设置仍可导入。
 
 [CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 已公开。首版的系统拦截风险与平台范围见[发布说明](../../.github/release-notes/v0.1.0.md)。
 

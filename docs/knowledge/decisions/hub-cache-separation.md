@@ -1,5 +1,7 @@
 # Hub 缓存与应用数据分离
 
+2026-12-26 更新。下文 11 月关于不提供删除的决定已由[单模型回收提案](../../../openspec/changes/add-model-removal/proposal.md)替代。应用缓存清理仍不涉及 Hub。设计和合成有时是同一资源的两个入口，确认时必须展示另一入口，完成后通过同一事件序号更新两行。不同资源共用的编解码器则必须保留。见[身份映射](../../../src-tauri/src/engine/designs.rs)、[删除命令](../../../src-tauri/src/engine/removal.rs)及[验证清单](../../../openspec/changes/add-model-removal/tasks.md)。
+
 2026-12-26 补充。五类本地模型均由 TaleChime 解析共享 Hub 缓存，应用负责下载确认与任务恢复。见[资源归属](../plans/local-model-boundaries.md)。
 
 2026-11-12，实施中。TaleChime 的固定模型清单按仓库、revision、文件名和 SHA-256 解析共享 Hub 缓存，加载器直接消费资源路径；CastGlean 不再组装模型目录。旧 Hub 缓存下的 `castglean/` 不自动读取、迁移或删除。各模型与识别、音色设计入口已接入固定资源，见[活动变更](../../../openspec/changes/archive/2026-11-19-use-hf-cache-directly/tasks.md)及相邻 TaleChime 同名变更。

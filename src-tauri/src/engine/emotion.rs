@@ -16,6 +16,7 @@ pub(super) async fn entry(state: &super::EngineState) -> anyhow::Result<ModelEnt
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
     Ok(ModelEntry {
         purpose: super::ModelPurpose::Emotion,
+        technical_spec: None,
         design: None,
         backend: BACKEND.into(),
         model: MODEL.into(),

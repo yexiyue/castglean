@@ -24,6 +24,10 @@ import {
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { usePreparationControls } from "@/components/models/prepare-actions";
 import {
+  ModelRecommendationBlockers,
+  type RecommendationKind,
+} from "@/components/models/speech-recommendation";
+import {
   LlmConnectionList,
   LlmConnectionSkeletons,
 } from "@/components/settings/llm-connection-browser";
@@ -43,24 +47,35 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
 
+import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
 import {
   invalidateModelCache,
   useModelResources,
 } from "@/hooks/use-model-resources";
+import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
 
-import type { PreflightReport } from "@/lib/bindings";
+import type {
+  ComputeTier,
+  DeviceProfile,
+  InferenceDevice,
+  Language,
+  PreflightReport,
+} from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
 import { desktop } from "@/lib/local-projects";
 import {
+  findModel,
+  formatBytes,
   type ModelEntry,
-  modelCategory,
   modelId,
+  synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
 import { captureAnalyticsEvent } from "@/lib/telemetry";
@@ -96,19 +111,16 @@ function isValidEndpointUrl(value: string): boolean {
   }
 }
 
-function sortSpeechModels(
-  entries: readonly ModelEntry[],
-  preferMetal: boolean,
-): ModelEntry[] {
-  const priority = (entry: ModelEntry): number => {
-    const isVoxcpm = entry.backend === "voxcpm";
-    const isQwen = entry.backend === "qwen";
-    const base = isVoxcpm ? 0 : isQwen ? 10 : 50;
-    const hasMetal = entry.available_devices.includes("Metal");
-    const metalBoost = preferMetal && hasMetal ? 0 : 2;
-    return base + metalBoost;
-  };
-  return [...entries].sort((left, right) => priority(left) - priority(right));
+function formatDeviceSummary(profile: DeviceProfile): string {
+  const parts: string[] = [];
+  if (profile.chipName) parts.push(profile.chipName);
+  if (profile.gpuVramGb != null) {
+    parts.push(`${profile.gpuVramGb} GB VRAM`);
+  }
+  if (profile.totalRamGb != null) {
+    parts.push(`${profile.totalRamGb} GB`);
+  }
+  return parts.join(" · ");
 }
 
 function CheckRow({
@@ -177,7 +189,7 @@ export function SetupWizard({
   onComplete: () => void;
   onImportFirstBook: () => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const llmFormId = useId();
   const contentRef = useRef<HTMLElement>(null);
   const [step, setStep] = useState<StepIndex>(0);
@@ -200,6 +212,7 @@ export function SetupWizard({
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
   const [preflightLoading, setPreflightLoading] = useState(desktop);
   const [preflightError, setPreflightError] = useState<string | null>(null);
+  const cuda = useCudaRuntime(step === 0);
   const { settings: engineSettings, setSettings: setEngineSettings } =
     useEngineSettings();
   const [endpointMode, setEndpointMode] = useState<EndpointMode>("official");
@@ -213,9 +226,18 @@ export function SetupWizard({
   const userTouchedEndpoint = useRef(false);
   const settingsSynced = useRef(false);
 
-  // Step 2: 本地模型下载
-
-  const modelResources = useModelResources("all");
+  // Step 2: 朗读模型推荐（零配置，按本机算力与内存自动挑选）
+  const uiLanguage: Language = i18n.locale.startsWith("en")
+    ? "english"
+    : "chinese";
+  const modelResources = useModelResources("speech");
+  const recommendation = useTtsRecommendation(
+    step === 1,
+    null,
+    null,
+    null,
+    uiLanguage,
+  );
   const [preparingModel, setPreparingModel] = useState<ModelEntry | null>(null);
   const {
     busy: busyModelId,
@@ -364,55 +386,77 @@ export function SetupWizard({
     }
   };
 
-  const groups = useMemo(() => {
-    const entries: Record<ModelEntry["purpose"], ModelEntry[]> = {
-      speech: [],
-      emotion: [],
-      asr: [],
-      voice_analysis: [],
-      design: [],
-    };
-    for (const entry of modelResources.entries)
-      entries[entry.purpose].push(entry);
-    return [
-      {
-        label: t`语音合成`,
-        entries: sortSpeechModels(
-          entries.speech,
-          preflight?.metalSupported ?? false,
-        ),
-      },
-      {
-        label: t`情绪分类`,
-        entries: entries.emotion,
-      },
-      {
-        label: t`语音转写`,
-        entries: entries.asr,
-      },
-      {
-        label: t`声线分析`,
-        entries: entries.voice_analysis,
-      },
-      { label: t`音色设计`, entries: entries.design },
-    ].filter((group) => group.entries.length > 0);
-  }, [modelResources.entries, preflight?.metalSupported, t]);
+  const recommendedItems = useMemo(() => {
+    const items: Array<{
+      entry: ModelEntry;
+      kind: RecommendationKind;
+      device: InferenceDevice;
+    }> = [];
+    const rec = recommendation.recommendation;
+    if (!rec) return items;
+    const primaryEntry = rec.primary
+      ? findModel(modelResources.entries, modelId(rec.primary))
+      : undefined;
+    if (rec.primary && primaryEntry) {
+      items.push({
+        entry: primaryEntry,
+        kind: "primary",
+        device: rec.primary.device,
+      });
+    }
+    const lighterEntry = rec.lighter
+      ? findModel(modelResources.entries, modelId(rec.lighter))
+      : undefined;
+    if (
+      rec.lighter &&
+      lighterEntry &&
+      (!primaryEntry || modelId(lighterEntry) !== modelId(primaryEntry))
+    ) {
+      items.push({
+        entry: lighterEntry,
+        kind: "lighter",
+        device: rec.lighter.device,
+      });
+    }
+    return items;
+  }, [modelResources.entries, recommendation.recommendation]);
 
-  const ready = modelResources.entries.filter(
+  const activeProfile =
+    recommendation.recommendation?.deviceProfile ?? preflight?.deviceProfile;
+
+  const tierHint = (tier: ComputeTier): string => {
+    switch (tier) {
+      case "ultra":
+        return t`高算力设备，优先推荐高表现力朗读模型`;
+      case "high":
+        return t`中高算力设备，平衡朗读自然度与生成速度`;
+      case "standard":
+        return t`优先保证流畅生成与快速起播`;
+      case "compact":
+        return t`当前可用内存较紧，优先推荐轻量流畅模型`;
+    }
+  };
+
+  const modelSummary = (
+    entry: ModelEntry,
+    kind: RecommendationKind,
+  ): string => {
+    if (kind === "lighter") {
+      return t`更省空间、生成更快，适合快速试听与流畅朗读`;
+    }
+    if (entry.capabilities.narration_style) {
+      return t`表现力丰富，支持按段落情绪自动调整朗读语气`;
+    }
+    return t`体积轻巧、启动快，日常听书流畅稳定`;
+  };
+
+  const readySpeech = modelResources.entries.filter(
     (entry) => variantOf(entry.resource) === "Ready",
   );
-  const allSpeechReadyCount = ready.filter(
-    (entry) => modelCategory(entry) === "speech",
-  ).length;
-  const analysisReadyCount = ready.filter(
-    (entry) => modelCategory(entry) === "analysis",
-  ).length;
-  const designReadyCount = ready.filter(
-    (entry) => entry.purpose === "design",
-  ).length;
+  const allSpeechReadyCount = readySpeech.length;
   const catalogError = modelResources.error;
   const catalogPending = !modelResources.hasSnapshot;
-  const readyCount = ready.length;
+  const readyCount = allSpeechReadyCount;
 
   const llmCount = llm.snapshot?.connections.length ?? 0;
   const lowDisk =
@@ -553,15 +597,126 @@ export function SetupWizard({
                       label={<Trans>运行环境</Trans>}
                       detail={
                         preflight
-                          ? `${preflight.os} (${preflight.arch})`
+                          ? [
+                              `${preflight.os} (${preflight.arch})`,
+                              formatDeviceSummary(preflight.deviceProfile),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
                           : t`正在读取设备信息…`
                       }
                       meta={
-                        preflight?.metalSupported ? (
-                          <Badge variant="secondary">Metal</Badge>
+                        preflight ? (
+                          <Badge
+                            variant={
+                              preflight.deviceProfile.accelerator === "Cpu"
+                                ? "outline"
+                                : "secondary"
+                            }
+                          >
+                            {synthesisDeviceLabel(
+                              preflight.deviceProfile.accelerator,
+                            )}
+                          </Badge>
                         ) : null
                       }
                     />
+                    {cuda.supported && cuda.status && (
+                      <CheckRow
+                        tone={
+                          cuda.status.kind === "checking" ||
+                          cuda.status.kind === "downloading"
+                            ? "loading"
+                            : cuda.enabled
+                              ? "pass"
+                              : cuda.status.kind === "failed" || cuda.failed
+                                ? "fail"
+                                : "warn"
+                        }
+                        label={<Trans>NVIDIA CUDA 加速</Trans>}
+                        detail={
+                          cuda.status.kind === "checking" ? (
+                            <Trans>正在检查 NVIDIA 显卡和运行库…</Trans>
+                          ) : cuda.status.kind === "driver_unavailable" ? (
+                            <Trans>需要受支持的 NVIDIA 显卡和兼容驱动。</Trans>
+                          ) : cuda.status.kind === "needs_download" ? (
+                            <Trans comment="total 是从 NVIDIA 下载的运行库压缩包总大小">
+                              为 Kokoro 章节生成启用 CUDA，需先下载{" "}
+                              {formatBytes(cuda.status.total)}。
+                            </Trans>
+                          ) : cuda.status.kind === "downloading" ? (
+                            <div className="mt-1.5 max-w-xs space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 tabular-nums">
+                                <span>
+                                  <Trans>正在准备 CUDA 运行库…</Trans>
+                                </span>
+                                <span className="font-medium text-foreground">
+                                  {cuda.percent == null
+                                    ? "—"
+                                    : `${cuda.percent.toFixed(1)}%`}
+                                </span>
+                              </div>
+                              <Progress
+                                value={cuda.percent ?? 0}
+                                className="h-1.5"
+                              />
+                              <div className="tabular-nums">
+                                {formatBytes(cuda.status.received)} /{" "}
+                                {formatBytes(cuda.status.total)}
+                              </div>
+                            </div>
+                          ) : cuda.status.kind === "failed" || cuda.failed ? (
+                            <Trans>CUDA 准备失败，可重试或切回 CPU。</Trans>
+                          ) : cuda.enabled ? (
+                            <Trans>新的 Kokoro 章节生成任务将使用 CUDA。</Trans>
+                          ) : (
+                            <Trans>
+                              CUDA 运行库已就绪，章节生成当前使用 CPU。
+                            </Trans>
+                          )
+                        }
+                        meta={
+                          cuda.enabled ? (
+                            <Badge variant="secondary">
+                              <Trans>已启用</Trans>
+                            </Badge>
+                          ) : null
+                        }
+                        action={
+                          cuda.status.kind === "driver_unavailable" ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={cuda.openDriverDownload}
+                            >
+                              <Trans comment="打开 NVIDIA 官网的显卡驱动下载页">
+                                下载驱动
+                              </Trans>
+                            </Button>
+                          ) : cuda.status.kind !== "checking" &&
+                            cuda.status.kind !== "downloading" ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={cuda.enabled ? "outline" : "default"}
+                              disabled={cuda.busy}
+                              onClick={() => void cuda.setEnabled(!cuda.enabled)}
+                            >
+                              {cuda.enabled ? (
+                                <Trans comment="停止用 CUDA 生成新章节，改用 CPU">
+                                  切换到 CPU
+                                </Trans>
+                              ) : (
+                                <Trans comment="确认并启用 CUDA，可触发首次下载运行库">
+                                  启用 CUDA
+                                </Trans>
+                              )}
+                            </Button>
+                          ) : null
+                        }
+                      />
+                    )}
                     <CheckRow
                       tone={
                         preflightLoading ? "loading" : lowDisk ? "warn" : "pass"
@@ -759,18 +914,18 @@ export function SetupWizard({
 
             {step === 1 && (
               <div className="space-y-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
                     <h2 className="text-lg font-semibold">
                       <Trans>本地模型</Trans>
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        按需下载，稍后也可在模型中心继续。下载会在后台进行。
+                        已根据本机性能挑选流畅度与音质平衡的朗读模型，下载会在后台进行。
                       </Trans>
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <Link
                       to="/models"
                       className={buttonVariants({
@@ -783,64 +938,112 @@ export function SetupWizard({
                   </div>
                 </div>
 
+                {activeProfile && (
+                  <p
+                    data-slot="setup-device-summary"
+                    className="text-xs leading-5 text-muted-foreground tabular-nums"
+                  >
+                    {[
+                      activeProfile.chipName,
+                      synthesisDeviceLabel(activeProfile.accelerator),
+                      activeProfile.gpuVramGb != null
+                        ? `${activeProfile.gpuVramGb} GB VRAM`
+                        : activeProfile.totalRamGb != null
+                          ? `${activeProfile.totalRamGb} GB`
+                          : null,
+                      tierHint(activeProfile.tier),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
+
                 {actionIssue && (
                   <Alert variant="destructive">
                     <AlertDescription>{actionIssue.message}</AlertDescription>
                   </Alert>
                 )}
 
-                {modelResources.error ? (
+                {modelResources.error || recommendation.failed ? (
                   <Alert variant="destructive">
                     <AlertDescription className="flex items-center justify-between gap-2">
                       <Trans>无法读取模型目录</Trans>
                       <Button
                         size="xs"
                         variant="outline"
-                        onClick={() => void modelResources.refresh()}
+                        onClick={() => {
+                          void modelResources.refresh();
+                          recommendation.retry();
+                        }}
                       >
                         <Trans>重试</Trans>
                       </Button>
                     </AlertDescription>
                   </Alert>
-                ) : modelResources.loading && !groups.length ? (
+                ) : (modelResources.loading || recommendation.pending) &&
+                  !recommendedItems.length ? (
                   <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                     <LoaderCircleIcon className="size-4 animate-spin" />
                     <Trans>正在读取模型目录…</Trans>
                   </div>
-                ) : !groups.length ? (
-                  <p className="text-sm text-muted-foreground">
-                    <Trans>当前版本没有可用的本地模型。</Trans>
-                  </p>
-                ) : (
-                  groups.map((group) => (
-                    <section
-                      key={group.label}
-                      aria-label={group.label}
-                      className="space-y-2"
+                ) : !recommendedItems.length ? (
+                  recommendation.recommendation?.blockers.length ? (
+                    <div
+                      data-slot="setup-recommendation-blocked"
+                      className="space-y-3 border-y border-border/60 py-4 text-sm text-muted-foreground"
                     >
-                      <h3 className="text-sm font-medium">{group.label}</h3>
-                      <ul className="divide-y divide-border/60 border-t border-border/60">
-                        {group.entries.map((entry) => (
-                          <SetupModelRow
-                            key={modelId(entry)}
-                            entry={entry}
-                            showCapability={entry.purpose === "voice_analysis"}
-                            metalSupported={preflight?.metalSupported ?? false}
-                            busy={busyModelId === modelId(entry)}
-                            onPrepare={(model) => {
-                              setActionIssue(null);
-                              setPreparingModel(model);
-                            }}
-                            onStop={(target, action) =>
-                              void stopPrepare(target, action)
-                            }
-                            onOpenEndpointSettings={() => goToStep(0)}
-                          />
-                        ))}
-                      </ul>
-                    </section>
-                  ))
+                      <p>
+                        <ModelRecommendationBlockers
+                          blockers={recommendation.recommendation.blockers}
+                        />
+                      </p>
+                      {recommendation.recommendation.blockers.includes(
+                        "disk",
+                      ) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => goToStep(0)}
+                        >
+                          <FolderIcon data-icon="inline-start" />
+                          <Trans>更改缓存目录</Trans>
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      <Trans>当前版本没有可用的本地模型。</Trans>
+                    </p>
+                  )
+                ) : (
+                  <ul className="divide-y divide-border/60 border-y border-border/60">
+                    {recommendedItems.map(({ entry, kind, device }) => (
+                      <SetupModelRow
+                        key={modelId(entry)}
+                        entry={entry}
+                        recommendationKind={kind}
+                        device={device}
+                        summary={modelSummary(entry, kind)}
+                        busy={busyModelId === modelId(entry)}
+                        onPrepare={(model) => {
+                          setActionIssue(null);
+                          setPreparingModel(model);
+                        }}
+                        onStop={(target, action) =>
+                          void stopPrepare(target, action)
+                        }
+                        onOpenEndpointSettings={() => goToStep(0)}
+                      />
+                    ))}
+                  </ul>
                 )}
+
+                <p className="text-xs leading-5 text-muted-foreground">
+                  <Trans>
+                    情绪分析、语音转写、声线分析与音色设计等进阶模型会在使用对应功能时提示下载，也可随时在模型中心按需管理。
+                  </Trans>
+                </p>
               </div>
             )}
 
@@ -994,7 +1197,9 @@ export function SetupWizard({
                         ? t`无法读取模型目录`
                         : catalogPending
                           ? t`正在读取模型目录…`
-                          : t`已就绪：语音合成 ${allSpeechReadyCount} 个，分析 ${analysisReadyCount} 个，音色设计 ${designReadyCount} 个`
+                          : allSpeechReadyCount > 0
+                            ? t`已就绪 ${allSpeechReadyCount} 个朗读模型`
+                            : t`尚未下载朗读模型，稍后可在模型中心准备`
                     }
                     action={
                       <Button

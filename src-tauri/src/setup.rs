@@ -7,6 +7,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 use crate::engine::EngineState;
+use crate::tts_routing::hardware::{self, DeviceProfile};
 
 pub const OFFICIAL_HF_ENDPOINT: &str = "https://huggingface.co";
 pub const MIRROR_HF_ENDPOINT: &str = "https://hf-mirror.com";
@@ -26,6 +27,7 @@ pub struct PreflightReport {
     pub os: String,
     pub arch: String,
     pub metal_supported: bool,
+    pub device_profile: DeviceProfile,
     pub cache_dir: String,
     pub disk_free_gb: f64,
     pub official: EndpointProbe,
@@ -73,9 +75,10 @@ pub(crate) async fn setup_preflight(
         .map(|cfg| cfg.cache_dir)
         .map_err(|err| err.to_string())?;
 
-    let (official, mirror) = tokio::join!(
+    let (official, mirror, device_profile) = tokio::join!(
         probe_host(OFFICIAL_HF_ENDPOINT, "huggingface.co"),
         probe_host(MIRROR_HF_ENDPOINT, "hf-mirror.com"),
+        hardware::detect_profile(),
     );
 
     let recommended_endpoint = choose_recommended_endpoint(&official, &mirror);
@@ -86,6 +89,7 @@ pub(crate) async fn setup_preflight(
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         metal_supported: cfg!(target_os = "macos"),
+        device_profile,
         cache_dir: cache_dir.to_string_lossy().into_owned(),
         disk_free_gb: (disk_free_gb * 10.0).round() / 10.0,
         official,
@@ -94,10 +98,7 @@ pub(crate) async fn setup_preflight(
     })
 }
 
-fn choose_recommended_endpoint(
-    official: &EndpointProbe,
-    mirror: &EndpointProbe,
-) -> Option<String> {
+fn choose_recommended_endpoint(official: &EndpointProbe, mirror: &EndpointProbe) -> Option<String> {
     match (
         official.reachable,
         official.latency_ms,
@@ -121,7 +122,12 @@ fn choose_recommended_endpoint(
 mod tests {
     use super::*;
 
-    fn probe(endpoint: &str, host: &str, reachable: bool, latency_ms: Option<u32>) -> EndpointProbe {
+    fn probe(
+        endpoint: &str,
+        host: &str,
+        reachable: bool,
+        latency_ms: Option<u32>,
+    ) -> EndpointProbe {
         EndpointProbe {
             endpoint: endpoint.to_string(),
             host: host.to_string(),

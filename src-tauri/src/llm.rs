@@ -16,11 +16,11 @@ pub(crate) use config::LlmState;
 pub(crate) use config::agent_support;
 #[cfg(test)]
 pub(crate) use providers::call_run as complete;
-pub(crate) use providers::{call, model};
 pub(crate) use providers::failure as provider_failure;
 #[cfg(test)]
 pub(crate) use providers::model_with_account as configured_model;
 pub(crate) use providers::run_model;
+pub(crate) use providers::{call, model};
 use std::sync::Arc;
 use tauri::Manager;
 pub(crate) use transport::{RequestAccounting, WIRE_ACCOUNTING, WireAccounting};

@@ -408,7 +408,7 @@ test("the same chapter follows narrator edits and clone confirmation without sav
   await expect(start).toBeHidden();
 
   await characters.click();
-  await model.selectOption({ label: "VoxCPM 2B Q8" });
+  await model.selectOption({ label: "VoxCPM 2" });
   await expect(page.getByRole("button", { name: "重新确认", exact: true })).toBeVisible();
   await chapters.click();
   await expect(start).toBeVisible();

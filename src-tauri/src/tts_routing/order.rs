@@ -1,5 +1,5 @@
 //! 本机朗读模型的手动顺序、适用性和设置页视图。
-use super::policy::{PresetUse, available_ram, fits_memory, language_supported};
+use super::policy::{PresetUse, fits_device_memory, language_supported};
 use super::preference::SpeechReason;
 use super::{Language, Purpose, priority_rank, synthesis_device, verified};
 use crate::app_state::speech::SpeechPreference;
@@ -83,6 +83,7 @@ fn speech_rows(
     language: Language,
     priority: &[SpeechModelKey],
     ram: Option<u64>,
+    vram: Option<u64>,
 ) -> Vec<SpeechModelRow> {
     let mut rows: Vec<(u8, u32, usize, SpeechModelRow)> = models
         .iter()
@@ -98,7 +99,7 @@ fn speech_rows(
             let device = facts.map(|(device, _)| device);
             let tried = preset.and_then(|model| model.tried);
             let supported = language_supported(entry, language);
-            let fits = fits_memory(entry, device.unwrap_or(InferenceDevice::Cpu), ram);
+            let fits = fits_device_memory(entry, device.unwrap_or(InferenceDevice::Cpu), ram, vram);
             let mut blockers = Vec::new();
             if preset.is_none() {
                 blockers.push(if entry.resource == ResourceState::Ready {
@@ -152,14 +153,17 @@ async fn speech_order(
         engine::commands::casting_models(app).await?
     };
     let saving = order.is_some() || preference.is_some();
-    let ram = available_ram().await;
+    let profile = super::hardware::detect_profile().await;
+    let ram = profile.routing_ram_bytes();
+    let vram = profile.gpu_vram_bytes;
     let mut ready = crate::voice_binding::load_presets(
         app,
         &models,
         None,
         "",
         language,
-        PresetUse::Synthesize(Purpose::Listening, ram),
+        PresetUse::Synthesize(Purpose::Listening, ram, vram),
+        profile.tier,
     )
     .await;
     let order = order.map(|keys| ready.narrating_keys(keys));
@@ -182,7 +186,7 @@ async fn speech_order(
             .ok()
             .and_then(|s| s.available_bytes);
         let (candidates, _) =
-            super::policy::preparation_candidates(app, &models, language, None, ram, bytes);
+            super::policy::preparation_candidates(app, &models, language, None, ram, vram, bytes);
         super::preference::resolve(None, candidates.iter().map(|(c, _)| c.metrics))
     } else {
         ready.preference
@@ -199,7 +203,15 @@ async fn speech_order(
         let device = synthesis_device(app, None, entry, language, &revision).ok()?;
         Some((device, verified(entry, language, device, &revision)))
     };
-    let rows = speech_rows(&models, &ready, unavailable_model, language, &priority, ram);
+    let rows = speech_rows(
+        &models,
+        &ready,
+        unavailable_model,
+        language,
+        &priority,
+        ram,
+        vram,
+    );
     if saving {
         super::preferences_changed(app);
     }
@@ -294,6 +306,7 @@ mod tests {
             },
             Language::Chinese,
             &[key("other", "missing")],
+            None,
             None,
         );
         fn names(rows: &[SpeechModelRow]) -> Vec<(String, bool, Vec<SpeechModelBlocker>)> {

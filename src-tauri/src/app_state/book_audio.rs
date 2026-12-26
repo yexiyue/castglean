@@ -264,7 +264,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("state.json");
         let app = AppState::open(path.clone());
-        assert!(!app.book_audio("book-a", None).unwrap().preferences.mode_configured);
+        assert!(
+            !app.book_audio("book-a", None)
+                .unwrap()
+                .preferences
+                .mode_configured
+        );
 
         app.book_audio("book-a", Some(BookAudioChange::ConfirmMode))
             .unwrap();
@@ -275,8 +280,26 @@ mod tests {
         .unwrap();
 
         let reopened = AppState::open(path);
-        assert!(reopened.book_audio("book-a", None).unwrap().preferences.mode_configured);
-        assert!(reopened.book_audio("book-b", None).unwrap().preferences.mode_configured);
-        assert!(!reopened.book_audio("book-c", None).unwrap().preferences.mode_configured);
+        assert!(
+            reopened
+                .book_audio("book-a", None)
+                .unwrap()
+                .preferences
+                .mode_configured
+        );
+        assert!(
+            reopened
+                .book_audio("book-b", None)
+                .unwrap()
+                .preferences
+                .mode_configured
+        );
+        assert!(
+            !reopened
+                .book_audio("book-c", None)
+                .unwrap()
+                .preferences
+                .mode_configured
+        );
     }
 }

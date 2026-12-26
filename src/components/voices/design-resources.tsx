@@ -7,6 +7,8 @@ import { Disclosure } from "@/components/disclosure";
 import { ChevronRightIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
+import { ModelTechnicalDetails } from "@/components/models/model-properties";
+import { ModelRemovalAction } from "@/components/models/model-removal";
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
@@ -52,8 +54,8 @@ import { useModelResources } from "@/hooks/use-model-resources";
 import type { ResourceState } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
 import {
-  designEngine,
   type DesignEngineEntry,
+  designEngine,
   designEngines,
   failureKind,
   formatBytes,
@@ -139,7 +141,7 @@ export function DesignResources({
   const [confirming, setConfirming] = useState(false);
   const loading = resources.loading && !resources.hasSnapshot;
   const engines = designEngines(resources.entries).filter((engine) =>
-    `${engine.name} ${engine.id}`
+    `${engine.name} ${engine.technical_spec ?? ""} ${engine.id}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   );
@@ -383,14 +385,21 @@ export function DesignResources({
                   engine={engine}
                   resource={selected.resource}
                 />
+                <ModelTechnicalDetails entry={selected} />
                 {!engine.ready && (
                   <p className="text-xs leading-5 text-muted-foreground">
                     <Trans>准备资源不影响已保存的音色和工程。</Trans>
                   </p>
                 )}
               </DialogBody>
-              {!engine.ready && (
-                <DialogFooter>
+              <DialogFooter>
+                <ModelRemovalAction
+                  key={modelId(selected)}
+                  entry={selected}
+                  busy={busy === modelId(selected)}
+                  refresh={resources.refresh}
+                />
+                {!engine.ready && (
                   <PrepareActions
                     entry={selected}
                     busy={busy === modelId(selected)}
@@ -399,8 +408,8 @@ export function DesignResources({
                     onPause={() => stopPrepare(selected, "pause")}
                     onCancel={() => stopPrepare(selected, "cancel")}
                   />
-                </DialogFooter>
-              )}
+                )}
+              </DialogFooter>
             </DialogContent>
           </Dialog>
           {confirming && (

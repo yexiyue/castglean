@@ -1,3 +1,4 @@
+use super::hardware::{self, ComputeTier, DeviceProfile};
 use super::preference::{self, Metrics, SpeechReason};
 use crate::app_state::speech::{SpeechPreference, SpeechPreferences};
 use crate::{
@@ -92,6 +93,7 @@ pub(crate) struct Recommendation {
     pub preference: SpeechPreference,
     pub reason: Option<SpeechReason>,
     pub language: Language,
+    pub device_profile: DeviceProfile,
     pub ready_voice: Option<VoiceRef>,
     pub primary: Option<RecommendedModel>,
     pub lighter: Option<RecommendedModel>,
@@ -161,10 +163,17 @@ pub(crate) enum CompatibilityEvidence {
 }
 
 impl CompatibilityEvidence {
-    /// CPU is supported, but the cold-start cost of Q8 is high enough to
-    /// reserve its automatic advantage for the validated accelerated path.
-    pub(crate) fn preferred(self, device: InferenceDevice) -> bool {
-        self == Self::Expressive && device == InferenceDevice::Metal
+    /// Expressive models earn automatic preference only on accelerated
+    /// devices whose compute/bandwidth tier meets the model's threshold.
+    pub(crate) fn preferred(
+        self,
+        device: InferenceDevice,
+        tier: ComputeTier,
+        min_tier: ComputeTier,
+    ) -> bool {
+        self == Self::Expressive
+            && matches!(device, InferenceDevice::Metal | InferenceDevice::Cuda)
+            && tier >= min_tier
     }
 }
 
@@ -254,7 +263,7 @@ pub(crate) fn verified(
 }
 
 pub(crate) async fn available_ram() -> Option<u64> {
-    tauri::async_runtime::spawn_blocking(crate::chapter_audio::available_synthesis_memory)
+    tauri::async_runtime::spawn_blocking(hardware::routing_ram_budget_sync)
         .await
         .ok()
         .flatten()
@@ -267,27 +276,48 @@ pub(super) fn language_supported(entry: &ModelEntry, language: Language) -> bool
 }
 
 pub(super) fn fits_memory(entry: &ModelEntry, device: InferenceDevice, ram: Option<u64>) -> bool {
-    // Measured peaks were 5.18 GiB for VoxCPM Q8 and 2.39 GiB for MOSS.
-    // Use rounded-up budgets on CPU and shared-memory Metal.
+    fits_device_memory(entry, device, ram, None)
+}
+
+pub(super) fn fits_device_memory(
+    entry: &ModelEntry,
+    device: InferenceDevice,
+    ram: Option<u64>,
+    vram: Option<u64>,
+) -> bool {
+    // Rounded-up process/VRAM budgets covering all integrated TTS backends.
     let required = match (entry.backend.as_str(), entry.model.as_str(), device) {
-        (_, _, InferenceDevice::Cuda) => return true,
+        ("voxcpm", "2b-bf16", _) => 10,
         ("voxcpm", "2b-q8_0", _) => 6,
         // Peak footprint on unified memory, not the RSS of the first sentence.
         // Five preset lines reached 9.27 GiB and four cloned voices reached 11.87 GiB.
-        ("qwen", crate::voice_binding::QWEN_MODEL, InferenceDevice::Metal) => 10,
-        ("qwen", "1.7b-base", InferenceDevice::Metal) => 12,
+        (
+            "qwen",
+            crate::voice_binding::QWEN_MODEL,
+            InferenceDevice::Metal | InferenceDevice::Cuda,
+        ) => 10,
+        ("qwen", "1.7b-base", InferenceDevice::Metal | InferenceDevice::Cuda) => 12,
+        ("qwen", "0.6b-customvoice", _) => 4,
+        ("qwen", "0.6b-base", _) => 5,
+        ("indextts", _, _) => 6,
+        ("cosyvoice3", _, _) => 6,
+        ("omnivoice", _, _) => 4,
+        ("moss", "realtime-1.7b", _) => 8,
         ("moss", "nano-candle", _) => 3,
         _ => return true,
     };
+    if device == InferenceDevice::Cuda {
+        return vram.is_none_or(|available| available >= required << 30);
+    }
     ram.is_some_and(|available| available >= required << 30)
 }
 
 /// Suggestions are for later audition. Only immediate work depends on the
-/// memory available right now, including when that budget is unknown.
+/// device memory budget.
 #[derive(Clone, Copy)]
 pub(crate) enum PresetUse {
     Suggest,
-    Synthesize(Purpose, Option<u64>),
+    Synthesize(Purpose, Option<u64>, Option<u64>),
 }
 
 impl PresetUse {
@@ -300,14 +330,14 @@ impl PresetUse {
         language_supported(entry, language)
             && match self {
                 Self::Suggest => true,
-                Self::Synthesize(_, ram) => fits_memory(entry, device, ram),
+                Self::Synthesize(_, ram, vram) => fits_device_memory(entry, device, ram, vram),
             }
     }
 
     pub(crate) fn timing(self) -> Purpose {
         match self {
             Self::Suggest => Purpose::Listening,
-            Self::Synthesize(purpose, _) => purpose,
+            Self::Synthesize(purpose, ..) => purpose,
         }
     }
 }
@@ -413,6 +443,7 @@ pub(super) fn preparation_candidates(
     language: Language,
     device: Option<ChapterAudioDeviceChoice>,
     ram: Option<u64>,
+    vram: Option<u64>,
     bytes: Option<f64>,
 ) -> (
     Vec<(RecommendedModel, CompatibilityEvidence)>,
@@ -431,7 +462,7 @@ pub(super) fn preparation_candidates(
                 return None;
             }
             let evidence = evidence_for(entry, language, device, &revision)?;
-            if !fits_memory(entry, device, ram) {
+            if !fits_device_memory(entry, device, ram, vram) {
                 if !blockers.contains(&RecommendationBlocker::Memory) {
                     blockers.push(RecommendationBlocker::Memory);
                 }
@@ -466,24 +497,28 @@ async fn recommend(
     let models = engine::commands::routing_models(app).await?;
     let saved = preferences(app);
     let priority = saved.model_priority;
-    let (storage, ram) = tokio::join!(
+    let (storage, profile) = tokio::join!(
         engine::commands::get_storage_status(app.clone()),
-        available_ram(),
+        hardware::detect_profile(),
     );
+    let ram = profile.routing_ram_bytes();
+    let vram = profile.gpu_vram_bytes;
+    let tier = profile.tier;
     let mut pool = crate::voice_binding::load_presets(
         app,
         &models,
         device,
         project.unwrap_or_default(),
         language,
-        PresetUse::Synthesize(Purpose::Listening, ram),
+        PresetUse::Synthesize(Purpose::Listening, ram, vram),
+        tier,
     )
     .await;
     pool.set_priority(&priority);
 
     let bytes = storage.ok().and_then(|status| status.available_bytes);
     let (mut candidates, blockers) =
-        preparation_candidates(app, &models, language, device, ram, bytes);
+        preparation_candidates(app, &models, language, device, ram, vram, bytes);
     if pool.default_narrator().is_some() {
         pool.set_preference(saved.preference);
     } else {
@@ -492,13 +527,22 @@ async fn recommend(
     }
     let preference = pool.preference;
     let ready_voice = pool.default_narrator().cloned();
-    rank_recommendations(&mut candidates, &priority, ready_voice.as_ref(), preference);
+    rank_recommendations(
+        &mut candidates,
+        &priority,
+        ready_voice.as_ref(),
+        preference,
+        tier,
+    );
     let reason = pool.reason().or_else(|| {
         candidates.first().map(|(c, e)| {
             if priority_rank(&priority, &c.backend, &c.model) != u32::MAX {
                 SpeechReason::Manual
             } else {
-                c.metrics.evaluate(preference, Some(*e), c.device).1
+                let min_tier = hardware::expressive_min_tier(&c.backend, &c.model);
+                c.metrics
+                    .evaluate(preference, Some(*e), c.device, tier, min_tier)
+                    .1
             }
         })
     });
@@ -519,6 +563,7 @@ async fn recommend(
         preference,
         reason,
         language,
+        device_profile: profile,
         ready_voice,
         primary,
         lighter,
@@ -532,19 +577,27 @@ fn rank_recommendations(
     priority: &[SpeechModelKey],
     ready_voice: Option<&VoiceRef>,
     preference: SpeechPreference,
+    tier: ComputeTier,
 ) {
     candidates.sort_by_key(|(candidate, evidence)| {
         let selected = matches!(ready_voice,
             Some(VoiceRef::Preset { backend, model, .. })
             if candidate.backend == *backend && candidate.model == *model
         );
+        let min_tier = hardware::expressive_min_tier(&candidate.backend, &candidate.model);
         (
             priority_rank(priority, &candidate.backend, &candidate.model),
             !selected,
             !candidate.ready,
             candidate
                 .metrics
-                .evaluate(preference, Some(*evidence), candidate.device)
+                .evaluate(
+                    preference,
+                    Some(*evidence),
+                    candidate.device,
+                    tier,
+                    min_tier,
+                )
                 .0,
             candidate.backend.clone(),
             candidate.model.clone(),
@@ -661,7 +714,7 @@ mod tests {
             Language::English
         );
         let eligible = |entry: &ModelEntry, language, device, ram| {
-            PresetUse::Synthesize(Purpose::Listening, ram).eligible(entry, language, device)
+            PresetUse::Synthesize(Purpose::Listening, ram, None).eligible(entry, language, device)
         };
         assert!(!PresetUse::Suggest.eligible(&kokoro, Language::Other, InferenceDevice::Cpu));
         assert!(!eligible(
@@ -762,7 +815,13 @@ mod tests {
             ),
         ];
         assert_eq!(priority_rank(&[], "kokoro", "1.1-zh-g2pw"), u32::MAX);
-        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Ultra,
+        );
         assert_eq!(candidates[0].0.backend, "kokoro");
 
         candidates.push((
@@ -772,7 +831,13 @@ mod tests {
         for (model, _) in &mut candidates {
             model.ready = false;
         }
-        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Ultra,
+        );
         assert_eq!(candidates[0].0.backend, "kokoro");
         candidates
             .iter_mut()
@@ -780,14 +845,58 @@ mod tests {
             .unwrap()
             .0
             .device = InferenceDevice::Metal;
-        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
+        // Standard tier (e.g. Apple M1/M4 base) keeps Kokoro first for smooth synthesis.
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Standard,
+        );
+        assert_eq!(candidates[0].0.backend, "kokoro");
+        // High tier (e.g. M2 Pro / RTX 5060) promotes VoxCPM Q8 over Kokoro.
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::High,
+        );
         assert_eq!(candidates[0].0.backend, "voxcpm");
         assert_eq!(candidates[1].0.backend, "kokoro");
+
+        // Ultra tier (e.g. M4 Pro / RTX 5070) promotes Qwen 1.7B CustomVoice first.
+        let mut qwen = recommendation("qwen", crate::voice_binding::QWEN_MODEL, false);
+        qwen.device = InferenceDevice::Metal;
+        candidates.push((qwen, CompatibilityEvidence::Expressive));
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::High,
+        );
+        assert_eq!(candidates[0].0.backend, "voxcpm");
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Ultra,
+        );
+        assert_eq!(candidates[0].0.backend, "qwen");
+        candidates.retain(|(entry, _)| entry.backend != "qwen");
 
         // 把 MOSS 排到前面后，首次准备推荐随之改变；未列入的模型保持在后。
         let priority = [key("moss", "nano-candle")];
         assert_eq!(priority_rank(&priority, "moss", "nano-candle"), 0);
-        rank_recommendations(&mut candidates, &priority, None, SpeechPreference::Balanced);
+        rank_recommendations(
+            &mut candidates,
+            &priority,
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Ultra,
+        );
         assert_eq!(candidates[0].0.backend, "moss");
         candidates[0].0.metrics = Metrics {
             score: Some(85),
@@ -800,14 +909,26 @@ mod tests {
             style: true,
         };
         for mode in [SpeechPreference::Quality, SpeechPreference::Balanced] {
-            rank_recommendations(&mut candidates, &[], None, mode);
+            rank_recommendations(&mut candidates, &[], None, mode, ComputeTier::Ultra);
             assert_eq!(candidates[0].0.metrics.score, Some(95));
         }
-        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Speed);
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Speed,
+            ComputeTier::Ultra,
+        );
         assert_eq!(candidates[0].0.metrics.rtf, Some(400));
         candidates[0].0.metrics.rtf = Some(1200);
         candidates[1].0.metrics.rtf = Some(1700);
-        rank_recommendations(&mut candidates, &[], None, SpeechPreference::Balanced);
+        rank_recommendations(
+            &mut candidates,
+            &[],
+            None,
+            SpeechPreference::Balanced,
+            ComputeTier::Ultra,
+        );
         assert_eq!(candidates[0].0.metrics.rtf, Some(1200));
     }
     #[test]
@@ -836,22 +957,37 @@ mod tests {
             assert!(PresetUse::Suggest.eligible(&entry, Language::Chinese, Metal));
             for purpose in [Purpose::Listening, Purpose::Production] {
                 let eligible = |ram| {
-                    PresetUse::Synthesize(purpose, ram).eligible(&entry, Language::Chinese, Metal)
+                    PresetUse::Synthesize(purpose, ram, None).eligible(
+                        &entry,
+                        Language::Chinese,
+                        Metal,
+                    )
                 };
                 assert!(!eligible(None));
                 assert!(!eligible(Some((gib << 30) - 1)));
                 assert!(eligible(Some(gib << 30)));
             }
+            let cuda = |bytes| {
+                PresetUse::Synthesize(Purpose::Listening, None, Some(bytes)).eligible(
+                    &entry,
+                    Language::Chinese,
+                    Cuda,
+                )
+            };
+            assert!(!cuda((gib << 30) - 1));
+            assert!(cuda(gib << 30));
             for device in [Cpu, Cuda] {
                 assert!(fits_memory(&entry, device, None));
             }
         }
         let light = model("kokoro", "1.1-zh-g2pw", ResourceState::Ready);
-        assert!(PresetUse::Synthesize(Purpose::Listening, None).eligible(
-            &light,
-            Language::Chinese,
-            Metal
-        ));
+        assert!(
+            PresetUse::Synthesize(Purpose::Listening, None, None).eligible(
+                &light,
+                Language::Chinese,
+                Metal
+            )
+        );
     }
 
     #[test]
@@ -872,8 +1008,9 @@ mod tests {
             for language in [Language::Chinese, Language::Unknown] {
                 assert!(PresetUse::Suggest.eligible(&vox, language, device));
                 for purpose in [Purpose::Listening, Purpose::Production] {
-                    let eligible =
-                        |ram| PresetUse::Synthesize(purpose, ram).eligible(&vox, language, device);
+                    let eligible = |ram| {
+                        PresetUse::Synthesize(purpose, ram, None).eligible(&vox, language, device)
+                    };
                     assert!(!eligible(None));
                     assert!(!eligible(Some((6 << 30) - 1)));
                     assert!(eligible(Some(6 << 30)));

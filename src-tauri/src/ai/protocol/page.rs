@@ -505,6 +505,7 @@ mod tests {
             designers: vec![],
             models: vec![ModelEntry {
                 purpose: crate::engine::ModelPurpose::Speech,
+                technical_spec: None,
                 design: None,
                 backend: "test".into(),
                 model: "model".into(),

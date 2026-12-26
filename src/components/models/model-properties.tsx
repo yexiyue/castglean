@@ -94,21 +94,32 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
           </PropertyGroup>
         </div>
       )}
-      <Disclosure title={<Trans>技术详情</Trans>} className="border-t pt-2">
-        <dl className="mt-2 flex flex-col gap-2">
-          <Property secondary label={<Trans>模型标识</Trans>}>
-            {entry.backend}/{entry.model || "—"}
-          </Property>
-          <Property
-            secondary
-            label={<Trans comment="此应用构建支持的计算设备">构建支持</Trans>}
-          >
-            {entry.compiled_devices
-              .map((device) => synthesisDeviceLabel(device))
-              .join(" / ") || "—"}
-          </Property>
-        </dl>
-      </Disclosure>
+      <ModelTechnicalDetails entry={entry} />
     </div>
+  );
+}
+
+export function ModelTechnicalDetails({ entry }: { entry: ModelEntry }) {
+  return (
+    <Disclosure title={<Trans>技术详情</Trans>} className="border-t pt-2">
+      <dl className="mt-2 flex flex-col gap-2">
+        {entry.technical_spec && (
+          <Property secondary label={<Trans>模型规格</Trans>}>
+            {entry.technical_spec}
+          </Property>
+        )}
+        <Property secondary label={<Trans>模型标识</Trans>}>
+          {entry.backend}/{entry.model || "—"}
+        </Property>
+        <Property
+          secondary
+          label={<Trans comment="此应用构建支持的计算设备">构建支持</Trans>}
+        >
+          {entry.compiled_devices
+            .map((device) => synthesisDeviceLabel(device))
+            .join(" / ") || "—"}
+        </Property>
+      </dl>
+    </Disclosure>
   );
 }

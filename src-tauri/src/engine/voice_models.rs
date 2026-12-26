@@ -114,6 +114,7 @@ pub(super) async fn entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntr
         let resource = inventory::from_scan(model.inspect(&cache).await.map(|scan| scan.0));
         entries.push(ModelEntry {
             purpose: super::ModelPurpose::VoiceAnalysis,
+            technical_spec: None,
             design: None,
             backend: BACKEND.into(),
             model: model.id.into(),

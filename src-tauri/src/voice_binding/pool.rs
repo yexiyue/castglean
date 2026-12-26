@@ -9,6 +9,7 @@ use crate::{
     tts_routing::{self as routing, Language, Observations},
 };
 pub(crate) use load::{casting_pool, load_presets, single_narrator};
+use routing::hardware::{self, ComputeTier};
 use routing::policy::CompatibilityEvidence;
 use routing::preference::{self, Metrics, Rank, SpeechReason};
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ pub(crate) struct CastingPool {
     library: BTreeMap<String, LibraryRole>,
     models: Vec<ModelGroup>,
     pub(crate) preference: SpeechPreference,
+    tier: ComputeTier,
     observations: Observations,
     project_id: String,
 }
@@ -67,8 +69,10 @@ impl ModelGroup {
             if engine::role_preset(backend, model, voice).is_some())
     }
 
-    fn preferred(&self) -> bool {
-        self.evidence.is_some_and(|e| e.preferred(self.device))
+    fn preferred(&self, tier: ComputeTier) -> bool {
+        let min_tier = hardware::expressive_min_tier(&self.backend, &self.model);
+        self.evidence
+            .is_some_and(|e| e.preferred(self.device, tier, min_tier))
     }
 }
 
@@ -243,9 +247,16 @@ impl CastingPool {
         {
             SpeechReason::Feedback
         } else {
+            let min_tier = hardware::expressive_min_tier(&model.backend, &model.model);
             model
                 .metrics
-                .evaluate(self.preference, model.evidence, model.device)
+                .evaluate(
+                    self.preference,
+                    model.evidence,
+                    model.device,
+                    self.tier,
+                    min_tier,
+                )
                 .1
         })
     }
@@ -340,7 +351,13 @@ impl CastingPool {
                 feedback: std::cmp::Reverse((score * 8.0).round() as i32),
                 rank: entry
                     .metrics
-                    .evaluate(self.preference, entry.evidence, entry.device)
+                    .evaluate(
+                        self.preference,
+                        entry.evidence,
+                        entry.device,
+                        self.tier,
+                        hardware::expressive_min_tier(&entry.backend, &entry.model),
+                    )
                     .0,
                 cost: entry
                     .speed
@@ -458,7 +475,7 @@ impl CastingPool {
                 let key = rank(model, voice);
                 let improves = current.is_none_or(|(_, old)| {
                     model.expressive()
-                        && (model.preferred() || model.priority < old.priority)
+                        && (model.preferred(self.tier) || model.priority < old.priority)
                         && key < old
                 });
                 improves.then_some(((count, key), voice))
@@ -510,6 +527,7 @@ impl CastingPool {
             library: BTreeMap::new(),
             models,
             preference: SpeechPreference::Balanced,
+            tier: ComputeTier::Ultra,
             observations: Observations::default(),
             project_id: String::new(),
         }

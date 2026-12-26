@@ -1,7 +1,10 @@
 //! A lazy CPU classifier. Concurrent attribution and synthesis share weights per Hub.
 //! The last owner releases them, including after cancellation or a failed load.
 use super::{Classifier, available, load_classifier};
-use crate::engine::EngineState;
+use crate::engine::{
+    EngineState,
+    resources::{ModelGate, ModelUse},
+};
 use castglean_emotion::{Error, Input, MAX_BATCH, Prediction};
 use std::{
     collections::HashMap,
@@ -10,11 +13,12 @@ use std::{
 };
 
 #[derive(Default)]
-pub(crate) struct EmotionPool(Mutex<HashMap<PathBuf, Weak<EmotionSession>>>);
+pub(crate) struct EmotionPool(Mutex<HashMap<PathBuf, Weak<EmotionSession>>>, ModelGate);
 
 pub(crate) struct EmotionSession {
     cache: PathBuf,
     model: OnceLock<Option<Box<Classifier>>>,
+    _usage: ModelUse,
 }
 
 impl EngineState {
@@ -29,6 +33,10 @@ impl EngineState {
 }
 
 impl EmotionPool {
+    pub(crate) fn with_gate(gate: ModelGate) -> Self {
+        Self(Default::default(), gate)
+    }
+
     pub(crate) fn session(&self, cache: &Path) -> Option<Arc<EmotionSession>> {
         let mut sessions = self.0.lock().ok()?;
         // An existing job keeps its fallback. A new job can use a repaired snapshot.
@@ -38,17 +46,23 @@ impl EmotionPool {
             return Some(active);
         }
         sessions.retain(|_, session| session.strong_count() > 0);
-        let session = EmotionSession::new(cache);
+        let session = EmotionSession::leased(cache, self.1.enter().ok()?);
         sessions.insert(cache.to_owned(), Arc::downgrade(&session));
         Some(session)
     }
 }
 
 impl EmotionSession {
+    #[cfg(test)]
     pub(crate) fn new(cache: &Path) -> Arc<Self> {
+        Self::leased(cache, ModelGate::default().enter().unwrap())
+    }
+
+    fn leased(cache: &Path, usage: ModelUse) -> Arc<Self> {
         Arc::new(Self {
             cache: cache.to_owned(),
             model: OnceLock::new(),
+            _usage: usage,
         })
     }
 
@@ -150,6 +164,22 @@ mod tests {
         let weak = Arc::downgrade(&first);
         drop((first, shared));
         assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn removal_waits_for_last_session_owner_and_blocks_new_sessions() {
+        let gate = ModelGate::default();
+        let pool = EmotionPool::with_gate(gate.clone());
+        let cache = Path::new("hub");
+        let first = pool.session(cache).unwrap();
+        let second = pool.session(cache).unwrap();
+        drop(first);
+        assert!(gate.remove().is_err());
+        drop(second);
+        let removal = gate.remove().unwrap();
+        assert!(pool.session(cache).is_none());
+        drop(removal);
+        assert!(pool.session(cache).is_some());
     }
 
     #[test]

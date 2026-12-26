@@ -204,6 +204,9 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             voices::commands::dismiss_voice_transfer,
             voices::commands::release_voice_selection,
             engine::commands::list_models,
+            engine::removal::has_model_residue,
+            engine::removal::plan_model_removal,
+            engine::removal::remove_model,
             tts_routing::policy::tts_recommend,
             tts_routing::cloning::recommend_clone_model,
             tts_routing::order::speech_model_order,
@@ -293,6 +296,7 @@ pub fn run() {
         )
         .manage(desktop_window::WindowLifecycle::default())
         .manage(desktop_updates::UpdateState::default())
+        .manage(engine::removal::Confirmations::default())
         .manage(desktop_updates::InstallGate::default())
         .manage(llm::commands::ProbeTasks::default())
         .manage(voice_binding::comparison::ComparisonState::default())

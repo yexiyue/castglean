@@ -1,5 +1,6 @@
+import { useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   type ChapterAudioDeviceChoice,
   commands,
@@ -16,15 +17,8 @@ type Context = [
   Language | null,
 ];
 
-const read = sharedSpeechRead(
-  async (context: Context): Promise<Recommendation> => {
-    const recommendation = await commands.ttsRecommend(...context);
-    return {
-      ...recommendation,
-      primary: displayModel(recommendation.primary),
-      lighter: displayModel(recommendation.lighter),
-    };
-  },
+const read = sharedSpeechRead((context: Context) =>
+  commands.ttsRecommend(...context),
 );
 
 export function useTtsRecommendation(
@@ -81,12 +75,25 @@ export function useTtsRecommendation(
     loading,
     projectId,
   ]);
+  const { i18n } = useLingui();
   const result =
     enabled && settled?.key === key && settled.attempt === attempt
       ? settled
       : null;
+  const current = result?.recommendation;
+  const recommendation = useMemo(
+    () =>
+      current
+        ? {
+            ...current,
+            primary: displayModel(current.primary, i18n),
+            lighter: displayModel(current.lighter, i18n),
+          }
+        : null,
+    [current, i18n],
+  );
   return {
-    recommendation: result?.recommendation ?? null,
+    recommendation,
     pending: enabled && isTauri() && !error && !result,
     failed: !!error || result?.failed === true,
     retry,

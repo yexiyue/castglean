@@ -1,3 +1,4 @@
+import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import prettyBytes from "pretty-bytes";
 
@@ -24,6 +25,7 @@ export function designEngine(entry: ModelEntry) {
     ...entry.design,
     id: entry.model,
     name: entry.name,
+    technical_spec: entry.technical_spec,
     devices: entry.available_devices,
     resource: entry.resource,
     ready: entry.resource === "Ready",
@@ -52,12 +54,34 @@ export function modelId(entry: Pick<ModelEntry, "backend" | "model">): string {
   return `${entry.backend}/${entry.model}`;
 }
 
-/** Kokoro 的旧标题早于 Metal 和 CUDA 支持，实际设备由宿主单独提供。 */
+/** Only the purpose suffix is localized. Resource keys stay language independent. */
+export function localizedModelName(id: string, fallback: string, i18n: I18n) {
+  switch (id) {
+    case "qwen/0.6b-customvoice":
+      return i18n._(msg`Qwen3 0.6B · 预置`);
+    case "qwen/1.7b-customvoice":
+      return i18n._(msg`Qwen3 1.7B · 预置`);
+    case "qwen/0.6b-base":
+      return i18n._(msg`Qwen3 0.6B · 克隆`);
+    case "qwen/1.7b-base":
+      return i18n._(msg`Qwen3 1.7B · 克隆`);
+    case "design/moss-voicedesign":
+      return i18n._(msg`MOSS · 音色设计`);
+    case "design/qwen-voicedesign":
+      return i18n._(msg`Qwen3 · 音色设计`);
+    case "voxcpm/2b-q8_0":
+      return "VoxCPM 2";
+    default:
+      return fallback;
+  }
+}
+
 export function displayModel<
-  T extends Pick<ModelEntry, "backend" | "name"> | null,
->(entry: T): T {
-  if (entry?.backend !== "kokoro") return entry;
-  return { ...entry, name: entry.name.replace(/ \(Candle\/ORT CPU\)$/, "") };
+  T extends Pick<ModelEntry, "backend" | "model" | "name"> | null,
+>(entry: T, i18n: I18n): T {
+  if (!entry) return entry;
+  const name = localizedModelName(modelId(entry), entry.name, i18n);
+  return name === entry.name ? entry : { ...entry, name };
 }
 
 /** 合成设备的展示名：Metal 与 CUDA 用官方写法，CPU 保持大写。 */

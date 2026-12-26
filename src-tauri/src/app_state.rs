@@ -26,7 +26,7 @@ pub(crate) struct AppStateSnapshot {
     pub telemetry_disabled: bool,
 }
 
-/// 宿主持久化的遥测隐私偏好，默认全部关闭。
+/// 宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TelemetryPreferences {
@@ -159,13 +159,13 @@ pub(crate) async fn app_state_set_telemetry(
     error_reporting_enabled: bool,
 ) -> Result<AppStateSnapshot, AppStateError> {
     let state = state.inner().clone();
-    let snapshot = tauri::async_runtime::spawn_blocking(move || {
-        state.set_telemetry(analytics_enabled, error_reporting_enabled)
+    tauri::async_runtime::spawn_blocking(move || {
+        state.set_telemetry(analytics_enabled, error_reporting_enabled, |prefs| {
+            crate::telemetry::sync_from_app(&app, prefs)
+        })
     })
     .await
-    .map_err(|_| AppStateError::Unavailable)??;
-    crate::telemetry::sync_from_app(&app, &snapshot.telemetry);
-    Ok(snapshot)
+    .map_err(|_| AppStateError::Unavailable)?
 }
 
 #[tauri::command]
@@ -200,6 +200,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fresh_telemetry_survives_restart_and_respects_opt_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        let state = AppState::open(path.clone());
+        let initial = state.snapshot().unwrap();
+        let enabled = !initial.telemetry_disabled;
+        assert_eq!(initial.telemetry.analytics_enabled, enabled);
+        assert_eq!(initial.telemetry.error_reporting_enabled, enabled);
+        assert_eq!(initial.telemetry.install_id.is_some(), enabled);
+        assert!(!initial.telemetry.prompted);
+        let reopened = AppState::open(path.clone());
+        assert_eq!(reopened.snapshot_telemetry().unwrap(), initial.telemetry);
+        let off = reopened.set_telemetry(false, false, |_| {}).unwrap();
+        reopened.complete_onboarding().unwrap();
+        reopened.reset_onboarding().unwrap();
+        assert_eq!(
+            AppState::open(path).snapshot_telemetry().unwrap(),
+            off.telemetry
+        );
+    }
+
+    #[test]
     fn missing_file_starts_uncompleted() {
         let dir = tempfile::tempdir().unwrap();
         let state = AppState::open(dir.path().join("app-state.json"));
@@ -228,24 +250,26 @@ mod tests {
     }
 
     #[test]
-    fn telemetry_defaults_off_and_generates_stable_install_id_on_opt_in() {
+    fn telemetry_preserves_legacy_state_and_explicit_opt_out() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app-state.json");
+        std::fs::write(&path, r#"{"version":1,"onboardingCompleted":true}"#).unwrap();
         let state = AppState::open(path.clone());
-        let initial = state.snapshot().unwrap();
-        assert!(!initial.telemetry.analytics_enabled);
-        assert!(!initial.telemetry.error_reporting_enabled);
-        assert!(!initial.telemetry.prompted);
-        assert!(initial.telemetry.install_id.is_none());
-
-        let opted_in = state.set_telemetry(true, false).unwrap();
-        assert!(opted_in.telemetry.analytics_enabled);
-        assert!(!opted_in.telemetry.error_reporting_enabled);
+        assert_eq!(
+            state.snapshot_telemetry().unwrap(),
+            TelemetryPreferences::default()
+        );
+        let opted_in = state
+            .set_telemetry(true, false, |prefs| {
+                assert!(prefs.analytics_enabled);
+                assert!(!prefs.error_reporting_enabled);
+            })
+            .unwrap();
         assert!(opted_in.telemetry.prompted);
         let install_id = opted_in.telemetry.install_id.unwrap();
         assert!(install_id.starts_with("inst_"));
 
-        let updated = state.set_telemetry(false, true).unwrap();
+        let updated = state.set_telemetry(false, true, |_| {}).unwrap();
         assert_eq!(updated.telemetry.install_id, Some(install_id.clone()));
 
         let reopened = AppState::open(path).snapshot().unwrap();

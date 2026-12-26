@@ -11,8 +11,8 @@ const names = (page) => rows(page).evaluateAll((items) => items.map((item) => it
 const saves = (page) => page.evaluate(() => window.fixture.calls.filter((call) => call.command === "speech_model_order_save").map((call) => call.args.order));
 // 菜单项限定在它自己的菜单里：上一个菜单的退场动画期间仍留在 DOM 中。
 const item = (page, name, label) => page.getByRole("menu", { name: `「${name}」的排序操作` }).getByRole("menuitem", { name: label, exact: true });
-const MOSS = "MOSS Nano Candle";
-const QWEN = "Qwen3 1.7B · 固定音色";
+const MOSS = "MOSS Nano";
+const QWEN = "Qwen3 1.7B · 预置";
 const openMenu = async (page, name, label) => {
   await page.getByRole("button", { name: `「${name}」的排序操作` }).click();
   await item(page, name, label).click();
@@ -281,7 +281,10 @@ test("speech settings switch narration tone analysis mode, recover from errors, 
   const styleSection = page.locator('[data-slot="settings-style-analysis"]');
   const trigger = styleSection.getByRole("combobox", { name: "朗读语气分析方式" });
   await expect(trigger).toContainText("优先本地模型（未下载时用 LLM）");
-  await expect(styleSection.getByRole("link", { name: "在模型中心准备 Liudev RoBERTa" })).toBeVisible();
+  const emotionPrompt = styleSection.locator('[data-slot="inline-model-prompt"]');
+  await expect(emotionPrompt).toBeVisible();
+  await expect(emotionPrompt).toContainText("Liudev RoBERTa");
+  await expect(emotionPrompt.getByRole("link", { name: "模型中心" })).toBeVisible();
 
   await trigger.click();
   await page.getByRole("option", { name: "始终由 LLM 分析" }).click();

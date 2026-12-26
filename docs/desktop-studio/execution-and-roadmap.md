@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-26 [单模型删除](../../openspec/changes/add-model-removal/tasks.md)进入验证。当前采用全局模型任务互斥，暂不支持并发删除、批量删除或自动淘汰。
+
 2026-12-21 [工程助手模型记忆](../../openspec/changes/remember-assistant-model-choice/design.md)已实现。全局默认由连接配置管理，SQLite 按工程记录最后打开的会话，按会话保存下次请求的模型和思考强度。运行重试继续使用原配置。验证覆盖宿主测试和浏览器模拟接口，未调用真实模型服务。
 
 2026-12-19 [桌面听书流程](../../openspec/changes/streamline-desktop-listening/validation.md)已接入单一导入入口、居中开听、本书音频侧栏和最近制作。助手在消息内处理试听、确认和重试。大模型下载仍需确认，首次本地检查的计数与网络传输分开。原生验收使用隔离的 macOS 工程，Windows、CUDA 与真人听评另行验证。

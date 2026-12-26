@@ -85,7 +85,24 @@ if (params.get("fixture") === "desktop") {
   window.isTauri = true;
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
-  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
+  const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", technical_spec: "82M · v1.1 zh · g2pW · Candle/ORT", purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
+  if (params.has("secondPresetModel")) {
+    entries.push({
+      backend: "qwen",
+      model: "1.7b-customvoice",
+      name: "Qwen3 1.7B · 预置",
+      purpose: "speech",
+      design: null,
+      compiled_devices: ["Cpu", "Metal"],
+      available_devices: ["Metal", "Cpu"],
+      default_voice: "uncle_fu",
+      voice_catalog: [{ id: "uncle_fu", name: "Uncle Fu" }],
+      capabilities: { preset: true, reference_cloning: false, style: true, narration_style: true },
+      voices: 1,
+      resource: params.has("unready") ? { Missing: { missing_bytes: 3_400_000_000 } } : "Ready",
+      unavailable_reason: null,
+    });
+  }
   if (params.has("modelSpaceFailure") || params.has("listenDownload")) {
     Object.assign(entries[0], { resource: { Missing: { missing_bytes: 1000 } } });
   }
@@ -127,10 +144,9 @@ if (params.get("fixture") === "desktop") {
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
   if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, description: index === 149 ? "男声，中低音，语调平稳" : undefined, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
   if (params.has("roleVoices")) {
-    if (!params.has("manyPresetVoices")) entries[0].name = "Kokoro (Candle/ORT CPU)";
     entries.push({
       ...structuredClone(entries[0]),
-      backend: "voxcpm", model: "2b-q8_0", name: "VoxCPM 2B Q8", default_voice: "narrator",
+      backend: "voxcpm", model: "2b-q8_0", name: "VoxCPM 2", default_voice: "narrator",
       capabilities: { preset: true, reference_cloning: true, style: true, narration_style: true },
       voice_catalog: [{ id: "narrator", name: "自然音色" }, { id: "cg-v1-m-clear", name: "清朗男声 · Clear" }],
       voices: 2,
@@ -150,13 +166,16 @@ if (params.get("fixture") === "desktop") {
   // 朗读设置的可排序样本：两个已就绪的朗读模型在前，一个未就绪的在后。
   if (params.has("speechCandidates")) {
     const candidate = (backend, model, name, resource) => ({ backend, model, name, purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: `${model}-voice`, voice_catalog: [{ id: `${model}-voice`, name }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 1, resource, unavailable_reason: null });
-    entries.push(candidate("moss", "nano-candle", "MOSS Nano Candle", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 固定音色", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
+    entries.push(candidate("moss", "nano-candle", "MOSS Nano", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 预置", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
   const otherAuditionModel = entries.find((entry) => entry.model === "other");
   window.fixture.setAuditionModelAvailable = (available) => { const index = entries.findIndex((entry) => entry.model === "other"); if (!available && index >= 0) entries.splice(index, 1); if (available && index < 0 && otherAuditionModel) entries.push(otherAuditionModel); window.fixture.publishCatalog?.(); };
   window.fixture.setAuditionDeviceAvailable = (available) => { entries[0].available_devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.publishCatalog?.(); };
   const engines = [{ id: "qwen-design", name: "Qwen Voice Design", devices: ["Cpu"], ready: true, resource: "Ready", missing_bytes: 0, reuses_synthesis_model: false, text_max_chars: 500, description_max_chars: 200, description_max_bytes: 1000, forbid_parentheses: false }];
+  if (params.has("designCatalogName")) Object.assign(engines[0], {
+    id: "qwen-voicedesign", name: "Qwen3 · 音色设计", technical_spec: "Qwen3-TTS 1.7B VoiceDesign",
+  });
   if (params.has("designAvailability")) engines.push({ ...structuredClone(engines[0]), id: "other-design", name: "Other Design", devices: ["Cpu", "Metal"] });
   const sharedDesign = params.has("sharedDesign");
   if (sharedDesign) {
@@ -171,10 +190,10 @@ if (params.get("fixture") === "desktop") {
   const createdBooks = new Map();
   let bookmark = null;
   let telemetry = {
-    analyticsEnabled: false,
-    errorReportingEnabled: false,
+    analyticsEnabled: true,
+    errorReportingEnabled: true,
     prompted: false,
-    installId: null,
+    installId: "inst_fixture_0001",
   };
   const persistCreated = () => { if (params.has("persistImport")) sessionStorage.setItem("fixture-created-project", JSON.stringify(created)); };
   window.fixture.advanceImportRevision = () => { created.revision++; persistCreated(); };
@@ -284,8 +303,32 @@ if (params.get("fixture") === "desktop") {
   const readerEditReceipts = new Map();
   window.fixture.engineWrites = 0;
   window.fixture.changeEngineEndpoint = value => { engineSettings.download_endpoint = value; engineRevision++; };
+  if (params.has("interruptedRemoval")) entries[0].resource = { Interrupted: { phase: "Downloading", component: "weights" } };
+  if (params.has("pausedRemoval")) entries[0].resource = { Paused: { downloaded_bytes: 1, total_bytes: 100 } };
+  let hasResidue = params.has("residue");
+  let removalPlans = 0;
+  let partialRemoval = params.has("partialRemoval");
   mockIPC((command, args) => {
     window.fixture.calls.push({ command, args });
+    if (command === "has_model_residue") return hasResidue;
+    if (command === "plan_model_removal") {
+      if (params.has("removalBusy")) throw "Busy";
+      if (params.has("unsafeRemoval")) throw "Unsafe";
+      return { token: 'plan-' + ++removalPlans, bytes: 12000000, remaining: 0,
+        path: "/fixture/" + "cache".repeat(24), alias: params.get("alias") };
+    }
+    if (command === "remove_model") {
+      if (params.has("changedRemoval")) throw "Changed";
+      if (params.has("failedRemoval")) throw "Failed";
+      const entry = entries.find(item => item.backend === args.backend && item.model === args.model);
+      if (entry) entry.resource = { Missing: { missing_bytes: 12000000 } };
+      hasResidue = partialRemoval;
+      if (partialRemoval) {
+        partialRemoval = false;
+        return { token: "", bytes: 2000000, remaining: 10000000, path: "/fixture", alias: null };
+      }
+      return { token: "", bytes: 10000000, remaining: 0, path: "/fixture", alias: null };
+    }
     if (command === "book_audio_settings") {
       const key = "fixture-book-audio-" + args.projectId;
       const defaultModeConfigured = !params.has("unconfiguredMode");
@@ -526,11 +569,41 @@ if (params.get("fixture") === "desktop") {
       };
     }
     if (command === "setup_preflight") {
+      const tier = params.get("tier") ?? "standard";
+      const isUltra = tier === "ultra";
+      const isHigh = tier === "high";
+      const deviceProfile = isUltra
+        ? {
+            chipName: "Apple M4 Pro",
+            accelerator: "Metal",
+            tier: "ultra",
+            totalRamGb: 24,
+            availableRamGb: 18.4,
+            gpuVramGb: null,
+          }
+        : isHigh
+          ? {
+              chipName: "NVIDIA GeForce RTX 5060",
+              accelerator: "Cuda",
+              tier: "high",
+              totalRamGb: 16,
+              availableRamGb: 10.2,
+              gpuVramGb: 8,
+            }
+          : {
+              chipName: "Apple M2",
+              accelerator: "Metal",
+              tier,
+              totalRamGb: 16,
+              availableRamGb: 7.2,
+              gpuVramGb: null,
+            };
       return {
-        os: "macos",
-        arch: "aarch64",
-        metalSupported: true,
-        cacheDir: storage.cache_dir,
+        os: isHigh ? "windows" : "macos",
+        arch: isHigh ? "x86_64" : "aarch64",
+        metalSupported: !isHigh,
+        deviceProfile,
+        cacheDir: engineSettings.cache_dir ?? "/synthetic/cache",
         diskFreeGb: 120.5,
         official: { endpoint: "https://huggingface.co", host: "huggingface.co", reachable: true, latencyMs: 180 },
         mirror: { endpoint: "https://hf-mirror.com", host: "hf-mirror.com", reachable: true, latencyMs: 42 },
@@ -802,7 +875,24 @@ if (params.get("fixture") === "desktop") {
     if (command === "agent_remember_model") return null;
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
-    if (command === "cuda_runtime_status") return { kind: "unsupported" };
+    if (command === "cuda_runtime_status") {
+      const override = window.fixture.cudaStatus;
+      if (override === "read_error") throw "read_failed";
+      if (override) return override;
+      const mode = params.get("cuda");
+      if (mode === "needs_download") return { kind: "needs_download", total: 779_000_000 };
+      if (mode === "downloading") return { kind: "downloading", received: 271_000_000, total: 779_000_000 };
+      if (mode === "ready") return { kind: "ready", enabled: true };
+      if (mode === "ready_disabled") return { kind: "ready", enabled: false };
+      if (mode === "driver_unavailable") return { kind: "driver_unavailable" };
+      return { kind: "unsupported" };
+    }
+    if (command === "cuda_runtime_enable") {
+      window.fixture.cudaStatus = args.enabled
+        ? { kind: "downloading", received: 271_000_000, total: 779_000_000 }
+        : { kind: "ready", enabled: false };
+      return null;
+    }
     if (command === "plugin:event|listen") return 1;
     if (command === "plugin:event|unlisten") return null;
     if (command === "plugin:window|is_focused") return true;
@@ -827,14 +917,14 @@ if (params.get("fixture") === "desktop") {
             ...emotion,
             purpose:"asr", backend: "asr",
             model: "qwen3-asr-0.6b",
-            name: "Qwen3-ASR 0.6B",
+            name: "Qwen3-ASR",
             resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: 1576376677 } },
           });
         }
         const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
-        for (const {id, name, devices, resource, ready, missing_bytes, ...design} of engines) {
+        for (const {id, name, devices, resource, ready, missing_bytes, technical_spec, ...design} of engines) {
           resources.push({
-            ...emotion, purpose: "design", backend: "design", model: id, name,
+            ...emotion, purpose: "design", backend: "design", model: id, name, technical_spec,
             available_devices: devices, compiled_devices: devices, resource, design,
           });
         }
@@ -869,20 +959,97 @@ if (params.get("fixture") === "desktop") {
       return recommendation;
     }
     if (command === "tts_recommend") {
+      const tier = params.get("tier") ?? "standard";
+      const deviceProfile =
+        tier === "ultra"
+          ? {
+              chipName: "Apple M4 Pro",
+              accelerator: "Metal",
+              tier: "ultra",
+              totalRamGb: 24,
+              availableRamGb: 18.4,
+              gpuVramGb: null,
+            }
+          : tier === "high"
+            ? {
+                chipName: "NVIDIA GeForce RTX 5060",
+                accelerator: "Cuda",
+                tier: "high",
+                totalRamGb: 16,
+                availableRamGb: 10.2,
+                gpuVramGb: 8,
+              }
+            : {
+                chipName: "Apple M2",
+                accelerator: "Metal",
+                tier,
+                totalRamGb: 16,
+                availableRamGb: 7.2,
+                gpuVramGb: null,
+              };
       if (params.has("recommendationDiskBlock")) {
-        return { language: "chinese", readyVoice: null, primary: null, lighter: null, blockers: ["disk"] };
+        return {
+          language: args.language ?? "chinese",
+          preference: window.fixture.speechPreference ?? "balanced",
+          reason: null,
+          deviceProfile,
+          readyVoice: null,
+          primary: null,
+          lighter: null,
+          blockers: ["disk"],
+        };
       }
-      const model = entries.find((entry) => entry.capabilities.preset &&
-        entry.available_devices.includes(args.device === "metal" ? "Metal" : "Cpu"));
-      const ready = model?.resource === "Ready";
+      const presets = entries.filter(
+        (entry) =>
+          entry.purpose === "speech" &&
+          entry.capabilities.preset &&
+          entry.available_devices.includes(args.device === "metal" ? "Metal" : "Cpu"),
+      );
+      const expressive =
+        (tier === "ultra" || tier === "high")
+          ? presets.find((entry) => entry.backend !== "kokoro")
+          : undefined;
+      const compact = presets.find((entry) => entry.backend === "kokoro") ?? presets[0];
+      const primary = expressive ?? compact;
+      const lighter =
+        expressive && compact && compact !== expressive ? compact : null;
+      const ready = primary?.resource === "Ready";
+      const primaryDevice =
+        tier === "high" ? "Cuda" : tier === "ultra" ? "Metal" : "Cpu";
       return {
         language: args.language ?? "chinese",
         preference: window.fixture.speechPreference ?? "balanced",
-        reason: model ? "compact" : null,
-        readyVoice: ready && model ? { kind: "preset", backend: model.backend, model: model.model, voice: model.default_voice } : null,
-        primary: model ? { backend: model.backend, model: model.model, name: model.name, device: "Cpu",
-          ready, missingBytes: ready ? 0 : 1000 } : null,
-        lighter: null,
+        reason: expressive ? "expressive" : primary ? "compact" : null,
+        deviceProfile,
+        readyVoice:
+          ready && primary
+            ? {
+                kind: "preset",
+                backend: primary.backend,
+                model: primary.model,
+                voice: primary.default_voice,
+              }
+            : null,
+        primary: primary
+          ? {
+              backend: primary.backend,
+              model: primary.model,
+              name: primary.name,
+              device: primaryDevice,
+              ready,
+              missingBytes: ready ? 0 : 1000,
+            }
+          : null,
+        lighter: lighter
+          ? {
+              backend: lighter.backend,
+              model: lighter.model,
+              name: lighter.name,
+              device: "Cpu",
+              ready: lighter.resource === "Ready",
+              missingBytes: lighter.resource === "Ready" ? 0 : 500,
+            }
+          : null,
         blockers: [],
       };
     }

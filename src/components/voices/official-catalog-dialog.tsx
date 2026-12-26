@@ -35,7 +35,7 @@ import {
   type OfficialCatalog,
   type OfficialVoice,
 } from "@/lib/bindings";
-import { formatBytes } from "@/lib/models";
+import { formatBytes, localizedModelName } from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { officialGroupLabel } from "@/lib/voice-origin";
 import { InlineVoicePreview } from "./inline-voice-preview";
@@ -43,7 +43,6 @@ import {
   isNoncommercialLicense,
   sharedLicense,
   VoiceTerms,
-  voiceModelName,
 } from "./official-voice-details";
 import { useVoiceAnalysisText, VoiceAnalysisLine } from "./voice-analysis";
 import { VoiceMark } from "./voice-mark";
@@ -119,7 +118,7 @@ export function OfficialCatalogDialog({
         analysisText(v.analysis),
         v.preview_model,
         ...v.models,
-        ...v.models.map(voiceModelName),
+        ...v.models.map((id) => localizedModelName(id, id, i18n)),
       ]
         .join(" ")
         .toLocaleLowerCase()
@@ -425,8 +424,15 @@ function OfficialCatalogRow({
 }
 
 function ModelSummary({ voice }: { voice: OfficialVoice }) {
-  const preview = voiceModelName(voice.preview_model);
-  const models = voice.models.map(voiceModelName).join(" · ");
+  const { i18n } = useLingui();
+  const preview = localizedModelName(
+    voice.preview_model,
+    voice.preview_model,
+    i18n,
+  );
+  const models = voice.models
+    .map((id) => localizedModelName(id, id, i18n))
+    .join(" · ");
   return (
     <div className="flex flex-wrap gap-x-3 text-xs leading-5 text-muted-foreground">
       <span>

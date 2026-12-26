@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { UsersRoundIcon, UserVoiceIcon } from "@/components/icons";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -27,7 +27,6 @@ import type {
 } from "@/lib/bindings";
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
-import { modelId } from "@/lib/models";
 import { styleAnalysisModeLabels } from "@/lib/narration-style";
 import { supportsNarration } from "@/lib/narrator-choice";
 import {
@@ -314,7 +313,7 @@ function NarrationStyleSetting({
 }) {
   const { i18n } = useLingui();
   const id = useId();
-  const { entries } = useModelResources("analysis");
+  const { entries, refresh } = useModelResources("analysis");
   const narrator = mode === "narrator";
   const styleMode = useStyleAnalysisMode(checked && !narrator);
   const model = entries.find((entry) => entry.purpose === "emotion");
@@ -375,13 +374,15 @@ function NarrationStyleSetting({
         </div>
       )}
       {checked && usesLocal && model && model.resource !== "Ready" && (
-        <Link
-          to="/models"
-          search={{ model: modelId(model) }}
-          className="w-fit text-xs underline underline-offset-3"
-        >
-          <Trans>在模型中心准备 {modelName}</Trans>
-        </Link>
+        <InlineModelPrompt
+          entry={model}
+          onReady={() => void refresh()}
+          description={
+            <Trans>
+              下载 {modelName} 后即可自动按段落情绪调整朗读语气。
+            </Trans>
+          }
+        />
       )}
     </Field>
   );

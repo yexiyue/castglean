@@ -9,11 +9,11 @@ import {
   ChevronRightIcon,
   FolderIcon,
 } from "@/components/icons";
-import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { ModelLogo } from "@/components/models/model-logo";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { ModelProperties } from "@/components/models/model-properties";
+import { ModelRemovalAction } from "@/components/models/model-removal";
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
@@ -143,7 +143,7 @@ export function ModelCenter(): ReactElement {
   const visible = entries.filter(
     (entry) =>
       modelCategory(entry) === category &&
-      `${entry.name} ${entry.backend} ${entry.model} ${isAnalysis ? i18n._(analysisCapability(entry)) : ""}`
+      `${entry.name} ${entry.technical_spec ?? ""} ${entry.backend} ${entry.model} ${isAnalysis ? i18n._(analysisCapability(entry)) : ""}`
         .toLocaleLowerCase()
         .includes(search),
   );
@@ -302,7 +302,6 @@ export function ModelCenter(): ReactElement {
       }
     >
       <ListPage>
-        {isTauri() && category === "speech" && <CudaRuntimeControl />}
         {isTauri() && (
           <ListToolbar
             leading={
@@ -667,6 +666,15 @@ export function ModelCenter(): ReactElement {
                         )}
                       </DialogBody>
                       <DialogFooter>
+                        <ModelRemovalAction
+                          key={modelId(selected)}
+                          entry={selected}
+                          busy={
+                            busy === modelId(selected) ||
+                            verifying === modelId(selected)
+                          }
+                          refresh={resources.refresh}
+                        />
                         <PrepareActions
                           entry={selected}
                           busy={busy === modelId(selected)}

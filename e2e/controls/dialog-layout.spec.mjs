@@ -29,7 +29,9 @@ for (const [locale, theme, width] of [["zh", "light", 380], ["en", "dark", 720]]
   test("compact dialogs keep the name, scope, permission and footer reachable in " + locale, async ({ page }) => {
     await page.setViewportSize({ width, height: 450 });
     const options = "&theme=" + theme + "&locale=" + locale;
-    await page.goto("/models?fixture=desktop" + options);
+    await page.goto("/models?fixture=desktop&secondPresetModel" + options);
+    const qwen = locale === "zh" ? "Qwen3 1.7B · 预置" : "Qwen3 1.7B · Preset";
+    await expect(page.getByRole("button", { name: qwen, exact: true })).toBeVisible();
     const opener = page.getByRole("button", { name: "Kokoro", exact: true });
     const detail = page.getByRole("dialog", { name: "Kokoro" });
     await opener.press("Enter");
@@ -37,6 +39,7 @@ for (const [locale, theme, width] of [["zh", "light", 380], ["en", "dark", 720]]
     const technical = detail.getByRole("button", { name: /技术详情|Technical details/i });
     await expect(technical).toHaveAttribute("aria-expanded", "false");
     await technical.press("Enter");
+    await expect(detail.getByText(/82M .*g2pW/)).toBeVisible();
     const modelId = detail.getByText("kokoro/kokoro", { exact: true });
     await modelId.scrollIntoViewIfNeeded();
     await expect(modelId).toBeInViewport();
@@ -82,4 +85,14 @@ test("a long voice title wraps clear of Close, and Escape returns to the filtere
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await expect(query).toHaveValue("公开音色 149");
+});
+
+test("design model keeps its short name and exposes its variant in details", async ({ page }) => {
+  await page.goto("/models?fixture=desktop&designCatalogName&locale=en&theme=dark");
+  await page.getByRole("tab", { name: /voice design/i }).click();
+  const title = "Qwen3 · Voice Design";
+  await page.getByRole("button", { name: title, exact: true }).click();
+  const detail = page.getByRole("dialog", { name: title });
+  await detail.getByRole("button", { name: /technical details/i }).click();
+  await expect(detail.getByText("Qwen3-TTS 1.7B VoiceDesign")).toBeVisible();
 });

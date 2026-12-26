@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
+import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { useSpeechReasons } from "@/components/models/speech-recommendation";
 import { ListRefreshError, ListResults } from "@/components/resource-list";
@@ -357,13 +358,15 @@ export function SpeechSettings() {
             </Trans>
           </FieldDescription>
           {emotionModel && emotionModel.resource !== "Ready" && (
-            <Link
-              to="/models"
-              search={{ model: modelId(emotionModel) }}
-              className="w-fit text-xs underline underline-offset-3"
-            >
-              <Trans>在模型中心准备 {emotionModel.name}</Trans>
-            </Link>
+            <InlineModelPrompt
+              entry={emotionModel}
+              onReady={() => void analysisModels.refresh()}
+              description={
+                <Trans>
+                  下载 {emotionModel.name} 后即可自动按段落情绪调整朗读语气。
+                </Trans>
+              }
+            />
           )}
           {styleMode.error === "read" && (
             <div
@@ -394,6 +397,7 @@ export function SpeechSettings() {
           )}
         </Field>
       </section>
+      {isTauri() && <CudaRuntimeControl />}
     </div>
   );
 }

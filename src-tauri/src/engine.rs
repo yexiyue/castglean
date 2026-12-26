@@ -18,8 +18,10 @@ pub(crate) mod designs;
 mod emotion;
 pub(crate) mod events;
 pub(crate) mod inventory;
+mod names;
 mod pcm;
 mod preparation;
+pub(crate) mod removal;
 mod role_voice;
 pub(crate) mod style;
 pub(crate) mod voice_models;
@@ -56,6 +58,8 @@ pub(crate) struct ModelEntry {
     pub backend: String,
     pub model: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub technical_spec: Option<String>,
     pub compiled_devices: Vec<InferenceDevice>,
     pub available_devices: Vec<InferenceDevice>,
     pub voice_catalog: Vec<PresetVoice>,
@@ -293,6 +297,7 @@ pub(crate) struct EngineState {
     resource_tasks: std::sync::Mutex<resource_tasks::ResourceTasks>,
     catalog_memo: catalog::Memo<std::sync::Arc<[ModelEntry]>>,
     auxiliary_memo: catalog::Memo<Vec<ModelEntry>>,
+    pub(crate) model_gate: resources::ModelGate,
     pub(crate) emotion_pool: EmotionPool,
     pub(super) model_stream: events::ModelStream,
     /// Tauri 在启动时解析的共享 Hugging Face 缓存默认目录。
@@ -344,13 +349,15 @@ impl EngineState {
             &app_cache_dir,
         );
         let task_states = std::sync::Mutex::new(journal.restored());
+        let model_gate = resources::ModelGate::default();
         Self {
             settings: std::sync::Mutex::new(settings),
             task_states,
             resource_tasks: std::sync::Mutex::new(journal),
             catalog_memo: Default::default(),
             auxiliary_memo: Default::default(),
-            emotion_pool: Default::default(),
+            emotion_pool: EmotionPool::with_gate(model_gate.clone()),
+            model_gate,
             model_stream: Default::default(),
             config_path,
             default_cache_dir,
@@ -439,6 +446,7 @@ impl EngineState {
     }
 
     pub(crate) fn set_settings(&self, settings: config::EngineSettings) -> anyhow::Result<()> {
+        let _usage = self.model_gate.enter().map_err(anyhow::Error::msg)?;
         settings.validate().map_err(anyhow::Error::msg)?;
         let mut current = self
             .settings

@@ -287,6 +287,7 @@ mod tests {
     fn entry(resource: ResourceState) -> ModelEntry {
         ModelEntry {
             purpose: crate::engine::ModelPurpose::Speech,
+            technical_spec: None,
             design: None,
             backend: "moss".into(),
             model: "nano".into(),

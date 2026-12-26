@@ -21,8 +21,11 @@ use super::{
 };
 
 mod channel;
+mod gate;
 pub(crate) use channel::EngineThread;
+use channel::Message;
 use channel::{EngineRequest, StopAction, respond};
+pub(crate) use gate::{ModelGate, ModelUse};
 
 /// 引擎线程内进行中任务的登记表。
 enum TaskKind {
@@ -78,7 +81,7 @@ fn settings_view(
     Ok(EngineSettingsView::new(settings, revision.current()))
 }
 
-fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
+fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
     let local = tokio::task::LocalSet::new();
     tauri::async_runtime::block_on(local.run_until(async move {
         let tasks: LocalTasks = Rc::new(RefCell::new(HashMap::new()));
@@ -89,7 +92,38 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
         let mut transcriber =
             std::sync::Arc::new(std::sync::Mutex::new(super::asr::Session::default()));
         let studio_gate = Rc::new(tokio::sync::Semaphore::new(1));
-        while let Some(request) = rx.recv().await {
+        while let Some(message) = rx.recv().await {
+            let (usage, request) = match message {
+                Message::Work(usage, request) => (usage, *request),
+                Message::Remove(operation) => {
+                    let busy = !tasks.borrow().is_empty()
+                        || !pending.borrow().is_empty()
+                        || studio_gate.available_permits() == 0
+                        || app.state::<crate::voices::studio::StudioState>().active()
+                        || app
+                            .state::<crate::chapter_audio::ChapterAudioState>()
+                            .active()
+                        || crate::chapter_audio::batch::active(&app)
+                        || app
+                            .state::<EngineState>()
+                            .task_states
+                            .lock()
+                            .map_or(true, |states| {
+                                states.values().any(|state| {
+                                    state.active() || matches!(state, ResourceState::Paused { .. })
+                                })
+                            });
+                    let admission = if busy {
+                        Err(gate::BUSY.to_owned())
+                    } else {
+                        transcriber = Default::default();
+                        Ok(app.clone())
+                    };
+                    // Keep a failed operation from taking down the engine inbox.
+                    let _ = tokio::task::spawn_local(operation(admission)).await;
+                    continue;
+                }
+            };
             // Evict idle ASR weights before loading other large models. An accepted
             // transcription owns its session until the blocking worker returns.
             if matches!(
@@ -109,6 +143,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                 } => {
                     let app = app.clone();
                     tokio::task::spawn_local(async move {
+                        let _usage = usage;
                         let state = app.state::<EngineState>();
                         let result = super::preparation::plan(&state, &backend, model.as_deref())
                             .await
@@ -117,18 +152,22 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                     });
                 }
                 EngineRequest::Studio(job) => {
-                    tokio::task::spawn_local(crate::voices::studio::execution::run(
+                    let run = crate::voices::studio::execution::run(
                         app.clone(),
                         *job,
                         studio_gate.clone(),
-                    ));
+                    );
+                    tokio::task::spawn_local(async move {
+                        let _usage = usage;
+                        run.await;
+                    });
                 }
                 EngineRequest::ChapterAudio { run_id } => {
-                    tokio::task::spawn_local(crate::chapter_audio::run(
-                        app.clone(),
-                        run_id,
-                        studio_gate.clone(),
-                    ));
+                    let run = crate::chapter_audio::run(app.clone(), run_id, studio_gate.clone());
+                    tokio::task::spawn_local(async move {
+                        let _usage = usage;
+                        run.await;
+                    });
                 }
                 EngineRequest::Prepare {
                     backend,
@@ -225,6 +264,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<EngineRequest>) {
                     let gate = studio_gate.clone();
                     let session = transcriber.clone();
                     tokio::task::spawn_local(async move {
+                        let _usage = usage;
                         let Ok(_permit) = gate.acquire().await else {
                             respond(reply, Err("引擎线程已停止".into()));
                             return;

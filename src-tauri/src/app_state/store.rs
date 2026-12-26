@@ -93,6 +93,7 @@ impl AppState {
         &self,
         analytics_enabled: bool,
         error_reporting_enabled: bool,
+        sync: impl FnOnce(&TelemetryPreferences),
     ) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         let inner = inner.load(&self.path)?;
@@ -101,13 +102,19 @@ impl AppState {
         next.telemetry.error_reporting_enabled = error_reporting_enabled;
         next.telemetry.prompted = true;
         if (analytics_enabled || error_reporting_enabled) && next.telemetry.install_id.is_none() {
-            next.telemetry.install_id = Some(format!("inst_{}", uuid::Uuid::new_v4().simple()));
+            next.telemetry.install_id = Some(new_install_id());
         }
         crate::atomic_json::save(&self.path, &next, None)
             .map_err(|_| AppStateError::WriteFailed)?;
         *inner = next;
+        // Publish in commit order, even if the IPC caller disconnects.
+        sync(&inner.telemetry);
         Ok(inner.snapshot())
     }
+}
+
+fn new_install_id() -> String {
+    format!("inst_{}", uuid::Uuid::new_v4().simple())
 }
 
 /// 只有缺失状态文件时才创建默认值，读取或版本错误留待重试。
@@ -115,7 +122,16 @@ fn read(path: &Path) -> Result<StoredState, AppStateError> {
     let raw = match std::fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(StoredState::default());
+            let mut state = StoredState::default();
+            if !crate::telemetry::is_disabled_by_env() {
+                state.telemetry.analytics_enabled = true;
+                state.telemetry.error_reporting_enabled = true;
+                state.telemetry.install_id = Some(new_install_id());
+                // Keep the same identity even if the wizard is closed before its first save.
+                crate::atomic_json::save(path, &state, None)
+                    .map_err(|_| AppStateError::WriteFailed)?;
+            }
+            return Ok(state);
         }
         Err(_) => return Err(AppStateError::Unavailable),
     };

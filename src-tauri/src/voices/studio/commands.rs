@@ -46,6 +46,10 @@ pub(super) async fn submit_job(
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _admission =
         crate::desktop_updates::admit(gate.inner()).map_err(|()| "update_in_progress")?;
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()?;
     validate(&request)?;
     if let StudioRequest::Audition {
         backend,
@@ -202,6 +206,10 @@ pub(crate) async fn transcribe_voice_reference_audio(
     app: tauri::AppHandle,
     audio: String,
 ) -> Result<ReferenceTranscript, String> {
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()?;
     let cache = app
         .state::<crate::engine::EngineState>()
         .download_config()
@@ -231,7 +239,12 @@ pub(crate) async fn analyze_voice_reference_audio(
     app: tauri::AppHandle,
     audio: String,
 ) -> Result<crate::voices::analysis::VoiceAnalysis, String> {
+    let usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _usage = usage;
         let wav = {
             let state = app.state::<StudioState>();
             let store = state.store.lock().map_err(|_| "studio unavailable")?;

@@ -140,6 +140,12 @@ export function VoiceStudioPage() {
   const hasVoiceClassifier =
     (genderModel != null && variantOf(genderModel.resource) === "Ready") ||
     (ageModel != null && variantOf(ageModel.resource) === "Ready");
+  const missingVoiceClassifier =
+    genderModel && variantOf(genderModel.resource) !== "Ready"
+      ? genderModel
+      : ageModel && variantOf(ageModel.resource) !== "Ready"
+        ? ageModel
+        : null;
   const llmConnections = useLlmConnections(studio.desktop);
   const llmReady = llmConnections.snapshot?.defaultModel != null;
   const [savedDraft, setDraft] = useWorkspaceState(
@@ -659,9 +665,12 @@ export function VoiceStudioPage() {
                   operations={operations}
                   asrReady={asrReady}
                   asrKnown={asrKnown}
+                  asrModel={asrModel}
                   llmReady={llmReady}
                   hasVoiceClassifier={hasVoiceClassifier}
+                  voiceAnalysisModel={missingVoiceClassifier}
                   analysisModelsKnown={modelResources.hasSnapshot}
+                  onRefreshModels={() => void modelResources.refresh()}
                   stagedAudio={operations.stagedReference}
                   onStagedAudioChange={(next) =>
                     operations.setStagedReference(next)

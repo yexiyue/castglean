@@ -13,17 +13,6 @@ export function sharedLicense(voices: (License | null | undefined)[]) {
     : undefined;
 }
 
-export function voiceModelName(id: string) {
-  switch (id) {
-    case "qwen/1.7b-base":
-      return "Qwen3-TTS 1.7B Base";
-    case "voxcpm/2b-q8_0":
-      return "VoxCPM2 2B Q8";
-    default:
-      return id;
-  }
-}
-
 export function isNoncommercialLicense(license: License) {
   // Never substitute the translation of this edition for different legal terms.
   return (

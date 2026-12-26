@@ -175,6 +175,11 @@ pub(crate) async fn start_batch(
     assistant: Option<&Lease>,
 ) -> Result<ListeningBatch, Error> {
     let gate = app.state::<crate::desktop_updates::InstallGate>();
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()
+        .map_err(|_| Error::Busy)?;
     let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
     if request.target.count() == 0
         || request.request_id.is_empty()
@@ -382,6 +387,11 @@ pub(crate) async fn listening_batch_resume(
     configuration: Option<Configuration>,
 ) -> Result<ListeningBatch, Error> {
     let gate = app.state::<crate::desktop_updates::InstallGate>();
+    let _usage = app
+        .state::<crate::engine::EngineState>()
+        .model_gate
+        .enter()
+        .map_err(|_| Error::Busy)?;
     let _gate = crate::desktop_updates::admit(gate.inner()).map_err(|_| Error::Busy)?;
     let ctl = app.state::<Controller>();
     let mut slot = ctl.admission.lock().await;

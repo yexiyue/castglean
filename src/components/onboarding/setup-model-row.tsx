@@ -1,4 +1,4 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 import { DownloadIcon, PauseIcon, SquareIcon } from "@/components/icons";
 import { ModelLogo } from "@/components/models/model-logo";
 import {
@@ -6,10 +6,14 @@ import {
   ResourceProgressPanel,
   ResourceStatus,
 } from "@/components/models/model-resource-feedback";
+import {
+  RecommendationBadge,
+  type RecommendationKind,
+} from "@/components/models/speech-recommendation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { InferenceDevice } from "@/lib/bindings";
 import {
-  analysisCapability,
   failureKind,
   type ModelEntry,
   synthesisDeviceLabel,
@@ -18,51 +22,60 @@ import {
 
 export function SetupModelRow({
   entry,
-  showCapability = false,
-  metalSupported = false,
+  recommendationKind,
+  device,
+  summary,
   busy,
   onPrepare,
   onStop,
   onOpenEndpointSettings,
 }: {
   entry: ModelEntry;
-  showCapability?: boolean;
-  metalSupported?: boolean;
+  recommendationKind?: RecommendationKind;
+  device?: InferenceDevice;
+  summary?: string;
   busy: boolean;
   onPrepare: (entry: ModelEntry) => void;
   onStop: (entry: ModelEntry, action: "pause" | "cancel") => void;
   onOpenEndpointSettings: () => void;
 }) {
-  const { i18n } = useLingui();
   const state = variantOf(entry.resource);
   const isReady = state === "Ready";
   const isActive = state === "Downloading" || state === "Preparing";
   const isPaused = state === "Paused";
   const failure = failureKind(entry.resource);
-  const hasMetal = entry.available_devices.includes("Metal");
+  const activeDevice = device ?? entry.available_devices[0];
+  const primaryAction =
+    recommendationKind !== "lighter" && state !== "Failed";
 
   return (
-    <li className="space-y-3 py-3.5 first:pt-2 last:pb-2">
+    <li className="space-y-3 py-4 first:pt-3 last:pb-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <ModelLogo
-            backend={entry.purpose === "design" ? entry.model : entry.backend}
-          />
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <ModelLogo backend={entry.backend} />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="truncate text-sm font-medium">{entry.name}</span>
-              {showCapability ? (
-                <span className="text-xs text-muted-foreground">
-                  {i18n._(analysisCapability(entry))}
-                </span>
-              ) : metalSupported && hasMetal ? (
-                <Badge variant="secondary">Metal</Badge>
-              ) : entry.available_devices.length > 0 ? (
-                <Badge variant="outline">
-                  {synthesisDeviceLabel(entry.available_devices[0])}
+              {recommendationKind && (
+                <RecommendationBadge kind={recommendationKind} />
+              )}
+              {activeDevice && (
+                <Badge
+                  variant={
+                    activeDevice === "Metal" || activeDevice === "Cuda"
+                      ? "secondary"
+                      : "outline"
+                  }
+                >
+                  {synthesisDeviceLabel(activeDevice)}
                 </Badge>
-              ) : null}
+              )}
             </div>
+            {summary && (
+              <p className="text-xs leading-5 text-muted-foreground">
+                {summary}
+              </p>
+            )}
             <ResourceStatus
               resource={entry.resource}
               name={entry.name}
@@ -132,11 +145,8 @@ export function SetupModelRow({
             <Button
               type="button"
               size="sm"
-              disabled={
-                busy ||
-                (entry.purpose === "design" && !entry.available_devices.length)
-              }
-              variant={state === "Failed" ? "outline" : "default"}
+              disabled={busy}
+              variant={primaryAction ? "default" : "outline"}
               onClick={() => onPrepare(entry)}
             >
               <DownloadIcon data-icon="inline-start" />

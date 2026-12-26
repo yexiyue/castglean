@@ -12,10 +12,11 @@ import {
   FingerprintIcon,
 } from "@/components/icons";
 import type { LibraryVoice } from "@/lib/bindings";
+import { localizedModelName } from "@/lib/models";
 import { officialGroupLabel, voiceOriginLabel } from "@/lib/voice-origin";
 import { voiceRecordingSummary } from "@/lib/voices";
 import { InlineVoicePreview } from "./inline-voice-preview";
-import { VoiceTerms, voiceModelName } from "./official-voice-details";
+import { VoiceTerms } from "./official-voice-details";
 import { VoiceAnalysisLine } from "./voice-analysis";
 
 export function LibraryVoiceProperties({
@@ -58,7 +59,9 @@ export function LibraryVoiceProperties({
           </Property>
           {voice.origin.models.length > 0 && (
             <Property label={<Trans>实测模型</Trans>}>
-              {voice.origin.models.map(voiceModelName).join(" · ")}
+              {voice.origin.models
+                .map((id) => localizedModelName(id, id, i18n))
+                .join(" · ")}
             </Property>
           )}
           <div className="pt-1">

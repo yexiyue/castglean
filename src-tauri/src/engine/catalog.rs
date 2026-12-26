@@ -268,12 +268,15 @@ fn to_entry(
     let narration_style = voice_count != 0
         && capabilities.style
         && accepts_narration_style(&capabilities.backend, &model);
+    let (name, technical_spec) =
+        super::names::labels(&capabilities.backend, &model, capabilities.model_name);
     ModelEntry {
         purpose: crate::engine::ModelPurpose::Speech,
+        technical_spec,
         design: None,
         backend: capabilities.backend,
         model,
-        name: capabilities.model_name,
+        name,
         compiled_devices: capabilities
             .compiled_devices
             .into_iter()

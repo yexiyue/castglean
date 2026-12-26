@@ -70,11 +70,13 @@ pub(crate) async fn list(state: &EngineState) -> anyhow::Result<Vec<DesignEngine
 
 impl From<DesignEngineEntry> for super::ModelEntry {
     fn from(info: DesignEngineEntry) -> Self {
+        let (name, technical_spec) = super::names::labels(BACKEND, &info.id, info.name);
         Self {
             purpose: super::ModelPurpose::Design,
             backend: BACKEND.into(),
             model: info.id,
-            name: info.name,
+            name,
+            technical_spec,
             compiled_devices: info.devices.clone(),
             available_devices: info.devices.clone(),
             voice_catalog: vec![],

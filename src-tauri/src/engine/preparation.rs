@@ -23,7 +23,7 @@ pub(super) enum Analysis {
 }
 
 impl Analysis {
-    fn resolve(backend: &str, id: &str) -> Option<Self> {
+    pub(super) fn resolve(backend: &str, id: &str) -> Option<Self> {
         if emotion::matches(backend, id) {
             Some(Self::Emotion)
         } else if asr::matches(backend, id) {
@@ -32,7 +32,7 @@ impl Analysis {
             voice_models::resolve(backend, id).map(Self::Voice)
         }
     }
-    fn descriptor(self) -> (&'static str, &'static str, talechime::PinnedManifest) {
+    pub(super) fn descriptor(self) -> (&'static str, &'static str, talechime::PinnedManifest) {
         match self {
             Self::Emotion => (emotion::BACKEND, emotion::MODEL, emotion::MANIFEST),
             Self::Asr => (

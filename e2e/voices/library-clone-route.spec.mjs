@@ -11,9 +11,9 @@ for (const english of [false, true]) {
     await selector.waitFor();
     assert.equal(await selector.inputValue(), "-1");
     assert.equal(await selector.locator("option").count(), 2);
-    await selector.selectOption({label: "VoxCPM 2B Q8"});
+    await selector.selectOption({label: "VoxCPM 2"});
     await page.waitForFunction(() => window.fixture.bindingWrites === 1);
-    await page.waitForFunction(() => document.querySelector('select option:checked') && Array.from(document.querySelectorAll("select")).some(s => s.selectedOptions[0]?.label === "VoxCPM 2B Q8"));
+    await page.waitForFunction(() => document.querySelector('select option:checked') && Array.from(document.querySelectorAll("select")).some(s => s.selectedOptions[0]?.label === "VoxCPM 2"));
     const edit = await page.evaluate(() => window.fixture.calls.find(c => c.command === "voice_binding_edit").args.edit);
     assert.deepEqual(edit, {type:"bind_clone", voice:{kind:"library",id:"fixture-voice"},backend:"voxcpm",model:"2b-q8_0"});
     await page.getByRole("button",{name:english ? "Reconfirm" : "重新确认",exact:true}).click();

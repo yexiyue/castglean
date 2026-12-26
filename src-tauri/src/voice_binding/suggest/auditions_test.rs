@@ -235,6 +235,7 @@ async fn configured_model_proposes_valid_auditions() {
 fn model(name: &str, resource: ResourceState) -> ModelEntry {
     ModelEntry {
         purpose: crate::engine::ModelPurpose::Speech,
+        technical_spec: None,
         design: None,
         backend: "cpu".into(),
         model: name.into(),

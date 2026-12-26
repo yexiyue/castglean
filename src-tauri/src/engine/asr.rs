@@ -5,7 +5,7 @@ use talechime::{PinnedScan, QwenTranscriber};
 
 pub(crate) const BACKEND: &str = "asr";
 pub(crate) const MODEL: &str = "qwen3-asr-0.6b";
-const NAME: &str = "Qwen3-ASR 0.6B";
+const NAME: &str = "Qwen3-ASR";
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
 pub(crate) use talechime::transcription::Transcript as AsrTranscript;
@@ -19,6 +19,7 @@ pub(super) async fn entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
     let resource = inventory::from_scan(inspect(&cache).await.map(|scan| scan.status));
     Ok(ModelEntry {
         purpose: super::ModelPurpose::Asr,
+        technical_spec: Some("0.6B".into()),
         design: None,
         backend: BACKEND.into(),
         model: MODEL.into(),

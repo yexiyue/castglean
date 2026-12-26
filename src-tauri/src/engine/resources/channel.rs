@@ -1,7 +1,18 @@
 //! Request/reply boundary between Tauri and the dedicated engine thread.
-use super::{PrepareOutcome, engine_loop};
+use super::{ModelGate, ModelUse, PrepareOutcome, engine_loop};
 use crate::engine::{config, preparation};
+use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
+
+type Removal = Box<
+    dyn FnOnce(Result<tauri::AppHandle, String>) -> std::pin::Pin<Box<dyn Future<Output = ()>>>
+        + Send,
+>;
+
+pub(super) enum Message {
+    Work(ModelUse, Box<EngineRequest>),
+    Remove(Removal),
+}
 
 /// Losing the receiver cannot undo a completed operation or justify a retry.
 pub(super) fn respond<T>(reply: oneshot::Sender<Result<T, String>>, result: Result<T, String>) {
@@ -61,18 +72,53 @@ pub(super) enum EngineRequest {
 
 #[derive(Clone)]
 pub(crate) struct EngineThread {
-    tx: mpsc::Sender<EngineRequest>,
+    tx: mpsc::Sender<Message>,
+    gate: ModelGate,
 }
 
 impl EngineThread {
     /// 启动引擎线程，以宿主运行时驱动本线程的 LocalSet。
     /// 所有 `Rc` 引擎对象只在该线程内存在。
     pub(crate) fn start(app: tauri::AppHandle) -> std::io::Result<Self> {
+        let gate = app.state::<crate::engine::EngineState>().model_gate.clone();
         let (tx, rx) = mpsc::channel(16);
         std::thread::Builder::new()
             .name("castglean-engine".into())
             .spawn(move || engine_loop(app, rx))?;
-        Ok(Self { tx })
+        Ok(Self { tx, gate })
+    }
+
+    /// Do not call back into the inbox. Await all filesystem work before returning.
+    pub(crate) async fn with_model_removal<T, F, Fut>(&self, operation: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(tauri::AppHandle) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, String>> + 'static,
+    {
+        let exclusive = self.gate.remove()?;
+        let (reply, done) = oneshot::channel();
+        self.tx
+            .send(Message::Remove(Box::new(move |admission| {
+                Box::pin(async move {
+                    let result = match admission {
+                        Ok(app) => operation(app).await,
+                        Err(error) => Err(error),
+                    };
+                    drop(exclusive);
+                    respond(reply, result);
+                })
+            })))
+            .await
+            .map_err(|_| "engine thread unavailable".to_string())?;
+        done.await
+            .map_err(|_| "engine thread dropped request".to_string())?
+    }
+
+    async fn send(&self, request: EngineRequest) -> Result<(), String> {
+        self.tx
+            .send(Message::Work(self.gate.enter()?, Box::new(request)))
+            .await
+            .map_err(|_| "engine thread unavailable".into())
     }
 
     async fn request<T>(
@@ -80,25 +126,16 @@ impl EngineThread {
         build: impl FnOnce(oneshot::Sender<T>) -> EngineRequest,
     ) -> Result<T, String> {
         let (reply, done) = oneshot::channel();
-        self.tx
-            .send(build(reply))
-            .await
-            .map_err(|_| "engine thread unavailable".to_string())?;
+        self.send(build(reply)).await?;
         done.await
             .map_err(|_| "engine thread dropped request".to_string())
     }
 
     pub(crate) async fn studio(&self, job: crate::voices::studio::StudioJob) -> Result<(), String> {
-        self.tx
-            .send(EngineRequest::Studio(Box::new(job)))
-            .await
-            .map_err(|_| "engine thread unavailable".into())
+        self.send(EngineRequest::Studio(Box::new(job))).await
     }
     pub(crate) async fn chapter_audio(&self, run_id: String) -> Result<(), String> {
-        self.tx
-            .send(EngineRequest::ChapterAudio { run_id })
-            .await
-            .map_err(|_| "engine thread unavailable".into())
+        self.send(EngineRequest::ChapterAudio { run_id }).await
     }
     pub(crate) async fn prepare(
         &self,
@@ -195,4 +232,46 @@ impl EngineThread {
 pub(super) enum StopAction {
     Pause,
     Cancel,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn abandoned_replies_do_not_release_inbox_leases() {
+        let (tx, mut rx) = mpsc::channel(1);
+        let engine = EngineThread {
+            tx,
+            gate: ModelGate::default(),
+        };
+        let (reply, receiver) = oneshot::channel();
+        drop(receiver);
+        engine
+            .send(EngineRequest::TranscribeAudio { wav: vec![], reply })
+            .await
+            .unwrap();
+        assert!(
+            engine
+                .with_model_removal(|_| async { Ok(()) })
+                .await
+                .is_err()
+        );
+        drop(rx.recv().await.unwrap());
+
+        let caller = engine.clone();
+        let task = tokio::spawn(async move {
+            caller
+                .with_model_removal::<(), _, _>(|_| async { panic!("busy removal ran") })
+                .await
+        });
+        let Message::Remove(operation) = rx.recv().await.unwrap() else {
+            panic!("missing removal")
+        };
+        task.abort();
+        let _ = task.await;
+        assert!(engine.gate.enter().is_err());
+        operation(Err(super::super::gate::BUSY.into())).await;
+        assert!(engine.gate.enter().is_ok());
+    }
 }

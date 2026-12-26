@@ -60,8 +60,9 @@ async fn chapter_pool(
     let models = engine::commands::routing_models(app)
         .await
         .map_err(|_| BindingError::ReadFailed)?;
-    let usage = PresetUse::Synthesize(purpose, routing::policy::available_ram().await);
-    let mut pool = load_presets(app, &models, device, project, language, usage).await;
+    let profile = routing::hardware::detect_profile().await;
+    let usage = PresetUse::Synthesize(purpose, profile.routing_ram_bytes(), profile.gpu_vram_bytes);
+    let mut pool = load_presets(app, &models, device, project, language, usage, profile.tier).await;
     let preferences = routing::policy::preferences(app);
     if matches!(scope, PoolScope::Casting) && language == Language::Chinese {
         let references = crate::voices::casting_references(app).await;
@@ -133,6 +134,7 @@ pub(crate) async fn load_presets(
     project: &str,
     language: Language,
     usage: PresetUse,
+    tier: routing::hardware::ComputeTier,
 ) -> CastingPool {
     let observations = match app.try_state::<sea_orm::DatabaseConnection>() {
         Some(db) => Observations::load(db.inner(), language)
@@ -198,6 +200,7 @@ pub(crate) async fn load_presets(
         recordings: BTreeMap::new(),
         library: BTreeMap::new(),
         preference: SpeechPreference::Balanced,
+        tier,
         models: ranked,
         observations,
         project_id: project.to_owned(),

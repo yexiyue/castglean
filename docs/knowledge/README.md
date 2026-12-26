@@ -1,5 +1,7 @@
 # 项目知识库
 
+[共享缓存与单模型删除](decisions/hub-cache-separation.md)区分整套权重的共用入口和不同模型之间的共用文件。
+
 [ONNX Runtime 离线链接](lessons/ort-offline-link.md)记录 macOS 调试构建中 Cargo 离线环境变量与静态库缓存的关系。
 
 [工程助手的模型恢复](lessons/assistant-model-recovery.md)记录最后打开会话、未发送选择与冻结运行的边界。

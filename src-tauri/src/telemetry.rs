@@ -1,7 +1,7 @@
-//! Opt-in PostHog host telemetry (product analytics + sanitized error reports).
+//! PostHog host telemetry (product analytics + sanitized error reports).
 //!
 //! Strict privacy boundaries:
-//! - Disabled by default until the user explicitly opts in via `AppState`.
+//! - New installs start enabled unless disabled by environment. Respect saved preferences.
 //! - Withdrawing consent immediately clears queued events for that category.
 //! - Never transmits user text, book/chapter titles, audio, credentials, or local paths.
 //! - Never blocks startup, synthesis, or shutdown; network failures are silently dropped.
@@ -165,7 +165,11 @@ pub(crate) fn classify_synth_error(raw: &str) -> &'static str {
 }
 
 impl TelemetryState {
-    fn new(disabled_by_env: bool, config: Option<PostHogConfig>, prefs: &TelemetryPreferences) -> Self {
+    fn new(
+        disabled_by_env: bool,
+        config: Option<PostHogConfig>,
+        prefs: &TelemetryPreferences,
+    ) -> Self {
         Self {
             disabled_by_env,
             config,
@@ -187,7 +191,9 @@ impl TelemetryState {
         inner.error_reporting_enabled = prefs.error_reporting_enabled;
         inner.install_id = prefs.install_id.clone();
         if !prefs.analytics_enabled {
-            inner.queue.retain(|item| item.category != Category::Analytics);
+            inner
+                .queue
+                .retain(|item| item.category != Category::Analytics);
         }
         if !prefs.error_reporting_enabled {
             inner
@@ -345,7 +351,11 @@ fn take_unreported_panic(log_dir: &Path) -> Option<String> {
 }
 
 pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
-    capture_analytics(app, "app_launched", json!({ "cold_start_ms": cold_start_ms }));
+    capture_analytics(
+        app,
+        "app_launched",
+        json!({ "cold_start_ms": cold_start_ms }),
+    );
     if let Ok(log_dir) = app.path().app_log_dir()
         && let Some(state) = app.try_state::<Arc<TelemetryState>>()
     {
@@ -403,7 +413,11 @@ mod tests {
 
     #[test]
     fn disabled_or_unconsented_never_enqueues() {
-        let off = TelemetryState::new(false, Some(dummy_config()), &TelemetryPreferences::default());
+        let off = TelemetryState::new(
+            false,
+            Some(dummy_config()),
+            &TelemetryPreferences::default(),
+        );
         off.capture_analytics("app_launched", json!({}));
         off.capture_error("app_panic_recovered", json!({}));
         assert!(off.inner.lock().unwrap().queue.is_empty());
@@ -418,7 +432,10 @@ mod tests {
         assert_eq!(endpoint_type(None), "official");
         assert_eq!(endpoint_type(Some("https://huggingface.co")), "official");
         assert_eq!(endpoint_type(Some("https://hf-mirror.com")), "mirror");
-        assert_eq!(endpoint_type(Some("https://private.corp.internal/hf")), "custom");
+        assert_eq!(
+            endpoint_type(Some("https://private.corp.internal/hf")),
+            "custom"
+        );
     }
 
     #[test]

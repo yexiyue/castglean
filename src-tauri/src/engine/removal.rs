@@ -1,0 +1,292 @@
+//! Single-use confirmation bound to the selected capability, not an IPC file path.
+use super::{EngineState, designs, events::ModelResourceUpdate, inventory, preparation};
+use serde::Serialize;
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use tauri::Manager;
+
+#[derive(Debug, Serialize, specta::Type, PartialEq)]
+pub(crate) enum RemovalError {
+    Busy,
+    Unsafe,
+    Changed,
+    Failed,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub(crate) struct ModelRemoval {
+    token: String,
+    path: String,
+    bytes: f64,
+    remaining: f64,
+    alias: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct Confirmations(Mutex<Option<Pending>>);
+
+struct Pending {
+    token: String,
+    backend: String,
+    model: String,
+    created: Instant,
+    fingerprint: String,
+}
+
+impl Confirmations {
+    fn issue(
+        &self,
+        backend: String,
+        model: String,
+        fingerprint: String,
+    ) -> Result<String, RemovalError> {
+        let token = uuid::Uuid::new_v4().to_string();
+        *self.0.lock().map_err(|_| RemovalError::Failed)? = Some(Pending {
+            token: token.clone(),
+            backend,
+            model,
+            created: Instant::now(),
+            fingerprint,
+        });
+        Ok(token)
+    }
+
+    fn consume(&self, backend: &str, model: &str, token: &str) -> Result<String, RemovalError> {
+        let mut slot = self.0.lock().map_err(|_| RemovalError::Failed)?;
+        slot.take_if(|p| {
+            p.backend == backend
+                && p.model == model
+                && p.token == token
+                && p.created.elapsed() < Duration::from_secs(600)
+        })
+        .map(|p| p.fingerprint)
+        .ok_or(RemovalError::Changed)
+    }
+}
+
+fn alias(backend: &str, model: &str) -> Option<String> {
+    let (owner, variant) = designs::resource_id(backend, model);
+    if owner != backend {
+        Some(format!("{owner}/{variant}"))
+    } else {
+        designs::shared_designer(owner, variant).map(|id| format!("{}/{id}", designs::BACKEND))
+    }
+}
+
+/// Interrupted ranges can exist even if no full snapshot file was published.
+/// Only probe the selected detail. Do not issue or replace a confirmation.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn has_model_residue(
+    app: tauri::AppHandle,
+    backend: String,
+    model: String,
+) -> bool {
+    let state = app.state::<EngineState>();
+    let Ok(registry) = state.registry() else {
+        return false;
+    };
+    let (owner, variant) = designs::resource_id(&backend, &model);
+    registry
+        .has_removal_residue(target(owner, variant), &pinned())
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn plan_model_removal(
+    app: tauri::AppHandle,
+    backend: String,
+    model: String,
+) -> Result<ModelRemoval, RemovalError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(process(&app, backend, model, None))
+    })
+    .await
+    .map_err(|_| RemovalError::Failed)?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn remove_model(
+    app: tauri::AppHandle,
+    backend: String,
+    model: String,
+    token: String,
+) -> Result<ModelRemoval, RemovalError> {
+    let fingerprint = app
+        .state::<Confirmations>()
+        .consume(&backend, &model, &token)?;
+    app.state::<super::resources::EngineThread>()
+        .with_model_removal(move |app| async move {
+            let installs = app.state::<crate::desktop_updates::InstallGate>();
+            let Ok(_admission) = crate::desktop_updates::admit(&installs) else {
+                return Ok(Err(RemovalError::Busy));
+            };
+            Ok(process(&app, backend, model, Some(fingerprint)).await)
+        })
+        .await
+        .map_err(|_| RemovalError::Busy)?
+}
+
+fn pinned() -> Vec<talechime::PinnedManifest> {
+    use preparation::Analysis;
+    [Analysis::Emotion, Analysis::Asr]
+        .into_iter()
+        .chain(super::voice_models::all().map(Analysis::Voice))
+        .map(|kind| kind.descriptor().2)
+        .collect()
+}
+
+fn target<'a>(owner: &'a str, variant: &'a str) -> talechime::RemovalTarget<'a> {
+    use talechime::RemovalTarget;
+    if owner == designs::BACKEND {
+        RemovalTarget::Design(variant)
+    } else if let Some(kind) = preparation::Analysis::resolve(owner, variant) {
+        RemovalTarget::Pinned(kind.descriptor().2)
+    } else {
+        RemovalTarget::Speech(owner, variant)
+    }
+}
+
+async fn process(
+    app: &tauri::AppHandle,
+    backend: String,
+    model: String,
+    confirmed: Option<String>,
+) -> Result<ModelRemoval, RemovalError> {
+    let state = app.state::<EngineState>();
+    let (owner, variant) = designs::resource_id(&backend, &model);
+    if state
+        .task_state(owner, variant)
+        .is_some_and(|s| s.active() || matches!(s, super::ResourceState::Paused { .. }))
+    {
+        return Err(RemovalError::Busy);
+    }
+    let registry = state.registry().map_err(|_| RemovalError::Failed)?;
+    let path = registry
+        .downloads()
+        .cache_dir()
+        .to_str()
+        .ok_or(RemovalError::Unsafe)?
+        .to_owned();
+    let other = alias(&backend, &model);
+    let plan = registry
+        .removal_plan(target(owner, variant), &pinned())
+        .await;
+    let Some(expected) = confirmed else {
+        let plan = plan.map_err(|_| RemovalError::Unsafe)?;
+        let token =
+            app.state::<Confirmations>()
+                .issue(backend, model, plan.fingerprint().to_owned())?;
+        return Ok(ModelRemoval {
+            token,
+            path,
+            bytes: plan.reclaimable_bytes() as f64,
+            remaining: 0.,
+            alias: other,
+        });
+    };
+    let outcome = async {
+        let plan = plan.map_err(|_| RemovalError::Changed)?;
+        if plan.fingerprint() != expected {
+            return Err(RemovalError::Changed);
+        }
+        let report = registry
+            .execute_removal(&plan)
+            .await
+            .map_err(|_| RemovalError::Changed)?;
+        if !report.complete && (report.removed_bytes == 0 || report.remaining_bytes == 0) {
+            return Err(RemovalError::Failed);
+        }
+        Ok(ModelRemoval {
+            token: String::new(),
+            path,
+            bytes: report.removed_bytes as f64,
+            remaining: report.remaining_bytes as f64,
+            alias: other,
+        })
+    }
+    .await;
+    // Publish before releasing admission. This also invalidates both memoized
+    // catalogs and replicates the state to the design alias, even on failure.
+    let fresh = inventory::from_scan(preparation::status(&registry, owner, variant).await);
+    ModelResourceUpdate::state(owner, variant, fresh)
+        .publish(app)
+        .map_err(|_| RemovalError::Failed)?;
+    outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn confirmation_is_single_use_and_bound_to_selection() {
+        let slots = Confirmations::default();
+        let issue = || {
+            slots
+                .issue("design".into(), "a".into(), "plan".into())
+                .unwrap()
+        };
+        let old = issue();
+        let current = issue();
+        let consume = |id, token| slots.consume("design", id, token);
+        assert_eq!(consume("a", &old), Err(RemovalError::Changed));
+        assert_eq!(consume("b", &current), Err(RemovalError::Changed));
+        assert_eq!(consume("a", &current).unwrap(), "plan");
+        assert_eq!(consume("a", &current), Err(RemovalError::Changed));
+    }
+
+    #[test]
+    fn both_capabilities_name_the_other_before_confirmation() {
+        for &(id, owner, variant) in talechime::Registry::shared_design_models() {
+            assert_eq!(alias("design", id), Some(format!("{owner}/{variant}")));
+            assert_eq!(alias(owner, variant), Some(format!("design/{id}")));
+        }
+    }
+
+    #[tokio::test]
+    async fn isolated_host_catalog_reclaims_only_the_selected_partial_download() {
+        use std::fs;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cache = root.join("hub");
+        let state = EngineState::new(
+            root.join("settings.json"),
+            cache.clone(),
+            root.join("data"),
+            root.join("app-cache"),
+        );
+        let registry = state.registry().unwrap();
+        let all = pinned();
+        let mut residuals = Vec::new();
+        for manifest in &all {
+            let blobs = cache
+                .join(format!("models--{}", manifest.repo.replace('/', "--")))
+                .join("blobs");
+            fs::create_dir_all(&blobs).unwrap();
+            let file = blobs.join(format!("{}.incomplete", manifest.files[0].sha256));
+            fs::write(&file, b"incomplete").unwrap();
+            residuals.push(file);
+        }
+        let plan = registry
+            .removal_plan(
+                target(super::super::asr::BACKEND, super::super::asr::MODEL),
+                &all,
+            )
+            .await
+            .unwrap();
+        assert_eq!(plan.reclaimable_bytes(), 10);
+        assert!(residuals.iter().all(|f| f.exists()));
+        let report = registry.execute_removal(&plan).await.unwrap();
+        assert!(report.complete);
+        assert_eq!(report.removed_bytes, 10);
+        for (i, file) in residuals.iter().enumerate() {
+            assert_eq!(file.exists(), i != 1);
+        }
+        assert!(registry.execute_removal(&plan).await.is_err());
+    }
+}
