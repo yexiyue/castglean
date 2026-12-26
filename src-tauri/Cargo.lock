@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "castglean"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "ag-ui",
  "anyhow",
@@ -9067,7 +9067,7 @@ dependencies = [
 
 [[package]]
 name = "talechime"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "candle-core",
@@ -9088,7 +9088,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-backends"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
@@ -9123,7 +9123,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "chinese-number",
@@ -9147,7 +9147,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-cosyvoice3"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "candle-core",
  "candle-metal-kernels",
@@ -9193,7 +9193,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-indextts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "candle-core",
  "candle-metal-kernels",
@@ -9215,7 +9215,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-kokoro"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -9233,7 +9233,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-moss-tts"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "candle-core",
@@ -9249,7 +9249,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-omnivoice"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -9278,7 +9278,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-protocol"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "hex",
  "serde",
@@ -9289,7 +9289,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-qwen3-asr"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "candle-core",
@@ -9304,7 +9304,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-qwen3-tts"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
@@ -9323,7 +9323,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hex",
  "regex",
@@ -9334,7 +9334,7 @@ dependencies = [
 
 [[package]]
 name = "talechime-voxcpm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "candle-core",
  "candle-nn",
