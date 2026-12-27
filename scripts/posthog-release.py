@@ -171,7 +171,7 @@ if __name__ == "__main__":
     elif action == "configure":
         configure()
     elif action == "verify":
-        if digest(*release) != os.environ["CASTGLEAN_WEBVIEW_DIGEST"]:
+        if digest(*release) != os.environ["TALETWILL_WEBVIEW_DIGEST"]:
             raise SystemExit("WebView files or public PostHog settings changed before packaging")
     elif action == "annotate":
         try:

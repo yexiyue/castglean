@@ -5,7 +5,7 @@ use crate::engine::{
     EngineState,
     voice_models::{Comparator, ENCODER, LABELS, MODELS},
 };
-use castglean_voice_analysis::{Analysis, Classifier, Kind};
+use taletwill_voice_analysis::{Analysis, Classifier, Kind};
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -210,7 +210,7 @@ pub(crate) fn analyze_wav(
         }
     }
     let mut row = VoiceAnalysis::merge(
-        castglean_voice_analysis::analyze(wav, &mut classifiers)?,
+        taletwill_voice_analysis::analyze(wav, &mut classifiers)?,
         None,
     );
     if let Some(cache) = cache
@@ -263,7 +263,7 @@ impl Batch {
         }
         let mut row = match previous {
             Some(row) if active.is_empty() => row,
-            _ => VoiceAnalysis::merge(castglean_voice_analysis::analyze(&wav, active)?, previous),
+            _ => VoiceAnalysis::merge(taletwill_voice_analysis::analyze(&wav, active)?, previous),
         };
         let mut complete = !needed
             .into_iter()
@@ -413,9 +413,9 @@ mod tests {
     #[ignore = "Requires a Hub cache containing only the two ECAPA resources"]
     fn ecapa_incremental_analysis() -> anyhow::Result<()> {
         let root = tempfile::tempdir()?;
-        let cache = PathBuf::from(std::env::var("CASTGLEAN_TEST_HUB")?);
+        let cache = PathBuf::from(std::env::var("TALETWILL_TEST_HUB")?);
         let wav = fs::read(
-            PathBuf::from(std::env::var("CASTGLEAN_TEST_REFERENCES")?).join("mature-f-01.wav"),
+            PathBuf::from(std::env::var("TALETWILL_TEST_REFERENCES")?).join("mature-f-01.wav"),
         )?;
         let state = VoiceState::new(root.path().join("library")).unwrap();
         let id = "ecapa-import";
@@ -452,10 +452,10 @@ mod tests {
     #[test]
     #[ignore = "Requires verified local Hub models and official reference WAVs"]
     fn native_matches_published_analysis() {
-        let directory = PathBuf::from(std::env::var_os("CASTGLEAN_TEST_REFERENCES").unwrap());
-        let cache = PathBuf::from(std::env::var_os("CASTGLEAN_TEST_HUB").unwrap());
+        let directory = PathBuf::from(std::env::var_os("TALETWILL_TEST_REFERENCES").unwrap());
+        let cache = PathBuf::from(std::env::var_os("TALETWILL_TEST_HUB").unwrap());
         let mut models = MODELS.map(|model| model.load(&cache).unwrap());
-        assert!(castglean_voice_analysis::analyze(b"broken", models.iter_mut()).is_err());
+        assert!(taletwill_voice_analysis::analyze(b"broken", models.iter_mut()).is_err());
         let manifest: serde_json::Value =
             serde_json::from_str(include_str!("official/catalog.json")).unwrap();
         for v in manifest["voices"].as_array().unwrap() {
@@ -467,7 +467,7 @@ mod tests {
                 v["referenceSha256"].as_str().unwrap()
             );
             let row = VoiceAnalysis::merge(
-                castglean_voice_analysis::analyze(&wav, models.iter_mut()).unwrap(),
+                taletwill_voice_analysis::analyze(&wav, models.iter_mut()).unwrap(),
                 None,
             );
             let expected = official(v["fingerprint"].as_str().unwrap()).unwrap();
@@ -490,9 +490,9 @@ mod tests {
     #[ignore = "Requires a verified Hub and reference WAVs"]
     fn native_incremental_library_analysis() -> anyhow::Result<()> {
         let root = tempfile::tempdir()?;
-        let cache = PathBuf::from(std::env::var("CASTGLEAN_TEST_HUB")?);
+        let cache = PathBuf::from(std::env::var("TALETWILL_TEST_HUB")?);
         let wav = fs::read(
-            PathBuf::from(std::env::var("CASTGLEAN_TEST_REFERENCES")?).join("mature-f-01.wav"),
+            PathBuf::from(std::env::var("TALETWILL_TEST_REFERENCES")?).join("mature-f-01.wav"),
         )?;
         let state = VoiceState::new(root.path().join("library")).unwrap();
         let id = "test-import";

@@ -83,7 +83,7 @@ impl EngineThread {
         let gate = app.state::<crate::engine::EngineState>().model_gate.clone();
         let (tx, rx) = mpsc::channel(16);
         std::thread::Builder::new()
-            .name("castglean-engine".into())
+            .name("taletwill-engine".into())
             .spawn(move || engine_loop(app, rx))?;
         Ok(Self { tx, gate })
     }

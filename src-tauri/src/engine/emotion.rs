@@ -1,6 +1,6 @@
 //! Text analysis shares the host's download client, never a speech backend.
 use super::{ModelEntry, inventory};
-use castglean_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
+use taletwill_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
 use std::path::{Path, PathBuf};
 use talechime::{PinnedFile, PinnedManifest, PinnedScan};
 
@@ -229,10 +229,10 @@ mod tests {
     // A loopback Hub serves only the missing config. It exits before verification
     // and the second plan, so any extra request for a cached file fails.
     #[tokio::test]
-    #[ignore = "requires CASTGLEAN_EMOTION_DIR with the pinned local snapshot"]
+    #[ignore = "requires TALETWILL_EMOTION_DIR with the pinned local snapshot"]
     async fn shared_hub_repairs_only_config_and_loads_offline() -> anyhow::Result<()> {
         let source = PathBuf::from(
-            std::env::var_os("CASTGLEAN_EMOTION_DIR").expect("CASTGLEAN_EMOTION_DIR"),
+            std::env::var_os("TALETWILL_EMOTION_DIR").expect("TALETWILL_EMOTION_DIR"),
         );
         let root = tempfile::tempdir()?;
         let state = host(root.path(), "hub");

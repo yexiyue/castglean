@@ -11,8 +11,8 @@ use fixtures::CHAPTERS;
 fn engine(root: &Path) -> anyhow::Result<EngineState> {
     Ok(EngineState::new(
         root.join("settings.json"),
-        std::env::var_os("CASTGLEAN_HUB_CACHE")
-            .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_HUB_CACHE"))?
+        std::env::var_os("TALETWILL_HUB_CACHE")
+            .ok_or_else(|| anyhow::anyhow!("set TALETWILL_HUB_CACHE"))?
             .into(),
         root.join("engine"),
         root.join("cache"),
@@ -203,10 +203,10 @@ async fn render(
 #[ignore = "requires four internal trial references and cached Qwen 1.7B Base on Metal"]
 async fn real_library_chapters_reopen_and_reuse() -> anyhow::Result<()> {
     talechime::run_local(async {
-        let output = std::env::var_os("CASTGLEAN_TRIAL_OUTPUT").map(PathBuf::from);
+        let output = std::env::var_os("TALETWILL_TRIAL_OUTPUT").map(PathBuf::from);
         // A fresh test process must reconstruct the plan from the first
         // process's database and installed library, without the source bundles.
-        if let Some(path) = std::env::var_os("CASTGLEAN_TRIAL_REOPEN") {
+        if let Some(path) = std::env::var_os("TALETWILL_TRIAL_REOPEN") {
             let root = std::fs::canonicalize(path)?;
             anyhow::ensure!(
                 root.parent() == Some(std::env::temp_dir().canonicalize()?.as_path())
@@ -214,10 +214,10 @@ async fn real_library_chapters_reopen_and_reuse() -> anyhow::Result<()> {
                         .file_name()
                         .unwrap()
                         .to_string_lossy()
-                        .starts_with("castglean-trial-")
+                        .starts_with("taletwill-trial-")
                     && root.join("book.sqlite3").is_file()
                     && std::env::var("HF_HUB_OFFLINE").as_deref() == Ok("1")
-                    && std::env::var_os("CASTGLEAN_TRIAL_REFS").is_none(),
+                    && std::env::var_os("TALETWILL_TRIAL_REFS").is_none(),
                 "expected isolated offline trial"
             );
             let db = crate::database::open(&root.join("book.sqlite3")).await?;
@@ -228,14 +228,14 @@ async fn real_library_chapters_reopen_and_reuse() -> anyhow::Result<()> {
             return Ok(());
         }
         let tmp = tempfile::Builder::new()
-            .prefix("castglean-trial-")
+            .prefix("taletwill-trial-")
             .tempdir()?;
         let root = tmp.path();
         let path = root.join("book.sqlite3");
         let db = crate::database::open(&path).await?;
         let folder = PathBuf::from(
-            std::env::var_os("CASTGLEAN_TRIAL_REFS")
-                .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_TRIAL_REFS"))?,
+            std::env::var_os("TALETWILL_TRIAL_REFS")
+                .ok_or_else(|| anyhow::anyhow!("set TALETWILL_TRIAL_REFS"))?,
         );
         if let Some(dir) = &output {
             std::fs::create_dir(dir)?;
@@ -253,8 +253,8 @@ async fn real_library_chapters_reopen_and_reuse() -> anyhow::Result<()> {
                 "--ignored",
                 "--nocapture",
             ])
-            .env("CASTGLEAN_TRIAL_REOPEN", root)
-            .env_remove("CASTGLEAN_TRIAL_REFS")
+            .env("TALETWILL_TRIAL_REOPEN", root)
+            .env_remove("TALETWILL_TRIAL_REFS")
             .env("HF_HUB_OFFLINE", "1")
             .status()?;
         anyhow::ensure!(status.success(), "offline chapter process failed {status}");

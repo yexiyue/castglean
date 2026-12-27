@@ -737,10 +737,10 @@ fn nested_cues_keep_adjacent_text_and_utf8_boundaries() {
 }
 
 #[tokio::test]
-#[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires the offline Liudev snapshot in TALETWILL_HUB_CACHE"]
 async fn local_emotion_preflight_gates_the_actual_voice_catalog() {
     let root = tempfile::tempdir().unwrap();
-    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     let engine = crate::engine::EngineState::new(
         root.path().join("settings.json"),
         cache.into(),

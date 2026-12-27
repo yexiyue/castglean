@@ -1,4 +1,4 @@
-//! Local JSON bridge to the same transfer implementation used by CastGlean.
+//! Local JSON bridge to the same transfer implementation used by TaleTwill.
 use anyhow::{Result, ensure};
 use serde::Deserialize;
 use serde_json::json;

@@ -1,10 +1,10 @@
 //! Explicit local verification only. No network access.
-use castglean_emotion::{Classifier, Error, FILES, Input, MAX_BATCH, MAX_TOKENS};
+use taletwill_emotion::{Classifier, Error, FILES, Input, MAX_BATCH, MAX_TOKENS};
 
 #[test]
-#[ignore = "requires CASTGLEAN_EMOTION_DIR pointing to the pinned local snapshot"]
+#[ignore = "requires TALETWILL_EMOTION_DIR pointing to the pinned local snapshot"]
 fn context_order_padding_and_reuse() {
-    let dir = std::path::PathBuf::from(std::env::var_os("CASTGLEAN_EMOTION_DIR").unwrap());
+    let dir = std::path::PathBuf::from(std::env::var_os("TALETWILL_EMOTION_DIR").unwrap());
     let paths = FILES.map(|f| dir.join(f.name).canonicalize().unwrap());
     for (file, path) in FILES.iter().zip(&paths) {
         assert!(file.verified(path).unwrap());
@@ -26,7 +26,7 @@ fn context_order_padding_and_reuse() {
     let first = model.predict(a).unwrap();
     let second = model.predict(b).unwrap();
     let names =
-        |p: &castglean_emotion::Prediction| p.emotions().map(|(name, _)| name).collect::<Vec<_>>();
+        |p: &taletwill_emotion::Prediction| p.emotions().map(|(name, _)| name).collect::<Vec<_>>();
     assert_eq!(names(&first), ["joy", "relief", "love", "caring"]);
     assert_eq!(names(&second), ["fear", "nervousness", "surprise"]);
     let batch = model.predict_batch(&[b, a, b]).unwrap();

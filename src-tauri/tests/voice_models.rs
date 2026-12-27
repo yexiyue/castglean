@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use talechime::{Device, Engine, ModelOptions, Registry, ResourceStatus};
 
 fn cached_registry() -> anyhow::Result<(tempfile::TempDir, Registry)> {
-    let hub = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let hub = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     let root = tempfile::tempdir()?;
     let registry = Registry::with_storage_paths(
         root.path().join("data"),
@@ -98,7 +98,7 @@ async fn cached_nano_synthesis() -> anyhow::Result<()> {
         let voices = tempfile::tempdir()?;
         let mut options = ModelOptions::new("moss", registry.root());
         options.model = Some("nano-candle".into());
-        options.device = if std::env::var("CASTGLEAN_DEVICE").as_deref() == Ok("metal") {
+        options.device = if std::env::var("TALETWILL_DEVICE").as_deref() == Ok("metal") {
             Device::Metal
         } else {
             Device::Cpu
@@ -108,7 +108,7 @@ async fn cached_nano_synthesis() -> anyhow::Result<()> {
         let started = std::time::Instant::now();
         let mut engine = Engine::load(&registry, options, |_| {}).await?;
         let voice = engine.capabilities()?.default_voice;
-        let trial_text = std::env::var("CASTGLEAN_TRIAL_TEXT").unwrap_or_else(|_| "你好。".into());
+        let trial_text = std::env::var("TALETWILL_TRIAL_TEXT").unwrap_or_else(|_| "你好。".into());
         let pcm = tokio::time::timeout(
             std::time::Duration::from_secs(120),
             engine.synthesize_pcm(trial_text, &voice, None, 16 * 1024 * 1024),
@@ -125,7 +125,7 @@ async fn cached_nano_synthesis() -> anyhow::Result<()> {
             pcm.duration_ms()?,
             started.elapsed()
         );
-        if let Some(path) = std::env::var_os("CASTGLEAN_AUDIO_OUTPUT") {
+        if let Some(path) = std::env::var_os("TALETWILL_AUDIO_OUTPUT") {
             let path = std::path::PathBuf::from(path);
             anyhow::ensure!(
                 path.is_absolute() && !path.exists(),

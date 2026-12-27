@@ -8,7 +8,7 @@ import { desktopPostHogConfig } from "./posthog-config";
 const pending = new Set<AbortController>();
 const MAX_IN_FLIGHT = 32;
 let platform: DesktopPlatform | undefined;
-const configured = import.meta.env.CASTGLEAN_UPDATE_CHANNEL;
+const configured = import.meta.env.TALETWILL_UPDATE_CHANNEL;
 const channel =
   configured === "stable" || configured === "candidate"
     ? configured

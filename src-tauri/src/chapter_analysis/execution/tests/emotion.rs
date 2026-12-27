@@ -12,10 +12,10 @@ async fn unavailable_emotion_model_does_not_block_attribution() {
 }
 
 #[tokio::test]
-#[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires the offline Liudev snapshot in TALETWILL_HUB_CACHE"]
 async fn local_emotion_tool_returns_labels_to_the_attribution_agent() {
     let root = tempfile::tempdir().unwrap();
-    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     let engine = EngineState::new(
         root.path().join("settings.json"),
         cache.into(),
@@ -24,9 +24,9 @@ async fn local_emotion_tool_returns_labels_to_the_attribution_agent() {
     );
     let session = engine.analysis_session().expect("missing local snapshot");
     assert!(Arc::ptr_eq(&session, &engine.analysis_session().unwrap()));
-    let long = "好".repeat(castglean_emotion::MAX_TOKENS);
+    let long = "好".repeat(taletwill_emotion::MAX_TOKENS);
     let inputs =
-        ["我好开心啊！", &long, "", "窗外的雨停了。"].map(|text| castglean_emotion::Input {
+        ["我好开心啊！", &long, "", "窗外的雨停了。"].map(|text| taletwill_emotion::Input {
             context: "听到这个消息，大家都笑了。",
             text,
         });
@@ -122,7 +122,7 @@ async fn round_trip(emotion: Arc<EmotionSession>, available: bool) {
         .unwrap();
     assert_eq!(
         row.content.emotion_revision.as_deref(),
-        Some(castglean_emotion::REVISION)
+        Some(taletwill_emotion::REVISION)
     );
     assert!(row.content.outcome.is_some());
     let checkpoint = serde_json::to_string(&row.content).unwrap();

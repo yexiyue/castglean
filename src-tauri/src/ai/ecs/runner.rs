@@ -179,7 +179,7 @@ fn launch(run: Request, effects: HostEffects, runtime: Handle) -> Result<(), Run
             .get(definition.name.as_str())
             .ok_or(RunFailure::ToolFailed)?;
         let handler = effects.tool(registered.handler().clone());
-        // CastGlean's typed tools own validation and bounded repair feedback.
+        // TaleTwill's typed tools own validation and bounded repair feedback.
         // Keep the complete schema on model requests, while allowing rejected
         // argument objects to reach the application's receipt and audit path.
         let mut dispatch_definition = (*definition).clone();
@@ -325,7 +325,7 @@ fn model_spec(model: &DynModel<Completion>) -> Result<ModelSpec, RunFailure> {
     let provider = ProviderId::catalog(model.name())
         .or_else(|| ProviderId::catalog("openai"))
         .ok_or(RunFailure::ConfigurationUnavailable)?;
-    let mut spec = ModelSpec::new(provider, model.id().unwrap_or("castglean"));
+    let mut spec = ModelSpec::new(provider, model.id().unwrap_or("taletwill"));
     spec.tools = true;
     Ok(spec)
 }
@@ -383,7 +383,7 @@ fn init(world: &mut World) {
             TurnEnd::Stopped {
                 by: Some(StopCause::Plugin { by, .. }),
                 ..
-            } if by == "castglean" => Ok(()),
+            } if by == "taletwill" => Ok(()),
             TurnEnd::Stopped { .. } => Err(RunFailure::Cancelled),
         });
     }
@@ -450,7 +450,7 @@ fn limit_delegations(
     for mut decision in &mut requests {
         if remaining == 0 {
             decision.decide(
-                Decider::plugin("castglean"),
+                Decider::plugin("taletwill"),
                 Outcome::refused("delegation_limit"),
             );
         } else {
@@ -605,7 +605,7 @@ fn cancel(mut state: ResMut<Execution>, mut commands: Commands) {
     {
         state.stopped = true;
         if state.effects.finished() {
-            commands.trigger(StopTurn::plugin(root, "castglean", "领域工具已提交结果"));
+            commands.trigger(StopTurn::plugin(root, "taletwill", "领域工具已提交结果"));
         } else {
             commands.trigger(StopTurn::new(root));
         }

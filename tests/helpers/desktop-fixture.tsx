@@ -753,8 +753,8 @@ if (params.get("fixture") === "desktop") {
       if (params.has("voiceEdition")) {
         const voices = Array.from({ length: 22 }, (_, index) => ({
           ...voice("test-"+index, "配音 "+(index+1), false),
-          terms: "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。",
-          attribution: "CastGlean",
+          terms: "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。",
+          attribution: "TaleTwill",
           models: ["qwen/1.7b-base", "voxcpm/2b-q8_0"],
           preview_model: "qwen/1.7b-base",
         }));

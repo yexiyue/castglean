@@ -212,7 +212,7 @@ pub(crate) fn messages(page: &HistoryPage) -> Vec<WireMessage> {
             .flat_map(|task| task.tool_call_ids().map(|call| (call, task.id.as_str())))
             .collect();
         let metadata = ag_ui::JsonObject::from_iter([(
-            "castglean".into(),
+            "taletwill".into(),
             json!({
                 "runId": message.run_id, "status": message.status, "usage": message.usage
             }),

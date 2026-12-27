@@ -106,7 +106,7 @@ mod tests {
         assert!(!old.validate());
         old.llm_cue = None;
         assert!(old.validate());
-        old.emotion_revision = Some(castglean_emotion::REVISION.into());
+        old.emotion_revision = Some(taletwill_emotion::REVISION.into());
         assert!(!old.validate());
         old.format_version = 10;
         assert!(old.validate());

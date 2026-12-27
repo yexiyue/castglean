@@ -224,7 +224,7 @@ async fn classify_segments_locally(
     segments: &mut [Segment],
     token: &CancellationToken,
 ) -> Result<(), RunFailure> {
-    for chunk in segments.chunks_mut(castglean_emotion::MAX_BATCH) {
+    for chunk in segments.chunks_mut(taletwill_emotion::MAX_BATCH) {
         if token.is_cancelled() {
             return Err(RunFailure::Cancelled);
         }
@@ -239,7 +239,7 @@ async fn classify_segments_locally(
                 let context = text.get(chapter_start as usize..start)?;
                 (!target.trim().is_empty()).then_some((
                     segment,
-                    castglean_emotion::Input {
+                    taletwill_emotion::Input {
                         context,
                         text: target,
                     },
@@ -295,7 +295,7 @@ pub(super) async fn execute(
             models
                 .strategy
                 .local()
-                .map(|_| castglean_emotion::REVISION.to_owned()),
+                .map(|_| taletwill_emotion::REVISION.to_owned()),
         ),
     };
     let revision = revision.as_deref();
@@ -518,7 +518,7 @@ pub(super) async fn execute(
         tx.commit().await.map_err(|_| RunFailure::StorageFailed)?;
     }
     if llm_cue == Some(false)
-        && revision == Some(castglean_emotion::REVISION)
+        && revision == Some(taletwill_emotion::REVISION)
         && let Some(emotion) = models.strategy.local()
     {
         classify_segments_locally(emotion, text, binding.start, &mut segments, token).await?;

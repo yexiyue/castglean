@@ -166,4 +166,4 @@ class PostHogRelease(unittest.TestCase):
             self.assertIn("environment: desktop-posthog-release", block)
             self.assertIn("id-token: write", block)
             self.assertNotIn("secrets.", block)
-        self.assertIn("CASTGLEAN_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}", workflow)
+        self.assertIn("TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}", workflow)

@@ -49,6 +49,6 @@ document.querySelector('#save').onclick=()=>{
  const reviewer=document.querySelector('#reviewer').value.trim();
  if(!reviewer){document.querySelector('#reviewer').focus();return}
  const reviews=rows.map(({label,clips},i)=>({label,clips:clips.map(c=>c.digest),ratings:Object.fromEntries([...panels[i].querySelectorAll('select')].map(el=>[el.name,Number(el.value)||null])),notes:panels[i].querySelector('textarea').value}));
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({reviewer,reviews},null,2)],{type:'application/json'}));a.download='castglean-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({reviewer,reviews},null,2)],{type:'application/json'}));a.download='taletwill-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 };
 </script></html>

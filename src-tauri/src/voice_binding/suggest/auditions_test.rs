@@ -164,7 +164,7 @@ async fn shared_hook_records_three_bad_proposals_and_stops_the_model_loop() {
 }
 
 #[tokio::test]
-#[ignore = "requires CASTGLEAN_CASTING_ACCEPTANCE with an explicitly selected configured model"]
+#[ignore = "requires TALETWILL_CASTING_ACCEPTANCE with an explicitly selected configured model"]
 async fn configured_model_proposes_valid_auditions() {
     use super::super::draft::prompt;
     use rig_core::tool::args_schema;
@@ -172,7 +172,7 @@ async fn configured_model_proposes_valid_auditions() {
         completion::{CompletionRequest, ToolDefinition},
         message::ToolName,
     };
-    let settings = std::env::var("CASTGLEAN_CASTING_ACCEPTANCE").unwrap();
+    let settings = std::env::var("TALETWILL_CASTING_ACCEPTANCE").unwrap();
     let (configured, identity, limit) =
         crate::llm::test_support::experiment_model(&serde_json::from_str(&settings).unwrap())
             .unwrap();

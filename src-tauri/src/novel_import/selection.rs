@@ -193,7 +193,7 @@ mod tests {
     /// 临时 txt 文件，返回绝对路径。
     fn temp_txt(name: &str, body: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "castglean-select-many-{}-{}",
+            "taletwill-select-many-{}-{}",
             std::process::id(),
             name
         ));

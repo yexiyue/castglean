@@ -137,8 +137,8 @@ def run(root, destination, take, test_binary):
                ["cargo", "test", "--manifest-path", str(ROOT.parents[1]/"src-tauri/Cargo.toml"),
                 "--lib", TEST, "--"])
         env = {**os.environ, "HF_HUB_OFFLINE": "1",
-               "CASTGLEAN_TRIAL_REFS": str(inputs), "CASTGLEAN_TRIAL_OUTPUT": str(output)}
-        env.setdefault("CASTGLEAN_HUB_CACHE", str(Path.home()/".cache/huggingface/hub"))
+               "TALETWILL_TRIAL_REFS": str(inputs), "TALETWILL_TRIAL_OUTPUT": str(output)}
+        env.setdefault("TALETWILL_HUB_CACHE", str(Path.home()/".cache/huggingface/hub"))
         start = time.monotonic()
         with (case/"host.log").open("xb") as log:
             subprocess.run([*cmd, "--ignored", "--nocapture"], env=env, check=True,

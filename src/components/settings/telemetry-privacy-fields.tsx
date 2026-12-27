@@ -85,7 +85,7 @@ export function TelemetryPrivacyFields({
         {telemetryDisabled && (
           <p className="mb-2 text-xs text-muted-foreground">
             <Trans>
-              已通过环境变量 CASTGLEAN_TELEMETRY_DISABLED 强制关闭全部上报。
+              已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。
             </Trans>
           </p>
         )}

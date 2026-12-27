@@ -315,7 +315,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
     )
     .await
     .unwrap();
-    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     let engine = crate::engine::EngineState::new(
         root.path().join("engine.json"),
         cache.into(),
@@ -609,8 +609,8 @@ async fn identities_are_explicit_shared_metadata_and_chapter_local_reuse() {
 #[tokio::test]
 #[ignore = "opt-in real model; public synthetic text only; endpoint and model must be explicitly selected"]
 async fn selected_real_model_public_chapter_acceptance() {
-    let endpoint = std::env::var("CASTGLEAN_REAL_ANALYSIS_ENDPOINT").expect("explicit endpoint");
-    let model_id = std::env::var("CASTGLEAN_REAL_ANALYSIS_MODEL").expect("explicit model");
+    let endpoint = std::env::var("TALETWILL_REAL_ANALYSIS_ENDPOINT").expect("explicit endpoint");
+    let model_id = std::env::var("TALETWILL_REAL_ANALYSIS_MODEL").expect("explicit model");
     let (_config, state, selection, _revision) =
         crate::llm::test_support::configured_with_model(&endpoint, &model_id);
     let connection = state.acquire_for_run(&selection).unwrap();

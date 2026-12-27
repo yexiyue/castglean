@@ -58,7 +58,7 @@ const PAUSE_DRAG_PIXELS_PER_SECOND = 100;
 const NO_UNITS: NonNullable<ChapterAudio["status"]>["units"] = [];
 const NO_PAUSES: NonNullable<ChapterAudio["status"]>["arrangement"]["pauses"] =
   [];
-const PAUSE_DRAG_TYPE = "application/x-castglean-pause";
+const PAUSE_DRAG_TYPE = "application/x-taletwill-pause";
 
 /** 拖拽独占作用域内的取消手势宿主；由父级 HotkeysProvider exclusive 挂载生效。 */
 function DragCancelHotkey({ onCancel }: { onCancel: () => void }) {

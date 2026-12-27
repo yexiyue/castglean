@@ -107,9 +107,9 @@ def build_cuda_worker(staging, platform, env):
     command(
         "cargo", "build", "--locked", "--release", "--target", platform,
         "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
-        "--bin", "castglean-cuda-worker", "--features", "cuda-worker", env=env,
+        "--bin", "taletwill-cuda-worker", "--features", "cuda-worker", env=env,
     )
-    built = target_dir / platform / "release" / "castglean-cuda-worker.exe"
+    built = target_dir / platform / "release" / "taletwill-cuda-worker.exe"
     staged_dir = staging / "worker"
     staged_dir.mkdir(parents=True, exist_ok=True)
     worker = staged_dir / built.name
@@ -137,7 +137,7 @@ def validate_windows_imports(executable, runtimes):
 
 
 def check_macos_package(archive, product_name):
-    with tempfile.TemporaryDirectory(prefix="castglean-macos-update-") as temp:
+    with tempfile.TemporaryDirectory(prefix="taletwill-macos-update-") as temp:
         command("tar", "-xf", str(archive), "-C", temp)
         app = Path(temp) / f"{product_name}.app"
         command("codesign", "--verify", "--deep", "--strict", str(app))
@@ -162,7 +162,7 @@ def build(target, output):
         raise SystemExit("Missing updater signing private key")
     if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
         raise SystemExit("Missing updater signing private key password")
-    public_key = os.environ["CASTGLEAN_UPDATE_PUBLIC_KEY"].strip()
+    public_key = os.environ["TALETWILL_UPDATE_PUBLIC_KEY"].strip()
     check_update_key(TAG, public_key)
 
     output.mkdir(parents=True, exist_ok=False)
@@ -185,14 +185,11 @@ def build(target, output):
         config["productName"] = "TaleTwill RC"
     if target == "darwin-aarch64":
         config["bundle"]["macOS"] = {"signingIdentity": "-"}
-    if target.startswith("windows-"):
-        windows = {"nsis": {"installMode": "currentUser"}}
-        config["bundle"]["windows"] = windows
     config_file = staging / f"{target}.json"
     # Tauri treats even an empty APPLE_CERTIFICATE as an import request.
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("APPLE_")}
-    env["CASTGLEAN_UPDATE_CHANNEL"] = "candidate" if prerelease else "stable"
+    env["TALETWILL_UPDATE_CHANNEL"] = "candidate" if prerelease else "stable"
     platform = TARGETS[target]
     if target == "windows-x86_64":
         worker = build_cuda_worker(staging, platform, env)
@@ -213,7 +210,7 @@ def build(target, output):
         shutil.copyfile(dmg, output / install_name)
     else:
         update = only_file(bundle_root / "nsis", "*-setup.exe")
-        executable = bundle_root.parent / "castglean.exe"
+        executable = bundle_root.parent / "taletwill.exe"
         validate_windows_imports(executable, {})
     shutil.copyfile(update, output / update_name)
     signature = only_file(update.parent, f"{update.name}.sig")
@@ -234,7 +231,7 @@ def build(target, output):
 
 
 def verify_update(package, signature, public_key, version):
-    with tempfile.TemporaryDirectory(prefix="castglean-updater-") as temp:
+    with tempfile.TemporaryDirectory(prefix="taletwill-updater-") as temp:
         directory = Path(temp)
         key_path = directory / "updater.pub"
         key_path.write_bytes(base64.b64decode(public_key, validate=True))
@@ -249,7 +246,7 @@ def verify_update(package, signature, public_key, version):
 
 def update_display(notes, sizes):
     """Old notes remain usable. An explicit block must cover both locales and targets."""
-    marker = "<!-- castglean-update"
+    marker = "<!-- taletwill-update"
     display = {"schema": 1, "size_bytes": sizes}
     if marker not in notes:
         return display
@@ -330,23 +327,13 @@ def assemble(inbox, output):
         manifests[target] = manifest
     source_date = command("git", "show", "-s", "--format=%cI", capture=True).strip()
     write_json(output / "taletwill.json", {
+        # TaleTwill 0.3.0 reads this field for localized notes and download sizes.
         "castglean": update_display(notes, {
             target: (output / files_by_target(version, target)[1]).stat().st_size for target in TARGETS
         }),
         "version": version, "notes": summary, "pub_date": source_date, "platforms": platforms,
     })
     verify_feed(output, version, signing_key)
-    # Existing CastGlean clients require the original repository AND exact asset names.
-    # Keep the legacy feed separate so new installations never depend on the redirect.
-    legacy = read_json(output / "taletwill.json")
-    for target, item in legacy["platforms"].items():
-        current = files_by_target(version, target)[1]
-        alias = current.replace("TaleTwill_", "CastGlean_", 1)
-        shutil.copyfile(output / current, output / alias)
-        if digest(output / current) != digest(output / alias):
-            raise SystemExit(f"Invalid update alias for {target}")
-        item["url"] = f"https://github.com/yexiyue/castglean/releases/download/{TAG}/{alias}"
-    write_json(output / "latest.json", legacy)
     write_json(output / "build-manifest.json", {"tag": TAG, "targets": manifests})
     shutil.copyfile(ROOT / ".github/release-notes/THIRD-PARTY.md", output / "THIRD-PARTY.md")
     shutil.copyfile(ROOT / "LICENSE", output / "TaleTwill-LICENSE.txt")

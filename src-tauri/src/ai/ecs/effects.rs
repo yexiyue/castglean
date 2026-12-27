@@ -211,7 +211,7 @@ impl HostEffects {
 
 impl Intercept for HostEffects {
     fn name(&self) -> String {
-        "castglean".into()
+        "taletwill".into()
     }
 
     async fn before(&self, _id: EffectId, kind: &EffectKind) -> BeforeServe {
@@ -430,7 +430,7 @@ impl HostTool {
                 .await
                 .map_err(|failure| self.effects.report(failure))?;
             #[cfg(test)]
-            if std::env::var_os("CASTGLEAN_CRASH_FIXTURE_ENABLED").is_some() {
+            if std::env::var_os("TALETWILL_CRASH_FIXTURE_ENABLED").is_some() {
                 std::process::exit(77);
             }
             if terminal {

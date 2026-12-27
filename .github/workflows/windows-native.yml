@@ -5,7 +5,7 @@ on:
     paths:
       - .github/workflows/windows-native.yml
       - .github/desktop-build.json
-      - .github/scripts/setup_windows_cuda.py
+      - .github/scripts/setup_cuda.py
       - src-tauri/**
       - src/**
       - package.json
@@ -18,7 +18,7 @@ on:
     paths:
       - .github/workflows/windows-native.yml
       - .github/desktop-build.json
-      - .github/scripts/setup_windows_cuda.py
+      - .github/scripts/setup_cuda.py
       - src-tauri/**
       - src/**
       - package.json
@@ -40,13 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          path: castglean
+          path: taletwill
           persist-credentials: false
       - name: Read build pins
         id: pins
         shell: pwsh
         run: |
-          $pins = Get-Content castglean/.github/desktop-build.json -Raw | ConvertFrom-Json
+          $pins = Get-Content taletwill/.github/desktop-build.json -Raw | ConvertFrom-Json
           if ($pins.talechime -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid TaleChime SHA' }
           foreach ($key in 'talechime', 'node', 'pnpm', 'rust', 'cuda', 'cuda_cap') {
             "$key=$($pins.$key)" >> $env:GITHUB_OUTPUT
@@ -66,11 +66,11 @@ jobs:
           arch: x64
       - name: Prepare pinned CUDA Toolkit archives
         if: matrix.variant == 'cuda'
-        working-directory: castglean
+        working-directory: taletwill
         shell: pwsh
-        run: python .github/scripts/setup_windows_cuda.py .github/desktop-build.json
+        run: python .github/scripts/setup_cuda.py .github/desktop-build.json
       - name: Build native desktop executable
-        working-directory: castglean
+        working-directory: taletwill
         shell: pwsh
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.pins.outputs.rust }}
@@ -93,12 +93,12 @@ jobs:
           if ($env:VARIANT -eq 'cuda') {
             nvcc --version
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target $target --features cuda-worker --bin castglean-cuda-worker
-            $executable = 'castglean-cuda-worker.exe'
+            cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target $target --features cuda-worker --bin taletwill-cuda-worker
+            $executable = 'taletwill-cuda-worker.exe'
           } else {
             $build = @('node_modules/@tauri-apps/cli/tauri.js', 'build', '--target', $target, '--no-bundle', '--', '--locked')
             node @build
-            $executable = 'castglean.exe'
+            $executable = 'taletwill.exe'
           }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (!(Test-Path "src-tauri/target/$target/release/$executable")) { throw 'Native executable missing' }

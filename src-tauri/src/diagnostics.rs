@@ -437,12 +437,12 @@ mod tests {
     fn inventory_only_picks_log_files() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join("castglean.log.v2.0000020768.0000000001"),
+            dir.path().join("taletwill.log.v2.0000020768.0000000001"),
             "a",
         )
         .unwrap();
         std::fs::write(
-            dir.path().join("castglean.log.v2.0000020767.0000000000"),
+            dir.path().join("taletwill.log.v2.0000020767.0000000000"),
             "bb",
         )
         .unwrap();
@@ -459,8 +459,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                "castglean.log.v2.0000020767.0000000000",
-                "castglean.log.v2.0000020768.0000000001",
+                "taletwill.log.v2.0000020767.0000000000",
+                "taletwill.log.v2.0000020768.0000000001",
                 "last_panic.v2.txt"
             ]
         );
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn export_uses_the_preview_after_segments_rotate_or_change() {
         let dir = tempfile::tempdir().unwrap();
-        let name = "castglean.log.v2.0000020768.0000000001";
+        let name = "taletwill.log.v2.0000020768.0000000001";
         std::fs::write(dir.path().join(name), "previewed log").unwrap();
         std::fs::write(dir.path().join(LAST_PANIC), "previewed panic").unwrap();
         std::fs::write(dir.path().join("novel.txt"), "私人正文").unwrap();
@@ -480,7 +480,7 @@ mod tests {
         std::fs::remove_file(dir.path().join(name)).unwrap();
         std::fs::write(dir.path().join(LAST_PANIC), "later panic").unwrap();
         std::fs::write(
-            dir.path().join("castglean.log.v2.0000020768.0000000002"),
+            dir.path().join("taletwill.log.v2.0000020768.0000000002"),
             "later log",
         )
         .unwrap();
@@ -507,7 +507,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let private = dir.path().join("private.txt");
         std::fs::write(&private, "private text").unwrap();
-        let link = dir.path().join("castglean.log.v2.0000020768.0000000001");
+        let link = dir.path().join("taletwill.log.v2.0000020768.0000000001");
         std::os::unix::fs::symlink(private, &link).unwrap();
         assert!(snapshot_files(dir.path()).unwrap().is_empty());
         assert!(open_log(&link).is_err());

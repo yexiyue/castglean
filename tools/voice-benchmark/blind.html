@@ -187,7 +187,7 @@ $("save").onclick=()=>{
   if(!reviewer){message("请先填写评审代号，便于区分独立评分。",true);$("reviewer").focus();return}
   const payload={version:1,batch:sheet.batch,reviewer,reviews};
   const a=make("a",document.body);a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
-  a.download="castglean-"+sheet.batch.slice(0,8)+"-"+reviewer+".json";a.click();a.remove();
+  a.download="taletwill-"+sheet.batch.slice(0,8)+"-"+reviewer+".json";a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);dirty=false;message("请确认文件已保存。继续时可在本页导入进度。");
 };
 $("balance").onchange=playPanel;$("reviewer").oninput=changed;

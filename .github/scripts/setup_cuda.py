@@ -1,4 +1,4 @@
-"""Provision nvcc and CUDA libraries from NVIDIA's pinned Windows ZIP packages."""
+"""Provision nvcc and CUDA libraries from NVIDIA's pinned redistributables."""
 import concurrent.futures
 import hashlib
 import json
@@ -34,7 +34,7 @@ def download(url, destination, checksum):
             time.sleep(2 ** attempt)
 
 
-def unpack(archive, component, root):
+def unpack_windows(archive, component, root):
     with zipfile.ZipFile(archive) as zipped:
         for member in zipped.infolist():
             parts = PurePosixPath(member.filename).parts[1:]
@@ -54,7 +54,9 @@ def unpack(archive, component, root):
 
 def setup(pins_path):
     pins = json.loads(pins_path.read_text(encoding="utf-8"))
-    root = Path(os.environ["RUNNER_TEMP"]) / f"castglean-cuda-{pins['cuda']}"
+    linux = sys.platform == "linux"
+    target = "linux-x86_64" if linux else "windows-x86_64"
+    root = Path(os.environ["RUNNER_TEMP"]) / f"taletwill-cuda-{pins['cuda']}"
     root.mkdir()
     with tempfile.TemporaryDirectory(dir=root.parent) as staging:
         staging = Path(staging)
@@ -65,13 +67,28 @@ def setup(pins_path):
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
             tasks = {
                 component: executor.submit(
-                    download, BASE + package["relative_path"], staging / f"{component}.zip", package["sha256"]
+                    download, BASE + package["relative_path"], staging / component, package["sha256"]
                 )
                 for component in COMPONENTS
-                for package in [release[component]["windows-x86_64"]]
+                for package in [release[component][target]]
             }
             for component, task in tasks.items():
-                unpack(task.result(), component, root)
+                archive = task.result()
+                if linux:
+                    subprocess.run(["tar", "-xJf", str(archive), "--strip-components=1",
+                                    "--exclude=libcublas*_static.a", "--no-same-owner", "-C", str(root)], check=True)
+                else:
+                    unpack_windows(archive, component, root)
+                archive.unlink()
+    if linux:
+        (root / "lib64").symlink_to("lib")
+        with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as stream:
+            for key in ("CUDA_HOME", "CUDA_PATH", "CUDA_ROOT"):
+                print(f"{key}={root}", file=stream)
+            print(f"LIBRARY_PATH={root}/lib:{root}/lib/stubs", file=stream)
+        with Path(os.environ["GITHUB_PATH"]).open("a", encoding="utf-8") as stream:
+            print(root / "bin", file=stream)
+        return
     for needed in ("bin/nvcc.exe", "include/cuda.h", "lib/x64/cuda.lib",
                    "lib/x64/cudart.lib", "lib/x64/cublas.lib", "lib/x64/cublasLt.lib",
                    "lib/x64/curand.lib", "lib/x64/nvrtc.lib"):

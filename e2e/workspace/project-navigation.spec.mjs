@@ -35,7 +35,7 @@ try {
     assert.equal(await nav.getByRole("button", { name: names[0], exact: true }).getAttribute("aria-current"), "page");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
-    if (width === 1024) await page.screenshot({ path: `/tmp/castglean-nav-${locale}-${theme}.png` });
+    if (width === 1024) await page.screenshot({ path: `/tmp/taletwill-nav-${locale}-${theme}.png` });
     await page.close();
   }
   console.log("PASS project navigation and honest results copy in both languages, themes and window sizes");

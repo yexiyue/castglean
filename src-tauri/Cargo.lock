@@ -1446,8 +1446,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "castglean"
-version = "0.3.0"
+name = "taletwill"
+version = "0.3.1"
 dependencies = [
  "ag-ui",
  "anyhow",
@@ -1455,8 +1455,8 @@ dependencies = [
  "apalis-sqlite",
  "bevy_app",
  "bevy_ecs",
- "castglean-emotion",
- "castglean-voice-analysis",
+ "taletwill-emotion",
+ "taletwill-voice-analysis",
  "chrono",
  "cpal",
  "encoding_rs",
@@ -1512,7 +1512,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "castglean-emotion"
+name = "taletwill-emotion"
 version = "0.1.0"
 dependencies = [
  "candle-core",
@@ -1525,7 +1525,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "castglean-voice-analysis"
+name = "taletwill-voice-analysis"
 version = "0.1.0"
 dependencies = [
  "anyhow",

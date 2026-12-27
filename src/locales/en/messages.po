@@ -5823,8 +5823,8 @@ msgid "已选设备不可用，请重新选择或等待其恢复。"
 msgstr "The selected device is unavailable. Choose another or wait for it to return."
 
 #: src/components/settings/telemetry-privacy-fields.tsx
-msgid "已通过环境变量 CASTGLEAN_TELEMETRY_DISABLED 强制关闭全部上报。"
-msgstr "CASTGLEAN_TELEMETRY_DISABLED has disabled all reporting."
+msgid "已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。"
+msgstr "TALETWILL_TELEMETRY_DISABLED has disabled all reporting."
 
 #: src/components/onboarding/setup-wizard.tsx
 msgid "已配置 {llmCount} 个"

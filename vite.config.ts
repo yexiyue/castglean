@@ -11,16 +11,16 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   define: {
-    "import.meta.env.CASTGLEAN_UPDATE_CHANNEL": JSON.stringify(
-      process.env.CASTGLEAN_UPDATE_CHANNEL === "candidate"
+    "import.meta.env.TALETWILL_UPDATE_CHANNEL": JSON.stringify(
+      process.env.TALETWILL_UPDATE_CHANNEL === "candidate"
         ? "candidate"
-        : process.env.CASTGLEAN_UPDATE_CHANNEL === "stable"
+        : process.env.TALETWILL_UPDATE_CHANNEL === "stable"
           ? "stable"
           : "",
     ),
   },
   build: {
-    sourcemap: process.env.CASTGLEAN_RELEASE_MAPS === "1" ? "hidden" : false,
+    sourcemap: process.env.TALETWILL_RELEASE_MAPS === "1" ? "hidden" : false,
   },
   optimizeDeps: {
     // Keep generated Rust docs out of dependency discovery.

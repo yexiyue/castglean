@@ -153,16 +153,16 @@ class Gates(unittest.TestCase):
                              {"catalog.json", "quality.json", "voices"})
             self.assertEqual({p.name for p in (source/"full/voices").iterdir()},
                              {"narrator", "young-f", "young-m", "mature-f", "mature-m", "special"})
-            if os.environ.get("CASTGLEAN_TEST_VOICE_HOST") == "1":
+            if os.environ.get("TALETWILL_TEST_VOICE_HOST") == "1":
                 # Feed the builder's exact bytes and independently returned pins to
                 # the desktop reader. Never enable a release or write to a user library.
                 name = "voices::official::tests::rehearsal::production_round_trip"
                 result = subprocess.run(
                     ["cargo", "test", "--lib", name, "--", "--ignored", "--exact"],
                     cwd=ROOT.parents[1] / "src-tauri",
-                    env=dict(os.environ, CASTGLEAN_TEST_SNAPSHOT_DIR=str(source.resolve()),
-                             CASTGLEAN_TEST_PILOT_SHA=pins["pilot"],
-                             CASTGLEAN_TEST_FULL_SHA=pins["full"]),
+                    env=dict(os.environ, TALETWILL_TEST_SNAPSHOT_DIR=str(source.resolve()),
+                             TALETWILL_TEST_PILOT_SHA=pins["pilot"],
+                             TALETWILL_TEST_FULL_SHA=pins["full"]),
                     stdout=subprocess.PIPE, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn(f"test {name} ... ok", result.stdout)

@@ -208,7 +208,7 @@ pub(super) fn save_transcript(state: &mut Execution, fragments: &[Streamed<'_>])
         && fragments
             .iter()
             .any(|fragment| matches!(fragment, Streamed::Text(_)))
-        && std::env::var_os("CASTGLEAN_CRASH_AFTER_TRANSCRIPT").is_some()
+        && std::env::var_os("TALETWILL_CRASH_AFTER_TRANSCRIPT").is_some()
     {
         std::process::exit(79);
     }

@@ -79,13 +79,13 @@ async fn all_native_streams_decode_on_custom_local_paths() {
 #[tokio::test]
 #[ignore = "requires an explicitly authorized local gateway supporting all three protocols"]
 async fn configured_gateway_supports_lists_probes_and_streams_for_all_protocols() {
-    let endpoint = std::env::var("CASTGLEAN_TEST_LLM_ENDPOINT").expect("endpoint");
+    let endpoint = std::env::var("TALETWILL_TEST_LLM_ENDPOINT").expect("endpoint");
     let root = endpoint
         .trim_end_matches('/')
         .strip_suffix("/v1")
         .unwrap_or(endpoint.trim_end_matches('/'));
-    let model = std::env::var("CASTGLEAN_TEST_LLM_MODEL").expect("model");
-    let key = std::env::var("CASTGLEAN_TEST_LLM_KEY").expect("key");
+    let model = std::env::var("TALETWILL_TEST_LLM_MODEL").expect("model");
+    let key = std::env::var("TALETWILL_TEST_LLM_KEY").expect("key");
     let mut failures = Vec::new();
     for protocol in [
         LlmProtocol::Openai,

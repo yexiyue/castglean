@@ -4,7 +4,7 @@ export const message = (text = "🙂") => ({ id: "answer", role: "assistant", co
 /** A reply as the host carries it: its text, then a record without text that keeps the reply's id. */
 export const reply = (text = "🙂", id = "answer") => [
   { id, role: "assistant", content: text },
-  { id, role: "assistant", content: "", metadata: { castglean: { runId: "run", status: "complete" } } },
+  { id, role: "assistant", content: "", metadata: { taletwill: { runId: "run", status: "complete" } } },
 ];
 export const page = (sequence = 0, status = "running", messages = [message()]) => ({
   session: { id: "session", projectId: "project", title: "分章", configuration, budget, sequence },

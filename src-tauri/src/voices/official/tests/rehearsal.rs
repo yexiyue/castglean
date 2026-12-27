@@ -102,13 +102,13 @@ fn install(source: &Path, data: &Path, cache: &Path, pin: Pin, total: usize, exi
 #[test]
 #[ignore = "Requires synthetic snapshots from tools/official-voices/test_voices.py"]
 fn production_round_trip() {
-    let source = env::var_os("CASTGLEAN_TEST_SNAPSHOT_DIR").unwrap();
+    let source = env::var_os("TALETWILL_TEST_SNAPSHOT_DIR").unwrap();
     let root = Path::new(&source);
     let user = tempfile::tempdir().unwrap();
     let data = user.path().join("data");
     let cache = user.path().join("cache");
-    let pilot = fixture(root, "pilot", "CASTGLEAN_TEST_PILOT_SHA");
-    let full = fixture(root, "full", "CASTGLEAN_TEST_FULL_SHA");
+    let pilot = fixture(root, "pilot", "TALETWILL_TEST_PILOT_SHA");
+    let full = fixture(root, "full", "TALETWILL_TEST_FULL_SHA");
     install(&root.join("pilot"), &data, &cache, pilot, 4, 0);
     install(&root.join("full"), &data, &cache, full, 32, 4);
 
@@ -121,9 +121,9 @@ fn production_round_trip() {
 #[test]
 #[ignore = "Requires the separately pinned 22-voice release snapshot"]
 fn selected_round_trip() {
-    let root = env::var_os("CASTGLEAN_TEST_SNAPSHOT_DIR").unwrap();
+    let root = env::var_os("TALETWILL_TEST_SNAPSHOT_DIR").unwrap();
     let root = Path::new(&root);
-    let pin = fixture(root, "", "CASTGLEAN_TEST_SELECTED_SHA");
+    let pin = fixture(root, "", "TALETWILL_TEST_SELECTED_SHA");
     let user = tempfile::tempdir().unwrap();
     let data = user.path().join("data");
     let cache = user.path().join("cache");

@@ -254,7 +254,7 @@ def main():
             with path.with_suffix('.log').open('wb') as log:
                 binary = binaries[program_group(profile)]
                 process = subprocess.run([str(binary.resolve()), '--exact', BRIDGE, '--ignored', '--nocapture'],
-                     env=dict(os.environ, CASTGLEAN_EFFICIENCY_JOB=str(path)), stdin=subprocess.DEVNULL,
+                     env=dict(os.environ, TALETWILL_EFFICIENCY_JOB=str(path)), stdin=subprocess.DEVNULL,
                      stdout=log, stderr=subprocess.STDOUT)
             result_path = path.with_suffix('.result.json')
             if process.returncode or not result_path.exists():

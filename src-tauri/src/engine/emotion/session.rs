@@ -5,7 +5,7 @@ use crate::engine::{
     EngineState,
     resources::{ModelGate, ModelUse},
 };
-use castglean_emotion::{Error, Input, MAX_BATCH, Prediction};
+use taletwill_emotion::{Error, Input, MAX_BATCH, Prediction};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},

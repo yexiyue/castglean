@@ -126,7 +126,7 @@ def run(root, host, executable, output, *, host_only=False, clone="qwen", preset
     else:
         samples = list(clips(root, verified(root, clone), host, host_only=host_only))
     pin = revision("asr/sensevoice.json")
-    cache = Path(os.environ.get("CASTGLEAN_HUB_CACHE", Path.home()/".cache/huggingface/hub"))
+    cache = Path(os.environ.get("TALETWILL_HUB_CACHE", Path.home()/".cache/huggingface/hub"))
     require(len({s["id"] for s, _ in samples}) == len(samples), "回读编号重复")
     rows = []
     start = time.monotonic()

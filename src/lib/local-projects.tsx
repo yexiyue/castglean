@@ -19,7 +19,7 @@ import {
 import { navigationOrigin } from "@/lib/desktop-session";
 
 export const desktop = isTauri();
-const selectionStorageKey = "castglean.pending-source-selections";
+const selectionStorageKey = "taletwill.pending-source-selections";
 let staleSelectionCleanup: Promise<void> | undefined;
 
 function prepareImportSelections() {

@@ -339,10 +339,10 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires the four user-provided TXT files via CASTGLEAN_CLEANUP_SAMPLE_PATHS"]
+    #[ignore = "requires the four user-provided TXT files via TALETWILL_CLEANUP_SAMPLE_PATHS"]
     async fn four_local_txts_round_trip() {
         let paths =
-            std::env::split_paths(&std::env::var_os("CASTGLEAN_CLEANUP_SAMPLE_PATHS").unwrap())
+            std::env::split_paths(&std::env::var_os("TALETWILL_CLEANUP_SAMPLE_PATHS").unwrap())
                 .collect::<Vec<_>>();
         assert_eq!(paths.len(), 4);
         let input_hashes = paths

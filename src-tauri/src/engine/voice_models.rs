@@ -1,7 +1,7 @@
 //! Optional CPU classifiers. Model preparation uses the engine's pinned Hub client.
 mod ecapa;
 use super::{EngineState, ModelEntry, inventory};
-use castglean_voice_analysis::{Classifier, Kind};
+use taletwill_voice_analysis::{Classifier, Kind};
 pub(crate) use ecapa::{Comparator, ENCODER, LABELS};
 use std::path::{Path, PathBuf};
 use talechime::PinnedFile as ModelFile;
@@ -186,13 +186,13 @@ mod tests {
     #[tokio::test]
     #[ignore = "Downloads pinned analysis resources into an isolated Hub cache"]
     async fn prepare_and_verify_voice_models() -> anyhow::Result<()> {
-        let root = PathBuf::from(std::env::var_os("CASTGLEAN_TEST_MODEL_ROOT").unwrap());
+        let root = PathBuf::from(std::env::var_os("TALETWILL_TEST_MODEL_ROOT").unwrap());
         let state = host(&root);
         state.settings.lock().unwrap().download_endpoint =
-            Some(std::env::var("CASTGLEAN_TEST_ENDPOINT")?);
+            Some(std::env::var("TALETWILL_TEST_ENDPOINT")?);
         let registry = state.registry()?;
         for model in all().filter(|model| {
-            std::env::var_os("CASTGLEAN_TEST_ECAPA_ONLY").is_none()
+            std::env::var_os("TALETWILL_TEST_ECAPA_ONLY").is_none()
                 || !matches!(model.kind, Resource::Classifier(_))
         }) {
             let target = Target::resolve(&registry, BACKEND, Some(model.id))?;

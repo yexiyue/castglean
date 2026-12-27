@@ -6,14 +6,14 @@ async fn age_audition_pair() -> anyhow::Result<()> {
     use talechime::{Device, Engine, ModelOptions, Registry, ResourceStatus};
     talechime::run_local(async {
         let root = tempfile::tempdir()?;
-        let output = std::path::PathBuf::from(std::env::var("CASTGLEAN_AGE_PAIR")?);
+        let output = std::path::PathBuf::from(std::env::var("TALETWILL_AGE_PAIR")?);
         anyhow::ensure!(output.is_absolute());
         std::fs::create_dir(&output)?;
         let registry = Registry::with_storage_paths(
             root.path().join("data"),
             root.path().join("cache"),
             &talechime::DownloadConfig {
-                cache_dir: std::env::var("CASTGLEAN_HUB_CACHE")?.into(),
+                cache_dir: std::env::var("TALETWILL_HUB_CACHE")?.into(),
                 endpoint: None,
                 token: None,
             },

@@ -27,7 +27,7 @@ async fn heartbeat_failure_restarts_consumer_without_replaying_an_active_model_r
     // A recent registration from the previous process used to reject the
     // fixed "local-ai" worker name for 30 seconds, killing the only consumer.
     db.execute_raw(Statement::from_string(DbBackend::Sqlite,
-        "INSERT INTO Workers (id, worker_type, storage_name, layers, last_seen, started_at) VALUES ('local-ai', 'castglean_lib::jobs::RunJob', 'SqliteStorage', 'previous process', strftime('%s','now'), strftime('%s','now'))"))
+        "INSERT INTO Workers (id, worker_type, storage_name, layers, last_seen, started_at) VALUES ('local-ai', 'taletwill_lib::jobs::RunJob', 'SqliteStorage', 'previous process', strftime('%s','now'), strftime('%s','now'))"))
         .await.unwrap();
     let (_llm_root, llm, selection, revision) = configured(&server.endpoint);
     let (second_selection, second_revision) =

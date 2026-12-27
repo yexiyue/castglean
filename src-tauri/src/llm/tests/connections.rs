@@ -689,9 +689,9 @@ async fn a_text_claim_is_not_tool_support_and_normal_large_responses_are_allowed
 #[tokio::test]
 #[ignore = "requires an explicitly configured external model"]
 async fn configured_service_probes() {
-    let endpoint = std::env::var("CASTGLEAN_TEST_LLM_ENDPOINT").expect("endpoint");
-    let model = std::env::var("CASTGLEAN_TEST_LLM_MODEL").expect("model");
-    let key = std::env::var("CASTGLEAN_TEST_LLM_KEY").expect("key");
+    let endpoint = std::env::var("TALETWILL_TEST_LLM_ENDPOINT").expect("endpoint");
+    let model = std::env::var("TALETWILL_TEST_LLM_MODEL").expect("model");
+    let key = std::env::var("TALETWILL_TEST_LLM_KEY").expect("key");
     let dir = tempfile::tempdir().unwrap();
     let state =
         Arc::new(LlmState::open(dir.path().join("llm.json"), Arc::new(Vault::default())).unwrap());

@@ -1,14 +1,14 @@
 [package]
-name = "castglean"
-version = "0.3.0"
+name = "taletwill"
+version = "0.3.1"
 description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
-default-run = "castglean"
+default-run = "taletwill"
 
 [[bin]]
-name = "castglean-cuda-worker"
-path = "src/bin/castglean-cuda-worker.rs"
+name = "taletwill-cuda-worker"
+path = "src/bin/taletwill-cuda-worker.rs"
 required-features = ["cuda-worker"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -17,7 +17,7 @@ required-features = ["cuda-worker"]
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "castglean_lib"
+name = "taletwill_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
@@ -79,8 +79,8 @@ sea-orm = { version = "=2.0.4", default-features = false, features = ["macros", 
 apalis = { version = "=1.0.0", default-features = false, features = ["task-context", "limit"] }
 apalis-sqlite = { version = "=1.0.0", default-features = false, features = ["tokio-comp", "migrate", "json"] }
 tokio-util = "0.7"
-castglean-emotion = { path = "../crates/emotion" }
-castglean-voice-analysis = { path = "../crates/voice-analysis" }
+taletwill-emotion = { path = "../crates/emotion" }
+taletwill-voice-analysis = { path = "../crates/voice-analysis" }
 # Explicit CPU backends on every platform; Metal stays target-scoped.
 talechime = { path = "../../talechime/crates/talechime", default-features = false, features = [
     "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",

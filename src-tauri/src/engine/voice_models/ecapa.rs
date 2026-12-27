@@ -111,7 +111,7 @@ impl Comparator {
         })
     }
     pub(crate) fn measure(&self, wav: &[u8]) -> Result<[i16; 2]> {
-        let (samples, rate) = castglean_voice_analysis::decode(wav)?;
+        let (samples, rate) = taletwill_voice_analysis::decode(wav)?;
         let samples = samples.into_iter().map(|x| x as f32).collect();
         let embedding = self.encoder.encode(samples, rate as u32)?;
         self.centers.compare(&embedding)
@@ -145,8 +145,8 @@ mod tests {
     #[test]
     #[ignore = "Requires pinned ECAPA resources and reference WAVs"]
     fn ecapa_matches_original_full_checkpoint() -> Result<()> {
-        let cache = std::path::PathBuf::from(std::env::var("CASTGLEAN_TEST_HUB")?);
-        let refs = std::path::PathBuf::from(std::env::var("CASTGLEAN_TEST_REFERENCES")?);
+        let cache = std::path::PathBuf::from(std::env::var("TALETWILL_TEST_HUB")?);
+        let refs = std::path::PathBuf::from(std::env::var("TALETWILL_TEST_REFERENCES")?);
         let model = Comparator::load(&cache)?;
         assert!(model.measure(b"invalid").is_err());
         for (id, expected) in [

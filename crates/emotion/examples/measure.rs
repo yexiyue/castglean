@@ -2,7 +2,7 @@
 //! The input is a nonempty JSON array of { "context": "...", "text": "..." }.
 use std::{env, error::Error, fs, time::Instant};
 
-use castglean_emotion::{Classifier, Input, MAX_BATCH};
+use taletwill_emotion::{Classifier, Input, MAX_BATCH};
 use serde::Deserialize;
 use serde_json::json;
 

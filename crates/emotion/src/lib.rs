@@ -4,8 +4,8 @@
 //! and owns the model's lifetime. No downloads, global settings or TTS policy.
 //!
 //! ```no_run
-//! use castglean_emotion::{Classifier, Input};
-//! # fn main() -> Result<(), castglean_emotion::Error> {
+//! use taletwill_emotion::{Classifier, Input};
+//! # fn main() -> Result<(), taletwill_emotion::Error> {
 //! let model = Classifier::load("local-model")?;
 //! let result = model.predict(Input { context: "她等了十年。", text: "你来了。" })?;
 //! for (label, score) in result.emotions() {

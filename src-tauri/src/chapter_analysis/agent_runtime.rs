@@ -147,7 +147,7 @@ impl Models {
             emotion: self
                 .strategy
                 .local()
-                .filter(|_| revision == Some(castglean_emotion::REVISION)),
+                .filter(|_| revision == Some(taletwill_emotion::REVISION)),
         }
     }
 }

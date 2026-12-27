@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 #[tokio::test]
 #[ignore = "explicit efficiency job and native model configuration required"]
 async fn task_efficiency_bridge() {
-    let job = PathBuf::from(std::env::var("CASTGLEAN_EFFICIENCY_JOB").expect("explicit job path"));
+    let job = PathBuf::from(std::env::var("TALETWILL_EFFICIENCY_JOB").expect("explicit job path"));
     let input: Job = serde_json::from_slice(&std::fs::read(&job).unwrap()).unwrap();
     let result = match execute(&input, Some(job.with_extension("trace.json"))).await {
         Ok(result) => serde_json::to_value(result),

@@ -74,7 +74,7 @@ pub(crate) struct TelemetryState {
 }
 
 pub(crate) fn is_disabled_by_env() -> bool {
-    std::env::var("CASTGLEAN_TELEMETRY_DISABLED")
+    std::env::var("TALETWILL_TELEMETRY_DISABLED")
         .ok()
         .is_some_and(|raw| {
             matches!(
@@ -123,7 +123,7 @@ fn resolve_config() -> Option<PostHogConfig> {
 }
 
 fn app_channel() -> &'static str {
-    match option_env!("CASTGLEAN_UPDATE_CHANNEL") {
+    match option_env!("TALETWILL_UPDATE_CHANNEL") {
         Some("candidate") => "candidate",
         Some("stable") => "stable",
         _ => {

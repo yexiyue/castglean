@@ -62,7 +62,7 @@ mod evaluation {
     #[tokio::test]
     #[ignore = "explicit authorized evaluation job and native model configuration required"]
     async fn production_agent_bridge() {
-        let job = std::env::var("CASTGLEAN_EXPERIMENT_JOB").expect("explicit job path");
+        let job = std::env::var("TALETWILL_EXPERIMENT_JOB").expect("explicit job path");
         let input: Value = serde_json::from_slice(&std::fs::read(&job).unwrap()).unwrap();
         assert_eq!(
             input["op"], "production_agent",

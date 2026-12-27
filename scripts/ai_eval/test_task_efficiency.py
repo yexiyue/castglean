@@ -205,7 +205,7 @@ class TaskEfficiencyTests(unittest.TestCase):
             def subprocess_run(command, **kwargs):
                 if command[:2] == ['git', 'check-ignore']:
                     return SimpleNamespace(returncode=0)
-                path = Path(kwargs['env']['CASTGLEAN_EFFICIENCY_JOB'])
+                path = Path(kwargs['env']['TALETWILL_EFFICIENCY_JOB'])
                 job = json.loads(path.read_text())
                 self.assertNotIn('goldHeadings', job)
                 profile = job['profile']

@@ -63,7 +63,7 @@ fn build_catalog(
         return Ok((Models(connector), String::new()));
     };
     let vendor =
-        ProviderId::declare("castglean").map_err(|_| RunFailure::ConfigurationUnavailable)?;
+        ProviderId::declare("taletwill").map_err(|_| RunFailure::ConfigurationUnavailable)?;
     let mut choices = HashMap::new();
     let mut labels = Vec::new();
     for connection in snapshot.connections {
@@ -199,7 +199,7 @@ mod tests {
         let (_, handler) = models
             .0
             .connect(&format!(
-                "castglean/{}/{}",
+                "taletwill/{}/{}",
                 child.connection_id, child.model_id
             ))
             .unwrap();

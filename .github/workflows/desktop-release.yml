@@ -38,7 +38,7 @@ jobs:
           RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py validate
           if [[ "$TAG" == *-rc.* ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/develop
-            RC_FEED_TAG=$(jq -er '.candidate_feed_tag' .github/desktop-build.json)
+            RC_FEED_TAG=$(jq -er --arg tag "$TAG" '.candidate_feed_tag // $tag' .github/desktop-build.json)
             [[ "$RC_FEED_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]]
             echo "rc_feed_tag=$RC_FEED_TAG" >> "$GITHUB_OUTPUT"
             echo 'prerelease=true' >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
           unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
           npm install --global "pnpm@$PNPM_VERSION"
           pnpm install --frozen-lockfile
-          CASTGLEAN_RELEASE_MAPS=1 pnpm build
+          TALETWILL_RELEASE_MAPS=1 pnpm build
       - name: Inject and upload maps, then verify the distribution
         id: prepare
         env:
@@ -114,42 +114,42 @@ jobs:
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          path: castglean
+          path: taletwill
           persist-credentials: false
-      - uses: ./castglean/.github/actions/desktop-toolchain
+      - uses: ./taletwill/.github/actions/desktop-toolchain
         id: tools
         with:
           cuda: ${{ matrix.target == 'windows-x86_64' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: webview
-          path: castglean/dist
+          path: taletwill/dist
       - name: Use the verified WebView instead of rebuilding it
-        working-directory: castglean
+        working-directory: taletwill
         run: python scripts/posthog-release.py configure
       - name: Build installers and sign updates
         # Git Bash puts its own link.exe ahead of the MSVC linker on Windows.
         # Use each runner's default shell (PowerShell on Windows).
-        working-directory: castglean
+        working-directory: taletwill
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          CASTGLEAN_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
+          TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
           RC_FEED_TAG: ${{ needs.plan.outputs.rc_feed_tag }}
-          CASTGLEAN_UPDATE_PUBLIC_KEY: ${{ vars.CASTGLEAN_UPDATE_PUBLIC_KEY }}
+          TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
           VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
           VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
-        run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/castglean-release"
+        run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/taletwill-release"
       - name: Check installed Windows app and voice catalog
         if: runner.os == 'Windows'
-        working-directory: castglean
+        working-directory: taletwill
         shell: pwsh
         timeout-minutes: 6
         run: |
           $ErrorActionPreference = 'Stop'
-          $staging = Join-Path $env:RUNNER_TEMP 'castglean-release'
+          $staging = Join-Path $env:RUNNER_TEMP 'taletwill-release'
           $manifest = Get-Content (Join-Path $staging 'target.json') -Raw | ConvertFrom-Json
           $installer = @(Get-ChildItem $staging -File -Filter '*_x64-setup.exe')
           if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
@@ -159,12 +159,12 @@ jobs:
           $directory = Join-Path $env:RUNNER_TEMP ('TaleTwill-' + [guid]::NewGuid().ToString('N'))
           $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
-          foreach ($file in 'castglean.exe', 'engine/castglean-cuda-worker.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') {
+          foreach ($file in 'taletwill.exe', 'engine/taletwill-cuda-worker.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') {
             if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
           }
           Write-Host "Verified installed payload for $name SHA-256 $hash"
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'
-          $app = Start-Process (Join-Path $directory 'castglean.exe') -PassThru
+          $app = Start-Process (Join-Path $directory 'taletwill.exe') -PassThru
           try {
             node .github/scripts/verify_installed_catalog.mjs
             if ($LASTEXITCODE) { throw 'Installed WebView verification failed' }
@@ -174,7 +174,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.target }}
-          path: ${{ runner.temp }}/castglean-release/
+          path: ${{ runner.temp }}/taletwill-release/
           if-no-files-found: error
           compression-level: 0
 
@@ -267,7 +267,7 @@ jobs:
               '.tag == $tag and (.targets | keys == ["darwin-aarch64","windows-x86_64"] and all(.[]; .commit == $sha))' build-manifest.json >/dev/null
           )
           latest=false
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/latest.json"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/taletwill.json"
           if [[ "$PRERELEASE" == false ]]; then
             latest=true
             previous=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
@@ -282,18 +282,18 @@ jobs:
           PY
             fi
             if [[ "$is_draft" == true || "$previous" == "$RELEASE_TAG" ]]; then
-              url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
+              url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/taletwill.json"
             fi
           fi
           if [[ "$is_draft" == true ]]; then
             gh release edit "$RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md" --draft=false --latest="$latest"
           fi
           for attempt in {1..8}; do
-            if curl --fail --silent --show-error --location --max-time 25 "$url" -o public-latest.json &&
-              cmp -s public-latest.json checked/latest.json; then break; fi
+            if curl --fail --silent --show-error --location --max-time 25 "$url" -o public-feed.json &&
+              cmp -s public-feed.json checked/taletwill.json; then break; fi
             sleep 10
           done
-          cmp public-latest.json checked/latest.json
+          cmp public-feed.json checked/taletwill.json
           # The checkout already contains Vite's public/ directory.
           mkdir redownloaded
           downloads="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"

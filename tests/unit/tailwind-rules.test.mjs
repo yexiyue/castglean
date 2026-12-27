@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "vitest";
 
 test("Tailwind permits stock spacing and rejects raw colors and dynamic classes in app code", () => {
-  const dir = mkdtempSync(join(tmpdir(), "castglean-tailwind-rules-"));
+  const dir = mkdtempSync(join(tmpdir(), "taletwill-tailwind-rules-"));
   try {
     const config = JSON.parse(readFileSync("biome.json", "utf8"));
     config.root = true;

@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn inventory_and_loading_reject_same_size_corruption() {
         let blob =
-            std::env::temp_dir().join(format!("castglean-emotion-{}-blob", std::process::id()));
+            std::env::temp_dir().join(format!("taletwill-emotion-{}-blob", std::process::id()));
         let file = ModelFile {
             name: "sample",
             size: 3,

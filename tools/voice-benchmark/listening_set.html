@@ -114,7 +114,7 @@ $("bundle").onclick=()=>{
   const url=URL.createObjectURL(file);
   const link=document.createElement("a");
   link.href=url;
-  link.download="castglean-review-"+batches[0].batch.slice(0,8)+"-"+bundle.reviewer.replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]/g,"_")+".json";
+  link.download="taletwill-review-"+batches[0].batch.slice(0,8)+"-"+bundle.reviewer.replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]/g,"_")+".json";
   link.hidden=true;document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 };

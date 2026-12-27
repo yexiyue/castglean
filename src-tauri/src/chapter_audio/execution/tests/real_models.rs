@@ -5,7 +5,7 @@ use super::*;
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "explicit real synthesis using prepared weights only"]
 async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Result<()> {
-    let hub_cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let hub_cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     talechime::run_local(async {
         let dir = tempfile::tempdir()?;
         let root = dir.path().join("engine-data");
@@ -180,7 +180,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
         assert!((duration - final_ms - 750.0).abs() < 2.0);
         let exported = hound::WavReader::open(export_path)?;
         assert_eq!(exported.spec().sample_rate, 24000);
-        if let Some(output) = std::env::var_os("CASTGLEAN_AUDIO_OUTPUT") {
+        if let Some(output) = std::env::var_os("TALETWILL_AUDIO_OUTPUT") {
             let output = std::path::PathBuf::from(output);
             anyhow::ensure!(output.is_absolute(), "output must be an absolute path");
             let mut destination = std::fs::OpenOptions::new()
@@ -229,8 +229,8 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
             root,
             fx._root.path().join("engine-cache"),
             &talechime::DownloadConfig {
-                cache_dir: std::env::var_os("CASTGLEAN_HUB_CACHE")
-                    .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_HUB_CACHE"))?
+                cache_dir: std::env::var_os("TALETWILL_HUB_CACHE")
+                    .ok_or_else(|| anyhow::anyhow!("set TALETWILL_HUB_CACHE"))?
                     .into(),
                 endpoint: None,
                 token: None,
@@ -313,27 +313,27 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
 #[ignore = "explicit CPU cache benchmark using prepared Kokoro, MOSS or VoxCPM weights"]
 async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
     talechime::run_local(async {
-        let pair = std::env::var("CASTGLEAN_CPU_CACHE_PAIR")?;
-        let mode = std::env::var("CASTGLEAN_CPU_CACHE_MODE")?;
+        let pair = std::env::var("TALETWILL_CPU_CACHE_PAIR")?;
+        let mode = std::env::var("TALETWILL_CPU_CACHE_MODE")?;
         let (backend, model, other_voice) = match pair.as_str() {
             "moss" => ("moss", "nano-candle", "Weiguo"),
             "voxcpm" => ("voxcpm", "2b-q8_0", "narrator"),
-            _ => anyhow::bail!("set CASTGLEAN_CPU_CACHE_PAIR to moss or voxcpm"),
+            _ => anyhow::bail!("set TALETWILL_CPU_CACHE_PAIR to moss or voxcpm"),
         };
         let memory_override: Option<Box<dyn Fn() -> u64>> = match mode.as_str() {
             // Exercise the production pressure branch on the first CPU switch.
             "single" => Some(Box::new(|| 0)),
             "cached" => None,
             "lifecycle" if pair == "moss" => None,
-            _ => anyhow::bail!("set CASTGLEAN_CPU_CACHE_MODE to single, cached, or lifecycle with moss"),
+            _ => anyhow::bail!("set TALETWILL_CPU_CACHE_MODE to single, cached, or lifecycle with moss"),
         };
         let fx = fixture().await;
         let registry = talechime::Registry::with_storage_paths(
             fx._root.path().join("engine-data"),
             fx._root.path().join("engine-cache"),
             &talechime::DownloadConfig {
-                cache_dir: std::env::var_os("CASTGLEAN_HUB_CACHE")
-                    .ok_or_else(|| anyhow::anyhow!("set CASTGLEAN_HUB_CACHE"))?
+                cache_dir: std::env::var_os("TALETWILL_HUB_CACHE")
+                    .ok_or_else(|| anyhow::anyhow!("set TALETWILL_HUB_CACHE"))?
                     .into(),
                 endpoint: None,
                 token: None,
@@ -542,9 +542,9 @@ async fn exercise_cpu_cache_lifecycle(
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires local Metal weights, input and a new audit directory"]
 async fn real_narration_boundaries() -> anyhow::Result<()> {
-    let output = std::path::PathBuf::from(std::env::var("CASTGLEAN_PROBE_DIR")?);
-    let text = std::fs::read_to_string(std::env::var("CASTGLEAN_PROBE_TEXT")?)?;
-    let (backend, model, voice) = match std::env::var("CASTGLEAN_PROBE_BACKEND")?.as_str() {
+    let output = std::path::PathBuf::from(std::env::var("TALETWILL_PROBE_DIR")?);
+    let text = std::fs::read_to_string(std::env::var("TALETWILL_PROBE_TEXT")?)?;
+    let (backend, model, voice) = match std::env::var("TALETWILL_PROBE_BACKEND")?.as_str() {
         "moss" => ("moss", "nano-candle", "Xiaoyu"),
         "qwen" => ("qwen", "1.7b-customvoice", "vivian"),
         "voxcpm" => ("voxcpm", "2b-q8_0", "narrator"),
@@ -556,7 +556,7 @@ async fn real_narration_boundaries() -> anyhow::Result<()> {
         _ => anyhow::bail!("unknown backend"),
     };
     let dir = tempfile::tempdir()?;
-    let hub = std::env::var("CASTGLEAN_HUB_CACHE")?;
+    let hub = std::env::var("TALETWILL_HUB_CACHE")?;
     talechime::run_local(async {
         let registry = talechime::Registry::with_storage_paths(
             dir.path().join("data"),
@@ -585,11 +585,11 @@ async fn real_narration_boundaries() -> anyhow::Result<()> {
             let Some((_, LoadedModel::Local(engine, _, _))) = synth.loaded.as_ref() else {
                 anyhow::bail!("expected local engine")
             };
-            let transcript = std::fs::read_to_string(std::env::var("CASTGLEAN_PROBE_TRANSCRIPT")?)?;
+            let transcript = std::fs::read_to_string(std::env::var("TALETWILL_PROBE_TRANSCRIPT")?)?;
             let candidate = talechime::VoiceCandidate::new(
                 "cg-probe-reference",
                 "Probe",
-                std::fs::read(std::env::var("CASTGLEAN_PROBE_REFERENCE")?)?,
+                std::fs::read(std::env::var("TALETWILL_PROBE_REFERENCE")?)?,
                 transcript.trim(),
                 None,
                 talechime::VoiceSource::Imported,

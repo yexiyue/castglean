@@ -2,7 +2,7 @@ name: Set up desktop toolchain
 description: Check out the pinned engine adjacent to TaleTwill and provision native build tools.
 inputs:
   cuda:
-    description: Install the Windows CUDA Toolkit.
+    description: Install the pinned NVIDIA compiler for the GPU worker.
     default: 'false'
 outputs:
   cuda_cap:
@@ -13,7 +13,7 @@ runs:
   steps:
     - id: pins
       shell: bash
-      working-directory: castglean
+      working-directory: taletwill
       run: |
         python - <<'PY'
         import json, os, re
@@ -44,13 +44,22 @@ runs:
       uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
       with:
         arch: x64
+    - name: Install Linux desktop and media dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+          librsvg2-dev libasound2-dev libssl-dev libxdo-dev libfuse2t64 patchelf libsecret-1-dev \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
+          xvfb xauth dbus-x11 xdotool
     - name: Prepare pinned CUDA Toolkit archives
       if: inputs.cuda == 'true'
       shell: pwsh
-      working-directory: castglean
-      run: python .github/scripts/setup_windows_cuda.py .github/desktop-build.json
+      working-directory: taletwill
+      run: python .github/scripts/setup_cuda.py .github/desktop-build.json
     - shell: bash
-      working-directory: castglean
+      working-directory: taletwill
       env:
         TALECHIME_SHA: ${{ steps.pins.outputs.talechime }}
         RUST_VERSION: ${{ steps.pins.outputs.rust }}
@@ -63,7 +72,7 @@ runs:
         pnpm install --frozen-lockfile
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        workspaces: "castglean/src-tauri -> target"
+        workspaces: "taletwill/src-tauri -> target"
         shared-key: "desktop-release-${{ steps.pins.outputs.rust }}-${{ steps.pins.outputs.cuda }}-${{ steps.pins.outputs.cuda_cap }}"
         key: "${{ steps.pins.outputs.talechime }}"
         cache-on-failure: true

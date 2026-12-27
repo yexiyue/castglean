@@ -124,7 +124,7 @@ def score(case, result):
 
 def run_case(binary, job_path):
     process = subprocess.Popen([str(binary), '--exact', BRIDGE, '--ignored', '--nocapture'],
-                               env=dict(os.environ, CASTGLEAN_EXPERIMENT_JOB=str(job_path)),
+                               env=dict(os.environ, TALETWILL_EXPERIMENT_JOB=str(job_path)),
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                start_new_session=True)
     try:

@@ -12,7 +12,7 @@ fn inspected(preview: ImportPreview) -> InspectedImport {
 #[ignore = "creates public synthetic voice packages in an explicitly supplied empty directory"]
 fn create_native_acceptance_packages() {
     let root =
-        PathBuf::from(std::env::var_os("CASTGLEAN_VOICE_FIXTURE_DIR").expect("fixture directory"));
+        PathBuf::from(std::env::var_os("TALETWILL_VOICE_FIXTURE_DIR").expect("fixture directory"));
     assert!(root.is_absolute() && root.is_dir());
     assert_eq!(
         std::fs::read_dir(&root).unwrap().count(),

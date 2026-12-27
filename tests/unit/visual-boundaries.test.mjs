@@ -79,7 +79,7 @@ test("workspace visual boundary check succeeds", () => {
 });
 
 test("the command fails on a violation", () => {
-  const dir = mkdtempSync(join(tmpdir(), "castglean-visual-"));
+  const dir = mkdtempSync(join(tmpdir(), "taletwill-visual-"));
   try {
     const file = join(dir, "bad.tsx");
     writeFileSync(file, '<div style={{ color: "red" }} className="bg-white" />');

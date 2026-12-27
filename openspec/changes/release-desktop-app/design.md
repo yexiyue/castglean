@@ -49,21 +49,21 @@ Developer ID Application 签名与 Apple 公证、票据装订服务于 Gatekeep
 ### 2. 版本、构建和晋级
 
 - 仓库中的 Tauri 应用版本是发布版本来源。正式版使用 `vMAJOR.MINOR.PATCH`，候选版使用 `vMAJOR.MINOR.PATCH-rc.N`。发布前检查标签、应用配置、Cargo 和前端包元数据及锁文件的一致性，核对打包后应用的版本。当前 `0.1.0` 可作为首发号，实施时先核对可用标签。候选标签必须能从 `develop` 追溯。稳定标签必须能从 `main` 追溯到已审查提交。
-- 干净的 macOS 和 Windows 原生 runner 使用独立相邻目录 checkout CastGlean 和 TaleChime。TaleChime 的完整 SHA 写入仓库的发布配置，由 CI 校验实际 checkout、宿主/上游 Candle 补丁和 Cargo 解析结果。初始核对基线为本机用于开发的 TaleChime `08129613273685a3fe483a90ac1d6f59b9899a55`，在锁定前确认远端可取并完成发布构建。锁定 Node、pnpm、Rust、Actions SHA 和 runner 标签，记录实际镜像、SDK 及工具版本。构建使用 pnpm frozen lockfile 和 Cargo locked 解析并检查构建后锁文件。复用 sibling 布局可保持本地引擎联调，迁移到已发布 crate 或 git dependency 可随依赖策略单独评估。[actions/checkout](https://github.com/actions/checkout)
-- PR 校验和内部候选构建使用低权限，外部 PR 无签名秘密。候选和稳定标签复用 Tauri 构建、更新签名与资产验证。稳定版检查平台签名、公证及时间戳。推送新版本标签触发构建和发布，候选更新端点由标记提交的 `candidate_feed_tag` 决定。Tauri CLI 或固定版本的 `tauri-action` 负责编译打包。由独立汇总任务一次生成完整清单与校验和，一次写入草稿；后续可增平台而无需各构建任务并发修改同一份清单。仅草稿汇总和发布任务获得 Release 写权限。[Tauri GitHub 工作流](https://v2.tauri.app/distribute/pipelines/github/) · [tauri-action](https://github.com/tauri-apps/tauri-action)
+- 干净的 macOS 和 Windows 原生 runner 使用独立相邻目录 checkout TaleTwill 和 TaleChime。TaleChime 的完整 SHA 写入仓库的发布配置，由 CI 校验实际 checkout、宿主/上游 Candle 补丁和 Cargo 解析结果。初始核对基线为本机用于开发的 TaleChime `08129613273685a3fe483a90ac1d6f59b9899a55`，在锁定前确认远端可取并完成发布构建。锁定 Node、pnpm、Rust、Actions SHA 和 runner 标签，记录实际镜像、SDK 及工具版本。构建使用 pnpm frozen lockfile 和 Cargo locked 解析并检查构建后锁文件。复用 sibling 布局可保持本地引擎联调，迁移到已发布 crate 或 git dependency 可随依赖策略单独评估。[actions/checkout](https://github.com/actions/checkout)
+- PR 校验和内部候选构建使用低权限，外部 PR 无签名秘密。候选和稳定标签复用 Tauri 构建、更新签名与资产验证。稳定版检查平台签名、公证及时间戳。推送新版本标签触发构建和发布，候选更新端点默认指向本次候选标签，跨版本演练时显式设置目标候选标签 `candidate_feed_tag`。Tauri CLI 或固定版本的 `tauri-action` 负责编译打包。由独立汇总任务一次生成完整清单与校验和，一次写入草稿；后续可增平台而无需各构建任务并发修改同一份清单。仅草稿汇总和发布任务获得 Release 写权限。[Tauri GitHub 工作流](https://v2.tauri.app/distribute/pipelines/github/) · [tauri-action](https://github.com/tauri-apps/tauri-action)
 - 同标签串行构建与晋级。草稿可在重试时复用，存在同名但不同摘要的资产时停止并记录原因。CI 从同一运行取得 `SHA256SUMS` 摘要，重新下载草稿并复核标签、构建提交和整批资产，通过后自动发布。维护者在打稳定标签前按候选包摘要记录真机验收。公开后保持标签、资产与签名不变。维护者可为仓库启用 GitHub immutable releases，启用前核对异常处置方式。前序 TaleChime Release CI 的全门禁聚合语义可参考，桌面包使用 Tauri 的产物链。[GitHub 草稿与发布](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 ### 3. Release 内容与资产
 
-Release 页面标题采用 `CastGlean vX.Y.Z`。仓库中为每一版审阅面向用户的 Markdown，发布工作流按同一份输入生成页面和摘要。页面写清版本和渠道、用户可用能力与修复、下载文件及系统要求、安装和升级步骤、已知问题、第三方许可，以及问题反馈入口。GitHub 自动生成的贡献列表和比较链接可作为附录。更新面板读取同版简短说明并链接该版本页，本地化控件由应用提供，首发说明以中文为主。应用以纯文本或安全 Markdown 展示远程说明。[GitHub 自动发行说明](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
+Release 页面标题采用 `TaleTwill vX.Y.Z`。仓库中为每一版审阅面向用户的 Markdown，发布工作流按同一份输入生成页面和摘要。页面写清版本和渠道、用户可用能力与修复、下载文件及系统要求、安装和升级步骤、已知问题、第三方许可，以及问题反馈入口。GitHub 自动生成的贡献列表和比较链接可作为附录。更新面板读取同版简短说明并链接该版本页，本地化控件由应用提供，首发说明以中文为主。应用以纯文本或安全 Markdown 展示远程说明。[GitHub 自动发行说明](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
 
 | 资产 | 用途 |
 | --- | --- |
-| `CastGlean_<version>_aarch64.dmg` | 面向用户。首次安装文件，平台签名按本版本策略核实 |
-| `CastGlean_<version>_aarch64.app.tar.gz` 及 `.sig` | 面向更新器。来自同一构建的 macOS 应用归档与对应签名 |
-| `CastGlean_<version>_x64-setup.exe` 及 `.sig` | Windows NSIS 安装器及更新签名。签名完成的同一安装器字节同时用于手动安装和更新 |
-| `latest.json` | 更新元数据。记录版本、更新摘要、发布时间及 `darwin-aarch64` 和 `windows-x86_64` 各自的版本固定下载 URL 与签名内容 |
-| `SHA256SUMS`、构建清单、第三方许可 | 供人工核对。清单提供 CastGlean/TaleChime SHA、构建运行、工具版本、目标、资产名与摘要。SHA256SUMS 覆盖最终安装和更新资产等分发文件，不含自身；许可同时随应用分发 |
+| `TaleTwill_<version>_aarch64.dmg` | 面向用户。首次安装文件，平台签名按本版本策略核实 |
+| `TaleTwill_<version>_aarch64.app.tar.gz` 及 `.sig` | 面向更新器。来自同一构建的 macOS 应用归档与对应签名 |
+| `TaleTwill_<version>_x64-setup.exe` 及 `.sig` | Windows NSIS 安装器及更新签名。签名完成的同一安装器字节同时用于手动安装和更新 |
+| `taletwill.json` | 更新元数据。记录版本、更新摘要、发布时间及 `darwin-aarch64` 和 `windows-x86_64` 各自的版本固定下载 URL 与签名内容 |
+| `SHA256SUMS`、构建清单、第三方许可 | 供人工核对。清单提供 TaleTwill/TaleChime SHA、构建运行、工具版本、目标、资产名与摘要。SHA256SUMS 覆盖最终安装和更新资产等分发文件，不含自身；许可同时随应用分发 |
 
 模型资源继续通过现有模型中心准备，Release 说明列出首章建议模型、首次下载需求和本地缓存位置。装包前核对引擎、Candle fork、前端 vendored 组件和实际随应用分发的依赖及许可；仅在运行时下载的模型及其使用条款在文档说明。
 
@@ -77,7 +77,8 @@ Release 页面标题采用 `CastGlean vX.Y.Z`。仓库中为每一版审阅面�
 
 ### 4. 更新源与应用交互
 
-- 稳定版读取 CastGlean 公共 GitHub Releases 的 `releases/latest/download/latest.json`，清单中的更新包 URL 固定到对应发布标签。只接受 HTTPS、对应平台和更高稳定 SemVer，并由插件校验内置公钥对应的更新资产签名。两个发布目标的静态清单及签名均校验通过后才允许发布。稳定标签通过版本顺序检查后由 CI 设置为 Latest，并从匿名客户端确认重定向与下载结果。[Tauri 静态更新清单](https://v2.tauri.app/plugin/updater/#static-json-file) · [GitHub Latest Release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+- v0.3.0 之后停止为 CastGlean 生成同内容的旧名副本与旧更新清单。旧用户可手动安装织声。保留已发版客户端使用的清单扩展字段、应用身份和本地数据路径。Windows 安装器与卸载器显式引用主程序 ICO。
+- 稳定版读取 TaleTwill 公共 GitHub Releases 的 `releases/latest/download/taletwill.json`，清单中的更新包 URL 固定到对应发布标签。只接受 HTTPS、对应平台和更高稳定 SemVer，并由插件校验内置公钥对应的更新资产签名。两个发布目标的静态清单及签名均校验通过后才允许发布。稳定标签通过版本顺序检查后由 CI 设置为 Latest，并从匿名客户端确认重定向与下载结果。[Tauri 静态更新清单](https://v2.tauri.app/plugin/updater/#static-json-file) · [GitHub Latest Release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
 - 首发使用两份明确标为候选的包演练，旧候选的构建配置固定指向新候选预先确定的版本化 GitHub Release 清单。两个候选使用同一候选应用身份和隔离数据，且与稳定版身份和端点分离。候选以 GitHub Pre-release 提供验收资产，保持稳定 Latest 指针。候选包使用仅允许候选标签的签名环境。A 和 B 发布后可通过公开预发布资产验收干净安装和匿名更新。候选更新使用独立密钥，两份候选共享该渠道公钥。稳定包的实际更新归档在发布前用稳定包内置的公钥校验。首包发布后再用下一稳定版补记稳定源上的跨版本实测。
 - 更新状态由 Rust 宿主持有，前端经类型化 IPC 显示。正式安装包在界面可用后非阻塞检查一次，在设置提供手动检查。检查或下载进度可有界重试。无新版本、网络或清单异常、签名失败和安装失败各有明确状态。已发现版本显示版本号、摘要及详情链接。一旦用户确认，单一下载流程报告真实进度，可稍后安装。开发与浏览器环境不访问正式源。
 - 安装前由宿主重新检查运行中的章节生成与 WAV 导出、模型/音色传输、试听与 AI 等相关任务。检查失败或任务仍活跃，保留当前应用并给出原因。应用复用现有关闭路径的未保存编辑决策，完成保存或用户明确选择放弃后进入安装。宿主在最终空闲检查到重启之间禁止接收新的冲突任务，安装异常时释放该状态且允许重试。插件的安装能力留在宿主；前端入口仅暴露本地 UI 所需动作，不开放远程文档调用或任意端点配置。[Tauri Capabilities](https://v2.tauri.app/security/capabilities/) · [Tauri 下载与安装 API](https://v2.tauri.app/plugin/updater/#checking-for-updates)

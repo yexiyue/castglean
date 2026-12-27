@@ -315,7 +315,7 @@ impl WorkspaceTools {
         }
         execution.casting(model).await?;
         #[cfg(test)]
-        if std::env::var_os("CASTGLEAN_CRASH_AFTER_DOMAIN_PUBLICATION").is_some() {
+        if std::env::var_os("TALETWILL_CRASH_AFTER_DOMAIN_PUBLICATION").is_some() {
             std::process::exit(78);
         }
         self.casting_outcome(&output)

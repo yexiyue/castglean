@@ -49,9 +49,9 @@ async fn mixed_cast_freezes_and_reuses_only_compatible_spoken_directions() -> an
 }
 
 #[tokio::test]
-#[ignore = "requires the offline Liudev snapshot in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires the offline Liudev snapshot in TALETWILL_HUB_CACHE"]
 async fn local_emotion_mixed_cast_uses_distinct_directions() -> anyhow::Result<()> {
-    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     let session = EmotionPool::default().session(Path::new(&cache)).unwrap();
     mixed_cast(Some(session)).await
 }
@@ -343,7 +343,7 @@ async fn missing_snapshot_is_frozen_as_plain_audio_before_retry() -> anyhow::Res
 }
 
 async fn real_narration(backend: &str, model: &str, voice: &str) -> anyhow::Result<()> {
-    let cache = std::env::var_os("CASTGLEAN_HUB_CACHE").expect("set CASTGLEAN_HUB_CACHE");
+    let cache = std::env::var_os("TALETWILL_HUB_CACHE").expect("set TALETWILL_HUB_CACHE");
     talechime::run_local(async {
         let root = tempfile::tempdir()?;
         let registry = registry(root.path(), cache.into())?;
@@ -400,19 +400,19 @@ async fn real_narration(backend: &str, model: &str, voice: &str) -> anyhow::Resu
 }
 
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "requires Liudev and Qwen CustomVoice snapshots in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires Liudev and Qwen CustomVoice snapshots in TALETWILL_HUB_CACHE"]
 async fn local_style_qwen() -> anyhow::Result<()> {
     real_narration("qwen", "1.7b-customvoice", "uncle_fu").await
 }
 
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "requires Liudev and VoxCPM Q8 snapshots in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires Liudev and VoxCPM Q8 snapshots in TALETWILL_HUB_CACHE"]
 async fn local_style_voxcpm() -> anyhow::Result<()> {
     real_narration("voxcpm", "2b-q8_0", "narrator").await
 }
 
 #[tokio::test(flavor = "current_thread")]
-#[ignore = "requires Liudev and VoxCPM Q8 snapshots in CASTGLEAN_HUB_CACHE"]
+#[ignore = "requires Liudev and VoxCPM Q8 snapshots in TALETWILL_HUB_CACHE"]
 async fn local_style_voxcpm_role() -> anyhow::Result<()> {
     real_narration("voxcpm", "2b-q8_0", "cg-v1-m-clear").await
 }

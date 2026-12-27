@@ -21,7 +21,7 @@ pub(crate) enum NarrationCue {
 }
 
 impl NarrationCue {
-    pub(crate) fn from_prediction(prediction: &castglean_emotion::Prediction) -> Self {
+    pub(crate) fn from_prediction(prediction: &taletwill_emotion::Prediction) -> Self {
         Self::from_emotions(prediction.emotions().map(|(label, _)| label))
     }
 

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub(super) const PREFIX: &str = "castglean.log.v2.";
+pub(super) const PREFIX: &str = "taletwill.log.v2.";
 const SEGMENT_BYTES: u64 = 1024 * 1024;
 
 pub(super) struct BoundedWriter {

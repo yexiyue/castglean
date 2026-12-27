@@ -1,5 +1,5 @@
 //! Print raw native predictions for a local evaluation directory.
-use castglean_voice_analysis::{Classifier, Kind, analyze};
+use taletwill_voice_analysis::{Classifier, Kind, analyze};
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let mut models = Vec::new();

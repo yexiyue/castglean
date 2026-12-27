@@ -111,8 +111,8 @@ try {
  await page.reload();
  await page.waitForFunction(() => window.fixture.calls.some(c => c.command === 'local_source_release' && c.args.selectionId === 'abandoned'));
  assert.equal(unloadPrompt, true);
- assert.equal(await page.evaluate(() => sessionStorage.getItem('castglean.pending-source-selections')), null);
- await page.evaluate(() => sessionStorage.setItem('castglean.pending-source-selections', JSON.stringify(['stale'])));
+ assert.equal(await page.evaluate(() => sessionStorage.getItem('taletwill.pending-source-selections')), null);
+ await page.evaluate(() => sessionStorage.setItem('taletwill.pending-source-selections', JSON.stringify(['stale'])));
  await page.goto('http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1&failRelease=1');
  await page.waitForFunction(() => window.fixture.calls.some(c => c.command === 'local_source_release'));
  await enter();

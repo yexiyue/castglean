@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn panic_hook_child() {
-        let Some(dir) = std::env::var_os("CASTGLEAN_PANIC_TEST_DIR") else {
+        let Some(dir) = std::env::var_os("TALETWILL_PANIC_TEST_DIR") else {
             return;
         };
         install_panic_hook(dir.into());
@@ -162,7 +162,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "logging::tests::panic_hook_child", "--nocapture"])
-            .env("CASTGLEAN_PANIC_TEST_DIR", dir.path())
+            .env("TALETWILL_PANIC_TEST_DIR", dir.path())
             .output()
             .unwrap();
         assert!(output.status.success());

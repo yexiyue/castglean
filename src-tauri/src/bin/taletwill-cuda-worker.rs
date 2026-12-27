@@ -199,11 +199,11 @@ mod tests {
     #[ignore = "requires built worker, verified Windows CUDA runtime and prepared Kokoro cache"]
     async fn installed_worker_synthesizes_and_shuts_down() -> anyhow::Result<()> {
         let binary =
-            PathBuf::from(std::env::var_os("CASTGLEAN_CUDA_TEST_WORKER").context("worker")?);
+            PathBuf::from(std::env::var_os("TALETWILL_CUDA_TEST_WORKER").context("worker")?);
         let runtime =
-            PathBuf::from(std::env::var_os("CASTGLEAN_CUDA_TEST_RUNTIME").context("runtime")?);
+            PathBuf::from(std::env::var_os("TALETWILL_CUDA_TEST_RUNTIME").context("runtime")?);
         let hub_cache =
-            PathBuf::from(std::env::var_os("CASTGLEAN_CUDA_TEST_CACHE").context("Hub cache")?);
+            PathBuf::from(std::env::var_os("TALETWILL_CUDA_TEST_CACHE").context("Hub cache")?);
         let scratch = tempfile::tempdir()?;
         let mut client = cuda_client::CudaClient::start(&binary, &runtime, scratch.path())?;
         assert!(matches!(
@@ -236,7 +236,7 @@ mod tests {
     #[ignore = "downloads pinned CUDA runtime archives from NVIDIA"]
     async fn downloads_runtime_and_reuses_valid_files() -> anyhow::Result<()> {
         let root = PathBuf::from(
-            std::env::var_os("CASTGLEAN_CUDA_TEST_DOWNLOAD").context("runtime output")?,
+            std::env::var_os("TALETWILL_CUDA_TEST_DOWNLOAD").context("runtime output")?,
         );
         let assets = cuda_runtime::RuntimeAssets::pinned()?;
         let runtime = assets.prepare(&root, |_| {}).await?;

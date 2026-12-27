@@ -306,7 +306,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let state = prosody_host(dir.path());
         state.settings.lock().unwrap().download_endpoint =
-            std::env::var("CASTGLEAN_TEST_ENDPOINT").ok();
+            std::env::var("TALETWILL_TEST_ENDPOINT").ok();
         let registry = state.registry()?;
         let model = preparation::Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;

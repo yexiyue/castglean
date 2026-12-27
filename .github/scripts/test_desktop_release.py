@@ -19,6 +19,23 @@ class StopBeforeBuild(Exception):
 
 
 class DevelopmentConfig(unittest.TestCase):
+    def test_brand_and_installer_icons_keep_application_identity(self):
+        base = release.read_json(release.TAURI / "tauri.conf.json")
+        self.assertEqual(base["productName"], "TaleTwill")
+        self.assertEqual(base["identifier"], "com.yexiyue.castglean")
+        for platform in ("macos", "windows"):
+            config = release.read_json(release.TAURI / f"tauri.{platform}.conf.json")
+            self.assertEqual(config["app"]["windows"][0]["title"], base["productName"])
+        for path in base["bundle"]["icon"]:
+            self.assertTrue((release.TAURI / path).is_file(), path)
+        windows = release.read_json(release.TAURI / "tauri.windows.conf.json")["bundle"]["windows"]
+        self.assertNotIn("certificateThumbprint", windows)
+        nsis = windows["nsis"]
+        self.assertEqual(nsis["installMode"], "currentUser")
+        self.assertIn(nsis["installerIcon"], base["bundle"]["icon"])
+        self.assertTrue(nsis["installerIcon"].endswith(".ico"))
+        self.assertEqual(nsis["uninstallerIcon"], nsis["installerIcon"])
+
     def test_debug_bridge_is_opt_in(self):
         cargo = tomllib.loads((release.TAURI / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertTrue(cargo["dependencies"]["tauri-plugin-mcp-bridge"]["optional"])
@@ -75,7 +92,7 @@ class DesktopPolicy(unittest.TestCase):
 
     def config(self, tag, target, omit=None):
         env = dict(TAURI_SIGNING_PRIVATE_KEY="fake", TAURI_SIGNING_PRIVATE_KEY_PASSWORD="fake",
-                   CASTGLEAN_UPDATE_PUBLIC_KEY=self.candidate if "-rc." in tag else self.stable,
+                   TALETWILL_UPDATE_PUBLIC_KEY=self.candidate if "-rc." in tag else self.stable,
                    RC_FEED_TAG="v0.1.0-rc.16", APPLE_CERTIFICATE="")
         if omit:
             env.pop(omit)
@@ -102,12 +119,12 @@ class DesktopPolicy(unittest.TestCase):
         self.assertNotIn("identifier", config)
         self.assertNotIn("productName", config)
         self.assertNotIn("APPLE_CERTIFICATE", env)
-        self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "stable")
+        self.assertEqual(env["TALETWILL_UPDATE_CHANNEL"], "stable")
         self.assertTrue(config["bundle"]["createUpdaterArtifacts"])
         if target.startswith("darwin"):
             self.assertEqual(config["bundle"]["macOS"]["signingIdentity"], "-")
         else:
-            self.assertNotIn("certificateThumbprint", config["bundle"]["windows"])
+            self.assertNotIn("windows", config["bundle"])  # Use the platform NSIS settings.
         updater = config["plugins"]["updater"]
         self.assertEqual(updater["pubkey"], self.stable)
         self.assertTrue(updater["requireSignedVersion"])
@@ -116,8 +133,10 @@ class DesktopPolicy(unittest.TestCase):
     def test_candidate_has_separate_identity_and_feed(self):
         candidate, env = self.config("v0.1.0-rc.16", "darwin-aarch64")
         self.assertEqual(candidate["identifier"], "com.yexiyue.castglean.rc")
-        self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "candidate")
-        self.assertIn("/download/v0.1.0-rc.16/", candidate["plugins"]["updater"]["endpoints"][0])
+        self.assertEqual(env["TALETWILL_UPDATE_CHANNEL"], "candidate")
+        self.assertEqual(candidate["plugins"]["updater"]["endpoints"], [
+            "https://github.com/yexiyue/taletwill/releases/download/v0.1.0-rc.16/taletwill.json"
+        ])
 
     def test_missing_secrets_and_wrong_signed_version_fail_closed(self):
         for missing in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
@@ -172,14 +191,13 @@ class ReleaseAssets(unittest.TestCase):
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(set(feed["platforms"]), set(release.TARGETS))
         sums = (self.out / "SHA256SUMS").read_text().splitlines()
-        self.assertEqual(len(sums), 12)
-        legacy = release.read_json(self.out / "latest.json")
-        for target, entry in legacy["platforms"].items():
-            current = release.files_by_target("0.1.0", target)[1]
-            alias = current.replace("TaleTwill_", "CastGlean_")
-            self.assertEqual(entry["url"], f"https://github.com/yexiyue/castglean/releases/download/v0.1.0/{alias}")
-            self.assertEqual(entry["signature"], feed["platforms"][target]["signature"])
-            self.assertEqual((self.out / alias).read_bytes(), (self.out / current).read_bytes())
+        self.assertEqual({p.name for p in self.out.iterdir()}, {
+            "TaleTwill_0.1.0_aarch64.dmg",
+            "TaleTwill_0.1.0_aarch64.app.tar.gz", "TaleTwill_0.1.0_aarch64.app.tar.gz.sig",
+            "TaleTwill_0.1.0_x64-setup.exe", "TaleTwill_0.1.0_x64-setup.exe.sig",
+            "taletwill.json", "build-manifest.json", "SHA256SUMS",
+            "TaleTwill-LICENSE.txt", "THIRD-PARTY.md",
+        })
         self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
                                 if p.name != "SHA256SUMS"])
 
@@ -188,7 +206,7 @@ class ReleaseAssets(unittest.TestCase):
         info = {"highlights": {"zh": ["连播"], "en": ["Queue"]},
                 "notices": {target: {"zh": "备份", "en": "Back up"} for target in release.TARGETS}}
         import json
-        notes.write_text("Summary\n\n<!-- castglean-update " + json.dumps(info) + " -->")
+        notes.write_text("Summary\n\n<!-- taletwill-update " + json.dumps(info) + " -->")
         release.assemble(self.inbox, self.out)
         feed = release.read_json(self.out / "taletwill.json")
         self.assertEqual(feed["notes"], "Summary")
@@ -199,7 +217,7 @@ class ReleaseAssets(unittest.TestCase):
             self.assertEqual(feed["platforms"][target]["signature"], name + ".sig")
         del info["notices"]["darwin-aarch64"]["en"]
         with self.assertRaises(SystemExit):
-            release.update_display("<!-- castglean-update " + json.dumps(info) + " -->", {})
+            release.update_display("<!-- taletwill-update " + json.dumps(info) + " -->", {})
 
     def test_wrong_build_id_or_platform_never_assembles(self):
         path = self.inbox / "darwin-aarch64/target.json"

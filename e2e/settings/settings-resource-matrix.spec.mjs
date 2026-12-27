@@ -163,7 +163,7 @@ test("diagnostics export sends the displayed preview after choosing a file", asy
   const openPreview = page.getByRole("button", { name: "Export diagnostics" });
   await expect(openPreview).toBeEnabled();
 
-  const log = "castglean.log.v2.0000020768.0000000001";
+  const log = "taletwill.log.v2.0000020768.0000000001";
   const destination = "/tmp/fixture-diagnostics.zip";
   await page.evaluate(({ log, destination }) => {
     const internals = window.__TAURI_INTERNALS__;

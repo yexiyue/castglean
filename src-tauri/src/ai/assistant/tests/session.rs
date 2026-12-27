@@ -125,16 +125,16 @@ async fn committed_transcript_and_tools_survive_process_exit_before_rig_answer()
                 "--exact",
                 "ai::assistant::tests::assistant_crash_worker",
             ])
-            .env("CASTGLEAN_CRASH_FIXTURE_ROOT", root.path())
-            .env("CASTGLEAN_CRASH_FIXTURE_RUN", &run.id)
-            .env("CASTGLEAN_CRASH_FIXTURE_ENDPOINT", &first_fixture.endpoint)
+            .env("TALETWILL_CRASH_FIXTURE_ROOT", root.path())
+            .env("TALETWILL_CRASH_FIXTURE_RUN", &run.id)
+            .env("TALETWILL_CRASH_FIXTURE_ENDPOINT", &first_fixture.endpoint)
             .env(
                 if partial {
-                    "CASTGLEAN_CRASH_AFTER_TRANSCRIPT"
+                    "TALETWILL_CRASH_AFTER_TRANSCRIPT"
                 } else if domain {
-                    "CASTGLEAN_CRASH_AFTER_DOMAIN_PUBLICATION"
+                    "TALETWILL_CRASH_AFTER_DOMAIN_PUBLICATION"
                 } else {
-                    "CASTGLEAN_CRASH_FIXTURE_ENABLED"
+                    "TALETWILL_CRASH_FIXTURE_ENABLED"
                 },
                 "1",
             )
@@ -310,9 +310,9 @@ async fn committed_transcript_and_tools_survive_process_exit_before_rig_answer()
 #[tokio::test]
 #[ignore = "subprocess fixture for abrupt exit after the application commits"]
 async fn assistant_crash_worker() {
-    let root = std::path::PathBuf::from(std::env::var_os("CASTGLEAN_CRASH_FIXTURE_ROOT").unwrap());
-    let run = std::env::var("CASTGLEAN_CRASH_FIXTURE_RUN").unwrap();
-    let endpoint = std::env::var("CASTGLEAN_CRASH_FIXTURE_ENDPOINT").unwrap();
+    let root = std::path::PathBuf::from(std::env::var_os("TALETWILL_CRASH_FIXTURE_ROOT").unwrap());
+    let run = std::env::var("TALETWILL_CRASH_FIXTURE_RUN").unwrap();
+    let endpoint = std::env::var("TALETWILL_CRASH_FIXTURE_ENDPOINT").unwrap();
     let db = crate::database::open(&root.join("app.sqlite3"))
         .await
         .unwrap();

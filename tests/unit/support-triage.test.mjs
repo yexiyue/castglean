@@ -274,7 +274,7 @@ test("超时不重试，丢失回执、非私有回执、回读不一致不报�
 test.skipIf(process.platform === "win32")(
   "真实子进程边界使用隔离的假 hog，固定项目、标准输入和错误脱敏",
   (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "castglean-support-"));
+    const dir = mkdtempSync(join(tmpdir(), "taletwill-support-"));
     t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const fake = join(dir, "hog");
     const cli = () =>
@@ -311,7 +311,7 @@ echo '{"count":0,"next":null,"results":[]}'
 test.skipIf(process.platform === "win32")(
   "模拟完整 CLI 流程，写入后掉线也能按标记核对且不重复提交",
   (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "castglean-note-"));
+    const dir = mkdtempSync(join(tmpdir(), "taletwill-note-"));
     t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const { rows, ticket } = fixture();
     writeFileSync(
