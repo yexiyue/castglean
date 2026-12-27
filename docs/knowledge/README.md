@@ -2,7 +2,7 @@
 
 [桌面发版和运营](../../openspec/changes/operate-desktop-posthog/validation.md)记录 5 条告警配额下的独立分组、客服私有草稿联调，以及[无源码映射的运行时文件](../posthog-release.md)如何影响双平台发布。
 
-[设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。
+[设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。2026-12-27 补充个人克隆音色的版本核验、七日窗口、重听、撤回和首版四项看板口径。
 
 [匿名反馈与工单访问](../../openspec/changes/add-in-app-feedback/design.md)说明为何隔离客服身份与分析身份，以及[线上工单往返](../../openspec/changes/add-in-app-feedback/validation.md#线上工单往返)中发现的远端 GUID 校验差异与原生验证边界。
 
@@ -32,6 +32,7 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [克隆录音与参考修订](lessons/voice-clone-capture.md) | 2026-12-27，macOS 输入流线程约束、批量导入取消、录音容量预留、剪辑提交保护、播放租约、异步核对、保存回执、跨书确认、参考版本冻结、按型号预检时长、采集撤回与桌面验收目录。 |
 | [音色目录与应用发行的信任边界](decisions/voice-and-desktop-release.md) | 2026-12-20，音色非商业许可、目录原始字节、离线包对账、逐设备验证、默认旁白与重录身份、保存时的版本复核、应用更新与系统签名。 |
 | [桌面窗口的操作、焦点与开播时序](lessons/desktop-webview-state.md) | 2026-12-20，macOS WKWebView 和浏览器。涵盖后台窗口的弹层、折叠与进度，试听切换、末尾书签和首段随任务回执到达时的自动播放。 |
 | [32 角色候选制作与听评](../../openspec/changes/add-official-voice-packs/candidate-round.md) | 194 条原创参考、776 对同稿克隆，覆盖统一离线听评和回读复核。[首期定稿](../../openspec/changes/add-official-voice-packs/first-edition.md)按发行人选择交付 22 声，保留设备差异与疑点。 |

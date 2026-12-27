@@ -32,6 +32,7 @@ interface NavigationOrigin {
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
+    cloneReview?: string;
     settingsOrigin?: NavigationOrigin;
     importOrigin?: NavigationOrigin;
   }

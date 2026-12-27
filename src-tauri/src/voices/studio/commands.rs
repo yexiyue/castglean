@@ -146,49 +146,6 @@ pub(crate) async fn cancel_voice_job(app: tauri::AppHandle, id: u32) -> Result<(
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn pick_voice_reference_audio(
-    app: tauri::AppHandle,
-) -> Result<Option<StagedReferenceAudio>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let window = app
-            .get_webview_window("main")
-            .ok_or("main window unavailable")?;
-        let Some(path) = app
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .add_filter("Audio", &["wav", "mp3", "m4a", "aac", "flac", "ogg"])
-            .set_title("选择参考音频")
-            .blocking_pick_file()
-        else {
-            return Ok(None);
-        };
-        let path = path.into_path().map_err(|e| e.to_string())?;
-        let file_name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("reference.wav")
-            .to_owned();
-        let wav = reference::read_audio_as_wav(&path, "reference exceeds 25 MiB")?;
-        let duration = reference::wav_duration(&wav)?;
-        let audio = app
-            .state::<StudioState>()
-            .store
-            .lock()
-            .map_err(|_| "studio unavailable")?
-            .audio(&wav, None)?;
-        Ok(Some(StagedReferenceAudio {
-            audio,
-            file_name,
-            duration,
-        }))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-#[specta::specta]
 pub(crate) async fn discard_voice_reference_audio(
     state: State<'_, StudioState>,
     audio: String,
@@ -266,16 +223,16 @@ pub(crate) async fn describe_voice_reference_audio(
     transcript: Option<String>,
     traits: Vec<String>,
     locale: String,
+    allow_online: bool,
 ) -> Result<GeneratedVoiceDescription, String> {
     let resolved_analysis = match analysis {
         Some(existing) => existing,
         None => analyze_voice_reference_audio(app.clone(), audio).await?,
     };
-    let llm_state = app
-        .try_state::<std::sync::Arc<crate::llm::LlmState>>()
-        .map(|s| s.inner().clone());
+    let llm_state = app.try_state::<std::sync::Arc<crate::llm::LlmState>>();
     Ok(description::generate(
-        llm_state.as_ref(),
+        llm_state.as_deref(),
+        allow_online,
         resolved_analysis,
         &traits,
         transcript.as_deref(),
@@ -288,6 +245,7 @@ pub(crate) async fn describe_voice_reference_audio(
 #[specta::specta]
 pub(crate) async fn create_voice_reference_candidate(
     app: tauri::AppHandle,
+    confirmed: bool,
     key: String,
     audio: String,
     name: String,
@@ -295,7 +253,8 @@ pub(crate) async fn create_voice_reference_candidate(
     transcript: String,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if name.trim().is_empty()
+        if !confirmed
+            || name.trim().is_empty()
             || name.len() > 256
             || description.trim().is_empty()
             || description.len() > 16384
@@ -308,7 +267,9 @@ pub(crate) async fn create_voice_reference_candidate(
         let mut receipts = state.references.lock().map_err(|_| "studio unavailable")?;
         receipts.execute(key, &audio, &name, &description, &transcript, || {
             let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
+            let provenance = store.input(&audio)?;
             let wav = store.read_media_bytes(&audio)?;
+            editing::validate_reference(&wav)?;
             let candidate = talechime::VoiceCandidate::new(
                 &format!("voice-{}", uuid::Uuid::new_v4().simple()),
                 &name,
@@ -318,7 +279,7 @@ pub(crate) async fn create_voice_reference_candidate(
                 talechime::VoiceSource::Imported,
             )
             .map_err(|e| e.to_string())?;
-            let view = store.add(candidate)?;
+            let view = store.add_reference(candidate, provenance)?;
             let _ = store.release_media(&audio);
             Ok(view.id)
         })
@@ -331,27 +292,49 @@ pub(crate) async fn create_voice_reference_candidate(
 pub(crate) async fn save_voice_candidate(
     app: tauri::AppHandle,
     id: String,
+    entry: Option<crate::telemetry::cloning::CloneEntry>,
+    facts: Option<crate::telemetry::cloning::CloneSaveFacts>,
 ) -> Result<super::super::LibraryVoice, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<StudioState>();
-        let voice = state
-            .store
-            .lock()
-            .map_err(|_| "studio unavailable")?
-            .save(&id, &app.state::<super::super::VoiceState>().library)?;
-        let (kind, backend) = match &voice.origin {
-            super::super::VoiceOrigin::Designed { engine } => ("design", engine.as_str()),
-            super::super::VoiceOrigin::Imported => ("clone", "imported"),
-            super::super::VoiceOrigin::Official(_) => ("official", "official"),
-        };
-        crate::telemetry::capture_analytics(
-            &app,
-            "voice_created",
-            serde_json::json!({
-                "kind": kind,
-                "backend": backend,
-            }),
-        );
+        let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
+        let replay = store.already_saved(&id);
+        let save_path = store.save_path(&id);
+        let provenance = store.provenance(&id);
+        let recording = store.reference(&id)?;
+        let voice = store.save(&id, &app.state::<super::super::VoiceState>().library)?;
+        drop(store);
+        if replay {
+            return Ok(voice);
+        }
+        match &voice.origin {
+            super::super::VoiceOrigin::Imported => {
+                if let Some(p) = provenance {
+                    crate::telemetry::cloning::created(
+                        &app,
+                        &voice.id,
+                        recording.asset().fingerprint(),
+                        crate::telemetry::cloning::Creation {
+                            entry: entry.unwrap_or_default(),
+                            mic: matches!(p.input, super::store::Input::Mic),
+                            processed: p.processed,
+                            previewed: save_path == "previewed",
+                            facts,
+                        },
+                    );
+                }
+            }
+            super::super::VoiceOrigin::Designed { engine } => crate::telemetry::capture_analytics(
+                &app,
+                "voice_created",
+                serde_json::json!({"kind":"design","backend":engine}),
+            ),
+            super::super::VoiceOrigin::Official(_) => crate::telemetry::capture_analytics(
+                &app,
+                "voice_created",
+                serde_json::json!({"kind":"official","backend":"official"}),
+            ),
+        }
         Ok(voice)
     })
     .await
@@ -378,20 +361,7 @@ pub(crate) async fn voice_audio_lease(
     lease: String,
 ) -> Result<(), String> {
     let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
-    let media = store.media.get_mut(&id).ok_or("unknown audio")?;
-    if lease.is_empty() || lease.len() > 64 {
-        return Err("invalid playback lease".into());
-    }
-    if playing {
-        media.leases.insert(lease);
-    } else {
-        media.leases.remove(&lease);
-    }
-    if media.leases.is_empty() && !media.retained {
-        store.media.remove(&id);
-    }
-
-    Ok(())
+    store.playback_lease(&id, playing, lease)
 }
 
 #[tauri::command]
@@ -613,9 +583,7 @@ fn remove_if_idle(
     if jobs.active() || store.asset_busy(id) || transfers.occupied() {
         return Err(DeleteLibraryVoiceError::Busy);
     }
-    state
-        .library
-        .remove(id)
+    super::versions::remove_anchor(&state.library, id)
         .map_err(|_| DeleteLibraryVoiceError::Unavailable)?;
     Ok(())
 }

@@ -20,6 +20,16 @@ import {
   ListToolbar,
   type ListView,
 } from "@/components/resource-list";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
@@ -48,6 +58,7 @@ import {
 } from "@/lib/voice-origin";
 import { LibraryVoiceActions } from "./library-voice-actions";
 import { InlineVoiceNameEditor } from "./library-voice-editor";
+import { ReferenceVersions } from "./reference-versions";
 import { useVoiceAnalysisText } from "./voice-analysis";
 import { VoiceExportControl } from "./voice-export-control";
 import { VoiceInspector, VoiceInspectorSplit } from "./voice-inspector";
@@ -109,6 +120,7 @@ export function VoiceLibraryPanel({
   const selection = useForm<{ ids: string[] }>({ defaultValues: { ids: [] } });
   const selected = new Set(selection.watch("ids"));
   const [detail, setDetail] = useState<string | null>(null);
+  const [cloneExportId, setCloneExportId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [referencedByVoice, setReferencedByVoice] = useState<{
@@ -320,6 +332,18 @@ export function VoiceLibraryPanel({
         }),
       )
       .catch(() => {});
+  }
+
+  const cloneExport = library.voices.find(
+    (item) => item.id === cloneExportId && item.origin.kind === "imported",
+  );
+  const exportName = cloneExport?.name ?? "";
+
+  function requestSingleExport(voiceId: string) {
+    const target = library.voices.find((item) => item.id === voiceId);
+    if (!target) return;
+    if (target.origin.kind === "imported") setCloneExportId(voiceId);
+    else exportSingleVoice(voiceId);
   }
 
   function exportSingleVoice(voiceId: string) {
@@ -575,7 +599,7 @@ export function VoiceLibraryPanel({
             }
             itemActions={{
               onRename: startRename,
-              onExport: exportSingleVoice,
+              onExport: requestSingleExport,
               onDelete: deleteVoice,
               busy: isVoiceBusy,
               exportBusy: transfers.busy || !transfers.desktop,
@@ -615,14 +639,25 @@ export function VoiceLibraryPanel({
             }
             actions={
               renamingId === voice.id ? undefined : (
-                <VoiceItemMenu
-                  voiceName={voice.name}
-                  busy={isVoiceBusy(voice.id)}
-                  exportBusy={transfers.busy || !transfers.desktop}
-                  onRename={() => startRename(voice.id)}
-                  onExport={() => exportSingleVoice(voice.id)}
-                  onDelete={() => deleteVoice(voice.id)}
-                />
+                <>
+                  {voice.origin.kind === "imported" && (
+                    <ReferenceVersions
+                      voice={voice}
+                      studio={studio}
+                      transfers={transfers}
+                      disabled={isVoiceBusy(voice.id) || savingPermission}
+                      onChanged={() => void library.refresh()}
+                    />
+                  )}
+                  <VoiceItemMenu
+                    voiceName={voice.name}
+                    busy={isVoiceBusy(voice.id)}
+                    exportBusy={transfers.busy || !transfers.desktop}
+                    onRename={() => startRename(voice.id)}
+                    onExport={() => requestSingleExport(voice.id)}
+                    onDelete={() => deleteVoice(voice.id)}
+                  />
+                </>
               )
             }
             onClose={() => {
@@ -883,6 +918,50 @@ export function VoiceLibraryPanel({
             </>
           }
         />
+        {selecting &&
+          selectedVoices.some((item) => item.origin.kind === "imported") && (
+            <p className="text-xs text-muted-foreground">
+              <Trans>
+                批量导出只包含每个音色的初始录音和转写。其他版本请在音色详情中单独导出。
+              </Trans>
+            </p>
+          )}
+        <AlertDialog
+          open={!!cloneExport}
+          onOpenChange={(open) => {
+            if (!open) setCloneExportId(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="wrap-anywhere">
+                <Trans>导出「{exportName}」的初始录音？</Trans>
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                <Trans>
+                  音色菜单只导出初始录音和转写。其他录音请在「参考版本」中单独导出。
+                </Trans>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>
+                <Trans>取消</Trans>
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={
+                  !cloneExport || transfers.busy || isVoiceBusy(cloneExport.id)
+                }
+                onClick={() => {
+                  if (!cloneExport) return;
+                  setCloneExportId(null);
+                  exportSingleVoice(cloneExport.id);
+                }}
+              >
+                <Trans>确认导出</Trans>
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <VoiceTransferTasks
           transfers={transfers}
           nonExportOnly

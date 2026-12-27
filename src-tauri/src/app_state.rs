@@ -21,6 +21,7 @@ pub(crate) fn auto_style_enabled(app: &tauri::AppHandle, project: &str) -> bool 
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppStateSnapshot {
     pub onboarding_completed: bool,
+    pub onboarding_reopened: bool,
     pub bookmark: Option<ListeningBookmark>,
     pub bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
     pub telemetry: TelemetryPreferences,
@@ -71,6 +72,8 @@ struct StoredState {
     version: u32,
     onboarding_completed: bool,
     #[serde(default)]
+    onboarding_reopened: bool,
+    #[serde(default)]
     book_audio: std::collections::BTreeMap<String, book_audio::BookAudioPreferences>,
     #[serde(default)]
     audio_guide_seen: bool,
@@ -98,6 +101,7 @@ impl Default for StoredState {
             speech: Default::default(),
             _legacy_track_guide: false,
             onboarding_completed: false,
+            onboarding_reopened: false,
             bookmark: None,
             bookmarks: Default::default(),
             listening: Default::default(),

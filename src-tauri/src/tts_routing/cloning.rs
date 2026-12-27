@@ -168,7 +168,7 @@ impl ClonePolicy {
                 let ready = entry.resource == ResourceState::Ready;
                 if !(ready || allow_missing)
                     || !entry.capabilities.reference_cloning
-                    || !voices::supports_duration(&entry.backend, seconds)
+                    || !voices::supports_duration(&entry.backend, &entry.model, seconds)
                     || !policy::fits_memory(entry, device, self.memory)
                 {
                     return None;

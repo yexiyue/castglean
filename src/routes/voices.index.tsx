@@ -6,6 +6,7 @@ export const Route = createFileRoute("/voices/")({
     search: Record<string, unknown>,
   ): {
     officialId?: string;
+    catalog?: boolean;
     model?: string;
     library?: "preset" | "library";
   } => {
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/voices/")({
         : undefined;
     return {
       officialId,
+      catalog: search.catalog === true || undefined,
       model: typeof search.model === "string" ? search.model : undefined,
       library:
         search.library === "library" || officialId ? "library" : "preset",

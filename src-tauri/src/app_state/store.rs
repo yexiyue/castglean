@@ -5,6 +5,7 @@ impl StoredState {
     fn snapshot(&self) -> AppStateSnapshot {
         AppStateSnapshot {
             onboarding_completed: self.onboarding_completed,
+            onboarding_reopened: self.onboarding_reopened,
             bookmark: self.bookmark.clone(),
             bookmarks: self.bookmarks.clone(),
             telemetry: self.telemetry.clone(),
@@ -84,6 +85,7 @@ impl AppState {
         let inner = inner.load(&self.path)?;
         let mut next = inner.clone();
         next.onboarding_completed = false;
+        next.onboarding_reopened = true;
         crate::atomic_json::save(&self.path, &next, None)
             .map_err(|_| AppStateError::WriteFailed)?;
         *inner = next;

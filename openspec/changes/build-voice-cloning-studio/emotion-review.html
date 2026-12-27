@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>同角色情绪盲听 · CastGlean</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.6 system-ui,sans-serif; }
+  body { max-width: 45rem; margin: auto; padding: 1rem; }
+  h1 { font-size: 1.3rem; margin-bottom: .5rem; }
+  h2 { font-size: 1rem; margin: 0; }
+  p { margin: .5rem 0 1rem; }
+  label { display: grid; gap: .3rem; min-width: 0; }
+  input,button,select { font: inherit; max-width: 100%; }
+  button,select { border: 1px solid GrayText; border-radius: .4rem; padding: .3rem .65rem; }
+  button:enabled { cursor: pointer; }
+  button[type=submit]:enabled { background: CanvasText; color: Canvas; }
+  section { border-top: 1px solid color-mix(in srgb, CanvasText 20%, transparent); padding-block: .85rem; }
+  form:not([hidden]),section:not([hidden]) { display: grid; gap: .85rem; }
+  audio { width: 100%; height: 38px; }
+  .ratings { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: .65rem; }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+  [role=alert] { color: light-dark(#a21d16, #ffaea4); }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+</style>
+<main>
+  <h1>同角色情绪盲听</h1>
+  <p id="error" role="alert" hidden></p>
+  <form id="setup" autocomplete="off">
+    <div>请用获授权的同一人录音，固定模型、设备、语速和文稿。文件只在本页播放。开始后让听评人独立作答。</div>
+    <label>目标语气
+      <select id="tone"><option>开心</option><option>温柔</option><option>生气</option><option>难过</option><option>紧张</option><option>惊讶</option></select>
+    </label>
+    <label>原声对照<input type="file" accept="audio/*" required></label>
+    <label>默认版合成<input type="file" accept="audio/*" required></label>
+    <label>情绪版合成<input type="file" accept="audio/*" required></label>
+    <footer><button type="submit">随机排序并开始</button></footer>
+  </form>
+  <form id="review" hidden autocomplete="off">
+    <h2 id="goal" tabindex="-1"></h2>
+    <label>原声对照<audio controls preload="metadata"></audio></label>
+    <div id="pair"></div>
+    <label>哪一条更适合这句台词？
+      <select id="preference" required>
+        <option value="">请选择</option><option>A</option><option>B</option><option>听感相当</option><option>都需返工</option>
+      </select>
+    </label>
+    <footer><button type="submit" disabled>提交并揭晓</button>
+      <span id="progress" role="status"></span>
+    </footer>
+  </form>
+  <section hidden id="result">
+    <h2 tabindex="-1" id="answer"></h2>
+    <div id="judgment"></div>
+    <p>单次听评用于复核。请另听连续片段有无突兀换声，再决定是否在音色中心启用。此页不会修改绑定。</p>
+    <footer><button id="download">下载听评记录</button></footer>
+  </section>
+  <button hidden id="reset" style="margin-top:1rem">清除并重新开始</button>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const labels = ["默认版", "情绪版"];
+for (const side of ["A", "B"]) {
+  const section = document.createElement("section");
+  section.innerHTML = `<label>样本 ${side}<audio controls preload="metadata"></audio></label>
+    <div class="ratings">
+      <label>与原声像同一人吗？<select required><option value="">请选择</option><option>是</option><option>否</option><option>不确定</option></select></label>
+      <label>情绪是否合适？<select required><option value="">请选择</option><option>是</option><option>否</option><option>不确定</option></select></label>
+      <label>听到的问题<select required><option value="">请选择</option><option>无</option><option>错读或漏读</option><option>杂音或削波</option><option>串读或重复</option><option>其他问题</option></select></label>
+    </div>`;
+  get("pair").append(section);
+}
+const players = [...document.querySelectorAll("audio")];
+const heard = new Set();
+const submit = get("review").querySelector("button");
+let order, report;
+function fail(message) {
+  get("error").hidden = false;
+  get("error").textContent = message;
+}
+function progress() {
+  submit.disabled = heard.size !== 3 || !get("error").hidden;
+  get("progress").textContent = heard.size === 3 ? "已播放全部样本" : "请依次播放原声与两条样本（" + heard.size + "/3）";
+}
+for (const player of players) {
+  player.addEventListener("play", () => {
+    for (const other of players) if (other !== player) other.pause();
+  });
+  player.addEventListener("ended", () => {
+    if (!player.played.length || !Number.isFinite(player.duration)) return;
+    let seconds = 0;
+    for (let i = 0; i < player.played.length; i++) seconds += player.played.end(i) - player.played.start(i);
+    if (seconds >= player.duration * .98) heard.add(player);
+    progress();
+  });
+  player.addEventListener("error", () => {
+    fail("音频无法播放，请清除后改用可播放的 WAV 文件。");
+    progress();
+  });
+}
+get("setup").onsubmit = event => {
+  event.preventDefault();
+  const files = [...document.querySelectorAll("input")].map(input => input.files[0]);
+  if (files.some(file => !file.size)) return fail("不能使用空文件。");
+  if (new Set(files.map(f => JSON.stringify([f.name,f.size,f.lastModified]))).size !== 3)
+    return fail("请为原声、默认版和情绪版分别选择不同文件。");
+  get("error").hidden = true;
+  order = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? [1,0] : [0,1];
+  for (const [index, file] of [files[0], files[1+order[0]], files[1+order[1]]].entries())
+    players[index].src = URL.createObjectURL(file);
+  get("setup").hidden = true;
+  get("review").hidden = false;
+  get("reset").hidden = false;
+  get("goal").textContent = "目标语气 · " + get("tone").value;
+  get("goal").focus();
+  progress();
+};
+get("review").onsubmit = event => {
+  event.preventDefault();
+  if (submit.disabled || report) return;
+  const ratings = [...get("pair").children].map((section, index) => {
+    const [identity,emotion,issue] = [...section.querySelectorAll("select")].map(select => select.value);
+    return {side:["A","B"][index], version:labels[order[index]], identity, emotion, issue};
+  });
+  const target = ratings.find(item => item.version === "情绪版");
+  const preference = get("preference").value;
+  const suitable = target.identity === "是" && target.emotion === "是" && target.issue === "无"
+    && (preference === target.side || preference === "听感相当");
+  report = {schema:1, tone:get("tone").value, ratings, preference, suitable};
+  get("answer").textContent = ratings.map(row => row.side + " · " + row.version).join("　");
+  get("judgment").textContent = suitable ? "情绪版可进入连续片段复听。" : "暂缓采用情绪版，请复核声音和情绪。";
+  get("review").hidden = true;
+  for (const player of players) { player.pause(); URL.revokeObjectURL(player.src); }
+  get("result").hidden = false;
+  get("answer").focus();
+};
+get("download").onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+  link.download = "emotion-review.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+get("reset").onclick = () => { get("setup").reset(); get("review").reset(); location.reload(); };
+</script>
+</html>

@@ -195,16 +195,20 @@ export class BindingOperationRegistry {
     this.version++;
     for (const listener of this.listeners) listener();
   }
-  async start(target: BindingTarget, edit: ManualBindingEdit) {
+  async start(
+    target: BindingTarget,
+    edit: ManualBindingEdit,
+    expected?: { projectRevision: number; bindingRevision: number },
+  ) {
     if (this.operation || this.profileOperation || this.identityOperation)
       return false;
     this.operation = {
       target: structuredClone(target),
       edit: structuredClone(edit),
       commandId: this.makeId(),
-      projectRevision: null,
-      bindingRevision: null,
-      phase: "prepare",
+      projectRevision: expected?.projectRevision ?? null,
+      bindingRevision: expected?.bindingRevision ?? null,
+      phase: expected ? "write" : "prepare",
       busy: false,
       recovering: false,
       error: null,

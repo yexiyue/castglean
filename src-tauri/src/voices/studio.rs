@@ -1,13 +1,18 @@
 //! Short voice production: validated candidates, owned tasks, controlled media.
+pub(crate) mod batch;
 pub(crate) mod casting;
 pub(crate) mod commands;
 pub(crate) mod description;
+pub(crate) mod editing;
 pub(crate) mod execution;
 pub(crate) mod export;
+pub(crate) mod favorites;
+pub(crate) mod recording;
 mod reference;
 mod store;
 mod tasks;
 mod types;
+pub(crate) mod versions;
 mod waveform;
 use std::sync::Mutex;
 use tauri::{
@@ -24,6 +29,9 @@ pub(crate) struct StudioState {
 }
 impl StudioState {
     pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
+        app.manage(recording::Recorder::default());
+        app.manage(batch::Dropped::default());
+        app.manage(batch::Imports::default());
         app.manage(Self {
             store: Mutex::new(store::Store::new(crate::storage::cache(app))?),
             tasks: Mutex::new(tasks::Tasks::default()),

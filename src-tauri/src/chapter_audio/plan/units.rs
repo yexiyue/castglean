@@ -74,7 +74,14 @@ impl ResolvedVoice<'_> {
                 _ => NarrationRevision::StableV1,
             });
         }
-        if self.supports_style {
+        // Confirmed mappings are independent of preset instructions and the
+        // optional classifier. Plain explicitly cancels an analyzed cue.
+        if let (Some(versions), Some(reference)) = (&self.versions, &mut config.reference) {
+            let cue = explicit
+                .or(analyzed)
+                .filter(|cue| *cue != NarrationCue::Plain);
+            reference.fingerprint = versions.select(cue).to_owned();
+        } else if self.supports_style {
             config.style = match (explicit, auto_style, analyzed) {
                 (Some(cue), _, _) => NarrationStyle::explicit(cue),
                 (None, false, _) => NarrationStyle::Off {},
@@ -107,7 +114,12 @@ pub(super) fn build_units(
         let range = (*segment.range).clone();
         let engine = &resolved.config.engine;
         let limit = budget(&engine.backend, &engine.model);
-        let spans = if unassigned || !resolved.supports_style || overrides.is_empty() {
+        let uses_cues = resolved.supports_style
+            || resolved
+                .versions
+                .as_ref()
+                .is_some_and(|v| !v.mappings.is_empty());
+        let spans = if unassigned || !uses_cues || overrides.is_empty() {
             vec![(range, None)]
         } else {
             styled_ranges(text, range, overrides)

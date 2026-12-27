@@ -98,7 +98,7 @@ impl Artifact {
     async fn current_reference(&self, app: &tauri::AppHandle, id: &str) -> Option<String> {
         crate::voices::VoiceState::reference(app, id)
             .await
-            .filter(|asset| crate::voices::supports_reference(&self.backend, asset))
+            .filter(|asset| crate::voices::supports_reference(&self.backend, &self.model, asset))
             .map(|asset| asset.fingerprint().to_owned())
     }
 

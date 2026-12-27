@@ -1,3 +1,7 @@
+import { type CloneAnalyticsEvents, isCloneEvent } from "./clone-analytics";
+
+export type { SetupAction } from "./clone-analytics";
+
 import posthog from "posthog-js/dist/module.no-external";
 import type {
   BatchEdit,
@@ -11,6 +15,7 @@ import {
   frontendExceptionProperties,
 } from "@/lib/telemetry-exception";
 import { version } from "../../package.json";
+import { cancelCloneRequests, sendCloneEvent } from "./clone-transport";
 
 const KNOWN_STATIC_ROUTES = new Set([
   "/",
@@ -31,7 +36,7 @@ export type QueueAction =
   | "listen"
   | "pause"
   | "continue";
-export type FrontendAnalyticsEvents = {
+export type FrontendAnalyticsEvents = CloneAnalyticsEvents & {
   listening_chapter_selected: {
     entry: "directory" | "queue" | "transport";
     action: "play" | "restart" | "resume";
@@ -60,15 +65,8 @@ export type FrontendAnalyticsEvents = {
     outcome: "success" | "partial" | "failed";
   };
 
-  setup_started: Record<string, never>;
   setup_step_viewed: { step: number; step_name: string };
   setup_endpoint_saved: { endpoint_type: SetupEndpointType };
-  setup_completed: {
-    speech_models_ready: number;
-    llm_configured: boolean;
-    action: "import_first_book" | "enter_library" | "finish";
-  };
-  setup_skipped: { step: number; step_name: string };
   casting_blind_compare_used: { action: "generate" | "vote" };
   book_mode_guide_shown: {
     trigger: "first_open" | "manual_settings";
@@ -165,6 +163,8 @@ function ensurePostHogInitialized(): boolean {
       );
       delete event.$set;
       delete event.$set_once;
+      // Clone events have a dedicated one-shot transport. Never enqueue another copy.
+      if (isCloneEvent(event.event)) return null;
       if (event.event === "$exception") {
         delete event.$unset;
         // An error-only opt-in must not attach analytics or persisted attribution.
@@ -213,6 +213,15 @@ function ensurePostHogInitialized(): boolean {
   return true;
 }
 
+let cloneEpoch = 0;
+export function currentCloneEpoch() {
+  return runtime.analyticsEnabled &&
+    runtime.installId &&
+    globalThis.navigator?.onLine !== false
+    ? cloneEpoch
+    : null;
+}
+
 export function syncTelemetryState(
   prefs: TelemetryPreferences_Serialize,
   disabled: boolean,
@@ -222,6 +231,10 @@ export function syncTelemetryState(
   const errors = !!id && prefs.errorReportingEnabled;
   if (!analytics || id !== runtime.installId)
     listeningTime = newListeningTime();
+  if (analytics !== runtime.analyticsEnabled || id !== runtime.installId) {
+    cloneEpoch++;
+    cancelCloneRequests();
+  }
   runtime.analyticsEnabled = analytics;
   runtime.errorReportingEnabled = errors;
   const nextId = analytics || errors ? id : null;
@@ -257,6 +270,16 @@ export function captureAnalyticsEvent<K extends keyof FrontendAnalyticsEvents>(
   event: K,
   properties: FrontendAnalyticsEvents[K],
 ): void {
+  if (isCloneEvent(event)) {
+    if (currentCloneEpoch() === null || !runtime.installId) return;
+    sendCloneEvent(
+      event,
+      properties,
+      runtime.installId,
+      sanitizeRoutePath(window.location.pathname),
+    );
+    return;
+  }
   capture(event, properties);
 }
 
@@ -328,6 +351,7 @@ export function captureFrontendException(
 }
 
 export function _resetTelemetryRuntimeForTest(): void {
+  cancelCloneRequests();
   listeningTime = newListeningTime();
   runtime.initialized = false;
   runtime.analyticsEnabled = false;

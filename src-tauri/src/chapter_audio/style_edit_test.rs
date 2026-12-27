@@ -215,12 +215,17 @@ fn unsupported_voices_only_warn_on_explicit_cues_not_auto_clear() {
     let qwen_range = ByteRange { start: 12, end: 24 };
 
     assert_eq!(
-        unsupported_voices_for_edits(&plan, &[(kokoro_range.clone(), Some(NarrationCue::Joy))]),
+        unsupported_voices_for_edits(
+            &plan,
+            &[],
+            &[(kokoro_range.clone(), Some(NarrationCue::Joy))]
+        ),
         vec!["kokoro/1.1-zh-g2pw (zf_001)".to_string()]
     );
-    assert!(unsupported_voices_for_edits(&plan, &[(kokoro_range, None)]).is_empty());
+    assert!(unsupported_voices_for_edits(&plan, &[], &[(kokoro_range, None)]).is_empty());
     assert!(
-        unsupported_voices_for_edits(&plan, &[(qwen_range, Some(NarrationCue::Anger))]).is_empty()
+        unsupported_voices_for_edits(&plan, &[], &[(qwen_range, Some(NarrationCue::Anger))])
+            .is_empty()
     );
 }
 

@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SectionTag } from "@/components/detail-properties";
+import { Disclosure } from "@/components/disclosure";
 import {
   AudioLinesIcon,
   CpuIcon,
@@ -30,19 +31,23 @@ import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice, VoiceSelection } from "@/lib/bindings";
+import { cloneModelCode, type PreviewTextKind } from "@/lib/clone-analytics";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId, synthesisDeviceLabel } from "@/lib/models";
+import { referenceLimit, supportsReference } from "@/lib/reference-duration";
 import { auditionIdentity } from "@/lib/studio-operations";
 import {
   isStyleCompatible,
   type StyleValidationError,
   validateStyleInput,
 } from "@/lib/style-spec";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { StudioJobs } from "./studio-jobs";
 import { StyleInstructionField } from "./style-instruction-field";
 
 const schema = z.object({
+  comparison: z.string(),
   model: z.string(),
   device: z.string(),
   style: z.string(),
@@ -58,6 +63,8 @@ type Props = {
   voice: VoiceSelection;
   duration?: number | null;
   fixedModel?: string;
+  referenceText?: string;
+  collapseSettings?: boolean;
   context?: ReactNode;
   onSubmitted?: () => void;
   /**
@@ -79,6 +86,8 @@ function AuditionForm({
   voice,
   duration,
   fixedModel,
+  referenceText,
+  collapseSettings = false,
   context,
   onSubmitted,
   identity,
@@ -87,7 +96,11 @@ function AuditionForm({
   const formId = useId();
   const { t } = useLingui();
   const operations = useStudioOperations();
-  const pendingOperation = operations.entries.get(identity);
+  const pendingOperation =
+    operations.entries.get(identity) ??
+    (referenceText
+      ? [...operations.entries.values()].find((op) => op.scope === identity)
+      : undefined);
   const busy =
     studio.pending ||
     !!pendingOperation ||
@@ -103,6 +116,7 @@ function AuditionForm({
     "voices",
     `auditionBaseline:${identity}`,
     {
+      comparison: "",
       model: "",
       device: "",
       style: "",
@@ -145,7 +159,25 @@ function AuditionForm({
     (!fixedModel && !!model) ||
     (model?.available_devices.length ?? 0) > 1 ||
     (!!values.device && !device && !!model?.available_devices.length);
+  const compatible = (route: (typeof models)[number]) =>
+    duration == null || supportsReference(route, duration);
+  const limit = model && referenceLimit(model);
+  const alternatives = referenceText
+    ? models.filter(
+        (item) =>
+          item !== model &&
+          item.resource === "Ready" &&
+          item.available_devices.length > 0 &&
+          compatible(item),
+      )
+    : [];
+  const comparison = alternatives.find(
+    (item) => modelId(item) === values.comparison,
+  );
+  const incompatible = !!model && !!referenceText && !compatible(model);
   const blocked =
+    incompatible ||
+    (!!values.comparison && !comparison) ||
     !studio.desktop ||
     busy ||
     resources.loading ||
@@ -158,10 +190,9 @@ function AuditionForm({
     (field) => values[field] !== baseline[field],
   );
   const textError = form.formState.errors.text?.message;
-  const styleValidation: StyleValidationError | null =
-    model?.capabilities.style
-      ? validateStyleInput(model.style_spec, values.style)
-      : null;
+  const styleValidation: StyleValidationError | null = model?.capabilities.style
+    ? validateStyleInput(model.style_spec, values.style)
+    : null;
   const styleError =
     form.formState.errors.style ||
     (styleValidation && values.style.trim() ? styleValidation : null)
@@ -186,99 +217,67 @@ function AuditionForm({
     setDraft(baseline);
     operations.setDraftDirty(identity, false);
   }
+  const scripts: [string, string, PreviewTextKind][] = [
+    [t`原文复述`, referenceText ?? "", "same"],
+    [
+      t`小说旁白`,
+      t`雨停了，远处的山渐渐清晰起来。她收起伞，推开那扇熟悉的木门。`,
+      "narration",
+    ],
+    [
+      t`人物对白`,
+      t`你来了？正好，快帮我看看，这封信是不是寄错地方了？`,
+      "dialogue",
+    ],
+    [t`情绪表达`, t`我以为再也找不到你了！还好，你终于回来了。`, "emotion"],
+  ];
   const submit = form.handleSubmit(async (input) => {
     if (blocked || !model || !device) return;
-    if (model.capabilities.style) {
+    if (!comparison && model.capabilities.style) {
       const invalid = validateStyleInput(model.style_spec, input.style);
       if (invalid) {
-        form.setError("style", { message: invalid.code }, { shouldFocus: true });
+        form.setError(
+          "style",
+          { message: invalid.code },
+          { shouldFocus: true },
+        );
         return;
       }
     }
-    const started = await operations.start(
-      identity,
-      {
-        kind: "audition",
-        backend: model.backend,
-        model: model.model,
-        device: device as InferenceDevice,
-        voice,
-        text: input.text,
-        style:
-          model.capabilities.style && input.style.trim() ? input.style : null,
-      },
-      null,
-      identity,
-    );
-    if (started) onSubmitted?.();
+    const kind =
+      scripts.find(([, text]) => text === input.text)?.[2] ?? "custom";
+    const submitModel = (entry: typeof model, target: InferenceDevice) =>
+      operations.start(
+        entry === model ? identity : JSON.stringify([identity, modelId(entry)]),
+        {
+          kind: "audition",
+          backend: entry.backend,
+          model: entry.model,
+          device: target,
+          voice,
+          text: input.text,
+          style:
+            !comparison && entry.capabilities.style && input.style.trim()
+              ? input.style
+              : null,
+        },
+        null,
+        identity,
+        referenceText ? { kind } : undefined,
+      );
+    // Each queued job has a separate receipt. Neither job depends on the other's response.
+    const pending = [submitModel(model, device as InferenceDevice)];
+    if (comparison)
+      pending.push(
+        submitModel(
+          comparison,
+          comparison.available_devices[0] as InferenceDevice,
+        ),
+      );
+    if ((await Promise.all(pending)).some(Boolean)) onSubmitted?.();
   });
-  const fields = (
+  const options = (
     <>
-      {layout === "section" && (
-        <SectionTag icon={AudioLinesIcon}>
-          <Trans comment="用所选模型合成新文字，与原始参考区分">模型试听</Trans>
-        </SectionTag>
-      )}
-      {pendingOperation?.recovering && (
-        <p role="status" className="text-xs text-muted-foreground">
-          <Trans>试听请求待确认，关闭此面板后可在页面顶部恢复。</Trans>
-        </p>
-      )}
-      <Field data-invalid={!!textError}>
-        <div className="flex items-baseline justify-between gap-3">
-          <FieldLabel htmlFor={`${formId}-text`}>
-            <Trans>试听文本</Trans>
-          </FieldLabel>
-          <span
-            id={`${formId}-count`}
-            className={cn(
-              "text-xs tabular-nums",
-              count > 500
-                ? "font-medium text-destructive"
-                : "text-muted-foreground",
-            )}
-          >
-            <Trans>{count} / 500 字符</Trans>
-          </span>
-        </div>
-        <Controller
-          control={form.control}
-          name="text"
-          render={({ field }) => (
-            <Textarea
-              {...field}
-              id={`${formId}-text`}
-              className="max-h-48 min-h-24 resize-none leading-relaxed"
-              disabled={busy}
-              aria-invalid={!!textError}
-              aria-describedby={`${formId}-count${textError ? ` ${formId}-text-error` : ""}`}
-              onChange={(event) => update("text", event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  (event.metaKey || event.ctrlKey) &&
-                  event.key === "Enter" &&
-                  !event.nativeEvent.isComposing &&
-                  !blocked
-                ) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-            />
-          )}
-        />
-        {textError && (
-          <FieldError id={`${formId}-text-error`}>
-            {textError === "required" ? (
-              <Trans>请填写试听文本。</Trans>
-            ) : textError === "nul" ? (
-              <Trans>试听文本不能包含空字符。</Trans>
-            ) : (
-              <Trans>试听文本不能超过 500 字符。</Trans>
-            )}
-          </FieldError>
-        )}
-      </Field>
       {!fixedModel ? (
         <FieldGroup
           layout={layout === "embedded" ? undefined : "responsive-pair"}
@@ -308,6 +307,20 @@ function AuditionForm({
                     const nextModel = models.find(
                       (entry) => modelId(entry) === nextId,
                     );
+                    if (
+                      referenceText &&
+                      model &&
+                      nextModel &&
+                      model !== nextModel
+                    ) {
+                      if (voice.kind === "candidate")
+                        operations.previews.changed(voice.id);
+                      captureAnalyticsEvent("voice_clone_model_changed", {
+                        from_model: cloneModelCode(model),
+                        to_model: cloneModelCode(nextModel),
+                      });
+                    }
+                    update("comparison", "");
                     update("model", nextId);
                     update("device", "");
                     if (
@@ -378,7 +391,7 @@ function AuditionForm({
           )}
         </FieldGroup>
       ) : null}
-      {model?.capabilities.style && (
+      {!comparison && model?.capabilities.style && (
         <Controller
           control={form.control}
           name="style"
@@ -438,7 +451,169 @@ function AuditionForm({
           />
         </div>
       )}
-      {voice.kind !== "preset" && (
+      {referenceText &&
+        (values.comparison ||
+          (alternatives.length > 0 &&
+            model?.resource === "Ready" &&
+            !incompatible)) && (
+          <Field>
+            <FieldLabel htmlFor={`${formId}-compare`}>
+              <Trans>同稿对比</Trans>
+            </FieldLabel>
+            <NativeSelect
+              id={`${formId}-compare`}
+              className="w-full"
+              disabled={busy}
+              value={values.comparison}
+              onChange={(e) => update("comparison", e.target.value)}
+            >
+              <option value="">{t`仅使用上方模型`}</option>
+              {values.comparison && !comparison && (
+                <option
+                  value={values.comparison}
+                  disabled
+                >{t`对比模型不可用，请重新选择`}</option>
+              )}
+              {alternatives.map((item) => (
+                <option key={modelId(item)} value={modelId(item)}>
+                  {item.name} ·{" "}
+                  {synthesisDeviceLabel(item.available_devices[0])}
+                </option>
+              ))}
+            </NativeSelect>
+            {comparison && (
+              <p className="text-xs text-muted-foreground">
+                <Trans>两款模型将依次朗读同一段文字，均使用默认风格。</Trans>
+              </p>
+            )}
+          </Field>
+        )}
+    </>
+  );
+  const fields = (
+    <>
+      {layout === "section" && (
+        <SectionTag icon={AudioLinesIcon}>
+          <Trans comment="用所选模型合成新文字，与原始参考区分">模型试听</Trans>
+        </SectionTag>
+      )}
+      {pendingOperation?.recovering && (
+        <p role="status" className="text-xs text-muted-foreground">
+          <Trans>试听请求待确认，关闭此面板后可在页面顶部恢复。</Trans>
+        </p>
+      )}
+      <Field data-invalid={!!textError}>
+        <div className="flex items-baseline justify-between gap-3">
+          <FieldLabel htmlFor={`${formId}-text`}>
+            <Trans>试听文本</Trans>
+          </FieldLabel>
+          <span
+            id={`${formId}-count`}
+            className={cn(
+              "text-xs tabular-nums",
+              count > 500
+                ? "font-medium text-destructive"
+                : "text-muted-foreground",
+            )}
+          >
+            <Trans>{count} / 500 字符</Trans>
+          </span>
+        </div>
+        {referenceText && (
+          <div className="flex flex-wrap gap-1">
+            {scripts.map(([title, text]) => (
+              <Button
+                key={title}
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy || [...text].length > 500}
+                onClick={() => update("text", text)}
+              >
+                {title}
+              </Button>
+            ))}
+          </div>
+        )}
+        <Controller
+          control={form.control}
+          name="text"
+          render={({ field }) => (
+            <Textarea
+              {...field}
+              id={`${formId}-text`}
+              className="max-h-48 min-h-24 resize-none leading-relaxed"
+              disabled={busy}
+              aria-invalid={!!textError}
+              aria-describedby={`${formId}-count${textError ? ` ${formId}-text-error` : ""}`}
+              onChange={(event) => update("text", event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  (event.metaKey || event.ctrlKey) &&
+                  event.key === "Enter" &&
+                  !event.nativeEvent.isComposing &&
+                  !blocked
+                ) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+          )}
+        />
+        {textError && (
+          <FieldError id={`${formId}-text-error`}>
+            {textError === "required" ? (
+              <Trans>请填写试听文本。</Trans>
+            ) : textError === "nul" ? (
+              <Trans>试听文本不能包含空字符。</Trans>
+            ) : (
+              <Trans>试听文本不能超过 500 字符。</Trans>
+            )}
+          </FieldError>
+        )}
+      </Field>
+      {collapseSettings ? (
+        <Disclosure
+          title={
+            <>
+              <Trans>模型与试听设置</Trans>
+              {!comparison && (values.comparison || styleError) && (
+                <span className="text-destructive group-aria-expanded:hidden">
+                  {values.comparison
+                    ? t`对比模型不可用，请重新选择`
+                    : t`请检查风格指令`}
+                </span>
+              )}
+              {model && (
+                <span className="ml-2 font-normal wrap-break-word">
+                  {model.name}
+                  {comparison && ` + ${comparison.name}`}
+                </span>
+              )}
+            </>
+          }
+        >
+          <div className="mt-3 flex flex-col gap-3">{options}</div>
+        </Disclosure>
+      ) : (
+        options
+      )}
+      {incompatible && (
+        <p role="alert" className="text-xs text-destructive">
+          {model.backend === "qwen" ? (
+            <Trans>
+              Qwen 需要 1 至 15 秒的参考录音。请更换模型或裁剪后重新建立候选。
+            </Trans>
+          ) : (
+            <Trans>
+              当前模型需要 1 至 {limit}{" "}
+              秒的参考录音。请更换模型或裁剪后重新建立候选。
+            </Trans>
+          )}
+        </p>
+      )}
+      {!collapseSettings && voice.kind !== "preset" && (
         <p className="text-xs text-muted-foreground">
           <Trans>参考录音是否兼容，以所选模型实际校验和生成结果为准。</Trans>
         </p>
@@ -552,7 +727,11 @@ function AuditionForm({
       ) : (
         <PlayIcon aria-hidden="true" data-icon="inline-start" />
       )}
-      <Trans comment="用当前声音和模型生成新试听">生成试听</Trans>
+      {comparison ? (
+        <Trans>生成两条试听</Trans>
+      ) : (
+        <Trans comment="用当前声音和模型生成新试听">生成试听</Trans>
+      )}
     </Button>
   );
   const jobs = (

@@ -12,6 +12,7 @@ mod execution;
 mod export;
 mod group_voices;
 pub(crate) use group_voices::references as group_voice_references;
+pub(crate) mod listening;
 pub(crate) mod media;
 mod pauses;
 pub(crate) mod plan;

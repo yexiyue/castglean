@@ -18,6 +18,7 @@ import {
   timelineTotal,
   type PlaybackUnit as Unit,
 } from "@/lib/chapter-playback";
+import { CloneListening, type ClonePlaybackEvent } from "@/lib/clone-listening";
 import { interruptedByPause } from "@/lib/media-playback";
 import { sleepAtChapterEnd } from "@/lib/sleep-timer";
 import {
@@ -93,6 +94,7 @@ function reportPlaybackFailure(
 interface Session {
   listening?: ListeningContext;
   listeningStarted: boolean;
+  cloneListening?: CloneListening;
   continueBook: boolean;
   batchId?: string;
   follow: boolean;
@@ -188,6 +190,7 @@ export function useChapterPlayer(
   }, []);
   const retryRef = useRef<PlaybackRetry | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const bufferedListeningRef = useRef<CloneListening | undefined>(undefined);
   const entryRef = useRef<TimelineEntry<Unit> | null>(null);
   const cancelPausedChoice = useCallback(() => {
     const choice = choiceRef.current;
@@ -209,11 +212,27 @@ export function useChapterPlayer(
     setState((current) => ({ ...current, ...next }));
   }, []);
 
+  const observeClone = useCallback((event: ClonePlaybackEvent) => {
+    const audio = audioRef.current;
+    const unit = entryRef.current?.unit;
+    if (audio)
+      sessionRef.current?.cloneListening?.observe(
+        event,
+        audio,
+        unit &&
+          pendingSeekRef.current === null &&
+          unit.mediaId === sourceIdRef.current
+          ? unit
+          : null,
+      );
+  }, []);
+
   const reportTime = useCallback(() => {
     const audio = audioRef.current;
     const session = sessionRef.current;
     const entry = entryRef.current;
     if (!audio || !session || !entry || pendingSeekRef.current !== null) return;
+    observeClone("progress");
     if (session.listeningStarted && !audio.paused && !audio.seeking)
       sampleListeningTime(
         entry.unit.pauseAfter == null ? entry : null,
@@ -228,9 +247,11 @@ export function useChapterPlayer(
       unit,
       pauseAfter: unit.pauseAfter,
     }));
-  }, []);
+  }, [observeClone]);
 
   const releaseMedia = useCallback(() => {
+    observeClone("finish");
+    bufferedListeningRef.current = undefined;
     retryRef.current = null;
     playRequestRef.current++;
     sessionRef.current = null;
@@ -242,7 +263,7 @@ export function useChapterPlayer(
       releaseChapterPlayback(audio);
       discardAudio(audio);
     }
-  }, []);
+  }, [observeClone]);
 
   const stop = useCallback(() => {
     choiceRef.current?.controller.abort();
@@ -293,6 +314,7 @@ export function useChapterPlayer(
         )
           return;
         confirmPlayback(session);
+        observeClone("confirmed");
         if (!session.resume) return;
         const { onStarted } = session.resume;
         session.resume = undefined;
@@ -307,7 +329,7 @@ export function useChapterPlayer(
           failPlayback();
       },
     );
-  }, [failPlayback, patch]);
+  }, [failPlayback, observeClone, patch]);
 
   /** 换源前冻结播放意图；load 会重置媒体的 paused 状态。 */
   const load = useCallback(
@@ -335,6 +357,7 @@ export function useChapterPlayer(
     const audio = audioRef.current;
     const session = sessionRef.current;
     if (!audio || !session) return;
+    observeClone("finish");
     const current = entryRef.current;
     // 已接入的后续片段直接推进，真正到达未就绪边界时才进入缓冲。
     const next = current
@@ -344,6 +367,7 @@ export function useChapterPlayer(
       releaseMedia();
       setState(IDLE);
       if (session.gapIndex != null && current) {
+        bufferedListeningRef.current = session.cloneListening;
         if (session.listening && session.listeningStarted)
           captureAnalyticsEvent("listening_buffering", session.listening);
         patch({
@@ -390,7 +414,7 @@ export function useChapterPlayer(
       pauseAfter: next.unit.pauseAfter,
     }));
     load(audio, next.unit.mediaId, 0, true);
-  }, [load, releaseMedia, patch]);
+  }, [load, observeClone, releaseMedia, patch]);
 
   const attachAudio = useCallback(
     (element: HTMLAudioElement) => {
@@ -405,9 +429,20 @@ export function useChapterPlayer(
         if (sessionRef.current) patch({ playing: true });
       });
       const resetClock = () => sampleListeningTime(null, 0);
-      on("waiting", resetClock);
-      on("seeking", resetClock);
+      on("waiting", () => {
+        resetClock();
+        observeClone("waiting");
+      });
+      on("seeking", () => {
+        resetClock();
+        observeClone("seeking");
+      });
+      on("playing", () => observeClone("playing"));
+      on("seeked", () => observeClone("progress"));
+      on("ratechange", () => observeClone("progress"));
+      on("volumechange", () => observeClone("progress"));
       on("pause", () => {
+        observeClone("finish");
         resetClock();
         cancelPausedChoice();
         if (sessionRef.current) patch({ playing: false });
@@ -430,7 +465,14 @@ export function useChapterPlayer(
       audioRef.current = element;
       return element;
     },
-    [advance, cancelPausedChoice, failPlayback, patch, reportTime],
+    [
+      advance,
+      cancelPausedChoice,
+      failPlayback,
+      observeClone,
+      patch,
+      reportTime,
+    ],
   );
 
   const ensureAudio = useCallback(
@@ -581,6 +623,7 @@ export function useChapterPlayer(
             return false;
           }
         }
+        observeClone("finish");
         const previous = audioRef.current;
         const audio = candidate ? attachAudio(candidate) : ensureAudio();
         if (candidate && previous) {
@@ -591,9 +634,17 @@ export function useChapterPlayer(
         stopOthersRef.current?.();
         claimChapterPlayback(audio, target.runId);
         retryRef.current = null;
+        const buffered = bufferedListeningRef.current;
+        bufferedListeningRef.current = undefined;
         sessionRef.current = {
           listening,
           listeningStarted: afterGap && !!listening,
+          cloneListening:
+            listening && plan.runId === target.runId
+              ? afterGap && buffered?.runId === target.runId
+                ? buffered
+                : new CloneListening(target.runId)
+              : undefined,
           continueBook: continueBook && !clipOnly,
           follow,
           batchId,
@@ -628,13 +679,14 @@ export function useChapterPlayer(
           sourceIdRef.current = mediaId;
           candidate.muted = wasMuted;
           confirmPlayback(sessionRef.current);
+          observeClone("confirmed");
         } else {
           load(audio, mediaId, local, pausedAt === undefined);
         }
         return true;
       });
     },
-    [attachAudio, cancelPausedChoice, ensureAudio, load],
+    [attachAudio, cancelPausedChoice, ensureAudio, load, observeClone],
   );
 
   const retry = useCallback(() => {
@@ -695,8 +747,10 @@ export function useChapterPlayer(
         return;
       }
       const playing = !audio.paused;
+      const sameSource = sourceIdRef.current === entry.unit.mediaId;
+      observeClone(sameSource ? "beforeSeek" : "finish");
       entryRef.current = entry;
-      if (sourceIdRef.current === entry.unit.mediaId) {
+      if (sameSource) {
         if (pendingSeekRef.current != null) pendingSeekRef.current = local;
         else audio.currentTime = local;
       } else {
@@ -709,7 +763,7 @@ export function useChapterPlayer(
         pauseAfter: entry.unit.pauseAfter,
       });
     },
-    [load, patch],
+    [load, observeClone, patch],
   );
 
   const syncMedia = useCallback(
@@ -825,14 +879,17 @@ export function useChapterPlayer(
     };
   }, [options.monitor, state.active, state.target, stop, syncMedia]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // A brief disconnect may begin and end between media callbacks.
+    const offline = () => sessionRef.current?.cloneListening?.interrupt();
+    window.addEventListener("offline", offline);
+    return () => {
+      window.removeEventListener("offline", offline);
       choiceRef.current?.controller.abort();
       releaseMedia();
       audioRef.current = null;
-    },
-    [releaseMedia],
-  );
+    };
+  }, [releaseMedia]);
 
   return { state, start, toggle, seek, stop, retry, beginChapterChoice };
 }

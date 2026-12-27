@@ -6,6 +6,7 @@
 //! - Never transmits user text, book/chapter titles, audio, credentials, or local paths.
 //! - Never blocks startup, synthesis, or shutdown; network failures are silently dropped.
 
+pub(crate) mod cloning;
 mod device;
 
 use std::collections::VecDeque;
@@ -33,6 +34,7 @@ enum Category {
 
 #[derive(Debug, Clone)]
 struct QueuedEvent {
+    occurred_at: Option<u64>,
     category: Category,
     event: &'static str,
     properties: Map<String, Value>,
@@ -222,13 +224,25 @@ impl TelemetryState {
     }
 
     fn enqueue(&self, category: Category, event: &'static str, properties: Value) {
+        self.enqueue_at(category, event, properties, None);
+    }
+    fn enqueue_at(
+        &self,
+        category: Category,
+        event: &'static str,
+        properties: Value,
+        receipt: Option<(u64, &std::sync::atomic::AtomicBool)>,
+    ) {
         if self.disabled_by_env || self.config.is_none() {
             return;
         }
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
-        if !inner.permits(category) || inner.queue.len() >= MAX_QUEUE_LEN {
+        if !inner.permits(category)
+            || inner.queue.len() >= MAX_QUEUE_LEN
+            || receipt.is_some_and(|(_, live)| !live.load(std::sync::atomic::Ordering::Acquire))
+        {
             return;
         }
         let map = match properties {
@@ -236,6 +250,7 @@ impl TelemetryState {
             _ => Map::new(),
         };
         inner.queue.push_back(QueuedEvent {
+            occurred_at: receipt.map(|(at, _)| at),
             category,
             event,
             properties: map,
@@ -260,12 +275,19 @@ fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
     props.insert("analytics_schema".into(), json!(2));
     props.insert("source".into(), json!("rust_host"));
 
-    json!({
+    let mut payload = json!({
         "api_key": api_key,
         "event": item.event,
         "distinct_id": distinct_id,
         "properties": Value::Object(props),
-    })
+    });
+    if let Some(time) = item
+        .occurred_at
+        .and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64))
+    {
+        payload["timestamp"] = json!(time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+    }
+    payload
 }
 
 fn spawn_worker(state: Arc<TelemetryState>) {
@@ -308,12 +330,17 @@ pub(crate) fn init(app: &tauri::AppHandle) {
     };
     let state = Arc::new(TelemetryState::new(disabled_by_env, config, &prefs));
     spawn_worker(state.clone());
+    cloning::Service::install(app, state.clone(), &prefs);
     app.manage(state);
 }
 
 pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences) {
     if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
-        state.sync(prefs);
+        if let Some(service) = app.try_state::<cloning::Service>() {
+            service.sync(&state, prefs);
+        } else {
+            state.sync(prefs);
+        }
     }
 }
 

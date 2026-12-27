@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum BindingEdit {
     Bind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        clone_route: Option<CloneRoute>,
+        clone_route: Option<Box<CloneRoute>>,
         voice: VoiceRef,
         origin: BindingOrigin,
     },
@@ -42,7 +42,7 @@ struct StoredBinding {
 }
 
 impl StoredBinding {
-    const VERSION: u32 = 3;
+    const VERSION: u32 = 4;
 
     fn validate(&self) -> Result<(), BindingError> {
         if !(1..=Self::VERSION).contains(&self.format_version) {
@@ -51,8 +51,11 @@ impl StoredBinding {
         if let Some(voice) = &self.voice {
             validate_voice_ref(voice).map_err(|_| BindingError::InvalidData)?;
         }
+        if self.format_version == 4 && self.clone_route.is_none() {
+            return Err(BindingError::InvalidData);
+        }
         if let Some(route) = &self.clone_route {
-            if self.format_version != Self::VERSION {
+            if self.format_version != if route.versions.is_some() { 4 } else { 3 } {
                 return Err(BindingError::InvalidData);
             }
             route.validate(self.voice.as_ref())?;
@@ -331,11 +334,15 @@ impl<'a> BindingWrite<'a> {
                 voice,
                 origin,
                 clone_route,
-            } => (Some(voice), origin, clone_route),
+            } => (Some(voice), origin, clone_route.map(|route| *route)),
             BindingEdit::Unbind { origin } => (None, origin, None),
         };
         let stored = StoredBinding {
-            format_version: StoredBinding::VERSION,
+            format_version: if clone_route.as_ref().is_some_and(|r| r.versions.is_some()) {
+                4
+            } else {
+                3
+            },
             clone_route,
             voice,
             origin: Some(origin),

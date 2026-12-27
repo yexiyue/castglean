@@ -76,10 +76,16 @@ fn memory_duration_revision_device_and_preparation_are_independent() {
     policy.memory = None;
     assert_eq!(choose(&policy, &models), None);
     policy.memory = Some(16 << 30);
-    for duration in [0.0, f64::NAN, f64::INFINITY] {
+    for duration in [0.0, 0.99, 30.01, f64::NAN, f64::INFINITY] {
         assert!(policy.choose(&models, duration, true).is_none());
     }
-    for duration in [0.99, 15.01] {
+    for duration in [1.0, 15.0] {
+        assert_eq!(
+            policy.choose(&models, duration, false).unwrap().backend,
+            "qwen"
+        );
+    }
+    for duration in [15.01, 30.0] {
         assert_eq!(
             policy.choose(&models, duration, false).unwrap().backend,
             "voxcpm"

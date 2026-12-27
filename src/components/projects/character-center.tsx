@@ -25,6 +25,7 @@ import {
   type SuggestionView_Serialize,
   type VoiceRef,
 } from "@/lib/bindings";
+import { useWorkspaceState } from "@/lib/desktop-session";
 import { cn } from "@/lib/utils";
 import { characterDisplayLabel, sameTarget } from "@/lib/voice-audition";
 import { CharacterTargetDetail } from "./character-target-detail";
@@ -116,14 +117,18 @@ function ProjectCharacterCenter({
       ? []
       : modelResources.entries;
   const [libraryVoices, setLibraryVoices] = useState<LibraryVoice[]>([]);
-  const [selection, setSelection] = useState<CenterSelection>({
-    kind: "target",
-    target: { kind: "narrator" },
-  });
-  const [design, setDesign] = useState<{
+  const [selection, setSelection] = useWorkspaceState<CenterSelection>(
+    projectId,
+    "characterSelection",
+    {
+      kind: "target",
+      target: { kind: "narrator" },
+    },
+  );
+  const [design, setDesign] = useWorkspaceState<{
     target: BindingTarget;
     draft: DesignDraft;
-  } | null>(null);
+  } | null>(projectId, "characterDesign", null);
   const designPanelRef = useRef<HTMLElement>(null);
   const detailScroll = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);

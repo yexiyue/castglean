@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DesktopPlatform } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
+import { observeDesktopPlatform } from "@/lib/clone-transport";
 
 type WindowState = {
   platform: DesktopPlatform | "browser";
@@ -47,6 +48,7 @@ export function useDesktopWindow() {
           ]);
         if (!disposed && current === sequence) {
           platform = observedPlatform;
+          observeDesktopPlatform(observedPlatform);
           setState({ platform, focused, maximized, fullscreen });
           setReadFailed(registrationFailed);
         }

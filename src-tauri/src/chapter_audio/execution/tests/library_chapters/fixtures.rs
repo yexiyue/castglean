@@ -228,6 +228,7 @@ pub(super) fn install(
                 device: InferenceDevice::Metal,
 
                 route: crate::voice_binding::CloneRoute {
+                    versions: None,
                     fingerprint: asset.fingerprint().to_owned(),
                     backend: "qwen".into(),
                     model: "1.7b-base".into(),

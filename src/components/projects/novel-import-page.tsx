@@ -1,3 +1,6 @@
+import { setupDestinationVisible } from "@/lib/clone-destination";
+import { stageCloneReview } from "@/lib/clone-application";
+import { useDesktopSession } from "@/lib/desktop-session";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
@@ -161,6 +164,7 @@ function ImportModeSegmented({
  * 导入会话、幂等命令与失败恢复都在 useLocalProjects 的会话里，离开页面不丢失。
  */
 export function NovelImportPage({ request }: { request: ImportRequest }) {
+  const { workspace } = useDesktopSession();
   const requestedDraft = request.draft;
   const handled = useRef(false);
   const { t } = useLingui();
@@ -546,7 +550,20 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
       if (modeAtStart === "separate") {
         await openShelfWithToast(totalBooksInBatch, firstId);
       } else {
-        await openChapters(firstId);
+        if (request.kind === "open" && request.clone && !requestedDraft) {
+          const ticket = stageCloneReview(
+            workspace(firstId),
+            firstId,
+            request.clone,
+          );
+          await navigate({
+            to: "/project/$id",
+            params: { id: firstId },
+            search: { section: "chapters" },
+            state: { cloneReview: ticket },
+            replace: true,
+          });
+        } else await openChapters(firstId);
       }
     }
   }
@@ -793,6 +810,9 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     });
   }
 
+  useEffect(() => {
+    if (projectState === "ready") setupDestinationVisible("import_first_book");
+  }, [projectState]);
   const ready = projectState === "ready" && !busy;
   const modeLocked = importModeLocked(session);
   const allowSeparate =
@@ -859,14 +879,17 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   })();
 
   const hasQueue = queueEntries.length > 0;
-  const doneCount = queueEntries.filter((entry) => entry.kind === "done").length;
+  const doneCount = queueEntries.filter(
+    (entry) => entry.kind === "done",
+  ).length;
   const totalCount = queueEntries.length;
   const progressPercent =
     totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const showTargetOrTitle =
     Boolean(appendTarget) ||
     (hasQueue && (activeBatch?.mode ?? session.mode) !== "separate");
-  const showAppendBanner = Boolean(appendTarget) && !activeBatch?.startedAsNewBook;
+  const showAppendBanner =
+    Boolean(appendTarget) && !activeBatch?.startedAsNewBook;
   const totalBytes = queueEntries.reduce(
     (sum, entry) =>
       sum + (entry.kind === "done" ? entry.completed.bytes : entry.file.bytes),
@@ -1156,7 +1179,8 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
                       </Trans>
                     ) : doneCount > 0 ? (
                       <Trans>
-                        {{ count: totalCount }} 个文件（已导入 {{ done: doneCount }}）
+                        {{ count: totalCount }} 个文件（已导入{" "}
+                        {{ done: doneCount }}）
                       </Trans>
                     ) : (
                       <Trans>{{ count: totalCount }} 个文件</Trans>
@@ -1211,10 +1235,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
                 )}
               </div>
               {(importing || finishing) && (
-                <Progress
-                  aria-label={t`导入进度`}
-                  value={progressPercent}
-                />
+                <Progress aria-label={t`导入进度`} value={progressPercent} />
               )}
               <ol className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card">
                 {queueEntries.map((entry, index) => {

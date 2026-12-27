@@ -776,3 +776,75 @@ async fn clone_snapshot_survives_reload_and_invalidates_only_changed_audio() {
     }
     assert!(complete_units(&state, &saved));
 }
+
+#[tokio::test]
+async fn adopted_clone_keeps_multiple_fingerprints_without_reopening_the_library() {
+    use crate::voices::versions::{FrozenVersions, ReferenceMapping};
+    let (root, db) = db().await;
+    let state = audio_state(&root);
+    current_plan(&db, 12).await;
+    let mut original = plan(4);
+    let versions = FrozenVersions {
+        revision: 2,
+        default_version: "b".repeat(64),
+        mappings: vec![ReferenceMapping {
+            cue: crate::chapter_audio::NarrationCue::Anger,
+            version: "c".repeat(64),
+        }],
+    };
+    let content = serde_json::json!({
+        "formatVersion":4, "voice":{"kind":"library","id":"voice-a"},
+        "cloneRoute":{"backend":"qwen","model":"1.7b-base","revision":"test-model:test-text",
+                      "fingerprint":"a".repeat(64),"versions":versions},
+        "origin":null,"updatedAt":"1"
+    });
+    db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "INSERT INTO voice_bindings VALUES ('binding','p','character','speaker',1,?)",
+        [content.to_string().into()],
+    ))
+    .await
+    .unwrap();
+    for (unit, fingerprint) in original.units[1..].iter_mut().zip(["b", "c", "b"]) {
+        unit.target = BindingTarget::Character {
+            character_id: "speaker".into(),
+        }
+        .into();
+        unit.voice = "voice-a".into();
+        let config = unit.config.as_mut().unwrap();
+        config.engine.backend = "qwen".into();
+        config.engine.model = "1.7b-base".into();
+        config.reference = Some(plan::Reference {
+            binding_id: "binding".into(),
+            binding_revision: 1,
+            id: "voice-a".into(),
+            fingerprint: fingerprint.repeat(64),
+        });
+    }
+    insert(&db, "mapped", "p", "c", &original, SourceCheck::Fixture)
+        .await
+        .unwrap();
+    let row = generated(&db, &state, "mapped").await;
+    assert_eq!(row.adoption, "adopted");
+    assert!(
+        crate::chapter_audio::arrangement::valid(&db, &row)
+            .await
+            .unwrap()
+    );
+    let saved = units(&db, "mapped").await.unwrap();
+    assert!(plan_matches(&row, &original, &saved));
+    let mut changed = original.clone();
+    changed.units[2]
+        .config
+        .as_mut()
+        .unwrap()
+        .reference
+        .as_mut()
+        .unwrap()
+        .fingerprint = versions.default_version;
+    assert_eq!(
+        redo_scope(&row, &saved, &changed, has_audio_in(&state)).redo_indexes(),
+        &[2]
+    );
+    assert!(complete_units(&state, &saved));
+}

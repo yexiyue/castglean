@@ -254,3 +254,19 @@ test("binding operations stay non-recovering while in flight and enter recovery 
   await failing;
   assert.equal(registry.operation.recovering, true);
 });
+
+test("clone confirmation preserves the reviewed project and target revisions across conflicts", async () => {
+  const {registry,state,calls}=fixture();
+  state.projectRevision=5;
+  state.bindingRevision=3;
+  state.conflict=true;
+  await registry.start(target, edit, {projectRevision:4,bindingRevision:2});
+  assert.deepEqual(calls[0].slice(3,5),[4,2]);
+  assert.equal(registry.operation.error,"rejected");
+  await registry.resume();
+  assert.equal(calls.length,1);
+  await registry.abandon();
+  assert.equal(registry.latest.project.revision,5);
+  assert.equal(registry.latest.bindings[0].revision,3);
+  assert.equal(registry.operation,null);
+});

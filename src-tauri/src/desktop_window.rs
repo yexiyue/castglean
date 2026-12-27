@@ -188,6 +188,12 @@ pub(crate) fn init(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if window.label() == "main"
+        && let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+        && let Some(drop) = window.try_state::<crate::voices::studio::batch::Dropped>()
+    {
+        drop.remember(paths);
+    }
+    if window.label() == "main"
         && let tauri::WindowEvent::CloseRequested { api, .. } = event
         && !window
             .state::<WindowLifecycle>()

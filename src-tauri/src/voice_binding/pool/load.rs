@@ -116,6 +116,7 @@ fn add_references(pool: &mut CastingPool, routes: &[CloneModel], references: &[C
                     description: reference.casting_description(),
                     device: model.device,
                     route: CloneRoute {
+                        versions: None,
                         backend: model.backend.clone(),
                         model: model.model.clone(),
                         revision: model.revision.clone(),

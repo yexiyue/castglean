@@ -10,6 +10,15 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
+  define: {
+    "import.meta.env.CASTGLEAN_UPDATE_CHANNEL": JSON.stringify(
+      process.env.CASTGLEAN_UPDATE_CHANNEL === "candidate"
+        ? "candidate"
+        : process.env.CASTGLEAN_UPDATE_CHANNEL === "stable"
+          ? "stable"
+          : "",
+    ),
+  },
   build: {
     sourcemap: process.env.CASTGLEAN_RELEASE_MAPS === "1" ? "hidden" : false,
   },

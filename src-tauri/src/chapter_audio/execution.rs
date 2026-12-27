@@ -610,6 +610,23 @@ async fn drive<S: UnitSynth>(
             bytes,
         );
         notify(completed);
+        // Only a newly synthesized, committed unit reaches this point. A later
+        // cancellation does not undo its commit, and resume skips it as done.
+        if let (Some(app), Some(reference)) = (app, &config.reference)
+            && duration_ms.is_finite()
+            && duration_ms > 0.0
+            && let Some(narrator) = super::listening::narrator(&unit)
+        {
+            crate::telemetry::cloning::synthesized(
+                app,
+                &reference.id,
+                &reference.fingerprint,
+                narrator,
+                &engine.backend,
+                &engine.model,
+                engine.device.as_str(),
+            );
+        }
         if !*cancel.borrow() {
             if let Some(app) = app {
                 let rtf = if duration_ms > 0.0 {

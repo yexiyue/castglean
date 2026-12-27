@@ -115,8 +115,8 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await page.goto("http://localhost:1437/voices/new?fixture=desktop&empty=1");
     const candidates = page.locator('[data-app-state="empty"]').filter({ hasText: "还没有候选音色" });
     await assertCentered(candidates, 260);
-    await page.getByText("参考录音", { exact: true }).click();
-    await page.getByRole("button", { name: "选择参考 WAV", exact: true }).waitFor();
+    await page.getByText("音色克隆", { exact: true }).click();
+    await page.getByRole("button", { name: "选择参考音频", exact: true }).waitFor();
     assert.equal(await candidates.getByText(/用左侧的设计引擎/).count(), 0);
     console.log("PASS empty and search states are centered within the available content, with route chrome intact");
   } finally {

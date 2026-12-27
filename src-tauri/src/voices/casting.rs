@@ -78,7 +78,7 @@ impl CastingReference {
         }
     }
     pub(crate) fn permits(&self, model: &CloneModel) -> bool {
-        supports_reference(&model.backend, &self.asset)
+        supports_reference(&model.backend, &model.model, &self.asset)
             && match &self.access {
                 Access::Session => true,
                 Access::Reviewed { models, .. } => models.contains(model),
@@ -86,12 +86,20 @@ impl CastingReference {
     }
 }
 
-pub(crate) fn supports_reference(backend: &str, asset: &VoiceAsset) -> bool {
-    !asset.transcript().trim().is_empty() && supports_duration(backend, asset.duration_seconds())
+pub(crate) fn supports_reference(backend: &str, model: &str, asset: &VoiceAsset) -> bool {
+    !asset.transcript().trim().is_empty()
+        && supports_duration(backend, model, asset.duration_seconds())
 }
 
-pub(crate) fn supports_duration(backend: &str, seconds: f64) -> bool {
-    seconds.is_finite() && seconds > 0.0 && (backend != "qwen" || (1.0..=15.0).contains(&seconds))
+// Mirrors TaleChime's reference loaders. Realtime has a shorter window than Nano.
+pub(crate) fn supports_duration(backend: &str, model: &str, seconds: f64) -> bool {
+    let max = match (backend, model) {
+        ("moss", "realtime-1.7b") => 10.,
+        ("qwen" | "indextts", _) => 15.,
+        ("moss" | "voxcpm" | "omnivoice" | "cosyvoice3", _) => 30.,
+        _ => return seconds.is_finite() && seconds > 0.,
+    };
+    (1.0..=max).contains(&seconds)
 }
 
 /// Reserve every published recording, including those without a usable

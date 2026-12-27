@@ -11,6 +11,7 @@ import type {
   ByteRange,
   Chapter,
   Character,
+  FrozenVersions,
   Segment,
   VoiceRef,
 } from "@/lib/bindings";
@@ -33,7 +34,10 @@ interface ChapterVoicePanelProps {
   sourceRange?: ByteRange | null;
   requestedTarget: BindingTarget | null;
   attributionPending: boolean;
-  renderStyle?: (voice: VoiceRef | null) => ReactNode;
+  renderStyle?: (
+    voice: VoiceRef | null,
+    versions?: FrozenVersions | null,
+  ) => ReactNode;
 }
 
 /** Chapter-local casting. Always query the host revision immediately before writing. */
@@ -268,7 +272,7 @@ export function ChapterVoicePanel({
   );
   return (
     <>
-      {renderStyle?.(resolvedVoice)}
+      {renderStyle?.(resolvedVoice, binding?.cloneRoute?.versions)}
       {renderStyle && <Separator />}
       {panel}
     </>

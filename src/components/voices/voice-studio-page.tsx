@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { AppState } from "@/components/app-state";
@@ -41,7 +41,9 @@ import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
+import { setupDestinationVisible } from "@/lib/clone-destination";
 import { useWorkspaceState } from "@/lib/desktop-session";
+import { desktop } from "@/lib/local-projects";
 import {
   ASR_MODEL_ID,
   designEngines,
@@ -49,6 +51,8 @@ import {
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
+import { CloneFavorites } from "./clone-results";
 import { DesignResources } from "./design-resources";
 import { ReferenceRecordingForm } from "./reference-recording-form";
 import { StudioJobs } from "./studio-jobs";
@@ -108,8 +112,63 @@ const schema = z
   });
 
 export function VoiceStudioPage() {
+  const search = useSearch({ from: "/voices/new" });
+  const [previous, setPrevious] = useWorkspaceState(
+    "voice-studio",
+    "method",
+    "design",
+  );
+  const [method, setMethod] = useState(() =>
+    search.entry === "setup" || search.entry === "project"
+      ? "recording"
+      : search.model
+        ? "design"
+        : previous,
+  );
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (last.current === method || !desktop) return;
+    captureAnalyticsEvent("voice_creation_method_selected", {
+      method: method === "recording" ? "clone" : "design",
+      entry: search.entry ?? (search.model ? "model_center" : "other"),
+      trigger: last.current
+        ? "user"
+        : search.entry === "setup" || search.entry === "project" || search.model
+          ? "deep_link"
+          : "default",
+    });
+    if (search.entry === "setup" && method === "recording")
+      setupDestinationVisible("create_voice");
+    last.current = method;
+  }, [method, search.entry, search.model]);
+  return (
+    <CreationForm
+      key={method}
+      method={method}
+      onMethod={(next) => {
+        setPrevious(next);
+        setMethod(next);
+      }}
+    />
+  );
+}
+
+function CreationForm({
+  method,
+  onMethod,
+}: {
+  method: string;
+  onMethod: (method: string) => void;
+}) {
   const { t, i18n } = useLingui();
   const formId = useId();
+  const { entry, model: sourceModel } = useSearch({ from: "/voices/new" });
+  const [origin] = useWorkspaceState<
+    import("@/lib/clone-application").CloneOrigin | null
+  >("voices", "clone-origin", null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const resetClip = useRef<null | (() => void)>(null);
+  const [capturing, setCapturing] = useState(false);
   const studio = useVoiceStudio();
   const candidateLoadingLabel = t`正在读取音色候选…`;
   const modelResources = useModelResources("all");
@@ -125,6 +184,13 @@ export function VoiceStudioPage() {
     (candidate) => !studio.originForCandidate(candidate.id),
   );
   const operations = useStudioOperations();
+  if (method === "recording" && operations.latestReferenceId) {
+    const newest = designCandidates.findIndex(
+      (c) => c.id === operations.latestReferenceId,
+    );
+    if (newest > 0)
+      designCandidates.unshift(...designCandidates.splice(newest, 1));
+  }
 
   const asrModel = findModel(modelResources.entries, ASR_MODEL_ID);
   const asrReady = asrModel != null && variantOf(asrModel.resource) === "Ready";
@@ -150,8 +216,8 @@ export function VoiceStudioPage() {
   const llmReady = llmConnections.snapshot?.defaultModel != null;
   const [savedDraft, setDraft] = useWorkspaceState(
     "voice-studio",
-    "creation-draft",
-    initialDraft,
+    `creation-draft:${method}`,
+    { ...initialDraft, method },
   );
   const form = useForm<z.infer<typeof schema>>({
     defaultValues: savedDraft,
@@ -179,9 +245,9 @@ export function VoiceStudioPage() {
     setDraft((old) => ({ ...old, [key]: value }));
     const current = form.getValues();
     operations.setDraftDirty(
-      "studio:creation",
+      `studio:creation:${method}`,
       (Object.keys(initialDraft) as Array<keyof typeof initialDraft>).some(
-        (field) => current[field] !== initialDraft[field],
+        (field) => field !== "method" && current[field] !== initialDraft[field],
       ),
     );
   };
@@ -219,6 +285,31 @@ export function VoiceStudioPage() {
       return t`请输入符合长度限制且不含空字符的朗读文本。`;
     return message;
   };
+  const nameField = (
+    <Field data-invalid={!!form.formState.errors.name}>
+      <FieldLabel htmlFor={`${formId}-1`}>
+        <Trans comment="正式入库时显示的音色名称">音色名称</Trans>
+      </FieldLabel>
+      <Input
+        id={`${formId}-1`}
+        placeholder={
+          method === "recording"
+            ? t`选择录音后自动命名，可修改`
+            : t`例如，山间说书人`
+        }
+        ref={form.register("name").ref}
+        aria-invalid={!!form.formState.errors.name}
+        aria-describedby={
+          form.formState.errors.name ? `${formId}-name-error` : undefined
+        }
+        value={draft.name}
+        onChange={(e) => update("name", e.target.value)}
+      />
+      <FieldError id={`${formId}-name-error`}>
+        {fieldError(form.formState.errors.name?.message)}
+      </FieldError>
+    </Field>
+  );
   return (
     <PageShell
       active="voices"
@@ -262,7 +353,7 @@ export function VoiceStudioPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Tabs
                   value={draft.method}
-                  onValueChange={(value) => update("method", String(value))}
+                  onValueChange={(value) => onMethod(String(value))}
                 >
                   <TabsList
                     variant="line"
@@ -271,11 +362,11 @@ export function VoiceStudioPage() {
                       comment: "选择文字描述或已有录音创建音色",
                     })}
                   >
-                    <TabsTrigger value="design">
+                    <TabsTrigger value="design" disabled={capturing}>
                       <Trans comment="从描述生成参考音色的方法">文字设计</Trans>
                     </TabsTrigger>
                     <TabsTrigger value="recording">
-                      <Trans comment="从本地录音创建音色的方法">参考录音</Trans>
+                      <Trans>音色克隆</Trans>
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
@@ -287,10 +378,18 @@ export function VoiceStudioPage() {
                         size="icon-sm"
                         className="text-muted-foreground"
                         aria-label={t`重置创建草稿`}
+                        disabled={
+                          capturing ||
+                          (method === "recording" && !!operations.reference)
+                        }
                         onClick={() => {
-                          form.reset(initialDraft);
-                          setDraft(initialDraft);
-                          operations.setDraftDirty("studio:creation", false);
+                          resetClip.current?.();
+                          form.reset({ ...initialDraft, method });
+                          setDraft({ ...initialDraft, method });
+                          operations.setDraftDirty(
+                            `studio:creation:${method}`,
+                            false,
+                          );
                         }}
                       />
                     }
@@ -302,76 +401,48 @@ export function VoiceStudioPage() {
                   </TooltipContent>
                 </Tooltip>
               </div>
-              <div
-                className={
-                  draft.method === "design"
-                    ? "grid gap-4 sm:grid-cols-2"
-                    : "grid"
-                }
-              >
-                <Field data-invalid={!!form.formState.errors.name}>
-                  <FieldLabel htmlFor={`${formId}-1`}>
-                    <Trans comment="正式入库时显示的音色名称">音色名称</Trans>
-                  </FieldLabel>
-                  <Input
-                    id={`${formId}-1`}
-                    placeholder={t`例如，山间说书人`}
-                    ref={form.register("name").ref}
-                    aria-invalid={!!form.formState.errors.name}
-                    aria-describedby={
-                      form.formState.errors.name
-                        ? `${formId}-name-error`
-                        : undefined
-                    }
-                    value={draft.name}
-                    onChange={(e) => update("name", e.target.value)}
-                  />
-                  <FieldError id={`${formId}-name-error`}>
-                    {fieldError(form.formState.errors.name?.message)}
-                  </FieldError>
-                </Field>
-                {draft.method === "design" && (
-                  <Field>
-                    <FieldLabel htmlFor={`${formId}-engine`}>
-                      <Trans comment="独立音色生成器选择">设计引擎</Trans>
-                    </FieldLabel>
-                    <Controller
-                      control={form.control}
-                      name="engine"
-                      render={({ field }) => (
-                        <NativeSelect
-                          className="w-full min-w-0"
-                          id={`${formId}-engine`}
-                          ref={field.ref}
-                          onBlur={field.onBlur}
-                          value={engine?.id ?? ""}
-                          disabled={!!designCatalogStatus}
-                          onChange={(e) => {
-                            update("engine", e.target.value);
-                            update("device", "");
-                          }}
-                        >
-                          {!engine && (
-                            <option value="" disabled>
-                              {designCatalogStatus ??
-                                (draft.engine
-                                  ? t`已选引擎不可用`
-                                  : t`暂无可用引擎`)}
-                            </option>
-                          )}
-                          {engines.map((e) => (
-                            <option key={e.id} value={e.id}>
-                              {e.name}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      )}
-                    />
-                  </Field>
-                )}
-              </div>
               {draft.method === "design" ? (
                 <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {nameField}
+                    <Field>
+                      <FieldLabel htmlFor={`${formId}-engine`}>
+                        <Trans comment="独立音色生成器选择">设计引擎</Trans>
+                      </FieldLabel>
+                      <Controller
+                        control={form.control}
+                        name="engine"
+                        render={({ field }) => (
+                          <NativeSelect
+                            className="w-full min-w-0"
+                            id={`${formId}-engine`}
+                            ref={field.ref}
+                            onBlur={field.onBlur}
+                            value={engine?.id ?? ""}
+                            disabled={!!designCatalogStatus}
+                            onChange={(e) => {
+                              update("engine", e.target.value);
+                              update("device", "");
+                            }}
+                          >
+                            {!engine && (
+                              <option value="" disabled>
+                                {designCatalogStatus ??
+                                  (draft.engine
+                                    ? t`已选引擎不可用`
+                                    : t`暂无可用引擎`)}
+                              </option>
+                            )}
+                            {engines.map((e) => (
+                              <option key={e.id} value={e.id}>
+                                {e.name}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        )}
+                      />
+                    </Field>
+                  </div>
                   <Field data-invalid={!!form.formState.errors.description}>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                       <FieldLabel htmlFor={`${formId}-2`}>
@@ -655,6 +726,22 @@ export function VoiceStudioPage() {
                 </>
               ) : (
                 <ReferenceRecordingForm
+                  onCreated={() => {
+                    resultsHeading.current?.focus({ preventScroll: true });
+                    resultsHeading.current?.scrollIntoView({ block: "start" });
+                  }}
+                  nameField={nameField}
+                  suggestedName={() => {
+                    const names = new Set(
+                      studio.candidates.map((c) => c.voice.name),
+                    );
+                    const base = t`我的声音`;
+                    let name = base;
+                    for (let i = 2; names.has(name); i++) name = `${base} ${i}`;
+                    return name;
+                  }}
+                  resetClip={resetClip}
+                  onCapturing={setCapturing}
                   formId={formId}
                   form={form}
                   draft={draft}
@@ -680,8 +767,16 @@ export function VoiceStudioPage() {
             </section>
             <section className="flex min-w-0 flex-col gap-5 border-t py-5 lg:-mr-1 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pr-1 lg:pl-8 xl:pl-10">
               <div className="flex min-h-8 items-center gap-2">
-                <h2 className="text-sm font-semibold">
-                  <Trans comment="尚未正式保存的声音">音色候选</Trans>
+                <h2
+                  ref={resultsHeading}
+                  tabIndex={-1}
+                  className="scroll-mt-5 text-sm font-semibold focus-visible:outline-ring"
+                >
+                  {method === "recording" ? (
+                    <Trans>试听与保存</Trans>
+                  ) : (
+                    <Trans comment="尚未正式保存的声音">音色候选</Trans>
+                  )}
                 </h2>
                 {!studio.loading &&
                   !candidateReadFailed &&
@@ -694,73 +789,102 @@ export function VoiceStudioPage() {
                   <ListRefreshing label={candidateLoadingLabel} />
                 )}
               </div>
-              <StudioJobs studio={studio} scope={designScope} />
-              <ListResults
-                scroll={false}
-                className="min-h-auto gap-4"
-                loadingLabel={
-                  studio.loading ? candidateLoadingLabel : undefined
-                }
-              >
-                {studio.loadError && studio.hasSnapshot && (
-                  <div role="alert">
-                    <Trans>无法读取声音工作室状态</Trans>{" "}
-                    <Button variant="outline" onClick={studio.retryLoad}>
-                      <Trans>重试读取</Trans>
-                    </Button>
-                  </div>
+              <CloneFavorites enabled={desktop && method === "recording"}>
+                {entry === "project" && origin && (
+                  <Link
+                    className="text-sm underline underline-offset-4"
+                    to="/project/$id"
+                    params={{ id: origin.projectId }}
+                    search={{ section: "characters" }}
+                  >
+                    <Trans>返回「{origin.label}」，不更改声音</Trans>
+                  </Link>
                 )}
-                {studio.loading ? (
-                  <article className="rounded-xl border">
-                    <div className="space-y-3 p-4">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <Skeleton className="h-5 w-24" />
-                        <Skeleton className="h-3 w-16" />
-                      </div>
-                      <Skeleton className="h-4 w-3/4" />
-                      <Skeleton className="h-8 w-24" />
-                    </div>
-                    <div className="border-t px-4 py-3">
-                      <Skeleton className="h-8 w-20" />
-                    </div>
-                  </article>
-                ) : candidateReadFailed ? (
-                  <AppState
-                    kind="error"
-                    title={<Trans>无法读取声音工作室状态</Trans>}
-                    actions={
+                <StudioJobs studio={studio} scope={designScope} />
+                <ListResults
+                  scroll={false}
+                  className="min-h-auto gap-4"
+                  loadingLabel={
+                    studio.loading ? candidateLoadingLabel : undefined
+                  }
+                >
+                  {studio.loadError && studio.hasSnapshot && (
+                    <div role="alert">
+                      <Trans>无法读取声音工作室状态</Trans>{" "}
                       <Button variant="outline" onClick={studio.retryLoad}>
-                        <Trans comment="重新读取音色候选">重试读取</Trans>
+                        <Trans>重试读取</Trans>
                       </Button>
-                    }
-                  />
-                ) : !designCandidates.length ? (
-                  <AppState
-                    className="min-h-40 lg:min-h-64 [&_[data-slot=empty-description]]:max-w-64"
-                    icon={
-                      draft.method === "design" ? AiVoiceIcon : AudioLinesIcon
-                    }
-                    title={<Trans>还没有候选音色</Trans>}
-                    description={
-                      draft.method === "design" ? (
-                        <Trans>
-                          生成后可试听对比。退出前请保存喜欢的音色。
-                        </Trans>
-                      ) : (
-                        <Trans>选择录音后，试听并保存到音色库。</Trans>
-                      )
-                    }
-                  />
-                ) : (
-                  designCandidates.map((candidate) => (
-                    <VoiceCandidate
-                      key={candidate.id}
-                      candidate={candidate}
-                      studio={studio}
+                    </div>
+                  )}
+                  {studio.loading ? (
+                    <article className="rounded-xl border">
+                      <div className="space-y-3 p-4">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <Skeleton className="h-5 w-24" />
+                          <Skeleton className="h-3 w-16" />
+                        </div>
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-8 w-24" />
+                      </div>
+                      <div className="border-t px-4 py-3">
+                        <Skeleton className="h-8 w-20" />
+                      </div>
+                    </article>
+                  ) : candidateReadFailed ? (
+                    <AppState
+                      kind="error"
+                      title={<Trans>无法读取声音工作室状态</Trans>}
+                      actions={
+                        <Button variant="outline" onClick={studio.retryLoad}>
+                          <Trans comment="重新读取音色候选">重试读取</Trans>
+                        </Button>
+                      }
                     />
-                  ))
-                )}
-              </ListResults>
+                  ) : !designCandidates.length ? (
+                    <AppState
+                      className="min-h-40 lg:min-h-64 [&_[data-slot=empty-description]]:max-w-64"
+                      icon={
+                        draft.method === "design" ? AiVoiceIcon : AudioLinesIcon
+                      }
+                      title={
+                        draft.method === "design" ? (
+                          <Trans>还没有候选音色</Trans>
+                        ) : operations.stagedReference ? (
+                          <Trans>请核对录音与转写</Trans>
+                        ) : (
+                          <Trans>等待参考录音</Trans>
+                        )
+                      }
+                      description={
+                        draft.method === "design" ? (
+                          <Trans>
+                            生成后可试听对比。退出前请保存喜欢的音色。
+                          </Trans>
+                        ) : operations.stagedReference ? (
+                          <Trans>
+                            确认后可用新句子试听，也可以直接保存到音色库。
+                          </Trans>
+                        ) : (
+                          <Trans>
+                            录制或导入声音，核对文字后即可试听或保存。
+                          </Trans>
+                        )
+                      }
+                    />
+                  ) : (
+                    designCandidates.map((candidate) => (
+                      <VoiceCandidate
+                        entry={
+                          entry ?? (sourceModel ? "model_center" : "other")
+                        }
+                        key={candidate.id}
+                        candidate={candidate}
+                        studio={studio}
+                      />
+                    ))
+                  )}
+                </ListResults>
+              </CloneFavorites>
             </section>
           </div>
         </div>

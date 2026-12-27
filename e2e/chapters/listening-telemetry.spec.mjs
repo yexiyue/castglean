@@ -71,3 +71,99 @@ test("only confirmed listening counts, once per chapter and without private iden
     ["listening_finished", fields],
   ]);
 });
+
+test("only confirmed chapter speech crosses the local attribution IPC", async ({
+  page,
+}) => {
+  await page.route("**/src/lib/telemetry.ts*", async (route) => {
+    if (route.request().url().includes("original")) return route.continue();
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `export * from "/src/lib/telemetry.ts?original";
+        export function currentCloneEpoch() { return window.testEpoch; }`,
+    });
+  });
+  await page.goto("/__chapter-player");
+  const events = await page.evaluate(async () => {
+    const { mountPlayer } = await import(
+      "/tests/helpers/chapter-player-fixture.tsx"
+    );
+    const player = mountPlayer();
+    const spans = [];
+    window.__TAURI_INTERNALS__.invoke = async (name, payload) => {
+      if (name === "record_clone_listening") spans.push(payload.span);
+    };
+    window.testEpoch = 1;
+    let clock = 10000;
+    performance.now = () => clock;
+    Date.now = () => 1800000000000 + clock;
+    player.render({
+      run: {
+        projectId: "private-book",
+        chapterId: "private-chapter",
+        chapterTitle: "private title",
+        id: "recording",
+        mode: "narrator",
+        status: "succeeded",
+      },
+      arrangement: {
+        revision: 0,
+        pauses: [{ afterIndex: 0, durationMs: 1500 }],
+      },
+      units: [0, 1].map((index) => ({
+        index,
+        status: "done",
+        durationMs: 8000,
+        mediaId: "clip-" + index,
+      })),
+    });
+    function tick(seconds) {
+      const audio = player.latestMedia();
+      audio.playbackRate = 2;
+      audio.volume = 1;
+      clock += 250;
+      audio.currentTime = seconds;
+      player.event("timeupdate");
+    }
+    await player.call("start", 0, true);
+    tick(0);
+    tick(0.5);
+    player.event("ended");
+    await player.resumeBookmark(0, 0);
+    player.event("loadedmetadata");
+    tick(0);
+    tick(0.5);
+    tick(7);
+    player.event("ended");
+    await Promise.resolve();
+    player.event("loadedmetadata");
+    tick(0);
+    tick(0.5);
+    player.event("ended");
+    await Promise.resolve();
+    player.event("loadedmetadata");
+    tick(0);
+    tick(0.5);
+    window.testEpoch = null;
+    tick(1);
+    tick(1.5);
+    player.dispose();
+    return spans;
+  });
+  expect(events).toHaveLength(2);
+  expect(events[0].session).toBeTruthy();
+  for (const [i, event] of events.entries()) {
+    expect(event).toEqual({
+      session: events[0].session,
+      sequence: i + 1,
+      runId: "recording",
+      mediaId: "clip-" + i,
+      unitIndex: i,
+      startMs: 0,
+      endMs: 500,
+      elapsedMs: 250,
+      endedAt: expect.any(Number),
+      rate: 2,
+    });
+  }
+});

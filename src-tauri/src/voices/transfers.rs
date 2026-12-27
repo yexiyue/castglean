@@ -397,6 +397,7 @@ impl VoiceState {
         ids: Vec<String>,
         path: PathBuf,
         replace: bool,
+        library: talechime::VoiceLibrary,
     ) -> Result<u32, VoiceError> {
         let ids = ids
             .into_iter()
@@ -409,7 +410,6 @@ impl VoiceState {
             Vec::new(),
             &app,
         )?;
-        let library = self.library.clone();
         run(app, id, move || {
             let report = library
                 .export_bundle(

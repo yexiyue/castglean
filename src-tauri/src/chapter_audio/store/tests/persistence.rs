@@ -51,6 +51,7 @@ fn plan(units: usize) -> Plan {
 }
 
 mod lifecycle;
+mod listening;
 mod playback;
 #[tokio::test]
 async fn real_structure_edit_preserves_manual_correction_and_existing_wav() {

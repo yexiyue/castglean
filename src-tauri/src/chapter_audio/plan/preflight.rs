@@ -197,6 +197,7 @@ pub(crate) async fn build(
         .ok_or(ChapterAudioError::InvalidData)?;
 
     let cache = engine.download_config().ok().map(|c| c.cache_dir);
+    let library_root = engine.voice_library_root();
     let style_start = auto_style.then_some(binding.start);
     let language = crate::tts_routing::Language::of(chapter);
     let select =
@@ -216,7 +217,7 @@ pub(crate) async fn build(
             library::Choices::new()
         };
         return tokio::task::spawn_blocking(move || {
-            assemble_narrator(
+            let outcome = assemble_narrator(
                 &text,
                 &binding,
                 voice,
@@ -227,7 +228,8 @@ pub(crate) async fn build(
                     overrides: &overrides,
                     auto_style,
                 },
-            )
+            );
+            library::preflight(outcome, &library_root, &[])
         })
         .await
         .map_err(|_| ChapterAudioError::ReadFailed);
@@ -324,7 +326,7 @@ pub(crate) async fn build(
     let multirole_style_start = style_start.filter(|_| version.format_version < 4);
     let facts = model_facts(engine, voices, multirole_style_start, select).await?;
     tokio::task::spawn_blocking(move || {
-        assemble_multirole(
+        let outcome = assemble_multirole(
             &text,
             &binding,
             &version.id,
@@ -341,7 +343,8 @@ pub(crate) async fn build(
                 overrides: &overrides,
                 auto_style,
             },
-        )
+        );
+        library::preflight(outcome, &library_root, &characters)
     })
     .await
     .map_err(|_| ChapterAudioError::ReadFailed)

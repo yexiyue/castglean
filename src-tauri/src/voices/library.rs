@@ -182,12 +182,33 @@ mod tests {
     #[test]
     fn qwen_automatic_and_manual_casting_share_reference_limits() {
         for seconds in [0.99, 15.01] {
-            assert!(!supports_duration("qwen", seconds));
+            assert!(!supports_duration("qwen", "1.7b-base", seconds));
         }
         for seconds in [1.0, 15.0] {
-            assert!(supports_duration("qwen", seconds));
+            assert!(supports_duration("qwen", "1.7b-base", seconds));
         }
-        assert!(supports_duration("voxcpm", 15.01));
+        assert!(supports_duration("voxcpm", "2b-q8_0", 15.01));
+    }
+    #[test]
+    fn duration_limits_follow_each_fixed_reference_loader() {
+        for (backend, model, max) in [
+            ("qwen", "0.6b-base", 15.),
+            ("indextts", "2.5", 15.),
+            ("moss", "realtime-1.7b", 10.),
+            ("moss", "nano-candle", 30.),
+            ("voxcpm", "2b-q8_0", 30.),
+            ("omnivoice", "0.6b", 30.),
+            ("cosyvoice3", "0.5b", 30.),
+        ] {
+            assert!(supports_duration(backend, model, 1.));
+            assert!(supports_duration(backend, model, max));
+            for seconds in [0.999, max + 0.001, f64::INFINITY, f64::NAN] {
+                assert!(
+                    !supports_duration(backend, model, seconds),
+                    "{backend}/{model}"
+                );
+            }
+        }
     }
 
     #[test]

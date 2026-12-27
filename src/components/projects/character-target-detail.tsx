@@ -298,6 +298,7 @@ export function CharacterTargetDetail({
   const voiceContent = target ? (
     <>
       <CharacterVoiceAssignment
+        projectRevision={projectRevision}
         projectId={projectId}
         target={target}
         title={title}

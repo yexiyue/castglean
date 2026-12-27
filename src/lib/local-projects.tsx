@@ -76,7 +76,12 @@ export function importModeLocked(session: ImportSession) {
 
 /** open：只进入导入页（文件选择器由页面内的按钮或拖放触发）；drop：进入并接收窗口里松开的路径。 */
 export type ImportRequest =
-  | { kind: "open"; draft?: string; mode?: ImportSession["mode"] }
+  | {
+      kind: "open";
+      clone?: import("./clone-application").CloneChoice;
+      draft?: string;
+      mode?: ImportSession["mode"];
+    }
   | { kind: "drop"; paths: string[]; draft?: string };
 
 type ProjectsState = {

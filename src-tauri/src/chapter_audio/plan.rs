@@ -58,8 +58,9 @@ impl EngineConfig {
 pub(super) struct Reference {
     pub binding_id: String,
     pub binding_revision: u32,
-    /// TaleChime reference/2 includes exact WAV bytes, transcript and description.
+    /// Stable library anchor, even when the selected recording is a snapshot.
     pub id: String,
+    /// Actual recording selected for this unit.
     pub fingerprint: String,
 }
 
@@ -470,6 +471,7 @@ fn collect_occurrences(
 
 struct ResolvedVoice<'a> {
     voice: &'a str,
+    versions: Option<crate::voices::versions::FrozenVersions>,
     supports_style: bool,
     config: UnitConfig,
 }
@@ -527,13 +529,20 @@ fn resolve_voices<'a>(
                     PlanTarget::Group { .. } => &BindingTarget::Narrator,
                 };
                 match input.style.choices.get(owner) {
-                    Some(Ok(config)) if config.reference.as_ref().is_some_and(|r| r.id == *id) => {
+                    Some(Ok(choice))
+                        if choice
+                            .config
+                            .reference
+                            .as_ref()
+                            .is_some_and(|r| r.id == *id) =>
+                    {
                         voices.insert(
                             target.clone(),
                             ResolvedVoice {
                                 voice: id,
                                 supports_style: false,
-                                config: config.clone(),
+                                versions: choice.versions.clone(),
+                                config: choice.config.clone(),
                             },
                         );
                     }
@@ -577,6 +586,7 @@ fn resolve_voices<'a>(
                             target.clone(),
                             ResolvedVoice {
                                 voice,
+                                versions: None,
                                 supports_style: *supports_style,
                                 config: UnitConfig {
                                     reference: None,
@@ -655,7 +665,7 @@ fn assemble_narrator(
             .choices
             .get(&BindingTarget::Narrator)
             .and_then(|v| v.as_ref().ok())
-            .and_then(|v| budget(&v.engine.backend, &v.engine.model))
+            .and_then(|v| budget(&v.config.engine.backend, &v.config.engine.model))
             .is_some(),
         None => false,
     };

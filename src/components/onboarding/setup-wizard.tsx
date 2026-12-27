@@ -78,7 +78,7 @@ import {
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
-import { captureAnalyticsEvent } from "@/lib/telemetry";
+import { captureAnalyticsEvent, type SetupAction } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { SetupModelRow } from "./setup-model-row";
 
@@ -184,22 +184,37 @@ function CheckRow({
 
 export function SetupWizard({
   onComplete,
-  onImportFirstBook,
+  onDestination,
+  firstRun,
+  pending,
+  failed,
 }: {
-  onComplete: () => void;
-  onImportFirstBook: () => void;
+  onComplete: () => Promise<boolean>;
+  onDestination: (action: SetupAction) => void;
+  firstRun: boolean;
+  pending: boolean;
+  failed: boolean;
 }) {
   const { t, i18n } = useLingui();
   const llmFormId = useId();
   const contentRef = useRef<HTMLElement>(null);
   const [step, setStep] = useState<StepIndex>(0);
   const startedTrackedRef = useRef(false);
+  const choicesViewed = useRef(false);
+  useEffect(() => {
+    if (step === 3 && !choicesViewed.current) {
+      choicesViewed.current = true;
+      captureAnalyticsEvent("setup_voice_options_viewed", {
+        first_run: firstRun,
+      });
+    }
+  }, [step, firstRun]);
 
   useEffect(() => {
     if (startedTrackedRef.current) return;
     startedTrackedRef.current = true;
-    captureAnalyticsEvent("setup_started", {});
-  }, []);
+    captureAnalyticsEvent("setup_started", { first_run: firstRun });
+  }, [firstRun]);
 
   useEffect(() => {
     captureAnalyticsEvent("setup_step_viewed", {
@@ -459,6 +474,25 @@ export function SetupWizard({
   const readyCount = allSpeechReadyCount;
 
   const llmCount = llm.snapshot?.connections.length ?? 0;
+  const finishing = useRef(false);
+  const finish = async (action: SetupAction) => {
+    if (pending || finishing.current) return;
+    finishing.current = true;
+    captureAnalyticsEvent("setup_voice_action_selected", {
+      action,
+      first_run: firstRun,
+    });
+    if (await onComplete()) {
+      captureAnalyticsEvent("setup_completed", {
+        action,
+        first_run: firstRun,
+        speech_models_ready: allSpeechReadyCount,
+        llm_configured: llmCount > 0,
+      });
+      onDestination(action);
+    }
+    finishing.current = false;
+  };
   const lowDisk =
     preflight?.diskFreeGb != null && preflight.diskFreeGb < LOW_DISK_GB;
   const displayedCacheDir =
@@ -701,7 +735,9 @@ export function SetupWizard({
                               size="xs"
                               variant={cuda.enabled ? "outline" : "default"}
                               disabled={cuda.busy}
-                              onClick={() => void cuda.setEnabled(!cuda.enabled)}
+                              onClick={() =>
+                                void cuda.setEnabled(!cuda.enabled)
+                              }
                             >
                               {cuda.enabled ? (
                                 <Trans comment="停止用 CUDA 生成新章节，改用 CPU">
@@ -1236,15 +1272,8 @@ export function SetupWizard({
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Button
                     size="lg"
-                    onClick={() => {
-                      captureAnalyticsEvent("setup_completed", {
-                        speech_models_ready: allSpeechReadyCount,
-                        llm_configured: llmCount > 0,
-                        action: "import_first_book",
-                      });
-                      onComplete();
-                      onImportFirstBook();
-                    }}
+                    disabled={pending}
+                    onClick={() => void finish("import_first_book")}
                   >
                     <BookPlusIcon data-icon="inline-start" />
                     <Trans>导入第一本小说</Trans>
@@ -1252,16 +1281,31 @@ export function SetupWizard({
                   <Button
                     size="lg"
                     variant="outline"
-                    onClick={() => {
-                      captureAnalyticsEvent("setup_completed", {
-                        speech_models_ready: allSpeechReadyCount,
-                        llm_configured: llmCount > 0,
-                        action: "enter_library",
-                      });
-                      onComplete();
-                    }}
+                    disabled={pending}
+                    onClick={() => void finish("enter_library")}
                   >
                     <Trans>进入书架</Trans>
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">
+                    <Trans>也可以先选声音</Trans>
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => void finish("create_voice")}
+                  >
+                    <Trans>创建自己的声音</Trans>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => void finish("official_voices")}
+                  >
+                    <Trans>获取官方音色</Trans>
                   </Button>
                 </div>
               </div>
@@ -1273,11 +1317,16 @@ export function SetupWizard({
           <Button
             type="button"
             variant="ghost"
-            disabled={step === 0}
+            disabled={pending || step === 0}
             onClick={() => goToStep(Math.max(0, step - 1) as StepIndex)}
           >
             <Trans>上一步</Trans>
           </Button>
+          {failed && (
+            <p className="text-sm text-destructive" role="alert">
+              <Trans>未能保存初始设置，请重试。</Trans>
+            </p>
+          )}
           {step < 3 ? (
             <div className="flex items-center gap-2">
               <Button
@@ -1287,6 +1336,7 @@ export function SetupWizard({
                 className="text-muted-foreground"
                 onClick={() => {
                   captureAnalyticsEvent("setup_skipped", {
+                    first_run: firstRun,
                     step: step + 1,
                     step_name: STEP_NAMES[step],
                   });
@@ -1306,14 +1356,8 @@ export function SetupWizard({
           ) : (
             <Button
               type="button"
-              onClick={() => {
-                captureAnalyticsEvent("setup_completed", {
-                  speech_models_ready: allSpeechReadyCount,
-                  llm_configured: llmCount > 0,
-                  action: "finish",
-                });
-                onComplete();
-              }}
+              disabled={pending}
+              onClick={() => void finish("finish")}
             >
               <Trans>完成设置</Trans>
             </Button>

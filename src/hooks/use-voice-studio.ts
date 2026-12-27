@@ -147,12 +147,19 @@ export function useVoiceStudio() {
     request: StudioRequest,
     origin: DesignOrigin | null = null,
     scope?: string,
+    retryId?: number,
   ) => {
     const identity =
       scope && request.kind === "audition"
         ? `studio:audition:${JSON.stringify([scope, request.backend, request.model, request.voice])}`
         : `studio:${request.kind}`;
-    return operations.start(identity, request, origin, scope);
+    return operations.start(
+      identity,
+      request,
+      origin,
+      scope,
+      retryId === undefined ? undefined : operations.previews.retry(retryId),
+    );
   };
   return {
     ...snapshot,

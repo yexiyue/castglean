@@ -6,10 +6,11 @@ test("reference-description-assist", async ({ flowBrowser: browser }) => {
   page.setDefaultTimeout(20000);
   try {
     await page.goto("http://localhost:1437/voices/new?fixture=desktop");
-    await page.getByRole("tab", { name: "参考录音" }).click();
+    await page.getByRole("tab", { name: "音色克隆" }).click();
 
     // Empty description: picking audio triggers local analysis and auto-fills description.
     await page.getByRole("button", { name: "选择参考音频" }).click();
+    await page.getByText("声音特征与描述选项").click();
     await page.getByText("听感估计").waitFor();
     const descriptionInput = page.getByLabel("声音描述");
     await page.waitForFunction(() => {

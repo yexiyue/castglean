@@ -31,10 +31,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if matches!(a[1].as_str(), "design" | "prepare-design") {
         return design::run(&r, &a[2], o.device, a[1] == "prepare-design").await;
     }
+    if std::env::var("HF_HUB_OFFLINE").as_deref() == Ok("1")
+        && r.resource_status(&a[1], Some(&a[2])).await? != talechime::ResourceStatus::Ready
+    {
+        return Err("missing local model resources for offline synthesis".into());
+    }
     o.voices = Some(data.join(talechime::VOICE_LIBRARY_DIR));
     let mut refs = std::collections::HashMap::new();
-    if (a[1] == "qwen" && a[2] == "1.7b-base")
-        || (a[1] == "voxcpm" && std::path::Path::new("references.tsv").is_file())
+    if (a[1] == "qwen" && matches!(a[2].as_str(), "0.6b-base" | "1.7b-base"))
+        || (std::path::Path::new("references.tsv").is_file()
+            && r.capabilities_for(&a[1], Some(&a[2]))?.cloning)
     {
         let studio =
             talechime::VoiceStudio::at_registry(&r, data.join(talechime::VOICE_LIBRARY_DIR))?;

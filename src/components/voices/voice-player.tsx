@@ -18,6 +18,7 @@ import {
 } from "@/lib/voice-playback";
 
 const PlayerContext = createContext<{
+  suspendForRecording: () => () => void;
   play: (
     id: string,
     label: string,
@@ -41,6 +42,7 @@ const PlayerContext = createContext<{
   stopInline: (owner: string) => void;
   stop: () => Promise<void>;
 }>({
+  suspendForRecording: () => () => {},
   play: async () => {},
   toggle: async () => {},
   activeId: null,
@@ -115,6 +117,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
       ),
   );
   const playbackRequest = useRef(0);
+  const captureLock = useRef<symbol | null>(null);
   const media = source?.playback?.media;
   const [playingMedia, setPlayingMedia] = useState<HTMLAudioElement | null>(
     null,
@@ -153,12 +156,20 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
   );
   const context = useMemo(
     () => ({
+      suspendForRecording: () => {
+        const key = Symbol();
+        captureLock.current = key;
+        return () => {
+          if (captureLock.current === key) captureLock.current = null;
+        };
+      },
       play: async (
         id: string,
         label: string,
         transcript?: string,
         onStarted?: () => void,
       ) => {
+        if (captureLock.current) return;
         playbackRequest.current++;
         ownerRef.current = null;
         // 同一时间至多一个音源：开始试听前暂停整章播放。
@@ -166,6 +177,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         await playback.play(id, label, transcript, true, onStarted);
       },
       toggle: async (id: string, label: string, transcript?: string) => {
+        if (captureLock.current) return;
         playbackRequest.current++;
         ownerRef.current = null;
         pauseChapterPlayback();
@@ -181,6 +193,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         label: string,
         onStarted?: () => void,
       ) => {
+        if (captureLock.current) return;
         const sameOwner = ownerRef.current === owner;
         ownerRef.current = owner;
         pauseChapterPlayback();

@@ -5,6 +5,13 @@ use std::io::{Read, Seek};
 const MAX_PEAKS: usize = 1024;
 
 pub(crate) fn extract(input: impl Read + Seek) -> Result<VoiceWaveform, String> {
+    extract_while(input, || false)
+}
+
+pub(super) fn extract_while(
+    input: impl Read + Seek,
+    cancelled: impl Fn() -> bool,
+) -> Result<VoiceWaveform, String> {
     let mut reader = hound::WavReader::new(input).map_err(|e| e.to_string())?;
     let spec = reader.spec();
     if spec.channels == 0 || spec.sample_rate == 0 {
@@ -17,8 +24,11 @@ pub(crate) fn extract(input: impl Read + Seek) -> Result<VoiceWaveform, String> 
     let bins = frames.min(MAX_PEAKS);
     let mut peaks = vec![0.0f32; bins];
     let expected = frames * usize::from(spec.channels);
-    let mut count = 0;
+    let mut count = 0usize;
     let mut push = |sample: f32| -> Result<(), String> {
+        if count.is_multiple_of(32768) && cancelled() {
+            return Err("cancelled".into());
+        }
         if !sample.is_finite() || count >= expected {
             return Err("invalid audio samples".into());
         }

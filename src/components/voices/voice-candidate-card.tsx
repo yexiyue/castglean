@@ -40,9 +40,13 @@ export function VoiceCandidateCard({
   action = null,
   failure = null,
   onSave,
+  unverified = false,
+  onOriginal,
   onRemove,
   children,
   footerActions,
+  saveAlternative,
+  referenceUse,
   auditionResults,
   auditionOpen: controlledAuditionOpen,
   onAuditionOpenChange,
@@ -54,9 +58,13 @@ export function VoiceCandidateCard({
   action?: CandidateAction | null;
   failure?: CandidateAction | null;
   onSave?: () => void;
+  unverified?: boolean;
+  onOriginal?: () => void;
   onRemove?: (onRemoved: () => void) => Promise<boolean>;
   children?: ReactNode;
   footerActions?: ReactNode;
+  saveAlternative?: ReactNode;
+  referenceUse?: "added" | "review";
   auditionResults?: ReactNode;
   auditionOpen?: boolean;
   onAuditionOpenChange?: (open: boolean) => void;
@@ -119,9 +127,16 @@ export function VoiceCandidateCard({
           </CardDescription>
         )}
         <CardAction>
-          <StatusIndicator tone={saved ? "success" : "idle"} role="status">
+          <StatusIndicator
+            tone={saved || referenceUse === "added" ? "success" : "idle"}
+            role="status"
+          >
             {saved ? (
               <Trans comment="候选已经正式保存到音色库">已保存到音色库</Trans>
+            ) : referenceUse === "review" ? (
+              <Trans>版本试听候选</Trans>
+            ) : referenceUse === "added" ? (
+              <Trans>已添加为参考</Trans>
             ) : (
               <Trans comment="候选还未正式保存">尚未保存</Trans>
             )}
@@ -134,6 +149,7 @@ export function VoiceCandidateCard({
         </p>
         <InlineVoicePreview
           audioId={candidate.audio}
+          onStarted={onOriginal}
           duration={candidate.voice.duration}
           name={candidate.voice.name}
           label={t({
@@ -142,6 +158,15 @@ export function VoiceCandidateCard({
           })}
           disabled={disabled}
         />
+        {unverified && !referenceUse && (
+          <p className="text-xs text-muted-foreground">
+            {saved ? (
+              <Trans>参考录音已保存，尚未验证合成效果。</Trans>
+            ) : (
+              <Trans>尚未验证合成效果，可先保存参考录音。</Trans>
+            )}
+          </p>
+        )}
         {(children || auditionResults) && (
           <div
             data-slot="candidate-auditions-section"
@@ -216,7 +241,7 @@ export function VoiceCandidateCard({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {saved ? (
+          {saved || referenceUse === "review" ? (
             <Link
               to="/voices"
               search={{ library: "library" }}
@@ -233,11 +258,14 @@ export function VoiceCandidateCard({
             >
               {failure === "save" ? (
                 <Trans comment="重新保存失败的音色候选">重试保存</Trans>
+              ) : referenceUse === "added" ? (
+                <Trans>另存为新音色</Trans>
               ) : (
                 <Trans comment="将候选正式加入个人音色库">保存到音色库</Trans>
               )}
             </Button>
           )}
+          {saveAlternative}
           <AlertDialog
             open={confirmRemove}
             onOpenChange={(open) => {
@@ -269,7 +297,7 @@ export function VoiceCandidateCard({
                   </Trans>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {saved ? (
+                  {saved || referenceUse ? (
                     <Trans>
                       只移除当前候选，已保存的音色仍保留在音色库中。
                     </Trans>

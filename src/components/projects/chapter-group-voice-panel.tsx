@@ -11,6 +11,7 @@ import {
   type ByteRange,
   type Chapter,
   commands,
+  type FrozenVersions,
   type GroupVoiceSetting,
   type Segment,
   type VoiceRef,
@@ -39,7 +40,10 @@ export function ChapterGroupVoicePanel({
   segment: Segment;
   stale: boolean;
   onSaved: () => Promise<void>;
-  renderStyle: (voice: VoiceRef | null) => ReactNode;
+  renderStyle: (
+    voice: VoiceRef | null,
+    versions?: FrozenVersions | null,
+  ) => ReactNode;
 }) {
   const { t } = useLingui();
   const sharedVoiceId = useId();
@@ -278,7 +282,10 @@ export function ChapterGroupVoicePanel({
   );
   return (
     <>
-      {renderStyle(effectiveVoice ?? fallback ?? null)}
+      {renderStyle(
+        effectiveVoice ?? fallback ?? null,
+        !effectiveVoice && fallback ? narrator?.cloneRoute?.versions : null,
+      )}
       <Separator />
       {panel}
     </>

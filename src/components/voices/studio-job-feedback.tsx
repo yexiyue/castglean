@@ -25,6 +25,8 @@ export function StudioJobFeedback({
   onCancel,
   onRetry,
   onDismiss,
+  onStarted,
+  resultActions,
 
   compact,
 }: {
@@ -34,6 +36,8 @@ export function StudioJobFeedback({
   onCancel?: () => void;
   onRetry?: () => void;
   onDismiss?: () => void;
+  onStarted?: () => void;
+  resultActions?: import("react").ReactNode;
 
   compact?: {
     anchor?: Ref<HTMLDivElement>;
@@ -202,6 +206,7 @@ export function StudioJobFeedback({
       {job.state === "Succeeded" && job.audio && (
         <InlineVoicePreview
           audioId={job.audio}
+          onStarted={onStarted}
           name={displayName}
           label={t({
             comment: "播放音色任务生成的音频",
@@ -210,6 +215,7 @@ export function StudioJobFeedback({
           disabled={busy}
         />
       )}
+      {resultActions}
       {job.state === "Failed" &&
         (compact ? (
           <p role="alert" className="text-xs text-destructive">

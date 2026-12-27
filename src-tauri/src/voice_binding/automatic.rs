@@ -109,7 +109,7 @@ pub(crate) async fn commit_cast(
             .and_then(|binding| binding.clone_route.as_ref());
         let clone_route = pool.selected_route(change.voice, saved)?;
         let edit = store::BindingEdit::Bind {
-            clone_route,
+            clone_route: clone_route.map(Box::new),
             voice: change.voice.clone(),
             origin: BindingOrigin::Automatic {
                 run_id: run_id.into(),

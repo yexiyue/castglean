@@ -16,6 +16,7 @@ import type {
   ByteRange,
   Chapter,
   Character,
+  FrozenVersions,
   Segment,
   VoiceRef,
 } from "@/lib/bindings";
@@ -120,7 +121,10 @@ export function ChapterInspector({
       ? inspectedUnit.range
       : (segment?.range ?? inspectedUnit?.range);
 
-  function renderStyle(boundVoice: VoiceRef | null) {
+  function renderStyle(
+    boundVoice: VoiceRef | null,
+    versions?: FrozenVersions | null,
+  ) {
     if (!range || !narrationStyles.ready) return null;
     const voice = narrator ? narratorVoice : boundVoice;
     const model = voice?.kind === "preset" ? voice : inspectedUnit?.model;
@@ -132,6 +136,9 @@ export function ChapterInspector({
           narrationStyles={narrationStyles}
           analyzedCue={segment?.cue}
           useAnalysis={!narrator && autoStyle}
+          libraryId={voice?.kind === "library" ? voice.id : undefined}
+          narratorProject={narrator ? projectId : undefined}
+          versions={narrator ? undefined : versions}
           model={model}
         />
       </>

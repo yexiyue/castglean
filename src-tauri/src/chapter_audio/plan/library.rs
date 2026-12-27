@@ -2,10 +2,16 @@
 use super::*;
 use crate::engine::{EngineState, ModelEntry, ResourceState};
 use crate::voice_binding::CloneRoute;
+use crate::voices::versions::FrozenVersions;
 use sea_orm::ConnectionTrait;
 
 type Failure = (ChapterAudioBlockerKind, String);
-pub(super) type Choices = HashMap<BindingTarget, Result<UnitConfig, Failure>>;
+pub(super) type Choices = HashMap<BindingTarget, Result<Choice, Failure>>;
+
+pub(super) struct Choice {
+    pub config: UnitConfig,
+    pub versions: Option<FrozenVersions>,
+}
 
 fn validate(
     binding: &BindingView,
@@ -13,7 +19,6 @@ fn validate(
     entry: Option<&ModelEntry>,
     revision: Option<&str>,
     device: Result<InferenceDevice, ChapterAudioBlockerKind>,
-    asset: Option<&talechime::VoiceAsset>,
 ) -> Result<UnitConfig, Failure> {
     let detail = || {
         format!(
@@ -32,17 +37,13 @@ fn validate(
     {
         return Err(unavailable());
     }
-    let asset = asset
-        .filter(|a| {
-            route.matches_reference(a)
-                && matches!(&binding.voice,Some(VoiceRef::Library{id}) if id==a.id())
-        })
-        .ok_or_else(|| {
-            (
-                ChapterAudioBlockerKind::VoiceMissing,
-                "参考录音或转写缺失或已更改，请重新试听确认".into(),
-            )
-        })?;
+    let Some(VoiceRef::Library { id }) = &binding.voice else {
+        return Err((
+            ChapterAudioBlockerKind::VoiceMissing,
+            "请重新选择克隆音色".into(),
+        ));
+    };
+    // Only the planned units tell us which files are actually needed.
     Ok(UnitConfig {
         narration: None,
         engine: EngineConfig {
@@ -52,8 +53,8 @@ fn validate(
             device,
         },
         reference: Some(Reference {
-            id: asset.id().into(),
-            fingerprint: asset.fingerprint().into(),
+            id: id.clone(),
+            fingerprint: route.fingerprint.clone(),
             binding_id: binding.binding_id.clone(),
             binding_revision: binding.revision,
         }),
@@ -76,10 +77,10 @@ pub(super) async fn resolve(
         .iter()
         .filter(|b| used.contains(&b.target))
         .filter_map(|binding| {
-            let VoiceRef::Library { id } = binding.voice.as_ref()? else {
+            let VoiceRef::Library { .. } = binding.voice.as_ref()? else {
                 return None;
             };
-            Some((binding, id, binding.clone_route.as_ref()?))
+            Some((binding, binding.clone_route.as_ref()?))
         })
         .collect();
     if requested.is_empty() {
@@ -95,20 +96,18 @@ pub(super) async fn resolve(
             cloning
                 && requested
                     .iter()
-                    .any(|(_, _, c)| c.backend == backend && c.model == model)
+                    .any(|(_, c)| c.backend == backend && c.model == model)
         },
     )
     .await
     .map_err(|_| ChapterAudioError::ReadFailed)?;
-    let library = talechime::VoiceLibrary::open(engine.voice_library_root()).ok();
     Ok(requested
         .into_iter()
-        .map(|(binding, id, c)| {
+        .map(|(binding, c)| {
             let entry = entries
                 .iter()
                 .find(|e| e.backend == c.backend && e.model == c.model);
             let revision = crate::engine::catalog::text_revision(&registry, &c.backend, &c.model);
-            let asset = library.as_ref().and_then(|l| l.get(id).ok());
             (
                 binding.target.clone(),
                 validate(
@@ -119,8 +118,11 @@ pub(super) async fn resolve(
                     entry
                         .ok_or(ChapterAudioBlockerKind::ResourceNotReady)
                         .and_then(|e| select(&binding.target, e, &c.revision)),
-                    asset.as_ref(),
-                ),
+                )
+                .map(|config| Choice {
+                    config,
+                    versions: c.versions.clone(),
+                }),
             )
         })
         .collect())
@@ -136,7 +138,16 @@ impl UnitConfig {
         binding.binding_id == reference.binding_id
             && binding.revision == reference.binding_revision
             && matches!(&binding.voice, Some(VoiceRef::Library{id}) if id==&reference.id)
-            && route.fingerprint == reference.fingerprint
+            && route.versions.as_ref().map_or_else(
+                || route.fingerprint == reference.fingerprint,
+                |versions| {
+                    versions.default_version == reference.fingerprint
+                        || versions
+                            .mappings
+                            .iter()
+                            .any(|mapping| mapping.version == reference.fingerprint)
+                },
+            )
             && route.matches_model(
                 &self.engine.backend,
                 &self.engine.model,
@@ -159,10 +170,84 @@ impl Reference {
         &self,
         library: &talechime::VoiceLibrary,
     ) -> Result<talechime::VoiceCandidate, String> {
-        library
-            .load_reference(&self.id, &self.fingerprint)
+        crate::voices::versions::load(library, &self.id, &self.fingerprint)
             .map_err(|_| "missing, changed or corrupt voice reference".into())
     }
+}
+
+/// Validate each selected recording once per backend, after overrides and
+/// whitespace filtering. The SDK candidate ID may be the content fingerprint.
+fn reference_blockers(
+    plan: &Plan,
+    root: &std::path::Path,
+    characters: &[Character],
+) -> Vec<ChapterAudioBlocker> {
+    let library = std::cell::LazyCell::new(|| talechime::VoiceLibrary::open(root).ok());
+    let mut checked = HashMap::new();
+    let mut blockers: Vec<ChapterAudioBlocker> = Vec::new();
+    let mut reported = HashMap::new();
+    let names = names_of(characters);
+    for unit in &plan.units {
+        let Some(config) = &unit.config else { continue };
+        let Some(reference) = &config.reference else {
+            continue;
+        };
+        let key = (
+            &reference.id,
+            &reference.fingerprint,
+            &config.engine.backend,
+            &config.engine.model,
+        );
+        let valid = checked.entry(key).or_insert_with(|| {
+            library
+                .as_ref()
+                .and_then(|lib| reference.candidate(lib).ok())
+                .is_some_and(|candidate| {
+                    let asset = candidate.asset();
+                    asset.fingerprint() == reference.fingerprint
+                        && crate::voices::supports_reference(
+                            &config.engine.backend,
+                            &config.engine.model,
+                            asset,
+                        )
+                })
+        });
+        if !*valid {
+            let index = *reported
+                .entry((&unit.target, key))
+                .or_insert(blockers.len());
+            if let Some(blocker) = blockers.get_mut(index) {
+                blocker.count += 1;
+                continue;
+            }
+            blockers.push(ChapterAudioBlocker {
+                kind: ChapterAudioBlockerKind::VoiceMissing,
+                count: 1,
+                line: unit.line,
+                range: Some(unit.range.clone()),
+                segment_id: Some(unit.segment_id.clone()),
+                group_id: unit.target.group_id().map(str::to_owned),
+                character_id: unit.target.character_id().map(str::to_owned),
+                character_name: unit.target.display_name(&names),
+                detail: Some("所选参考版本缺失、已损坏或不适用于该模型，请重新试听确认".into()),
+            });
+        }
+    }
+    blockers
+}
+
+pub(super) fn preflight(
+    outcome: Outcome,
+    root: &std::path::Path,
+    characters: &[Character],
+) -> Outcome {
+    if let Outcome::Ready(plan) = &outcome {
+        let blockers = reference_blockers(plan, root, characters);
+        if !blockers.is_empty() {
+            return Outcome::Blocked(blockers);
+        }
+    }
+    outcome
 }
 
 /// Called under the SQLite writer lock for generation, derivation and resume.
@@ -173,7 +258,7 @@ pub(in crate::chapter_audio) async fn recheck(
     engine: &EngineState,
     plan: &Plan,
 ) -> Result<(), ChapterAudioError> {
-    let mut expected = HashMap::new();
+    let mut expected = HashMap::<BindingTarget, Vec<&UnitConfig>>::new();
     let mut groups = None;
     for unit in &plan.units {
         let Some(config) = unit.config.as_ref().filter(|c| c.reference.is_some()) else {
@@ -200,12 +285,7 @@ pub(in crate::chapter_audio) async fn recheck(
                 BindingTarget::Narrator
             }
         };
-        if expected
-            .insert(owner, config)
-            .is_some_and(|old| old != config)
-        {
-            return Err(ChapterAudioError::Conflict);
-        }
+        expected.entry(owner).or_default().push(config);
     }
     if expected.is_empty() {
         return Ok(());
@@ -213,13 +293,26 @@ pub(in crate::chapter_audio) async fn recheck(
     let bindings = crate::voice_binding::project_bindings(db, project).await?;
     let used = expected.keys().cloned().collect();
     let current = resolve(engine, &bindings, &used, |target, _, _| {
-        Ok(expected[target].engine.device)
+        Ok(expected[target][0].engine.device)
     })
     .await?;
-    if expected
-        .into_iter()
-        .any(|(owner, config)| current.get(&owner).and_then(|c| c.as_ref().ok()) != Some(config))
-    {
+    for (owner, configs) in expected {
+        let Some(Ok(choice)) = current.get(&owner) else {
+            return Err(ChapterAudioError::Conflict);
+        };
+        let binding = bindings
+            .iter()
+            .find(|b| b.target == owner)
+            .ok_or(ChapterAudioError::Conflict)?;
+        if configs.iter().any(|config| {
+            config.engine != choice.config.engine
+                || config.style != choice.config.style
+                || !config.matches_binding(binding)
+        }) {
+            return Err(ChapterAudioError::Conflict);
+        }
+    }
+    if !reference_blockers(plan, &engine.voice_library_root(), &[]).is_empty() {
         return Err(ChapterAudioError::Conflict);
     }
     Ok(())
@@ -230,6 +323,9 @@ mod tests {
     use super::*;
     use crate::engine::ModelCapabilities;
     fn wav(sample: i16) -> Vec<u8> {
+        wav_with_samples(sample, 24000)
+    }
+    fn wav_with_samples(sample: i16, samples: usize) -> Vec<u8> {
         let mut bytes = std::io::Cursor::new(Vec::new());
         let mut writer = hound::WavWriter::new(
             &mut bytes,
@@ -241,7 +337,7 @@ mod tests {
             },
         )
         .unwrap();
-        for _ in 0..24000 {
+        for _ in 0..samples {
             writer.write_sample(sample).unwrap();
         }
         writer.finalize().unwrap();
@@ -264,6 +360,7 @@ mod tests {
         assert!(create(1, "   ").is_err());
         let asset = create(1, "公开测试短句").unwrap();
         let choice = CloneRoute {
+            versions: None,
             backend: "qwen".into(),
             model: "1.7b-base".into(),
             revision: "rev".into(),
@@ -302,23 +399,21 @@ mod tests {
             resource: ResourceState::Ready,
             unavailable_reason: None,
         };
-        let check = |entry: &ModelEntry, asset: &talechime::VoiceAsset| {
+        let check = |entry: &ModelEntry| {
             validate(
                 &binding,
                 &choice,
                 Some(entry),
                 Some("rev"),
                 Ok(InferenceDevice::Cpu),
-                Some(asset),
             )
         };
-        let config = check(&entry, &asset).unwrap();
+        let config = check(&entry).unwrap();
         let reference = config.reference.as_ref().unwrap();
         library
             .describe(asset.id(), Some("编辑后的显示说明"))
             .unwrap();
-        let edited = library.get(asset.id()).unwrap();
-        assert!(check(&entry, &edited).is_ok());
+        assert!(config.matches_binding(&binding));
         assert_eq!(
             reference.candidate(&library).unwrap().asset().fingerprint(),
             asset.fingerprint()
@@ -330,7 +425,6 @@ mod tests {
                 Some(&entry),
                 Some("other"),
                 Ok(InferenceDevice::Cpu),
-                Some(&asset)
             )
             .is_err()
         );
@@ -341,29 +435,105 @@ mod tests {
                 Some(&entry),
                 Some("rev"),
                 Ok(InferenceDevice::Metal),
-                Some(&asset)
             )
             .is_err()
         );
         entry.capabilities.reference_cloning = false;
-        assert!(check(&entry, &asset).is_err());
+        assert!(check(&entry).is_err());
         entry.capabilities.reference_cloning = true;
         entry.available_devices.clear();
-        assert!(check(&entry, &asset).is_err());
+        assert!(check(&entry).is_err());
         entry.available_devices.push(InferenceDevice::Cpu);
         entry.resource = ResourceState::Missing { missing_bytes: 1. };
-        assert!(check(&entry, &asset).is_err());
-        entry.resource = ResourceState::Ready;
+        assert!(check(&entry).is_err());
         for (sample, text) in [(1, "转写改变"), (2, "公开测试短句")] {
             library.remove("voice-a").unwrap();
             assert!(reference.candidate(&library).is_err());
-            let replacement = create(sample, text).unwrap();
-            assert!(matches!(
-                check(&entry, &replacement),
-                Err((ChapterAudioBlockerKind::VoiceMissing, _))
-            ));
+            create(sample, text).unwrap();
             assert!(reference.candidate(&library).is_err());
         }
+    }
+
+    #[test]
+    fn preflight_checks_only_spoken_versions_and_rejects_bad_audio() {
+        let root = tempfile::tempdir().unwrap();
+        let library = talechime::VoiceLibrary::open(root.path()).unwrap();
+        let make = |id: &str, samples| {
+            library
+                .create(
+                    id,
+                    "测试",
+                    &wav_with_samples(500, samples),
+                    "公开测试短句",
+                    None,
+                    talechime::VoiceSource::Imported,
+                )
+                .unwrap()
+        };
+        let good = make("voice-a", 24000);
+        let short = make("voice-b", 12000);
+        let unit = |id: &str, fingerprint: &str, start| {
+            let mut config = UnitConfig::fixture();
+            config.engine.backend = "qwen".into();
+            config.engine.model = "1.7b-base".into();
+            config.reference = Some(Reference {
+                binding_id: "binding".into(),
+                binding_revision: 1,
+                id: id.into(),
+                fingerprint: fingerprint.into(),
+            });
+            PlannedUnit {
+                segment_id: format!("s{start}"),
+                range: ByteRange {
+                    start,
+                    end: start + 3,
+                },
+                line: 0,
+                target: BindingTarget::Narrator.into(),
+                voice: id.into(),
+                config: Some(config),
+            }
+        };
+        let mut plan = Plan {
+            source_id: "source".into(),
+            source_sha256: "sha".into(),
+            version_id: None,
+            units: vec![unit(good.id(), good.fingerprint(), 0)],
+        };
+        let check = |plan: &Plan| reference_blockers(plan, library.root(), &[]);
+        assert!(check(&plan).is_empty());
+        plan.units.push(unit(good.id(), &"f".repeat(64), 3));
+        plan.units.push(unit(short.id(), short.fingerprint(), 6));
+        let blocked = check(&plan);
+        assert_eq!(blocked.len(), 2);
+        assert_eq!(blocked[0].range.as_ref(), Some(&plan.units[1].range));
+        assert_eq!(blocked[1].range.as_ref(), Some(&plan.units[2].range));
+        plan.units[1].config = None;
+        let route = &mut plan.units[2].config.as_mut().unwrap().engine;
+        route.backend = "voxcpm".into();
+        route.model = "2b-q8_0".into();
+        // VoxCPM also uses the shared decoder's one-second minimum.
+        assert_eq!(check(&plan).len(), 1);
+        plan.units[2].config = None;
+        let longer = make("voice-c", 16 * 24000);
+        for (start, model) in [(9, "nano-candle"), (12, "realtime-1.7b")] {
+            let mut next = unit(longer.id(), longer.fingerprint(), start);
+            let route = &mut next.config.as_mut().unwrap().engine;
+            route.backend = "moss".into();
+            route.model = model.into();
+            plan.units.push(next);
+        }
+        let blocked = check(&plan);
+        assert_eq!(blocked.len(), 1);
+        assert_eq!(blocked[0].range.as_ref(), Some(&plan.units[4].range));
+        plan.units.pop();
+        assert!(check(&plan).is_empty());
+        std::fs::write(
+            library.root().join(good.id()).join("reference.wav"),
+            b"broken",
+        )
+        .unwrap();
+        assert_eq!(check(&plan).len(), 1);
     }
 
     #[tokio::test]

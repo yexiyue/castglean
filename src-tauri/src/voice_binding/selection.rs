@@ -27,6 +27,13 @@ pub(crate) enum ManualBindingEdit {
         backend: String,
         model: String,
     },
+    BindVersions {
+        voice: VoiceRef,
+        backend: String,
+        model: String,
+        expected: u32,
+        emotions: bool,
+    },
     Unbind,
 }
 
@@ -46,6 +53,21 @@ pub(crate) enum BindingAdoptionSource {
     },
 }
 
+// Both user-confirmed paths resolve against the same catalog snapshot as
+// the write. Publish only after commit, never from the receipt replay path.
+fn application<'a>(view: &'a CatalogView, edit: &BindingEdit) -> Option<(String, &'a str, bool)> {
+    match edit {
+        BindingEdit::Bind {
+            voice: voice @ VoiceRef::Library { id },
+            clone_route,
+            ..
+        } => view
+            .fingerprint(voice)
+            .map(|fp| (id.clone(), fp, clone_route.is_some())),
+        _ => None,
+    }
+}
+
 pub(super) async fn manual(
     app: &tauri::AppHandle,
     write: BindingWrite<'_>,
@@ -58,6 +80,12 @@ pub(super) async fn manual(
         return Ok(receipt);
     }
     let origin = BindingOrigin::Manual;
+    let (expected, emotions) = match &edit {
+        ManualBindingEdit::BindVersions {
+            expected, emotions, ..
+        } => (Some(*expected), *emotions),
+        _ => (None, false),
+    };
     let edit = match edit {
         ManualBindingEdit::Bind { voice } => BindingEdit::Bind {
             voice,
@@ -68,6 +96,12 @@ pub(super) async fn manual(
             voice,
             backend,
             model,
+        }
+        | ManualBindingEdit::BindVersions {
+            voice,
+            backend,
+            model,
+            ..
         } => {
             let VoiceRef::Library { id } = &voice else {
                 return Err(BindingError::InvalidVoiceRef);
@@ -79,19 +113,41 @@ pub(super) async fn manual(
                 .state::<EngineState>()
                 .registry()
                 .map_err(|_| BindingError::ReadFailed)?;
-            let route = CloneRoute::confirm(&registry, &asset, &backend, &model)?;
+            let versions = crate::voices::versions::freeze_for_binding(
+                app.clone(),
+                asset.clone(),
+                expected,
+                emotions,
+                backend.clone(),
+                model.clone(),
+            )
+            .await
+            .map_err(|e| {
+                if e == "conflict" {
+                    BindingError::Conflict
+                } else {
+                    BindingError::InvalidVoiceRef
+                }
+            })?;
+            let route =
+                CloneRoute::confirm_versions(&registry, &asset, &backend, &model, versions)?;
             BindingEdit::Bind {
                 voice,
-                clone_route: Some(route),
+                clone_route: Some(Box::new(route)),
                 origin,
             }
         }
         ManualBindingEdit::Unbind => BindingEdit::Unbind { origin },
     };
     let catalog = catalog::read(app.clone()).await?;
-    write
-        .apply(db.inner(), &CatalogView::from_snapshot(&catalog), edit)
-        .await
+    let view = CatalogView::from_snapshot(&catalog);
+    let application = application(&view, &edit);
+    let narrator = matches!(write.target, BindingTarget::Narrator);
+    let result = write.apply(db.inner(), &view, edit).await?;
+    if let Some((id, fingerprint, confirmed)) = application {
+        crate::telemetry::cloning::applied(app, &id, fingerprint, narrator, confirmed);
+    }
+    Ok(result)
 }
 
 impl BindingAdoptionSource {
@@ -252,9 +308,11 @@ pub(super) async fn adopt(
     };
     let edit = BindingEdit::Bind {
         voice,
-        clone_route,
+        clone_route: clone_route.map(Box::new),
         origin: BindingOrigin::Suggestion { run_id },
     };
+    let application = application(&view, &edit);
+    let narrator = matches!(write.target, BindingTarget::Narrator);
     let result = write.apply_locked(&tx, &view, edit).await?;
     if let Some(clip) = &artifact {
         tts_routing::adoption(&tx, clip)
@@ -262,6 +320,9 @@ pub(super) async fn adopt(
             .map_err(|_| BindingError::WriteFailed)?;
     }
     tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
+    if let Some((id, fingerprint, confirmed)) = application {
+        crate::telemetry::cloning::applied(app, &id, fingerprint, narrator, confirmed);
+    }
     if artifact.is_some() {
         tts_routing::preferences_changed(app);
     }

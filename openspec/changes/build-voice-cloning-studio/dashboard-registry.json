@@ -1,0 +1,23 @@
+{
+  "project": 844644,
+  "dashboardId": 2564640,
+  "version": 4,
+  "series": [
+    {
+      "key": "L1/rate",
+      "id": 16027212
+    },
+    {
+      "key": "L2/rate",
+      "id": 16027213
+    },
+    {
+      "key": "L3/rate",
+      "id": 16027214
+    },
+    {
+      "key": "L4/rate",
+      "id": 16027215
+    }
+  ]
+}

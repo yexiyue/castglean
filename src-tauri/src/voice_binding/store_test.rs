@@ -185,6 +185,7 @@ async fn library_only_cast_persists_one_clone_route_for_narration_and_fallback()
             device: crate::engine::InferenceDevice::Cpu,
 
             route: crate::voice_binding::CloneRoute {
+                versions: None,
                 fingerprint: "a".repeat(64),
                 backend: backend.into(),
                 model: "base".into(),
@@ -901,15 +902,16 @@ async fn references_span_projects_and_match_exact_voices() {
 async fn library_route_is_explicit_persistent_and_revision_guarded() -> anyhow::Result<()> {
     let (root, db) = fixture_with_character("confirmed").await;
     let route = CloneRoute {
+        versions: None,
         fingerprint: "c".repeat(64),
         backend: "qwen".into(),
         model: "1.7b-base".into(),
         revision: "frozen-revision".into(),
     };
-    let edit = |clone_route| BindingEdit::Bind {
+    let edit = |clone_route: Option<CloneRoute>| BindingEdit::Bind {
         voice: library_voice(),
         origin: BindingOrigin::Manual,
-        clone_route,
+        clone_route: clone_route.map(Box::new),
     };
     let target = BindingTarget::Narrator;
     let command = || uuid::Uuid::new_v4().to_string();
@@ -1031,5 +1033,62 @@ async fn binding_rows_use_one_format_and_reverse_queries_reject_corrupt_routes()
             BindingError::InvalidData
         );
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn reference_versions_survive_binding_replay_reopen_and_v3_downgrade_guard()
+-> anyhow::Result<()> {
+    use crate::voices::versions::{FrozenVersions, ReferenceMapping};
+    let (root, db) = fixture_with_character("confirmed").await;
+    let frozen = FrozenVersions {
+        revision: 5,
+        default_version: "a".repeat(64),
+        mappings: vec![ReferenceMapping {
+            cue: crate::chapter_audio::NarrationCue::Anger,
+            version: "b".repeat(64),
+        }],
+    };
+    let route = CloneRoute {
+        versions: Some(frozen),
+        fingerprint: "c".repeat(64),
+        backend: "qwen".into(),
+        model: "1.7b-base".into(),
+        revision: "fixed".into(),
+    };
+    let command = uuid::Uuid::new_v4().to_string();
+    for _ in 0..2 {
+        apply(
+            &db,
+            "project",
+            &BindingTarget::Narrator,
+            &command,
+            1,
+            0,
+            &catalog(),
+            BindingEdit::Bind {
+                voice: library_voice(),
+                origin: BindingOrigin::Manual,
+                clone_route: Some(Box::new(route.clone())),
+            },
+        )
+        .await?;
+    }
+    db.close().await?;
+    let db = crate::database::open(&root.path().join("app.sqlite3")).await?;
+    let saved = bindings(&db, "project").await?.remove(0);
+    assert_eq!(saved.revision, 1);
+    assert_eq!(saved.clone_route, Some(route.clone()));
+    let mut invalid = route;
+    invalid
+        .versions
+        .as_mut()
+        .unwrap()
+        .mappings
+        .push(ReferenceMapping {
+            cue: crate::chapter_audio::NarrationCue::Anger,
+            version: "d".repeat(64),
+        });
+    assert!(invalid.validate(Some(&library_voice())).is_err());
     Ok(())
 }

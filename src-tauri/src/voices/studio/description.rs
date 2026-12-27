@@ -266,10 +266,26 @@ fn build_prompt(
         "Spectral balance: {balance_desc} ({} dB)",
         analysis.balance
     ));
-    if let Some(direction) = female_ecapa_hint(analysis) {
-        facts.push(format!("Timbre age cue: {direction}"));
-    }
-    let clean_traits = normalized_traits(traits);
+    // The local template can use richer cues. The provider receives neither
+    // the embedding-derived cue nor any free-form edits to the description.
+    const TRAITS: [&str; 12] = [
+        "温暖柔和",
+        "低沉浑厚",
+        "清亮通透",
+        "沉稳克制",
+        "轻快活泼",
+        "语速舒缓",
+        "Warm and soft",
+        "Deep and resonant",
+        "Bright and clear",
+        "Calm and restrained",
+        "Lively and upbeat",
+        "Unhurried pace",
+    ];
+    let clean_traits = TRAITS
+        .into_iter()
+        .filter(|label| traits.iter().any(|item| item.trim() == *label))
+        .collect::<Vec<_>>();
     if !clean_traits.is_empty() {
         facts.push(format!("User-selected traits: {}", clean_traits.join(", ")));
     }
@@ -336,13 +352,14 @@ pub(crate) fn sanitize_llm_output(raw: &str) -> Option<String> {
 
 pub(crate) async fn generate(
     llm_state: Option<&Arc<crate::llm::LlmState>>,
+    allow_online: bool,
     analysis: VoiceAnalysis,
     traits: &[String],
     transcript: Option<&str>,
     locale: &str,
 ) -> GeneratedVoiceDescription {
     let fallback = template_description(analysis, traits, locale);
-    let Some(state) = llm_state else {
+    let Some(state) = llm_state.filter(|_| allow_online) else {
         return GeneratedVoiceDescription {
             description: fallback,
             source: DescriptionSource::Template,
@@ -479,8 +496,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn online_consent_limits_the_actual_provider_request_and_never_retries_on_refusal() {
+        use crate::llm::test_support::{Fixture, configured};
+        use serde_json::json;
+        let (sent, received) = std::sync::mpsc::channel();
+        let server = Fixture::new(move |_, head, body| {
+            sent.send((head.to_owned(), body.clone())).unwrap();
+            (
+                200,
+                json!({
+                    "id":"test","object":"chat.completion","model":"test",
+                    "choices":[{"index":0,"message":{"role":"assistant","content":"清澈自然。"},
+                        "finish_reason":"stop"}],
+                    "usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}
+                }),
+            )
+        });
+        let (_dir, state, model, _) = configured(&server.endpoint);
+        state.set_default(Some(model)).unwrap();
+        let transcript = format!("{}private-tail", "甲".repeat(120));
+        let traits = vec![
+            "清亮通透".to_owned(),
+            "private-name.wav".to_owned(),
+            "private-edit".to_owned(),
+        ];
+        let run = |allow| {
+            generate(
+                Some(&state),
+                allow,
+                full_female_analysis(),
+                &traits,
+                Some(&transcript),
+                "zh",
+            )
+        };
+        assert_eq!(run(false).await.source, DescriptionSource::Template);
+        assert!(received.try_recv().is_err());
+        let response = run(true).await;
+        assert_eq!(response.source, DescriptionSource::Llm);
+        assert_eq!(response.description, "清澈自然。");
+        let (head, body) = received.try_recv().unwrap();
+        assert!(head.starts_with("POST /v1/chat/completions "));
+        assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+        let prompt = body["messages"][0]["content"].to_string();
+        assert!(prompt.contains(&"甲".repeat(120)));
+        assert!(prompt.contains("清亮通透"));
+        assert!(prompt.contains("215 Hz"));
+        for forbidden in [
+            "private-",
+            "Timbre age cue",
+            "ecapa",
+            "base64",
+            "input_audio",
+        ] {
+            assert!(!body.to_string().contains(forbidden));
+        }
+        assert_eq!(run(false).await.source, DescriptionSource::Template);
+        assert!(received.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn generate_without_llm_returns_template_without_fallback_flag() {
-        let result = generate(None, full_female_analysis(), &[], None, "zh").await;
+        let result = generate(None, false, full_female_analysis(), &[], None, "zh").await;
         assert_eq!(result.source, DescriptionSource::Template);
         assert!(!result.llm_fallback);
         assert!(result.description.contains("青年女声"));

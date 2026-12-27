@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
+import type { CloneEntry } from "@/lib/bindings";
 
 export function useCandidateMutation(
   id: string,
   name: string,
   stop: () => Promise<void>,
+  entry?: CloneEntry,
 ) {
   const operations = useStudioOperations();
   const [stopFailed, setStopFailed] = useState(false);
@@ -14,7 +16,13 @@ export function useCandidateMutation(
   const save = async () => {
     setStopFailed(false);
     setSaveFailed(false);
-    const result = await operations.startCandidate(id, name, "save");
+    const result = await operations.startCandidate(
+      id,
+      name,
+      "save",
+      undefined,
+      entry,
+    );
     if (result.error) setSaveFailed(true);
   };
   const remove = async (onRemoved: () => void) => {

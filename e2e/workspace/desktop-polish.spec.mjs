@@ -51,7 +51,7 @@ async function clearSearch(page, name) {
 test("desktop-polish interactions", async ({ flowBrowser: browser }) => {
   const { open, finish } = desktopFixture(browser);
 try {
-  let page = await open("/");
+  let page = await open("/?onboardingCompleted=1");
   const homeMain = page.getByRole("main", { name: "书架", exact: true });
   assert.equal(await page.getByRole("searchbox", { name: "搜索工程", exact: true }).count(), 0);
   await homeMain.getByRole("link", { name: "山海之间 12 章", exact: true }).waitFor();
@@ -62,7 +62,7 @@ try {
   assert.equal(await homeMain.getByRole("region", { name: "工程", exact: true }).getByRole("button", { name: "导入小说", exact: true }).count(), 0);
   assert.equal(await page.getByText("示例工程", { exact: true }).count(), 0);
   await finish(page);
-  page = await open("/?manyProjects=1");
+  page = await open("/?manyProjects=1&onboardingCompleted=1");
   await page.getByRole("button", { name: "全局搜索", exact: true }).click();
   await page.getByRole("combobox", { name: "全局搜索" }).fill("远山淡影");
   await page.getByRole("option", { name: /远山淡影/ }).waitFor();
@@ -71,11 +71,12 @@ try {
   await page.getByRole("link", { name: "远山淡影 38 章", exact: true }).waitFor();
   await finish(page);
   page = await open("/?empty=1");
-  await page.getByRole("region", { name: "首次使用引导" }).waitFor();
-  const guide = page.getByRole("region", { name: "首次使用引导" });
-  await guide.getByText("把 TXT 拖到这里，自动分章并保存在本机。", { exact: true }).waitFor();
-  await guide.getByRole("button", { name: "导入小说", exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "导入小说", exact: true }).count(), 1);
+  const guide = page.getByRole("main", { name: "初始设置" });
+  await guide.getByRole("navigation", { name: "引导步骤" }).getByRole("button", { name: /开始使用/ }).click();
+  await guide.getByRole("button", { name: "导入第一本小说", exact: true }).waitFor();
+  await guide.getByRole("button", { name: "创建自己的声音", exact: true }).waitFor();
+  await guide.getByRole("button", { name: "获取官方音色", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.some(c => c.command === "start_voice_recording")), false);
   await finish(page);
   page = await open("/?empty=1&onboardingCompleted=1");
   await page.getByText("还没有工程", { exact: true }).waitFor();
@@ -124,7 +125,8 @@ try {
   await seed.fill("42");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: "参考录音", exact: true }).click();
+  await page.getByRole("tab", { name: "音色克隆", exact: true }).click();
+  await page.getByRole("button", { name: "先填写文字", exact: true }).click();
   await page.getByRole("textbox", { name: "准确转写", exact: true }).fill("山风穿过松林");
   await page.getByRole("tab", { name: "文字设计", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "声音描述", exact: true }).inputValue(), "温柔的讲述声音");
@@ -132,7 +134,7 @@ try {
   await page.locator('a[href="/voices"]').first().click();
   await page.getByRole("link", { name: "创建音色", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "音色名称", exact: true }).inputValue(), "保留草稿");
-  await page.getByRole("tab", { name: "参考录音", exact: true }).click();
+  await page.getByRole("tab", { name: "音色克隆", exact: true }).click();
   assert.equal(await page.getByRole("textbox", { name: "准确转写", exact: true }).inputValue(), "山风穿过松林");
   await page.screenshot({ path: `${output}/desktop-voice-recording.png`, animations: "disabled" });
   assert.equal(await page.evaluate(() => window.fixture.calls.some(c => /start_voice_job|create_voice_reference_candidate|delete_library_voice|prepare_model/.test(c.command))), false);

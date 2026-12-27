@@ -169,6 +169,10 @@ if (params.get("fixture") === "desktop") {
     entries.push(candidate("moss", "nano-candle", "MOSS Nano", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 预置", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
+  if (params.has("longClone")) {
+    for(const model of ["realtime-1.7b","nano-candle"]) entries.push({...structuredClone(entries[0]), backend:"moss",model,name:model});
+  }
+  if (params.has("longClone") || params.has("longEmotion")) entries.push({ ...structuredClone(entries[0]), backend: "qwen", model: "1.7b-base", name: "Qwen Base" });
   const otherAuditionModel = entries.find((entry) => entry.model === "other");
   window.fixture.setAuditionModelAvailable = (available) => { const index = entries.findIndex((entry) => entry.model === "other"); if (!available && index >= 0) entries.splice(index, 1); if (available && index < 0 && otherAuditionModel) entries.push(otherAuditionModel); window.fixture.publishCatalog?.(); };
   window.fixture.setAuditionDeviceAvailable = (available) => { entries[0].available_devices = available ? ["Cpu", "Metal"] : ["Cpu"]; window.fixture.publishCatalog?.(); };
@@ -209,7 +213,7 @@ if (params.get("fixture") === "desktop") {
     models: [{ id: "model-1", modelId: "example-model", name: "示例模型", contextWindow: 32768, maxOutputTokens: null, reasoning: "lowest" }],
     probes: [],
   }] : [];
-  let llmDefaultModel = null;
+  let llmDefaultModel = params.has("voiceLlm") ? { connectionId:"connection-1", modelId:"model-1" } : null;
   let pendingLlmProbe = null;
   let llmCredentialsCleaned = false;
   const llmSnapshot = () => structuredClone({
@@ -254,6 +258,20 @@ if (params.get("fixture") === "desktop") {
     profile.revision++;
   };
   const bindingReceipts = new Map();
+  const referenceSets = new Map();
+  const versionReceipts = new Map();
+  const heardReferences = new Set();
+  function getReferenceSet(id) {
+    if (!referenceSets.has(id)) {
+      const voice = libraryVoices.find(item => item.id===id);
+      if (!voice || voice.origin.kind!=="imported") throw "protected";
+      const primary={id:"a".repeat(64),label:"原始旁白",transcript:voice.transcript,duration:voice.duration,bytes:voice.bytes,created_at:1798329600,source:"anchor",parent:null,available:true,confirmed:true};
+      const extra={...primary,id:"b".repeat(64),label:"激动",source:"mic",transcript:"不许你这样说！",duration:params.has("longEmotion")?16:3};
+      const multi=params.has("multiReference");
+      referenceSets.set(id,{revision:multi?4:0,anchor:primary.id,default_version:primary.id,versions:multi?[primary,extra]:[primary],mappings:multi?[{cue:"anger",version:extra.id}]:[]});
+    }
+    return referenceSets.get(id);
+  }
   window.fixture.bindingWrites = 0;
   let voiceInspection = null;
   let voiceImport = null;
@@ -472,7 +490,11 @@ if (params.get("fixture") === "desktop") {
       const targetKey = t => t.kind === "narrator" ? "narrator" : t.character_id;
       const previous = voiceBindings.find(b => targetKey(b.target) === targetKey(args.target));
       const next = { target: args.target, revision: (previous?.revision ?? 0) + 1, voice: args.edit.type === "unbind" ? null : args.edit.voice, validity: "valid", origin: { origin: "manual" } };
-      next.cloneRoute = args.edit.type === "bind_clone" ? { backend: args.edit.backend, model: args.edit.model, revision: "fixture", fingerprint: "a".repeat(64) } : undefined;
+      if (args.edit.type==="bind_versions") {
+        const set=getReferenceSet(args.edit.voice.id);
+        if (args.edit.expected!==set.revision || window.fixture.staleVersion) throw "conflict";
+        next.cloneRoute={backend:args.edit.backend,model:args.edit.model,revision:"fixture",fingerprint:set.anchor,versions:{revision:set.revision,default_version:set.default_version,mappings:args.edit.emotions?structuredClone(set.mappings):[]}};
+      } else next.cloneRoute = args.edit.type === "bind_clone" ? { backend: args.edit.backend, model: args.edit.model, revision: "fixture", fingerprint: "a".repeat(64) } : undefined;
       if (previous) Object.assign(previous, next); else voiceBindings.push(next);
       if (args.target.kind === "narrator") window.fixture.narratorBinding = next;
       // The host advances the binding revision, leaving the project structure unchanged.
@@ -547,6 +569,7 @@ if (params.get("fixture") === "desktop") {
     if(command==="listening_storage_clean") {window.fixture.cleaned=args.previewId;return 0;}
     if (command === "save_listening_bookmark") { bookmark = args.bookmark; return null; }
     if (command === "app_state_complete_onboarding") {
+      if(window.fixture.failCompletion) throw new Error("write failed");
       writeFixtureOnboarding();
       telemetry = { ...telemetry, prompted: true };
       return {
@@ -787,6 +810,8 @@ if (params.get("fixture") === "desktop") {
       return { sourceId: args.sourceId, sha256: "a".repeat(64), lines: Array.from({ length: count }, (_, i) => ({ line: args.line + i, start: (args.line+i)*10, end:(args.line+i+1)*10, text: params.has("whitespace") && (args.line+i)%10 >= 3 && (args.line+i)%10 <= 7 ? "　\t \r\n" : (args.line+i) % 10 === 0 ? "第一章 山雨" : "山风穿过长街，远处的灯火渐渐亮了起来。" })), nextLine: args.line+count<total?args.line+count:null };
     }
     if (command === "chapter_analysis_snapshot") { const n=Number(args.chapterId.replace("chapter-","")); return {binding:{projectId:"fixture-project",chapterId:args.chapterId,sourceId:"source",sha256:"a".repeat(64),start:n*100,end:(n+1)*100},revision:0,humanRevision:0,versionId:null,stale:false,segmentCount:0,unreviewedCount:0,candidateIds:[],canUndo:false}; }
+    if (command === "chapter_analysis_characters" && params.has("cloneRole") && !window.fixture.removeCloneRole)
+      return [{ id: "role-1", projectId: args.projectId, displayName: "林苒", status: "confirmed", revision: 1, evidence: [], origin: {projectId:args.projectId,chapterId:"chapter-0",sourceId:"source"} }];
     if (["chapter_analysis_characters","chapter_analysis_directory"].includes(command)) return [];
     if (command === "chapter_analysis_issues") return {issues:[],next:null};
     if (command === "chapter_audio_next") return null;
@@ -1125,18 +1150,105 @@ if (params.get("fixture") === "desktop") {
       );
       return args.mode;
     }
+    if (command === "list_clone_favorites") return JSON.parse(sessionStorage.getItem("clone-test-favorites") ?? "[]");
+    if (command === "reference_set") return structuredClone(getReferenceSet(args.id));
+    if (command === "preview_reference_version") return "preview-reference";
+    if (command === "export_reference_version") return 130;
+    if (command === "prepare_reference_version") {
+      const row=getReferenceSet(args.id).versions.find(v=>v.id===args.version);
+      const id="review-"+referenceCandidates.length;
+      const voice={...libraryVoices.find(v=>v.id===args.id),id,transcript:row.transcript,duration:row.duration,name:row.label};
+      referenceCandidates.push({id,voice,audio:"review-"+id,saved_id:null});
+      return id;
+    }
+    if (command === "edit_reference_set") {
+      const set=getReferenceSet(args.id);
+      if (versionReceipts.has(args.key)) return structuredClone(set);
+      if (args.expected!==set.revision || window.fixture.versionConflict) throw "conflict";
+      const edit=args.edit;
+      const row=set.versions.find(v=>v.id===edit.version);
+      switch(edit.type) {
+        case "add":{
+          const candidate=referenceCandidates.find(v=>v.id===edit.candidate);
+          set.versions.push({id:"c".repeat(64),label:edit.label,source:"file",parent:edit.parent,duration:candidate.voice.duration,bytes:32000,created_at:234,transcript:candidate.voice.transcript,confirmed:false,available:true});
+          personalMode="off";
+          break;
+        }
+        case "default": set.default_version=row.id; break;
+        case "rename": row.label=edit.label; break;
+        case "confirm":
+          if(!heardReferences.has(edit.candidate)) throw "unheard";
+          row.confirmed=true;
+          break;
+        case "map":
+          if(edit.version && !row.confirmed) throw "unheard";
+          set.mappings=set.mappings.filter(m=>m.cue!==edit.cue);
+          if(edit.version) set.mappings.push({cue:edit.cue,version:row.id});
+          break;
+        case "delete":
+          if(window.fixture.versionReferenced) throw "referenced";
+          if(row.id===set.anchor || row.id===set.default_version || set.mappings.some(m=>m.version===row.id)) throw "protected";
+          set.versions=set.versions.filter(v=>v.id!==row.id);
+          break;
+        default: throw "invalid";
+      }
+      set.revision++;
+      versionReceipts.set(args.key,true);
+      if (window.fixture.loseVersionReply) {window.fixture.loseVersionReply=false;throw new Error("reply lost");}
+      return structuredClone(set);
+    }
+    if (command === "mark_clone_preview_played") {
+      const job=studioJobs.find(item=>item.id===args.job);
+      if(job)heardReferences.add(job.request.voice.id);
+      return null;
+    }
+    if (command === "save_clone_favorite") {
+      const job = studioJobs.find(entry=>entry.id===args.job);
+      if (!job?.audio) throw new Error("unknown job");
+      const item={id:job.audio,name:"测试旁白",text:job.request.text,model:job.request.model,device:job.request.device,backend:job.request.backend,bytes:64000};
+      const items=JSON.parse(sessionStorage.getItem("clone-test-favorites") ?? "[]");
+      sessionStorage.setItem("clone-test-favorites",JSON.stringify([item,...items.filter(row=>row.id!==item.id)]));
+      return item;
+    }
+    if (command === "delete_clone_favorite") {
+      const items=JSON.parse(sessionStorage.getItem("clone-test-favorites") ?? "[]");
+      sessionStorage.setItem("clone-test-favorites",JSON.stringify(items.filter(row=>row.id!==args.id)));
+      return null;
+    }
+    if (command === "play_clone_favorite") return "favorite-playback";
     if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
+    if (command === "voice_input_devices") return ["Fixture input"];
+    if (command === "start_voice_recording") {
+      if(window.fixture.micUnavailable)throw new Error("input_unavailable");
+      return "fixture-mic";
+    }
+    if (command === "voice_recording_status") {
+      if(args.pause!=null)window.fixture.pausedMic=args.pause;
+      return {seconds:3.25,paused:!!window.fixture.pausedMic,peak:0.6,finished:!!window.fixture.micDisconnected,interrupted:!!window.fixture.micDisconnected,...window.fixture.micStatus};
+    }
+    if(command==="end_voice_recording") return args.keep?{audio:"mic-reference",duration:window.fixture.micStatus?.seconds??3.25,file_name:"Microphone.wav"}:null;
+    if (command === "voice_selection_peaks") return Array.from({length: Math.min(1024,args.end-args.start)},(_,index)=>index%2===0?0.3:0.75);
+    if (command === "inspect_voice_clip") return {frames:67200,rate:16000,trim:[1600,65600],suggestions:[[3200,62400]],active_frames:59000,clipped:false,quiet:false,noisy:false,...window.fixture.clipReport};
+    if (command === "edit_voice_clip") {
+      const serial = window.fixture.calls.filter((call) => call.command === command).length;
+      return { audio: "clip-sample-" + serial, duration: (args.edit.end - args.edit.start) / 16000, file_name: serial === 1 ? "Clip.wav" : "Clip-" + serial + ".wav" };
+    }
+    if(command==="voice_audio_waveform"&&/^(staged-audio|mic-reference|clip-sample)/.test(args.id))return {duration:4.2,peaks:[Array.from({length:256},(_,i)=>0.2+Math.abs(Math.sin(i/11)*0.4+Math.sin(i/3)*0.16))]};
+    if (command === "cancel_voice_reference_import") return;
     if (command === "pick_voice_reference_audio") {
       window.fixture.referenceSelections++;
-      if (window.fixture.cancelReference) return null;
-      return {
+      if (window.fixture.cancelReference) return [];
+      const clip = {
         audio: `staged-audio-${window.fixture.referenceSelections}`,
         file_name: `sample-${window.fixture.referenceSelections}.wav`,
-        duration: 4.2,
+        duration: (window.fixture.clipReport?.frames ?? 67200) / 16000,
       };
+      if(window.fixture.holdPicker) return new Promise(resolve=>{window.fixture.finishPicker=()=>resolve([{kind:"ready",clip}]);});
+      return window.fixture.mixedClips ? [{kind:"failed",file_name:"bad.wav",limit:false},{kind:"ready",clip},{kind:"failed",file_name:"large.wav",limit:true},{kind:"ready",clip:{...clip,audio:"staged-audio-b",file_name:"second.wav"}}] : [{kind:"ready",clip}];
     }
     if (command === "discard_voice_reference_audio") return null;
     if (command === "transcribe_voice_reference_audio") {
+      if(window.fixture.delayAsr) return new Promise(resolve=>{window.fixture.completeAsr=()=>resolve({text:"自动识别的参考文本",language:"Chinese"});});
       if (window.fixture.failAsr) throw new Error("asr failed");
       return { text: window.fixture.asrText ?? "自动识别的参考文本", language: "Chinese" };
     }
@@ -1162,7 +1274,7 @@ if (params.get("fixture") === "desktop") {
     if (params.has("referenceRecovery") && command === "create_voice_reference_candidate") {
       if (referenceReceipts.has(args.key)) return structuredClone(referenceReceipts.get(args.key));
       window.fixture.referenceSelections++;
-      const candidate = { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: args.description ?? null, origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/reference.wav", saved_id: null };
+      const candidate = { id: `reference-${window.fixture.referenceSelections}`, voice: { id: `reference-${window.fixture.referenceSelections}`, name: args.name, transcript: args.transcript, description: args.description ?? null, origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: params.has("longClone") ? 16 : 1 }, audio: "/synthetic/reference.wav", saved_id: null };
       referenceCandidates.push(candidate);
       referenceReceipts.set(args.key, candidate.id);
       if (window.fixture.failStudioReadAfterReference) window.fixture.failStudioRead = true;
@@ -1176,21 +1288,29 @@ if (params.get("fixture") === "desktop") {
       const id = ++studioNext;
       const candidateId = params.has("designCandidate") && args.request.kind === "design" ? `design-${id}` : null;
       if (candidateId) referenceCandidates.push({ id: candidateId, voice: { id: candidateId, name: args.request.name, transcript: args.request.text, description: args.request.description, origin: { kind: "designed", engine: "designed" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null });
-      const queued = params.has("queuedAuditions");
+      const comparing = args.request.model === "other" && id === 2;
+      const queued = params.has("queuedAuditions") || (comparing && params.has("cancelComparison"));
+      const failedComparison = comparing && params.has("failComparison") && !queued;
       studioJobs.push({
         id, sequence: ++studioSequence, request: structuredClone(args.request),
-        state: queued ? (id === 1 ? "Running" : "Queued") : "Succeeded",
+        state: failedComparison?"Failed":queued ? (id === 1 ? "Running" : "Queued") : "Succeeded",
         stage: queued ? (id === 1 ? (params.has("roleVoices") ? "preparing_voice" : "generating") : "queued") : "completed",
         error: null, candidate: candidateId,
-        audio: queued ? null : "synthetic-audition-audio",
+        audio: queued || failedComparison ? null : params.has("failComparison") ? "comparison-"+id : "synthetic-audition-audio",
       });
       studioReceipts.set(args.key, id); window.fixture.auditionStarts++;
       if (window.fixture.failStudioReadAfterStart) window.fixture.failStudioRead = true;
       if (window.fixture.loseAuditionReply) { window.fixture.loseAuditionReply = false; throw new Error("audition reply lost"); }
       return id;
     }
-    if (params.has("designCandidate") && command === "save_voice_candidate") { const candidate = referenceCandidates.find(entry => entry.id === args.id); if (!candidate) throw "unknown candidate"; candidate.saved_id = `saved-${args.id}`; if (window.fixture.failReadAfterCandidate) window.fixture.failStudioRead = true; if (window.fixture.loseCandidateSave) { window.fixture.loseCandidateSave = false; throw new Error("save reply lost"); } return { ...candidate.voice, id: candidate.saved_id }; }
+    if (params.has("designCandidate") && command === "save_voice_candidate") { const candidate = referenceCandidates.find(entry => entry.id === args.id); if (!candidate) throw "unknown candidate"; candidate.saved_id = `saved-${args.id}`; if (candidate.voice.origin.kind==="imported" && !libraryVoices.some(row=>row.id===candidate.saved_id)) libraryVoices.push({...candidate.voice,id:candidate.saved_id}); if (window.fixture.failReadAfterCandidate) window.fixture.failStudioRead = true; if (window.fixture.loseCandidateSave) { window.fixture.loseCandidateSave = false; throw new Error("save reply lost"); } return { ...candidate.voice, id: candidate.saved_id }; }
     if (params.has("designCandidate") && command === "discard_voice_candidate") { const index = referenceCandidates.findIndex(entry => entry.id === args.id); if (index < 0) throw "unknown candidate"; referenceCandidates.splice(index, 1); if (window.fixture.failReadAfterCandidate) window.fixture.failStudioRead = true; if (window.fixture.loseCandidateRemove) { window.fixture.loseCandidateRemove = false; throw new Error("remove reply lost"); } return null; }
+    if (params.has("voiceAudition") && command === "cancel_voice_job") {
+      const job = studioJobs.find((entry) => entry.id === args.id);
+      if (!job || !["Queued", "Running"].includes(job.state)) throw "job not active";
+      Object.assign(job, { state: "Cancelled", sequence: ++studioSequence, stage: "completed", audio: null });
+      return null;
+    }
     if (params.has("voiceAudition") && command === "dismiss_voice_job") { const index = studioJobs.findIndex((job) => job.id === args.id); if (index >= 0) { studioJobs.splice(index, 1); studioSequence++; for (const [key, id] of studioReceipts) if (id === args.id) { studioReceipts.delete(key); retiredStudioKeys.add(key); } } return null; }
     if (command === "voice_transfer_tasks") {
       if (params.has("voiceInspect") || params.has("voiceImportForm")) return [voiceInspection, voiceImport].filter(Boolean);
@@ -1215,7 +1335,7 @@ if (params.get("fixture") === "desktop") {
     if (command === "list_library_voices") {
       const read = () => {
         if (window.fixture.failVoiceRead) throw "read_failed";
-        return { analysis_models:params.has("traits")&&!params.has("noClassifiers")?["speaker-gender","speaker-age",...(params.has("ecapa")?params.has("encoderOnly")?["speaker-ecapa"]:["speaker-ecapa","speaker-centers"]:[])]:[], personal_casting: params.has("personal") ? [{id:"fixture-voice",fingerprint:"fixture",mode:personalMode}] : [], voices: params.has("empty") ? [] : structuredClone(libraryVoices), diagnostics: [] };
+        return { analysis_models:params.has("traits")&&!params.has("noClassifiers")?["speaker-gender","speaker-age",...(params.has("ecapa")?params.has("encoderOnly")?["speaker-ecapa"]:["speaker-ecapa","speaker-centers"]:[])]:[], personal_casting: params.has("personal") ? [{id:"fixture-voice",fingerprint:"fixture",mode:personalMode}] : [], voices: params.has("empty") ? structuredClone(libraryVoices.filter(row=>row.id.startsWith("saved-"))) : structuredClone(libraryVoices), diagnostics: [] };
       };
       if (params.has("holdVoiceRead"))
         return new Promise<void>((resolve) => { window.fixture.releaseVoiceRead = resolve; }).then(read);

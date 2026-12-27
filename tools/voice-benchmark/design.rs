@@ -19,7 +19,8 @@ pub async fn run(
     if prepare {
         if !status.ready {
             let (tx, mut rx) = tokio::sync::mpsc::channel(16);
-            let (prepared, _) = tokio::join!(studio.prepare_design(engine, tx), async {
+            let transfer = registry.design_plan(engine).await?;
+            let (prepared, _) = tokio::join!(transfer.prepare(tx), async {
                 while rx.recv().await.is_some() {}
             });
             prepared?;

@@ -20,6 +20,7 @@ export const commands = {
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
 	appStateSetTelemetry: (analyticsEnabled: boolean, errorReportingEnabled: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_telemetry", { analyticsEnabled, errorReportingEnabled }),
+	recordCloneListening: (span: CloneListeningSpan) => __TAURI_INVOKE<void>("record_clone_listening", { span }),
 	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -204,13 +205,31 @@ export const commands = {
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
 	cancelVoiceJob: (id: number) => __TAURI_INVOKE<null>("cancel_voice_job", { id }),
 	dismissVoiceJob: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_job", { id }),
-	pickVoiceReferenceAudio: () => __TAURI_INVOKE<StagedReferenceAudio | null>("pick_voice_reference_audio"),
+	voiceInputDevices: () => __TAURI_INVOKE<string[]>("voice_input_devices"),
+	startVoiceRecording: (device: string | null) => __TAURI_INVOKE<string>("start_voice_recording", { device }),
+	voiceRecordingStatus: (id: string, pause: boolean | null) => __TAURI_INVOKE<RecordingStatus>("voice_recording_status", { id, pause }),
+	endVoiceRecording: (id: string, keep: boolean) => __TAURI_INVOKE<StagedReferenceAudio | null>("end_voice_recording", { id, keep }),
+	inspectVoiceClip: (audio: string) => __TAURI_INVOKE<ClipReport_Serialize>("inspect_voice_clip", { audio }),
+	voiceSelectionPeaks: (audio: string, start: number, end: number) => __TAURI_INVOKE<(number | null)[]>("voice_selection_peaks", { audio, start, end }),
+	editVoiceClip: (audio: string, edit: ClipEdit) => __TAURI_INVOKE<StagedReferenceAudio>("edit_voice_clip", { audio, edit }),
+	pickVoiceReferenceAudio: (dropped: boolean, key: string) => __TAURI_INVOKE<ImportResult[]>("pick_voice_reference_audio", { dropped, key }),
+	cancelVoiceReferenceImport: (key: string) => __TAURI_INVOKE<void>("cancel_voice_reference_import", { key }),
 	discardVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<null>("discard_voice_reference_audio", { audio }),
 	transcribeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<ReferenceTranscript>("transcribe_voice_reference_audio", { audio }),
 	analyzeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<VoiceAnalysis_Serialize>("analyze_voice_reference_audio", { audio }),
-	describeVoiceReferenceAudio: (audio: string, analysis: VoiceAnalysis_Deserialize | null, transcript: string | null, traits: string[], locale: string) => __TAURI_INVOKE<GeneratedVoiceDescription>("describe_voice_reference_audio", { audio, analysis, transcript, traits, locale }),
-	createVoiceReferenceCandidate: (key: string, audio: string, name: string, description: string, transcript: string) => __TAURI_INVOKE<string>("create_voice_reference_candidate", { key, audio, name, description, transcript }),
-	saveVoiceCandidate: (id: string) => __TAURI_INVOKE<LibraryVoice_Serialize>("save_voice_candidate", { id }),
+	describeVoiceReferenceAudio: (audio: string, analysis: VoiceAnalysis_Deserialize | null, transcript: string | null, traits: string[], locale: string, allowOnline: boolean) => __TAURI_INVOKE<GeneratedVoiceDescription>("describe_voice_reference_audio", { audio, analysis, transcript, traits, locale, allowOnline }),
+	createVoiceReferenceCandidate: (confirmed: boolean, key: string, audio: string, name: string, description: string, transcript: string) => __TAURI_INVOKE<string>("create_voice_reference_candidate", { confirmed, key, audio, name, description, transcript }),
+	saveVoiceCandidate: (id: string, entry: CloneEntry | null, facts: CloneSaveFacts_Deserialize | null) => __TAURI_INVOKE<LibraryVoice_Serialize>("save_voice_candidate", { id, entry, facts }),
+	referenceSet: (id: string) => __TAURI_INVOKE<ReferenceSet_Serialize>("reference_set", { id }),
+	editReferenceSet: (id: string, expected: number, key: string, edit: ReferenceEdit_Deserialize) => __TAURI_INVOKE<ReferenceSet_Serialize>("edit_reference_set", { id, expected, key, edit }),
+	previewReferenceVersion: (id: string, version: string) => __TAURI_INVOKE<string>("preview_reference_version", { id, version }),
+	prepareReferenceVersion: (id: string, version: string) => __TAURI_INVOKE<string>("prepare_reference_version", { id, version }),
+	exportReferenceVersion: (id: string, version: string) => __TAURI_INVOKE<number | null>("export_reference_version", { id, version }),
+	listCloneFavorites: () => __TAURI_INVOKE<CloneFavorite[]>("list_clone_favorites"),
+	saveCloneFavorite: (job: number) => __TAURI_INVOKE<CloneFavorite>("save_clone_favorite", { job }),
+	playCloneFavorite: (id: string) => __TAURI_INVOKE<string>("play_clone_favorite", { id }),
+	deleteCloneFavorite: (id: string) => __TAURI_INVOKE<null>("delete_clone_favorite", { id }),
+	markClonePreviewPlayed: (job: number) => __TAURI_INVOKE<null>("mark_clone_preview_played", { job }),
 	discardVoiceCandidate: (id: string) => __TAURI_INVOKE<null>("discard_voice_candidate", { id }),
 	voiceAudioLease: (id: string, playing: boolean, lease: string) => __TAURI_INVOKE<null>("voice_audio_lease", { id, playing, lease }),
 	voiceAudioWaveform: (id: string) => __TAURI_INVOKE<VoiceWaveform>("voice_audio_waveform", { id }),
@@ -433,6 +452,7 @@ export type AppStateSnapshot = AppStateSnapshot_Serialize | AppStateSnapshot_Des
 /**  前端可见的应用状态快照。 */
 export type AppStateSnapshot_Deserialize = {
 	onboardingCompleted: boolean,
+	onboardingReopened: boolean,
 	bookmark?: ListeningBookmark | null,
 	bookmarks: { [key in string]: ListeningBookmark },
 	telemetry: TelemetryPreferences_Deserialize,
@@ -442,6 +462,7 @@ export type AppStateSnapshot_Deserialize = {
 /**  前端可见的应用状态快照。 */
 export type AppStateSnapshot_Serialize = {
 	onboardingCompleted: boolean,
+	onboardingReopened: boolean,
 	bookmark: ListeningBookmark | null,
 	bookmarks: { [key in string]: ListeningBookmark },
 	telemetry: TelemetryPreferences_Serialize,
@@ -575,7 +596,7 @@ export type BindingStateView = BindingStateView_Serialize | BindingStateView_Des
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView_Deserialize = {
-	cloneRoute?: CloneRoute | null,
+	cloneRoute?: CloneRoute_Deserialize | null,
 	bindingId: string,
 	target: BindingTarget,
 	revision: number,
@@ -587,7 +608,7 @@ export type BindingStateView_Deserialize = {
 
 /**  A binding with its live validity against the current catalog. */
 export type BindingStateView_Serialize = {
-	cloneRoute?: CloneRoute,
+	cloneRoute?: CloneRoute_Serialize,
 	bindingId: string,
 	target: BindingTarget,
 	revision: number,
@@ -1103,12 +1124,108 @@ export type CleanupCandidate_Serialize = {
 
 export type CleanupReason = "advertisement" | "duplicate_title";
 
+export type ClipEdit = {
+	start: number,
+	end: number,
+	normalize: boolean,
+	remove_dc: boolean,
+};
+
+export type ClipReport = ClipReport_Serialize | ClipReport_Deserialize;
+
+export type ClipReport_Deserialize = {
+	frames: number,
+	rate: number,
+	trim: [number, number],
+	suggestions: ([number, number])[],
+	active_frames: number,
+	clipped: boolean,
+	quiet: boolean,
+	noisy?: boolean | null,
+};
+
+export type ClipReport_Serialize = {
+	frames: number,
+	rate: number,
+	trim: [number, number],
+	suggestions: ([number, number])[],
+	active_frames: number,
+	clipped: boolean,
+	quiet: boolean,
+	noisy: boolean | null,
+};
+
+export type CloneCount = "0" | "1" | "2" | "3_plus";
+
+export type CloneEntry = "setup" | "library" | "project" | "model_center" | "other";
+
+export type CloneFavorite = {
+	version: number,
+	id: string,
+	name: string,
+	text: string,
+	model: string,
+	backend: string,
+	device: string,
+	bytes: number,
+	sha256: string,
+	saved_at: number | null,
+};
+
+export type CloneListeningSpan = {
+	session: string,
+	sequence: number,
+	runId: string,
+	unitIndex: number,
+	mediaId: string,
+	startMs: number | null,
+	endMs: number | null,
+	elapsedMs: number | null,
+	endedAt: number | null,
+	rate: number | null,
+};
+
+export type CloneModel = "qwen/0.6b-base" | "qwen/1.7b-base" | "voxcpm/2b-q8_0" | "voxcpm/2b-bf16" | "omnivoice/0.6b" | "indextts/2.5" | "moss/nano-candle" | "moss/realtime-1.7b" | "cosyvoice3/0.5b" | "other";
+
+export type CloneQuality = "good" | "review" | "retake" | "unknown";
+
 /**  The exact engine used for a confirmed library voice, independent of global model order. */
-export type CloneRoute = {
+export type CloneRoute = CloneRoute_Serialize | CloneRoute_Deserialize;
+
+/**  The exact engine used for a confirmed library voice, independent of global model order. */
+export type CloneRoute_Deserialize = {
+	versions?: FrozenVersions | null,
 	fingerprint: string,
 	backend: string,
 	model: string,
 	revision: string,
+};
+
+/**  The exact engine used for a confirmed library voice, independent of global model order. */
+export type CloneRoute_Serialize = {
+	versions?: FrozenVersions,
+	fingerprint: string,
+	backend: string,
+	model: string,
+	revision: string,
+};
+
+export type CloneSaveFacts = CloneSaveFacts_Serialize | CloneSaveFacts_Deserialize;
+
+export type CloneSaveFacts_Deserialize = {
+	first_attempt_accepted: boolean,
+	retry_bucket: CloneCount,
+	rerecord_bucket?: CloneCount | null,
+	quality: CloneQuality,
+	selected_model?: CloneModel | null,
+};
+
+export type CloneSaveFacts_Serialize = {
+	first_attempt_accepted: boolean,
+	retry_bucket: CloneCount,
+	rerecord_bucket: CloneCount | null,
+	quality: CloneQuality,
+	selected_model: CloneModel | null,
 };
 
 export type CommandResult = CommandResult_Serialize | CommandResult_Deserialize;
@@ -1569,6 +1686,12 @@ export type FrozenExcerpt = {
 	range: ByteRange,
 };
 
+export type FrozenVersions = {
+	revision: number,
+	default_version: string,
+	mappings: ReferenceMapping[],
+};
+
 export type GenderSlots = GenderSlots_Serialize | GenderSlots_Deserialize;
 
 export type GenderSlots_Deserialize = {
@@ -1668,6 +1791,8 @@ export type ImportIssue = {
 	line: number,
 	kind: string,
 };
+
+export type ImportResult = { kind: "ready"; clip: StagedReferenceAudio } | { kind: "failed"; file_name: string; limit: boolean } | { kind: "cancelled"; file_name: string };
 
 export type ImportSource = {
 	projectId: string,
@@ -1985,7 +2110,7 @@ export type LocalProjectSnapshot_Serialize = {
 };
 
 /**  Manual binding command payload; suggestion adoption is a separate command. */
-export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "bind_clone"; voice: VoiceRef; backend: string; model: string } | { type: "unbind" };
+export type ManualBindingEdit = { type: "bind"; voice: VoiceRef } | { type: "bind_clone"; voice: VoiceRef; backend: string; model: string } | { type: "bind_versions"; voice: VoiceRef; backend: string; model: string; expected: number; emotions: boolean } | { type: "unbind" };
 
 export type ManualSpeaker = { type: "narrator" } | { type: "existing"; character_id: string } | { type: "new"; name: string };
 
@@ -2589,10 +2714,75 @@ export type Record_Serialize = {
 	subagents: SubagentStatus_Serialize[],
 };
 
+export type RecordingStatus = {
+	seconds: number | null,
+	peak: number | null,
+	paused: boolean,
+	finished: boolean,
+	interrupted: boolean,
+};
+
+export type ReferenceEdit = ReferenceEdit_Serialize | ReferenceEdit_Deserialize;
+
+export type ReferenceEdit_Deserialize = { type: "add"; candidate: string; label: string; parent?: string | null } | { type: "rename"; version: string; label: string } | { type: "default"; version: string } | { type: "confirm"; version: string; candidate: string } | { type: "map"; cue: NarrationCue; version?: string | null } | { type: "delete"; version: string };
+
+export type ReferenceEdit_Serialize = { type: "add"; candidate: string; label: string; parent: string | null } | { type: "rename"; version: string; label: string } | { type: "default"; version: string } | { type: "confirm"; version: string; candidate: string } | { type: "map"; cue: NarrationCue; version: string | null } | { type: "delete"; version: string };
+
+export type ReferenceMapping = {
+	cue: NarrationCue,
+	version: string,
+};
+
+export type ReferenceSet = ReferenceSet_Serialize | ReferenceSet_Deserialize;
+
+export type ReferenceSet_Deserialize = {
+	revision: number,
+	anchor: string,
+	default_version: string,
+	versions: ReferenceVersion_Deserialize[],
+	mappings: ReferenceMapping[],
+};
+
+export type ReferenceSet_Serialize = {
+	revision: number,
+	anchor: string,
+	default_version: string,
+	versions: ReferenceVersion_Serialize[],
+	mappings: ReferenceMapping[],
+};
+
 /**  Local ASR transcription result for a staged reference audio. */
 export type ReferenceTranscript = {
 	text: string,
 	language: string,
+};
+
+export type ReferenceVersion = ReferenceVersion_Serialize | ReferenceVersion_Deserialize;
+
+export type ReferenceVersion_Deserialize = {
+	id: string,
+	label: string,
+	transcript: string,
+	parent?: string | null,
+	duration: number | null,
+	bytes: number,
+	created_at: number | null,
+	source: string,
+	available: boolean,
+	confirmed: boolean,
+};
+
+export type ReferenceVersion_Serialize = {
+	id: string,
+	label: string,
+	transcript: string,
+	parent: string | null,
+	duration: number | null,
+	bytes: number,
+	created_at: number | null,
+	source: string,
+	available: boolean,
+	confirmed: boolean,
 };
 
 /**  A suggested entry the host rejected, kept for honest reporting. */

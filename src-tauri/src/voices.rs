@@ -7,6 +7,7 @@ pub(crate) mod events;
 mod library;
 pub(crate) mod official;
 pub(crate) mod studio;
+pub(crate) use studio::versions;
 mod transfers;
 
 pub(crate) use casting::{
@@ -88,6 +89,8 @@ pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
         .map_err(|_| {
             tauri::Error::Io(std::io::Error::other("voice library initialization failed"))
         })?;
+    let library = state.library.clone();
+    tauri::async_runtime::spawn_blocking(move || versions::recover_snapshots(library));
     app.manage(state);
     studio::StudioState::init(app)
         .map_err(|e| tauri::Error::Io(std::io::Error::other(e.to_string())))?;

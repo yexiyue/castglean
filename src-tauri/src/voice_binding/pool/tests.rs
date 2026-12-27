@@ -226,6 +226,7 @@ fn installed_roles_without_presets_share_one_identity_across_engines() {
         device: InferenceDevice::Cpu,
 
         route: crate::voice_binding::CloneRoute {
+            versions: None,
             fingerprint: "a".repeat(64),
             backend: backend.into(),
             model: "base".into(),
@@ -261,6 +262,7 @@ fn library_profiles_break_ties_only_for_new_assignments() {
             device: InferenceDevice::Metal,
 
             route: crate::voice_binding::CloneRoute {
+                versions: None,
                 fingerprint: id.to_owned(),
                 backend: "qwen".into(),
                 model: "1.7b-base".into(),

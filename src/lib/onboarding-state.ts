@@ -13,6 +13,9 @@ const DEFAULT_TELEMETRY: TelemetryPreferences_Serialize = {
 type OnboardingSnapshot = {
   loading: boolean;
   onboardingCompleted: boolean | null;
+  reopened: boolean;
+  completing: boolean;
+  completionFailed: boolean;
   telemetry: TelemetryPreferences_Serialize;
   telemetryDisabled: boolean;
   telemetrySaving: boolean;
@@ -23,6 +26,9 @@ let initialized = false;
 let state: OnboardingSnapshot = {
   loading: desktop,
   onboardingCompleted: null,
+  reopened: false,
+  completing: false,
+  completionFailed: false,
   telemetry: DEFAULT_TELEMETRY,
   telemetryDisabled: false,
   telemetrySaving: false,
@@ -51,6 +57,7 @@ function ensureLoaded() {
       syncTelemetryState(telemetry, telemetryDisabled);
       publish({
         onboardingCompleted: snapshot.onboardingCompleted,
+        reopened: !!snapshot.onboardingReopened,
         telemetry,
         telemetryDisabled,
         loading: false,
@@ -78,31 +85,32 @@ export function useOnboardingState() {
   }, []);
 
   const completeOnboarding = useCallback(async () => {
-    // 本次会话先按已完成处理，写入失败不应让引导反复弹回。
-    publish({
-      onboardingCompleted: true,
-      telemetry: { ...state.telemetry, prompted: true },
-      loading: false,
-    });
-    if (!desktop) return;
+    if (!desktop || state.completing || state.onboardingCompleted) return false;
+    publish({ completing: true, completionFailed: false });
     try {
-      const snapshot = await commands.appStateCompleteOnboarding();
-      if (snapshot?.telemetry) {
-        syncTelemetryState(snapshot.telemetry, snapshot.telemetryDisabled);
-        publish({
-          onboardingCompleted: snapshot.onboardingCompleted,
-          telemetry: snapshot.telemetry,
-          telemetryDisabled: snapshot.telemetryDisabled,
-          loading: false,
-        });
-      }
+      const result = await commands.appStateCompleteOnboarding();
+      if (!result.onboardingCompleted) throw new Error("setup_incomplete");
+      syncTelemetryState(result.telemetry, result.telemetryDisabled);
+      publish({
+        onboardingCompleted: true,
+        completing: false,
+        telemetry: result.telemetry,
+        telemetryDisabled: result.telemetryDisabled,
+      });
+      return true;
     } catch {
-      // 宿主持久化失败只影响下次启动的判定，不打断当前流程。
+      publish({ completing: false, completionFailed: true });
+      return false;
     }
   }, []);
 
   const resetOnboarding = useCallback(async () => {
-    publish({ onboardingCompleted: false, loading: false });
+    publish({
+      onboardingCompleted: false,
+      loading: false,
+      reopened: true,
+      completionFailed: false,
+    });
     if (!desktop) return;
     try {
       await commands.appStateResetOnboarding();
@@ -148,6 +156,9 @@ export function useOnboardingState() {
 
   return {
     loading: snapshot.loading,
+    reopened: snapshot.reopened,
+    completing: snapshot.completing,
+    completionFailed: snapshot.completionFailed,
     onboardingCompleted: snapshot.onboardingCompleted,
     telemetry: snapshot.telemetry,
     telemetryDisabled: snapshot.telemetryDisabled,

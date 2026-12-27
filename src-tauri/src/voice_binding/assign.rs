@@ -369,6 +369,7 @@ mod tests {
             pool.add_role(LibraryRole {
                 id: id.into(),
                 route: CloneRoute {
+                    versions: None,
                     backend: "qwen".into(),
                     model: "1.7b-base".into(),
                     revision: "r1".into(),
@@ -424,6 +425,7 @@ mod tests {
         let alias = |id: &str, hash: &str| LibraryRole {
             id: id.into(),
             route: CloneRoute {
+                versions: None,
                 backend: "qwen".into(),
                 model: "1.7b-base".into(),
                 revision: "r1".into(),
@@ -448,6 +450,7 @@ mod tests {
             );
             saved.origin = Some(BindingOrigin::Manual);
             saved.clone_route = Some(CloneRoute {
+                versions: None,
                 backend: "voxcpm".into(),
                 model: "2b-q8_0".into(),
                 revision: "r2".into(),
@@ -474,6 +477,7 @@ mod tests {
         let unconfirmed = facts(BTreeMap::new(), vec![row.clone()]);
         assert!(assign(&targets[..1], &unconfirmed, &empty, None).is_err());
         row.clone_route = Some(super::super::types::CloneRoute {
+            versions: None,
             backend: "qwen".into(),
             model: "1.7b-base".into(),
             revision: "r1".into(),

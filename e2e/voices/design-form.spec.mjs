@@ -37,11 +37,15 @@ try {
   await seed.fill("0");
   assert.equal(await seed.getAttribute("aria-invalid"), "false");
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "参考录音" }).click();
+  await page.getByRole("tab", { name: "音色克隆" }).click();
+  assert.equal(await name.inputValue(), "");
+  assert.equal(await description.count(), 0);
+  await name.fill("参考声音");
   await checkActionWidth("选择参考音频");
-  await checkActionWidth("建立音色候选");
   await page.getByRole("button", { name: "选择参考音频" }).click();
-  await page.getByRole("button", { name: "建立音色候选" }).click();
+  await checkActionWidth("继续试听与保存");
+  await page.getByRole("checkbox", { name: /我有权使用/ }).check();
+  await page.getByRole("button", { name: "继续试听与保存" }).click();
   await page.getByText("请输入准确转写，最多 16384 字节。").waitFor();
   await page.waitForFunction(element => element === document.activeElement, await page.getByLabel("准确转写").elementHandle());
   await page.getByLabel("准确转写").fill("公开参考文字");
@@ -50,7 +54,7 @@ try {
   await page.locator('[data-slot="page-heading"]').getByRole("link", { name: "音色中心" }).click();
   await page.getByRole("link", { name: "创建音色", exact: true }).click();
   assert.equal(await page.getByLabel("声音描述").inputValue(), "柔和的声音");
-  await page.getByRole("tab", { name: "参考录音" }).click();
+  await page.getByRole("tab", { name: "音色克隆" }).click();
   assert.equal(await page.getByLabel("准确转写").inputValue(), "公开参考文字");
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => ["start_voice_job", "create_voice_reference_candidate"].includes(call.command)).length), 0);
   await page.getByRole("tab", { name: "文字设计" }).click();
@@ -65,6 +69,12 @@ try {
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), true);
   await page.getByRole("button", { name: "重置创建草稿" }).click();
   assert.equal(await page.getByLabel("音色名称").inputValue(), "");
+  // Resetting design leaves the independent, unsaved recording protected.
+  assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), true);
+  await page.getByRole("tab", { name: "音色克隆" }).click();
+  assert.equal(await page.getByLabel("准确转写").inputValue(), "公开参考文字");
+  await page.getByRole("button", {name:"重置创建草稿"}).click();
+  await page.getByRole("button",{name:"选择参考音频"}).waitFor();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   console.log("PASS creation validation, focus and mode drafts");
 } finally { await browser.close(); }

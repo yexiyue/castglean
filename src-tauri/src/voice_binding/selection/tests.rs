@@ -109,6 +109,48 @@ fn manual_and_adopted_routes_validate_the_recording_and_exact_model() -> anyhow:
         )
     };
     assert_eq!(select(&clip), Ok(Some(expected.clone())));
+    let catalog = CatalogView::from_snapshot(&crate::voice_binding::types::CatalogSnapshot {
+        library: vec![crate::voice_binding::types::CatalogVoice {
+            id: "test".into(),
+            name: "same name".into(),
+            fingerprint: Some(asset.fingerprint().into()),
+            recording_hint: None,
+            gender: None,
+            narrator: None,
+            description: None,
+        }],
+        presets: vec![],
+    });
+    let manual = BindingEdit::Bind {
+        voice: library_voice(),
+        origin: BindingOrigin::Manual,
+        clone_route: None,
+    };
+    let suggestion = BindingEdit::Bind {
+        voice: library_voice(),
+        origin: BindingOrigin::Suggestion {
+            run_id: "one".into(),
+        },
+        clone_route: select(&clip).unwrap().map(Box::new),
+    };
+    assert_eq!(
+        application(&catalog, &manual),
+        Some(("test".into(), asset.fingerprint(), false))
+    );
+    assert_eq!(
+        application(&catalog, &suggestion),
+        Some(("test".into(), asset.fingerprint(), true))
+    );
+    assert_eq!(application(&CatalogView::default(), &suggestion), None);
+    assert_eq!(
+        application(
+            &catalog,
+            &BindingEdit::Unbind {
+                origin: BindingOrigin::Manual
+            }
+        ),
+        None
+    );
     let edited = library.describe("test", Some("新说明"))?;
     assert!(expected.matches_reference(&edited));
     for bad in [

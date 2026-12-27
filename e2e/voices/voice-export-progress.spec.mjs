@@ -118,6 +118,20 @@ test("batch export stays in place, reads real stages and retries the same select
 
 });
 
+test("the clone shortcut explains the original recording before opening the picker", async ({ page }) => {
+  await page.goto(library);
+  const row = page.getByRole("button", { name: "查看音色「海潮」" }).first();
+  await row.waitFor();
+  await installExportFixture(page);
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "导出音色包" }).click();
+  const scope = page.getByRole("alertdialog", { name: "导出「海潮」的初始录音？" });
+  await expect(scope).toContainText("只导出初始录音和转写");
+  await scope.getByRole("button", { name: "取消" }).click();
+  await expect(scope).toBeHidden();
+  expect(await page.evaluate(() => window.voiceExportFixture.calls)).toEqual([]);
+});
+
 test("the voice detail owns its export and restores the action when the picker closes", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 680 });
   await page.goto(`${library}&locale=en&theme=dark`);
@@ -129,11 +143,16 @@ test("the voice detail owns its export and restores the action when the picker c
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = true; });
   await menuTrigger.click();
   await page.getByRole("menuitem", { name: "Export voice bundle", exact: true }).click();
+  const scope = page.getByRole("alertdialog");
+  await expect(scope).toContainText("only the original recording and transcript");
+  await scope.getByRole("button", { name: "Confirm export" }).click();
+  await expect.poll(() => page.evaluate(() => window.voiceExportFixture.calls.length)).toBe(1);
   const slot = dialog.locator('[data-slot="voice-export-control"]');
   await expect(slot.getByRole("progressbar")).toHaveCount(0);
   await page.evaluate(() => { window.voiceExportFixture.cancelPicker = false; });
   await menuTrigger.click();
   await page.getByRole("menuitem", { name: "Export voice bundle", exact: true }).click();
+  await scope.getByRole("button", { name: "Confirm export" }).click();
   await expect(slot.getByRole("progressbar")).toBeVisible();
   await expect(slot.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();

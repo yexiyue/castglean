@@ -1,3 +1,4 @@
+import { setupDestinationVisible } from "@/lib/clone-destination";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
@@ -45,6 +46,7 @@ export function VoiceLibrary() {
     library = "preset",
     model = "all",
     officialId,
+    catalog,
   } = useSearch({ from: "/voices/" });
   const navigate = useNavigate({ from: "/voices/" });
   const resources = useModelResources();
@@ -56,23 +58,30 @@ export function VoiceLibrary() {
   const studio = useVoiceStudio();
   const [query, setQuery] = useState("");
   const [importOpen, setImportOpen] = useState(false);
-  const [officialCatalogOpen, setOfficialCatalogOpen] = useState(!!officialId);
+  const [officialCatalogOpen, setOfficialCatalogOpen] = useState(
+    !!officialId || !!catalog,
+  );
   const [focusVoiceId, setFocusVoiceId] = useState<string | null>(null);
   const [official, setOfficial] = useState<OfficialVoice[]>([]);
   useEffect(() => {
-    if (officialId) setOfficialCatalogOpen(true);
-  }, [officialId]);
+    if (officialId || catalog) setOfficialCatalogOpen(true);
+  }, [officialId, catalog]);
+  useEffect(() => {
+    if (catalog && officialCatalogOpen)
+      setupDestinationVisible("official_voices");
+  }, [catalog, officialCatalogOpen]);
   function openImport(voices: OfficialVoice[] = []) {
     setOfficial(voices);
     setImportOpen(true);
   }
   function handleOfficialCatalogOpenChange(next: boolean) {
     setOfficialCatalogOpen(next);
-    if (!next && officialId) {
+    if (!next && (officialId || catalog)) {
       void navigate({
         search: (previous) => ({
           ...previous,
           officialId: undefined,
+          catalog: undefined,
         }),
         replace: true,
       });
@@ -215,7 +224,11 @@ export function VoiceLibrary() {
               <UploadIcon data-icon="inline-start" />
               <Trans comment="打开真实批量导入音色包对话框">导入音色包</Trans>
             </Button>
-            <Link to="/voices/new" className={buttonVariants()}>
+            <Link
+              to="/voices/new"
+              search={{ entry: "library" }}
+              className={buttonVariants()}
+            >
               <PlusIcon data-icon="inline-start" />
               <Trans comment="打开音色创建工作台">创建音色</Trans>
             </Link>
@@ -447,6 +460,7 @@ export function VoiceLibrary() {
                 ...previous,
                 library: "library",
                 officialId: undefined,
+                catalog: undefined,
               }),
             });
           }}

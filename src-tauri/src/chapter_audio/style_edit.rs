@@ -166,8 +166,9 @@ pub(crate) async fn resolve_targets(
     Ok(resolved)
 }
 
-fn unsupported_voices_for_edits(
+pub(super) fn unsupported_voices_for_edits(
     plan: &plan::Plan,
+    bindings: &[crate::voice_binding::BindingView],
     edits: &[(ByteRange, Option<NarrationCue>)],
 ) -> Vec<String> {
     let mut unsupported = BTreeSet::new();
@@ -175,10 +176,27 @@ fn unsupported_voices_for_edits(
         let Some(config) = &unit.config else {
             continue;
         };
-        let hits_explicit_edit = edits
-            .iter()
-            .any(|(range, cue)| cue.is_some() && ranges_overlap(&unit.range, range));
-        if hits_explicit_edit && !matches!(config.style, style::NarrationStyle::Explicit { .. }) {
+        if matches!(config.style, style::NarrationStyle::Explicit { .. }) {
+            continue;
+        }
+        // A clone applies the cue by changing references, never by sending
+        // a preset instruction. Use only the binding revision in this plan.
+        let versions = config.reference.as_ref().and_then(|_| {
+            bindings
+                .iter()
+                .find(|binding| config.matches_binding(binding))?
+                .clone_route
+                .as_ref()?
+                .versions
+                .as_ref()
+        });
+        if edits.iter().any(|(range, cue)| {
+            let Some(cue) = cue else { return false };
+            ranges_overlap(&unit.range, range)
+                && !versions.is_some_and(|versions| {
+                    *cue == NarrationCue::Plain || versions.mappings.iter().any(|m| m.cue == *cue)
+                })
+        }) {
             unsupported.insert(format!(
                 "{}/{} ({})",
                 config.engine.backend, config.engine.model, unit.voice
@@ -373,7 +391,26 @@ pub(crate) async fn apply(
         }
     };
 
-    let unsupported_voices = unsupported_voices_for_edits(&plan, edits);
+    let bindings = if plan.units.iter().any(|unit| {
+        unit.config
+            .as_ref()
+            .is_some_and(|config| config.reference.is_some())
+    }) {
+        match mode {
+            ChapterAudioMode::Narrator => {
+                crate::voice_binding::narrator_binding(&database, project_id)
+                    .await?
+                    .into_iter()
+                    .collect()
+            }
+            ChapterAudioMode::MultiRole => {
+                crate::voice_binding::project_bindings(&database, project_id).await?
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let unsupported_voices = unsupported_voices_for_edits(&plan, &bindings, edits);
     let Some(adopted_row) = valid_adopted else {
         return Ok(StyleChangeReport::no_redo(
             overrides,

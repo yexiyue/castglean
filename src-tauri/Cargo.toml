@@ -28,6 +28,7 @@ mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 talechime-ort = { path = "../../talechime/crates/talechime-ort" }
 ag-ui = { version = "=1.0.0", default-features = false }
 tauri = { version = "2", features = [] }
@@ -50,6 +51,7 @@ specta-typescript = "=0.0.13"
 fs2 = "0.4"
 anyhow = "1"
 hound = "3.5"
+cpal = "0.16"
 flacenc = { version = "0.5.1", default-features = false }
 rusty_mp3 = { version = "1.8.1", default-features = false }
 vorbis-enc = "0.1.2"

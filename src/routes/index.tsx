@@ -1,6 +1,8 @@
+import { setupDestinationVisible } from "@/lib/clone-destination";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { expectSetupDestination } from "@/lib/clone-destination";
 import { ActionFeedback } from "@/components/action-feedback";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
@@ -27,6 +29,7 @@ const bookActionClass =
 
 function HomePage() {
   const { t } = useLingui();
+  const navigate = useNavigate();
   const [deleting, setDeleting] = useState<{
     book: { id: string; title: string };
     opener: HTMLButtonElement;
@@ -50,6 +53,10 @@ function HomePage() {
     loading: appStateLoading,
     onboardingCompleted,
     completeOnboarding,
+    completing,
+    completionFailed,
+    reopened,
+    telemetrySaving,
   } = useOnboardingState();
   const completed = projects.filter((project) => project.sourceCount > 0);
   // 引导在宿主未记录完成时呈现（含从设置中手动重新运行）。
@@ -60,6 +67,13 @@ function HomePage() {
     !appStateLoading &&
     onboardingCompleted === false;
   const hasShelf = hasProjectList || projects.length > 0;
+  const [shelfChoice, setShelfChoice] = useState<
+    "finish" | "enter_library" | null
+  >(null);
+  useEffect(() => {
+    if (shelfChoice && onboardingCompleted && !loadError && !loading)
+      setupDestinationVisible(shelfChoice);
+  }, [shelfChoice, onboardingCompleted, loadError, loading]);
   const initialLoading = loading && !hasShelf;
   const loadingLabel = t`正在读取本地工程…`;
   const errorTitle = t`无法读取本地工程列表。`;
@@ -80,6 +94,7 @@ function HomePage() {
             variant="ghost"
             size="sm"
             className="text-muted-foreground"
+            disabled={completing || telemetrySaving}
             onClick={() => void completeOnboarding()}
           >
             <Trans>跳过全部</Trans>
@@ -87,8 +102,23 @@ function HomePage() {
         }
       >
         <SetupWizard
-          onComplete={() => void completeOnboarding()}
-          onImportFirstBook={() => openImport({ kind: "open" })}
+          firstRun={!reopened}
+          pending={completing || telemetrySaving}
+          failed={completionFailed}
+          onComplete={completeOnboarding}
+          onDestination={(action) => {
+            expectSetupDestination(action, !reopened);
+            if (action === "finish" || action === "enter_library")
+              setShelfChoice(action);
+            if (action === "import_first_book") openImport({ kind: "open" });
+            if (action === "create_voice")
+              void navigate({ to: "/voices/new", search: { entry: "setup" } });
+            if (action === "official_voices")
+              void navigate({
+                to: "/voices",
+                search: { catalog: true, library: "library" },
+              });
+          }}
         />
       </PageShell>
     );
@@ -253,7 +283,11 @@ function HomePage() {
                   <AppState
                     icon={BookOpenIcon}
                     title={<Trans>还没有工程</Trans>}
-                    description={<Trans>拖入 TXT，或从右上角导入小说。书籍保存在本机。</Trans>}
+                    description={
+                      <Trans>
+                        拖入 TXT，或从右上角导入小说。书籍保存在本机。
+                      </Trans>
+                    }
                     className="min-h-0 py-8"
                     actions={
                       draft.title || draft.description ? (

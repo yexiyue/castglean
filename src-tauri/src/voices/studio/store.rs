@@ -4,12 +4,31 @@ use std::{
     collections::BTreeMap,
     io::{Read, Write},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 use talechime::{VoiceCandidate, VoiceLibrary};
 use tempfile::{NamedTempFile, TempDir};
 
+#[derive(Clone, Copy, Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Input {
+    File,
+    Mic,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Provenance {
+    pub input: Input,
+    pub processed: bool,
+}
+
+// Shared by queued imports, current clips, undo and preview. Released
+// copies still count until playback lets go.
+const STAGED_BYTES: usize = 256 * 1024 * 1024;
+const MEDIA_LIMIT: usize = 40;
+const AUDIO_BYTES: usize = 25 * 1024 * 1024;
 pub(super) struct Media {
+    bytes: usize,
+    pub provenance: Option<Provenance>,
     pub file: NamedTempFile,
     pub waveform: Option<VoiceWaveform>,
     pub asset: Option<String>,
@@ -18,6 +37,8 @@ pub(super) struct Media {
     pub normalized_source: Option<(PathBuf, std::time::SystemTime)>,
 }
 struct Candidate {
+    played: bool,
+    provenance: Option<Provenance>,
     reference: Arc<VoiceCandidate>,
     view: CandidateView,
 }
@@ -26,6 +47,7 @@ pub(super) struct Store {
     root: TempDir,
     candidates: BTreeMap<String, Candidate>,
     pub media: BTreeMap<String, Media>,
+    recording: Option<(Weak<()>, usize)>,
 }
 impl Store {
     pub fn new(cache: PathBuf) -> anyhow::Result<Self> {
@@ -46,7 +68,47 @@ impl Store {
             root,
             candidates: BTreeMap::new(),
             media: BTreeMap::new(),
+            recording: None,
         })
+    }
+    pub fn imported_name(&self, id: &str) -> Result<&str, String> {
+        let voice = &self
+            .candidates
+            .get(id)
+            .ok_or("unknown candidate")?
+            .view
+            .voice;
+        if !matches!(voice.origin, super::super::VoiceOrigin::Imported) {
+            return Err("not an imported candidate".into());
+        }
+        Ok(&voice.name)
+    }
+    pub fn mark_played(&mut self, id: &str, audio: &str) -> Result<(), String> {
+        self.imported_name(id)?;
+        if !self.media.get(audio).is_some_and(|m| !m.leases.is_empty()) {
+            return Err("audition is not playing".into());
+        }
+        self.candidates
+            .get_mut(id)
+            .ok_or("unknown candidate")?
+            .played = true;
+        Ok(())
+    }
+    pub fn save_path(&self, id: &str) -> &'static str {
+        if self
+            .candidates
+            .get(id)
+            .is_some_and(|candidate| candidate.played)
+        {
+            "previewed"
+        } else {
+            "direct"
+        }
+    }
+    pub fn already_saved(&self, id: &str) -> bool {
+        self.candidates
+            .get(id)
+            .is_some_and(|candidate| candidate.view.saved_id.is_some())
     }
     pub fn candidates(&self) -> Vec<CandidateView> {
         self.candidates.values().map(|c| c.view.clone()).collect()
@@ -83,16 +145,61 @@ impl Store {
         self.candidates.insert(
             id,
             Candidate {
+                played: false,
+                provenance: None,
                 reference: Arc::new(candidate),
                 view: view.clone(),
             },
         );
         Ok(view)
     }
-    pub fn audio(&mut self, wav: &[u8], asset: Option<String>) -> Result<String, String> {
-        if wav.len() > 25 * 1024 * 1024 || self.media.len() >= 40 {
+    // The startup caller, then the session, owns the reservation. Dropping it
+    // releases both limits without taking the store lock from the watchdog.
+    fn recording_bytes(&self) -> Option<usize> {
+        self.recording
+            .as_ref()
+            .and_then(|(owner, bytes)| (owner.strong_count() != 0).then_some(*bytes))
+    }
+    pub(super) fn reserve_recording(
+        &mut self,
+        owner: Weak<()>,
+        bytes: usize,
+    ) -> Result<(), String> {
+        if owner.strong_count() == 0 {
+            return Err("recording_expired".into());
+        }
+        if self.recording_bytes().is_some() {
+            return Err("input_busy".into());
+        }
+        self.check_staging(bytes)?;
+        self.check_audio(bytes)?;
+        self.recording = Some((owner, bytes));
+        Ok(())
+    }
+    pub(super) fn stage_recording(
+        &mut self,
+        reservation: Arc<()>,
+        wav: &[u8],
+    ) -> Result<String, String> {
+        // Exchange the reservation for the actual WAV under the same store lock.
+        drop(reservation);
+        self.stage(
+            wav,
+            Provenance {
+                input: Input::Mic,
+                processed: false,
+            },
+        )
+    }
+    fn check_audio(&self, bytes: usize) -> Result<(), String> {
+        let reserved = usize::from(self.recording_bytes().is_some());
+        if bytes > AUDIO_BYTES || self.media.len() + reserved >= MEDIA_LIMIT {
             return Err("audio budget exceeded".into());
         }
+        Ok(())
+    }
+    pub fn audio(&mut self, wav: &[u8], asset: Option<String>) -> Result<String, String> {
+        self.check_audio(wav.len())?;
         let mut file = NamedTempFile::new_in(self.root.path()).map_err(|e| e.to_string())?;
         file.write_all(wav)
             .and_then(|()| file.as_file().sync_all())
@@ -101,6 +208,8 @@ impl Store {
         self.media.insert(
             id.clone(),
             Media {
+                bytes: wav.len(),
+                provenance: None,
                 file,
                 waveform: None,
                 asset,
@@ -110,6 +219,48 @@ impl Store {
             },
         );
         Ok(id)
+    }
+    fn check_staging(&self, bytes: usize) -> Result<(), String> {
+        let used: usize = self
+            .media
+            .values()
+            .filter(|m| m.provenance.is_some())
+            .map(|m| m.bytes)
+            .sum();
+        if bytes > STAGED_BYTES.saturating_sub(used + self.recording_bytes().unwrap_or(0)) {
+            return Err("staging budget exceeded".into());
+        }
+        Ok(())
+    }
+    pub fn stage(&mut self, wav: &[u8], provenance: Provenance) -> Result<String, String> {
+        self.check_staging(wav.len())?;
+        let id = self.audio(wav, None)?;
+        self.media.get_mut(&id).ok_or("unknown audio")?.provenance = Some(provenance);
+        Ok(id)
+    }
+    pub fn input(&self, audio: &str) -> Result<Provenance, String> {
+        self.media
+            .get(audio)
+            .filter(|m| m.retained)
+            .and_then(|m| m.provenance)
+            .ok_or_else(|| "unknown reference".into())
+    }
+    pub fn add_reference(
+        &mut self,
+        candidate: VoiceCandidate,
+        provenance: Provenance,
+    ) -> Result<CandidateView, String> {
+        let view = self.add(candidate)?;
+        self.candidates
+            .get_mut(&view.id)
+            .ok_or("unknown candidate")?
+            .provenance = Some(provenance);
+        Ok(view)
+    }
+    pub fn provenance(&self, id: &str) -> Option<Provenance> {
+        self.candidates
+            .get(id)
+            .and_then(|candidate| candidate.provenance)
     }
     pub fn read_media_bytes(&self, id: &str) -> Result<Vec<u8>, String> {
         let mut file = self
@@ -123,6 +274,25 @@ impl Store {
         file.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         Ok(bytes)
     }
+    pub fn playback_lease(&mut self, id: &str, playing: bool, lease: String) -> Result<(), String> {
+        let media = self.media.get_mut(id).ok_or("unknown audio")?;
+        if lease.is_empty() || lease.len() > 64 {
+            return Err("invalid playback lease".into());
+        }
+        if playing {
+            if !media.retained && media.provenance.is_some() {
+                return Err("reference released".into());
+            }
+            media.leases.insert(lease);
+        } else {
+            media.leases.remove(&lease);
+        }
+        if media.leases.is_empty() && !media.retained {
+            self.media.remove(id);
+        }
+        Ok(())
+    }
+
     pub fn release_media(&mut self, id: &str) -> Result<(), String> {
         let Some(media) = self.media.get_mut(id) else {
             return Ok(());
@@ -138,6 +308,9 @@ impl Store {
         id: &str,
         library: &VoiceLibrary,
     ) -> Result<super::super::LibraryVoice, String> {
+        if id.starts_with("review-") {
+            return Err("review-only candidate".into());
+        }
         let candidate = self.candidates.get_mut(id).ok_or("unknown candidate")?;
         if let Some(id) = &candidate.view.saved_id {
             return library
@@ -267,6 +440,93 @@ pub(super) mod tests {
         candidate_inner(id, Some("清晰的女声，语速适中"))
     }
     #[test]
+    fn recording_holds_staging_bytes_until_finished_or_abandoned() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().into()).unwrap();
+        let file = Provenance {
+            input: Input::File,
+            processed: false,
+        };
+        let id = store.stage(&[1], file).unwrap();
+        store.media.get_mut(&id).unwrap().bytes = STAGED_BYTES - 8;
+        let owner = Arc::new(());
+        assert!(store.reserve_recording(Arc::downgrade(&owner), 9).is_err());
+        let startup = Arc::downgrade(&owner);
+        store.reserve_recording(startup.clone(), 8).unwrap();
+        assert!(store.stage(&[1], file).is_err());
+        let next = Arc::new(());
+        assert!(store.reserve_recording(Arc::downgrade(&next), 1).is_err());
+        drop(owner);
+        // A device returning after startup timed out cannot reclaim the budget.
+        assert!(store.reserve_recording(startup, 8).is_err());
+        store.reserve_recording(Arc::downgrade(&next), 8).unwrap();
+        let audio = store.stage_recording(next, &[2; 8]).unwrap();
+        assert_eq!(store.input(&audio).unwrap().input, Input::Mic);
+        assert!(store.stage(&[1], file).is_err());
+        store.release_media(&audio).unwrap();
+        assert!(store.stage(&[1; 8], file).is_ok());
+    }
+    #[test]
+    fn recording_keeps_last_media_slot_even_against_generated_audio() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().into()).unwrap();
+        for _ in 1..MEDIA_LIMIT {
+            store.audio(&[1], None).unwrap();
+        }
+        let owner = Arc::new(());
+        store.reserve_recording(Arc::downgrade(&owner), 8).unwrap();
+        assert!(store.audio(&[1], None).is_err());
+        drop(owner);
+        let last = store.audio(&[1], None).unwrap();
+        let next = Arc::new(());
+        assert!(store.reserve_recording(Arc::downgrade(&next), 8).is_err());
+        store.release_media(&last).unwrap();
+        store.reserve_recording(Arc::downgrade(&next), 8).unwrap();
+        store.stage_recording(next, &[2; 8]).unwrap();
+        assert_eq!(store.media.len(), MEDIA_LIMIT);
+    }
+    #[test]
+    fn released_recordings_hold_the_budget_only_for_existing_players() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::new(temp.path().into()).unwrap();
+        let provenance = Provenance {
+            input: Input::File,
+            processed: false,
+        };
+        let id = store.stage(&[1], provenance).unwrap();
+        // Simulate the byte ceiling without allocating a quarter GiB.
+        store.media.get_mut(&id).unwrap().bytes = STAGED_BYTES;
+        store.playback_lease(&id, true, "a".into()).unwrap();
+        store.playback_lease(&id, true, "b".into()).unwrap();
+        store.release_media(&id).unwrap();
+        assert!(store.input(&id).is_err());
+        assert!(store.playback_lease(&id, true, "new".into()).is_err());
+        store.playback_lease(&id, false, "b".into()).unwrap();
+        assert!(store.stage(&[2], provenance).is_err());
+        store.playback_lease(&id, false, "a".into()).unwrap();
+        assert!(!store.media.contains_key(&id));
+        assert!(store.stage(&[2], provenance).is_ok());
+    }
+    #[test]
+    fn generated_media_cannot_be_used_as_an_import_handle() {
+        let root = tempfile::tempdir().unwrap();
+        let mut store = Store::new(root.path().join("cache")).unwrap();
+        let clip = candidate("from-mic");
+        let output = store.audio(clip.wav(), None).unwrap();
+        assert!(store.input(&output).is_err());
+        let source = Provenance {
+            input: Input::Mic,
+            processed: true,
+        };
+        let sample = store.stage(clip.wav(), source).unwrap();
+        let view = store
+            .add_reference(clip, store.input(&sample).unwrap())
+            .unwrap();
+        store.release_media(&sample).unwrap();
+        assert_eq!(store.provenance(&view.id), Some(source));
+        assert!(store.input(&view.audio).is_err());
+    }
+    #[test]
     fn save_replay_and_busy_discard_preserve_validated_candidate() {
         let root = tempfile::tempdir().unwrap();
         let mut store = Store::new(root.path().join("cache")).unwrap();
@@ -284,11 +544,34 @@ pub(super) mod tests {
             .insert("test".into());
         assert!(store.discard(&view.id).is_err());
         store.media.get_mut(&view.audio).unwrap().leases.clear();
+        assert!(!store.already_saved(&view.id));
+        assert_eq!(store.save_path(&view.id), "direct");
+        let output = store.audio(&[0; 8], None).unwrap();
+        assert!(store.mark_played("missing", &output).is_err());
+        assert!(store.mark_played(&view.id, &output).is_err());
+        store
+            .playback_lease(&view.audio, true, "original".into())
+            .unwrap();
+        assert!(store.mark_played(&view.id, &output).is_err());
+        store
+            .playback_lease(&view.audio, false, "original".into())
+            .unwrap();
+        store
+            .playback_lease(&output, true, "playing".into())
+            .unwrap();
+        store.mark_played(&view.id, &output).unwrap();
+        store.mark_played(&view.id, &output).unwrap();
+        store
+            .playback_lease(&output, false, "playing".into())
+            .unwrap();
+        store.release_media(&output).unwrap();
+        assert_eq!(store.save_path(&view.id), "previewed");
         assert_eq!(
             store.save(&view.id, &library).unwrap().id,
             store.save(&view.id, &library).unwrap().id
         );
         assert_eq!(library.list().unwrap().len(), 1);
+        assert!(store.already_saved(&view.id));
         store.discard(&view.id).unwrap();
         assert!(store.media.is_empty());
         assert_eq!(library.list().unwrap().len(), 1);

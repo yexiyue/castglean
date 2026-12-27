@@ -1259,7 +1259,13 @@ fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
         id: "voice-a".into(),
         fingerprint: "a".repeat(64),
     });
-    let choices = library::Choices::from([(role("c1"), Ok(config.clone()))]);
+    let choices = library::Choices::from([(
+        role("c1"),
+        Ok(library::Choice {
+            config: config.clone(),
+            versions: None,
+        }),
+    )]);
     config.narration = Some(NarrationRevision::ContinuousV2);
     for chapter in ["c1", "c2"] {
         let source = crate::chapter_analysis::SourceBinding {
@@ -1337,5 +1343,139 @@ fn continuous_narrator_keeps_opening_and_next_sentence_together_until_edited() {
     assert_eq!(
         last.config.as_ref().unwrap().style,
         NarrationStyle::explicit(NarrationCue::Anger)
+    );
+}
+
+#[test]
+fn clone_versions_follow_manual_ranges_and_group_casting_without_preset_style() {
+    use crate::voices::versions::{FrozenVersions, ReferenceMapping};
+    let text = "甲乙丙丁戊己";
+    let group = Attribution::Group {
+        group: serde_json::from_value(json!({
+            "id":"crowd","name":"人群","anchor":{"start":12,"end":15}
+        }))
+        .unwrap(),
+        mode: GroupSpeechMode::Chorus,
+    };
+    let mut segments = [
+        segment("s1", 0, 12, Attribution::Narrator),
+        segment("s2", 12, 15, group.clone()),
+        segment("s3", 15, 18, group),
+    ];
+    for segment in &mut segments {
+        segment.cue = Some(NarrationCue::Anger);
+    }
+    let source = crate::chapter_analysis::SourceBinding {
+        project_id: "p".into(),
+        chapter_id: "c".into(),
+        source_id: "s".into(),
+        sha256: "sha".into(),
+        start: 0,
+        end: text.len() as u32,
+    };
+    let versions = FrozenVersions {
+        revision: 2,
+        default_version: "b".repeat(64),
+        mappings: vec![
+            ReferenceMapping {
+                cue: NarrationCue::Anger,
+                version: "c".repeat(64),
+            },
+            ReferenceMapping {
+                cue: NarrationCue::Joy,
+                version: "d".repeat(64),
+            },
+        ],
+    };
+    let mut narrator = binding(
+        BindingTarget::Narrator,
+        Some(VoiceRef::Library {
+            id: "voice-a".into(),
+        }),
+    );
+    let mut config = UnitConfig::fixture();
+    config.engine.backend = "qwen".into();
+    config.engine.model = "1.7b-base".into();
+    config.reference = Some(Reference {
+        binding_id: narrator.binding_id.clone(),
+        binding_revision: narrator.revision,
+        id: "voice-a".into(),
+        fingerprint: "a".repeat(64),
+    });
+    narrator.clone_route = Some(crate::voice_binding::CloneRoute {
+        fingerprint: "a".repeat(64),
+        backend: config.engine.backend.clone(),
+        model: config.engine.model.clone(),
+        revision: config.engine.text_semantics.clone(),
+        versions: Some(versions.clone()),
+    });
+    let choices = library::Choices::from([(
+        BindingTarget::Narrator,
+        Ok(library::Choice {
+            config: config.clone(),
+            versions: Some(versions),
+        }),
+    )]);
+    let overrides = BTreeMap::from([
+        (ByteRange { start: 3, end: 9 }, NarrationCue::Joy),
+        (ByteRange { start: 6, end: 9 }, NarrationCue::Plain),
+        (ByteRange { start: 9, end: 12 }, NarrationCue::Sadness),
+        (ByteRange { start: 12, end: 18 }, NarrationCue::Joy),
+    ]);
+    let group_settings = [GroupVoiceSetting {
+        group_id: "crowd".into(),
+        range: Some(segments[2].range.clone()),
+        voice: preset("kokoro", "1.1-zh-g2pw", "manual"),
+    }];
+    let plan = ready(assemble_multirole(
+        text,
+        &source,
+        "v",
+        &segments,
+        Casting {
+            characters: &[],
+            bindings: std::slice::from_ref(&narrator),
+            group_settings: &group_settings,
+        },
+        kokoro(&["manual"]),
+        PlanOptions {
+            cache: None,
+            choices: &choices,
+            overrides: &overrides,
+            auto_style: false,
+        },
+    ));
+    assert_eq!(plan.units.len(), 6);
+    for (unit, expected) in plan.units.iter().zip(["c", "d", "b", "b", "d"]) {
+        let selected = unit.config.as_ref().unwrap();
+        let reference = selected.reference.as_ref().unwrap();
+        assert_eq!(unit.voice, "voice-a");
+        assert_eq!(reference.id, "voice-a");
+        assert_eq!(reference.fingerprint, expected.repeat(64));
+        assert_eq!(selected.style, NarrationStyle::Off {});
+        assert!(selected.matches_binding(&narrator));
+    }
+    assert_eq!(plan.units[5].voice, "manual");
+    assert!(plan.units[5].config.as_ref().unwrap().reference.is_none());
+    let warnings = |cue| {
+        crate::chapter_audio::style_edit::unsupported_voices_for_edits(
+            &plan,
+            std::slice::from_ref(&narrator),
+            &[(plan.units[1].range.clone(), Some(cue))],
+        )
+    };
+    assert!(warnings(NarrationCue::Joy).is_empty());
+    assert!(warnings(NarrationCue::Plain).is_empty());
+    assert_eq!(warnings(NarrationCue::Sadness).len(), 1);
+    // The anchor alone is not an authorized version when the default differs.
+    assert!(!config.matches_binding(&narrator));
+    narrator.clone_route.as_mut().unwrap().versions = None;
+    assert!(config.matches_binding(&narrator));
+    assert!(
+        !plan.units[0]
+            .config
+            .as_ref()
+            .unwrap()
+            .matches_binding(&narrator)
     );
 }

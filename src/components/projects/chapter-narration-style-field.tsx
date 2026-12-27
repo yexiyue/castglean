@@ -6,13 +6,19 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import {
+  useReferenceSet,
+  versionName,
+} from "@/components/voices/reference-versions-state";
+import {
   type ChapterNarrationStyles,
   styleRangeKey,
 } from "@/hooks/use-chapter-narration-styles";
+import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
 import type {
   ByteRange,
   ChapterAudioModel,
+  FrozenVersions,
   NarrationCue,
 } from "@/lib/bindings";
 import {
@@ -30,16 +36,82 @@ interface Props {
   narrationStyles: ChapterNarrationStyles;
   analyzedCue?: NarrationCue | null;
   useAnalysis: boolean;
+  libraryId?: string;
+  narratorProject?: string;
+  versions?: FrozenVersions | null;
   model?: Pick<ChapterAudioModel, "backend" | "model"> | null;
 }
 
-export function ChapterNarrationStyleField({
-  range: styleTargetRange,
-  narrationStyles,
-  analyzedCue,
-  useAnalysis,
-  model,
-}: Props) {
+export function ChapterNarrationStyleField(props: Props) {
+  if (props.libraryId && props.narratorProject)
+    return <NarratorStyle project={props.narratorProject} field={props} />;
+  return <StyleField field={props} versions={props.versions} />;
+}
+
+function NarratorStyle({ project, field }: { project: string; field: Props }) {
+  const { bindings, reading, failed } = useChapterVoiceBindings(project);
+  const narrator = bindings.find(
+    (b) =>
+      b.target.kind === "narrator" &&
+      b.validity === "valid" &&
+      b.voice?.kind === "library" &&
+      b.voice.id === field.libraryId,
+  );
+  return (
+    <StyleField
+      field={field}
+      versions={!reading && !failed ? narrator?.cloneRoute?.versions : null}
+    />
+  );
+}
+
+function ReferenceSelection({
+  id,
+  versions,
+  cue,
+}: {
+  id: string;
+  versions: FrozenVersions;
+  cue?: NarrationCue | null;
+}) {
+  const { data } = useReferenceSet(id);
+  const mapped = versions.mappings.find((m) => m.cue === cue);
+  const selected = mapped?.version ?? versions.default_version;
+  if (!data) return null;
+  const label = versionName(data, selected);
+  return (
+    <p
+      className="text-xs wrap-anywhere text-muted-foreground"
+      data-testid="chapter-reference-selection"
+    >
+      {!data.versions.some((row) => row.id === selected && row.available) ? (
+        <Trans>指定的参考录音不可用，请在工程角色中重新确认。</Trans>
+      ) : mapped ? (
+        <Trans>新制作使用情绪版本「{label}」。</Trans>
+      ) : (
+        <Trans>新制作使用绑定的默认版本「{label}」。</Trans>
+      )}
+    </p>
+  );
+}
+
+function StyleField({
+  field,
+  versions,
+}: {
+  field: Props;
+  versions?: FrozenVersions | null;
+}) {
+  const {
+    range: styleTargetRange,
+    narrationStyles,
+    analyzedCue,
+    libraryId,
+    narratorProject,
+    model,
+  } = field;
+  const mapped = !!(libraryId && versions?.mappings.length);
+  const useAnalysis = field.useAnalysis || (!narratorProject && mapped);
   const { i18n, t } = useLingui();
   const styleSelectId = useId();
   const styleFeedbackId = useId();
@@ -49,7 +121,7 @@ export function ChapterNarrationStyleField({
   const automaticCue = useAnalysis ? analyzedCue : null;
   const hasDirection =
     explicitStyle !== null || (!!automaticCue && automaticCue !== "plain");
-  const support = narrationStyleSupport(entries, model);
+  const support = mapped || narrationStyleSupport(entries, model);
   const notice =
     narrationStyles.notice?.rangeKey === styleRangeKey(styleTargetRange)
       ? narrationStyles.notice
@@ -101,6 +173,14 @@ export function ChapterNarrationStyleField({
           ))}
         </NativeSelect>
       </div>
+      {mapped && libraryId && versions && (
+        <ReferenceSelection
+          key={libraryId}
+          id={libraryId}
+          versions={versions}
+          cue={explicitStyle ?? automaticCue}
+        />
+      )}
       {analysisLabel && (
         <p className="text-xs text-muted-foreground">
           <Trans>多角色分析语气为“{analysisLabel}”。</Trans>

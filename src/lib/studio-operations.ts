@@ -1,12 +1,15 @@
 import type {
   BindingTarget,
-  LibraryVoice,
+  CloneEntry,
+  commands,
   StagedReferenceAudio,
   StudioJob,
   StudioRequest_Deserialize,
   StudioSnapshot_Serialize,
   VoiceSelection,
 } from "./bindings";
+import { ClonePreviews, type PreviewOptions } from "./clone-preview";
+import { currentCloneEpoch } from "./telemetry";
 export type DesignOrigin = { projectId: string; target: BindingTarget };
 
 export function auditionIdentity(voice: VoiceSelection, fixedModel?: string) {
@@ -30,13 +33,14 @@ type Host = {
   ) => Promise<number>;
   voiceStudioSnapshot: () => Promise<StudioSnapshot_Serialize>;
   createVoiceReferenceCandidate: (
+    confirmed: boolean,
     key: string,
     audio: string,
     name: string,
     description: string,
     transcript: string,
   ) => Promise<string>;
-  saveVoiceCandidate: (id: string) => Promise<LibraryVoice>;
+  saveVoiceCandidate: typeof commands.saveVoiceCandidate;
   discardVoiceCandidate: (id: string) => Promise<unknown>;
 };
 /** Deterministic host rejections that belong inline rather than in cross-route recovery. */
@@ -54,6 +58,7 @@ export type CandidateMutation = {
   id: string;
   name: string;
   action: "save" | "remove";
+  entry?: CloneEntry;
   phase: "write" | "read";
   busy: boolean;
   recovering: boolean;
@@ -63,6 +68,8 @@ export type CandidateMutation = {
   onRemoved?: () => void;
 };
 type ReferenceOperation = {
+  source: "file" | "mic";
+  confirmed: boolean;
   key: string;
   audio: string;
   name: string;
@@ -76,6 +83,7 @@ type ReferenceOperation = {
   candidateId: string | null;
 };
 export type StudioOperation = {
+  preview?: { options: PreviewOptions; time: number; epoch: number | null };
   identity: string;
   key: string;
   request: StudioRequest_Deserialize;
@@ -105,6 +113,7 @@ export function canAbandonStudioOperation(operation: StudioOperation): boolean {
 
 /** Pending submissions survive route unmounts; the host owns jobs and audio. */
 export class StudioOperationRegistry {
+  readonly previews = new ClonePreviews();
   readonly entries = new Map<string, StudioOperation>();
   readonly candidates = new Map<string, CandidateMutation>();
   private jobScopes = new Map<number, string>();
@@ -112,6 +121,7 @@ export class StudioOperationRegistry {
   private candidateOrigins = new Map<string, DesignOrigin>();
   reference: ReferenceOperation | null = null;
   stagedReference: StagedReferenceAudio | null = null;
+  latestReferenceId: string | null = null;
   private dirtyDrafts = new Set<string>();
   completion = 0;
   private version = 0;
@@ -141,6 +151,7 @@ export class StudioOperationRegistry {
   hasPending = () =>
     this.entries.size > 0 ||
     this.candidates.size > 0 ||
+    !!this.stagedReference ||
     !!this.reference ||
     this.dirtyDrafts.size > 0;
   setDraftDirty(identity: string, dirty: boolean) {
@@ -178,6 +189,7 @@ export class StudioOperationRegistry {
     );
   rememberJobs(jobs: StudioJob[]) {
     for (const job of jobs) {
+      this.previews.observe(job);
       const origin = this.jobOrigins.get(job.id);
       if (origin && job.candidate)
         this.candidateOrigins.set(job.candidate, origin);
@@ -188,6 +200,7 @@ export class StudioOperationRegistry {
     request: StudioRequest_Deserialize,
     origin: DesignOrigin | null = null,
     scope?: string,
+    preview?: PreviewOptions,
   ) {
     if (
       this.entries.has(identity) ||
@@ -197,6 +210,13 @@ export class StudioOperationRegistry {
     )
       return false;
     this.entries.set(identity, {
+      preview: preview
+        ? {
+            options: preview,
+            time: performance.now(),
+            epoch: currentCloneEpoch(),
+          }
+        : undefined,
       identity,
       key: this.makeId(),
       request: structuredClone(request),
@@ -216,13 +236,17 @@ export class StudioOperationRegistry {
     return !this.entries.has(identity);
   }
   async startReference(
+    confirmed: boolean,
     audio: string,
     name: string,
     description: string,
     transcript: string,
+    source: "file" | "mic" = "file",
   ) {
-    if (this.reference) return false;
+    if (this.reference || !confirmed) return false;
     this.reference = {
+      source,
+      confirmed,
       key: this.makeId(),
       audio,
       name,
@@ -243,6 +267,7 @@ export class StudioOperationRegistry {
     name: string,
     action: "save" | "remove",
     onRemoved?: () => void,
+    entry?: CloneEntry,
   ): Promise<{ ok: boolean; error?: string }> {
     if (this.candidates.has(id) || this.hasCandidateAudition(id))
       return { ok: false };
@@ -250,6 +275,7 @@ export class StudioOperationRegistry {
       id,
       name,
       action,
+      entry,
       phase: "write",
       busy: false,
       recovering: false,
@@ -278,7 +304,12 @@ export class StudioOperationRegistry {
     this.notify();
     try {
       if (op.phase === "write") {
-        if (op.action === "save") await this.host.saveVoiceCandidate(id);
+        if (op.action === "save")
+          await this.host.saveVoiceCandidate(
+            id,
+            op.entry ?? null,
+            this.previews.saveFacts(id),
+          );
         else await this.host.discardVoiceCandidate(id);
         op.phase = "read";
         this.notify();
@@ -297,7 +328,9 @@ export class StudioOperationRegistry {
         return undefined;
       }
       this.candidates.delete(id);
+      this.previews.complete(id, op.action === "save");
       if (op.action === "remove") {
+        this.previews.forget(id);
         this.onCandidateAbsent(id);
         op.onRemoved?.();
       }
@@ -342,7 +375,11 @@ export class StudioOperationRegistry {
     const op = this.candidates.get(id);
     if (!op || op.busy || !op.checked) return;
     this.candidates.delete(id);
-    if (op.current === "missing") this.onCandidateAbsent(id);
+    if (op.current === "saved") this.previews.complete(id, true);
+    if (op.current === "missing") {
+      this.previews.forget(id);
+      this.onCandidateAbsent(id);
+    }
     this.completion++;
     this.notify();
   }
@@ -356,6 +393,7 @@ export class StudioOperationRegistry {
     try {
       if (op.phase === "create") {
         const candidate = await this.host.createVoiceReferenceCandidate(
+          op.confirmed,
           op.key,
           op.audio,
           op.name,
@@ -363,6 +401,7 @@ export class StudioOperationRegistry {
           op.transcript,
         );
         op.candidateId = candidate;
+        this.previews.register(candidate, op.source);
         op.phase = "read";
       }
       const snapshot = await this.host.voiceStudioSnapshot();
@@ -376,6 +415,7 @@ export class StudioOperationRegistry {
         op.recovering = true;
         return false;
       }
+      this.latestReferenceId = op.candidateId;
       this.reference = null;
       if (this.stagedReference?.audio === op.audio) {
         this.stagedReference = null;
@@ -426,6 +466,14 @@ export class StudioOperationRegistry {
     try {
       if (op.phase === "start") {
         op.jobId = await this.host.startVoiceJob(op.key, op.request);
+        if (op.preview)
+          this.previews.accept(
+            op.jobId,
+            op.request,
+            op.preview.options,
+            op.preview.time,
+            op.preview.epoch,
+          );
         if (op.origin) this.jobOrigins.set(op.jobId, op.origin);
         if (op.scope) this.jobScopes.set(op.jobId, op.scope);
         op.phase = "read";

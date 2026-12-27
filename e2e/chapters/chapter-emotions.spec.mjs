@@ -312,3 +312,35 @@ test("analyzed segment cues show in hover toolbar and inspector auto option, wit
   await warmthSegment.hover();
   await expect(toolbar.locator('[data-slot="segment-cue"]')).toHaveText("紧张");
 });
+
+test("manual tone shows the frozen clone version and plain restores the bound default", async ({ page }) => {
+  await page.goto(analysisUrl + "&analyzedCues=1&multiReference&library=library");
+  await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "mode", value: "multi_role" }));
+  await page.reload();
+  await page.evaluate(() => {
+    window.fixture.castBindings = [{
+      target: { kind: "narrator" },
+      voice: { kind: "library", id: "fixture-voice" },
+      validity: "valid",
+      revision: 1,
+      cloneRoute: {
+        backend: "voxcpm", model: "2b-q8_0", revision: "fixture", fingerprint: "a".repeat(64),
+        versions: {
+          revision: 2, default_version: "a".repeat(64),
+          mappings: [{ cue: "warmth", version: "b".repeat(64) }],
+        },
+      },
+    }];
+  });
+  await page.locator("[data-segment-id]").nth(1).click();
+  const select = page.getByLabel("朗读语气", { exact: true });
+  const summary = page.getByTestId("chapter-reference-selection");
+  await expect(summary).toContainText("情绪版本「激动」");
+  await select.selectOption("plain");
+  await expect(summary).toContainText("绑定的默认版本「原始旁白」");
+  await select.selectOption("anger");
+  await expect(summary).toContainText("绑定的默认版本「原始旁白」");
+  await select.selectOption("warmth");
+  await expect(summary).toContainText("情绪版本「激动」");
+  await expect(page.getByText(/当前音色不支持朗读语气指令/)).toHaveCount(0);
+});

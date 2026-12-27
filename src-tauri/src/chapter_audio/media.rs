@@ -5,9 +5,13 @@ use tauri::{
     http::{Request, Response},
 };
 
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn open(state: &ChapterAudioState, path: &str) -> Result<std::fs::File, u16> {
     let id = path.strip_prefix('/').ok_or(404u16)?;
-    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !valid_id(id) {
         return Err(404);
     }
     // 身份已签发但文件被清理时如实返回 404，不回退到其他产物。

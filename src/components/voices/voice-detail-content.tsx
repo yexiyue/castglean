@@ -142,7 +142,13 @@ export function VoiceReference({
         loadAudio={onLoadAudio}
       />
       <p className="text-xs text-muted-foreground">
-        <Trans>直接播放保存的录音，无需加载模型。</Trans>
+        {voice.origin.kind === "imported" ? (
+          <Trans>
+            音色菜单只导出初始录音和转写。其他录音请在「参考版本」中单独导出。
+          </Trans>
+        ) : (
+          <Trans>直接播放保存的录音，无需加载模型。</Trans>
+        )}
       </p>
       <div className="space-y-1">
         <p className="text-xs text-muted-foreground">

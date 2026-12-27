@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { PageShell } from "@/components/page-shell";
+import { PendingCloneReview } from "@/components/voices/clone-application";
 import { ProjectWorkspace } from "@/components/projects/project-workspace";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { commands, type LocalProjectSnapshot_Serialize } from "@/lib/bindings";
@@ -71,7 +72,14 @@ function ProjectPage() {
   if (id === "sample") return <SampleWorkspace section={section} />;
   if (project?.sources.length)
     return (
-      <ProjectWorkspace key={project.id} project={project} section={section} />
+      <>
+        <ProjectWorkspace
+          key={project.id}
+          project={project}
+          section={section}
+        />
+        <PendingCloneReview projectId={project.id} />
+      </>
     );
   return (
     <PageShell

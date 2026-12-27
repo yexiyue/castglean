@@ -76,6 +76,14 @@ pub(crate) async fn export_voice_entries(
     app: tauri::AppHandle,
     ids: Vec<String>,
 ) -> Result<Option<u32>, VoiceError> {
+    let library = app.state::<VoiceState>().library.clone();
+    export_from(app, ids, library).await
+}
+pub(super) async fn export_from(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+    library: talechime::VoiceLibrary,
+) -> Result<Option<u32>, VoiceError> {
     tauri::async_runtime::spawn_blocking(move || {
         let gate = app.state::<crate::desktop_updates::InstallGate>();
         let _admission = crate::desktop_updates::admit(gate.inner())
@@ -110,7 +118,7 @@ pub(crate) async fn export_voice_entries(
             return Ok(None);
         }
         app.state::<VoiceState>()
-            .start_export(app.clone(), ids, path, replace)
+            .start_export(app.clone(), ids, path, replace, library)
             .map(Some)
     })
     .await
