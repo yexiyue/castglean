@@ -1,4 +1,4 @@
-# 织声官网
+# TaleTwill 官网
 
 [中文首页](https://yexiyue.github.io/taletwill/) · [English](https://yexiyue.github.io/taletwill/en/) · [桌面项目](../README.md)
 
@@ -58,7 +58,7 @@ SCREENSHOTS=/tmp/taletwill-shots node scripts/smoke.cjs
 
 [设备判断](src/components/download-device.ts)在浏览器内完成，各入口共享一次结果。能确认 Apple 芯片 Mac、Windows x64 或 Linux x86_64 时主按钮直达安装包，箭头展开全部选项。只知道系统时优先列出该系统，由访客确认芯片。手机和其他平台可以直接选包。只有点击安装包才会触发已授权的下载统计。
 
-**正常发版无需手改官网。** [Desktop release](../.github/workflows/desktop-release.yml) 成功后会触发默认分支上的[官网工作流](../.github/workflows/website.yml)。构建前，[发布脚本](scripts/release.mjs)读取 GitHub 的最新稳定版，校验 TaleTwill 的 DMG、EXE 与 `SHA256SUMS` 的地址及大小。当前版本有 Linux AppImage 时一并校验，生成 [release.json](src/release.json)。[平台列表](src/downloads.ts)、菜单和下载页都使用这份数据。缺少织声安装包时停止构建，旧名文件不能替代。草稿和预发布版不会覆盖稳定版。`pnpm check` 会先跑[发布数据测试](scripts/release.test.mjs)。
+**正常发版无需手改官网。** [Desktop release](../.github/workflows/desktop-release.yml) 成功后会触发默认分支上的[官网工作流](../.github/workflows/website.yml)。构建前，[发布脚本](scripts/release.mjs)读取 GitHub 的最新稳定版，校验 TaleTwill 的 DMG、EXE 与 `SHA256SUMS` 的地址及大小。当前版本有 Linux AppImage 时一并校验，生成 [release.json](src/release.json)。[平台列表](src/downloads.ts)、菜单和下载页都使用这份数据。缺少 TaleTwill 安装包时停止构建，旧名文件不能替代。草稿和预发布版不会覆盖稳定版。`pnpm check` 会先跑[发布数据测试](scripts/release.test.mjs)。
 
 本地离线构建使用仓库里的快照。需要预览最新公开版本时在 `website/` 下运行 `node scripts/release.mjs` 后重新构建。GitHub Pages 来源设为 GitHub Actions，相关文件推送至 `develop` 时只构建，`main` 才发布。
 

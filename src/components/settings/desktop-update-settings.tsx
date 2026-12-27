@@ -280,7 +280,7 @@ export function DesktopUpdateSettings({
             ? otherBlockers
               ? t`${primaryBlocker}，还有 ${otherBlockers} 类任务，全部结束后即可安装。`
               : t`${primaryBlocker}，任务结束后即可安装。`
-            : t`安装将重新启动织声，也可以稍后安装。`}
+            : t`安装后将重启 TaleTwill，你也可以稍后安装。`}
         </p>
       )}
       {!paused && error && (

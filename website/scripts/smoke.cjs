@@ -43,6 +43,8 @@ async function checkLayout(page) {
         assert.equal(await page.locator(".topbar a.github").getAttribute("href"), repository);
         const body = await page.locator("body").innerText();
         assert.doesNotMatch(body, /CastGlean|拾角/i);
+        assert.ok((await page.title()).endsWith(locale ? " | TaleTwill" : " | TaleTwill · 织声"));
+        if (!locale && !path) assert.match(await page.locator(".intro").innerText(), /^TaleTwill /);
         if (path === "license/") {
           const credit = voices.voices[0].license.attribution;
           assert.ok(body.includes(locale ? `credit ${credit}` : `署名 ${credit}`));

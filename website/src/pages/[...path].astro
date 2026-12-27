@@ -36,9 +36,9 @@ const nav = {
 };
 const title =
   (page ? nav[page as keyof typeof nav] : t("本地多角色有声书", "Audiobooks on your computer")) +
-  " | TaleTwill 织声";
+  t(" | TaleTwill · 织声", " | TaleTwill");
 const desc = t(
-  "织声是一款开源的桌面听书应用。导入 TXT 小说，给旁白和角色选声，在本机边生成边听，也可以单句重录、导出整章 WAV。",
+  "TaleTwill 是一款开源的桌面听书应用。导入 TXT 小说，给旁白和角色选声，在本机边生成边听，也可以单句重录、导出整章 WAV。",
   "Turn TXT novels into multi-voice audiobooks on your computer. Listen as you go, recast lines and export WAV.",
 );
 const steps = [
@@ -110,7 +110,7 @@ const steps = [
     <meta property="og:image:height" content={String(banner.height)} />
     <meta
       property="og:image:alt"
-      content={t("水下柔光中的织声双 T 标志", "TaleTwill logo in soft underwater light")}
+      content={t("水下柔光中的 TaleTwill 双 T 标志", "TaleTwill logo in soft underwater light")}
     />
     <link rel="icon" href={root + "favicon.svg"} />
     <link rel="canonical" href={new URL(link(page), Astro.site)} />
@@ -172,7 +172,7 @@ const steps = [
                   "Make full-cast audiobooks from TXT novels in this open-source desktop app."
                 ) : (
                   <>
-                    <span>织声是一款开源听书应用。</span>
+                    <span>TaleTwill 是一款开源听书应用。</span>
                     <span>导入 TXT，在本机给小说分角色配音。</span>
                   </>
                 )}
@@ -354,7 +354,7 @@ const steps = [
               </h2>
               <p>
                 {t(
-                  "只有你允许后，织声才会通过 PostHog（美国）统计页面访问、试听操作、下载和 GitHub 链接点击，以及系统、浏览器和设备类型。我们用这些数据了解哪些内容有用。下载推荐在浏览器本地完成，点击下载无法判断是否安装。",
+                  "只有你允许后，本站才会通过 PostHog（美国）统计页面访问、试听操作、下载和 GitHub 链接点击，以及系统、浏览器和设备类型。我们用这些数据了解哪些内容有用。下载推荐在浏览器本地完成，点击下载无法判断是否安装。",
                   "With your permission, we use PostHog (US) to see which parts of the site people use. We count visits, player actions, download and GitHub link clicks, along with OS, browser and device type. Your browser picks a download locally. A click doesn’t tell us whether you installed the app.",
                 )}
               </p>

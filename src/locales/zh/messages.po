@@ -4454,8 +4454,8 @@ msgid "存在冲突的风格标签，请检查互斥项。"
 msgstr "存在冲突的风格标签，请检查互斥项。"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "安装将重新启动织声，也可以稍后安装。"
-msgstr "安装将重新启动织声，也可以稍后安装。"
+msgid "安装后将重启 TaleTwill，你也可以稍后安装。"
+msgstr "安装后将重启 TaleTwill，你也可以稍后安装。"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装并重启"

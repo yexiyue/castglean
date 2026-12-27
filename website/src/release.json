@@ -1,12 +1,16 @@
 {
-  "tag": "v0.3.0",
+  "tag": "v0.3.1",
   "mac": {
-    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/TaleTwill_0.3.0_aarch64.dmg",
+    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.1/TaleTwill_0.3.1_aarch64.dmg",
     "mb": 40
   },
   "win": {
-    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/TaleTwill_0.3.0_x64-setup.exe",
+    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.1/TaleTwill_0.3.1_x64-setup.exe",
     "mb": 52
   },
-  "checksums": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/SHA256SUMS"
+  "linux": {
+    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.1/TaleTwill_0.3.1_amd64.AppImage",
+    "mb": 174
+  },
+  "checksums": "https://github.com/yexiyue/taletwill/releases/download/v0.3.1/SHA256SUMS"
 }

@@ -77,7 +77,7 @@ export default function DownloadPicker({ en, location }: { en: boolean; location
       : "下载 " + system + " 版"
     : en
       ? "Get TaleTwill"
-      : "下载织声";
+      : "下载 TaleTwill";
   const options = en ? "Download options" : "选择下载版本";
   const download = en ? "Download" : "下载";
   const name = (

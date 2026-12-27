@@ -55,13 +55,15 @@ test("failed install stays local and retry requires another explicit click", asy
 }) => {
   await page.goto(about);
   await button(page, "下载更新").click();
+  const restart = page.getByText(/安装后将重启 TaleTwill/);
+  await expect(restart).toBeVisible();
   await page.evaluate(() => {
     window.fixture.failInstall = true;
   });
   await button(page, "安装并重启").click();
   await expect(page.getByText(/安装未完成/)).toBeVisible();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(page.getByText(/安装将重新启动/)).toHaveCount(0);
+  await expect(restart).toHaveCount(0);
   await button(page, "稍后").click();
   await expect(page.getByText(/安装未完成/)).toHaveCount(0);
   await button(page, "查看更新").click();

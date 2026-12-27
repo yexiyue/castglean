@@ -1,4 +1,4 @@
-[![水下柔光中的织声双 T 标志](assets/brand/readme-weave.png)](https://yexiyue.github.io/taletwill/)
+[![水下柔光中的 TaleTwill 双 T 标志](assets/brand/readme-weave.png)](https://yexiyue.github.io/taletwill/)
 
 <h1 align="center">TaleTwill 织声</h1>
 
@@ -22,7 +22,7 @@
 
 在桌面版里，选中「我在等一个人。」就能指定说话人。想换一种读法，可以盲听两个音色，只重录这一句，听过新旧两版再决定用哪一版。原文和其他录音都保留。
 
-![织声开发版的示例工程《山海之间》。左侧是目录，中间选中了对白，右侧是小舟的声音和语气设置。](website/public/studio.png)
+![TaleTwill 开发版的示例工程《山海之间》。左侧是目录，中间选中了对白，右侧是小舟的声音和语气设置。](website/public/studio.png)
 
 ## 开始听自己的书
 
@@ -47,7 +47,7 @@ Windows 和 Linux 的 CUDA 加速用于 Kokoro 1.1-zh-g2pw。当前要求 NVIDIA
 
 macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装程序未签名。安装前请核对[稳定版发布页](https://github.com/yexiyue/taletwill/releases/latest)的 `SHA256SUMS`。如果系统拦截或校验值不符，请停止安装并[反馈问题](https://github.com/yexiyue/taletwill/issues)。
 
-已安装织声的用户可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。从 0.2.0 或更早版本升级时，请先备份工程、退出旧应用，再从官网手动安装 TaleTwill 稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
+使用 TaleTwill 0.3.0 或更高版本时，可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。从 0.2.0 或更早版本升级时，请先备份工程、退出旧应用，再从官网手动安装 TaleTwill 稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
 
 ### 哪些数据会离开电脑？
 
@@ -75,7 +75,7 @@ pnpm tauri dev
 
 | 进度 | 功能 |
 | --- | --- |
-| 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md) |
+| 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
 | 计划中 | [多章批量制作](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)、[桌面迷你播放器](https://github.com/yexiyue/taletwill/issues/4) |
 
 开发前可以先看[工程约定与测试命令](docs/engineering.md)、[实现与验收索引](docs/desktop-studio/implementation.md)和[数据格式](docs/data-format.md)。提交 [Issue](https://github.com/yexiyue/taletwill/issues) 时，请附系统、应用版本、模型和复现步骤。需要示例时请用自写的短文，别贴私人正文、录音或密钥。
