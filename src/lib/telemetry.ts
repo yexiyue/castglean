@@ -6,6 +6,10 @@ import type {
   TelemetryPreferences_Serialize,
 } from "@/lib/bindings";
 import { desktopPostHogConfig } from "@/lib/posthog-config";
+import {
+  type FrontendExceptionCategory,
+  frontendExceptionProperties,
+} from "@/lib/telemetry-exception";
 import { version } from "../../package.json";
 
 const KNOWN_STATIC_ROUTES = new Set([
@@ -17,11 +21,6 @@ const KNOWN_STATIC_ROUTES = new Set([
   "/voices",
   "/voices/new",
 ]);
-
-export type FrontendExceptionCategory =
-  | "script_error"
-  | "unhandled_rejection"
-  | "render_error";
 
 export type SetupEndpointType = "official" | "mirror" | "custom";
 
@@ -116,23 +115,6 @@ export function sanitizeRoutePath(rawPath: string): string {
   return "/other";
 }
 
-export function sanitizeErrorStack(rawStack: string | undefined): string {
-  if (!rawStack) return "";
-  // Error messages and function names can include book text. Keep frame positions only.
-  return rawStack
-    .split("\n")
-    .flatMap((line) => {
-      const location = /:(\d{1,9}:\d{1,9})\)?\s*$/.exec(line);
-      if (!location) return [];
-      const origin = /(?:https?|tauri|asset|file):\/\//i.test(line)
-        ? "<app>"
-        : "<path>";
-      return [`${origin}:${location[1]}`];
-    })
-    .slice(0, 8)
-    .join("\n");
-}
-
 export function classifyEndpointType(
   endpoint: string | null | undefined,
 ): SetupEndpointType {
@@ -162,6 +144,7 @@ function ensurePostHogInitialized(): boolean {
   posthog.init(apiKey, {
     api_host: apiHost,
     autocapture: false,
+    capture_exceptions: false,
     advanced_disable_flags: true,
     request_batching: false,
     disable_session_recording: true,
@@ -180,13 +163,34 @@ function ensurePostHogInitialized(): boolean {
       const route = sanitizeRoutePath(
         props.route_template ?? window.location.pathname,
       );
+      delete event.$set;
+      delete event.$set_once;
+      if (event.event === "$exception") {
+        delete event.$unset;
+        // An error-only opt-in must not attach analytics or persisted attribution.
+        event.properties = {
+          token: props.token,
+          distinct_id: runtime.installId,
+          $process_person_profile: false,
+          source: props.source,
+          app_version: version,
+          analytics_schema: 2,
+          route_template: route,
+          $app_namespace: props.$app_namespace,
+          $app_version: props.$app_version,
+          $exception_level: props.$exception_level,
+          $exception_list: props.$exception_list,
+          category: props.category,
+          error_type: props.error_type,
+          sanitized_stack: props.sanitized_stack,
+        };
+        return event;
+      }
       if (props.route_template != null) props.route_template = route;
       props.app_version = version;
       props.analytics_schema = 2;
       props.$current_url = route;
       props.$pathname = route;
-      delete event.$set;
-      delete event.$set_once;
       // Discard SDK attribution including previous initial URLs and query parameters.
       for (const key of Object.keys(props)) {
         if (
@@ -313,33 +317,14 @@ export function captureFrontendException(
   category: FrontendExceptionCategory,
 ): void {
   if (!runtime.installId || !runtime.errorReportingEnabled) return;
-  const name = error instanceof Error ? error.name : "";
-  const errName =
-    /^(Type|Range|Syntax|Reference|URI|Eval|Aggregate)?Error$/.test(name)
-      ? name
-      : "Error";
-  const stack = error instanceof Error ? sanitizeErrorStack(error.stack) : "";
-  const route = sanitizeRoutePath(
-    typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/",
-  );
-
-  // Never transmit raw error.message because it may contain user text, paths, or credentials.
-  capture("$exception", {
-    $exception_list: [
-      {
-        type: errName,
-        value: category,
-        mechanism: {
-          handled: category === "render_error",
-          type: category,
-        },
-      },
-    ],
-    category,
-    error_type: errName,
-    sanitized_stack: stack || undefined,
-    route_template: route,
-  });
+  try {
+    capture("$exception", {
+      ...frontendExceptionProperties(error, category),
+      route_template: sanitizeRoutePath(window.location.pathname),
+    });
+  } catch {
+    // A broken stack accessor or injected registry must not cause another error.
+  }
 }
 
 export function _resetTelemetryRuntimeForTest(): void {

@@ -14,6 +14,7 @@ async function mockRelease(page) {
       body: `
       export const US_INGEST = "https://us.i.posthog.com";
       export const desktopPostHogConfig = () => ({ apiHost: US_INGEST, apiKey: "phc_test" });
+      export const usDesktopProjectKey = () => desktopPostHogConfig().apiKey;
     `,
     }),
   );

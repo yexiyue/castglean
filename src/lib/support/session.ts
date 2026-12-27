@@ -1,15 +1,8 @@
 import { z } from "zod";
-import { desktopPostHogConfig, US_INGEST } from "@/lib/posthog-config";
 
 // The widget session grants ticket access. Never use it as a person identifier.
 const sessionSchema = z.object({ widget: z.uuid(), contact: z.uuid() });
 export type SupportSession = z.infer<typeof sessionSchema>;
-
-export function supportProject() {
-  const config = desktopPostHogConfig();
-  if (config?.apiHost.replace(/\/+$/, "") !== US_INGEST) return null;
-  return /^phc_\w+$/.test(config.apiKey) ? config.apiKey : null;
-}
 
 const storageKey = (project: string) => `castglean.support.${project}`;
 

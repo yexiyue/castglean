@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usDesktopProjectKey } from "@/lib/posthog-config";
 import { createSupportClient } from "./client";
 import { mergeMessages } from "./model";
-import {
-  forgetSession,
-  readSession,
-  startSession,
-  supportProject,
-} from "./session";
+import { forgetSession, readSession, startSession } from "./session";
 
 const desktop = vi.hoisted(() => vi.fn(() => true));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: desktop }));
@@ -53,23 +49,23 @@ describe("anonymous support", () => {
     vi.unstubAllGlobals();
   });
   it("only enables official desktop releases", () => {
-    expect(supportProject()).toBe(project);
+    expect(usDesktopProjectKey()).toBe(project);
     desktop.mockReturnValueOnce(false);
-    expect(supportProject()).toBeNull();
+    expect(usDesktopProjectKey()).toBeNull();
     vi.stubEnv("DEV", true);
-    expect(supportProject()).toBeNull();
+    expect(usDesktopProjectKey()).toBeNull();
     vi.stubEnv("DEV", false);
     window.location.search = "?fixture=desktop";
-    expect(supportProject()).toBeNull();
+    expect(usDesktopProjectKey()).toBeNull();
     window.location.search = "";
     vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", "phx_invalid");
-    expect(supportProject()).toBeNull();
+    expect(usDesktopProjectKey()).toBeNull();
     vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", project);
     vi.stubEnv(
       "VITE_PUBLIC_POSTHOG_HOST",
       "https://us.i.posthog.com.example.org",
     );
-    expect(supportProject()).toBeNull();
+    expect(usDesktopProjectKey()).toBeNull();
   });
   it("separates project, anonymous identity and ticket credential", () => {
     expect(readSession(project)).toBeNull();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { version } from "../../package.json";
 import {
   _resetTelemetryRuntimeForTest,
   captureAnalyticsEvent,
@@ -117,6 +118,55 @@ describe("desktop listening telemetry with an offline SDK", () => {
     captureFrontendException(error, "script_error");
     expect(JSON.stringify(sdk.capture.mock.calls)).not.toContain("private");
     expect(sdk.capture.mock.calls[0][1].sanitized_stack).toBe("<app>:2:3");
+  });
+
+  it("sends only release and diagnostic data with error-only consent and checks revocation again", () => {
+    syncTelemetryState({ ...prefs, analyticsEnabled: false }, false);
+    const config = sdk.init.mock.calls[0][1];
+    expect(config.capture_exceptions).toBe(false);
+    const error = new RangeError("private message");
+    error.stack = "RangeError: private:123:456";
+    captureFrontendException(error, "script_error");
+    const [event, properties] = sdk.capture.mock.calls[0];
+    const payload = () => ({
+      event,
+      properties: {
+        ...properties,
+        token: "mock",
+        $session_id: "private",
+        $current_url: "private",
+        $exception_message: "private",
+        $device_id: "private",
+        arbitrary: "private",
+      },
+      $set: { title: "private" },
+      $unset: ["private"],
+    });
+    const sent = config.before_send(payload());
+    expect(sent).toMatchObject({
+      event: "$exception",
+      properties: {
+        token: "mock",
+        distinct_id: prefs.installId,
+        $process_person_profile: false,
+        route_template: "/project/:id",
+        $app_namespace: "castglean",
+        $app_version: version,
+        app_version: version,
+        $exception_level: "error",
+        $exception_list: [{ type: "RangeError", value: "script_error" }],
+      },
+    });
+    expect(JSON.stringify(sent)).not.toMatch(/private|123:456/);
+    syncTelemetryState({ ...prefs, errorReportingEnabled: false }, false);
+    expect(config.before_send(payload())).toBeNull();
+    const read = vi.fn();
+    captureFrontendException(
+      Object.defineProperty(error, "stack", { get: read }),
+      "render_error",
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(sdk.capture).toHaveBeenCalledTimes(1);
   });
 
   it("counts each submitted queue action once and preserves failures", async () => {

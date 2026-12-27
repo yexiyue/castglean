@@ -1,0 +1,4 @@
+interface:
+  display_name: "CastGlean 工单分诊"
+  short_description: "查看待处理与超时反馈，根据脱敏信号分类并起草团队私有备注"
+  default_prompt: "使用 $castglean-support 查看 CastGlean 待处理反馈，先只列工单，不写入。"

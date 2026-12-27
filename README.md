@@ -88,6 +88,8 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 配置了美国区 PostHog 的桌面发行版可通过最左侧栏设置上方的[意见反馈](openspec/changes/add-in-app-feedback/design.md)联系开发团队，查看未读回复和继续追问。首次发送后，本机保存独立匿名会话，关闭两项自动统计不影响收发。断开本机后无法找回历史。请勿填写正文、密钥或个人信息。全局禁用上报时不启用客服通信，公开讨论可使用「设置 → 关于 → GitHub Issues」。
 
+[运营配置与验收](openspec/changes/operate-desktop-posthog/validation.md)包含稳定性告警、周报、发布标注、分群和[客服分诊](docs/support-triage.md)。启用匿名使用分析的美国区桌面发行构建可在启动时检查是否暂停新的自动预生成。离线时沿用本书设置，手动制作、播放和已有队列不受开关影响。
+
 ```bash
 pnpm install        # 安装前端依赖
 pnpm tauri dev      # 常规桌面窗口

@@ -228,14 +228,15 @@ class SignedUpdate(unittest.TestCase):
     def test_verifier_accepts_original_and_rejects_different_bytes(self):
         with TemporaryDirectory() as temp:
             package = Path(temp) / "demo"
+            signature_path = Path(temp) / "updater.sig"
             public, secret = Path(temp) / "sample.pub", Path(temp) / "sample.key"
             package.write_bytes(b"example")
             subprocess.run(["minisign", "-G", "-W", "-s", secret, "-p", public],
                            check=True, capture_output=True)
             subprocess.run(["minisign", "-S", "-s", secret, "-t", "test\tversion:0.1.0",
-                            "-m", package], check=True, capture_output=True)
+                            "-x", signature_path, "-m", package], check=True, capture_output=True)
             key = base64.b64encode(public.read_bytes()).decode()
-            signature = base64.b64encode(package.with_suffix(".minisig").read_bytes()).decode()
+            signature = base64.b64encode(signature_path.read_bytes()).decode()
             release.verify_update(package, signature, key, "0.1.0")
             package.write_bytes(b"changed")
             with self.assertRaises(subprocess.CalledProcessError):

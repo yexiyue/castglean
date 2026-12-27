@@ -10,6 +10,9 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
+  build: {
+    sourcemap: process.env.CASTGLEAN_RELEASE_MAPS === "1" ? "hidden" : false,
+  },
   optimizeDeps: {
     // Keep generated Rust docs out of dependency discovery.
     entries: ["index.html"],

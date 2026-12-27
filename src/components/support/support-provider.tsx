@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useSupportInbox } from "@/hooks/use-support-inbox";
 import { useOnboardingState } from "@/lib/onboarding-state";
-import { supportProject } from "@/lib/support/session";
+import { usDesktopProjectKey } from "@/lib/posthog-config";
 import { SupportDialog } from "./support-dialog";
 
 type Launcher = { unread: boolean; open: () => void };
@@ -18,7 +18,7 @@ export function useSupportLauncher() {
 
 export function SupportProvider({ children }: { children: ReactNode }) {
   const { loading, telemetryDisabled } = useOnboardingState();
-  const [project] = useState(supportProject);
+  const [project] = useState(usDesktopProjectKey);
   const enabled = !!project && !loading && !telemetryDisabled;
   const inbox = useSupportInbox(enabled ? project : null);
   const { open, tickets } = inbox;

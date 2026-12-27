@@ -1,5 +1,7 @@
 # 项目知识库
 
+[桌面发版和运营](../../openspec/changes/operate-desktop-posthog/validation.md)记录 5 条告警配额下的独立分组、客服私有草稿联调，以及[无源码映射的运行时文件](../posthog-release.md)如何影响双平台发布。
+
 [设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。
 
 [匿名反馈与工单访问](../../openspec/changes/add-in-app-feedback/design.md)说明为何隔离客服身份与分析身份，以及[线上工单往返](../../openspec/changes/add-in-app-feedback/validation.md#线上工单往返)中发现的远端 GUID 校验差异与原生验证边界。

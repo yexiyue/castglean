@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-27 [运营项目](../../openspec/changes/operate-desktop-posthog/validation.md)已在 PostHog 配置 5 条指标告警、普通周报、8 个动态分群、工单响应期限和默认关闭的暂停开关。源码映射与自动标注已接入发版工作流，真实上传、版本还原和客户端开关待下次正式或候选发行验证。
+
 2026-12-26 [应用内反馈](../../openspec/changes/add-in-app-feedback/validation.md)接入 PostHog Support，项目已启用自定义会话，单向问卷已停用。macOS 隔离调试窗口已验证线上工单收发、跨启动未读、追问、解决状态同步和断开。Windows 与正式安装包待验证。
 
 2026-12-26 [设备、激活与收听留存](../../openspec/changes/measure-listening-activation/tasks.md)已建立 PostHog 看板，新增采集逻辑在开发工作区完成自动化验证。历史事件只支持部分指标，新增事件的发行包上报和留存窗口待验证。

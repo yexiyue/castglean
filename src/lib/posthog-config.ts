@@ -13,10 +13,7 @@ function isFixtureOrTestRuntime(): boolean {
   if (import.meta.env.DEV || import.meta.env.MODE === "test") return true;
   if (typeof window === "undefined") return true;
   const search = window.location?.search ?? "";
-  if (search.includes("fixture") || search.includes("onboardingCompleted")) {
-    return true;
-  }
-  return false;
+  return search.includes("fixture") || search.includes("onboardingCompleted");
 }
 
 export function desktopPostHogConfig() {
@@ -25,4 +22,11 @@ export function desktopPostHogConfig() {
   if (!apiKey) return null;
   const apiHost = readEnv("VITE_PUBLIC_POSTHOG_HOST") || US_INGEST;
   return { apiKey, apiHost };
+}
+
+// Widget and flag requests go directly to the US endpoint. Never forward a proxy key.
+export function usDesktopProjectKey() {
+  const config = desktopPostHogConfig();
+  if (config?.apiHost.replace(/\/+$/, "") !== US_INGEST) return null;
+  return /^phc_\w+$/.test(config.apiKey) ? config.apiKey : null;
 }
