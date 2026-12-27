@@ -16,7 +16,7 @@ test("Tailwind permits stock spacing and rejects raw colors and dynamic classes 
     const file = join(dir, "probe.tsx");
     const run = (content) => {
       writeFileSync(file, content);
-      return spawnSync(resolve("node_modules/.bin/biome"), ["lint", "--config-path", dir, "--only=nursery/noTailwindRawColors", "--only=nursery/useTailwindStaticClassStrings", file], { encoding: "utf8" });
+      return spawnSync(process.execPath, [resolve("node_modules/@biomejs/biome/bin/biome"), "lint", "--config-path", dir, "--only=nursery/noTailwindRawColors", "--only=nursery/useTailwindStaticClassStrings", file], { encoding: "utf8" });
     };
     const valid = run('const probe = <div className="gap-1.5 rounded-2xl bg-primary text-foreground" />;');
     assert.equal(valid.status, 0, valid.stderr);

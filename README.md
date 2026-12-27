@@ -11,8 +11,8 @@
 ### 用官方音色朗读
 
 1. 在「音色中心 → 官方音色」试听并下载喜欢的声音。已有官方原包时，可在「导入音色包」里多选 `.voice` 文件。模型权重需单独准备。
-2. 导入 TXT，打开「工程角色 → 旁白」，选择本地音色并绑定。将朗读模型设为「Qwen3 1.7B · 克隆」。其他角色也可以分别选声。
-3. 回到「章节制作」点「开始听」。本书单独指定的旁白优先于工程绑定，已采用的录音会保留。要导出当前版本，在「制作结果」点「导出 WAV」。
+2. 导入 TXT，打开「工程角色 → 旁白」，选择本地音色并绑定。克隆音色可选择已就绪的朗读模型，例如 IndexTTS 2.5 或「Qwen3 1.7B · 克隆」。其他角色也可以分别选声。
+3. 回到「章节制作」点「开始听」。「本书音频设置」和「工程角色」共用旁白。选择库音色后可指定朗读模型，应用后用于新生成，已采用的录音会保留。要导出当前版本，在「制作结果」点「导出 WAV」。
 
 [首批 22 个中文音色](https://huggingface.co/datasets/yexiyue/castglean-voices)只允许非商业用途。公开分发、试听、参考克隆与合成须署名 CastGlean 并标明 AI 合成。请阅读[使用条件与适配记录](openspec/changes/add-official-voice-packs/first-edition.md)。
 
@@ -182,7 +182,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] Apple Silicon 可在章节音频设置选择 Metal 或 CPU。2026-11-27 的本地安装包在 Apple M4 Pro 上以 Kokoro 验证 Metal 整章生成、播放和 WAV 导出，并在同一章切回 CPU 生成新版本。见[安装包验收](openspec/changes/release-desktop-app/validation.md#2026-11-27-apple-silicon-安装包章节合成)。
 - [x] 多角色章节可混用不同模型的预置音色。一个角色跨模型换绑后，局部重做沿用其他配置一致且可读的片段。数据库 v14。[实现与验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-同章混用预置音色模型)。
 - [x] 同章混用预置模型时，CPU 按需保留至多两个已加载实例。内存余量不足时退回单实例，继续沿正文顺序合成。基准与设备边界见[章内缓存验收](openspec/changes/archive/2026-11-30-cache-chapter-cpu-models/validation.md)。
-- [x] 章节音频工作台：可直接用单音色朗读整章，也可直接请求多角色收听，由宿主按需准备角色与音色。播放栏中央可直接开始听、继续、暂停或重试。本书音频设置保存旁白音色、语音模型（随音色选择）、朗读模式及合成设备，切章和重启后沿用。合成设备默认自动，结合当前模型、正文语言和本机设备证据选择 CPU、Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。「制作结果」按工程展示最多五条最近任务，活动任务优先。打开记录只切换章节。WAV 导出保留在宿主，页面导出入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
+- [x] 章节音频工作台：可直接用单音色朗读整章，也可直接请求多角色收听，由宿主按需准备角色与音色。播放栏中央可直接开始听、继续、暂停或重试。本书音频设置保存朗读模式及合成设备，旁白音色和克隆模型保存在工程配音中，切章和重启后沿用。合成设备默认自动，结合当前模型、正文语言和本机设备证据选择 CPU、Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。「制作结果」按工程展示最多五条最近任务，活动任务优先。打开记录只切换章节。WAV 导出保留在宿主，页面导出入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
 - [x] [桌面稳定版 0.2.0](https://github.com/yexiyue/castglean/releases/tag/v0.2.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。

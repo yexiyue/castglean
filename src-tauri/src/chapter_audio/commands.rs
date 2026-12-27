@@ -16,11 +16,7 @@ async fn resolve_narrator(
     input: ChapterAudioInput,
     purpose: crate::tts_routing::Purpose,
 ) -> Result<ChapterAudioInput, ChapterAudioError> {
-    let ChapterAudioInput::Narrator {
-        voice: None,
-        device,
-    } = input
-    else {
+    let ChapterAudioInput::Narrator { device, .. } = input else {
         return Ok(input);
     };
     let voice =
@@ -109,13 +105,7 @@ pub(crate) async fn chapter_audio_start(
         crate::tts_routing::Purpose::Production
     };
     let input = match (&request, &input) {
-        (
-            ChapterAudioStart::Resume { run_id } | ChapterAudioStart::Retake { run_id, .. },
-            ChapterAudioInput::Narrator {
-                voice: None,
-                device,
-            },
-        ) => {
+        (ChapterAudioStart::Resume { run_id }, ChapterAudioInput::Narrator { device, .. }) => {
             let db = db(&app)?;
             let previous = store::find(&db, run_id).await?;
             if previous.project_id != project_id || previous.chapter_id != chapter_id {

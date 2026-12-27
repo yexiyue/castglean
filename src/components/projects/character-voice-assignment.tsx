@@ -2,7 +2,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { type ReactNode, useState } from "react";
 import { AudioLinesIcon, BarChartIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
 import {
   Popover,
   PopoverContent,
@@ -22,11 +21,7 @@ import {
   type VoiceRef,
 } from "@/lib/bindings";
 import { cn } from "@/lib/utils";
-import {
-  AUDITION_TEXT,
-  playVoiceRef,
-  presetPlayable,
-} from "@/lib/voice-audition";
+import { playVoiceRef, presetPlayable } from "@/lib/voice-audition";
 import { CharacterDetailSection as Section } from "./character-detail-section";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
@@ -80,18 +75,7 @@ export function CharacterVoiceAssignment({
   const [usage, setUsage] = useState<TargetUsageView | null>(null);
   const voice = binding?.voice ?? null;
   const origin = binding?.origin;
-  const cloneModels = models.filter(
-    (entry) =>
-      entry.capabilities.reference_cloning &&
-      entry.resource === "Ready" &&
-      entry.available_devices.some(
-        (device) => device === "Cpu" || device === "Metal",
-      ),
-  );
   const route = binding?.cloneRoute;
-  const currentClone = cloneModels.findIndex(
-    (entry) => entry.backend === route?.backend && entry.model === route?.model,
-  );
   const automatic = origin?.origin === "automatic" ? origin : null;
   const invalid = voice && binding?.validity && binding.validity !== "valid";
   const player = useVoicePlayer();
@@ -108,15 +92,17 @@ export function CharacterVoiceAssignment({
   const designScope = JSON.stringify(["character-design", projectId, target]);
   const catalogBlock = (
     <CharacterVoicePicker
-      key={targetKey}
+      key={boundAuditionScope}
+      route={route}
+      invalid={!!invalid}
       libraryVoices={libraryVoices}
       models={models}
       busy={busy || modelsLoading}
       studio={studio}
-      current={invalid ? null : voice}
+      current={voice}
       targetLabel={title}
       workspaceId={projectId}
-      targetKey={targetKey}
+      targetKey={JSON.stringify([targetKey, binding?.revision])}
       modelsLoading={modelsLoading}
       modelsError={modelsError}
       onModelsRetry={onModelsRetry}
@@ -129,7 +115,7 @@ export function CharacterVoiceAssignment({
           <Trans>设计新音色</Trans>
         </Button>
       }
-      onPick={(picked) => onBindVoice(target, picked)}
+      onPick={(picked, clone) => onBindVoice(target, picked, clone)}
     />
   );
 
@@ -157,11 +143,6 @@ export function CharacterVoiceAssignment({
             {automatic && (
               <p className="text-xs text-muted-foreground">
                 {automaticBasisNote(target, automatic)}
-              </p>
-            )}
-            {!invalid && origin?.origin === "manual" && (
-              <p className="text-xs text-muted-foreground">
-                <Trans>人工绑定 · 不会自动更换</Trans>
               </p>
             )}
           </div>
@@ -240,86 +221,7 @@ export function CharacterVoiceAssignment({
           </div>
         </div>
       )}
-      {voice?.kind === "library" && !invalid && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <Trans>朗读模型</Trans>
-          <NativeSelect
-            aria-label={t`朗读模型`}
-            className="max-w-full min-w-0 flex-1 text-foreground"
-            size="sm"
-            disabled={
-              busy || modelsLoading || modelsError || !cloneModels.length
-            }
-            value={currentClone}
-            onChange={(event) => {
-              const choice = cloneModels[Number(event.target.value)];
-              if (choice) onBindVoice(target, voice, choice);
-            }}
-          >
-            <option value={-1} disabled>
-              {modelsLoading
-                ? t`正在读取…`
-                : modelsError
-                  ? t`读取模型失败`
-                  : route
-                    ? t`已选模型不可用`
-                    : cloneModels.length
-                      ? t`选择朗读模型`
-                      : t`请先准备支持声音克隆的模型`}
-            </option>
-            {cloneModels.map((entry, index) => (
-              <option
-                key={JSON.stringify([entry.backend, entry.model])}
-                value={index}
-              >
-                {entry.name}
-              </option>
-            ))}
-          </NativeSelect>
-          {currentClone >= 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || modelsLoading || modelsError}
-              onClick={() => {
-                const model = cloneModels[currentClone];
-                const device = model.available_devices.find(
-                  (d) => d === "Metal" || d === "Cpu",
-                );
-                if (!device) return;
-                void studio.start(
-                  {
-                    kind: "audition",
-                    backend: model.backend,
-                    model: model.model,
-                    device,
-                    voice,
-                    text: AUDITION_TEXT,
-                    style: null,
-                  },
-                  null,
-                  boundAuditionScope,
-                );
-              }}
-            >
-              <Trans>试听朗读</Trans>
-            </Button>
-          )}
-          {currentClone >= 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || modelsLoading || modelsError}
-              onClick={() =>
-                onBindVoice(target, voice, cloneModels[currentClone])
-              }
-            >
-              <Trans>重新确认</Trans>
-            </Button>
-          )}
-        </div>
-      )}
-      {(voice?.kind === "preset" || currentClone >= 0) && (
+      {voice?.kind === "preset" && (
         <StudioJobs
           studio={studio}
           scope={boundAuditionScope}

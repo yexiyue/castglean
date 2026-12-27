@@ -100,7 +100,7 @@ impl Snapshot {
         mode: Reconciliation,
         project: impl Fn(Voice, Option<VoiceAsset>) -> Option<T>,
     ) -> Result<Vec<T>, String> {
-        let _guard = state.catalog_reads.lock().map_err(|_| IO)?;
+        let _guard = crate::voices::lock_catalog();
         let receipts = download::directory(data, self.pin.sha256)?;
         let mut result = Vec::new();
         for voice in self.voices {

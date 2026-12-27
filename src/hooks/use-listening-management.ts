@@ -167,7 +167,7 @@ export function useListeningManagement(
       setPreparationContext(workspace.projectId, workspace.configuration);
   }, [workspace]);
   if (!workspace) return;
-  const { projectId, configuration, narrator } = workspace;
+  const { projectId, configuration } = workspace;
   async function run(operation: () => Promise<void>, action?: QueueAction) {
     if (pending.current) return false;
     const serial = session.current;
@@ -297,7 +297,6 @@ export function useListeningManagement(
         : await startListeningRange({
             projectId,
             firstChapterId: chapterId,
-            narrator,
             configuration,
             target: { kind: "prepare_range", count },
           });

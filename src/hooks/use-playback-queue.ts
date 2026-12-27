@@ -8,7 +8,6 @@ import {
   commands,
   type ListeningBatch_Serialize,
   type ListeningBookmark,
-  type VoiceRef,
 } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
 import {
@@ -39,7 +38,6 @@ export type QueueWorkspace = {
   chapters: { id: string; title: string }[];
   chapterId: string;
   mode: ChapterAudioMode;
-  narrator: VoiceRef | null;
   settingsReady: boolean;
   recordingRevision?: string;
   configuration: Configuration | null;

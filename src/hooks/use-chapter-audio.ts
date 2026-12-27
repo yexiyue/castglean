@@ -316,16 +316,10 @@ export function useChapterAudio(
     setFailure(null);
   }, [inputKey]);
 
-  const recordedNarrator =
+  const frozenNarrator =
     settledScope === key && mode === "narrator" && status
       ? frozenNarratorVoice(status.units)
       : null;
-  // A replaced library binding invalidates the old synthesis plan. The
-  // recording is still playable, but a new take needs today's binding.
-  const frozenNarrator =
-    status?.arrangement.stale && recordedNarrator?.kind === "library"
-      ? null
-      : recordedNarrator;
   // An analyzed chapter suggests a cast only after checking for an existing recording.
   // The saved book mode changes only when the host accepts the listening request.
   const suggestCast =
@@ -338,20 +332,14 @@ export function useChapterAudio(
     !priorComplete;
   const planInput: ChapterAudioInput = suggestCast
     ? { mode: "multi_role", device: input.device }
-    : input.mode === "narrator" && !input.voice && frozenNarrator
-      ? { ...input, voice: frozenNarrator }
-      : input;
+    : input;
   const visibleRun = settledScope === key && !viewing ? status?.run : null;
-  const restartRequired =
+  const planChanged =
     (!!input.device &&
       !!visibleRun &&
       visibleRun.models.some((model) => model.device !== input.device)) ||
     failure === "changed" ||
-    (settledScope === key && !!status?.arrangement.stale) ||
-    (input.mode === "narrator" &&
-      !!input.voice &&
-      !!frozenNarrator &&
-      !sameVoice(input.voice, frozenNarrator));
+    (settledScope === key && !!status?.arrangement.stale);
   const resumableRun =
     visibleRun && INTERRUPTED.includes(visibleRun.status) ? visibleRun : null;
   // 失败任务可能已有更多可沿用的单元，待采用版本只用于试听和决定。
@@ -361,14 +349,16 @@ export function useChapterAudio(
     (visibleRun?.status === "succeeded" && visibleRun.adoption !== "pending"
       ? visibleRun.id
       : null);
-  // 只有计划变化后才需要重做范围；查看历史版本时不预检重做。
-  const redoKey = restartRequired && !viewing ? inheritFrom : null;
+  // The host checks the current narrator against the recording without making it an input.
+  const redoKey =
+    !viewing && (planChanged || mode === "narrator") ? inheritFrom : null;
   const validationKey = JSON.stringify([
     inputKey,
     canGenerate,
     planInput,
     narratorCatalogPreview,
     workflowRevision,
+    planChanged,
     redoKey,
   ]);
   const { validationScope, check, checking, preflight, block } =
@@ -383,6 +373,12 @@ export function useChapterAudio(
       inspectProduction: inspectProduction || !!redoKey,
       validationKey,
     });
+
+  const restartRequired =
+    planChanged ||
+    (!!preflight?.narrator &&
+      !!frozenNarrator &&
+      !sameVoice(preflight.narrator, frozenNarrator));
 
   const launch = useCallback(
     async (request: ChapterAudioStart, autoplay = false) => {

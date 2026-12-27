@@ -35,16 +35,9 @@ impl From<&talechime::VoiceAsset> for LibraryVoice {
     }
 }
 impl VoiceState {
-    // The SDK uses a non-waiting filesystem lock even for inventory reads.
-    pub(super) fn lock_catalog(&self) -> Result<std::sync::MutexGuard<'_, ()>, VoiceError> {
-        self.catalog_reads
-            .lock()
-            .map_err(|_| VoiceError::new(VoiceFailure::Unavailable))
-    }
-
     /// Read-only host view. Matching and routing do not need the UI's permission rows.
     pub(crate) fn catalog_voices(&self) -> Result<Vec<talechime::VoiceAsset>, VoiceError> {
-        let _read = self.lock_catalog()?;
+        let _read = lock_catalog();
         Ok(self.library.inventory().map_err(VoiceError::from)?.assets)
     }
 
@@ -52,7 +45,7 @@ impl VoiceState {
         &self,
         official: &official::InstalledOfficial,
     ) -> Result<VoiceInventory, VoiceError> {
-        let _read = self.lock_catalog()?;
+        let _read = lock_catalog();
         let inventory = self.library.inventory().map_err(VoiceError::from)?;
         let mut permissions = self
             .permissions
@@ -155,7 +148,7 @@ impl VoiceState {
         reserved_fingerprints: &HashSet<String>,
         permission: PersonalPermission,
     ) -> Result<(), VoiceError> {
-        let _read = self.lock_catalog()?;
+        let _read = lock_catalog();
         let asset = self.library.get(&permission.id).map_err(VoiceError::from)?;
         if asset.fingerprint() != permission.fingerprint || asset.transcript().trim().is_empty() {
             return Err(VoiceError::new(VoiceFailure::StalePreview));

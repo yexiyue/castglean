@@ -125,7 +125,6 @@ export function useChapterListening({
         projectId,
         firstChapterId: chapterId,
         configuration,
-        narrator: null,
         target: { kind: "multi_role_chapter" },
       });
       await refresh();

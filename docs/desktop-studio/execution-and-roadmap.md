@@ -1,5 +1,8 @@
 # 执行边界与实施路线
 
+2026-12-27，[统一旁白](../../openspec/changes/unify-project-narrator/tasks.md)已接入工程配音、单章、语气重做和批量任务。[Windows 实测](chapter-audio-validation.md#2026-12-27-windows-工程旁白验收)覆盖 IndexTTS 2.5 克隆、批量中途换模换声、重试、新批次、重启及缺失参考阻塞。
+
+
 2026-12-27 [运营项目](../../openspec/changes/operate-desktop-posthog/validation.md)已在 PostHog 配置 5 条指标告警、普通周报、8 个动态分群、工单响应期限和默认关闭的暂停开关。0.2.0 已完成源码映射上传和发布标注，客户端异常还原与远程暂停实际生效仍待单独验证。
 
 2026-12-26 [应用内反馈](../../openspec/changes/add-in-app-feedback/validation.md)接入 PostHog Support，项目已启用自定义会话，单向问卷已停用。macOS 隔离调试窗口已验证线上工单收发、跨启动未读、追问、解决状态同步和断开。Windows 与正式安装包待验证。

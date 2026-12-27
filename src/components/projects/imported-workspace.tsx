@@ -535,7 +535,6 @@ export function ImportedWorkspace({
     audioDevice,
     isMac,
     setAudioDevice,
-    setNarratorVoice,
     currentNarrator,
     player,
     returnTarget,
@@ -1854,7 +1853,6 @@ export function ImportedWorkspace({
           chapters: project.chapters,
           chapterId: chapter.id,
           mode: audioMode,
-          narrator: bookSettings.snapshot.preferences.voice,
           settingsReady,
           recordingRevision:
             audio.status?.run.id +
@@ -1920,7 +1918,7 @@ export function ImportedWorkspace({
       setAudioMode(nextMode);
     },
     onDevice: setAudioDevice,
-    onNarrator: setNarratorVoice,
+    recordedNarrator: audio.frozenNarrator,
     versionModels:
       audio.status?.run.mode === audioMode ? audio.status.run.models : [],
     busy: !!audio.active || audio.starting || listening.preparing,
@@ -2819,10 +2817,6 @@ export function ImportedWorkspace({
                           {...audioSettingsProps}
                           auditionRange={range ?? auditionRange}
                           narratorOnly
-                          onNarrator={(voice) => {
-                            setNarratorVoice(voice);
-                            audioDialogHeading.current?.focus();
-                          }}
                         />
                       ) : (
                         <ChapterVoicePanel

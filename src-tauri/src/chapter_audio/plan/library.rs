@@ -100,6 +100,7 @@ pub(super) async fn resolve(
     )
     .await
     .map_err(|_| ChapterAudioError::ReadFailed)?;
+    let _read = crate::voices::lock_catalog();
     let library = talechime::VoiceLibrary::open(engine.voice_library_root()).ok();
     Ok(requested
         .into_iter()
@@ -127,6 +128,11 @@ pub(super) async fn resolve(
 }
 
 impl UnitConfig {
+    // Segmentation adds per-unit narration and style after the binding is resolved.
+    fn same_route(&self, other: &Self) -> bool {
+        self.reference == other.reference && self.engine == other.engine
+    }
+
     /// Adoption compares binding identity without requiring the model or files
     /// to remain installed for playback.
     pub(in crate::chapter_audio) fn matches_binding(&self, binding: &BindingView) -> bool {
@@ -159,6 +165,7 @@ impl Reference {
         &self,
         library: &talechime::VoiceLibrary,
     ) -> Result<talechime::VoiceCandidate, String> {
+        let _read = crate::voices::lock_catalog();
         library
             .load_reference(&self.id, &self.fingerprint)
             .map_err(|_| "missing, changed or corrupt voice reference".into())
@@ -202,7 +209,7 @@ pub(in crate::chapter_audio) async fn recheck(
         };
         if expected
             .insert(owner, config)
-            .is_some_and(|old| old != config)
+            .is_some_and(|old| !old.same_route(config))
         {
             return Err(ChapterAudioError::Conflict);
         }
@@ -216,10 +223,12 @@ pub(in crate::chapter_audio) async fn recheck(
         Ok(expected[target].engine.device)
     })
     .await?;
-    if expected
-        .into_iter()
-        .any(|(owner, config)| current.get(&owner).and_then(|c| c.as_ref().ok()) != Some(config))
-    {
+    if expected.into_iter().any(|(owner, config)| {
+        current
+            .get(&owner)
+            .and_then(|c| c.as_ref().ok())
+            .is_none_or(|live| !config.same_route(live))
+    }) {
         return Err(ChapterAudioError::Conflict);
     }
     Ok(())
@@ -247,6 +256,39 @@ mod tests {
         writer.finalize().unwrap();
         bytes.into_inner()
     }
+    #[test]
+    fn concurrent_reference_reads_do_not_contend_for_the_sdk_file_lock() {
+        let root = tempfile::tempdir().unwrap();
+        let library = talechime::VoiceLibrary::open(root.path()).unwrap();
+        let asset = library
+            .create(
+                "test",
+                "测试",
+                &wav(500),
+                "测试",
+                None,
+                talechime::VoiceSource::Imported,
+            )
+            .unwrap();
+        let reference = Reference {
+            id: asset.id().into(),
+            fingerprint: asset.fingerprint().into(),
+            binding_id: "narrator".into(),
+            binding_revision: 1,
+        };
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|threads| {
+            for _ in 0..4 {
+                threads.spawn(|| {
+                    start.wait();
+                    for _ in 0..4 {
+                        reference.candidate(&library).unwrap();
+                    }
+                });
+            }
+        });
+    }
+
     #[test]
     fn clone_requires_confirmed_model_device_and_unchanged_reference() {
         let root = tempfile::tempdir().unwrap();
@@ -313,6 +355,17 @@ mod tests {
             )
         };
         let config = check(&entry, &asset).unwrap();
+        let mut planned = config.clone();
+        planned.narration = Some(NarrationRevision::ContinuousV2);
+        assert!(planned.same_route(&config));
+        assert!(!planned.matches_plan(&config));
+        planned.narration = Some(NarrationRevision::StableV1);
+        assert!(planned.same_route(&config));
+        planned.reference.as_mut().unwrap().binding_revision += 1;
+        assert!(!planned.same_route(&config));
+        planned.reference = config.reference.clone();
+        planned.engine.model = "other".into();
+        assert!(!planned.same_route(&config));
         let reference = config.reference.as_ref().unwrap();
         library
             .describe(asset.id(), Some("编辑后的显示说明"))

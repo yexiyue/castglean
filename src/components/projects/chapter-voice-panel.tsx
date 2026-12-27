@@ -5,9 +5,12 @@ import { Separator } from "@/components/ui/separator";
 import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
+import { bindingEdit } from "@/lib/voice-assignment";
+import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   BindingTarget,
+  ModelEntry,
   ByteRange,
   Chapter,
   Character,
@@ -50,6 +53,7 @@ export function ChapterVoicePanel({
   const { t } = useLingui();
   const resources = useModelResources();
   const studio = useVoiceStudio();
+  const library = useVoiceLibrary(projectId);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [openPickerKey, setOpenPickerKey] = useState<string | null>(null);
   const { bindings, operations, reading, failed, refresh } =
@@ -103,23 +107,23 @@ export function ChapterVoicePanel({
           (entry) =>
             entry.backend === voice.backend && entry.model === voice.model,
         )
-      : undefined;
+      : resources.entries.find(
+          (entry) =>
+            entry.backend === binding?.cloneRoute?.backend &&
+            entry.model === binding?.cloneRoute?.model,
+        );
   const voiceName =
     voice?.kind === "preset"
       ? (model?.voice_catalog.find((item) => item.id === voice.voice)?.name ??
         voice.voice)
       : voice && <LibraryVoiceName id={voice.id} />;
   const readyTarget = bindingsKnown && !attributionPending ? target : null;
-  const canBind = readyTarget?.kind === "character";
+  const canBind = readyTarget !== null;
   const needsVoice = !voice || binding?.validity !== "valid";
   const resolvedVoice = readyTarget && !needsVoice ? (voice ?? null) : null;
   const showPicker =
     canBind && (needsVoice || editingKey === key || pickerOpen);
-  const showVoiceActions =
-    readyTarget &&
-    !needsVoice &&
-    !showPicker &&
-    (canBind || voice?.kind === "preset");
+  const showVoiceActions = readyTarget && !needsVoice && !showPicker;
   const audition = useChapterVoiceAudition({
     projectId,
     chapter,
@@ -128,9 +132,8 @@ export function ChapterVoicePanel({
     studio,
     models: resources.entries,
   });
-  const bind = (choice: VoiceRef) => {
-    if (canBind)
-      void operations.start(readyTarget, { type: "bind", voice: choice });
+  const bind = (choice: VoiceRef, clone?: ModelEntry) => {
+    if (canBind) void operations.start(readyTarget, bindingEdit(choice, clone));
   };
   const panel = (
     <section
@@ -170,7 +173,7 @@ export function ChapterVoicePanel({
       )}
       {showVoiceActions && (
         <div className="flex flex-wrap items-center gap-2">
-          {voice?.kind === "preset" && (
+          {voice && (voice.kind === "preset" || model) && (
             <Button
               size="sm"
               variant="outline"
@@ -180,9 +183,16 @@ export function ChapterVoicePanel({
                 studio.pending ||
                 resources.loading ||
                 !!resources.error ||
-                !presetPlayable(resources.entries, voice)
+                (voice.kind === "library"
+                  ? model?.resource !== "Ready"
+                  : !presetPlayable(resources.entries, voice))
               }
-              onClick={() => void audition.generate(voice)}
+              onClick={() =>
+                void audition.generate(
+                  voice,
+                  voice.kind === "library" ? model : undefined,
+                )
+              }
             >
               <Trans comment="合成一段用于试听的声音">生成试听</Trans>
             </Button>
@@ -206,12 +216,15 @@ export function ChapterVoicePanel({
       {showPicker && (
         <CharacterVoicePicker
           key={audition.scope}
-          libraryVoices={[]}
+          libraryVoices={library.voices}
+          route={binding?.cloneRoute}
+          invalid={!!voice && needsVoice}
           models={resources.error || resources.loading ? [] : resources.entries}
           busy={
             busy ||
             audition.reading ||
             studio.pending ||
+            library.loading ||
             resources.loading ||
             !!resources.error
           }
@@ -224,13 +237,13 @@ export function ChapterVoicePanel({
           modelsError={!!resources.error}
           onModelsRetry={() => void resources.refresh()}
           onPick={bind}
-          onAudition={(choice) => void audition.generate(choice)}
+          onAudition={audition.generate}
           open={pickerOpen}
           onOpenChange={(open) => setOpenPickerKey(open ? key : null)}
-          production
         />
       )}
       <ChapterVoiceAuditions
+        libraryVoices={library.voices}
         studio={studio}
         models={resources.entries}
         audition={audition}

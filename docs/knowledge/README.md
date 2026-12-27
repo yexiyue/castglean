@@ -1,5 +1,8 @@
 # 项目知识库
 
+2026-12-27，[Windows 单元测试程序](lessons/local-storage-windows-validation.md#2026-12-27-windows-单元测试程序)记录测试清单与短临时路径验证。[工程旁白与历史录音](decisions/voice-and-desktop-release.md#2026-12-27-统一工程旁白)记录旧覆盖的移除、官方音色手动选模与克隆任务入队复核。[批次换声和并发读库](decisions/voice-and-desktop-release.md#2026-12-27-批次换声和并发读库)说明重试时机与本地读锁。
+
+
 [桌面发版和运营](../../openspec/changes/operate-desktop-posthog/validation.md)记录 5 条告警配额下的独立分组、客服私有草稿联调，以及[无源码映射的运行时文件](../posthog-release.md)如何影响双平台发布。
 
 [设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。

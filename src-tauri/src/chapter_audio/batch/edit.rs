@@ -254,6 +254,10 @@ pub(super) async fn commit(
                 BatchEdit::Now { .. } | BatchEdit::Retry { .. } | BatchEdit::RetryFailed
             )
         {
+            // Restarting a finished queue is a new submission, unlike resuming an interrupted one.
+            if previous.status == BatchStatus::Finished {
+                record.capture_narrator(&tx).await?;
+            }
             for item in &mut record.items {
                 if item.chapter.stage.pending() {
                     item.requeue();

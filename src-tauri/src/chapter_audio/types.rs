@@ -32,6 +32,9 @@ impl ChapterAudioMode {
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ChapterAudioInput {
     Narrator {
+        // Resolved exclusively by the host from a binding or a frozen task.
+        #[serde(skip)]
+        #[specta(skip)]
         voice: Option<crate::voice_binding::VoiceRef>,
         device: Option<ChapterAudioDeviceChoice>,
     },
@@ -39,6 +42,8 @@ pub(crate) enum ChapterAudioInput {
     #[serde(skip)]
     #[specta(skip)]
     Listening {
+        mode: ChapterAudioMode,
+        route: Option<crate::voice_binding::CloneRoute>,
         device: Option<ChapterAudioDeviceChoice>,
         narrator: Option<crate::voice_binding::VoiceRef>,
     },
@@ -60,6 +65,8 @@ impl ChapterAudioInput {
     pub(crate) fn for_recording(self) -> Self {
         match self {
             Self::MultiRole { device } => Self::Listening {
+                mode: ChapterAudioMode::MultiRole,
+                route: None,
                 device,
                 narrator: None,
             },
@@ -70,7 +77,8 @@ impl ChapterAudioInput {
     pub(super) fn mode(&self) -> ChapterAudioMode {
         match self {
             Self::Narrator { .. } => ChapterAudioMode::Narrator,
-            Self::Listening { .. } | Self::MultiRole { .. } => ChapterAudioMode::MultiRole,
+            Self::Listening { mode, .. } => *mode,
+            Self::MultiRole { .. } => ChapterAudioMode::MultiRole,
         }
     }
 
@@ -360,6 +368,8 @@ pub(crate) struct ChapterAudioUpdate(pub ChapterAudioRunView);
 pub(crate) enum ChapterAudioError {
     #[error("chapter_audio_not_found")]
     NotFound,
+    #[error("narrator_changed")]
+    NarratorChanged,
     #[error("chapter_audio_conflict")]
     Conflict,
     #[error("chapter_audio_busy")]

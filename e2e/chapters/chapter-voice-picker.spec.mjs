@@ -32,7 +32,7 @@ try {
   await panel.getByText("旁白", { exact: true }).waitFor();
   assert.equal(await hint.count(), 0);
   assert.equal(await inspector.locator('[data-slot="separator"]:visible').count(), 2);
-  assert.equal(await panel.getByRole("combobox", { name: "选择音色", exact: true }).count(), 0);
+  await expect(panel.getByRole("combobox", { name: "选择音色", exact: true })).toBeVisible();
   await inspectSegment(page, rows.nth(1));
   await page.getByLabel("说话人", { exact: true }).selectOption("character-a");
   await page.getByRole("status").filter({ hasText: /^已保存$/ }).waitFor();
@@ -51,7 +51,7 @@ try {
   assert.equal(await panel.getByRole("button", { name: /绑定给/ }).count(), 0);
   const search = page.getByRole("combobox", { name: "搜索音色" });
   await expect(search).toBeFocused();
-  await expect(options).toHaveCount(150);
+  await expect(options).toHaveCount(151);
   await search.fill("中低音");
   await expect(options).toHaveCount(1);
   await expect(options).toContainText("男声，中低音，语调平稳");
@@ -107,7 +107,7 @@ try {
   await search.fill("no-such-voice");
   await popup.locator('[data-app-state="search"]').getByText("没有匹配的音色。", { exact: true }).waitFor();
   await search.fill("");
-  await expect(options).toHaveCount(150);
+  await expect(options).toHaveCount(151);
   await search.press("Escape");
   await search.waitFor({ state: "hidden" });
   assert.equal(await chooseVoice.evaluate((element) => element === document.activeElement), true);
@@ -134,7 +134,7 @@ try {
   const boundAudition = await page.evaluate(() => window.fixture.calls.find((c) => c.command === "start_voice_job").args.request);
   assert.equal(boundAudition.voice.voice, "two");
   assert.match(boundAudition.text, /^阿岚说/);
-  await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1");
+  await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&roleVoices=1");
   await page.evaluate(() => {
     window.fixture.castSuggestion = {
       runId: "fixture-cast", createdAt: "", charactersStale: false, catalogStale: false,
@@ -148,11 +148,11 @@ try {
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   const rolePicker = page.locator('[data-slot="character-detail"]').getByRole("combobox", { name: "选择音色", exact: true });
   await rolePicker.click();
-  await options.and(page.getByRole("option", { name: "选择音色「山风」，来源：本地音色库，ID：fixture-voice" })).click();
+  await options.and(page.getByRole("option", { name: "选择音色「山风」，来源：我的音色，ID：fixture-voice" })).click();
   assert.equal(await rolePicker.getAttribute("aria-expanded"), "false");
   assert.equal(await rolePicker.innerText(), "山风");
   assert.equal(await page.evaluate(() => window.fixture.calls.some((c) => /voice_binding_edit|voice_reference_audio|start_voice_job/.test(c.command))), false);
-  await page.getByRole("button", { name: "将「山风」绑定给「旁白」，来源：本地音色库，ID：fixture-voice" }).click();
+  await page.getByRole("button", { name: "将「山风」绑定给「旁白」，来源：我的音色，ID：fixture-voice" }).click();
   await page.waitForFunction(() => window.fixture.calls.some((c) => c.command === "voice_binding_edit"));
   const libraryBind = await page.evaluate(() => window.fixture.calls.find((c) => c.command === "voice_binding_edit").args);
   assert.equal(libraryBind.target.kind, "narrator");

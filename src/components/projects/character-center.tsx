@@ -6,6 +6,7 @@ import { PrepareResources } from "@/components/casting/prepare-resources";
 import { Disclosure } from "@/components/disclosure";
 import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { bindingEdit } from "@/lib/voice-assignment";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModelResources } from "@/hooks/use-model-resources";
@@ -238,19 +239,7 @@ function ProjectCharacterCenter({
   ) {
     if (!mounted.current || refreshing.current || !loaded || readFailed || busy)
       return;
-    void bindingOperations.start(
-      target,
-      voice && clone
-        ? {
-            type: "bind_clone",
-            voice,
-            backend: clone.backend,
-            model: clone.model,
-          }
-        : voice
-          ? { type: "bind", voice }
-          : { type: "unbind" },
-    );
+    void bindingOperations.start(target, bindingEdit(voice, clone));
   }
 
   const roles = useMemo(() => characters, [characters]);
@@ -529,29 +518,17 @@ function ProjectCharacterCenter({
             data-slot="character-center-mode-banner"
             className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-3 text-xs"
           >
-            <div className="min-w-0 space-y-0.5">
-              <p className="font-medium text-foreground">
-                {audioMode === "narrator" ? (
-                  <Trans>当前为单音色旁白模式，尚未识别章节角色</Trans>
-                ) : (
-                  <Trans>尚未分析章节角色</Trans>
-                )}
-              </p>
-              <p className="text-muted-foreground">
-                {audioMode === "narrator" ? (
-                  <Trans>
-                    切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。
-                  </Trans>
-                ) : (
-                  <Trans>
-                    回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。
-                  </Trans>
-                )}
-              </p>
-            </div>
+            <p className="text-muted-foreground">
+              {audioMode === "narrator" ? (
+                <Trans>当前由旁白朗读全书。</Trans>
+              ) : (
+                <Trans>分析章节后，可为人物分别配音。</Trans>
+              )}
+            </p>
             {audioMode === "narrator" && onSwitchToMultiRole ? (
               <Button
                 size="sm"
+                variant="ghost"
                 onClick={onSwitchToMultiRole}
                 className="shrink-0"
               >

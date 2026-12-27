@@ -25,6 +25,8 @@ export function listeningFailure(error: string, i18n: I18n) {
   switch (error) {
     case "analysis_model_required":
       return i18n._(msg`请选择分析模型`);
+    case "narrator_changed":
+      return i18n._(msg`旁白已更改，批次结束后可用新配音重试`);
     case "voice_required":
       return i18n._(msg`缺少可用音色`);
     case "analysis_failed":

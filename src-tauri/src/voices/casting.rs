@@ -104,9 +104,7 @@ pub(super) struct ReviewedReferences {
 
 impl VoiceState {
     pub(super) fn casting_candidates(&self, reviewed: ReviewedReferences) -> Vec<CastingReference> {
-        let Ok(_guard) = self.lock_catalog() else {
-            return Vec::new();
-        };
+        let _guard = super::lock_catalog();
         // Match the inventory/permission lock order, then release permissions before I/O.
         let Ok(grants) = self.permissions.lock().map(|g| g.clone()) else {
             return Vec::new();

@@ -133,7 +133,7 @@ test("the checked project narrator outranks preset suggestions and survives a re
     .filter(c => c.command === "chapter_audio_start").at(-1)?.args))
     .toMatchObject({
       request: { kind: "retake", run_id: "narrator-run", units: [2] },
-      input: { mode: "narrator", voice: { kind: "library", id: "fixture-voice" } },
+      input: { mode: "narrator" },
     });
   await expect(bar.getByText("重做中 0/1", { exact: true })).toBeVisible();
 });
@@ -148,7 +148,7 @@ test("resuming keeps a confirmed library narrator but a changed binding rechecks
     .filter(c => c.command === "chapter_audio_start").at(-1)?.args))
     .toMatchObject({
       request: { kind: "resume", run_id: "narrator-run" },
-      input: { mode: "narrator", voice: { kind: "library", id: "fixture-voice" } },
+      input: { mode: "narrator" },
     });
   await finish(page);
   await page.evaluate(() => {
@@ -159,7 +159,7 @@ test("resuming keeps a confirmed library narrator but a changed binding rechecks
   await expect.poll(() => page.evaluate(() => window.fixture.calls
     .filter(c => c.command === "chapter_audio_check").at(-1)?.args))
     .toMatchObject({
-      input: { mode: "narrator", voice: null },
+      input: { mode: "narrator" },
       inheritFrom: "narrator-run",
     });
   expect(await page.evaluate(() => window.fixture.audio.units[0].voice))
@@ -401,15 +401,8 @@ test("the same chapter follows narrator edits and clone confirmation without sav
   await page.getByRole("option", { name: /选择音色「山风」/ }).click();
   await page.getByRole("button", { name: /将「山风」绑定给「旁白」/ }).click();
   const model = page.getByRole("combobox", { name: "朗读模型" });
-  await expect(model).toHaveValue("-1");
-  await chapters.click();
-  await checkVoice("山风");
-  await expect(bar).toContainText("请检查朗读设置");
-  await expect(start).toBeHidden();
-
-  await characters.click();
-  await model.selectOption({ label: "VoxCPM 2" });
-  await expect(page.getByRole("button", { name: "重新确认", exact: true })).toBeVisible();
+  await expect(model).toHaveValue("voxcpm/2b-q8_0");
+  await expect.poll(()=>page.evaluate(()=>window.fixture.narratorBinding?.cloneRoute?.model)).toBe("2b-q8_0");
   await chapters.click();
   await expect(start).toBeVisible();
   await checkVoice("山风");
@@ -421,7 +414,35 @@ test("the same chapter follows narrator edits and clone confirmation without sav
   await expect(start).toBeVisible();
   const calls = await page.evaluate(() => window.fixture.calls);
   expect(calls.filter(({ command }) => command === "voice_binding_edit").map(({ args }) => args.edit.type))
-    .toEqual(["bind", "bind_clone", "unbind"]);
+    .toEqual(["bind_clone", "unbind"]);
   expect(calls.some(({ command, args }) => command === "book_audio_settings" && args.change?.kind === "voice")).toBe(false);
   expect(calls.some(({ command }) => /chapter_audio_start|start_voice_job|model_download/.test(command))).toBe(false);
+});
+
+test("a new take uses the confirmed clone even with an existing Kokoro recording", async ({page})=>{
+  await stubAudio(page);
+  await page.goto(workspace+"&roleVoices=1&voiceAudition=1");
+  await startNarration(page);
+  await page.waitForFunction(()=>!!window.fixture.audio);
+  await finish(page);
+  const recorded=await page.evaluate(()=>window.fixture.audio.units[0].voice);
+  expect(recorded).toMatchObject({kind:"preset",backend:"kokoro"});
+  await page.getByRole("button",{name:"工程角色",exact:true}).click();
+  await page.getByRole("combobox",{name:"选择音色",exact:true}).click();
+  await page.getByRole("option",{name:/选择音色「山风」/}).click();
+  await page.getByRole("button",{name:/将「山风」绑定给「旁白」/}).click();
+  await page.waitForFunction(()=>window.fixture.narratorBinding?.cloneRoute?.backend==="voxcpm");
+  await page.getByRole("button",{name:"章节制作",exact:true}).click();
+  await page.getByRole("button",{name:"本书音频设置",exact:true}).click();
+  const settings=page.getByRole("dialog",{name:"本书音频设置"});
+  await expect(settings.getByRole("combobox",{name:"选择音色"})).toContainText("山风");
+  await expect(settings.getByRole("combobox",{name:"朗读模型"})).toHaveValue("voxcpm/2b-q8_0");
+  await expect(settings.getByText("当前录音",{exact:true})).toBeInViewport();
+  expect(await page.evaluate(()=>window.fixture.audio.units[0].voice)).toEqual(recorded);
+  await settings.getByRole("button",{name:"生成新版本"}).click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.audio.run.models[0].backend)).toBe("voxcpm");
+  expect(await page.evaluate(()=>window.fixture.audio.units[0].voice)).toEqual({kind:"library",id:"fixture-voice"});
+  const inputs=await page.evaluate(()=>window.fixture.calls.filter(c=>c.command==="chapter_audio_start").map(c=>c.args.input));
+  expect(inputs).toHaveLength(2);
+  for (const input of inputs) expect(input).not.toHaveProperty("voice");
 });

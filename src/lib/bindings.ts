@@ -539,7 +539,6 @@ export type BatchRequest_Deserialize = {
 	target: BatchTarget,
 	requestId: string,
 	configuration?: Configuration_Deserialize | null,
-	narrator?: VoiceRef | null,
 };
 
 export type BatchRequest_Serialize = {
@@ -548,7 +547,6 @@ export type BatchRequest_Serialize = {
 	target: BatchTarget,
 	requestId: string,
 	configuration: Configuration_Serialize | null,
-	narrator: VoiceRef | null,
 };
 
 export type BatchStatus = "running" | "stopped" | "interrupted" | "finished";
@@ -605,9 +603,9 @@ export type BindingTarget = { kind: "narrator" } | { kind: "character"; characte
 
 export type BookAudioChange = BookAudioChange_Serialize | BookAudioChange_Deserialize;
 
-export type BookAudioChange_Deserialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
+export type BookAudioChange_Deserialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value?: ChapterAudioDeviceChoice | null } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
 
-export type BookAudioChange_Serialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "voice"; value: VoiceRef } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
+export type BookAudioChange_Serialize = { kind: "auto_style"; value: boolean } | { kind: "mode"; value: ChapterAudioMode } | { kind: "playback"; value: PlaybackMode } | { kind: "device"; value: ChapterAudioDeviceChoice | null } | { kind: "confirm_mode" } | { kind: "dismiss_guide" };
 
 /**  A book ID invalidates its preferences; None invalidates the application-wide guide. */
 export type BookAudioChanged = BookAudioChanged_Serialize | BookAudioChanged_Deserialize;
@@ -625,7 +623,6 @@ export type BookAudioPreferences_Deserialize = {
 	playback?: PlaybackMode,
 	mode?: ChapterAudioMode | null,
 	device?: ChapterAudioDeviceChoice | null,
-	voice?: VoiceRef | null,
 	modeConfigured?: boolean,
 };
 
@@ -634,7 +631,6 @@ export type BookAudioPreferences_Serialize = {
 	playback: PlaybackMode,
 	mode: ChapterAudioMode | null,
 	device: ChapterAudioDeviceChoice | null,
-	voice: VoiceRef | null,
 	modeConfigured: boolean,
 };
 
@@ -787,20 +783,20 @@ export type ChapterAudioDeviceChoice = "cpu" | "metal";
 export type ChapterAudioError = ChapterAudioError_Serialize | ChapterAudioError_Deserialize;
 
 /**  Domain errors, named for stable IPC classification. */
-export type ChapterAudioError_Deserialize = "not_found" | "conflict" | "busy" | "read_failed" | "write_failed" | "invalid_data" | { blocked: {
+export type ChapterAudioError_Deserialize = "not_found" | "narrator_changed" | "conflict" | "busy" | "read_failed" | "write_failed" | "invalid_data" | { blocked: {
 	blockers: ChapterAudioBlocker_Deserialize[],
 } };
 
 /**  Domain errors, named for stable IPC classification. */
-export type ChapterAudioError_Serialize = "not_found" | "conflict" | "busy" | "read_failed" | "write_failed" | "invalid_data" | { blocked: {
+export type ChapterAudioError_Serialize = "not_found" | "narrator_changed" | "conflict" | "busy" | "read_failed" | "write_failed" | "invalid_data" | { blocked: {
 	blockers: ChapterAudioBlocker_Serialize[],
 } };
 
 export type ChapterAudioInput = ChapterAudioInput_Serialize | ChapterAudioInput_Deserialize;
 
-export type ChapterAudioInput_Deserialize = { mode: "narrator"; voice?: VoiceRef | null; device?: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Deserialize = { mode: "narrator"; device?: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device?: ChapterAudioDeviceChoice | null };
 
-export type ChapterAudioInput_Serialize = { mode: "narrator"; voice: VoiceRef | null; device: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
+export type ChapterAudioInput_Serialize = { mode: "narrator"; device: ChapterAudioDeviceChoice | null } | { mode: "multi_role"; device: ChapterAudioDeviceChoice | null };
 
 /**  任务种类：整章生成、按当前计划局部重做、同输入重录。 */
 export type ChapterAudioKind = "generation" | "redo" | "retake";

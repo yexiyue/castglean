@@ -1,7 +1,9 @@
+import { auditionDevice } from "./voice-assignment";
 import type {
   BindingStateView_Serialize,
   BindingTarget,
   Character,
+  ChapterAudioDeviceChoice,
   ModelEntry,
   StudioRequest,
   SuggestedVoiceView,
@@ -86,7 +88,11 @@ export function playVoiceRef({
   models,
   text,
   scope,
+  clone,
+  device: preferredDevice,
 }: {
+  device?: ChapterAudioDeviceChoice | null;
+  clone?: ModelEntry;
   voice: VoiceRef;
   studio: {
     run: (operation: () => Promise<void>) => Promise<void>;
@@ -101,20 +107,26 @@ export function playVoiceRef({
   text?: string;
   scope?: string;
 }): void {
-  if (voice.kind === "library") {
+  if (voice.kind === "library" && !clone) {
     void studio.run(() => player.playReference(voice.id, voice.id));
     return;
   }
-  const entry = modelEntry(models, voice);
-  const device = entry?.available_devices[0];
-  if (entry?.resource !== "Ready" || !device) return;
+  const entry = voice.kind === "library" ? clone : modelEntry(models, voice);
+  if (entry?.resource !== "Ready") return;
+  const device = preferredDevice
+    ? auditionDevice(entry, preferredDevice)
+    : entry.available_devices[0];
+  if (!device) return;
   void studio.start(
     {
       kind: "audition",
-      backend: voice.backend,
-      model: voice.model,
+      backend: entry.backend,
+      model: entry.model,
       device,
-      voice: { kind: "preset", voice: voice.voice },
+      voice:
+        voice.kind === "library"
+          ? voice
+          : { kind: "preset", voice: voice.voice },
       text: text ?? AUDITION_TEXT,
       style: null,
     },

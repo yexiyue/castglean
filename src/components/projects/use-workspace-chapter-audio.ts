@@ -11,7 +11,6 @@ import {
   type ChapterAudioMode,
   commands,
   type PlaybackMode,
-  type VoiceRef,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent, unitTimeline } from "@/lib/chapter-playback";
 import { useChapterPlayback } from "./chapter-playback-provider";
@@ -56,7 +55,6 @@ export function useWorkspaceChapterAudio({
     viewMode?.chapterId === chapterId ? viewMode.mode : audioMode;
   const inspectingOtherMode = displayedMode !== audioMode;
   const audioDevice = preferences?.device ?? null;
-  const selectedNarrator = preferences?.voice ?? null;
   const setAudioMode = (value: ChapterAudioMode) => {
     setViewMode(null);
     settings.request({ kind: "mode", value });
@@ -71,8 +69,6 @@ export function useWorkspaceChapterAudio({
     settings.request({ kind: "auto_style", value });
   const setAudioDevice = (value: ChapterAudioDeviceChoice | null) =>
     settings.request({ kind: "device", value });
-  const setNarratorVoice = (value: VoiceRef) =>
-    settings.request({ kind: "voice", value });
   const [isMac, setIsMac] = useState(false);
   useEffect(() => {
     if (!isTauri() || readOnly) return;
@@ -94,11 +90,8 @@ export function useWorkspaceChapterAudio({
     chapterId,
   );
   const audioInput = useMemo<ChapterAudioInput>(
-    () =>
-      audioMode === "narrator"
-        ? { mode: "narrator", voice: selectedNarrator, device: audioDevice }
-        : { mode: "multi_role", device: audioDevice },
-    [audioMode, selectedNarrator, audioDevice],
+    () => ({ mode: audioMode, device: audioDevice }),
+    [audioMode, audioDevice],
   );
   const { prepared } = useListeningBatch(readOnly ? undefined : project.id);
   // Committed voice edits have their own revision and do not change the book structure.
@@ -107,18 +100,14 @@ export function useWorkspaceChapterAudio({
     visible,
     displayedMode,
     generationEnabled: settingsReady,
-    preferCastWhenEmpty:
-      !!preferences && !preferences.mode && !preferences.voice,
+    preferCastWhenEmpty: !!preferences && !preferences.mode,
     inspectProduction: !!activeAudioDialog,
     analysisVersion,
     narratorCatalogPreview: narratorVoice,
     workflowRevision: `${project.revision}:${analysisRevision ?? ""}:${autoStyle}:${prepared ?? ""}:${bindingRevision}`,
   });
   const currentNarrator =
-    selectedNarrator ??
-    audio.frozenNarrator ??
-    audio.checkedNarrator ??
-    (audio.checking ? null : narratorVoice);
+    audio.checkedNarrator ?? (audio.checking ? null : narratorVoice);
   const {
     player,
     setInlineControls,
@@ -228,7 +217,6 @@ export function useWorkspaceChapterAudio({
     audioDevice,
     isMac,
     setAudioDevice,
-    setNarratorVoice,
     currentNarrator,
     player,
     returnTarget,

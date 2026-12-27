@@ -201,10 +201,32 @@ pub(crate) async fn build(
     let language = crate::tts_routing::Language::of(chapter);
     let select =
         |entry: &crate::engine::ModelEntry, revision: &str| select(entry, language, revision);
-    if let ChapterAudioInput::Narrator { voice, .. } = input {
+    // Check the exact binding used by the plan, not an earlier read in the worker.
+    // The writer rechecks this binding revision before dispatch.
+    let check_narrator = |live: Option<&BindingView>| {
+        if let ChapterAudioInput::Listening {
+            narrator,
+            route: Some(route),
+            ..
+        } = &input
+            && !live.is_some_and(|b| b.voice == *narrator && b.clone_route.as_ref() == Some(route))
+        {
+            return Err(ChapterAudioError::NarratorChanged);
+        }
+        Ok(())
+    };
+    if let ChapterAudioInput::Narrator { voice, .. }
+    | ChapterAudioInput::Listening {
+        mode: ChapterAudioMode::Narrator,
+        narrator: voice,
+        ..
+    } = &input
+    {
+        let voice = voice.clone();
         let facts = model_facts(engine, voice.iter().collect(), style_start, &select).await?;
         let choices = if matches!(voice, Some(VoiceRef::Library { .. })) {
             let narrator = crate::voice_binding::narrator_binding(db, project_id).await?;
+            check_narrator(narrator.as_ref())?;
             library::resolve(
                 engine,
                 narrator.as_slice(),
@@ -277,6 +299,11 @@ pub(crate) async fn build(
         }]));
     }
     let mut bindings = crate::voice_binding::project_bindings(db, project_id).await?;
+    check_narrator(
+        bindings
+            .iter()
+            .find(|b| b.target == BindingTarget::Narrator),
+    )?;
     if let ChapterAudioInput::Listening { narrator, .. } = input {
         if let Some(preferred) = narrator {
             bindings.retain(|binding| !binding.superseded_by_book_narrator(&preferred));
