@@ -28,6 +28,11 @@ test("a clone preview uses the same voice, model and device as the draft", async
   assert.deepEqual(bindingEdit(voice, clone),{type:"bind_clone",voice,backend,model});
   playVoiceRef({voice, clone:{...clone,resource:"Missing"}, studio, models:[]});
   assert.equal(requests.length,1);
+  const mixed = { ...clone, available_devices: ["Cuda", "Cpu"] };
+  playVoiceRef({ voice, clone: mixed, studio, models: [] });
+  assert.equal(requests[1].device, "Cpu");
+  playVoiceRef({ voice, clone: mixed, device: "metal", studio, models: [] });
+  assert.equal(requests.length, 2);
 });
 
 test("manual clone choices check recording constraints independently of automatic casting", async () => {
@@ -36,8 +41,36 @@ test("manual clone choices check recording constraints independently of automati
   const voice={origin:{kind:"imported"},duration:5,transcript:"公开文本"};
   assert.ok(compatibleReference(voice,qwen));
   assert.equal(compatibleReference({...voice,duration:16},qwen),false);
+  assert.equal(compatibleReference({...voice,duration:Infinity},{backend:"indextts"}),false);
   assert.equal(compatibleReference({...voice,transcript:" "},qwen),false);
   const official={...voice,origin:{kind:"official",models:["qwen/1.7b-base"]}};
   assert.ok(compatibleReference(official,qwen));
   assert.ok(compatibleReference(official,{backend:"indextts",model:"2.5"}));
+});
+
+test("a saved or draft clone stays selected when it cannot run", async () => {
+  const { cloneModelOptions } = await import("../../src/lib/voice-assignment.ts");
+  const voice = { transcript: "公开文本", duration: 5 };
+  const ready = {
+    backend: "indextts", model: "2.5", capabilities: { reference_cloning: true },
+    available_devices: ["Cpu"], resource: "Ready",
+  };
+  const missing = { ...ready, backend: "moss", model: "nano", resource: { Missing: {} } };
+  const metal = { ...ready, backend: "qwen", model: "base", available_devices: ["Metal"] };
+  const models = [metal, missing, ready];
+  const choose = (selected, hint) => cloneModelOptions(models, voice, "cpu", selected, hint);
+
+  const alternative = { ...ready, backend: "other", model: "clone" };
+  const hinted = cloneModelOptions([ready, alternative], voice, "cpu", null, "other/clone");
+  assert.equal(hinted.current.entry, alternative);
+  assert.equal(hinted.canApply, true);
+  assert.equal(choose(null, "qwen/base").current.entry, ready);
+  assert.equal(choose("moss/nano", "indextts/2.5").current.status, "missing");
+  assert.equal(choose("qwen/base").current.status, "unsupported");
+  for (const id of ["qwen/base", "moss/nano", "removed/model"]) {
+    assert.equal(choose(id).active, id);
+    assert.equal(choose(id).canApply, false);
+  }
+  assert.equal(cloneModelOptions([metal, missing], voice, "cpu", null).current.entry, missing);
+  assert.equal(cloneModelOptions(models, undefined, "cpu", null).canApply, true);
 });

@@ -25,7 +25,6 @@ export type VoiceChoice = {
   source: string;
   description?: string;
   playable: boolean;
-  transcript?: string;
   asset?: LibraryVoice;
 };
 

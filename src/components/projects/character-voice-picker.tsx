@@ -1,4 +1,6 @@
-import { CloneModelSelect, useCloneModelOptions } from "./clone-model-select";
+import { CloneModelSelect } from "./clone-model-select";
+import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
+import { cloneModelOptions } from "@/lib/voice-assignment";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState, type JSX, type ReactNode } from "react";
@@ -10,12 +12,17 @@ import {
   type VoiceGroup,
 } from "./voice-combobox";
 import { modelId } from "@/lib/models";
-import type { ChapterAudioDeviceChoice, CloneRoute } from "@/lib/bindings";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
-import type { LibraryVoice, ModelEntry, VoiceRef } from "@/lib/bindings";
+import type {
+  ChapterAudioDeviceChoice,
+  CloneRoute,
+  LibraryVoice,
+  ModelEntry,
+  VoiceRef,
+} from "@/lib/bindings";
 
 import { playVoiceRef, sameVoice } from "@/lib/voice-audition";
 
@@ -97,7 +104,6 @@ export function CharacterVoicePicker({
     name: voice.name,
     source: voice.origin?.kind === "official" ? t`官方音色` : t`我的音色`,
     description: voice.description ?? undefined,
-    transcript: voice.transcript,
     asset: voice,
     playable: true,
   }));
@@ -131,11 +137,21 @@ export function CharacterVoicePicker({
     ? all.find((choice) => sameVoice(choice.voice, selection))
     : undefined;
   const same = !!selected && !!current && sameVoice(selected.voice, current);
-  const librarySelected = selected?.voice.kind === "library";
   const saved = same && route ? modelId(route) : null;
   const asset = selected?.asset;
-  const options = useCloneModelOptions(ordered, asset, device, saved, model);
-  const { clone, canApply, active } = options;
+  const selectedModel = model ?? saved;
+  const { recommended } = useCloneRecommendation(
+    selectedModel ? null : asset?.duration,
+  );
+  const options = cloneModelOptions(
+    ordered,
+    asset,
+    device,
+    selectedModel,
+    recommended,
+  );
+  const { canApply, active } = options;
+  const clone = options.current?.entry;
   const readingSelection =
     !selected &&
     current &&
@@ -144,7 +160,7 @@ export function CharacterVoicePicker({
     same &&
     !(suggested && chosen) &&
     !invalid &&
-    (!librarySelected || (!!saved && active === saved));
+    (!asset || (!!saved && active === saved));
   function reset() {
     setDraft({ voice: null, model: null });
     onDraftChange?.(false);
@@ -158,24 +174,22 @@ export function CharacterVoicePicker({
       choice.asset ? active : null,
     ]);
   }
-  function preview(choice: VoiceChoice) {
-    if (choice.voice.kind === "library") {
-      const id = choice.voice.id;
-      void studio.run(() =>
-        player.playReference(id, choice.name, choice.transcript),
-      );
-    } else if (onAudition) {
-      onAudition(choice.voice);
-    } else {
-      playVoiceRef({
-        voice: choice.voice,
-        studio,
-        player,
-        models,
-        scope: auditionScope(choice),
-      });
-    }
+  function playReference({ id, name, transcript }: LibraryVoice) {
+    void studio.run(() => player.playReference(id, name, transcript));
   }
+
+  function audition(choice: VoiceChoice) {
+    if (onAudition) return onAudition(choice.voice, clone);
+    playVoiceRef({
+      voice: choice.voice,
+      studio,
+      player,
+      models,
+      clone,
+      scope: auditionScope(choice),
+    });
+  }
+
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
       <VoiceCombobox
@@ -216,7 +230,7 @@ export function CharacterVoicePicker({
           </Button>
         </div>
       )}
-      {selected && (onAudition || librarySelected || !alreadyBound) && (
+      {selected && (onAudition || asset || !alreadyBound) && (
         <div className="flex min-w-0 flex-col gap-2">
           <p className="text-xs wrap-anywhere text-muted-foreground">
             {selected.source}
@@ -234,7 +248,7 @@ export function CharacterVoicePicker({
               asset={asset}
               options={options}
               busy={busy}
-              device={device}
+              saved={saved}
               onReady={onModelsRetry}
               onChange={(value) => {
                 setDraft({ voice: chosen, model: value });
@@ -243,12 +257,12 @@ export function CharacterVoicePicker({
             />
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {librarySelected && (onAudition || !same) && (
+            {asset && (onAudition || !same) && (
               <Button
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => preview(selected)}
+                onClick={() => playReference(asset)}
               >
                 <Trans>听参考录音</Trans>
               </Button>
@@ -257,25 +271,14 @@ export function CharacterVoicePicker({
               size="sm"
               variant="outline"
               aria-label={
-                librarySelected
+                asset
                   ? undefined
                   : t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`
               }
               disabled={busy || !selected.playable || !canApply}
-              onClick={() => {
-                if (!clone) return preview(selected);
-                if (onAudition) return onAudition(selected.voice, clone);
-                playVoiceRef({
-                  voice: selected.voice,
-                  studio,
-                  player,
-                  models,
-                  clone,
-                  scope: auditionScope(selected),
-                });
-              }}
+              onClick={() => audition(selected)}
             >
-              {onAudition || librarySelected ? (
+              {onAudition || asset ? (
                 <Trans>生成试听</Trans>
               ) : (
                 <Trans>试听</Trans>

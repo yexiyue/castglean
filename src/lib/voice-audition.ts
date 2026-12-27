@@ -72,9 +72,7 @@ function modelEntry(models: ModelEntry[], voice: VoiceRef) {
 export function presetPlayable(models: ModelEntry[], voice: VoiceRef): boolean {
   if (voice.kind === "library") return true;
   const entry = modelEntry(models, voice);
-  return (
-    entry?.resource === "Ready" && (entry.available_devices.length ?? 0) > 0
-  );
+  return entry?.resource === "Ready" && entry.available_devices.length > 0;
 }
 
 /**
@@ -113,9 +111,10 @@ export function playVoiceRef({
   }
   const entry = voice.kind === "library" ? clone : modelEntry(models, voice);
   if (entry?.resource !== "Ready") return;
-  const device = preferredDevice
-    ? auditionDevice(entry, preferredDevice)
-    : entry.available_devices[0];
+  const device =
+    voice.kind === "library" || preferredDevice
+      ? auditionDevice(entry, preferredDevice)
+      : entry.available_devices[0];
   if (!device) return;
   void studio.start(
     {
