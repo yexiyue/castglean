@@ -18,9 +18,18 @@ pub(crate) enum CudaStatus {
     Unsupported,
     Checking,
     DriverUnavailable,
-    NeedsDownload { total: u32 },
-    Downloading { received: u32, total: u32 },
-    Ready { enabled: bool },
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    NeedsDownload {
+        total: u32,
+    },
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    Downloading {
+        received: u32,
+        total: u32,
+    },
+    Ready {
+        enabled: bool,
+    },
     Failed,
 }
 

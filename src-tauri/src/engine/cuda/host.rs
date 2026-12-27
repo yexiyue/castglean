@@ -38,11 +38,20 @@ fn root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
     Ok(app.path().app_local_data_dir()?.join("cuda"))
 }
 
-fn worker(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    let path = app.path().resource_dir()?.join(format!(
-        "engine/taletwill-cuda-worker{}",
-        std::env::consts::EXE_SUFFIX
-    ));
+fn worker(_app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
+    #[cfg(windows)]
+    let path = _app
+        .path()
+        .resource_dir()?
+        .join("engine/taletwill-cuda-worker.exe");
+    // Resolve the private helper alongside usr/bin, without trusting APPDIR or PATH.
+    #[cfg(target_os = "linux")]
+    let path = std::env::current_exe()?
+        .parent()
+        .filter(|dir| dir.ends_with("bin"))
+        .and_then(|bin| bin.parent())
+        .context("missing AppImage application directory")?
+        .join("libexec/taletwill/taletwill-cuda-worker");
     ensure!(path.is_file(), "CUDA worker is not part of this build");
     Ok(path)
 }

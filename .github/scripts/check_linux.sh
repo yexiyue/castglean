@@ -7,7 +7,11 @@ trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 "$image" --appimage-extract >/dev/null
 root="$scratch/squashfs-root/usr"
-worker=$(find "$root" -name taletwill-cuda-worker -type f)
+worker="$root/libexec/taletwill/taletwill-cuda-worker"
+if find "$root" -name '*.so*' -print | grep -E '/lib(cuda|cublas|curand|nvrtc)[^/]*\.so'; then
+  echo 'The AppImage must use the system CUDA runtime.'
+  exit 1
+fi
 [[ -x "$worker" && -x "$root/bin/taletwill" ]]
 readelf -d "$worker" | grep -E 'NEEDED.*(libcuda|libcublas|libcurand)'
 if readelf -d "$root/bin/taletwill" | grep -E 'NEEDED.*(libcuda|libcublas|libcurand)'; then

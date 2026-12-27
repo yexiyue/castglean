@@ -130,6 +130,13 @@ class DesktopPolicy(unittest.TestCase):
         self.assertTrue(updater["requireSignedVersion"])
         self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/taletwill.json"))
 
+    def test_linux_keeps_optional_cuda_outside_the_host_library_scan(self):
+        config, env = self.config("v0.3.1", "linux-x86_64")
+        self.assertEqual(config["bundle"]["linux"]["appimage"]["files"],
+                         {"/usr/libexec/taletwill/taletwill-cuda-worker": "worker.exe"})
+        self.assertNotIn("worker.exe", config["bundle"]["resources"])
+        self.assertEqual(env["NO_STRIP"], "true")
+
     def test_candidate_has_separate_identity_and_feed(self):
         candidate, env = self.config("v0.1.0-rc.16", "darwin-aarch64")
         self.assertEqual(candidate["identifier"], "com.yexiyue.castglean.rc")

@@ -105,6 +105,12 @@ def cuda_libraries():
     return resources
 
 
+def linux_worker_config(worker):
+    # linuxdeploy examines every ELF under usr/lib, including ordinary Tauri resources.
+    # Keep optional NVIDIA dependencies out of the CPU application's library tree.
+    return {"appimage": {"files": {"/usr/libexec/taletwill/taletwill-cuda-worker": str(worker)}}}
+
+
 def build_cuda_worker(staging, platform, env):
     target_dir = TAURI / "target"
     command(
@@ -201,7 +207,10 @@ def build(target, output):
         env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
     if target in ("windows-x86_64", "linux-x86_64"):
         worker = build_cuda_worker(staging, platform, env)
-        config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
+        if target == "linux-x86_64":
+            config["bundle"]["linux"] = linux_worker_config(worker)
+        else:
+            config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
             "build", "--target", platform, "--bundles", BUNDLES[target], "--config", str(config_file)]
     if target == "linux-x86_64":
@@ -359,6 +368,8 @@ if __name__ == "__main__":
     if mode == "validate":
         release_version()
         update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
+    elif mode == "linux-worker-config":
+        print(json.dumps({"bundle": {"linux": linux_worker_config(Path(args[0]).resolve(strict=True))}}))
     elif mode == "build":
         build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":
