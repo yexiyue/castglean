@@ -1,6 +1,5 @@
 {
   "tag": "v0.3.0",
-  "brand": "TaleTwill",
   "mac": {
     "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/TaleTwill_0.3.0_aarch64.dmg",
     "mb": 40

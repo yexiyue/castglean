@@ -1,0 +1,30 @@
+/* Adapted from https://reactbits.dev/r/StarBorder-TS-CSS.json
+ * © 2026 David Haz · MIT + Commons Clause · see public/react-bits-license.txt */
+.star-border {
+  position: relative;
+  isolation: isolate;
+  background: var(--star-border-surface);
+  color: var(--star-border-text);
+  border-radius: var(--star-border-radius);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.star-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 var(--star-border-thickness) var(--star-border-track);
+  pointer-events: none;
+}
+
+.star-border__light {
+  position: absolute;
+  top: -48px;
+  left: -48px;
+  z-index: -1;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  pointer-events: none;
+}

@@ -1,6 +1,16 @@
 ---
-import { Image } from "astro:assets";
-import owl from "../../../assets/brand/mascot.png";
+import Mark from "../../../assets/brand/mark.svg";
+import banner from "../../../assets/brand/readme-weave.png";
+import fontLicense from "@fontsource-variable/geist/LICENSE?url";
+import Icon from "../components/Icon.astro";
+import LineSidebar from "../components/react-bits/LineSidebar";
+import SpotlightCard from "../components/react-bits/SpotlightCard";
+import GitHubLink from "../components/GitHubLink";
+import StudioShot from "../components/StudioShot";
+import Features from "../components/Features.astro";
+import DownloadPicker, { PackageLink } from "../components/DownloadPicker";
+import { installer, platforms } from "../downloads";
+import HeroBackdrop from "../components/HeroBackdrop";
 import Demo from "../components/Demo";
 import release from "../release.json";
 import "../style.css";
@@ -17,7 +27,6 @@ const t = (zh: string, english: string) => (en ? english : zh);
 const root = import.meta.env.BASE_URL;
 const link = (p = "", english = en) => root + (english ? "en/" : "") + (p ? p + "/" : "");
 const repo = "https://github.com/yexiyue/taletwill";
-const name = release.brand + " " + release.tag;
 const nav = {
   download: t("下载", "Download"),
   guide: t("使用指南", "Guide"),
@@ -25,51 +34,83 @@ const nav = {
   license: t("使用许可", "Licenses"),
 };
 const title =
-  (page ? nav[page as keyof typeof nav] : t("本地 AI 多角色有声书", "Local AI audiobooks")) +
-  " · TaleTwill 织声";
+  (page ? nav[page as keyof typeof nav] : t("本地多角色有声书", "Audiobooks on your computer")) +
+  " | TaleTwill 织声";
 const desc = t(
-  "导入 TXT 小说，为旁白和角色选声。在电脑上边生成边听，重录单句，导出整章 WAV。",
+  "织声是一款开源的桌面听书应用。导入 TXT 小说，给旁白和角色选声，在本机边生成边听，也可以单句重录、导出整章 WAV。",
   "Turn TXT novels into multi-voice audiobooks on your computer. Listen as you go, recast lines and export WAV.",
 );
 const steps = [
   [
-    t("准备声音", "Prepare a voice"),
+    "import",
+    t("导入小说", "Import a book"),
     t(
-      "在模型中心下载适合本机的朗读模型。使用预置音色即可起步。使用官方音色包时，还需按说明准备匹配的克隆模型。",
-      "Download a compatible speech model in Model Center. Start with a preset voice. Official voice packs require a matching cloning model.",
+      "在书架上拖入 TXT 文件。先看预览里的中文是否正常，再核对书名和目录。导入时还不需要下载语音模型。",
+      "Drag a TXT file onto the bookshelf. Check that the preview reads correctly, then confirm the title and chapters. You can import before downloading a speech model.",
     ),
   ],
   [
-    t("导入一本书", "Import your novel"),
+    "narrator",
+    t("给旁白选个声音", "Choose a narrator"),
     t(
-      "把 TXT 拖进书架，核对书名、编码和章节。导入不需要先安装模型。",
-      "Drag a TXT file onto the bookshelf. Check the title, encoding and chapters. You can import before setting up a model.",
+      "打开「模型中心」，下载一个适合这台电脑的朗读模型。第一次可以用模型自带的预置音色。在书里打开「本书音频设置」，给旁白选好音色。",
+      "Download a compatible speech model in Model Center. A preset voice is a good starting point. Open Book audio settings and choose your narrator.",
+    ),
+    t(
+      "如果用「音色中心」里的官方音色，还需要单独下载匹配的克隆模型。",
+      "Official voices from Voice Center need a compatible cloning model, downloaded separately.",
     ),
   ],
   [
-    t("从第一章开始听", "Play the first chapter"),
+    "listen",
+    t("打开第一章，点「开始听」", "Start listening"),
     t(
-      "为旁白绑定音色，打开章节，点击「开始听」。第一段生成后即可播放，离开时书架会记住进度。",
-      "Assign a narrator, open a chapter and start listening as soon as the first clip is ready. The bookshelf remembers your place.",
+      "第一段做好就能听，后面的内容会接着生成。点目录标题可以翻看别的章节，点播放键才会切换收听。把后面的章节加入连播队列，睡前可以按时间或章数定时停止。下次打开书架可以接着上回的位置听。",
+      "Open the first chapter and press Start listening. Playback begins when the first clip is ready. Select a chapter title to browse without interrupting playback. Use its play button to switch chapters. Queue the next chapters and set a sleep timer in minutes or chapters.",
     ),
   ],
   [
-    t("给角色选声", "Cast the characters"),
+    "cast",
+    t("为角色配音", "Add a cast"),
     t(
-      "分析并核对台词归属，为角色试听不同声音。只重录需要修改的台词，确认版本后在「制作结果」导出整章 WAV。",
-      "Review who says each line and audition voices. Re-record individual lines, accept your takes and export the chapter as WAV from Production Results.",
+      "在「本书音频设置」切到「多角色」。选中台词，指定说话人，再去「工程角色」里给每个人选声。到了下一章，同一个角色可以沿用这个声音。",
+      "Switch to multiple characters in Book audio settings. Select a line and assign its speaker. Choose a voice in Project characters and keep it for that character across chapters.",
+    ),
+    t(
+      "也可以请语言模型帮忙分析说话人，再逐句核对。在线分析是可选的，相关正文会发送给你配置的服务商，可能产生费用。",
+      "You can also ask a language model to suggest speakers and review its choices line by line. Online analysis is optional. It sends relevant text to your provider and may incur charges.",
+    ),
+  ],
+  [
+    "export",
+    t("重录与导出", "Retake a line or export a chapter"),
+    t(
+      "选中想改的片段，重录后对比两个版本。采用满意的录音，在轨道上调整片段之间的停顿，再到「制作结果」导出整章 WAV。",
+      "Select a passage, record a new take and compare it with the original. Choose a take, adjust the pauses between clips on the timeline, then export the chapter as a WAV file from Production Results.",
     ),
   ],
 ];
 ---
 
 <!doctype html>
-<html lang={en ? "en" : "zh-CN"}>
+<html class="overflow-x-clip" lang={en ? "en" : "zh-CN"}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={desc} />
+    <meta name="theme-color" content="#0b0c0c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:url" content={new URL(link(page), Astro.site)} />
+    <meta property="og:image" content={new URL(banner.src, Astro.site)} />
+    <meta property="og:image:width" content={String(banner.width)} />
+    <meta property="og:image:height" content={String(banner.height)} />
+    <meta
+      property="og:image:alt"
+      content={t("水下柔光中的织声双 T 标志", "TaleTwill logo in soft underwater light")}
+    />
     <link rel="icon" href={root + "favicon.svg"} />
     <link rel="canonical" href={new URL(link(page), Astro.site)} />
     {[false, true].map((e) => (
@@ -80,202 +121,258 @@ const steps = [
       />
     ))}
   </head>
-  <body data-release={release.tag}>
-    <header class="wrap flex items-center justify-between">
-      <a class="word flex items-center gap-2" href={link()}>
-        <img width="36" height="36" src={root + "favicon.svg"} alt="" />
+  <body class="overflow-x-clip" data-release={release.tag} data-page={page || "home"}>
+    <a class="skip" href="#content">
+      {t("跳到正文", "Skip to content")}
+    </a>
+    <header class="topbar wrap">
+      <a class="word" href={link()}>
+        <Mark class="mark" aria-hidden="true" />
         TaleTwill
       </a>
-      <nav class="flex items-center">
-        <a class="wide" href={link() + "#studio"}>
-          {t("功能", "Features")}
-        </a>
-        <a href={link("guide")}>{nav.guide}</a>
-        <a class="wide" href={repo}>
-          GitHub ↗
-        </a>
-        <a href={link(page, !en)} lang={en ? "zh" : "en"}>
-          {t("EN", "中文")}
-        </a>
-        <a class="primary" href={link("download")}>
-          {nav.download}
+      <nav aria-label={t("主导航", "Main navigation")}>
+        <a href={link() + "#listen"}>{t("试听", "Listen")}</a>
+        <a href={link() + "#studio"}>{t("工作台", "Studio")}</a>
+        <a href={link() + "#features"}>{t("功能", "Features")}</a>
+        <a
+          class="nav-guide whitespace-nowrap"
+          href={link("guide")}
+          aria-current={page === "guide" ? "page" : undefined}
+        >
+          {t("指南", "Guide")}
         </a>
       </nav>
+      <div class="tools">
+        <a
+          class="locale"
+          href={link(page, !en)}
+          hreflang={en ? "zh-CN" : "en"}
+          lang={en ? "zh" : "en"}
+        >
+          <Icon name="globe" />
+          {t("EN", "中文")}
+        </a>
+        <GitHubLink href={repo} featured={!page} client:load />
+        <DownloadPicker en={en} location="header" client:load />
+      </div>
     </header>
-    <main class="wrap">
+    <main id="content">
       {!page && (
         <>
           <section class="hero">
-            <div>
-              <p class="eyebrow">
-                {t("织声　/　AI 有声书工作台", "TaleTwill　/　AI audiobook studio")}
+            <HeroBackdrop en={en} client:load />
+            <div class="hero-mark" aria-hidden="true">
+              <Mark class="mark" />
+            </div>
+            <div class="hero-copy wrap">
+              <h1>{t("用声音，编织故事", "Weave voices into a story")}</h1>
+              <p class="intro">
+                {en ? (
+                  "Make full-cast audiobooks from TXT novels in this open-source desktop app."
+                ) : (
+                  <>
+                    <span>织声是一款开源听书应用。</span>
+                    <span>导入 TXT，在本机给小说分角色配音。</span>
+                  </>
+                )}
               </p>
-              <h1>
-                {t("让书里的每个人，", "Every character")}
-                <br />
-                {t("都有自己的声音。", "has a voice.")}
-              </h1>
-              <p class="intro">{desc}</p>
-              <div class="actions flex items-center gap-5">
-                <a class="primary" href={link("download")}>
-                  {t("下载织声", "Get TaleTwill")} ↓
-                </a>
-                <a class="underline underline-offset-4" href={link("guide")}>
-                  {t("快速开始", "Quick start")}
+              <div class="actions">
+                <DownloadPicker en={en} location="hero" client:load />
+                <a class="button whitespace-nowrap" href="#listen">
+                  <Icon name="sound" />
+                  {t("先听一段", "Listen")}
                 </a>
               </div>
-              <small>Apple Silicon Mac　/　Windows x64</small>
+              <p class="platforms">
+                <a href={link("download")}>
+                  {platforms
+                    .map((k) => installer(k).system + " (" + installer(k).chip + ")")
+                    .join(" · ")}
+                </a>
+              </p>
             </div>
-            <Demo en={en} client:load />
           </section>
-          <section id="studio" class="rule">
-            <h2>{t("从第一句旁白，到整章有声书", "From narration to a finished chapter")}</h2>
-            <div class="features grid md:grid-cols-3">
-              {[
-                [
-                  t("边生成，边听", "Listen as you go"),
-                  t(
-                    "第一段就绪就能开听。把后面几章加入连播队列，睡前设好定时。",
-                    "Start with the first clip. Queue more chapters and set a sleep timer.",
-                  ),
-                ],
-                [
-                  t("同一句，换个声音", "Compare voices"),
-                  t(
-                    "用同一句台词盲听两个候选，选定的声音可以跨章节沿用。",
-                    "Blind-test two voices on one line and keep your cast across chapters.",
-                  ),
-                ],
-                [
-                  t("只重录那一句", "Retake one line"),
-                  t(
-                    "调整停顿，重录台词，挑出满意的版本。工程保留原文。",
-                    "Adjust pauses, re-record a line and choose your take. Your original text stays intact.",
-                  ),
-                ],
-              ].map(([h, p]) => (
-                <div>
-                  <h3>{h}</h3>
-                  <p>{p}</p>
-                </div>
-              ))}
+          <Demo en={en} client:load />
+          <section class="studio wrap" id="studio">
+            <div class="studio-head">
+              <h2>{t("这一句，让小舟来读", "Let Zhou take this line")}</h2>
+              <p>
+                {t(
+                  "选中「我在等一个人。」这句台词，把说话人改成小舟。盲听两种声音，挑好后只重录这一句，其他录音原样保留。",
+                  "Select “I’m waiting for someone.” Assign it to Zhou and compare two voices in a blind audition. Retake just that line and keep the rest of the recording.",
+                )}
+              </p>
             </div>
             <figure>
               <a href={root + "studio.png"}>
-                <img
+                <StudioShot
+                  client:visible={{ rootMargin: "200px" }}
                   src={root + "studio.png"}
-                  width="1360"
-                  height="840"
-                  loading="lazy"
-                  alt={t("章节制作界面，点击放大", "Chapter workspace, open full size")}
+                  alt={t(
+                    "章节工作台选中了「我在等一个人。」，右侧说话人为小舟。",
+                    "Chapter editor with Zhou assigned to the selected line.",
+                  )}
                 />
+                <span class="caption">
+                  <span>
+                    {t(
+                      "《山海之间》示例工程，开发版界面",
+                      "A sample project in the development build",
+                    )}
+                  </span>
+                  <span class="full-size">
+                    <Icon name="expand" />
+                    {t("查看大图", "Full size")}
+                  </span>
+                </span>
               </a>
-              <figcaption>
-                {t("章节制作 · 示例工程界面", "Chapter workspace · Sample project")}
-              </figcaption>
             </figure>
           </section>
-          <section class="closing rule">
-            <Image
-              src={owl}
-              width={222}
-              alt={t("织织手捧红书朗读", "An owl reading into a microphone")}
-            />
+          <Features en={en} guide={link("guide")} />
+          <section class="get-app wrap">
             <div>
-              <h2>{t("今晚，再听三章。", "Three more chapters tonight.")}</h2>
+              <h2>{t("今晚，想听哪本书？", "What will you listen to tonight?")}</h2>
               <p>
                 {t(
-                  "本机合成，工程和录音留在电脑上。在线分析与助手可按需配置。",
-                  "Synthesize locally and keep your projects and recordings on your computer. Online analysis and assistant services are optional.",
+                  "选一本 TXT 小说，给旁白挑个声音。",
+                  "Open a TXT novel and choose your narrator.",
                 )}
               </p>
-              <a class="primary" href={link("download")}>
-                {t("下载桌面应用", "Download for desktop")} ↓
-              </a>
+              <div class="actions">
+                <DownloadPicker en={en} location="closing" client:visible />
+                <a class="text-link" href={link("guide")}>
+                  {t("快速开始", "Quick start")}
+                </a>
+              </div>
             </div>
+            <img
+              class="listening-desk"
+              src={root + "demo/desk.svg"}
+              width="960"
+              height="552"
+              loading="lazy"
+              alt=""
+            />
           </section>
         </>
       )}
       {page && (
-        <article>
-          <h1>{nav[page as keyof typeof nav]}</h1>
+        <article class:list={["wrap", { "guide-page": page === "guide" }]}>
+          {page !== "guide" && <h1>{nav[page as keyof typeof nav]}</h1>}
           {page === "download" && (
             <>
-              <h2>{name}</h2>
-              {release.brand === "CastGlean" && (
-                <p>
-                  {t(
-                    "织声原名 CastGlean（拾角）。当前公开版的安装包、应用名称和图标仍沿用旧品牌。",
-                    "TaleTwill was previously CastGlean. This public release still uses the old name and icon.",
-                  )}
-                </p>
-              )}
-              {(["mac", "win"] as const).map((k) => (
-                <section class="rule">
-                  <h3>{k === "mac" ? "macOS · Apple Silicon" : "Windows · x64"}</h3>
-                  <p>
-                    {k === "mac"
-                      ? t(
-                          "此版本使用临时签名，未经 Apple 公证，Gatekeeper 可能拦截安装。",
-                          "This release is ad hoc signed and not notarized by Apple. Gatekeeper may block installation.",
-                        )
-                      : t(
-                          "Windows 应用和安装程序未经签名，SmartScreen 可能拦截。缺少 WebView2 时需要联网。",
-                          "The Windows app and installer are unsigned. SmartScreen may block it. WebView2 setup may need internet.",
-                        )}
-                  </p>
-                  <a data-platform={k} class="primary" href={release[k].url}>
-                    {nav.download} {k === "mac" ? "DMG" : "EXE"} · {release[k].mb} MiB ↓
-                  </a>
-                </section>
-              ))}
+              <h2>TaleTwill {release.tag}</h2>
+              <div class="packages">
+                {platforms.map((k) => (
+                  <SpotlightCard
+                    client:visible
+                    className="package"
+                    spotlightColor="#8edbd9"
+                    spotlightSize={320}
+                    intensity={0.15}
+                    softness={0.85}
+                    borderGlow={0.64}
+                    proximity={0}
+                  >
+                    <section>
+                      <div>
+                        <h3>
+                          {installer(k).system} ({installer(k).chip})
+                          <span class="recommendation">{t("推荐", "Recommended")}</span>
+                        </h3>
+                        <p>
+                          {k === "mac"
+                            ? t(
+                                "应用使用临时签名，未经 Apple 公证。Gatekeeper 可能会阻止安装。",
+                                "This build is ad hoc signed and has not been notarized by Apple. Gatekeeper may block installation.",
+                              )
+                            : k === "linux"
+                              ? t(
+                                  "下载 AppImage，授予执行权限后双击打开。系统需支持 FUSE。使用 CPU 无需安装 CUDA。",
+                                  "Make the AppImage executable, then double-click to run. Requires FUSE. CPU playback works without CUDA.",
+                                )
+                              : t(
+                                  "应用和安装程序都没有签名，SmartScreen 可能会阻止安装。如果缺少 WebView2，安装时需要联网。",
+                                  "The app and installer are unsigned. SmartScreen may block installation. You’ll need internet access if WebView2 is missing.",
+                                )}
+                        </p>
+                      </div>
+                      <PackageLink en={en} platform={k} client:visible />
+                    </section>
+                  </SpotlightCard>
+                ))}
+              </div>
               <p>
                 {t(
-                  "升级前请备份工程。安装前核对校验值，遇到系统拦截或摘要不一致时请停止安装并反馈。模型需另行下载。",
-                  "Back up projects before updating. Verify the checksum. Stop and report a mismatch or security block. Models download separately.",
+                  "语音模型需要单独下载。升级前请备份工程，安装前请核对校验值。如果系统拦截或校验值不一致，请停止安装并反馈。",
+                  "Speech models download separately. Back up your projects before updating and verify the checksum before installation. Stop and report any mismatch or security block.",
                 )}
               </p>
-              <a href={release.checksums}>SHA256SUMS</a> ·{" "}
-              <a href={repo + "/releases/tag/" + release.tag}>{t("发行说明", "Release notes")}</a> ·{" "}
-              <a href={repo + "/issues"}>{t("反馈问题", "Report an issue")}</a>
+              <div class="resources">
+                <a href={release.checksums}>SHA256SUMS</a>
+                <a href={repo + "/releases/tag/" + release.tag}>{t("发行说明", "Release notes")}</a>
+                <a href={repo + "/issues"}>{t("反馈问题", "Report an issue")}</a>
+              </div>
             </>
           )}
           {page === "guide" && (
             <>
-              {steps.map(([h, p], i) => (
-                <section class="rule">
-                  <h3>
-                    0{i + 1}　{h}
-                  </h3>
-                  <p>{p}</p>
-                </section>
-              ))}
-              <a class="primary" href={link("download")}>
-                {nav.download} ↓
-              </a>
+              <div class="guide-index">
+                <h1>{nav.guide}</h1>
+                <LineSidebar
+                  client:visible
+                  items={steps.map(([id, label]) => ({ id, label }))}
+                  label={t("指南目录", "Guide contents")}
+                />
+              </div>
+              <div>
+                <ol class="guide">
+                  {steps.map(([id, title, body, note]) => (
+                    <li id={id} tabindex="-1">
+                      <h2>{title}</h2>
+                      <p>{body}</p>
+                      {note && <p>{note}</p>}
+                    </li>
+                  ))}
+                </ol>
+                <DownloadPicker en={en} location="guide" client:visible />
+              </div>
             </>
           )}
           {page === "privacy" && (
             <>
-              <h2>{t("本机与在线服务", "Local and online services")}</h2>
+              <h2>{t("网页试听", "Web demo")}</h2>
               <p>
                 {t(
-                  "网页试听只播放预制音频。桌面应用在本机保存工程和录音。启用在线分析或助手时，相关文本可能发送给你配置的服务商，并产生费用。",
-                  "The demo plays pre-rendered audio. The desktop app stores projects and audio locally. Online analysis or assistant features can send text to your configured provider and incur charges.",
+                  "网页播放的是事先合成的中文片段。试听时不用上传小说或录音，也不用连接语音服务。",
+                  "The sample is a prerecorded Mandarin excerpt. You can listen without uploading a book, sharing a recording or connecting a speech service.",
                 )}
               </p>
               <h2>{t("网站统计", "Website analytics")}</h2>
               <p>
                 {t(
-                  "默认关闭。开启后 PostHog 会收到页面访问、试听操作、下载点击、浏览器和设备信息。下载点击不代表安装成功。选择保存在此浏览器，随时可撤回。桌面统计单独设置。",
-                  "Off by default. Opt in to share page views, demo interactions, download clicks and browser and device information with PostHog. Clicks do not prove installation. Your choice stays in this browser and can be withdrawn independently of desktop settings.",
+                  "下载推荐在浏览器本地完成。网站统计默认关闭。开启后，PostHog 会收到页面访问、试听、下载与 GitHub 链接点击、系统与浏览器信息。匿名标识只在当前标签页的会话中保存，不与桌面应用关联。点击下载无法判断是否安装。浏览器会记住你的选择，可随时撤回。",
+                  "Download recommendations are made in your browser. Analytics are off by default. If you opt in, PostHog receives page views, player actions, download and GitHub link clicks, and browser and device information. The anonymous ID lasts for this tab’s session and is separate from the desktop app. A click can’t tell us whether you installed the app. You can change your choice in this browser at any time.",
                 )}
               </p>
               {import.meta.env.PUBLIC_POSTHOG_KEY ? (
-                <button id="consent" class="primary"></button>
+                <button id="consent" class="button" hidden></button>
               ) : (
-                <p>{t("本站当前未启用统计。", "Analytics are currently disabled.")}</p>
+                <p>{t("本站当前未启用统计。", "Analytics are currently disabled on this site.")}</p>
               )}
+              <h2>{t("桌面应用", "Desktop app")}</h2>
+              <p>
+                {t(
+                  "工程和录音保存在本机。如果启用在线分析或助手，相关文本会发给你配置的服务商，可能产生费用。",
+                  "The app saves projects and recordings locally. Online analysis and assistant requests can send relevant text to your chosen provider and may incur charges.",
+                )}
+              </p>
+              <p>
+                {t(
+                  "桌面应用的统计单独设置。支持统计的新安装默认开启匿名使用分析和自动错误报告。你可以在初始设置或「设置 → 通用」里分别关闭。",
+                  "The app has separate controls. New installations with telemetry enabled default to anonymous usage analytics and automatic error reporting. You can turn each off during setup or under Settings → General.",
+                )}
+              </p>
             </>
           )}
           {page === "license" && (
@@ -283,31 +380,56 @@ const steps = [
               <h2>{t("应用与模型", "App and models")}</h2>
               <p>
                 {t(
-                  "应用源码采用 MIT 许可。语音模型、声音素材及原文分别受各自许可约束。发布作品前请核对使用权。",
-                  "The app source uses the MIT license. Models, voice samples and manuscripts have separate terms. Check them before distribution.",
+                  "织声的应用源码采用 MIT 许可。语音模型、声音素材和原文各有使用条件。发布有声书前，请分别核对授权。",
+                  "The app source is available under the MIT license. Check the separate terms for your text, models and voice samples before publishing an audiobook.",
                 )}
               </p>
-              <a href={repo + "/blob/main/LICENSE"}>MIT License ↗</a>
-              <h2>{t("官方音色与示例", "Voices and demo")}</h2>
+              <a href={repo + "/blob/main/LICENSE"}>MIT License</a>
+              <h2>{t("官方音色", "Official voices")}</h2>
               <p>
                 {t(
-                  "首批 22 个官方音色仅限非商业用途，须署名 CastGlean 并标明 AI 合成。本站原创中文片段使用 TaleChime 的 Kokoro 预置音色合成，未使用官方克隆包。",
-                  "The first 22 official voices are noncommercial only. Credit CastGlean and disclose AI synthesis. This original Mandarin demo uses Kokoro presets through TaleChime, separate from those packs.",
+                  "首批 22 个官方音色仅限非商业用途。使用时须署名 CastGlean，并标明 AI 合成。",
+                  "The first 22 official voices are for noncommercial use only. Credit CastGlean and disclose that the audio is AI-generated.",
                 )}
               </p>
               <a href="https://huggingface.co/datasets/yexiyue/castglean-voices">
-                {t("官方音色许可", "Official voice terms")} ↗
+                {t("官方音色许可", "Official voice terms")}
+              </a>
+              <h2>{t("官网试听", "Website sample")}</h2>
+              <p>
+                {t(
+                  "《巷口的灯》是为本站写的中文片段。音频由 TaleChime 调用 Kokoro 预置音色合成，未使用官方克隆音色包。",
+                  "The Last Light is an original Mandarin scene written for this site. TaleChime synthesized it using Kokoro presets, independently of the official voice packs.",
+                )}
+              </p>
+              <h2>{t("网页动效", "Website effects")}</h2>
+              <p>
+                {t("本站使用了 David Haz 的 ", "This site adapts David Haz’s ")}
+                <a href="https://reactbits.dev/">React Bits</a>
+                {t(
+                  " 组件，包括 Particle Rays、Specular Button、Star Border、Laser Flow、Pixel Card、Spotlight Card 和 Line Sidebar。",
+                  " components, including Particle Rays, Specular Button, Star Border, Laser Flow, Pixel Card, Spotlight Card and Line Sidebar.",
+                )}
+              </p>
+              <a href={root + "react-bits-license.txt"}>MIT + Commons Clause</a>
+              <h2>{t("网站字体", "Typeface")}</h2>
+              <a href={fontLicense} download="Geist-OFL.txt">
+                Geist · SIL Open Font License 1.1
               </a>
             </>
           )}
         </article>
       )}
     </main>
-    <footer class="wrap flex flex-wrap gap-5">
-      <strong class="mr-auto">TaleTwill · 织声</strong>
+    <footer class="wrap">
+      <a class="word" href={link()}>
+        <Mark class="mark" aria-hidden="true" />
+        TaleTwill
+      </a>
+      <a href={link("guide")}>{nav.guide}</a>
       <a href={link("privacy")}>{nav.privacy}</a>
       <a href={link("license")}>{nav.license}</a>
-      <a href={repo}>GitHub ↗</a>
+      <GitHubLink href={repo} client:visible />
     </footer>
     <script>
       import { start, enabled, consent, track } from "../stats";
@@ -325,17 +447,35 @@ const steps = [
                 : "开启统计";
         };
         label();
+        button.hidden = false;
         button.onclick = () => {
           consent(!enabled());
           label();
         };
       }
-      document.querySelectorAll<HTMLAnchorElement>("[data-platform]").forEach(
-        (a) =>
-          (a.onclick = () => {
-            track("download_clicked", { platform: a.dataset.platform! });
-          }),
-      );
+
+      document.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>("a");
+        if (!link) return;
+        const picker = link.closest<HTMLElement>(".download-picker");
+        const entry = picker?.dataset.entry ?? "download";
+        const platform = link.dataset.platform;
+        if (platform) {
+          track("download_clicked", {
+            entry,
+            platform,
+            selection: link.matches(".installer") ? "menu" : picker ? "direct" : "page",
+            recommended: (picker ?? link).dataset.primary ?? "none",
+          });
+        } else if (link.matches(".github")) {
+          track("github_clicked", {
+            entry: link.closest("header") ? "header" : link.closest("footer") ? "footer" : "body",
+          });
+        } else if (link.matches(".download-help, .platforms a") || picker) {
+          track("download_details_clicked", { entry: picker ? entry : "hero" });
+        }
+      });
     </script>
   </body>
 </html>

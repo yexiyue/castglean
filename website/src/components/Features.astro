@@ -1,0 +1,99 @@
+---
+import PixelCard from "./react-bits/PixelCard";
+import PixelIllustration from "./PixelIllustration.astro";
+
+interface Props {
+  en: boolean;
+  guide: string;
+}
+const { en, guide } = Astro.props;
+const features = [
+  {
+    id: "import",
+    title: en ? "From TXT to chapters" : "把 TXT 放上书架",
+    body: en
+      ? "Drop in a novel and check its chapter breaks. Open any chapter before downloading a voice model."
+      : "拖入小说，先核对分章和目录。还没下载语音模型，也能翻开第一章。",
+    color: "#9cdbcb",
+  },
+  {
+    id: "narrator",
+    title: en ? "A narrator of your own" : "给旁白挑个声音",
+    body: en
+      ? "Listen to voice samples, then set a narrator for the whole book. Your computer generates the audio."
+      : "试听几种音色，为整本书选定旁白。声音在自己的电脑上生成。",
+    color: "#a3c8f1",
+  },
+  {
+    id: "cast",
+    title: en ? "One cast, across chapters" : "让每个角色用自己的声音",
+    body: en
+      ? "Assign a line to its speaker. When they return in another chapter, their voice comes with them."
+      : "把台词分给说话的人。哪怕隔了十章才重逢，还是熟悉的声音。",
+    color: "#d3b7ee",
+  },
+  {
+    id: "listen",
+    title: en ? "One more chapter" : "睡前再听两章",
+    body: en
+      ? "Listen as the rest of the chapter takes shape. Queue another, set a sleep timer and pick up tomorrow."
+      : "第一段做好就能听。把后两章加入连播队列，定好停止时间，明天接着听。",
+    color: "#ffcb86",
+  },
+  {
+    id: "export",
+    title: en ? "Take the recording with you" : "把整章装进口袋",
+    body: en
+      ? "Compare takes, adjust the pauses and export a WAV file for your favorite player."
+      : "听过新旧两版，选好满意的录音。调好句间停顿，导出整章 WAV，带到其他播放器里听。",
+    color: "#83d4dd",
+  },
+] as const;
+---
+
+<section class="features wrap" id="features" aria-labelledby="features-title">
+  <h2 id="features-title">{en ? "From bookshelf to headphones" : "从书架到耳机"}</h2>
+  <div class="feature-grid">
+    {features.map(({ id, title, body, color }) => (
+      <PixelCard
+        client:visible
+        className={id === "listen" || id === "export" ? "feature wide-feature" : "feature"}
+        origin="pointer"
+        colors={[color, "#628d91", "#e2fff7"]}
+        glowColor={color}
+        radius={12}
+        gap={9}
+        pixelSize={2.3}
+        speed={28}
+        revealDuration={420}
+        spotlight={0.65}
+        opacity={0.65}
+        glow={0.32}
+        intro={false}
+        noFocus={false}
+      >
+        <a href={guide + "#" + id} style={{ "--illustration": color }}>
+          <PixelIllustration kind={id} />
+          <h3>{title}</h3>
+          <p>{body}</p>
+          <svg
+            class="feature-arrow"
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 14 14 4M4 4h10v10"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </a>
+      </PixelCard>
+    ))}
+  </div>
+</section>

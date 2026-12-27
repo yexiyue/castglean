@@ -1,0 +1,71 @@
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 var(--body);
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--control) var(--paper);
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+main {
+  flex: 1;
+}
+::selection {
+  color: var(--paper);
+  background: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+h1,
+h2,
+h3 {
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  font-weight: 550;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+}
+h1 {
+  font-size: clamp(34px, 4.6vw, 70px);
+}
+h2 {
+  font-size: clamp(30px, 3.35vw, 48px);
+}
+h3 {
+  font-size: clamp(18px, 1.65vw, 24px);
+}
+p {
+  text-wrap: pretty;
+}
+a,
+button {
+  cursor: pointer;
+  transition:
+    background-color var(--feedback),
+    color var(--feedback),
+    border-color var(--feedback);
+}
+button:disabled {
+  cursor: default;
+}
+svg {
+  flex-shrink: 0;
+}
+[hidden] {
+  display: none;
+}
+.wrap {
+  width: min(var(--measure), 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

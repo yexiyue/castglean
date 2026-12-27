@@ -1,0 +1,44 @@
+:root {
+  color-scheme: dark;
+  --paper: #0b0c0c;
+  --surface: #161817;
+  --hover: #222423;
+  --ink: #f7f8f7;
+  --muted: #b1b5b3;
+  --quiet: #949996;
+  --edge: #292c2b;
+  --signal: #747c78;
+  --control: #414543;
+  --accent: #a0e4c9;
+  --download: #173738;
+  --feature-surface: #121515;
+  --star: #ffda91;
+  --laser-mask:
+    linear-gradient(transparent 5%, #000 36%, #000 72%, transparent 95%),
+    linear-gradient(90deg, transparent 5%, #000 32% 68%, transparent 95%);
+  --pixel-mask: linear-gradient(#000 10%, #000b 40%, #0002 77%, transparent);
+  --download-border: #547a7a;
+  --download-hover: #20484b;
+  --danger: #ffad98;
+  --header-height: 72px;
+  --hero-mask: linear-gradient(#0009, #000 16%, #000b 47%, transparent 84%);
+  --body: "Geist Variable", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --measure: 1152px;
+  --gutter: clamp(20px, 5.5vw, 84px);
+  --gap: clamp(24px, 4.5vw, 64px);
+  --section: clamp(64px, 8vw, 116px);
+  --radius: 8px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --feedback: 160ms ease;
+}
+@media (max-width: 1200px) {
+  :root {
+    --hero-mask: linear-gradient(#0004 6%, #000 22%, #000b 47%, transparent 84%);
+  }
+}
+@media (max-width: 680px) {
+  :root {
+    --header-height: 64px;
+    --hero-mask: linear-gradient(#0004 5%, #000d 17%, #000a 40%, transparent 75%);
+  }
+}

@@ -1,0 +1,45 @@
+/* Adapted from https://reactbits.dev/r/PixelCard-TS-CSS.json
+ * © 2026 David Haz · MIT + Commons Clause · see public/react-bits-license.txt */
+.pixel-card {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--pixel-card-radius);
+  background: var(--surface);
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pixel-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    inset 0 1px 0 var(--edge);
+  pointer-events: none;
+  transition: box-shadow 260ms ease;
+}
+
+.pixel-card[data-active]::after {
+  box-shadow:
+    inset 0 0 0 1px var(--control),
+    inset 0 1px 0 var(--edge);
+}
+
+.pixel-card-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pixel-card > :not(.pixel-card-canvas) {
+  position: relative;
+  z-index: 1;
+}

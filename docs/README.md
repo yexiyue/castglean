@@ -7,6 +7,7 @@
 | 入口 | 用途 |
 | --- | --- |
 | [桌面工作台企划](desktop-studio/README.md) | 当前产品定位、范围、交互与阶段验收 |
+| [实现与验收索引](desktop-studio/implementation.md) | 从具体操作查找实现、平台实测和历史记录 |
 | [桌面技术选型](desktop-studio/technology-choice.md) | Tauri 2 已定；分层边界、流畅性约束与组件未决项 |
 | [桌面 UI 与交互问题清单](ui-ux-audit/README.md) | 已发现问题、证据、优先级建议及待验证边界 |
 | [执行与路线图](desktop-studio/execution-and-roadmap.md) | 现行阶段验收与待决策项 |

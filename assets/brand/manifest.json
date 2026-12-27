@@ -2,7 +2,7 @@
   "brand": "TaleTwill · 织声",
   "version": 3,
   "created": "2026-12-27",
-  "generator": "SVG, Tauri CLI, OpenAI imagegen and browser layout",
+  "generator": "SVG, Tauri CLI, OpenAI imagegen, React Bits Particle Rays and browser layout",
   "license": "MIT",
   "prompts": "generation-prompts.md",
   "assets": [
@@ -38,6 +38,14 @@
       "sha256": "29a069b459ec3025c96362e7fa90ffa21d3961c5ac46e3781459344c40a7fb83",
       "width": 2160,
       "height": 696,
+      "alpha_channel": false
+    },
+    {
+      "file": "readme-weave.png",
+      "bytes": 187002,
+      "sha256": "708dba4ba197db577de2d6ef6ca4bb86e9c65bf4e2a8d7b05d59b1e4d8273aa2",
+      "width": 2160,
+      "height": 596,
       "alpha_channel": false
     }
   ]
