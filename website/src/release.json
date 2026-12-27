@@ -1,13 +1,13 @@
 {
-  "tag": "v0.2.0",
-  "brand": "CastGlean",
+  "tag": "v0.3.0",
+  "brand": "TaleTwill",
   "mac": {
-    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.2.0/CastGlean_0.2.0_aarch64.dmg",
-    "mb": 42
+    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/TaleTwill_0.3.0_aarch64.dmg",
+    "mb": 40
   },
   "win": {
-    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.2.0/CastGlean_0.2.0_x64-setup.exe",
-    "mb": 51
+    "url": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/TaleTwill_0.3.0_x64-setup.exe",
+    "mb": 52
   },
-  "checksums": "https://github.com/yexiyue/taletwill/releases/download/v0.2.0/SHA256SUMS"
+  "checksums": "https://github.com/yexiyue/taletwill/releases/download/v0.3.0/SHA256SUMS"
 }
