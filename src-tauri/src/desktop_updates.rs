@@ -66,7 +66,7 @@ pub(crate) struct UpdateState {
     action: AsyncMutex<()>,
     status: Mutex<DesktopUpdateStatus>,
     candidate: Mutex<Option<(Update, bool)>>,
-    cancel: Mutex<Option<CancellationToken>>,
+    cancel: Mutex<Option<(u32, CancellationToken)>>,
     analytics: Mutex<()>,
     history: Mutex<()>,
 }
@@ -113,6 +113,10 @@ impl DesktopUpdateStatus {
             self.received = 0;
         }
         self.revision = self.revision.wrapping_add(1);
+    }
+    // Progress events advance the revision. Only accept a click from this transfer.
+    fn accepts_cancel(&self, start: u32, clicked: u32) -> bool {
+        self.status == Downloading && clicked > start && clicked <= self.revision
     }
     fn accepts(&self, revision: u32, phase: UpdatePhase) -> bool {
         self.revision == revision && self.status == phase && self.offer.is_some()
@@ -371,17 +375,18 @@ fn require(app: &AppHandle, revision: u32, phase: UpdatePhase) -> Result<(), Str
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn desktop_update_cancel(app: AppHandle, version: String) -> Result<(), String> {
+pub(crate) fn desktop_update_cancel(app: AppHandle, revision: u32) -> Result<(), String> {
     let state = app.state::<UpdateState>();
     let cancel = state
         .cancel
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let s = desktop_update_status(app.clone());
-    if s.status != Downloading || !s.offer.is_some_and(|o| o.version == version) {
+    let (start, token) = cancel.as_ref().ok_or("not_downloading")?;
+    if !s.accepts_cancel(*start, revision) {
         return Err("update_changed".into());
     }
-    cancel.as_ref().ok_or("not_downloading")?.cancel();
+    token.cancel();
     Ok(())
 }
 async fn cancellable<T>(token: &CancellationToken, transfer: impl Future<Output = T>) -> Option<T> {
@@ -407,7 +412,7 @@ pub(crate) async fn desktop_update_download(app: AppHandle, revision: u32) -> Re
     *state
         .cancel
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token.clone());
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((revision, token.clone()));
     history::event(
         &app,
         Some(&update.version),
@@ -591,6 +596,21 @@ mod tests {
             cancellable(&CancellationToken::new(), async { 42 }).await,
             Some(42)
         );
+    }
+
+    #[test]
+    fn cancel_accepts_progress_but_never_a_previous_download_of_the_same_version() {
+        let mut status = DesktopUpdateStatus::default();
+        status.transition(Downloading, None);
+        status.transition(Downloading, None);
+        assert!(status.accepts_cancel(0, 1));
+        assert!(!status.accepts_cancel(0, 3));
+        status.transition(Available, None);
+        status.transition(Downloading, None);
+        assert!(!status.accepts_cancel(3, 2));
+        assert!(status.accepts_cancel(3, 4));
+        status.transition(Verifying, None);
+        assert!(!status.accepts_cancel(3, 4));
     }
 
     #[test]

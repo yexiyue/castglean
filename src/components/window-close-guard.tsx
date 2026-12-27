@@ -83,9 +83,10 @@ export function WindowCloseGuard() {
       const wasInert = shell?.inert;
       if (shell) shell.inert = true;
       try {
+        const saved = flushForUpdate();
         if (request.playing) pauseChapterPlayback();
         try {
-          await flushForUpdate();
+          await saved;
         } catch {
           updateIssue("bookmark");
           return;

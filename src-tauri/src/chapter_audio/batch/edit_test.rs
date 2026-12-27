@@ -237,6 +237,7 @@ async fn only_a_finished_queue_refreshes_the_narrator_when_retrying() {
         model: "2.5".into(),
         revision: "rev".into(),
         fingerprint: "a".repeat(64),
+        versions: None,
     });
     batch.items[0].chapter.stage = ChapterStage::Failed;
     batch.items[0].chapter.error = Some("narrator_changed".into());

@@ -1,30 +1,38 @@
-import { CloneModelSelect } from "./clone-model-select";
-import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
-import { cloneModelOptions } from "@/lib/voice-assignment";
-import { useWorkspaceState } from "@/lib/desktop-session";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useState, type JSX, type ReactNode } from "react";
+import { type JSX, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  VoiceCombobox,
-  choiceId,
-  type VoiceChoice,
-  type VoiceGroup,
-} from "./voice-combobox";
-import { modelId } from "@/lib/models";
+  defaultReference,
+  matchesReferenceBinding,
+  ReferenceBindingOptions,
+  referenceBindingEdit,
+} from "@/components/voices/reference-binding-options";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
+import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
+import { useRoleReferences } from "@/hooks/use-role-references";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   ChapterAudioDeviceChoice,
   CloneRoute,
   LibraryVoice,
+  ManualBindingEdit,
   ModelEntry,
+  ReferenceSet,
   VoiceRef,
 } from "@/lib/bindings";
-
+import { useWorkspaceState } from "@/lib/desktop-session";
+import { modelId } from "@/lib/models";
+import { bindingEdit, cloneModelOptions } from "@/lib/voice-assignment";
 import { playVoiceRef, sameVoice } from "@/lib/voice-audition";
+import { CloneModelSelect } from "./clone-model-select";
+import {
+  choiceId,
+  type VoiceChoice,
+  VoiceCombobox,
+  type VoiceGroup,
+} from "./voice-combobox";
 
 interface CharacterVoicePickerProps {
   libraryVoices: LibraryVoice[];
@@ -45,11 +53,11 @@ interface CharacterVoicePickerProps {
   suggested?: boolean;
   onDraftChange?: (dirty: boolean) => void;
   secondaryAction?: ReactNode;
-  onAudition?: (voice: VoiceRef, clone?: ModelEntry) => void;
+  onAudition?: (voice: VoiceRef, clone?: ModelEntry, version?: string) => void;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onPick: (voice: VoiceRef, clone?: ModelEntry) => void;
+  onPick: (edit: ManualBindingEdit) => void;
 }
 
 export function CharacterVoicePicker({
@@ -138,7 +146,30 @@ export function CharacterVoicePicker({
     : undefined;
   const same = !!selected && !!current && sameVoice(selected.voice, current);
   const saved = same && route ? modelId(route) : null;
-  const asset = selected?.asset;
+  const original = selected?.asset;
+  const currentRoute = same ? (route ?? undefined) : undefined;
+  const { versions, loading, failed, retry } = useRoleReferences(
+    (original?.origin.kind === "imported" && original.transcript.trim()) ||
+      currentRoute?.versions
+      ? original?.id
+      : undefined,
+    JSON.stringify([workspaceId, targetKey, currentRoute]),
+    !!currentRoute?.versions,
+  );
+  const proposed = versions && defaultReference(versions);
+  const asset =
+    original && proposed
+      ? {
+          ...original,
+          duration: proposed.duration,
+          transcript: proposed.transcript,
+        }
+      : original;
+  const [mapping, setMapping] = useState<{
+    set: ReferenceSet;
+    model: string;
+    enabled: boolean;
+  }>();
   const selectedModel = model ?? saved;
   const { recommended } = useCloneRecommendation(
     selectedModel ? null : asset?.duration,
@@ -150,7 +181,28 @@ export function CharacterVoicePicker({
     selectedModel,
     recommended,
   );
-  const { canApply, active } = options;
+  const { active } = options;
+  const canApply =
+    options.canApply &&
+    !loading &&
+    !failed &&
+    (!versions || !!proposed?.available);
+  const mapped = !!(
+    versions &&
+    currentRoute &&
+    active === saved &&
+    currentRoute.versions?.mappings.length &&
+    matchesReferenceBinding(currentRoute, versions, true)
+  );
+  const emotions =
+    mapping && mapping.set === versions && mapping.model === active
+      ? mapping.enabled
+      : mapped;
+  const unchanged =
+    !versions ||
+    !!(
+      currentRoute && matchesReferenceBinding(currentRoute, versions, emotions)
+    );
   const clone = options.current?.entry;
   const readingSelection =
     !selected &&
@@ -160,8 +212,10 @@ export function CharacterVoicePicker({
     same &&
     !(suggested && chosen) &&
     !invalid &&
+    unchanged &&
     (!asset || (!!saved && active === saved));
   function reset() {
+    setMapping(undefined);
     setDraft({ voice: null, model: null });
     onDraftChange?.(false);
   }
@@ -172,6 +226,7 @@ export function CharacterVoicePicker({
       targetKey,
       choice.key,
       choice.asset ? active : null,
+      versions?.default_version,
     ]);
   }
   function playReference({ id, name, transcript }: LibraryVoice) {
@@ -179,13 +234,15 @@ export function CharacterVoicePicker({
   }
 
   function audition(choice: VoiceChoice) {
-    if (onAudition) return onAudition(choice.voice, clone);
+    const version = versions?.default_version;
+    if (onAudition) return onAudition(choice.voice, clone, version);
     playVoiceRef({
       voice: choice.voice,
       studio,
       player,
       models,
       clone,
+      version,
       scope: auditionScope(choice),
     });
   }
@@ -211,6 +268,7 @@ export function CharacterVoicePicker({
         }
         secondaryAction={secondaryAction}
         onChoice={(voice) => {
+          setMapping(undefined);
           setDraft({ voice, model: null });
           onDraftChange?.(
             !!suggested || !current || !sameVoice(current, voice),
@@ -243,7 +301,27 @@ export function CharacterVoicePicker({
               ? ` · ${choiceId(selected)}`
               : null}
           </p>
-          {asset && !modelsLoading && !modelsError && (
+          {loading && (
+            <p role="status" className="text-xs text-muted-foreground">
+              <Trans>正在读取参考版本…</Trans>
+            </p>
+          )}
+          {failed && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span role="alert">
+                <Trans>无法读取参考版本，未更改绑定。</Trans>
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={retry}
+              >
+                <Trans>重新读取</Trans>
+              </Button>
+            </div>
+          )}
+          {asset && !loading && !failed && !modelsLoading && !modelsError && (
             <CloneModelSelect
               asset={asset}
               options={options}
@@ -251,13 +329,35 @@ export function CharacterVoicePicker({
               saved={saved}
               onReady={onModelsRetry}
               onChange={(value) => {
+                setMapping(undefined);
                 setDraft({ voice: chosen, model: value });
                 onDraftChange?.(!same || value !== saved);
               }}
             />
           )}
+          {versions && asset && (
+            <ReferenceBindingOptions
+              voiceId={asset.id}
+              set={versions}
+              model={clone}
+              current={currentRoute}
+              disabled={busy || !canApply}
+              emotions={emotions}
+              onEmotionsChange={(enabled) => {
+                if (!active) return;
+                setMapping({ set: versions, model: active, enabled });
+                onDraftChange?.(
+                  !same ||
+                    active !== saved ||
+                    enabled !== mapped ||
+                    !currentRoute ||
+                    !matchesReferenceBinding(currentRoute, versions, enabled),
+                );
+              }}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            {asset && (onAudition || !same) && (
+            {asset && !versions && !failed && !loading && (
               <Button
                 size="sm"
                 variant="outline"
@@ -267,6 +367,7 @@ export function CharacterVoicePicker({
                 <Trans>听参考录音</Trans>
               </Button>
             )}
+
             <Button
               size="sm"
               variant="outline"
@@ -289,10 +390,27 @@ export function CharacterVoicePicker({
                 <Button
                   size="sm"
                   disabled={busy || !canApply}
-                  aria-label={t`将「${selected.name}」绑定给「${targetLabel}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-                  onClick={() => onPick(selected.voice, clone)}
+                  aria-label={
+                    versions
+                      ? undefined
+                      : t`将「${selected.name}」绑定给「${targetLabel}」，来源：${selected.source}，ID：${choiceId(selected)}`
+                  }
+                  onClick={() =>
+                    onPick(
+                      versions && asset && clone
+                        ? referenceBindingEdit(
+                            asset.id,
+                            clone,
+                            versions,
+                            emotions,
+                          )
+                        : bindingEdit(selected.voice, clone),
+                    )
+                  }
                 >
-                  {invalid && same ? (
+                  {versions ? (
+                    <Trans>确认模型与版本</Trans>
+                  ) : invalid && same ? (
                     <Trans>重新确认</Trans>
                   ) : onDraftChange ? (
                     <Trans>应用到本书</Trans>
@@ -300,7 +418,7 @@ export function CharacterVoicePicker({
                     <Trans>绑定</Trans>
                   )}
                 </Button>
-                {(chosen || model) && (
+                {(chosen || model || mapping) && (
                   <Button
                     variant="ghost"
                     size="sm"

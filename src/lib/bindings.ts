@@ -160,7 +160,7 @@ export const commands = {
 	desktopUpdateStatus: () => __TAURI_INVOKE<DesktopUpdateStatus_Serialize>("desktop_update_status"),
 	desktopUpdateCheck: () => __TAURI_INVOKE<void>("desktop_update_check"),
 	desktopUpdateDownload: (revision: number) => __TAURI_INVOKE<null>("desktop_update_download", { revision }),
-	desktopUpdateCancel: (version: string) => __TAURI_INVOKE<null>("desktop_update_cancel", { version }),
+	desktopUpdateCancel: (revision: number) => __TAURI_INVOKE<null>("desktop_update_cancel", { revision }),
 	desktopUpdateIntent: (version: string, intent: UpdateIntent) => __TAURI_INVOKE<void>("desktop_update_intent", { version, intent }),
 	desktopUpdateRequestInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_request_install", { revision }),
 	desktopUpdateInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_install", { revision }),
@@ -3225,9 +3225,9 @@ export type StudioJob_Serialize = {
 
 export type StudioRequest = StudioRequest_Serialize | StudioRequest_Deserialize;
 
-export type StudioRequest_Deserialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style?: string | null };
+export type StudioRequest_Deserialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Deserialize; text: string; style?: string | null };
 
-export type StudioRequest_Serialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection; text: string; style: string | null };
+export type StudioRequest_Serialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Serialize; text: string; style: string | null };
 
 export type StudioSnapshot = StudioSnapshot_Serialize | StudioSnapshot_Deserialize;
 
@@ -3767,7 +3767,11 @@ export type VoiceReferenceView_Serialize = {
 	target: VoiceReferenceTarget_Serialize,
 };
 
-export type VoiceSelection = { kind: "preset"; voice: string } | { kind: "library"; id: string } | { kind: "candidate"; id: string };
+export type VoiceSelection = VoiceSelection_Serialize | VoiceSelection_Deserialize;
+
+export type VoiceSelection_Deserialize = { kind: "preset"; voice: string } | { kind: "library"; id: string; version?: string | null } | { kind: "candidate"; id: string };
+
+export type VoiceSelection_Serialize = { kind: "preset"; voice: string } | { kind: "library"; id: string; version?: string } | { kind: "candidate"; id: string };
 
 export type VoiceTaskKind = "Inspect" | "Import" | "Export";
 

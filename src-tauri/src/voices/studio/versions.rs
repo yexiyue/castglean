@@ -19,6 +19,18 @@ pub(crate) use commands::{
     __tauri_command_name_reference_set,
 };
 pub(crate) use disk::load;
+
+pub(super) async fn audition_reference(
+    app: tauri::AppHandle,
+    id: String,
+    version: String,
+) -> Result<VoiceCandidate, String> {
+    commands::with_set(app, id.clone(), move |library, set| {
+        set.active(&version)?;
+        load(library, &id, &version)
+    })
+    .await
+}
 pub(super) use disk::remove_anchor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

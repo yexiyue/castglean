@@ -234,7 +234,9 @@ export function ChapterGroupVoicePanel({
                 modelsError={!!resources.error}
                 onModelsRetry={() => void resources.refresh()}
                 onAudition={audition.generate}
-                onPick={(voice) => void save(picker, voice)}
+                onPick={(edit) => {
+                  if (edit.type === "bind") void save(picker, edit.voice);
+                }}
               />
               <ChapterVoiceAuditions
                 studio={studio}

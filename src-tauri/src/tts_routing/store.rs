@@ -138,7 +138,11 @@ impl Artifact {
         };
         let voice = match voice {
             VoiceSelection::Preset { voice } => voice.clone(),
-            VoiceSelection::Library { id } => format!("library:{id}"),
+            VoiceSelection::Library { id, version: None } => format!("library:{id}"),
+            // A version audition is not evidence for the mutable library anchor.
+            VoiceSelection::Library {
+                version: Some(_), ..
+            } => return None,
             VoiceSelection::Candidate { .. } => return None,
         };
         Some(Self {

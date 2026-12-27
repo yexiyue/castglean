@@ -6,7 +6,6 @@ import { PrepareResources } from "@/components/casting/prepare-resources";
 import { Disclosure } from "@/components/disclosure";
 import { XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { bindingEdit } from "@/lib/voice-assignment";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModelResources } from "@/hooks/use-model-resources";
@@ -15,19 +14,20 @@ import {
   type BindingStateView_Serialize,
   type BindingTarget,
   type ByteRange,
-  type ChapterAudioMode,
   type Chapter_Serialize,
+  type ChapterAudioMode,
   type Character,
   commands,
   type DesignDraft,
   type LibraryVoice,
-  type ModelEntry,
+  type ManualBindingEdit,
   type ProfileView_Serialize,
   type SuggestionView_Serialize,
   type VoiceRef,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { cn } from "@/lib/utils";
+import { bindingEdit } from "@/lib/voice-assignment";
 import { characterDisplayLabel, sameTarget } from "@/lib/voice-audition";
 import { CharacterTargetDetail } from "./character-target-detail";
 import {
@@ -237,14 +237,20 @@ function ProjectCharacterCenter({
     if (target.kind === "narrator") return t`旁白`;
     return characterDisplayLabel(characters, target.character_id, t`未知角色`);
   }
-  function bind(
-    target: BindingTarget,
-    voice: VoiceRef | null,
-    clone?: ModelEntry,
-  ) {
+  function bind(target: BindingTarget, edit: ManualBindingEdit) {
     if (!mounted.current || refreshing.current || !loaded || readFailed || busy)
       return;
-    void bindingOperations.start(target, bindingEdit(voice, clone));
+    void bindingOperations.start(
+      target,
+      edit,
+      edit.type === "bind_versions"
+        ? {
+            projectRevision,
+            bindingRevision:
+              bindings.find((b) => sameTarget(b.target, target))?.revision ?? 0,
+          }
+        : undefined,
+    );
   }
 
   const roles = useMemo(() => characters, [characters]);
@@ -301,7 +307,7 @@ function ProjectCharacterCenter({
         }
         options={bindOptions}
         onBind={(target, libraryId) =>
-          void bind(target, { kind: "library", id: libraryId })
+          void bind(target, bindingEdit({ kind: "library", id: libraryId }))
         }
       />
     );

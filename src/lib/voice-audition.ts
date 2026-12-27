@@ -1,14 +1,14 @@
-import { auditionDevice } from "./voice-assignment";
 import type {
   BindingStateView_Serialize,
   BindingTarget,
-  Character,
   ChapterAudioDeviceChoice,
+  Character,
   ModelEntry,
   StudioRequest,
   SuggestedVoiceView,
   VoiceRef,
 } from "@/lib/bindings";
+import { auditionDevice } from "./voice-assignment";
 
 /** Shared audition text for preset voices across the character center. */
 export const AUDITION_TEXT =
@@ -87,10 +87,12 @@ export function playVoiceRef({
   text,
   scope,
   clone,
+  version,
   device: preferredDevice,
 }: {
   device?: ChapterAudioDeviceChoice | null;
   clone?: ModelEntry;
+  version?: string;
   voice: VoiceRef;
   studio: {
     run: (operation: () => Promise<void>) => Promise<void>;
@@ -124,7 +126,7 @@ export function playVoiceRef({
       device,
       voice:
         voice.kind === "library"
-          ? voice
+          ? { kind: "library", id: voice.id, ...(version ? { version } : {}) }
           : { kind: "preset", voice: voice.voice },
       text: text ?? AUDITION_TEXT,
       style: null,

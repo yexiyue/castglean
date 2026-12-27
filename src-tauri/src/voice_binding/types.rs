@@ -131,7 +131,10 @@ impl VoiceRef {
             return None;
         }
         let voice = match self {
-            Self::Library { id } => VoiceSelection::Library { id: id.clone() },
+            Self::Library { id } => VoiceSelection::Library {
+                id: id.clone(),
+                version: None,
+            },
             Self::Preset { voice, .. } => VoiceSelection::Preset {
                 voice: voice.clone(),
             },

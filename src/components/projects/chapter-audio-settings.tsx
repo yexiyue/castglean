@@ -12,10 +12,13 @@ import {
 } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
+import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
+import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import type { ListeningManagement } from "@/hooks/use-listening-management";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
+import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   ByteRange,
@@ -29,10 +32,7 @@ import type {
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { styleAnalysisModeLabels } from "@/lib/narration-style";
-import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
-import { useVoiceLibrary } from "@/hooks/use-voice-library";
-import { bindingEdit, auditionDevice } from "@/lib/voice-assignment";
-import { LibraryVoiceName } from "@/components/voices/library-voice-name";
+import { auditionDevice } from "@/lib/voice-assignment";
 import {
   ChapterVoiceAuditions,
   useChapterVoiceAudition,
@@ -172,12 +172,7 @@ export function ChapterAudioSettings({
               setDraftRevision(changed ? operations.completion : null);
               setAuditionKey((n) => n + 1);
             }}
-            onPick={(voice, clone) =>
-              void operations.start(
-                { kind: "narrator" },
-                bindingEdit(voice, clone),
-              )
-            }
+            onPick={(edit) => void operations.start({ kind: "narrator" }, edit)}
           />
         )}
         {library.error && (

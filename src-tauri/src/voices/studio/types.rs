@@ -42,9 +42,17 @@ pub(crate) struct GeneratedVoiceDescription {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum VoiceSelection {
-    Preset { voice: String },
-    Library { id: String },
-    Candidate { id: String },
+    Preset {
+        voice: String,
+    },
+    Library {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    },
+    Candidate {
+        id: String,
+    },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]

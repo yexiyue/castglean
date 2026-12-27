@@ -621,7 +621,7 @@ msgstr "Generate with AI"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "AI 自动识别章节角色与对白，为不同角色分配独立音色。"
-msgstr ""
+msgstr "AI identifies speakers and dialogue in each chapter and assigns each character a voice."
 
 #. Assistant shortcut to propose original voices for unbound roles.
 #: src/components/projects/imported-workspace.tsx
@@ -1186,7 +1186,7 @@ msgstr "Mid-to-high compute device — balanced naturalness and synthesis speed"
 #. placeholder {0}: formatBytes(cuda.status.total)
 #: src/components/onboarding/setup-wizard.tsx
 msgid "为 Kokoro 章节生成启用 CUDA，需先下载 {0}。"
-msgstr ""
+msgstr "Download {0} first to use CUDA for chapter generation with Kokoro."
 
 #. total 是从 NVIDIA 下载的运行库压缩包总大小
 #: src/components/models/cuda-runtime-control.tsx
@@ -1618,7 +1618,7 @@ msgstr "Use CPU"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "使用多角色分析前需先配置在线 LLM 连接。"
-msgstr ""
+msgstr "Set up an online LLM connection before analyzing multiple characters."
 
 #. 设置类别，主流程使用说明
 #: src/components/settings/settings-panel.tsx
@@ -2098,7 +2098,7 @@ msgstr "Enter text first"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "先跳过"
-msgstr ""
+msgstr "Skip for now"
 
 #: src/components/projects/character-target-detail.tsx
 msgid "先选择正文片段，再添加有原文依据的别名。"
@@ -2450,7 +2450,7 @@ msgstr "Prepare {0} to preview and apply this voice."
 
 #: src/components/models/cuda-runtime-control.tsx
 msgid "准备中"
-msgstr ""
+msgstr "Preparing"
 
 #: src/components/voices/import-voice-dialog.tsx
 #~ msgid "准备中 · {preparing}"
@@ -2726,11 +2726,7 @@ msgstr "Chapter rules"
 
 #: src/components/projects/character-center.tsx
 msgid "切换为多角色并前往分析"
-msgstr ""
-
-#: src/components/projects/character-center.tsx
-#~ msgid "切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。"
-#~ msgstr ""
+msgstr "Switch to multiple voices and analyze"
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
@@ -3002,11 +2998,11 @@ msgstr "Go to Voice Library"
 
 #: src/components/projects/character-center.tsx
 msgid "前往章节开始分析"
-msgstr ""
+msgstr "Go to chapters to start analysis"
 
 #: src/components/projects/production-results.tsx
 msgid "前往章节开始制作"
-msgstr ""
+msgstr "Go to chapters to start production"
 
 #. 章节清理原因，来源文件开头的广告章节
 #: src/components/projects/chapter-cleanup-review.tsx
@@ -3356,7 +3352,7 @@ msgstr "Remove DC offset"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "去配置 LLM"
-msgstr ""
+msgstr "Set up an LLM"
 
 #: src/components/voices/reference-clip-editor.tsx
 msgid "去首尾静音"
@@ -3602,8 +3598,8 @@ msgid "取消开听"
 msgstr "Cancel listening"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "取消更改"
-msgstr "Cancel changes"
+#~ msgid "取消更改"
+#~ msgstr "Cancel changes"
 
 #. 关闭连接编辑表单并丢弃未保存修改
 #: src/components/settings/llm-settings.tsx
@@ -3875,7 +3871,6 @@ msgstr "Send error types and codes to PostHog without book text, paths, or crede
 msgid "向用户提问"
 msgstr "Ask the user"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/character-voice-picker.tsx
 msgid "听参考录音"
 msgstr "Play reference"
@@ -3966,10 +3961,6 @@ msgstr "Jump to latest"
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "回到生成位置"
 #~ msgstr "Go to generation"
-
-#: src/components/projects/character-center.tsx
-#~ msgid "回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。"
-#~ msgstr ""
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "回复已排队，尚未发送"
@@ -4947,10 +4938,6 @@ msgstr "Not saved"
 msgid "尚未分析"
 msgstr "Not analyzed"
 
-#: src/components/projects/character-center.tsx
-#~ msgid "尚未分析章节角色"
-#~ msgstr ""
-
 #: src/components/casting/voice-option.tsx
 msgid "尚未批准此试听。"
 msgstr "This preview was not approved."
@@ -5382,7 +5369,7 @@ msgstr "Finished chapters"
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "已启用"
-msgstr ""
+msgstr "Enabled"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "已回答"
@@ -5808,7 +5795,6 @@ msgstr "The selected engine is unavailable. Choose another or wait for it to ret
 #~ msgid "已选择：{0} · {1}"
 #~ msgstr "Selected: {0} · {1}"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 #: src/components/voices/audition-panel.tsx
 msgid "已选模型不可用"
@@ -6146,10 +6132,6 @@ msgstr "Assign speaker"
 #~ msgid "归属预审"
 #~ msgstr "Attribution review"
 
-#: src/components/projects/character-center.tsx
-#~ msgid "当前为单音色旁白模式，尚未识别章节角色"
-#~ msgstr ""
-
 #: src/components/settings/engine-storage-settings.tsx
 msgid "当前仍使用原目录。重启应用后使用已保存的目录。"
 msgstr "The current folders remain in use. Restart the app to use the saved folders."
@@ -6281,8 +6263,8 @@ msgid "当前模型要求每个情绪版本的录音时长为 1 至 {limit} 秒�
 msgstr "This model needs a recording of 1 to {limit} seconds for each emotion."
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
-msgstr "This model needs 1 to {limit} seconds of reference audio. Change the model or default version."
+#~ msgid "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
+#~ msgstr "This model needs 1 to {limit} seconds of reference audio. Change the model or default version."
 
 #: src/components/voices/audition-panel.tsx
 msgid "当前模型需要 1 至 {limit} 秒的参考录音。请更换模型或裁剪后重新建立候选。"
@@ -6626,7 +6608,7 @@ msgstr "Keyboard shortcuts"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "快速听书"
-msgstr ""
+msgstr "Quick listen"
 
 #: src/components/assistant-ui/elements/activity-group.tsx
 msgid "思考"
@@ -6916,7 +6898,7 @@ msgstr "Open sample project"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "打开第一本书"
-msgstr ""
+msgstr "Open your first book"
 
 #. 在 Finder 或文件资源管理器中打开宿主当前生效的模型缓存文件夹
 #: src/components/models/open-model-cache-button.tsx
@@ -7163,7 +7145,7 @@ msgstr "I opened the window. The morning sun fell across the desk. I picked up t
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "推荐体验"
-msgstr ""
+msgstr "Recommended"
 
 #. 首次准备时推荐先准备的模型
 #: src/components/models/speech-recommendation.tsx
@@ -8280,7 +8262,7 @@ msgstr "Could not read the source"
 msgid "无法读取原文，请重新读取。"
 msgstr "Could not read the source. Please reload."
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "无法读取参考版本，未更改绑定。"
 msgstr "Could not load reference versions. The assignment is unchanged."
 
@@ -8971,7 +8953,6 @@ msgstr "Assigned for playback"
 #~ msgid "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
 #~ msgstr "Automatically adjusts tone from context while reading. Applies only to Qwen 1.7B CustomVoice and VoxCPM 2B preset voices; other voices stay plain."
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 msgid "朗读模型"
 msgstr "Narration model"
@@ -10856,8 +10837,8 @@ msgid "正在识别参考录音…"
 msgstr "Transcribing reference recording…"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "正在读取…"
-msgstr "Loading…"
+#~ msgid "正在读取…"
+#~ msgstr "Loading…"
 
 #: src/components/models/model-preparation-dialog.tsx
 msgid "正在读取下载计划…"
@@ -10887,7 +10868,7 @@ msgstr "Loading production history…"
 msgid "正在读取原文…"
 msgstr "Loading source…"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/voices/reference-versions-state.tsx
 msgid "正在读取参考版本…"
 msgstr "Loading reference versions…"
@@ -11152,7 +11133,7 @@ msgstr "File per chapter"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "每本书可独立配置，之后随时可在底部播放条的模式按钮中修改。"
-msgstr ""
+msgstr "Each book has its own setting. Change it anytime with the mode button in the playback bar."
 
 #: src/components/projects/imported-workspace.tsx
 msgid "每本书独立保存制作方式、旁白音色与合成偏好。"
@@ -12167,7 +12148,7 @@ msgstr "Confirm export"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "确认并继续"
-msgstr ""
+msgstr "Confirm and continue"
 
 #: src/components/onboarding/setup-wizard.tsx
 msgid "确认并进入"
@@ -12207,7 +12188,7 @@ msgstr "Disconnect"
 msgid "确认更名"
 msgstr "Confirm rename"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "确认模型与版本"
 msgstr "Confirm model and versions"
 
@@ -13844,8 +13825,8 @@ msgid "请先准备所选引擎资源。"
 msgstr "Prepare the selected engine resources first."
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "请先准备支持声音克隆的模型"
-msgstr "Prepare a voice cloning model first"
+#~ msgid "请先准备支持声音克隆的模型"
+#~ msgstr "Prepare a voice cloning model first"
 
 #: src/components/voices/reference-binding-options.tsx
 msgid "请先在音色中心试听并确认默认版本和所有情绪版本。"
@@ -14269,8 +14250,8 @@ msgstr "Load more sessions"
 #~ msgstr "Reading models…"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "读取模型失败"
-msgstr "Couldn't load models"
+#~ msgid "读取模型失败"
+#~ msgstr "Couldn't load models"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
 #~ msgid "读取章节音频…"
@@ -15033,7 +15014,7 @@ msgstr "Couldn’t process this selection. Check for sound or shorten the clip."
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "选定旁白音色即可直接开听，无需配置 LLM。"
-msgstr ""
+msgstr "Choose a narrator to start listening. No LLM needed."
 
 #. 进入音色库批量选择模式
 #: src/components/voices/voice-library-panel.tsx
@@ -15133,7 +15114,7 @@ msgstr "An editable name will be suggested after you add audio"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "选择或拖入 TXT，导入后可按单音色快速听书或启用多角色演播。"
-msgstr ""
+msgstr "Choose or drop a TXT file, then listen with one voice or use multiple voices."
 
 #: src/components/projects/novel-import-page.tsx
 #~ msgid "选择或拖入 TXT，确认后导入。"
@@ -15155,14 +15136,13 @@ msgstr "Choose a narrator or switch to multiple characters."
 #~ msgid "选择朗读方式"
 #~ msgstr "Choose narration"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 msgid "选择朗读模型"
 msgstr "Choose a narration model"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "选择本书制作方式"
-msgstr ""
+msgstr "Choose how to produce this book"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "选择本次分析使用的模型。"
@@ -15588,7 +15568,7 @@ msgstr "Review the updated download size and disk requirements before preparing 
 #: src/components/models/model-preparation-dialog.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-group-voice-panel.tsx
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/projects/imported-workspace.tsx
 #: src/components/projects/production-results.tsx
 #: src/components/projects/project-search.tsx
@@ -15755,11 +15735,11 @@ msgstr "Reload voice library"
 
 #: src/components/settings/settings-panel.tsx
 msgid "重新运行引导"
-msgstr ""
+msgstr "Run setup again"
 
 #: src/components/settings/settings-panel.tsx
 msgid "重新运行首次启动引导，配置 HF 镜像、模型下载与 LLM 连接。"
-msgstr ""
+msgstr "Repeat initial setup to configure the Hugging Face mirror, model downloads and LLM connection."
 
 #: src/components/voices/reference-recording-form.tsx
 msgid "重新选择文件"

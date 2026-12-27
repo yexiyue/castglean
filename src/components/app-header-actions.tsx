@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/tooltip";
 import { useUpdateBadge } from "@/components/update-notices";
 import { useOpenSettings } from "@/lib/desktop-session";
-import { useUpdatePhase } from "@/lib/desktop-updates";
 import { cn } from "@/lib/utils";
 
 export function RailItem({
@@ -89,7 +88,7 @@ function SettingsTrigger() {
   const { t } = useLingui();
   const openSettings = useOpenSettings();
   const badge = useUpdateBadge();
-  const phase = useUpdatePhase();
+  const phase = badge?.phase;
   const Marker = phase === "ready" ? CheckIcon : DownloadIcon;
   const settings = t({ comment: "打开应用设置", message: "设置" });
   const { pathname } = useLocation();
@@ -112,7 +111,7 @@ function SettingsTrigger() {
           </span>
         ) : null
       }
-      label={badge ? `${settings} · ${badge}` : settings}
+      label={badge ? `${settings} · ${badge.label}` : settings}
       render={
         <Button
           variant="ghost"

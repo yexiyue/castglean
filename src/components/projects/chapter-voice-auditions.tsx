@@ -6,9 +6,9 @@ import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   type ByteRange,
   type Chapter,
-  type LibraryVoice,
   type ChapterAudioDeviceChoice,
   commands,
+  type LibraryVoice,
   type ModelEntry,
   type VoiceRef,
 } from "@/lib/bindings";
@@ -58,7 +58,11 @@ export function useChapterVoiceAudition({
     },
     [auditionScope],
   );
-  async function generateAudition(choice: VoiceRef, clone?: ModelEntry) {
+  async function generateAudition(
+    choice: VoiceRef,
+    clone?: ModelEntry,
+    version?: string,
+  ) {
     if (readingAudition.current || (choice.kind === "library" && !clone))
       return;
     const request = { scope: auditionScope };
@@ -76,6 +80,7 @@ export function useChapterVoiceAudition({
         voice: choice,
         device,
         clone,
+        version,
         studio,
         player,
         models,

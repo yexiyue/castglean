@@ -181,7 +181,7 @@ export function SettingsPanel({
               </span>
               {category.id === "about" && updateBadge && (
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {updateBadge}
+                  {updateBadge.label}
                 </span>
               )}
             </Link>

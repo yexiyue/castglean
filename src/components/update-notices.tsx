@@ -11,9 +11,10 @@ import appConfig from "../../src-tauri/tauri.conf.json";
 export function useUpdateBadge() {
   const { t } = useLingui();
   const phase = useUpdatePhase();
-  if (phase === "available") return t`有新版`;
-  if (phase === "ready") return t`待安装`;
-  if (phase === "downloading" || phase === "verifying") return t`下载中`;
+  if (phase === "available") return { phase, label: t`有新版` };
+  if (phase === "ready") return { phase, label: t`待安装` };
+  if (phase === "downloading" || phase === "verifying")
+    return { phase, label: t`下载中` };
   return null;
 }
 export function UpdateNotices() {
@@ -25,6 +26,11 @@ export function UpdateNotices() {
   });
   const direct = useRef(about);
   const snap = useUpdate();
+  const phase = snap?.status;
+  const version = snap?.offer?.version;
+  const notified = snap?.notified;
+  const outcome = snap?.restarted;
+  const activeNotice = useRef<string | null>(null);
   const shown = useRef(new Set<string>());
   const fromNotice = useRef("");
   const transferred = useRef("");
@@ -32,10 +38,24 @@ export function UpdateNotices() {
   useEffect(watchUpdates, []);
   useEffect(() => {
     if (!about) direct.current = false;
-    if (!snap || snap.status === "disabled") return;
-    const version = snap.offer?.version;
-    if (version && ["downloading", "verifying"].includes(snap.status))
-      transferred.current = version;
+    if (
+      activeNotice.current &&
+      (about ||
+        !version ||
+        !shown.current.has(version) ||
+        phase === "downloading")
+    ) {
+      toast.close(activeNotice.current);
+      activeNotice.current = null;
+    }
+    if (!phase || phase === "disabled") return;
+    if (phase === "downloading" || phase === "verifying") {
+      transferred.current = version ?? "";
+      return;
+    }
+    if (phase !== "ready") transferred.current = "";
+    if (!about && !onboardingCompleted) return;
+    if (!version && (outcome == null || restarted.current)) return;
     const show = () => {
       if (
         document.hidden ||
@@ -46,18 +66,18 @@ export function UpdateNotices() {
         ).some((dialog) => dialog.getClientRects().length > 0)
       )
         return false;
-      if (snap.restarted != null && !restarted.current && onboardingCompleted) {
+      if (outcome != null && !restarted.current && onboardingCompleted) {
         restarted.current = true;
         const current = appConfig.version;
         toast.add({
-          title: snap.restarted
+          title: outcome
             ? t`已更新至 ${current}`
             : t`更新未完成，当前版本为 ${current}`,
           actionProps: { children: t`查看`, onClick: () => open("about") },
         });
       }
       if (!version) return true;
-      const ready = snap.status === "ready" && transferred.current === version;
+      const ready = phase === "ready" && transferred.current === version;
       if (ready && (about || onboardingCompleted)) transferred.current = "";
       if (about) {
         if (!shown.current.has(`view${version}`)) {
@@ -76,12 +96,10 @@ export function UpdateNotices() {
         }
         return true;
       }
-      if (!onboardingCompleted) return false;
+      if (!onboardingCompleted) return true;
       if (
         ready ||
-        (!snap.notified &&
-          !shown.current.has(version) &&
-          snap.status === "available")
+        (!notified && !shown.current.has(version) && phase === "available")
       ) {
         shown.current.add(version);
         void commands.desktopUpdateIntent(version, "notified").catch(() => {});
@@ -93,6 +111,7 @@ export function UpdateNotices() {
             children: t`查看更新`,
             onClick: () => {
               toast.close(notice);
+              activeNotice.current = null;
               fromNotice.current = version;
               open(
                 "about",
@@ -103,6 +122,7 @@ export function UpdateNotices() {
             },
           },
         });
+        activeNotice.current = notice;
       }
       return true;
     };
@@ -112,6 +132,6 @@ export function UpdateNotices() {
       }, 1000);
       return () => clearInterval(timer);
     }
-  }, [about, onboardingCompleted, open, snap, t]);
+  }, [about, onboardingCompleted, open, phase, version, notified, outcome, t]);
   return null;
 }

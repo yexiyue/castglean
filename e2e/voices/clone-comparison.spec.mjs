@@ -574,9 +574,9 @@ test("character center waits for confirmation before binding the mapped recordin
     "/project/fixture-project?fixture=desktop&analysis=1&libraryNarrator=1&roleVoices=1&voiceAudition=1&multiReference",
   );
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
-  await page
-    .getByRole("combobox", { name: "朗读模型" })
-    .selectOption({ label: "VoxCPM 2" });
+  const model = page.getByRole("combobox", { name: "朗读模型" });
+  await expect(model).toHaveCount(1);
+  await model.selectOption("voxcpm/2b-q8_0");
   const toggle = page.getByRole("checkbox", { name: /按情绪切换参考版本/ });
   await expect(toggle).not.toBeChecked();
   await toggle.check();

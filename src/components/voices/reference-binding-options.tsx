@@ -180,6 +180,7 @@ export function ReferenceBindingOptions({
         <p className="text-xs text-muted-foreground">
           <Trans>当前已启用情绪映射。</Trans>{" "}
           {model &&
+            (!emotions || current?.versions?.revision !== set.revision) &&
             (emotions ? (
               <Trans>确认后使用上面的映射。</Trans>
             ) : (

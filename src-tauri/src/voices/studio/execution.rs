@@ -228,7 +228,21 @@ async fn audition(
                 .await?,
                 None,
             ),
-            VoiceSelection::Library { id } => (SynthVoice::Direct(id.clone()), Some(id.clone())),
+            VoiceSelection::Library { id, version: None } => {
+                (SynthVoice::Direct(id.clone()), Some(id.clone()))
+            }
+            VoiceSelection::Library {
+                id,
+                version: Some(version),
+            } => {
+                let reference =
+                    versions::audition_reference(app.clone(), id.clone(), version.clone()).await?;
+                let voice = engine
+                    .install_candidate(&reference)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                (SynthVoice::Direct(voice), Some(id.clone()))
+            }
             VoiceSelection::Candidate { id } => {
                 let reference = app
                     .state::<StudioState>()

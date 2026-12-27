@@ -2728,10 +2728,6 @@ msgstr "分章规则"
 msgid "切换为多角色并前往分析"
 msgstr "切换为多角色并前往分析"
 
-#: src/components/projects/character-center.tsx
-#~ msgid "切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。"
-#~ msgstr "切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。"
-
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
 msgstr "切换会话"
@@ -3602,8 +3598,8 @@ msgid "取消开听"
 msgstr "取消开听"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "取消更改"
-msgstr "取消更改"
+#~ msgid "取消更改"
+#~ msgstr "取消更改"
 
 #. 关闭连接编辑表单并丢弃未保存修改
 #: src/components/settings/llm-settings.tsx
@@ -3875,7 +3871,6 @@ msgstr "向 PostHog 发送脱敏错误类型与分类代码，不含正文、路
 msgid "向用户提问"
 msgstr "向用户提问"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/character-voice-picker.tsx
 msgid "听参考录音"
 msgstr "听参考录音"
@@ -3966,10 +3961,6 @@ msgstr "回到最新"
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "回到生成位置"
 #~ msgstr "回到生成位置"
-
-#: src/components/projects/character-center.tsx
-#~ msgid "回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。"
-#~ msgstr "回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "回复已排队，尚未发送"
@@ -4947,10 +4938,6 @@ msgstr "尚未保存"
 msgid "尚未分析"
 msgstr "尚未分析"
 
-#: src/components/projects/character-center.tsx
-#~ msgid "尚未分析章节角色"
-#~ msgstr "尚未分析章节角色"
-
 #: src/components/casting/voice-option.tsx
 msgid "尚未批准此试听。"
 msgstr "尚未批准此试听。"
@@ -5808,7 +5795,6 @@ msgstr "已选引擎不可用，请重新选择或等待其恢复。"
 #~ msgid "已选择：{0} · {1}"
 #~ msgstr "已选择：{0} · {1}"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 #: src/components/voices/audition-panel.tsx
 msgid "已选模型不可用"
@@ -6146,10 +6132,6 @@ msgstr "归属给角色"
 #~ msgid "归属预审"
 #~ msgstr "归属预审"
 
-#: src/components/projects/character-center.tsx
-#~ msgid "当前为单音色旁白模式，尚未识别章节角色"
-#~ msgstr "当前为单音色旁白模式，尚未识别章节角色"
-
 #: src/components/settings/engine-storage-settings.tsx
 msgid "当前仍使用原目录。重启应用后使用已保存的目录。"
 msgstr "当前仍使用原目录。重启应用后使用已保存的目录。"
@@ -6281,8 +6263,8 @@ msgid "当前模型要求每个情绪版本的录音时长为 1 至 {limit} 秒�
 msgstr "当前模型要求每个情绪版本的录音时长为 1 至 {limit} 秒。"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
-msgstr "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
+#~ msgid "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
+#~ msgstr "当前模型需要 1 至 {limit} 秒的参考录音，请更换模型或默认版本。"
 
 #: src/components/voices/audition-panel.tsx
 msgid "当前模型需要 1 至 {limit} 秒的参考录音。请更换模型或裁剪后重新建立候选。"
@@ -8280,7 +8262,7 @@ msgstr "无法读取原文"
 msgid "无法读取原文，请重新读取。"
 msgstr "无法读取原文，请重新读取。"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "无法读取参考版本，未更改绑定。"
 msgstr "无法读取参考版本，未更改绑定。"
 
@@ -8971,7 +8953,6 @@ msgstr "朗读时自动绑定"
 #~ msgid "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
 #~ msgstr "朗读时自动结合上下文调整语气，仅 Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色生效，其他情况自动保持原声。"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 msgid "朗读模型"
 msgstr "朗读模型"
@@ -10856,8 +10837,8 @@ msgid "正在识别参考录音…"
 msgstr "正在识别参考录音…"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "正在读取…"
-msgstr "正在读取…"
+#~ msgid "正在读取…"
+#~ msgstr "正在读取…"
 
 #: src/components/models/model-preparation-dialog.tsx
 msgid "正在读取下载计划…"
@@ -10887,7 +10868,7 @@ msgstr "正在读取制作记录…"
 msgid "正在读取原文…"
 msgstr "正在读取原文…"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/voices/reference-versions-state.tsx
 msgid "正在读取参考版本…"
 msgstr "正在读取参考版本…"
@@ -12207,7 +12188,7 @@ msgstr "确认断开"
 msgid "确认更名"
 msgstr "确认更名"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "确认模型与版本"
 msgstr "确认模型与版本"
 
@@ -13844,8 +13825,8 @@ msgid "请先准备所选引擎资源。"
 msgstr "请先准备所选引擎资源。"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "请先准备支持声音克隆的模型"
-msgstr "请先准备支持声音克隆的模型"
+#~ msgid "请先准备支持声音克隆的模型"
+#~ msgstr "请先准备支持声音克隆的模型"
 
 #: src/components/voices/reference-binding-options.tsx
 msgid "请先在音色中心试听并确认默认版本和所有情绪版本。"
@@ -14269,8 +14250,8 @@ msgstr "读取更多会话"
 #~ msgstr "读取模型…"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "读取模型失败"
-msgstr "读取模型失败"
+#~ msgid "读取模型失败"
+#~ msgstr "读取模型失败"
 
 #: src/components/assistant-ui/tools/result-surfaces/chapter-audio-result.tsx
 #~ msgid "读取章节音频…"
@@ -15155,7 +15136,6 @@ msgstr "选择旁白音色，或切换多角色朗读。"
 #~ msgid "选择朗读方式"
 #~ msgstr "选择朗读方式"
 
-#: src/components/projects/character-voice-assignment.tsx
 #: src/components/projects/clone-model-select.tsx
 msgid "选择朗读模型"
 msgstr "选择朗读模型"
@@ -15588,7 +15568,7 @@ msgstr "重新确认最新的下载体积和磁盘需求后，再开始准备。
 #: src/components/models/model-preparation-dialog.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-group-voice-panel.tsx
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/projects/imported-workspace.tsx
 #: src/components/projects/production-results.tsx
 #: src/components/projects/project-search.tsx

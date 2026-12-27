@@ -311,7 +311,7 @@ if (params.get("fixture") === "desktop") {
       const primary={id:"a".repeat(64),label:"原始旁白",transcript:voice.transcript,duration:voice.duration,bytes:voice.bytes,created_at:1798329600,source:"anchor",parent:null,available:true,confirmed:true};
       const extra={...primary,id:"b".repeat(64),label:"激动",source:"mic",transcript:"不许你这样说！",duration:params.has("longEmotion")?16:3};
       const multi=params.has("multiReference");
-      referenceSets.set(id,{revision:multi?4:0,anchor:primary.id,default_version:primary.id,versions:multi?[primary,extra]:[primary],mappings:multi?[{cue:"anger",version:extra.id}]:[]});
+      referenceSets.set(id,{revision:multi?4:0,anchor:primary.id,default_version:multi && params.has("alternateDefault") ? extra.id : primary.id,versions:multi?[primary,extra]:[primary],mappings:multi?[{cue:"anger",version:extra.id}]:[]});
     }
     return referenceSets.get(id);
   }
@@ -474,6 +474,7 @@ if (params.get("fixture") === "desktop") {
     if (params.has("updateFixture")) {
       const f = window.fixture;
       if (command === "window_close_context") {
+        f.taskReads = (f.taskReads ?? 0) + 1;
         if (f.failTasks) throw "unknown";
         return {
           active_tasks: f.updateActiveTasks,
@@ -488,8 +489,8 @@ if (params.get("fixture") === "desktop") {
         }
         if (command === "desktop_update_check")
           return publishUpdate({ status: "available", offer: updateOffer });
-        if (command === "desktop_update_cancel") return publishUpdate({ status: "available" });
         if (args.revision !== updateState.revision) throw "stale";
+        if (command === "desktop_update_cancel") return publishUpdate({ status: "available" });
         if (command === "desktop_update_download")
           return publishUpdate({ status: params.has("holdUpdate") ? "downloading" : "ready" });
         if (command === "desktop_update_request_install")

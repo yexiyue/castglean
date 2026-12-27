@@ -6,6 +6,7 @@ import type {
   VoiceRef,
 } from "./bindings";
 import { modelId } from "./models";
+import { supportsReference } from "./reference-duration";
 
 export function bindingEdit(
   voice: VoiceRef | null,
@@ -35,13 +36,7 @@ export function auditionDevice(
 /** Manual choices use recording constraints. The official matrix guides automatic casting only. */
 export function compatibleReference(asset: LibraryVoice, entry: ModelEntry) {
   if (!asset.transcript.trim()) return false;
-  const duration = asset.duration;
-  return (
-    duration == null ||
-    (Number.isFinite(duration) &&
-      duration > 0 &&
-      (entry.backend !== "qwen" || (duration >= 1 && duration <= 15)))
-  );
+  return asset.duration == null || supportsReference(entry, asset.duration);
 }
 
 export type CloneModelOption = {

@@ -43,16 +43,15 @@ export function playingForUpdate() {
   return playing;
 }
 export async function flushForUpdate() {
-  const bookmark = playing ? latest : retryBookmark;
-  if (!bookmark) {
-    await writes;
-    if (!retryBookmark) return;
-  }
-  const position = bookmark ?? retryBookmark;
+  // Capture playback before the pause clears it. For an already paused
+  // player, let queued writes settle before retrying a failed position.
+  const current = playing ? latest : null;
+  if (!current) await writes;
+  const position = current ?? retryBookmark;
   if (!position) return;
   retryBookmark = position;
   await persist(position);
-  retryBookmark = null;
+  if (retryBookmark === position) retryBookmark = null;
 }
 
 export function useListeningBookmark(state: ChapterPlayerState) {

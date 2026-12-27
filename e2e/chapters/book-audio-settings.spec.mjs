@@ -427,3 +427,47 @@ test("an unavailable clone cannot submit a voice-only binding", async ({page})=>
   await expect(dialog.getByRole("button",{name:"听参考录音"})).toBeEnabled();
   expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
 });
+
+test("book and character settings share one confirmed model and emotion selection", async ({page}) => {
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1&persistBindings=1&voiceAudition=1&multiReference&theme=dark");
+  await page.getByRole("button",{name:"本书音频设置",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("combobox",{name:"选择音色"}).click();
+  await page.getByRole("option",{name:/山风/}).click();
+  const model=dialog.getByRole("combobox",{name:"朗读模型"});
+  await expect(model).toHaveCount(1);
+  await model.selectOption("kokoro/other");
+  const toggle=dialog.getByRole("checkbox",{name:/按情绪切换参考版本/});
+  await toggle.check();
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
+  await dialog.getByRole("button",{name:"确认模型与版本"}).click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.narratorBinding?.cloneRoute)).toMatchObject({
+    model:"other",versions:{revision:4,mappings:[{cue:"anger",version:"b".repeat(64)}]}
+  });
+  await expect(toggle).toBeChecked();
+  await expect(dialog.getByRole("button",{name:"确认模型与版本"})).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"工程角色",exact:true}).click();
+  await expect(page.getByRole("checkbox",{name:/按情绪切换参考版本/})).toBeChecked();
+  await expect(page.getByRole("combobox",{name:"朗读模型"})).toHaveValue("kokoro/other");
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(1);
+});
+
+test("preview and confirm the same replacement recording without changing the old binding", async ({page}) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1&persistBindings=1&voiceAudition=1&multiReference&alternateDefault");
+  await page.getByRole("button",{name:"本书音频设置",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("combobox",{name:"选择音色"}).click();
+  await page.getByRole("option",{name:/山风/}).click();
+  await dialog.getByRole("combobox",{name:"朗读模型"}).selectOption("kokoro/other");
+  await dialog.getByRole("button",{name:"生成试听",exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.calls.find(c=>c.command==="start_voice_job")?.args.request)).toMatchObject({
+    model:"other",voice:{kind:"library",version:"b".repeat(64)}
+  });
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
+  await dialog.getByRole("button",{name:"确认模型与版本"}).click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.narratorBinding?.cloneRoute?.versions)).toMatchObject({
+    default_version:"b".repeat(64),mappings:[]
+  });
+});

@@ -61,6 +61,10 @@ test("failed install stays local and retry requires another explicit click", asy
   await button(page, "安装并重启").click();
   await expect(page.getByText(/安装未完成/)).toBeVisible();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText(/安装将重新启动/)).toHaveCount(0);
+  await button(page, "稍后").click();
+  await expect(page.getByText(/安装未完成/)).toHaveCount(0);
+  await button(page, "查看更新").click();
   await page.evaluate(() => {
     window.fixture.failInstall = false;
   });
@@ -103,6 +107,7 @@ test("unknown task state and integrity failure do not offer installation", async
   });
   await button(page, "下载更新").click();
   await expect(page.getByText(/无法确认能否安装/)).toBeVisible();
+  await expect(button(page, "检查更新")).toHaveCount(0);
   await page.evaluate(() => {
     window.fixture.failTasks = false;
   });
@@ -208,4 +213,22 @@ test("modal postpones notification, background completion announces once", async
   await expect(gear).toHaveAccessibleName(/待安装/);
   await expect(page.getByText(/已下载，可稍后安装/)).toHaveCount(1);
   expect(await page.evaluate(() => window.fixture.updateInstallCalls ?? 0)).toBe(0);
+});
+
+test("deferring a ready update stops task checks and reopening refreshes them", async ({page}) => {
+  await page.goto(about + "&updateBusy");
+  await button(page, "下载更新").click();
+  await expect(page.getByText(/正在导出音频/)).toBeVisible();
+  await button(page, "稍后").click();
+  const reads = () => page.evaluate(() => window.fixture.taskReads);
+  const before = await reads();
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    window.fixture.updateActiveTasks = 0;
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(await reads()).toBe(before);
+  await button(page, "查看更新").click();
+  await expect(button(page, "安装并重启")).toBeEnabled();
+  expect(await reads()).toBeGreaterThan(before);
 });

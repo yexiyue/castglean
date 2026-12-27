@@ -129,6 +129,7 @@ test("update gives playback a safe way back and blocks restart on bookmark failu
 }) => {
   const { resume, bar } = await openShelf(page, "last", true);
   await resume.click();
+  await expect(page.getByRole("main", { name: "章节工作台" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.locator('[data-settings-opener="gear"]').click();
   await page.getByRole("link", { name: /关于/ }).click();
@@ -164,6 +165,8 @@ test("unsaved import and ongoing listening share one non-destructive update prom
   const { resume, bar } = await openShelf(page, "last", true);
   const button = (name) => page.getByRole("button", { name, exact: true });
   await resume.click();
+  await expect(page.getByRole("main", { name: "章节工作台" })).toBeVisible();
+  await page.getByRole("link", { name: "工程首页", exact: true }).click();
   await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
   await page.evaluate(() => {
     window.fixture.selectionResult = "file";

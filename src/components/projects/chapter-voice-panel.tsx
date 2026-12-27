@@ -5,19 +5,19 @@ import { Separator } from "@/components/ui/separator";
 import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
 import { useModelResources } from "@/hooks/use-model-resources";
-import { bindingEdit } from "@/lib/voice-assignment";
 import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type {
   BindingTarget,
-  ModelEntry,
   ByteRange,
   Chapter,
   Character,
   FrozenVersions,
+  ManualBindingEdit,
   Segment,
   VoiceRef,
 } from "@/lib/bindings";
+import { bindingEdit } from "@/lib/voice-assignment";
 import {
   characterDisplayLabel,
   presetPlayable,
@@ -136,8 +136,8 @@ export function ChapterVoicePanel({
     studio,
     models: resources.entries,
   });
-  const bind = (choice: VoiceRef, clone?: ModelEntry) => {
-    if (canBind) void operations.start(readyTarget, bindingEdit(choice, clone));
+  const bind = (edit: ManualBindingEdit) => {
+    if (canBind) void operations.start(readyTarget, edit);
   };
   const panel = (
     <section
@@ -195,6 +195,7 @@ export function ChapterVoicePanel({
                 void audition.generate(
                   voice,
                   voice.kind === "library" ? model : undefined,
+                  binding?.cloneRoute?.versions?.default_version,
                 )
               }
             >
@@ -254,7 +255,7 @@ export function ChapterVoicePanel({
         visible={!!target && !attributionPending}
         busy={busy}
         voice={voice}
-        bind={canBind ? bind : undefined}
+        bind={canBind ? (choice) => bind(bindingEdit(choice)) : undefined}
       />
       {operations.operation?.busy && (
         <p role="status" className="text-xs text-muted-foreground">

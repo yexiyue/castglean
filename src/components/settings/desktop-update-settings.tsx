@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLinkIcon } from "@/components/icons";
 import { TaskProgress } from "@/components/task-progress";
 import { Button } from "@/components/ui/button";
-import { commands } from "@/lib/bindings";
+import { commands, type UpdateOffer_Serialize as Offer } from "@/lib/bindings";
 import {
   retryUpdates,
   updateIssue,
@@ -72,18 +72,12 @@ export function DesktopUpdateSettings({
   const issue = useUpdateIssue();
   const phase = snap?.status;
   const offer = snap?.offer;
-  const { blockers, refresh } = useBlockers(
-    active && phase === "ready",
-    issue === "tasks",
-  );
   const [compact, setCompact] = useState("");
-  const [expanded, setExpanded] = useState("");
   const [failedUrl, setFailedUrl] = useState("");
-  const [running, setRunning] = useState(false);
+  const [pending, setPending] = useState<number>();
   const current = t`当前版本 ${version}`;
   const next = offer?.version;
   const locale = i18n.locale;
-  const details = locale === "en" ? offer?.en : offer?.zh;
   const url =
     offer?.release_url ??
     `https://github.com/yexiyue/castglean/releases/tag/v${version}`;
@@ -96,15 +90,23 @@ export function DesktopUpdateSettings({
     ).format(at * 1000);
   const paused =
     compact === next && !!next && ["available", "ready"].includes(phase ?? "");
+  const { blockers, refresh } = useBlockers(
+    active && phase === "ready" && !paused,
+    issue === "tasks",
+  );
+  // Download IPC remains pending while cancellation must stay available.
+  const running = pending !== undefined && pending === snap?.revision;
   async function run(fn: () => Promise<unknown>) {
+    if (running) return;
+    const revision = snap?.revision;
     updateIssue(null);
-    setRunning(true);
+    setPending(revision);
     try {
       await fn();
     } catch {
       updateIssue("action");
     } finally {
-      setRunning(false);
+      setPending((active) => (active === revision ? undefined : active));
     }
   }
   if (!isTauri() || phase === "disabled")
@@ -120,7 +122,8 @@ export function DesktopUpdateSettings({
     assistant: t`助手正在处理任务`,
     other: t`后台任务尚未结束`,
   };
-  const unknown = blockers?.[0] === "unknown" || issue === "tasks";
+  const unknown =
+    phase === "ready" && (blockers?.[0] === "unknown" || issue === "tasks");
   const waiting = phase === "ready" && !!blockers?.length && !unknown;
   const problem = snap?.problem;
   const otherBlockers = (blockers?.length ?? 1) - 1;
@@ -136,117 +139,87 @@ export function DesktopUpdateSettings({
     busy: null,
     unknown: null,
   };
-  const error =
-    issue === "read"
-      ? t`暂时无法读取更新状态。`
-      : issue === "bookmark"
-        ? t`无法保存收听位置，已停止安装。请重试。`
-        : issue === "tasks" || unknown
-          ? t`暂时无法确认能否安装，请重新检查。`
-          : problem && errors[problem]
-            ? errors[problem]
-            : issue
-              ? t`更新操作未完成，请重试。`
-              : null;
-  const title =
-    phase === "current"
-      ? t`已是最新版本`
-      : phase === "checking" || (!phase && !issue)
-        ? t`正在检查更新…`
-        : phase === "ready"
-          ? t`${next} 已下载`
-          : phase === "installing"
-            ? t`正在安装，即将重启…`
-            : phase === "verifying"
-              ? t`正在验证更新…`
-              : phase === "downloading"
-                ? t`正在下载 ${next}`
-                : next
-                  ? t`发现新版本 ${next}`
-                  : t`应用更新`;
-  function action() {
-    if (issue === "read")
-      return (
-        <Button size="sm" variant="outline" onClick={retryUpdates}>
-          <Trans>重新读取</Trans>
-        </Button>
-      );
-    if (!snap) return null;
-    const revision = snap.revision;
-    if (paused)
-      return (
-        <Button size="sm" variant="outline" onClick={() => setCompact("")}>
-          <Trans>查看更新</Trans>
-        </Button>
-      );
-    if (phase === "downloading" && next)
-      return (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void run(() => commands.desktopUpdateCancel(next))}
-        >
-          <Trans>取消下载</Trans>
-        </Button>
-      );
-    if (phase === "ready" && unknown)
-      return (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            updateIssue(null);
-            refresh();
-          }}
-        >
-          <Trans>重新检查</Trans>
-        </Button>
-      );
-    if (phase === "ready")
-      return (
-        <Button
-          key="install"
-          disabled={running || !blockers || waiting}
-          size="sm"
-          onClick={() =>
-            void run(() => commands.desktopUpdateRequestInstall(revision))
-          }
-        >
-          {problem === "install" ? t`重试安装` : t`安装并重启`}
-        </Button>
-      );
-    if (phase === "available" && problem !== "signature")
-      return (
-        <Button
-          key="download"
-          disabled={running}
-          size="sm"
-          onClick={() =>
-            void run(() => commands.desktopUpdateDownload(revision))
-          }
-        >
-          {problem ? t`重新下载` : t`下载更新`}
-        </Button>
-      );
-    if (!["checking", "verifying", "installing"].includes(phase ?? ""))
-      return (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={running}
-          onClick={() => void run(commands.desktopUpdateCheck)}
-        >
-          {problem ? t`重新检查` : t`检查更新`}
-        </Button>
-      );
-    return null;
+  function errorMessage() {
+    if (issue === "read") return t`暂时无法读取更新状态。`;
+    if (issue === "bookmark") return t`无法保存收听位置，已停止安装。请重试。`;
+    if (unknown) return t`暂时无法确认能否安装，请重新检查。`;
+    if (problem && errors[problem]) return errors[problem];
+    return issue ? t`更新操作未完成，请重试。` : null;
   }
+  const error = errorMessage();
+  function heading() {
+    if (!phase && !issue) return t`正在检查更新…`;
+    switch (phase) {
+      case "current":
+        return t`已是最新版本`;
+      case "checking":
+        return t`正在检查更新…`;
+      case "ready":
+        return t`${next} 已下载`;
+      case "installing":
+        return t`正在安装，即将重启…`;
+      case "verifying":
+        return t`正在验证更新…`;
+      case "downloading":
+        return t`正在下载 ${next}`;
+      case "available":
+        return t`发现新版本 ${next}`;
+      default:
+        return t`应用更新`;
+    }
+  }
+  function action() {
+    if (issue === "read") return { label: t`重新读取`, click: retryUpdates };
+    if (!snap) return null;
+    const { revision } = snap;
+    if (paused) return { label: t`查看更新`, click: () => setCompact("") };
+    if (unknown)
+      return {
+        label: t`重新检查`,
+        click: () => {
+          updateIssue(null);
+          refresh();
+        },
+      };
+    switch (phase) {
+      case "downloading":
+        return {
+          label: t`取消下载`,
+          click: () => run(() => commands.desktopUpdateCancel(revision)),
+        };
+      case "ready":
+        return {
+          label: problem === "install" ? t`重试安装` : t`安装并重启`,
+          primary: true,
+          disabled: !blockers || waiting,
+          click: () =>
+            run(() => commands.desktopUpdateRequestInstall(revision)),
+        };
+      case "available":
+        if (problem !== "signature")
+          return {
+            label: problem ? t`重新下载` : t`下载更新`,
+            primary: true,
+            click: () => run(() => commands.desktopUpdateDownload(revision)),
+          };
+        break;
+      case "checking":
+      case "installing":
+      case "verifying":
+        return null;
+    }
+    return {
+      label: problem ? t`重新检查` : t`检查更新`,
+      click: () => run(commands.desktopUpdateCheck),
+    };
+  }
+  const control = action();
   return (
     <section className="flex min-w-0 flex-col gap-3 border-y py-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <h3 role="status" className="font-medium wrap-anywhere">
-            {title}
+            {heading()}
           </h3>
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span>{current}</span>
@@ -263,7 +236,7 @@ export function DesktopUpdateSettings({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!paused &&
-            !issue &&
+            issue !== "read" &&
             next &&
             (phase === "ready" || phase === "available") && (
               <Button
@@ -279,7 +252,17 @@ export function DesktopUpdateSettings({
                 <Trans>稍后</Trans>
               </Button>
             )}
-          {action()}
+          {control && (
+            <Button
+              key={phase}
+              size="sm"
+              variant={control.primary ? "default" : "outline"}
+              disabled={running || control.disabled}
+              onClick={control.click}
+            >
+              {control.label}
+            </Button>
+          )}
         </div>
       </div>
       {phase === "downloading" && (
@@ -291,16 +274,16 @@ export function DesktopUpdateSettings({
           total={snap?.total}
         />
       )}
-      {!paused && phase === "ready" && !unknown && (
+      {!paused && phase === "ready" && !error && blockers && (
         <p role="status" className="text-muted-foreground">
-          {waiting && blockers
+          {waiting
             ? otherBlockers
               ? t`${primaryBlocker}，还有 ${otherBlockers} 类任务，全部结束后即可安装。`
               : t`${primaryBlocker}，任务结束后即可安装。`
             : t`安装将重新启动拾角，也可以稍后安装。`}
         </p>
       )}
-      {error && (
+      {!paused && error && (
         <p
           role="alert"
           className={
@@ -310,50 +293,7 @@ export function DesktopUpdateSettings({
           {error}
         </p>
       )}
-      {!paused &&
-        offer &&
-        (details ? (
-          <>
-            <ul className="list-disc space-y-1 pl-4 marker:text-muted-foreground">
-              {details.items.map((item) => (
-                <li key={item} className="wrap-anywhere">
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs wrap-anywhere text-muted-foreground">
-              {details.notice}
-            </p>
-          </>
-        ) : (
-          offer.notes && (
-            <div className="max-w-prose">
-              <p className="wrap-anywhere whitespace-pre-line">
-                {locale === "en" && (
-                  <>
-                    <Trans>原文</Trans>{" "}
-                  </>
-                )}
-                {offer.notes.length > 240 && expanded !== next
-                  ? `${offer.notes.slice(0, 240)}…`
-                  : offer.notes}
-              </p>
-              {offer.notes.length > 240 && (
-                <Button
-                  size="sm"
-                  variant="link"
-                  className="h-auto px-0 text-xs"
-                  aria-expanded={expanded === next}
-                  onClick={() =>
-                    setExpanded(expanded === next ? "" : offer.version)
-                  }
-                >
-                  {expanded === next ? t`收起` : t`展开说明`}
-                </Button>
-              )}
-            </div>
-          )
-        ))}
+      {!paused && offer && <UpdateNotes key={offer.version} offer={offer} />}
       {!paused && (
         <div className="flex flex-wrap items-center gap-x-4">
           <Button
@@ -368,7 +308,7 @@ export function DesktopUpdateSettings({
             <Trans>版本详情</Trans>
             <ExternalLinkIcon aria-hidden className="size-3" />
           </Button>
-          {phase === "ready" && (
+          {phase === "ready" && !unknown && !issue && (
             <Button
               size="sm"
               variant="link"
@@ -386,5 +326,52 @@ export function DesktopUpdateSettings({
         </div>
       )}
     </section>
+  );
+}
+
+function UpdateNotes({ offer }: { offer: Offer }) {
+  const { t, i18n } = useLingui();
+  const [expanded, setExpanded] = useState(false);
+  const details = i18n.locale === "en" ? offer.en : offer.zh;
+  if (details)
+    return (
+      <>
+        <ul className="list-disc space-y-1 pl-4 marker:text-muted-foreground">
+          {details.items.map((item) => (
+            <li key={item} className="wrap-anywhere">
+              {item}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs wrap-anywhere text-muted-foreground">
+          {details.notice}
+        </p>
+      </>
+    );
+  const notes = offer.notes;
+  if (!notes) return null;
+  const long = notes.length > 240;
+  return (
+    <div className="max-w-prose">
+      <p className="wrap-anywhere whitespace-pre-line">
+        {i18n.locale === "en" && (
+          <>
+            <Trans>原文</Trans>{" "}
+          </>
+        )}
+        {long && !expanded ? `${notes.slice(0, 240)}…` : notes}
+      </p>
+      {long && (
+        <Button
+          size="sm"
+          variant="link"
+          className="h-auto px-0 text-xs"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? t`收起` : t`展开说明`}
+        </Button>
+      )}
+    </div>
   );
 }

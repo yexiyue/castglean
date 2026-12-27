@@ -74,3 +74,18 @@ test("a saved or draft clone stays selected when it cannot run", async () => {
   assert.equal(cloneModelOptions([metal, missing], voice, "cpu", null).current.entry, missing);
   assert.equal(cloneModelOptions(models, undefined, "cpu", null).canApply, true);
 });
+
+test("versioned auditions use the selected recording and respect backend duration limits", async () => {
+  const { playVoiceRef } = await import("../../src/lib/voice-audition.ts");
+  const { compatibleReference } = await import("../../src/lib/voice-assignment.ts");
+  const voice = {kind:"library", id:"voice-a"};
+  const clone = {backend:"indextts",model:"2.5",resource:"Ready",available_devices:["Cpu"]};
+  const requests = [];
+  const version = "b".repeat(64);
+  playVoiceRef({voice, clone, version, studio:{start:r=>requests.push(r)}, models:[]});
+  assert.deepEqual(requests[0].voice, {...voice, version});
+  const asset = {duration:16, transcript:"参考文本"};
+  assert.equal(compatibleReference(asset, clone), false);
+  assert.equal(compatibleReference(asset, {backend:"moss",model:"realtime-1.7b"}), false);
+  assert.equal(compatibleReference(asset, {backend:"moss",model:"nano"}), true);
+});

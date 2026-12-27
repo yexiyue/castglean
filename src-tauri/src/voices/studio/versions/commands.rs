@@ -20,14 +20,14 @@ pub(super) fn personal(a: &VoiceAsset, reserved: &std::collections::HashSet<Stri
         && !a.transcript().trim().is_empty()
         && !reserved.contains(a.fingerprint())
 }
-async fn with_set<T: Send + 'static>(
+pub(in crate::voices::studio) async fn with_set<T: Send + 'static>(
     app: tauri::AppHandle,
     id: String,
     f: impl FnOnce(&VoiceLibrary, ReferenceSet) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let voices = app.state::<VoiceState>();
-        let _guard = voices.lock_catalog().map_err(|_| BUSY)?;
+        let _guard = crate::voices::lock_catalog();
         let voice = anchor(&app, &voices, &id)?;
         f(&voices.library, disk::read(&voices.library, &voice)?.set)
     })
@@ -90,7 +90,7 @@ pub(crate) async fn edit_reference_set(
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let voices = handle.state::<VoiceState>();
-        let _catalog = voices.lock_catalog().map_err(|_| BUSY)?;
+        let _catalog = crate::voices::lock_catalog();
         let voice = anchor(&handle, &voices, &id)?;
         let (set, written) = disk::update(&voices.library, &voice, expected, &key, &edit, || {
             evidence_for(&handle, &voices, &id, &edit)
@@ -263,7 +263,7 @@ pub(crate) async fn freeze_for_binding(
 ) -> Result<Option<FrozenVersions>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<VoiceState>();
-        let _guard = state.lock_catalog().map_err(|_| BUSY)?;
+        let _guard = crate::voices::lock_catalog();
         let set = disk::read(&state.library, &asset)?.set;
         // An unversioned confirmation only describes the original recording.
         if expected.unwrap_or(0) != set.revision {

@@ -24,6 +24,7 @@ import {
   type Character,
   type CharacterUsage,
   commands,
+  type ManualBindingEdit,
   type ModelEntry,
   type ProfileView_Serialize,
   type SuggestionView_Serialize,
@@ -111,11 +112,7 @@ export function CharacterTargetDetail({
     segmentId: string,
     range: ByteRange,
   ) => Promise<void>;
-  onBindVoice: (
-    target: BindingTarget,
-    voice: VoiceRef | null,
-    clone?: ModelEntry,
-  ) => void;
+  onBindVoice: (target: BindingTarget, edit: ManualBindingEdit) => void;
   onProfileSave: (
     target: BindingTarget,
     text: string,
