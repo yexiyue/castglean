@@ -233,7 +233,6 @@ export function ChapterGroupVoicePanel({
                 modelsLoading={resources.loading}
                 modelsError={!!resources.error}
                 onModelsRetry={() => void resources.refresh()}
-                production
                 onAudition={audition.generate}
                 onPick={(voice) => void save(picker, voice)}
               />

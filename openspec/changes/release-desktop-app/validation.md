@@ -1,5 +1,14 @@
 # 桌面分发验证
 
+## 2026-12-27 稳定版 0.2.0
+
+[公开发行](https://github.com/yexiyue/castglean/releases/tag/v0.2.0)对应 CastGlean `9bc8b30f29479b388d41cc58a8867ed1823a84af`，引擎固定 TaleChime `c9c5f21515aca0332a6121889e6fea8ddb0517ed`。[发行工作流](https://github.com/yexiyue/castglean/actions/runs/52030993889)前两次未分配到 Apple Silicon 构建机，在同一运行中仅重试 macOS 和下游任务，保留已验证的 Windows 与前端产物。
+
+- 发行人单独批准该标签沿用首版的系统签名例外，正式签名环境只新增精确标签。macOS 临时签名且未公证，Windows 未做 Authenticode。下载页列出系统拦截风险，正式更新密钥与候选密钥分离。后续稳定版仍需平台证书。
+- 本地通过 21 项发布脚本测试、275 项前端单测、生产构建和分发规格校验。默认宿主与 CUDA worker 的常规依赖树未发现调试桥。Windows 托管环境安装及官方音色目录检查通过。
+- 公开后逐项下载并核对 10 份资产，复核 GitHub 摘要、SHA256SUMS、双平台构建身份、Latest 更新源、签名版本和两份更新签名。未做 0.1.0 原地升级、工程回读、全新机器、最低系统及 CUDA 真机验收。
+- GitHub OIDC 实际上传 33 个前端分块的映射。发布后按 GitHub 发布时间创建并回读唯一项目标注。尚未验证线上脱敏异常的堆栈还原。
+
 ## 2026-12-20 首个稳定版 0.1.0
 
 ### 公开交付

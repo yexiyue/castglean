@@ -170,6 +170,7 @@ impl Reference {
         &self,
         library: &talechime::VoiceLibrary,
     ) -> Result<talechime::VoiceCandidate, String> {
+        let _read = crate::voices::lock_catalog();
         crate::voices::versions::load(library, &self.id, &self.fingerprint)
             .map_err(|_| "missing, changed or corrupt voice reference".into())
     }
@@ -304,11 +305,10 @@ pub(in crate::chapter_audio) async fn recheck(
             .iter()
             .find(|b| b.target == owner)
             .ok_or(ChapterAudioError::Conflict)?;
-        if configs.iter().any(|config| {
-            config.engine != choice.config.engine
-                || config.style != choice.config.style
-                || !config.matches_binding(binding)
-        }) {
+        if configs
+            .iter()
+            .any(|config| config.engine != choice.config.engine || !config.matches_binding(binding))
+        {
             return Err(ChapterAudioError::Conflict);
         }
     }
@@ -343,6 +343,39 @@ mod tests {
         writer.finalize().unwrap();
         bytes.into_inner()
     }
+    #[test]
+    fn concurrent_reference_reads_do_not_contend_for_the_sdk_file_lock() {
+        let root = tempfile::tempdir().unwrap();
+        let library = talechime::VoiceLibrary::open(root.path()).unwrap();
+        let asset = library
+            .create(
+                "test",
+                "测试",
+                &wav(500),
+                "测试",
+                None,
+                talechime::VoiceSource::Imported,
+            )
+            .unwrap();
+        let reference = Reference {
+            id: asset.id().into(),
+            fingerprint: asset.fingerprint().into(),
+            binding_id: "narrator".into(),
+            binding_revision: 1,
+        };
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|threads| {
+            for _ in 0..4 {
+                threads.spawn(|| {
+                    start.wait();
+                    for _ in 0..4 {
+                        reference.candidate(&library).unwrap();
+                    }
+                });
+            }
+        });
+    }
+
     #[test]
     fn clone_requires_confirmed_model_device_and_unchanged_reference() {
         let root = tempfile::tempdir().unwrap();
@@ -409,6 +442,17 @@ mod tests {
             )
         };
         let config = check(&entry).unwrap();
+        let mut planned = config.clone();
+        planned.narration = Some(NarrationRevision::ContinuousV2);
+        assert!(planned.matches_binding(&binding));
+        assert!(!planned.matches_plan(&config));
+        planned.narration = Some(NarrationRevision::StableV1);
+        assert!(planned.matches_binding(&binding));
+        planned.reference.as_mut().unwrap().binding_revision += 1;
+        assert!(!planned.matches_binding(&binding));
+        planned.reference = config.reference.clone();
+        planned.engine.model = "other".into();
+        assert!(!planned.matches_binding(&binding));
         let reference = config.reference.as_ref().unwrap();
         library
             .describe(asset.id(), Some("编辑后的显示说明"))

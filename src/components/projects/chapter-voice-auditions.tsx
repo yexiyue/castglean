@@ -6,6 +6,8 @@ import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   type ByteRange,
   type Chapter,
+  type LibraryVoice,
+  type ChapterAudioDeviceChoice,
   commands,
   type ModelEntry,
   type VoiceRef,
@@ -16,6 +18,7 @@ export function useChapterVoiceAudition({
   projectId,
   chapter,
   key,
+  device,
   sourceRange,
   studio,
   models,
@@ -23,6 +26,7 @@ export function useChapterVoiceAudition({
   projectId: string;
   chapter: Chapter;
   key: string;
+  device?: ChapterAudioDeviceChoice | null;
   sourceRange: ByteRange | null | undefined;
   studio: VoiceStudio;
   models: ModelEntry[];
@@ -54,8 +58,9 @@ export function useChapterVoiceAudition({
     },
     [auditionScope],
   );
-  async function generateAudition(choice: VoiceRef) {
-    if (readingAudition.current || choice.kind !== "preset") return;
+  async function generateAudition(choice: VoiceRef, clone?: ModelEntry) {
+    if (readingAudition.current || (choice.kind === "library" && !clone))
+      return;
     const request = { scope: auditionScope };
     readingAudition.current = request;
     setAuditionReading(true);
@@ -69,6 +74,8 @@ export function useChapterVoiceAudition({
       if (readingAudition.current !== request) return;
       playVoiceRef({
         voice: choice,
+        device,
+        clone,
         studio,
         player,
         models,
@@ -129,6 +136,7 @@ export function ChapterVoiceAuditions({
   visible,
   busy,
   voice,
+  libraryVoices,
   bind,
 }: {
   studio: VoiceStudio;
@@ -137,6 +145,7 @@ export function ChapterVoiceAuditions({
   visible: boolean;
   busy: boolean;
   voice: VoiceRef | null | undefined;
+  libraryVoices?: LibraryVoice[];
   bind?: (voice: VoiceRef) => void;
 }) {
   const { player, scope: auditionScope, readFailed } = audition;
@@ -168,50 +177,64 @@ export function ChapterVoiceAuditions({
           )}
           <div className="flex min-w-0 flex-col divide-y divide-border/60 rounded-md bg-muted/35 px-3 py-2.5">
             {[...auditions].reverse().map((job) => {
-            const { request } = job;
-            if (request.kind !== "audition" || request.voice.kind !== "preset")
-              return null;
-            const presetId = request.voice.voice;
-            const model = models.find(
-              (entry) =>
-                entry.backend === request.backend &&
-                entry.model === request.model,
-            );
-            const name =
-              model?.voice_catalog.find((entry) => entry.id === presetId)
-                ?.name ?? presetId;
-            const choice: VoiceRef = {
-              kind: "preset",
-              backend: request.backend,
-              model: request.model,
-              voice: presetId,
-            };
-            return (
-              <StudioJobFeedback
-                key={job.id}
-                job={job}
-                busy={busy || studio.pending}
-                compact={{
-                  anchor: !readFailed && job === newest ? anchor : undefined,
-                  name,
-                  model: model?.name ?? request.model,
-                  onBind:
-                    bind && (!voice || !sameVoice(voice, choice))
-                      ? () => bind(choice)
-                      : undefined,
-                }}
-                onCancel={() =>
-                  void studio.run(() => commands.cancelVoiceJob(job.id))
-                }
-                onRetry={() => void studio.start(request, null, auditionScope)}
-                onDismiss={() =>
-                  void studio.run(async () => {
-                    if (job.audio && player.activeId === job.audio)
-                      await player.stop();
-                    await commands.dismissVoiceJob(job.id);
-                  })
-                }
-              />
+              const { request } = job;
+              if (
+                request.kind !== "audition" ||
+                request.voice.kind === "candidate"
+              )
+                return null;
+              const source = request.voice;
+              const model = models.find(
+                (entry) =>
+                  entry.backend === request.backend &&
+                  entry.model === request.model,
+              );
+              const name =
+                source.kind === "preset"
+                  ? (model?.voice_catalog.find(
+                      (entry) => entry.id === source.voice,
+                    )?.name ?? source.voice)
+                  : (libraryVoices?.find((asset) => asset.id === source.id)
+                      ?.name ?? source.id);
+              const choice: VoiceRef =
+                source.kind === "library"
+                  ? source
+                  : {
+                      kind: "preset",
+                      backend: request.backend,
+                      model: request.model,
+                      voice: source.voice,
+                    };
+              return (
+                <StudioJobFeedback
+                  key={job.id}
+                  job={job}
+                  busy={busy || studio.pending}
+                  compact={{
+                    anchor: !readFailed && job === newest ? anchor : undefined,
+                    name,
+                    model: model?.name ?? request.model,
+                    onBind:
+                      bind &&
+                      choice.kind === "preset" &&
+                      (!voice || !sameVoice(voice, choice))
+                        ? () => bind(choice)
+                        : undefined,
+                  }}
+                  onCancel={() =>
+                    void studio.run(() => commands.cancelVoiceJob(job.id))
+                  }
+                  onRetry={() =>
+                    void studio.start(request, null, auditionScope)
+                  }
+                  onDismiss={() =>
+                    void studio.run(async () => {
+                      if (job.audio && player.activeId === job.audio)
+                        await player.stop();
+                      await commands.dismissVoiceJob(job.id);
+                    })
+                  }
+                />
               );
             })}
           </div>

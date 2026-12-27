@@ -39,6 +39,10 @@ msgstr "The earlier pause edit in “{failedPrevious}” could not be completed.
 msgid "“{pendingTitle}”的停顿修改结果尚未确认，请重试原操作。"
 msgstr "The pause edit in “{pendingTitle}” has not been confirmed. Retry the original operation."
 
+#: src/components/projects/clone-model-select.tsx
+msgid "（推荐）"
+msgstr " (recommended)"
+
 #. 问题文件在本次选择中的编号，从 1 开始
 #: src/components/voices/voice-transfer-feedback.tsx
 msgid "（文件 {fileNumber}）"
@@ -47,6 +51,14 @@ msgstr " (file {fileNumber})"
 #: src/components/casting/design-form.tsx
 msgid "（未就绪）"
 msgstr "(not ready)"
+
+#: src/components/projects/clone-model-select.tsx
+msgid "（设备不支持）"
+msgstr " (unsupported device)"
+
+#: src/components/projects/clone-model-select.tsx
+msgid "（需准备）"
+msgstr " (setup required)"
 
 #. placeholder {0}: filtered.length
 #: src/components/settings/llm-model-catalog.tsx
@@ -1281,8 +1293,8 @@ msgstr "Confirmed by you"
 #~ msgstr "Manual binding"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "人工绑定 · 不会自动更换"
-msgstr "Bound manually · never replaced automatically"
+#~ msgid "人工绑定 · 不会自动更换"
+#~ msgstr "Bound manually · never replaced automatically"
 
 #: src/components/projects/character-voice-gender.tsx
 msgid "人工设置"
@@ -2104,6 +2116,10 @@ msgstr "Cloning model"
 msgid "克隆音色"
 msgstr "Clone a voice"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "克隆音色沿用参考录音的风格。"
+msgstr "Cloned voices use the style of the reference recording."
+
 #. 音色导入本设备音色库的时间列
 #: src/components/voices/voice-library-rows.tsx
 msgid "入库时间"
@@ -2427,6 +2443,11 @@ msgstr "Writing package"
 msgid "决定说明"
 msgstr "Decision note"
 
+#. placeholder {0}: current.entry.name
+#: src/components/projects/clone-model-select.tsx
+msgid "准备 {0} 后即可试听并应用此音色。"
+msgstr "Prepare {0} to preview and apply this voice."
+
 #: src/components/models/cuda-runtime-control.tsx
 msgid "准备中"
 msgstr ""
@@ -2667,6 +2688,10 @@ msgstr "Analyze voices"
 #~ msgid "分析章节"
 #~ msgstr "Analyze chapter"
 
+#: src/components/projects/character-center.tsx
+msgid "分析章节后，可为人物分别配音。"
+msgstr "Analyze a chapter to assign character voices."
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分章"
 #~ msgstr "Chapter splitting"
@@ -2704,8 +2729,8 @@ msgid "切换为多角色并前往分析"
 msgstr ""
 
 #: src/components/projects/character-center.tsx
-msgid "切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。"
-msgstr ""
+#~ msgid "切换为多角色演播并分析章节后，识别出的角色会自动出现在左侧列表，可逐个绑定音色。"
+#~ msgstr ""
 
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "切换会话"
@@ -3494,6 +3519,7 @@ msgstr "Send follow-up"
 #: src/components/onboarding/setup-model-row.tsx
 #: src/components/projects/chapter-structure-confirm.tsx
 #: src/components/projects/character-target-detail.tsx
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/projects/delete-book-dialog.tsx
 #: src/components/projects/listening-storage.tsx
 #: src/components/projects/playback-queue-actions.tsx
@@ -3850,6 +3876,7 @@ msgid "向用户提问"
 msgstr "Ask the user"
 
 #: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "听参考录音"
 msgstr "Play reference"
 
@@ -3941,8 +3968,8 @@ msgstr "Jump to latest"
 #~ msgstr "Go to generation"
 
 #: src/components/projects/character-center.tsx
-msgid "回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。"
-msgstr ""
+#~ msgid "回到章节点击「分析角色并播放」，识别出的角色会自动出现在左侧列表。"
+#~ msgstr ""
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "回复已排队，尚未发送"
@@ -4487,6 +4514,7 @@ msgstr "Official ID"
 msgid "官方源"
 msgstr "Official"
 
+#: src/components/projects/character-voice-picker.tsx
 #: src/components/voices/voice-library-panel.tsx
 #: src/lib/voice-origin.ts
 msgid "官方音色"
@@ -4920,8 +4948,8 @@ msgid "尚未分析"
 msgstr "Not analyzed"
 
 #: src/components/projects/character-center.tsx
-msgid "尚未分析章节角色"
-msgstr ""
+#~ msgid "尚未分析章节角色"
+#~ msgstr ""
 
 #: src/components/casting/voice-option.tsx
 msgid "尚未批准此试听。"
@@ -5781,6 +5809,7 @@ msgstr "The selected engine is unavailable. Choose another or wait for it to ret
 #~ msgstr "Selected: {0} · {1}"
 
 #: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/clone-model-select.tsx
 #: src/components/voices/audition-panel.tsx
 msgid "已选模型不可用"
 msgstr "Selected model unavailable"
@@ -5896,9 +5925,17 @@ msgstr "Apply to all"
 msgid "应用到参考录音"
 msgstr "Apply to reference"
 
+#: src/components/projects/character-voice-picker.tsx
+msgid "应用到本书"
+msgstr "Apply to book"
+
 #: src/components/projects/chapter-group-voice-panel.tsx
 msgid "应用到这组台词"
 msgstr "Apply to this group"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "应用后将用于全书新生成的旁白，已有录音保留。"
+msgstr "Applies to new narration throughout this book. Existing recordings are kept."
 
 #: src/components/settings/settings-dialog.tsx
 #~ msgid "应用外观、语言、服务连接和存储设置。"
@@ -6110,8 +6147,8 @@ msgstr "Assign speaker"
 #~ msgstr "Attribution review"
 
 #: src/components/projects/character-center.tsx
-msgid "当前为单音色旁白模式，尚未识别章节角色"
-msgstr ""
+#~ msgid "当前为单音色旁白模式，尚未识别章节角色"
+#~ msgstr ""
 
 #: src/components/settings/engine-storage-settings.tsx
 msgid "当前仍使用原目录。重启应用后使用已保存的目录。"
@@ -6202,6 +6239,10 @@ msgstr "Emotion mapping is currently enabled."
 #~ msgid "当前已是最后一章，可在左侧目录切换其他章节播放。"
 #~ msgstr "This is the last chapter. Switch to another chapter from the directory."
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "当前录音"
+msgstr "Current recording"
+
 #: src/components/projects/novel-import-page.tsx
 msgid "当前批次已开始，完成后才可更改导入方式。"
 msgstr "The batch has started; finish it before changing the import mode."
@@ -6281,8 +6322,8 @@ msgstr "Current version {version}"
 
 #. placeholder {0}: chapterAudioModelList(versionModels)
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "当前版本使用 {0}"
-msgstr "This version uses {0}"
+#~ msgid "当前版本使用 {0}"
+#~ msgstr "This version uses {0}"
 
 #: src/components/voices/official-catalog-dialog.tsx
 msgid "当前版本暂无已发布的官方音色。"
@@ -6296,6 +6337,10 @@ msgstr "This build has no narration models."
 #: src/components/onboarding/setup-wizard.tsx
 msgid "当前版本没有可用的本地模型。"
 msgstr "No local models are available in this build."
+
+#: src/components/projects/character-center.tsx
+msgid "当前由旁白朗读全书。"
+msgstr "The narrator reads the entire book."
 
 #. placeholder {0}: profile.text
 #: src/components/casting/suggestion-panel.tsx
@@ -6368,6 +6413,10 @@ msgstr "These resources cannot be used. Prepare them again. If the problem persi
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "当前配置与旧任务不同，已完成音频将保留。"
 #~ msgstr "The configuration differs from the previous run. Existing audio will be preserved."
+
+#: src/components/projects/voice-combobox.tsx
+msgid "当前音色不可用，重新选择"
+msgstr "Voice unavailable. Choose another voice."
 
 #: src/lib/narration-style.ts
 msgid "当前音色不支持朗读语气指令，切换支持音色后生效。"
@@ -6774,11 +6823,9 @@ msgstr "I have permission to use this recording and have checked the transcript.
 msgid "我的声音"
 msgstr "My voice"
 
-#. 用户已确认保存的模型无关音色
-#: src/components/voices/voice-library-rows.tsx
-#: src/components/voices/voice-library.tsx
-#~ msgid "我的音色"
-#~ msgstr "My voices"
+#: src/components/projects/character-voice-picker.tsx
+msgid "我的音色"
+msgstr "My voices"
 
 #: src/components/projects/structure-actions.tsx
 msgid "所属卷"
@@ -7300,7 +7347,7 @@ msgstr "Search characters…"
 #~ msgid "搜索问题或行号…"
 #~ msgstr "Search issue or line…"
 
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "搜索音色"
 msgstr "Search voices"
 
@@ -7308,7 +7355,7 @@ msgstr "Search voices"
 #~ msgid "搜索音色、特征或模型…"
 #~ msgstr "Search voices, traits or models…"
 
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "搜索音色名称或 ID"
 msgstr "Search voice name or ID"
 
@@ -8003,10 +8050,14 @@ msgstr "Read by narrator · All available voices are in use"
 msgid "旁白代读 · 无符合要求的音色"
 msgstr "Read by narrator · No matching voice available"
 
+#: src/lib/listening-status.ts
+msgid "旁白已更改，批次结束后可用新配音重试"
+msgstr "Narrator changed. Retry with the new settings after the batch ends."
+
 #. 本书音频设置中的旁白音色分区标题
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "旁白音色"
-msgstr "Narrator voice"
+#~ msgid "旁白音色"
+#~ msgstr "Narrator voice"
 
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "旁白音色按语音模型分组，可在模型中心准备其他模型。"
@@ -8921,6 +8972,7 @@ msgstr "Assigned for playback"
 #~ msgstr "Automatically adjusts tone from context while reading. Applies only to Qwen 1.7B CustomVoice and VoxCPM 2B preset voices; other voices stay plain."
 
 #: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/clone-model-select.tsx
 msgid "朗读模型"
 msgstr "Narration model"
 
@@ -9253,6 +9305,10 @@ msgstr "End"
 msgid "本书录音"
 msgstr "Book recordings"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "本书旁白"
+msgstr "Book narrator"
+
 #: src/components/projects/listening-storage.tsx
 msgid "本书正在生成或导出，请在任务结束后刷新。"
 msgstr "Audio for this book is being generated or exported. Refresh when the task finishes."
@@ -9302,7 +9358,6 @@ msgstr "Local models"
 msgid "本地音色：{0}"
 msgstr "Local voice: {0}"
 
-#: src/components/projects/character-voice-picker.tsx
 #: src/components/voices/audition-recovery.tsx
 #: src/components/voices/library-voice-name.tsx
 msgid "本地音色库"
@@ -9960,8 +10015,8 @@ msgstr "Model Center"
 
 #. 打开朗读设置，调整自动选择朗读模型的顺序
 #: src/components/projects/chapter-audio-settings.tsx
-msgid "模型优先级"
-msgstr "Model priority"
+#~ msgid "模型优先级"
+#~ msgstr "Model priority"
 
 #: src/components/models/model-properties.tsx
 #~ msgid "模型信息"
@@ -10901,6 +10956,7 @@ msgid "正在读取选角建议…"
 msgstr "Reading casting suggestion…"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "正在读取音色…"
 msgstr "Loading voices…"
 
@@ -11175,7 +11231,7 @@ msgstr "No matching characters"
 msgid "没有匹配的音色"
 msgstr "No matching voices"
 
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "没有匹配的音色。"
 msgstr "No matching voices."
 
@@ -11212,7 +11268,7 @@ msgstr "No audition model is available. Select or prepare a model."
 msgid "没有可用的预置音色"
 msgstr "No included voices available"
 
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "没有可选择的音色，请在音色中心或模型中心准备。"
 msgstr "No voices are available. Prepare one in Voice Center or Model Center."
 
@@ -11787,6 +11843,10 @@ msgstr "The voice catalog has changed. Unavailable suggestions are marked below.
 msgid "生成新版本"
 msgstr "Generate new version"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "生成新版本使用当前配音，已有录音仍可播放。"
+msgstr "New versions use the current cast. Existing recordings remain playable."
+
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "生成旁白音频"
 #~ msgstr "Generate narration"
@@ -11821,8 +11881,6 @@ msgid "生成等太久"
 msgstr "Generation took too long"
 
 #. Casting checklist step for synthesizing approved voice samples.
-#. 合成一段用于试听的声音
-#. 合成一段用于试听的声音
 #. 合成一段用于试听的声音
 #. 合成一段用于试听的声音
 #. 用当前声音和模型生成新试听
@@ -13570,8 +13628,8 @@ msgid "试听方案"
 msgstr "Preview plan"
 
 #: src/components/projects/character-voice-assignment.tsx
-msgid "试听朗读"
-msgstr "Preview narration"
+#~ msgid "试听朗读"
+#~ msgstr "Preview narration"
 
 #. placeholder {0}: voice.preview_model
 #: src/components/voices/official-voices.tsx
@@ -13880,6 +13938,14 @@ msgstr "Use the desktop app to manage recordings."
 #: src/components/settings/engine-storage-settings.tsx
 msgid "请在桌面应用中选择模型目录、配置下载源和保存访问凭据。"
 msgstr "Use the desktop app to choose a model folder, configure the download source, and save access tokens."
+
+#: src/components/projects/clone-model-select.tsx
+msgid "请在模型中心准备兼容的克隆模型，或更换合成设备。"
+msgstr "Prepare a compatible cloning model in Model Center or change the synthesis device."
+
+#: src/components/projects/clone-model-select.tsx
+msgid "请在音色中心补充参考录音的文字。"
+msgstr "Add a transcript for the reference recording in Voice Center."
 
 #: src/components/assistant-ui/tools/agent-question-group.tsx
 msgid "请填写全部回答后继续。"
@@ -14744,8 +14810,8 @@ msgstr "No projects yet"
 
 #. 工程角色目录为空，固定的旁白行不计入角色
 #: src/components/projects/character-target-list.tsx
-msgid "还没有角色"
-msgstr "No characters yet"
+#~ msgid "还没有角色"
+#~ msgstr "No characters yet"
 
 #: src/components/voices/voice-candidate-card.tsx
 msgid "这个候选尚未保存，移除后无法恢复。"
@@ -15090,6 +15156,7 @@ msgstr "Choose a narrator or switch to multiple characters."
 #~ msgstr "Choose narration"
 
 #: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/clone-model-select.tsx
 msgid "选择朗读模型"
 msgstr "Choose a narration model"
 
@@ -15169,7 +15236,7 @@ msgstr "Select a character"
 #~ msgstr "Select voice role"
 
 #: src/components/projects/chapter-generation-check.tsx
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "选择音色"
 msgstr "Choose voice"
 
@@ -15182,7 +15249,7 @@ msgstr "Choose voice"
 #. placeholder {0}: choice.name
 #. placeholder {1}: choice.source
 #. placeholder {2}: choiceId(choice)
-#: src/components/projects/character-voice-picker.tsx
+#: src/components/projects/voice-combobox.tsx
 msgid "选择音色「{0}」，来源：{1}，ID：{2}"
 msgstr "Select voice “{0}”, source: {1}, ID: {2}"
 
@@ -15504,7 +15571,7 @@ msgstr "Regenerate"
 #~ msgid "重新生成音频"
 #~ msgstr "Regenerate audio"
 
-#: src/components/projects/character-voice-assignment.tsx
+#: src/components/projects/character-voice-picker.tsx
 msgid "重新确认"
 msgstr "Reconfirm"
 
@@ -15624,6 +15691,10 @@ msgstr "Read again and discard this voice’s drafts"
 msgid "重新读取并放弃草稿"
 msgstr "Reload and discard draft"
 
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "重新读取旁白"
+msgstr "Reload narrator"
+
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "重新读取模型"
 msgstr "Reload models"
@@ -15673,6 +15744,10 @@ msgstr "Reload voice gender"
 #: src/components/projects/prepare-narrator.tsx
 msgid "重新读取音色"
 msgstr "Reload voices"
+
+#: src/components/projects/chapter-audio-settings.tsx
+msgid "重新读取音色库"
+msgstr "Reload voice library"
 
 #: src/components/projects/playback-queue.tsx
 #~ msgid "重新读取章节"

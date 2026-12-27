@@ -116,7 +116,6 @@ export async function prepareAhead(
       projectId,
       firstChapterId: range.chapterId,
       target: { kind: "prepare_range", count: range.count },
-      narrator: settings.preferences.voice,
       configuration: configurations.get(projectId) ?? null,
     });
   }

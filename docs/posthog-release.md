@@ -21,6 +21,6 @@
 
 2026-12-27 在完整 Vite 构建中，Rolldown 输出了一个没有相邻映射的运行时辅助文件。假设每个 JS 都有映射会让整批处理退回原始文件。只注入成对文件，运行时文件原样分发并参与整体摘要。详见[联调记录](../openspec/changes/operate-desktop-posthog/validation.md)。
 
-运行 `python3 -B -m unittest discover -s .github/scripts -p test_posthog_release.py`。测试使用合成文件与模拟回执。另以 Vite 小样例和本机 hog 的 `--dry-run` 检查隐藏映射与命令参数。真实 OIDC、上传、发布标注、双平台安装包与脱敏异常还原仍需在授权发行时验收。
+运行 `python3 -B -m unittest discover -s .github/scripts -p test_posthog_release.py`。测试使用合成文件与模拟回执。另以 Vite 小样例和本机 hog 的 `--dry-run` 检查隐藏映射与命令参数。[0.2.0 正式发行](../openspec/changes/release-desktop-app/validation.md)已验证 GitHub OIDC、33 个分块上传、双平台打包和发布标注。线上异常还原仍待真实事件确认。
 
 参考 [hog CLI 与 OIDC](https://posthog.com/docs/cli)、[源码映射](https://posthog.com/docs/error-tracking/upload-source-maps/cli)、[错误追踪版本](https://posthog.com/docs/error-tracking/releases)和[标注 API](https://posthog.com/docs/api/annotations)。

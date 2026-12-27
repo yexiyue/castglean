@@ -71,6 +71,7 @@ pub(super) struct Record {
     pub settings_save_failed: bool,
     pub device: Option<ChapterAudioDeviceChoice>,
     pub narrator: Option<VoiceRef>,
+    pub narrator_route: Option<crate::voice_binding::CloneRoute>,
     pub configuration: Option<Configuration>,
 }
 #[derive(Clone, Serialize, specta::Type)]
@@ -99,6 +100,18 @@ pub(super) const fn record_version() -> u32 {
 }
 
 impl Record {
+    pub(super) async fn capture_narrator(
+        &mut self,
+        db: &impl ConnectionTrait,
+    ) -> Result<(), super::Error> {
+        let binding = crate::voice_binding::narrator_binding(db, &self.project)
+            .await
+            .map_err(|_| super::Error::ReadFailed)?;
+        self.narrator_route = binding.as_ref().and_then(|b| b.clone_route.clone());
+        self.narrator = binding.and_then(|b| b.voice);
+        Ok(())
+    }
+
     pub async fn view(&self, db: &impl ConnectionTrait) -> anyhow::Result<ListeningBatch> {
         let ids: Vec<_> = self
             .items
@@ -225,6 +238,7 @@ mod tests {
             settings_save_failed: true,
             device: None,
             narrator: None,
+            narrator_route: None,
             configuration: None,
             items: [
                 ChapterStage::Reused,

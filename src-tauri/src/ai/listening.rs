@@ -27,7 +27,6 @@ impl Execution<'_> {
                 audio::batch::BatchTarget::BookRange { count }
             },
             request_id: self.lease.run_id().into(),
-            narrator: None,
             configuration: serde_json::from_value(row.configuration)
                 .map_err(|_| RunFailure::StorageFailed)?,
         };

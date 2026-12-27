@@ -20,7 +20,6 @@ const workspace: QueueWorkspace = {
     title: `Chapter ${index + 1}`,
   })),
   mode: "narrator",
-  narrator: null,
   settingsReady: true,
   configuration: null,
 };

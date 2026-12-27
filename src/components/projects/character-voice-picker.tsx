@@ -1,33 +1,34 @@
+import { CloneModelSelect } from "./clone-model-select";
+import { useCloneRecommendation } from "@/hooks/use-clone-recommendation";
+import { cloneModelOptions } from "@/lib/voice-assignment";
+import { useWorkspaceState } from "@/lib/desktop-session";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Fragment, type JSX, type ReactNode } from "react";
-import { AppState } from "@/components/app-state";
-import { LibraryIcon } from "@/components/icons";
-import { ModelLogo } from "@/components/models/model-logo";
+import { useState, type JSX, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  Combobox,
-  ComboboxCollection,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxLabel,
-  ComboboxList,
-  ComboboxSeparator,
-  ComboboxTrigger,
-} from "@/components/ui/combobox";
-import { LibraryVoiceName } from "@/components/voices/library-voice-name";
+  VoiceCombobox,
+  choiceId,
+  type VoiceChoice,
+  type VoiceGroup,
+} from "./voice-combobox";
+import { modelId } from "@/lib/models";
 import { StudioJobs } from "@/components/voices/studio-jobs";
 import { useVoicePlayer } from "@/components/voices/voice-player";
 import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
-import type { LibraryVoice, ModelEntry, VoiceRef } from "@/lib/bindings";
-import { useWorkspaceState } from "@/lib/desktop-session";
+import type {
+  ChapterAudioDeviceChoice,
+  CloneRoute,
+  LibraryVoice,
+  ModelEntry,
+  VoiceRef,
+} from "@/lib/bindings";
+
 import { playVoiceRef, sameVoice } from "@/lib/voice-audition";
 
 interface CharacterVoicePickerProps {
   libraryVoices: LibraryVoice[];
+  libraryLoading?: boolean;
   models: ModelEntry[];
   busy: boolean;
   studio: VoiceStudio;
@@ -38,32 +39,22 @@ interface CharacterVoicePickerProps {
   modelsLoading: boolean;
   modelsError: boolean;
   onModelsRetry: () => void;
-  production?: boolean;
+  route?: CloneRoute | null;
+  device?: ChapterAudioDeviceChoice | null;
+  invalid?: boolean;
+  suggested?: boolean;
+  onDraftChange?: (dirty: boolean) => void;
   secondaryAction?: ReactNode;
-  selectImmediately?: boolean;
-  onAudition?: (voice: VoiceRef) => void;
+  onAudition?: (voice: VoiceRef, clone?: ModelEntry) => void;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onPick: (voice: VoiceRef) => void;
-}
-
-type VoiceChoice = {
-  key: string;
-  voice: VoiceRef;
-  name: string;
-  source: string;
-  description?: string;
-  playable: boolean;
-  transcript?: string;
-};
-
-function choiceId(choice: VoiceChoice) {
-  return choice.voice.kind === "library" ? choice.voice.id : choice.voice.voice;
+  onPick: (voice: VoiceRef, clone?: ModelEntry) => void;
 }
 
 export function CharacterVoicePicker({
   libraryVoices,
+  libraryLoading = false,
   models,
   busy,
   studio,
@@ -74,9 +65,12 @@ export function CharacterVoicePicker({
   modelsLoading,
   modelsError,
   onModelsRetry,
-  production = false,
+  route,
+  device,
+  invalid,
+  suggested,
+  onDraftChange,
   secondaryAction,
-  selectImmediately = false,
   onAudition,
   open,
   defaultOpen,
@@ -85,32 +79,34 @@ export function CharacterVoicePicker({
 }: CharacterVoicePickerProps): JSX.Element {
   const { t } = useLingui();
   const player = useVoicePlayer();
-  const draftKey = `voicePicker:${production ? "chapter" : "character"}:${targetKey}`;
-  const [chosen, setChosen] = useWorkspaceState<VoiceRef | null>(
-    workspaceId,
-    `${draftKey}:choice`,
-    current,
-  );
-  const presets = useOrderedVoiceModels(models).filter(
+  // Only the character directory keeps a per-target audition draft across navigation.
+  const [session, setSession] = useWorkspaceState<{
+    voice: VoiceRef | null;
+    model: string | null;
+  }>(workspaceId, JSON.stringify(["voicePicker", targetKey, current, route]), {
+    voice: null,
+    model: null,
+  });
+  const [local, setLocal] = useState<typeof session>({
+    voice: null,
+    model: null,
+  });
+  const [{ voice: chosen, model }, setDraft] = onAudition
+    ? ([local, setLocal] as const)
+    : ([session, setSession] as const);
+  const ordered = useOrderedVoiceModels(models);
+  const presets = ordered.filter(
     (entry) => entry.voice_catalog.length > 0 && entry.resource === "Ready",
   );
-  const library: VoiceChoice[] = production
-    ? []
-    : libraryVoices.map((voice) => ({
-        key: JSON.stringify(["library", voice.id]),
-        voice: { kind: "library", id: voice.id },
-        name: voice.name,
-        source: t`本地音色库`,
-        description: voice.description ?? undefined,
-        transcript: voice.transcript,
-        playable: true,
-      }));
-  type VoiceGroup = {
-    id: string;
-    name: string;
-    backend?: string;
-    items: VoiceChoice[];
-  };
+  const library: VoiceChoice[] = libraryVoices.map((voice) => ({
+    key: JSON.stringify(["library", voice.id]),
+    voice: { kind: "library", id: voice.id },
+    name: voice.name,
+    source: voice.origin?.kind === "official" ? t`官方音色` : t`我的音色`,
+    description: voice.description ?? undefined,
+    asset: voice,
+    playable: true,
+  }));
   const groups: VoiceGroup[] = presets.map((entry) => ({
     id: `${entry.backend}/${entry.model}`,
     name: entry.name,
@@ -131,173 +127,96 @@ export function CharacterVoicePicker({
       }),
     ),
   }));
-  if (library.length > 0) {
-    groups.unshift({ id: "library", name: t`本地音色库`, items: library });
+  for (const name of [t`官方音色`, t`我的音色`]) {
+    const items = library.filter((item) => item.source === name);
+    if (items.length) groups.unshift({ id: name, name, items });
   }
   const all = groups.flatMap((group) => group.items);
-  const selection = selectImmediately ? current : chosen;
+  const selection = chosen ?? current;
   const selected = selection
     ? all.find((choice) => sameVoice(choice.voice, selection))
     : undefined;
+  const same = !!selected && !!current && sameVoice(selected.voice, current);
+  const saved = same && route ? modelId(route) : null;
+  const asset = selected?.asset;
+  const selectedModel = model ?? saved;
+  const { recommended } = useCloneRecommendation(
+    selectedModel ? null : asset?.duration,
+  );
+  const options = cloneModelOptions(
+    ordered,
+    asset,
+    device,
+    selectedModel,
+    recommended,
+  );
+  const { canApply, active } = options;
+  const clone = options.current?.entry;
+  const readingSelection =
+    !selected &&
+    current &&
+    (current.kind === "library" ? libraryLoading : modelsLoading);
   const alreadyBound =
-    !!selected && !!current && sameVoice(selected.voice, current);
+    same &&
+    !(suggested && chosen) &&
+    !invalid &&
+    (!asset || (!!saved && active === saved));
+  function reset() {
+    setDraft({ voice: null, model: null });
+    onDraftChange?.(false);
+  }
   function auditionScope(choice: VoiceChoice): string {
     return JSON.stringify([
       "character-catalog",
       workspaceId,
       targetKey,
       choice.key,
+      choice.asset ? active : null,
     ]);
   }
-  function preview(choice: VoiceChoice) {
-    if (choice.voice.kind === "library") {
-      const id = choice.voice.id;
-      void studio.run(() =>
-        player.playReference(id, choice.name, choice.transcript),
-      );
-    } else if (onAudition) {
-      onAudition(choice.voice);
-    } else {
-      playVoiceRef({
-        voice: choice.voice,
-        studio,
-        player,
-        models,
-        scope: auditionScope(choice),
-      });
-    }
+  function playReference({ id, name, transcript }: LibraryVoice) {
+    void studio.run(() => player.playReference(id, name, transcript));
   }
+
+  function audition(choice: VoiceChoice) {
+    if (onAudition) return onAudition(choice.voice, clone);
+    playVoiceRef({
+      voice: choice.voice,
+      studio,
+      player,
+      models,
+      clone,
+      scope: auditionScope(choice),
+    });
+  }
+
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      {/* Keep the popup query independent of selection updates during playback. */}
-      <Combobox
-        items={groups}
-        defaultInputValue=""
-        value={selected ?? null}
+      <VoiceCombobox
+        groups={groups}
+        selected={selected}
+        triggerLabel={
+          readingSelection
+            ? t`正在读取音色…`
+            : !onAudition && same && !invalid
+              ? t`更换音色`
+              : undefined
+        }
+        current={current}
         open={open}
         defaultOpen={defaultOpen}
         onOpenChange={onOpenChange}
-        onValueChange={(choice) => {
-          if (!selectImmediately) setChosen(choice?.voice ?? null);
-          else if (choice?.playable) onPick(choice.voice);
-        }}
-        itemToStringLabel={(choice) => choice.name}
-        isItemEqualToValue={(item, value) => item.key === value.key}
-        filter={(choice: VoiceChoice, query) =>
-          `${choice.name} ${choice.source} ${choiceId(choice)} ${choice.description ?? ""}`
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase())
+        disabled={
+          busy || (groups.length === 0 && (modelsLoading || modelsError))
         }
-      >
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <ComboboxTrigger
-            render={
-              <Button
-                variant="outline"
-                className={
-                  production && selectImmediately
-                    ? "min-w-0 flex-1 justify-between"
-                    : "max-w-[min(100%,24rem)] min-w-0"
-                }
-              />
-            }
-            aria-label={t`选择音色`}
-            title={selected?.name}
-            disabled={
-              busy || (groups.length === 0 && (modelsLoading || modelsError))
-            }
-          >
-            <span className="min-w-0 truncate">
-              {production &&
-              selectImmediately &&
-              current?.kind === "library" ? (
-                <LibraryVoiceName id={current.id} />
-              ) : !selectImmediately &&
-                current &&
-                (!selected || alreadyBound) ? (
-                t`更换音色`
-              ) : (
-                (selected?.name ?? t`选择音色`)
-              )}
-            </span>
-          </ComboboxTrigger>
-          {production && selectImmediately && selected && (
-            <Button
-              size="default"
-              variant="outline"
-              disabled={busy || !selected.playable}
-              aria-label={t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-              onClick={() => preview(selected)}
-            >
-              <Trans comment="合成一段用于试听的声音">生成试听</Trans>
-            </Button>
-          )}
-          {secondaryAction}
-        </div>
-        <ComboboxContent
-          aria-label={t`选择音色`}
-          className="flex flex-col data-[slot=combobox-content]:w-[max(22rem,var(--anchor-width))] data-[slot=combobox-content]:min-w-0 *:data-[slot=input-group]:m-2 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:shrink-0"
-        >
-          <ComboboxInput
-            showTrigger={false}
-            aria-label={t`搜索音色`}
-            placeholder={t`搜索音色名称或 ID`}
-          />
-          <ComboboxEmpty className="px-2">
-            <AppState
-              kind={groups.length > 0 ? "search" : "empty"}
-              compact
-              className="min-h-32"
-              title={
-                groups.length > 0
-                  ? t`没有匹配的音色。`
-                  : t`没有可选择的音色，请在音色中心或模型中心准备。`
-              }
-            />
-          </ComboboxEmpty>
-          <ComboboxList className="min-h-0 scroll-py-2 p-2">
-            {(group: VoiceGroup, index: number) => (
-              <Fragment key={group.id}>
-                {index > 0 && <ComboboxSeparator className="mx-0 my-2" />}
-                <ComboboxGroup items={group.items}>
-                  <ComboboxLabel className="mb-1 flex items-center gap-2 py-1 font-medium">
-                    {group.backend ? (
-                      <ModelLogo backend={group.backend} size="sm" />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="flex size-6 shrink-0 items-center justify-center"
-                      >
-                        <LibraryIcon className="size-4" />
-                      </span>
-                    )}
-                    <span className="min-w-0 wrap-anywhere">{group.name}</span>
-                  </ComboboxLabel>
-                  <ComboboxCollection>
-                    {(choice: VoiceChoice) => (
-                      <ComboboxItem
-                        key={choice.key}
-                        value={choice}
-                        aria-label={t`选择音色「${choice.name}」，来源：${choice.source}，ID：${choiceId(choice)}`}
-                        className="min-h-8 pl-5"
-                      >
-                        <span className="min-w-0 wrap-anywhere">
-                          {choice.name}
-                          {choice.description && (
-                            <span className="block text-xs text-muted-foreground">
-                              {choice.description}
-                            </span>
-                          )}
-                        </span>
-                      </ComboboxItem>
-                    )}
-                  </ComboboxCollection>
-                </ComboboxGroup>
-              </Fragment>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
+        secondaryAction={secondaryAction}
+        onChoice={(voice) => {
+          setDraft({ voice, model: null });
+          onDraftChange?.(
+            !!suggested || !current || !sameVoice(current, voice),
+          );
+        }}
+      />
       {modelsLoading && (
         <p role="status" className="text-xs text-muted-foreground">
           <Trans>正在校验模型资源…</Trans>
@@ -311,14 +230,8 @@ export function CharacterVoicePicker({
           </Button>
         </div>
       )}
-      {selected && (production || !alreadyBound) && (
-        <div
-          className={
-            production && selectImmediately
-              ? "flex min-w-0 flex-col gap-1"
-              : "flex min-w-0 flex-col gap-2 border-t pt-2"
-          }
-        >
+      {selected && (onAudition || asset || !alreadyBound) && (
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="text-xs wrap-anywhere text-muted-foreground">
             {selected.source}
             {all.some(
@@ -330,33 +243,76 @@ export function CharacterVoicePicker({
               ? ` · ${choiceId(selected)}`
               : null}
           </p>
-          {!(production && selectImmediately) && (
-            <div className="flex flex-wrap items-center gap-2">
+          {asset && !modelsLoading && !modelsError && (
+            <CloneModelSelect
+              asset={asset}
+              options={options}
+              busy={busy}
+              saved={saved}
+              onReady={onModelsRetry}
+              onChange={(value) => {
+                setDraft({ voice: chosen, model: value });
+                onDraftChange?.(!same || value !== saved);
+              }}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {asset && (onAudition || !same) && (
               <Button
                 size="sm"
                 variant="outline"
-                disabled={busy || !selected.playable}
-                aria-label={t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-                onClick={() => preview(selected)}
+                disabled={busy}
+                onClick={() => playReference(asset)}
               >
-                {production ? (
-                  <Trans comment="合成一段用于试听的声音">生成试听</Trans>
-                ) : (
-                  <Trans>试听</Trans>
-                )}
+                <Trans>听参考录音</Trans>
               </Button>
-              {!selectImmediately && (
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={
+                asset
+                  ? undefined
+                  : t`试听音色「${selected.name}」，来源：${selected.source}，ID：${choiceId(selected)}`
+              }
+              disabled={busy || !selected.playable || !canApply}
+              onClick={() => audition(selected)}
+            >
+              {onAudition || asset ? (
+                <Trans>生成试听</Trans>
+              ) : (
+                <Trans>试听</Trans>
+              )}
+            </Button>
+            {!alreadyBound && (
+              <>
                 <Button
                   size="sm"
-                  disabled={busy || alreadyBound}
+                  disabled={busy || !canApply}
                   aria-label={t`将「${selected.name}」绑定给「${targetLabel}」，来源：${selected.source}，ID：${choiceId(selected)}`}
-                  onClick={() => onPick(selected.voice)}
+                  onClick={() => onPick(selected.voice, clone)}
                 >
-                  <Trans>绑定</Trans>
+                  {invalid && same ? (
+                    <Trans>重新确认</Trans>
+                  ) : onDraftChange ? (
+                    <Trans>应用到本书</Trans>
+                  ) : (
+                    <Trans>绑定</Trans>
+                  )}
                 </Button>
-              )}
-            </div>
-          )}
+                {(chosen || model) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={reset}
+                  >
+                    <Trans>取消</Trans>
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
           {!selected.playable && (
             <p className="w-full text-xs text-muted-foreground">
               <Trans>此模型没有可用的试听设备。</Trans>
@@ -364,7 +320,7 @@ export function CharacterVoicePicker({
           )}
         </div>
       )}
-      {!onAudition && selected?.voice.kind === "preset" && (
+      {!onAudition && selected && (
         <StudioJobs
           studio={studio}
           scope={auditionScope(selected)}

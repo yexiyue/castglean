@@ -14,7 +14,7 @@ async function expectFullHitArea(page, button) {
 }
 
 test("book narration settings follow chapters and survive reopening the book", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1");
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1&persistBindings=1");
   const settings = page.getByRole("button", { name: "本书音频设置", exact: true });
   await settings.hover();
   await expect(page.getByRole("tooltip")).toContainText("选择旁白音色，或切换多角色朗读。");
@@ -54,6 +54,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await dialog.getByRole("radio", { name: "Metal" }).check();
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: /Bella/ }).last().click();
+  await dialog.getByText("应用到本书").click();
   await dialog.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
   await expect(page.getByRole("button", {name:"分析角色并播放",exact:true})).toHaveCount(1);
@@ -77,7 +78,7 @@ test("book narration settings follow chapters and survive reopening the book", a
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "开始听", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.fixture.calls.find(c => c.command === "chapter_audio_start")?.args.input))
-    .toEqual({ mode: "narrator", device: "metal", voice: expect.objectContaining({ model: "other", voice: "af_bella" }) });
+    .toEqual({ mode: "narrator", device: "metal" });
 });
 
 test("automatic style links to the shared model center without starting downloads or analysis", async ({ page }) => {
@@ -380,3 +381,49 @@ for (const language of ["zh", "en"]) {
     ))).toBe(false);
   });
 }
+
+test("book narrator commits clone and model together and cancels drafts", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&auditionForm=1&persistBindings=1&voiceAudition=1");
+  const open = page.getByRole("button", {name:"本书音频设置",exact:true});
+  await open.click();
+  const dialog=page.getByRole("dialog");
+  const voices=dialog.getByRole("combobox",{name:"选择音色"});
+  await voices.click();
+  await page.getByRole("option",{name:/山风/}).click();
+  const model=dialog.getByRole("combobox",{name:"朗读模型"});
+  await model.selectOption("kokoro/other");
+  await dialog.getByText("取消",{exact:true}).click();
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
+  await voices.click();
+  await page.getByRole("option",{name:/山风/}).click();
+  await model.selectOption("kokoro/other");
+  await dialog.getByRole("button",{name:"生成试听",exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.calls.find(c=>c.command==="start_voice_job")?.args.request)).toMatchObject({
+    kind:"audition",voice:{kind:"library",id:"fixture-voice"},model:"other"
+  });
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
+  await dialog.getByText("应用到本书").click();
+  await expect.poll(()=>page.evaluate(()=>window.fixture.narratorBinding)).toMatchObject({
+    voice:{kind:"library",id:"fixture-voice"}, cloneRoute:{backend:"kokoro",model:"other"}
+  });
+  await expect(model).toHaveValue("kokoro/other");
+  await dialog.getByRole("radio",{name:"多角色"}).check();
+  await expect(voices).toContainText("山风");
+  await expect(model).toHaveValue("kokoro/other");
+  await page.reload();
+  await open.click();
+  await expect(model).toHaveValue("kokoro/other");
+});
+
+test("an unavailable clone cannot submit a voice-only binding", async ({page})=>{
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
+  await page.getByRole("button",{name:"本书音频设置",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("combobox",{name:"选择音色"}).click();
+  await page.getByRole("option",{name:/山风/}).click();
+  await expect(dialog.getByText("应用到本书")).toBeDisabled();
+  await expect(dialog.getByRole("button",{name:"生成试听",exact:true})).toBeDisabled();
+  await expect(dialog.getByText(/请在模型中心准备/)).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"听参考录音"})).toBeEnabled();
+  expect(await page.evaluate(()=>window.fixture.bindingWrites)).toBe(0);
+});

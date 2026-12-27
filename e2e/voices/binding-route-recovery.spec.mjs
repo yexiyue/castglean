@@ -109,10 +109,10 @@ try {
   await failurePanel.getByRole("button", { name: "重新读取声音设置" }).click();
   await failurePanel.getByText("未能确认声音设置，请重新读取后核对。").waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.bindingWrites), 0);
-  await page.goto(route);
+  await page.goto(route+"&roleVoices=1");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   await page.getByRole("combobox", { name: "选择音色", exact: true }).click();
-  await page.getByRole("option", { name: "选择音色「山风」，来源：本地音色库，ID：fixture-voice" }).click();
+  await page.getByRole("option", { name: "选择音色「山风」，来源：我的音色，ID：fixture-voice" }).click();
   await page.getByRole("button", { name: /将「山风」绑定给「旁白」/ }).click();
   const unbind = page.getByRole("button", { name: "解绑", exact: true });
   await page.waitForFunction((button) => !button.disabled, await unbind.elementHandle());

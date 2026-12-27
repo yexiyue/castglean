@@ -190,6 +190,8 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
     };
     let strict = audio::ChapterAudioInput::MultiRole { device: None };
     let listening = || audio::ChapterAudioInput::Listening {
+        mode: audio::ChapterAudioMode::MultiRole,
+        route: None,
         device: None,
         narrator: Some(preferred.clone()),
     };

@@ -239,7 +239,7 @@ impl Batch {
         // Keep expensive model work outside the catalog lock. The file may
         // have been replaced by the time we publish the result.
         let ((asset, wav), previous, needed, compare) = {
-            let _read = state.lock_catalog().map_err(|_| anyhow::anyhow!("busy"))?;
+            let _read = super::lock_catalog();
             let asset = state.library.get(id)?;
             let previous = state.analysis.get(asset.fingerprint());
             let mut needed = previous.map_or([true, true], VoiceAnalysis::needs);
@@ -276,7 +276,7 @@ impl Batch {
             row.ecapa_v1 = comparator.as_ref().ok().and_then(|c| c.measure(&wav).ok());
             complete &= row.ecapa_v1.is_some();
         }
-        let _read = state.lock_catalog().map_err(|_| anyhow::anyhow!("busy"))?;
+        let _read = super::lock_catalog();
         anyhow::ensure!(state.library.get(id)?.fingerprint() == asset.fingerprint());
         state.analysis.save(asset.fingerprint(), row)?;
         Ok(complete)

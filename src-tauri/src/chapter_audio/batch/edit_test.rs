@@ -10,7 +10,6 @@ fn request(count: u32) -> BatchRequest {
         request_id: "batch".into(),
         target: BatchTarget::PrepareRange { count },
         configuration: None,
-        narrator: None,
     }
 }
 
@@ -226,6 +225,35 @@ async fn skip_is_scoped_to_current_and_clear_preserves_only_ready_media() {
     assert_eq!(ids(&plan), ["c1"]);
     assert_eq!((view.ready, view.total, view.failed), (1, 1, 0));
     assert_eq!(view.chapters[0].run_id.as_deref(), Some("audio"));
+}
+
+#[tokio::test]
+async fn only_a_finished_queue_refreshes_the_narrator_when_retrying() {
+    let (_root, db, mut batch) = fixture(2).await;
+    // The project has since unbound the narrator frozen into this batch.
+    batch.narrator = Some(crate::voice_binding::VoiceRef::Library { id: "old".into() });
+    batch.narrator_route = Some(crate::voice_binding::CloneRoute {
+        backend: "indextts".into(),
+        model: "2.5".into(),
+        revision: "rev".into(),
+        fingerprint: "a".repeat(64),
+    });
+    batch.items[0].chapter.stage = ChapterStage::Failed;
+    batch.items[0].chapter.error = Some("narrator_changed".into());
+    let (active, _) = commit(&db, &batch, BatchEdit::RetryFailed, Some(1))
+        .await
+        .unwrap();
+    assert_eq!(active.narrator, batch.narrator);
+    assert_eq!(active.narrator_route, batch.narrator_route);
+
+    batch.status = BatchStatus::Finished;
+    batch.items[1].chapter.stage = ChapterStage::Completed;
+    let (restarted, view) = commit(&db, &batch, BatchEdit::RetryFailed, None)
+        .await
+        .unwrap();
+    assert!(restarted.narrator.is_none() && restarted.narrator_route.is_none());
+    assert_eq!(view.chapters[0].stage, ChapterStage::Queued);
+    assert_eq!(view.chapters[1].stage, ChapterStage::Completed);
 }
 
 #[tokio::test]

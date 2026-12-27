@@ -34,11 +34,8 @@ import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
 import { referenceLimit, supportsReference } from "@/lib/reference-duration";
 import { cn } from "@/lib/utils";
-import {
-  AUDITION_TEXT,
-  playVoiceRef,
-  presetPlayable,
-} from "@/lib/voice-audition";
+import { auditionDevice } from "@/lib/voice-assignment";
+import { playVoiceRef, presetPlayable } from "@/lib/voice-audition";
 import { CharacterDetailSection as Section } from "./character-detail-section";
 import { CharacterVoicePicker } from "./character-voice-picker";
 
@@ -142,14 +139,6 @@ export function CharacterVoiceAssignment({
   const [usage, setUsage] = useState<TargetUsageView | null>(null);
   const voice = binding?.voice ?? null;
   const origin = binding?.origin;
-  const cloneModels = models.filter(
-    (entry) =>
-      entry.capabilities.reference_cloning &&
-      entry.resource === "Ready" &&
-      entry.available_devices.some(
-        (device) => device === "Cpu" || device === "Metal",
-      ),
-  );
   const route = binding?.cloneRoute;
   const operations = useBindingOperations(projectId);
   const invalid = voice && binding?.validity && binding.validity !== "valid";
@@ -179,6 +168,12 @@ export function CharacterVoiceAssignment({
   }>();
   const pending = versions && draft?.set === versions ? draft : undefined;
   const selectedModel = pending?.model ?? (route && modelId(route));
+  const cloneModels = models.filter(
+    (entry) =>
+      entry.capabilities.reference_cloning &&
+      entry.resource === "Ready" &&
+      auditionDevice(entry),
+  );
   const currentClone = cloneModels.findIndex(
     (entry) => modelId(entry) === selectedModel,
   );
@@ -203,15 +198,17 @@ export function CharacterVoiceAssignment({
   const designScope = JSON.stringify(["character-design", projectId, target]);
   const catalogBlock = (
     <CharacterVoicePicker
-      key={targetKey}
+      key={boundAuditionScope}
+      route={route}
+      invalid={!!invalid}
       libraryVoices={libraryVoices}
       models={models}
       busy={busy || modelsLoading}
       studio={studio}
-      current={invalid ? null : voice}
+      current={voice}
       targetLabel={title}
       workspaceId={projectId}
-      targetKey={targetKey}
+      targetKey={JSON.stringify([targetKey, binding?.revision])}
       modelsLoading={modelsLoading}
       modelsError={modelsError}
       onModelsRetry={onModelsRetry}
@@ -241,7 +238,7 @@ export function CharacterVoiceAssignment({
           </Button>
         </>
       }
-      onPick={(picked) => onBindVoice(target, picked)}
+      onPick={(picked, clone) => onBindVoice(target, picked, clone)}
     />
   );
 
@@ -269,11 +266,6 @@ export function CharacterVoiceAssignment({
             {automatic && (
               <p className="text-xs text-muted-foreground">
                 {automaticBasisNote(target, automatic)}
-              </p>
-            )}
-            {!invalid && origin?.origin === "manual" && (
-              <p className="text-xs text-muted-foreground">
-                <Trans>人工绑定 · 不会自动更换</Trans>
               </p>
             )}
           </div>
@@ -369,7 +361,7 @@ export function CharacterVoiceAssignment({
           </Button>
         </div>
       )}
-      {library && !loading && !failed && (
+      {library && versions && (
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Trans>朗读模型</Trans>
           <NativeSelect
@@ -383,15 +375,11 @@ export function CharacterVoiceAssignment({
             onChange={(event) => {
               const choice = cloneModels[Number(event.target.value)];
               if (!choice) return;
-              if (versions) {
-                setDraft({
-                  set: versions,
-                  model: modelId(choice),
-                  emotions: false,
-                });
-              } else {
-                onBindVoice(target, library, choice);
-              }
+              setDraft({
+                set: versions,
+                model: modelId(choice),
+                emotions: false,
+              });
             }}
           >
             <option value={-1} disabled>
@@ -414,47 +402,6 @@ export function CharacterVoiceAssignment({
               </option>
             ))}
           </NativeSelect>
-          {legacy && currentClone >= 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || modelsLoading || modelsError}
-              onClick={() => {
-                const model = cloneModels[currentClone];
-                const device = model.available_devices.find(
-                  (d) => d === "Metal" || d === "Cpu",
-                );
-                if (!device) return;
-                void studio.start(
-                  {
-                    kind: "audition",
-                    backend: model.backend,
-                    model: model.model,
-                    device,
-                    voice: library,
-                    text: AUDITION_TEXT,
-                    style: null,
-                  },
-                  null,
-                  boundAuditionScope,
-                );
-              }}
-            >
-              <Trans>试听朗读</Trans>
-            </Button>
-          )}
-          {legacy && currentClone >= 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || modelsLoading || modelsError}
-              onClick={() =>
-                onBindVoice(target, library, cloneModels[currentClone])
-              }
-            >
-              <Trans>重新确认</Trans>
-            </Button>
-          )}
         </div>
       )}
       {library && versions && (
@@ -524,7 +471,7 @@ export function CharacterVoiceAssignment({
           )}
         </>
       )}
-      {(voice?.kind === "preset" || (legacy && currentClone >= 0)) && (
+      {voice?.kind === "preset" && (
         <StudioJobs
           studio={studio}
           scope={boundAuditionScope}

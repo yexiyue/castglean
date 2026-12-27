@@ -75,3 +75,7 @@ SDK 的 regenerate 会先从界面移除最后一个助手。宿主历史不允�
 依赖树只有 SQLx 0.9.0 / libsqlite3-sys 0.37.0 一套 SQLite native link，SeaORM 与 Apalis SQLite 共用该驱动。来源摘要 DTO 已放回 project/query.rs，正文页放 project/text.rs，导入预览放 selection.rs；旧导入 types.rs 删除，绑定协议形状保持不变。
 
 不承诺 token 级崩溃恢复、任意断电无损、退出后继续运行、真实模型语义质量或其他平台/发布包性能。6 项既有 ignored 涉及真实下载、原生凭据、网关或准备好的模型条件，普通回归不自动执行。此记录不替代任务勾选、用户授权或后续章节音频制作验收。
+
+## 2026-12-27 Windows 单元测试程序
+
+CastGlean 0.2.0 后，Rust 1.99.0 MSVC，TaleChime c9c5f21。上文的 `rustc-link-arg-tests` 覆盖了 specta_export 集成测试，但本机 `cargo test --lib` 生成的程序仍以 0xc0000139 退出。用 Windows SDK 的 mt.exe 给同目录中的测试程序副本嵌入 [windows-test.manifest](../../../src-tauri/windows-test.manifest) 的 1 号清单后，可枚举并执行 843 项测试，无需改系统设置。另有 Qwen 参考缓存测试在默认临时目录返回系统错误 3，仅为测试进程指定较短的 TMP 和 TEMP 目录后通过。未查明失败路径的确切长度边界。副本运行结果为 812 通过、31 忽略，未证明 Cargo 默认启动路径已修复。

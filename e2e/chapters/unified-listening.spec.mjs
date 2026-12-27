@@ -143,6 +143,11 @@ for (const late of [false, true]) {
       await expect(surface.getByRole("alert")).toHaveText("缺少可用音色");
     }
     await expect(bar.getByRole("button", { name: "查看模型中心" })).toBeVisible();
+    await page.evaluate(() => window.fixture.checkpointListening("failed", "narrator_changed"));
+    for (const surface of [card, bar]) {
+      await expect(surface.getByRole("alert")).toHaveText("旁白已更改，批次结束后可用新配音重试");
+    }
+    await expect(bar.getByRole("button", { name: "查看模型中心" })).toHaveCount(0);
   });
 }
 

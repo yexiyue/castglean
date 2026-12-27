@@ -173,7 +173,7 @@ test("another book language moves unsuitable models out of the order", async ({ 
   await page.close();
 });
 
-test("the model center and narration settings lead to the speech section and return focus", async ({ flowBrowser: browser }) => {
+test("the model center opens speech preferences while book settings focus on voice selection", async ({ flowBrowser: browser }) => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   await page.goto(`${MODELS}&listenDownload=1`);
   await page.getByRole("button", { name: "Kokoro", exact: true }).waitFor();
@@ -191,13 +191,8 @@ test("the model center and narration settings lead to the speech section and ret
   await book.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   await book.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const dialog = book.getByRole("dialog", { name: "本书音频设置" });
-  await dialog.getByRole("button", { name: "模型优先级", exact: true }).click();
-  await expect(book).toHaveURL(inSpeech);
-  await expect(book.locator('[data-slot="settings-content"]').getByRole("heading", { name: "朗读", exact: true })).toBeFocused();
-  await book.getByRole("button", { name: "退出设置", exact: true }).click();
-  await expect(book).toHaveURL((url) => url.pathname.startsWith("/project/"));
-  // 入口所在的弹层已经关闭，焦点回到弹层的触发按钮。
-  await expect(book.getByRole("button", { name: "本书音频设置", exact: true })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "模型优先级" })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox",{name:"选择音色"})).toBeVisible();
   assert.deepEqual(await book.evaluate(() => window.fixture.unexpected), []);
   await book.close();
 });

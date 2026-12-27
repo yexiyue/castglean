@@ -20,11 +20,20 @@ use std::{path::PathBuf, sync::Mutex};
 use talechime::VoiceLibrary;
 use tauri::Manager;
 
+/// The SDK takes a non-waiting file lock even for reads. The host and engine
+/// open separate handles to one process-wide library. Guard only synchronous
+/// library access, never model loading, inference, or an await.
+pub(crate) fn lock_catalog() -> std::sync::MutexGuard<'static, ()> {
+    static READS: Mutex<()> = Mutex::new(());
+    READS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 pub(crate) struct VoiceState {
     library: VoiceLibrary,
     analysis: analysis::Store,
     official_download: official::Download,
-    catalog_reads: Mutex<()>,
     // Local session only. Never imported from a voice package or restored on restart.
     permissions: Mutex<std::collections::BTreeMap<String, (String, PersonalCasting)>>,
     /// Serializes binding validation/publication with library deletion.
@@ -57,6 +66,7 @@ impl VoiceState {
         let id = id.to_owned();
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<VoiceState>();
+            let _read = lock_catalog();
             let asset = state.library.get(&id).ok()?;
             (!asset.transcript().trim().is_empty()).then_some(asset)
         })
@@ -74,7 +84,6 @@ impl VoiceState {
             official_download: Default::default(),
             analysis: analysis::Store::new(cache),
             library: VoiceLibrary::open(root).map_err(VoiceError::from)?,
-            catalog_reads: Mutex::new(()),
             permissions: Default::default(),
             binding_changes: tokio::sync::Mutex::new(()),
             transfers: Mutex::new(transfers::Transfers::default()),

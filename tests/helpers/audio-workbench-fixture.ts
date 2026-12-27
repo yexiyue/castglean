@@ -301,7 +301,7 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
     const redo = args.inheritFrom && fixture.redo
       ? { inheritableUnits: fixture.redo.inheritable ?? 2, redoUnits: fixture.redo.units.length, redoIndexes: fixture.redo.units }
       : null;
-    const narrator = args.input.mode === "narrator" ? args.input.voice ?? projectNarrator : null;
+    const narrator = args.input.mode === "narrator" ? projectNarrator : null;
     if (narrator?.kind === "library" && binding?.voice?.id === narrator.id && !binding.cloneRoute) {
       blockers.push({ kind: "voice_missing", count: 1, line: 0, characterId: null, characterName: null, segmentId: null, range: null, detail: narrator.id });
     }
@@ -335,10 +335,10 @@ export function audioMock(command: string, args: any, models: FixtureModel[]): {
       : undefined;
     const defaultVoice = narrator?.voice_catalog.find((voice) => voice.id === narrator.default_voice)
       ?? narrator?.voice_catalog[0];
-    const selected = args.input.voice ?? (mode === "narrator" ? projectNarrator : null);
+    const selected = mode === "narrator" ? projectNarrator : null;
     const model = {
-      backend: selected?.kind === "library" ? "qwen" : selected?.backend ?? narrator?.backend ?? "kokoro",
-      model: selected?.kind === "library" ? "1.7b-base" : selected?.model ?? narrator?.model ?? "1.1-zh",
+      backend: selected?.kind === "library" ? binding?.cloneRoute?.backend ?? "qwen" : selected?.backend ?? narrator?.backend ?? "kokoro",
+      model: selected?.kind === "library" ? binding?.cloneRoute?.model ?? "1.7b-base" : selected?.model ?? narrator?.model ?? "1.1-zh",
       device: args.input.device ?? "cpu",
     };
     const voice = selected ?? {

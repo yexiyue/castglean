@@ -20,7 +20,7 @@ mod units;
 pub(super) use crate::engine::narration::unit_budget as budget;
 pub(super) use preflight::casting_scope;
 pub(crate) use preflight::{Request, build};
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 pub(super) use segmentation::continuous_ranges;
 pub(crate) use segmentation::split_range;
 use units::build_units;

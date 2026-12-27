@@ -262,7 +262,8 @@ if (params.get("fixture") === "desktop") {
     connections: llmConnections, defaultModel: llmDefaultModel, cleanupRequired: params.has("llmCleanupRequired") && !llmCredentialsCleaned, reasoningCatalog: [],
   });
   window.fixture.llmWrites = 0;
-  const voiceBindings = [];
+  const voiceBindings = params.has("persistBindings") ? JSON.parse(sessionStorage.getItem("fixture-project-bindings") ?? "[]") : [];
+  window.fixture.narratorBinding=voiceBindings.find(binding=>binding.target.kind==="narrator");
   if (params.has("libraryNarrator")) voiceBindings.push({
     target: {kind: "narrator"}, validity: "valid", revision: 1,
     voice: {kind: "library", id: "fixture-voice"}, origin: {origin: "manual"},
@@ -392,7 +393,7 @@ if (params.get("fixture") === "desktop") {
     if (command === "book_audio_settings") {
       const key = "fixture-book-audio-" + args.projectId;
       const defaultModeConfigured = !params.has("unconfiguredMode");
-      const preferences = JSON.parse(sessionStorage.getItem(key) || JSON.stringify({ autoStyle: true, mode: null, voice: null, device: null, modeConfigured: defaultModeConfigured }));
+      const preferences = JSON.parse(sessionStorage.getItem(key) || JSON.stringify({ autoStyle: true, mode: null, device: null, modeConfigured: defaultModeConfigured }));
       if (args.change) {
         if (args.change.kind === "auto_style") preferences.autoStyle = args.change.value;
         else if (args.change.kind === "confirm_mode") preferences.modeConfigured = true;
@@ -560,7 +561,10 @@ if (params.get("fixture") === "desktop") {
         next.cloneRoute={backend:args.edit.backend,model:args.edit.model,revision:"fixture",fingerprint:set.anchor,versions:{revision:set.revision,default_version:set.default_version,mappings:args.edit.emotions?structuredClone(set.mappings):[]}};
       } else next.cloneRoute = args.edit.type === "bind_clone" ? { backend: args.edit.backend, model: args.edit.model, revision: "fixture", fingerprint: "a".repeat(64) } : undefined;
       if (previous) Object.assign(previous, next); else voiceBindings.push(next);
-      if (args.target.kind === "narrator") window.fixture.narratorBinding = next;
+      if (args.target.kind === "narrator") {
+        window.fixture.narratorBinding = next;
+        if (params.has("persistBindings")) sessionStorage.setItem("fixture-project-bindings",JSON.stringify(voiceBindings));
+      }
       // The host advances the binding revision, leaving the project structure unchanged.
       window.fixture.bindingWrites++;
       const receipt = { version: 1, project_id: args.projectId, revision: next.revision, result_id: null };

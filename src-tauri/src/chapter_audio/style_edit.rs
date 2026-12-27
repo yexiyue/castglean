@@ -206,21 +206,6 @@ pub(super) fn unsupported_voices_for_edits(
     unsupported.into_iter().collect()
 }
 
-async fn narrator_voice_from_run(
-    db: &DatabaseConnection,
-    row: &chapter_audio_run::Model,
-) -> Result<Option<crate::voice_binding::VoiceRef>, ChapterAudioError> {
-    let rows = store::units(db, &row.id).await?;
-    let start = store::chapter_start(&rows);
-    let Some(unit) = rows.into_iter().find(|unit| unit.status != "empty") else {
-        return Ok(None);
-    };
-    let Some(config) = store::unit_config(row, &unit, start) else {
-        return Ok(None);
-    };
-    Ok(Some(config.voice_ref(&unit.voice)))
-}
-
 #[derive(Clone, Copy)]
 struct ChapterTarget<'a> {
     project_id: &'a str,
@@ -275,31 +260,21 @@ async fn valid_adopted_run(
 
 async fn build_audio_input(
     app: &tauri::AppHandle,
-    database: &DatabaseConnection,
     target: ChapterTarget<'_>,
     mode: ChapterAudioMode,
-    preferred_voice: Option<&crate::voice_binding::VoiceRef>,
     device: Option<ChapterAudioDeviceChoice>,
     valid_adopted: Option<&chapter_audio_run::Model>,
 ) -> Result<ChapterAudioInput, ChapterAudioError> {
     match mode {
         ChapterAudioMode::Narrator => {
-            let voice = match preferred_voice {
-                Some(voice) => Some(voice.clone()),
-                None => match valid_adopted {
-                    Some(row) => narrator_voice_from_run(database, row).await?,
-                    None => {
-                        crate::voice_binding::single_narrator(
-                            app,
-                            device,
-                            target.project_id,
-                            target.chapter_id,
-                            crate::tts_routing::Purpose::Production,
-                        )
-                        .await?
-                    }
-                },
-            };
+            let voice = crate::voice_binding::single_narrator(
+                app,
+                device,
+                target.project_id,
+                target.chapter_id,
+                crate::tts_routing::Purpose::Production,
+            )
+            .await?;
             Ok(ChapterAudioInput::Narrator { voice, device })
         }
         ChapterAudioMode::MultiRole => {
@@ -370,10 +345,8 @@ pub(crate) async fn apply(
     let valid_adopted = valid_adopted_run(&database, &state, target, mode).await?;
     let input = build_audio_input(
         app,
-        &database,
         target,
         mode,
-        preferences.voice.as_ref(),
         preferences.device,
         valid_adopted.as_ref(),
     )

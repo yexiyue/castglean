@@ -208,6 +208,7 @@ async fn produce_ordered(
             let code = match error.to_string().as_str() {
                 "source_changed" => "source_changed",
                 "voice_required" => "voice_required",
+                "narrator_changed" => "narrator_changed",
                 "analysis_model_required" | "configuration_changed" => "analysis_model_required",
                 "casting_blocked" => "casting_blocked",
                 "analysis_failed" => "analysis_failed",
@@ -338,15 +339,11 @@ async fn chapter(
         anyhow::ensure!(batch.narrator.is_some(), "voice_required");
         batch.save(db).await?;
     }
-    let input = match batch.mode {
-        ChapterAudioMode::MultiRole => ChapterAudioInput::Listening {
-            device: batch.device,
-            narrator: batch.narrator.clone(),
-        },
-        ChapterAudioMode::Narrator => ChapterAudioInput::Narrator {
-            voice: batch.narrator.clone(),
-            device: batch.device,
-        },
+    let input = ChapterAudioInput::Listening {
+        mode: batch.mode,
+        device: batch.device,
+        narrator: batch.narrator.clone(),
+        route: batch.narrator_route.clone(),
     };
     if batch.mode == ChapterAudioMode::MultiRole {
         let check = || {
@@ -524,7 +521,6 @@ mod analysis_admission_tests {
                 first_chapter_id: "chapter".into(),
                 target: super::super::BatchTarget::MultiRoleChapter,
                 configuration: None,
-                narrator: None,
             },
             Default::default(),
             None,

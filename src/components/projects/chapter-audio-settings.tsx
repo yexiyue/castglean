@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { UsersRoundIcon, UserVoiceIcon } from "@/components/icons";
 import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
@@ -29,7 +29,10 @@ import type {
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { styleAnalysisModeLabels } from "@/lib/narration-style";
-import { supportsNarration } from "@/lib/narrator-choice";
+import { useChapterVoiceBindings } from "@/hooks/use-chapter-voice-bindings";
+import { useVoiceLibrary } from "@/hooks/use-voice-library";
+import { bindingEdit, auditionDevice } from "@/lib/voice-assignment";
+import { LibraryVoiceName } from "@/components/voices/library-voice-name";
 import {
   ChapterVoiceAuditions,
   useChapterVoiceAudition,
@@ -56,7 +59,7 @@ export function ChapterAudioSettings({
   narratorOnly = false,
   onMode,
   onDevice,
-  onNarrator,
+  recordedNarrator,
   onOpenSpeechSettings,
   listening,
   onRegenerate,
@@ -79,7 +82,7 @@ export function ChapterAudioSettings({
   narratorOnly?: boolean;
   onMode: (mode: ChapterAudioMode) => void;
   onDevice: (device: ChapterAudioDeviceChoice | null) => void;
-  onNarrator: (voice: VoiceRef) => void;
+  recordedNarrator: VoiceRef | null;
   /** 打开朗读设置；默认以入口自身作为离开设置页后的焦点落点。 */
   onOpenSpeechSettings?: (entry: HTMLElement) => void;
   listening: ChapterListening;
@@ -89,10 +92,31 @@ export function ChapterAudioSettings({
   const radioId = useId();
   const models = useModelResources();
   const studio = useVoiceStudio();
+  const library = useVoiceLibrary(projectId);
+  const { bindings, operations, reading, failed, refresh } =
+    useChapterVoiceBindings(projectId);
+  const binding = bindings.find((item) => item.target.kind === "narrator");
+  const current = binding?.voice ?? narrator;
+  const [draftRevision, setDraftRevision] = useState<number | null>(null);
+  const dirty = draftRevision === operations.completion;
+  const pending =
+    !!operations.operation ||
+    reading ||
+    !!operations.profileOperation ||
+    !!operations.identityOperation;
+  const blocked = busy || dirty || pending || failed;
+  const [auditionKey, setAuditionKey] = useState(0);
+
   const audition = useChapterVoiceAudition({
     projectId,
     chapter,
-    key: "book-narrator",
+    key: JSON.stringify([
+      "book-narrator",
+      operations.completion,
+      device,
+      auditionKey,
+    ]),
+    device,
     sourceRange: auditionRange,
     studio,
     models: models.entries,
@@ -104,33 +128,76 @@ export function ChapterAudioSettings({
   function renderNarratorPicker(): ReactNode {
     return (
       <>
-        <CharacterVoicePicker
-          production
-          selectImmediately
-          defaultOpen={narratorOnly}
-          workspaceId={projectId}
-          targetKey={audition.scope}
-          libraryVoices={[]}
-          models={models.entries.filter((entry) =>
-            supportsNarration(entry, device),
-          )}
-          busy={busy || audition.reading || studio.pending}
-          studio={studio}
-          current={narrator}
-          targetLabel={t`旁白`}
-          modelsLoading={models.loading}
-          modelsError={!!models.error}
-          onModelsRetry={() => void models.refresh()}
-          onAudition={audition.generate}
-          onPick={onNarrator}
-        />
+        {failed ? (
+          <Button variant="outline" onClick={() => void refresh()}>
+            <Trans>重新读取旁白</Trans>
+          </Button>
+        ) : (
+          <CharacterVoicePicker
+            key={JSON.stringify([
+              projectId,
+              operations.completion,
+              binding?.revision,
+            ])}
+            defaultOpen={narratorOnly}
+            workspaceId={projectId}
+            targetKey="book-narrator"
+            libraryVoices={library.voices}
+            libraryLoading={library.loading}
+            models={models.entries.filter(
+              (entry) =>
+                entry.capabilities.reference_cloning ||
+                !!auditionDevice(entry, device),
+            )}
+            busy={
+              busy ||
+              pending ||
+              audition.reading ||
+              studio.pending ||
+              library.loading ||
+              models.loading
+            }
+            studio={studio}
+            current={current}
+            suggested={!binding?.voice}
+            invalid={!!binding?.voice && binding.validity !== "valid"}
+            route={binding?.cloneRoute}
+            device={device}
+            targetLabel={t`旁白`}
+            modelsLoading={models.loading}
+            modelsError={!!models.error}
+            onModelsRetry={() => void models.refresh()}
+            onAudition={audition.generate}
+            onDraftChange={(changed) => {
+              setDraftRevision(changed ? operations.completion : null);
+              setAuditionKey((n) => n + 1);
+            }}
+            onPick={(voice, clone) =>
+              void operations.start(
+                { kind: "narrator" },
+                bindingEdit(voice, clone),
+              )
+            }
+          />
+        )}
+        {library.error && (
+          <Button variant="outline" onClick={() => void library.refresh()}>
+            <Trans>重新读取音色库</Trans>
+          </Button>
+        )}
+        {dirty && (
+          <p className="text-xs text-muted-foreground">
+            <Trans>应用后将用于全书新生成的旁白，已有录音保留。</Trans>
+          </p>
+        )}
         <ChapterVoiceAuditions
+          libraryVoices={library.voices}
           studio={studio}
           models={models.entries}
           audition={audition}
           visible
           busy={busy}
-          voice={narrator}
+          voice={current}
         />
       </>
     );
@@ -153,7 +220,7 @@ export function ChapterAudioSettings({
           </FieldLegend>
           <SegmentedControl
             aria-labelledby={`${radioId}-mode`}
-            disabled={!settingsReady}
+            disabled={!settingsReady || blocked}
             fullWidth
             value={mode}
             onValueChange={onMode}
@@ -171,30 +238,35 @@ export function ChapterAudioSettings({
             ]}
           />
         </FieldSet>
-        {mode === "narrator" && (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-sm font-medium">
-                <Trans comment="本书音频设置中的旁白音色分区标题">
-                  旁白音色
-                </Trans>
-              </span>
-              <Button
-                variant="link"
-                type="button"
-                data-settings-opener="speech"
-                className="h-auto p-0 text-xs whitespace-normal text-muted-foreground hover:text-foreground hover:underline"
-                onClick={(event) => openSpeechSettings(event.currentTarget)}
-              >
-                <Trans comment="打开朗读设置，调整自动选择朗读模型的顺序">
-                  模型优先级
-                </Trans>
-              </Button>
-            </div>
-            {renderNarratorPicker()}
+        <div className="flex flex-col gap-2.5">
+          <span className="text-sm font-medium">
+            <Trans>本书旁白</Trans>
+          </span>
+          {renderNarratorPicker()}
+        </div>
+        {versionModels.length > 0 && (
+          <div className="border-t pt-3 text-xs text-muted-foreground">
+            <span className="mr-2 font-medium text-foreground">
+              <Trans>当前录音</Trans>
+            </span>
+            {recordedNarrator && (
+              <>
+                {recordedNarrator.kind === "library" ? (
+                  <LibraryVoiceName id={recordedNarrator.id} />
+                ) : (
+                  recordedNarrator.voice
+                )}{" "}
+                ·{" "}
+              </>
+            )}
+            {chapterAudioModelList(versionModels)}
+            <p className="mt-1">
+              <Trans>生成新版本使用当前配音，已有录音仍可播放。</Trans>
+            </p>
           </div>
         )}
         <NarrationStyleSetting
+          clone={mode === "narrator" && current?.kind === "library"}
           checked={autoStyle}
           onChange={onAutoStyle}
           disabled={busy}
@@ -226,8 +298,7 @@ export function ChapterAudioSettings({
           device={device}
           showMetal={showMetal}
           onDevice={onDevice}
-          busy={busy}
-          versionModels={versionModels}
+          busy={blocked}
         />
       </div>
       {showFooter && (
@@ -236,13 +307,13 @@ export function ChapterAudioSettings({
           className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 px-5 py-3.5"
         >
           {onRegenerate && (
-            <Button variant="outline" disabled={busy} onClick={onRegenerate}>
+            <Button variant="outline" disabled={blocked} onClick={onRegenerate}>
               <Trans>生成新版本</Trans>
             </Button>
           )}
           {showMultiRoleAction && (
             <Button
-              disabled={!settingsReady || listening.disabled}
+              disabled={blocked || !settingsReady || listening.disabled}
               onClick={listening.start}
             >
               {listening.label}
@@ -257,13 +328,11 @@ export function ChapterAudioSettings({
 function SynthesisDevice({
   device,
   showMetal,
-  versionModels,
   busy,
   onDevice,
 }: {
   device: ChapterAudioDeviceChoice | null;
   showMetal: boolean;
-  versionModels: ChapterAudioModel[];
   busy: boolean;
   onDevice: (device: ChapterAudioDeviceChoice | null) => void;
 }) {
@@ -298,17 +367,13 @@ function SynthesisDevice({
           onValueChange={(value) => onDevice(value === "auto" ? null : value)}
           options={options}
         />
-        {versionModels.length > 0 && (
-          <p className="mx-1 mt-2 text-xs wrap-anywhere text-muted-foreground">
-            <Trans>当前版本使用 {chapterAudioModelList(versionModels)}</Trans>
-          </p>
-        )}
       </Disclosure>
     </div>
   );
 }
 
 function NarrationStyleSetting({
+  clone,
   mode,
   checked,
   onChange,
@@ -316,6 +381,7 @@ function NarrationStyleSetting({
   onOpenSpeechSettings,
 }: {
   mode: ChapterAudioMode;
+  clone: boolean;
   checked: boolean;
   onChange: (enabled: boolean) => void;
   disabled: boolean;
@@ -339,9 +405,9 @@ function NarrationStyleSetting({
         </FieldLabel>
         <Switch
           id={id}
-          checked={checked}
+          checked={!clone && checked}
           onCheckedChange={onChange}
-          disabled={disabled}
+          disabled={disabled || clone}
           aria-describedby={`${id}-description`}
         />
       </div>
@@ -349,7 +415,9 @@ function NarrationStyleSetting({
         id={`${id}-description`}
         className="text-xs leading-5 text-muted-foreground"
       >
-        {narrator ? (
+        {clone ? (
+          <Trans>克隆音色沿用参考录音的风格。</Trans>
+        ) : narrator ? (
           <Trans>
             只用本地 Liudev 调整语气，未下载时保持原声。不调用 LLM。
           </Trans>
@@ -383,15 +451,19 @@ function NarrationStyleSetting({
           </Button>
         </div>
       )}
-      {checked && usesLocal && model && model.resource !== "Ready" && (
-        <InlineModelPrompt
-          entry={model}
-          onReady={() => void refresh()}
-          description={
-            <Trans>下载 {modelName} 后即可自动按段落情绪调整朗读语气。</Trans>
-          }
-        />
-      )}
+      {!clone &&
+        checked &&
+        usesLocal &&
+        model &&
+        model.resource !== "Ready" && (
+          <InlineModelPrompt
+            entry={model}
+            onReady={() => void refresh()}
+            description={
+              <Trans>下载 {modelName} 后即可自动按段落情绪调整朗读语气。</Trans>
+            }
+          />
+        )}
     </Field>
   );
 }

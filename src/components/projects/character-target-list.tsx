@@ -190,29 +190,19 @@ export function CharacterTargetList({
             />
           );
         })}
-        {!roles.length ? (
+        {!roles.length && normalized ? (
           <AppState
             compact
-            kind={normalized ? "search" : "empty"}
-            title={
-              normalized ? (
-                <Trans>没有匹配的角色</Trans>
-              ) : (
-                <Trans comment="工程角色目录为空，固定的旁白行不计入角色">
-                  还没有角色
-                </Trans>
-              )
-            }
+            kind="search"
+            title={<Trans>没有匹配的角色</Trans>}
             actions={
-              normalized ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onQueryChange("")}
-                >
-                  <Trans>清除搜索</Trans>
-                </Button>
-              ) : undefined
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onQueryChange("")}
+              >
+                <Trans>清除搜索</Trans>
+              </Button>
             }
           />
         ) : null}

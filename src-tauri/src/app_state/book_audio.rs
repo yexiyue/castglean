@@ -1,9 +1,6 @@
 //! Book-wide listening defaults. Generation requests still freeze their own input.
 use super::{AppState, AppStateError};
-use crate::{
-    chapter_audio::{ChapterAudioDeviceChoice, ChapterAudioMode},
-    voice_binding::VoiceRef,
-};
+use crate::chapter_audio::{ChapterAudioDeviceChoice, ChapterAudioMode};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::Manager;
@@ -38,7 +35,6 @@ pub(crate) struct BookAudioPreferences {
     pub(crate) playback: PlaybackMode,
     pub(crate) mode: Option<ChapterAudioMode>,
     pub(crate) device: Option<ChapterAudioDeviceChoice>,
-    pub(crate) voice: Option<VoiceRef>,
     #[serde(default = "default_mode_configured")]
     pub(crate) mode_configured: bool,
 }
@@ -50,7 +46,6 @@ impl Default for BookAudioPreferences {
             playback: PlaybackMode::default(),
             mode: None,
             device: None,
-            voice: None,
             mode_configured: false,
         }
     }
@@ -70,7 +65,6 @@ pub(crate) enum BookAudioChange {
     Mode(ChapterAudioMode),
     Playback(PlaybackMode),
     Device(Option<ChapterAudioDeviceChoice>),
-    Voice(VoiceRef),
     ConfirmMode,
     DismissGuide,
 }
@@ -102,9 +96,6 @@ impl AppState {
                 }
                 BookAudioChange::Device(device) => {
                     next.book_audio.entry(id.to_owned()).or_default().device = device
-                }
-                BookAudioChange::Voice(voice) => {
-                    next.book_audio.entry(id.to_owned()).or_default().voice = Some(voice)
                 }
                 BookAudioChange::ConfirmMode => {
                     next.book_audio
@@ -153,6 +144,22 @@ pub(crate) async fn book_audio_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn book_preferences_cannot_override_the_project_narrator() {
+        let old: BookAudioPreferences =
+            serde_json::from_str(r#"{"mode":"narrator","voice":{"kind":"library","id":"old"}}"#)
+                .unwrap();
+        let saved = serde_json::to_value(old).unwrap();
+        assert_eq!(saved["mode"], "narrator");
+        assert!(saved.get("voice").is_none());
+        assert!(
+            serde_json::from_str::<BookAudioChange>(
+                r#"{"kind":"voice","value":{"kind":"library","id":"old"}}"#
+            )
+            .is_err()
+        );
+    }
+
     #[test]
     fn automatic_style_defaults_on_and_is_local_to_one_book() {
         let legacy: BookAudioPreferences = serde_json::from_str("{}").unwrap();

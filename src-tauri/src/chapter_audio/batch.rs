@@ -195,7 +195,6 @@ pub(crate) struct BatchRequest {
     pub target: BatchTarget,
     pub request_id: String,
     pub configuration: Option<Configuration>,
-    pub narrator: Option<crate::voice_binding::VoiceRef>,
 }
 #[tauri::command]
 #[specta::specta]
@@ -322,7 +321,7 @@ async fn admit_batch(
         request.target.count(),
     )
     .await?;
-    let record = Record {
+    let mut record = Record {
         format_version: store::record_version(),
         id: request.request_id,
         initial: Some((request.first_chapter_id, Some(request.target))),
@@ -332,9 +331,11 @@ async fn admit_batch(
         mode: request.target.mode(&prefs),
         settings_save_failed: false,
         device: prefs.device,
-        narrator: prefs.voice.or(request.narrator),
+        narrator_route: None,
+        narrator: None,
         configuration: request.configuration,
     };
+    record.capture_narrator(&tx).await?;
     record.save(&tx).await.map_err(|_| Error::WriteFailed)?;
     if let Some(lease) = assistant {
         publish_result(tx, &record, lease).await?;
@@ -668,7 +669,6 @@ mod admission_tests {
             request_id: run.id,
             target: BatchTarget::MultiRoleChapter,
             configuration: Some(run.configuration),
-            narrator: None,
         };
         (root, db, lease, request)
     }
@@ -681,6 +681,15 @@ mod admission_tests {
         });
         let request: BatchRequest = serde_json::from_value(base.clone()).unwrap();
         assert_eq!(request.target.count(), 1);
+        let mut override_request = base.clone();
+        override_request["narrator"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<BatchRequest>(override_request).is_err());
+        assert!(
+            serde_json::from_str::<crate::chapter_audio::ChapterAudioInput>(
+                r#"{"mode":"narrator","voice":{"kind":"library","id":"override"}}"#
+            )
+            .is_err()
+        );
         let mut old = base;
         old.as_object_mut().unwrap().remove("target");
         old["count"] = 1.into();
