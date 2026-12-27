@@ -2,11 +2,11 @@
 
 用本地语音模型把 TXT 做成有声书。可以直接听第一章，也可以给角色分配声音、重录台词，最后导出整章 WAV。
 
-开发版中文章节对 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 统一规划连续朗读单元，合成后压缩过长的内部静音。可在模型中心的分析模型中下载 WeTTS Baker 辅助长句断句，Nano 可通过本地回读复核漏读。见[安装与适用范围](docs/knowledge/decisions/narration-boundaries.md)。
+中文章节对 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 统一规划连续朗读单元，合成后压缩过长的内部静音。可在模型中心的分析模型中下载 WeTTS Baker 辅助长句断句，Nano 可通过本地回读复核漏读。见[安装与适用范围](docs/knowledge/decisions/narration-boundaries.md)。
 
-**[下载 CastGlean 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0)** · [macOS Apple Silicon](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/castglean/releases/download/v0.1.0/CastGlean_0.1.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.1.0/SHA256SUMS)
+**[下载 CastGlean 0.2.0](https://github.com/yexiyue/castglean/releases/tag/v0.2.0)** · [macOS Apple Silicon](https://github.com/yexiyue/castglean/releases/download/v0.2.0/CastGlean_0.2.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/castglean/releases/download/v0.2.0/CastGlean_0.2.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.2.0/SHA256SUMS)
 
-首版 Mac 应用使用临时签名，未经 Apple 公证。Windows 应用和安装器未签名。Gatekeeper 或 SmartScreen 可能拦截安装。两个平台的应用内更新均使用正式渠道的独立密钥签名。候选版工程不会自动迁移，请先备份数据。
+0.2.0 的 Mac 应用使用临时签名，未经 Apple 公证。Windows 应用和安装器未签名。Gatekeeper 或 SmartScreen 可能拦截安装。两个平台的应用内更新均使用正式渠道的独立密钥签名。候选版工程不会自动迁移，请先备份数据。
 
 ### 用官方音色朗读
 
@@ -56,7 +56,7 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 
 工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过 SQLite 保存 Rig 日志和消息转录，并经 Tauri IPC 投影 AG-UI 快照。工程助手每轮最多派发 8 项任务，同时执行 4 个模型请求。回复中的活动组按发生顺序显示思考、工具与子任务。点击委派行可进入子任务的只读会话，沿嵌套任务逐级查看和返回。输入区上方的子任务目录按运行中和已结束分组。运行中的任务支持定向追问和单独停止，追问回到主输入框并显示接收者。点击会话标题可搜索、切换或新建会话。已完成的回复可从「更多」分叉。[活动时间线规格](openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)
 
-**从 RC 14 升级前请备份候选版数据目录。** 升级会清除旧工程助手会话和运行记录。详见 [RC 16 升级说明](.github/release-notes/v0.1.0-rc.16.md)。
+**从 RC 14 升级前请备份候选版数据目录。** 升级会清除旧工程助手会话和运行记录。详见 [RC 16 升级说明](.github/release-notes/v0.2.0-rc.16.md)。
 
 工程助手统一解释自由输入。明确的分析操作和助手工具复用同一章节服务。固定列表一次可指定 1 至 8 章，宿主最多并行处理 4 章。单章与多章朗读共用收听批次。批次可以在后台补分析，无需创建会话或用户消息。[执行边界](docs/knowledge/decisions/assistant-chapter-jobs.md)
 
@@ -185,7 +185,7 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] 章节音频工作台：可直接用单音色朗读整章，也可直接请求多角色收听，由宿主按需准备角色与音色。播放栏中央可直接开始听、继续、暂停或重试。本书音频设置保存旁白音色、语音模型（随音色选择）、朗读模式及合成设备，切章和重启后沿用。合成设备默认自动，结合当前模型、正文语言和本机设备证据选择 CPU、Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。「制作结果」按工程展示最多五条最近任务，活动任务优先。打开记录只切换章节。WAV 导出保留在宿主，页面导出入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
-- [x] [首个桌面稳定版 0.1.0](https://github.com/yexiyue/castglean/releases/tag/v0.1.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。
+- [x] [桌面稳定版 0.2.0](https://github.com/yexiyue/castglean/releases/tag/v0.2.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。
 - [ ] 后续正式版的平台证书签名、Apple 公证、全新环境安装与稳定版跨版本升级待验收。见[发行记录](openspec/changes/release-desktop-app/validation.md)。
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
 - [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
