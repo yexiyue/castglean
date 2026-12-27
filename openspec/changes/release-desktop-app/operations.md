@@ -1,5 +1,7 @@
 # 桌面发行操作
 
+> 2026-12-27 策略更新：以下旧平台证书门槛及逐版证书例外均已废止，现行规则见[发行规格](specs/desktop-distribution/spec.md)。稳定版和候选版都使用 macOS 临时签名且不公证、Windows 未签名。正式更新签名及精确标签准入仍强制执行。v0.3.0 获准直接发布并披露未完成的实机验收，后续实机验收规则不变。
+
 当前工作流生成 Apple Silicon DMG 和一个 Windows x64 NSIS 安装器。Windows 包含 CPU 宿主和独立 CUDA worker，CUDA 运行库由应用按需准备。
 
 ## Windows 原生构建
@@ -8,17 +10,14 @@ Windows native builds 在独立 job 分别链接 CPU 宿主与 CUDA worker。Rel
 
 ## 配置签名
 
-在 GitHub 的 `desktop-candidate-signing` 和 `desktop-stable-signing` 环境分别配置 Tauri 更新密钥，备份私钥并保留公钥供复验。关闭签名环境的 Required reviewers，保留标签准入规则。候选环境仅允许 `v*-rc.*` 标签。候选版使用 macOS ad-hoc 签名及未加 Authenticode 的 Windows NSIS，更新资产使用候选 Tauri 密钥。仅 `v0.1.0`、`v0.2.0` 和 `v0.2.1` 对 macOS 应用做 ad-hoc 签名且不公证，Windows 主程序、安装器和 CUDA worker 未签名。稳定环境按精确标签逐一准入。后续稳定版须先补齐下表中的平台证书与公证凭据，完成签名候选验收并为新标签单独准入。禁止给分支、候选或通配标签开放稳定环境。
+在 GitHub 的 `desktop-candidate-signing` 和 `desktop-stable-signing` 环境分别配置 Tauri 更新密钥，备份私钥并保留公钥供复验。关闭签名环境的 Required reviewers，保留标签准入规则。候选环境仅允许 `v*-rc.*` 标签。候选版使用 macOS ad-hoc 签名及未加 Authenticode 的 Windows NSIS，更新资产使用候选 Tauri 密钥。稳定版同样使用 macOS 临时签名且不公证，Windows 安装器、应用和 CUDA worker 未签名。发布时披露系统拦截风险。稳定环境仅允许已批准的精确版本标签，更新签名和版本验证不变。
 
 | 类型 | 环境项 |
 | --- | --- |
 | Tauri 签名 secrets | `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
 | Tauri 变量 | `CASTGLEAN_UPDATE_PUBLIC_KEY` |
-| Apple secrets | `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_ID`、`APPLE_PASSWORD` |
-| Apple 变量 | `APPLE_SIGNING_IDENTITY`、`APPLE_TEAM_ID` |
-| Windows secrets | `WINDOWS_CERTIFICATE`（base64 PFX）、`WINDOWS_CERTIFICATE_PASSWORD` |
 
-Windows 签名需要能在 runner 上由 SignTool 使用的受信任签名身份。如果采用远端签名服务，调整 Windows 的签名步骤及凭据来源，通过同样的签名验证。公钥值是 Tauri signer 生成的 `.pub` 文件内容。
+公钥值是 Tauri signer 生成的 `.pub` 文件内容。
 
 ## 发布前自检
 

@@ -1,5 +1,7 @@
 # 桌面分发验证
 
+> 2026-12-27 策略更新：以下旧平台证书门槛及逐版证书例外均已废止，现行规则见[发行规格](specs/desktop-distribution/spec.md)。稳定版和候选版都使用 macOS 临时签名且不公证、Windows 未签名。正式更新签名及精确标签准入仍强制执行。v0.3.0 获准直接发布并披露未完成的实机验收，后续实机验收规则不变。
+
 ## 2026-12-27 稳定版 0.2.0
 
 [公开发行](https://github.com/yexiyue/castglean/releases/tag/v0.2.0)对应 CastGlean `9bc8b30f29479b388d41cc58a8867ed1823a84af`，引擎固定 TaleChime `c9c5f21515aca0332a6121889e6fea8ddb0517ed`。[发行工作流](https://github.com/yexiyue/castglean/actions/runs/52030993889)前两次未分配到 Apple Silicon 构建机，在同一运行中仅重试 macOS 和下游任务，保留已验证的 Windows 与前端产物。

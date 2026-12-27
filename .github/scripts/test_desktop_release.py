@@ -46,17 +46,11 @@ class DevelopmentConfig(unittest.TestCase):
 
 
 class DesktopPolicy(unittest.TestCase):
-    def test_platform_exception_is_exact(self):
-        for tag, required in [
-            ("v0.1.0", False), ("v0.1.0-rc.16", False), ("v0.1.1", True),
-            ("v0.2.0", False), ("v0.2.1", False), ("v0.2.2", True), ("v0.3.0", True),
-            ("v0.10.0", True), ("v1.0.0", True), ("v1.0.0-rc.1", False),
-        ]:
-            with self.subTest(tag=tag):
-                self.assertIs(release.requires_platform_certificate(tag), required)
+    def test_reject_invalid_tags(self):
         for tag in ("v0.1.0b", "0.1.0", "v0.1.0-rc.0", "v0.1.0\n", ""):
             with self.assertRaises(SystemExit):
-                release.requires_platform_certificate(tag)
+                with patch.object(release, "TAG", tag):
+                    release.release_version()
 
     def setUp(self):
         self.stable = base64.b64encode(b"first-test-public").decode()
@@ -70,6 +64,7 @@ class DesktopPolicy(unittest.TestCase):
             ("v0.1.0", self.stable, self.candidate),
             ("v0.2.0", self.stable, self.candidate),
             ("v0.2.1", self.stable, self.candidate),
+            ("v0.3.0", self.stable, self.candidate),
             ("v0.1.0-rc.1", self.candidate, self.stable),
             ("v0.1.1", self.stable, self.candidate),
         ]:
@@ -93,11 +88,11 @@ class DesktopPolicy(unittest.TestCase):
                 release.build(target, Path(temp)/"dist")
             config = Path(temp)/"target/desktop-release-config"/(target+".json")
             if target.startswith("windows"):
-                self.assertFalse(worker.call_args.args[2])
+                worker.assert_called_once()
             return json.loads(config.read_bytes()), command.call_args.kwargs["env"]
 
-    def test_stable_exceptions_keep_identity_feed_and_signed_version(self):
-        for tag in ("v0.1.0", "v0.2.0", "v0.2.1"):
+    def test_all_stable_releases_keep_identity_feed_and_signed_version(self):
+        for tag in ("v0.1.0", "v0.2.0", "v0.2.1", "v0.3.0", "v1.2.3"):
             for target in release.TARGETS:
                 with self.subTest(tag=tag, target=target):
                     self.check_stable_config(tag, target)
@@ -128,10 +123,6 @@ class DesktopPolicy(unittest.TestCase):
         for missing in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
             with self.assertRaises(SystemExit):
                 self.config("v0.1.0", "darwin-aarch64", omit=missing)
-        with self.assertRaisesRegex(SystemExit, "macOS signing"):
-            self.config("v0.1.1", "darwin-aarch64")
-        with self.assertRaises((KeyError, SystemExit)):
-            self.config("v0.1.1", "windows-x86_64")
         signature = base64.b64encode(b"trusted comment: dummy\tversion:0.1.0-rc.16").decode()
         with self.assertRaisesRegex(SystemExit, "Missing signed version"):
             release.verify_update(Path("package"), signature, self.stable, "0.1.0")

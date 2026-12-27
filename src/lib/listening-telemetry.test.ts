@@ -150,7 +150,7 @@ describe("desktop listening telemetry with an offline SDK", () => {
         distinct_id: prefs.installId,
         $process_person_profile: false,
         route_template: "/project/:id",
-        $app_namespace: "castglean",
+        $app_namespace: "taletwill",
         $app_version: version,
         app_version: version,
         $exception_level: "error",

@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
-      certificates: ${{ steps.tag.outputs.certificates }}
       rc_feed_tag: ${{ steps.tag.outputs.rc_feed_tag }}
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -36,8 +35,7 @@ jobs:
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
           test -s ".github/release-notes/$TAG.md"
           python3 -B -m unittest discover -s .github/scripts
-          certificates=$(RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py certificates)
-          echo "certificates=$certificates" >> "$GITHUB_OUTPUT"
+          RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py validate
           if [[ "$TAG" == *-rc.* ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/develop
             RC_FEED_TAG=$(jq -er '.candidate_feed_tag' .github/desktop-build.json)
@@ -129,25 +127,6 @@ jobs:
       - name: Use the verified WebView instead of rebuilding it
         working-directory: castglean
         run: python scripts/posthog-release.py configure
-      - name: Import Windows signing certificate
-        if: runner.os == 'Windows' && needs.plan.outputs.certificates == 'true'
-        shell: pwsh
-        env:
-          PFX: ${{ secrets.WINDOWS_CERTIFICATE }}
-          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          if (!$env:PFX -or !$env:PASSWORD) { throw 'Missing Windows signing certificate or password' }
-          $pfx = Join-Path $env:RUNNER_TEMP 'castglean-signing.pfx'
-          try {
-            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
-            $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
-            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
-            $leaf = @($cert | Where-Object { $_.HasPrivateKey })
-            if ($leaf.Count -ne 1) { throw 'Expected one Windows code-signing key' }
-            "WINDOWS_CERT_THUMBPRINT=$($leaf[0].Thumbprint)" >> $env:GITHUB_ENV
-          } finally {
-            if (Test-Path $pfx) { Remove-Item -LiteralPath $pfx -Force }
-          }
       - name: Build installers and sign updates
         # Git Bash puts its own link.exe ahead of the MSVC linker on Windows.
         # Use each runner's default shell (PowerShell on Windows).
@@ -161,21 +140,8 @@ jobs:
           VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && vars.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && needs.plan.outputs.certificates == 'true' && vars.APPLE_TEAM_ID || '' }}
           CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
         run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/castglean-release"
-      - name: Remove Windows signing certificate
-        if: always() && runner.os == 'Windows' && needs.plan.outputs.certificates == 'true'
-        shell: pwsh
-        run: |
-          if ($env:WINDOWS_CERT_THUMBPRINT) {
-            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:WINDOWS_CERT_THUMBPRINT" -DeleteKey
-          }
       - name: Check installed Windows app and voice catalog
         if: runner.os == 'Windows'
         working-directory: castglean

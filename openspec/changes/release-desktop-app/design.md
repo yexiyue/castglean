@@ -1,5 +1,7 @@
 # Design
 
+> 2026-12-27 策略更新：以下旧平台证书门槛及逐版证书例外均已废止，现行规则见[发行规格](specs/desktop-distribution/spec.md)。稳定版和候选版都使用 macOS 临时签名且不公证、Windows 未签名。正式更新签名及精确标签准入仍强制执行。v0.3.0 获准直接发布并披露未完成的实机验收，后续实机验收规则不变。
+
 ## Context
 
 仓库已有 Tauri 2 bundle 配置、应用标识 `com.yexiyue.castglean` 和 Node/Rust 锁文件。CastGlean 从同级 `../talechime` 编译引擎，宿主重复固定 Candle fork 补丁。2026-11-24 的 Kokoro 验收使用调试窗口；立项时 GitHub 公开 Releases 页暂无发行记录。应用已有关闭确认和任务状态查询，当前关闭上下文未统计章节音频，且退出路径还要考虑 WAV 导出。[单章原生复验](../../../docs/desktop-studio/chapter-audio-validation.md#2026-11-24-局部重做与版本采用的原生复验) · [GitHub Releases](https://github.com/yexiyue/castglean/releases)

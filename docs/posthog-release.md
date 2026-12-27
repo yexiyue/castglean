@@ -7,14 +7,14 @@
 - GitHub 环境 `desktop-posthog-release` 仅允许 **标签** `v*`，不允许分支。由维护者配置部署限制并在 PostHog US 项目 `844644` 批准该仓库的 OIDC 信任，预设为 `environment=desktop-posthog-release`。授权 `error_tracking:write,annotation:write`，后者涵盖查重和回读。CI 不运行 `hog ci setup`，不需要个人 API 密钥。
 - 只有 `frontend` 和 `annotate` 两个任务申请 `id-token: write`，仅有仓库读取权限。签名环境、上传草稿和发布权限保持独立。两个任务会分别进入专用环境，配置人工审批时应考虑两次进入的时机。
 - 沿用仓库级公开变量 `VITE_PUBLIC_POSTHOG_KEY` 和 `VITE_PUBLIC_POSTHOG_HOST`。确认公开项目令牌属于上述项目，采集主机为美国区，留空默认使用 `https://us.i.posthog.com`。专用环境与两个签名环境须保持相同原始值，摘要会检查差异。hog 管理端使用 `https://us.posthog.com`。
-- [脚本](../scripts/posthog-release.py)通过 npx 固定使用 hog 1.3.4。客户端与 CLI 都使用 `package.json` 的名称 `castglean` 和不含 `v` 的版本。标签必须匹配，检出提交必须等于 `GITHUB_SHA`，hog 从 GitHub Actions 上下文取仓库和提交。版本不拼接平台、构建号或 SHA。
+- [脚本](../scripts/posthog-release.py)通过 npx 固定使用 hog 1.3.4。客户端与 CLI 都使用 `package.json` 的名称 `taletwill` 和不含 `v` 的版本。标签必须匹配，检出提交必须等于 `GITHUB_SHA`，hog 从 GitHub Actions 上下文取仓库和提交。版本不拼接平台、构建号或 SHA。
 
 ## 交付与恢复
 
 1. Ubuntu 使用项目固定的 Node、pnpm 和锁文件构建一次 WebView。只有这次构建启用 Vite 隐藏映射。脚本将有相邻映射的 JS 与映射成对复制到临时目录，调用 `hog error-tracking process` 注入并上传。逐文件核对版本、chunk ID 和上传回执，接受已存在的同一符号集，不强制覆盖冲突。
 2. 缺少公开项目令牌、OIDC 不可用、CLI 失败或回执不完整时，给出警告并保留原始 JS。所有路径都会清理映射。残留映射或引用、缺少入口、内容或配置摘要不一致会阻止打包。仅清理后的 `dist/` 成为 `webview` 构件。映射含前端源码，只允许发送到指定 PostHog 项目。
 3. macOS 和 Windows 下载同一构件。仅在一次性签名检出目录中将 Tauri 的 `beforeBuildCommand` 从重新构建改为验摘要，避免覆盖已注入的 JS。草稿仅下载两个原生目标。日常开发和本地打包保持原流程。
-4. `publish` 完成公开下载和校验后，`annotate` 回读 GitHub 的标签、发布状态、通道与 `publishedAt`。按项目范围及完整文本 `castglean v<版本> (<完整提交>)` 查重，只在查无记录时创建。写后回读，超时也先回读。查询失败时不创建，不修改组织标注。构建阶段可能已创建错误追踪 release，它不能证明 GitHub 已发布。
+4. `publish` 完成公开下载和校验后，`annotate` 回读 GitHub 的标签、发布状态、通道与 `publishedAt`。按项目范围及完整文本 `taletwill v<版本> (<完整提交>)` 查重，只在查无记录时创建。写后回读，超时也先回读。查询失败时不创建，不修改组织标注。构建阶段可能已创建错误追踪 release，它不能证明 GitHub 已发布。
 5. 标注未确认时检查 Actions 警告和项目权限，可重跑标注任务。映射降级时该构建缺少可用的注入关联，不能靠给另一份 JS 补传映射恢复。不要替换已公开的安装包。
 
 ## 验证边界

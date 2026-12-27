@@ -1,4 +1,4 @@
-"""Release-only PostHog integration. Run from the CastGlean checkout."""
+"""Release-only PostHog integration. Run from the TaleTwill checkout."""
 import hashlib
 import json
 import os
@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-APP = "castglean"
+APP = "taletwill"
 HOST = "https://us.posthog.com"
 PROJECT = "844644"
 DIST = Path("dist")

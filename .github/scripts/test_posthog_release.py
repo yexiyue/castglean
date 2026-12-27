@@ -28,7 +28,7 @@ class PostHogRelease(unittest.TestCase):
             "VITE_PUBLIC_POSTHOG_KEY": "fixture", "GITHUB_OUTPUT": "output", "RUNNER_TEMP": folder,
         }, clear=True))
         self.log = self.enterContext(redirect_stdout(io.StringIO()))
-        Path("package.json").write_text(json.dumps({"name": "castglean", "version": VERSION}))
+        Path("package.json").write_text(json.dumps({"name": "taletwill", "version": VERSION}))
         Path("dist/assets").mkdir(parents=True)
         Path("dist/index.html").write_text("WebView")
         self.js = Path("dist/assets/app.js")
@@ -55,12 +55,12 @@ class PostHogRelease(unittest.TestCase):
 
     def process(self, *args, status="uploaded"):
         self.assertEqual(args[:2], ("error-tracking", "process"))
-        self.assertEqual(args[3:], ("--kind", "js", "--release-name", "castglean",
+        self.assertEqual(args[3:], ("--kind", "js", "--release-name", "taletwill",
                                     "--release-version", VERSION))
         js = Path(args[2]) / "assets/app.js"
         self.assertTrue(js.with_suffix(".js.map").is_file())
         js.write_text(f"_posthogChunkIds {CHUNK}")
-        return {"dryRun": False, "release": {"name": "castglean", "version": VERSION, "id": "id"},
+        return {"dryRun": False, "release": {"name": "taletwill", "version": VERSION, "id": "id"},
                 "skipped": [], "injected": [{"chunkId": CHUNK, "path": str(js)}],
                 "symbolSets": [{"chunkId": CHUNK, "status": status}]}
 
@@ -127,7 +127,7 @@ class PostHogRelease(unittest.TestCase):
         for version in (VERSION, "1.2.3"):
             info = dict(self.info, tagName=f"v{version}", isPrerelease=version == VERSION)
             Path("release.json").write_text(json.dumps(info))
-            rows = [{"scope": "organization", "content": f"castglean v{version} ({SHA})"}]
+            rows = [{"scope": "organization", "content": f"taletwill v{version} ({SHA})"}]
 
             def api(*args):
                 self.assertEqual(args[:2], ("api", "call"))
