@@ -8,7 +8,7 @@
 
 ### Requirement: 可追溯的分发版本
 
-每份正式安装包 MUST 关联唯一版本标签、应用与引擎提交、目标架构、构建记录和最终资产摘要。稳定版 MUST 提供 Apple Silicon DMG 和单一 Windows x64 NSIS 安装器，注明系统目标、已验证的设备与未测范围。除 `v0.1.0` 和 `v0.2.0` 外，稳定版 MUST 通过 Developer ID 签名、公证、装订及 Windows Authenticode 验证。
+每份正式安装包 MUST 关联唯一版本标签、应用与引擎提交、目标架构、构建记录和最终资产摘要。稳定版 MUST 提供 Apple Silicon DMG 和单一 Windows x64 NSIS 安装器，注明系统目标、已验证的设备与未测范围。除 `v0.1.0`、`v0.2.0` 和 `v0.2.1` 外，稳定版 MUST 通过 Developer ID 签名、公证、装订及 Windows Authenticode 验证。
 
 #### Scenario: 构建资料与标签一致
 
@@ -40,9 +40,9 @@
 - **WHEN** 从 `develop` 历史中的候选标签构建 Apple Silicon 和 Windows x64 安装包
 - **THEN** 构建允许跳过 Apple Developer ID、公证及 Windows Authenticode，Apple Silicon 应用使用 ad-hoc 签名，全部更新资产仍必须通过候选更新签名及版本校验
 
-#### Scenario: 仅获授权的两个标签允许平台签名例外
+#### Scenario: 仅获授权的三个标签允许平台签名例外
 
-- **WHEN** 从 `main` 历史中构建 `v0.1.0` 或 `v0.2.0`
+- **WHEN** 从 `main` 历史中构建 `v0.1.0`、`v0.2.0` 或 `v0.2.1`
 - **THEN** macOS 应用允许临时签名和未经公证，必须核验签名完整性及架构。Windows 安装包、主程序和 CUDA worker 允许未签名。发布页必须显著说明 Gatekeeper、SmartScreen 的拦截风险和未测范围，两个平台仍使用独立于候选渠道的正式更新密钥、稳定应用标识、稳定更新源及签名版本检查
 
 #### Scenario: 后续版本不自动沿用例外
@@ -71,7 +71,7 @@
 
 ### Requirement: 实际装包验收
 
-除 `v0.1.0` 和 `v0.2.0` 可公开声明未测项，维护者 MUST 在打稳定标签前用签名候选包验证目标平台的首次启动与单章制作。公开后 MUST 按最终稳定包摘要复验并分列未验证项，不能将构建或调试包观察写成安装通过。验收记录 MUST 给出系统、架构、应用版本、安装包摘要、样本与模型，以及每项检查的结果。
+除 `v0.1.0`、`v0.2.0` 和 `v0.2.1` 可公开声明未测项，维护者 MUST 在打稳定标签前用签名候选包验证目标平台的首次启动与单章制作。公开后 MUST 按最终稳定包摘要复验并分列未验证项，不能将构建或调试包观察写成安装通过。验收记录 MUST 给出系统、架构、应用版本、安装包摘要、样本与模型，以及每项检查的结果。
 
 #### Scenario: 托管 Windows 安装包检查
 

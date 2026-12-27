@@ -40,7 +40,7 @@ Windows CUDA 特性继续复用 TaleChime 与固定 Candle fork，首轮以 Koko
 
 Developer ID Application 签名与 Apple 公证、票据装订服务于 Gatekeeper。应用包和 DMG 按 Apple 分发指引验证，确认更新归档内的应用也带正式身份和票据。Tauri 更新包另用更新私钥签名，公钥随应用内置。除下述例外，稳定版要求平台签名与更新签名通过，打标签前完成签名候选包实机验证。首轮候选使用 macOS ad-hoc 签名以便在 Apple Silicon 上运行，并跳过 Developer ID、公证与装订。Windows 候选跳过 Authenticode。按安装测试设备实际出现的 Gatekeeper 和 SmartScreen 提示记录安装步骤。[Apple DMG 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [Tauri macOS 签名](https://v2.tauri.app/distribute/sign/macos/) · [Tauri Updater](https://v2.tauri.app/plugin/updater/)
 
-发行人分别于 2026-12-20 和 2026-12-27 授权 `v0.1.0` 和 `v0.2.0` 采用 macOS ad-hoc 临时签名、未公证，Windows 主程序、安装器和独立 worker 不使用 Authenticode。客户端保留稳定应用标识、稳定源和独立的正式更新签名。构建仍核对 macOS 代码签名完整性和架构、Windows 依赖、双平台更新签名、签名版本与发布摘要。发布说明显著标明 Gatekeeper 和 SmartScreen 可能阻止安装，并逐项披露缺少的真机证据。后续稳定标签不会继承例外。
+发行人分别于 2026-12-20 和 2026-12-27 授权 `v0.1.0`、`v0.2.0` 和 `v0.2.1` 采用 macOS ad-hoc 临时签名、未公证，Windows 主程序、安装器和独立 worker 不使用 Authenticode。客户端保留稳定应用标识、稳定源和独立的正式更新签名。构建仍核对 macOS 代码签名完整性和架构、Windows 依赖、双平台更新签名、签名版本与发布摘要。发布说明显著标明 Gatekeeper 和 SmartScreen 可能阻止安装，并逐项披露缺少的真机证据。后续稳定标签不会继承例外。
 
 更新私钥由维护者生成并保留可恢复的离线备份，CI 仅在受保护的签名任务读取密钥与密码。Apple 凭据用独立 secrets 和临时钥匙串，构建后清理。测试夹具使用测试密钥。Apple 证书续期与 updater 信任根迁移分别记录。更新私钥丢失或泄露时，现有客户端无法凭一个新的公钥安全恢复更新信任，走官方重新下载安装路径并公告；密钥仍可信时用签名的更高版本推动修复。实施时核对仓库可用的 GitHub 环境权限，维护者通过推送版本标签明确触发发布，CI 以标签准入规则控制签名环境。[GitHub Actions 安全用法](https://docs.github.com/en/actions/reference/security/secure-use)
 
@@ -90,5 +90,5 @@ Release 页面标题采用 `CastGlean vX.Y.Z`。仓库中为每一版审阅面�
 
 1. 固定发布版本、依赖、首发系统范围与签名设备/权限，建立构建、草稿与晋级入口。
 2. 运行候选 A → B。在两平台分别下载候选安装包，准备 Kokoro，导入可公开 TXT，生成、播放、局部修正和导出。通过应用的真实更新 UI 升级，复查工程、采用版本、停顿、设置、音色、模型缓存及 WAV。分别保留成功以及中断、错误签名和活动任务保护的证据。
-3. 除上述两个版本按已授权范围披露未测项外，以通过实机验收的候选为依据推送稳定标签。CI 校验签名与草稿摘要，公开同一批字节并复查匿名下载、版本化 URL 与 Latest。按公开资产实际摘要复验两个安装包的干净安装、首次启动和单章闭环。首个稳定客户端检查当前版本，应显示已经是最新版本。
+3. 除上述三个版本按已授权范围披露未测项外，以通过实机验收的候选为依据推送稳定标签。CI 校验签名与草稿摘要，公开同一批字节并复查匿名下载、版本化 URL 与 Latest。按公开资产实际摘要复验两个安装包的干净安装、首次启动和单章闭环。首个稳定客户端检查当前版本，应显示已经是最新版本。
 4. 用下一稳定版补做稳定 A → B，并在发布验收记录中注明真实版本、系统、资产摘要和数据回读结果。
