@@ -47,7 +47,7 @@ Windows 和 Linux 的 CUDA 加速用于 Kokoro 1.1-zh-g2pw。当前要求 NVIDIA
 
 macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装程序未签名。安装前请核对[稳定版发布页](https://github.com/yexiyue/taletwill/releases/latest)的 `SHA256SUMS`。如果系统拦截或校验值不符，请停止安装并[反馈问题](https://github.com/yexiyue/taletwill/issues)。
 
-已安装织声的用户可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。如果电脑上还是 CastGlean（拾角），请先备份工程、退出旧应用，再从官网下载织声稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
+已安装织声的用户可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。从 0.2.0 或更早版本升级时，请先备份工程、退出旧应用，再从官网手动安装 TaleTwill 稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
 
 ### 哪些数据会离开电脑？
 
@@ -84,4 +84,4 @@ pnpm tauri dev
 
 应用源码采用 [MIT 许可](LICENSE)。官网使用的 React Bits 组件遵循[单独的许可](website/public/react-bits-license.txt)。
 
-模型、声音素材和原文各有使用条件。首批 [22 个官方中文音色](https://huggingface.co/datasets/yexiyue/castglean-voices)仅限非商业用途，使用时须署名 CastGlean 并标明 AI 合成。详见[音色许可与适配记录](openspec/changes/add-official-voice-packs/first-edition.md)。
+模型、声音素材和原文各有使用条件。首批 [22 个官方中文音色](https://huggingface.co/datasets/yexiyue/castglean-voices)仅限非商业用途。按 [1.0.1 版许可](https://huggingface.co/datasets/yexiyue/castglean-voices/blob/a0005566eba44b1deed1b323521903eb746f6ef7/LICENSE)，使用时须署名 TaleTwill，并标明声音由 AI 合成。详见[音色许可与适配记录](openspec/changes/add-official-voice-packs/edition-1.0.1.md)。

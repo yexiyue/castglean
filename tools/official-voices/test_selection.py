@@ -150,6 +150,13 @@ class SelectedEdition(unittest.TestCase):
             first.write_bytes(original)
             sha = issue((selected, pin))
             catalog = check(packages, sha)
+            self.assertEqual(ATTRIBUTION, "TaleTwill")
+            stale = deepcopy(catalog)
+            for item in stale["voices"]:
+                item["license"].update(attribution="CastGlean", terms=TERMS.replace(ATTRIBUTION, "CastGlean"))
+            data = encode(stale)
+            with self.assertRaisesRegex(ValueError, "署名"):
+                checked_catalog(data, digest(data))
             selection.match(entries, catalog["voices"])
             self.assertEqual(list(catalog["groups"].values()), [[IDS[2]], [IDS[0]], [IDS[1]]])
             raw = encode(catalog)

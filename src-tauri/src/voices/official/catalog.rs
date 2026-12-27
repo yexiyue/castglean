@@ -178,9 +178,17 @@ impl Voice {
     }
 
     pub(super) fn matches_asset(&self, asset: &talechime::VoiceAsset) -> bool {
+        self.matches_package_asset(asset, &self.asset_digest)
+    }
+
+    pub(super) fn matches_package_asset(
+        &self,
+        asset: &talechime::VoiceAsset,
+        expected_digest: &str,
+    ) -> bool {
         asset.id() == self.asset
             && asset.fingerprint() == self.fingerprint
-            && asset.asset_digest() == self.asset_digest
+            && asset.asset_digest() == expected_digest
     }
 
     pub(super) fn voice_gender(&self) -> Option<VoiceGender> {

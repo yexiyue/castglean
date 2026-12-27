@@ -64,7 +64,10 @@ impl CastingReference {
         self.asset.fingerprint()
     }
     pub(crate) fn description(&self) -> Option<&str> {
-        self.asset.description()
+        match self.access {
+            Access::Reviewed { .. } => official::description(&self.asset),
+            Access::Session => self.asset.description(),
+        }
     }
     pub(crate) fn casting_description(&self) -> Option<String> {
         self.analysis

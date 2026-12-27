@@ -37,7 +37,7 @@ SCREENSHOTS=/tmp/taletwill-shots node scripts/smoke.cjs
 
 | 页面 | 操作 |
 | --- | --- |
-| [首屏](src/components/HeroBackdrop.tsx) | Particle Rays 从顶部投下光束。画布首次绘制前使用[静态图](src/underwater.webp)，离屏时停止绘制。右下角可暂停或继续首页动效。 |
+| [首屏](src/components/HeroBackdrop.tsx) | Particle Rays 从顶部投下光束。画布首次绘制前使用[静态图](src/underwater.webp)，离屏时停止绘制。右上角可暂停或继续首页动效。 |
 | [下载](src/components/DownloadPicker.tsx) | [Specular Button](https://www.reactbits.dev/components/specular-button) 为主链接和展开按钮提供高光。菜单用原生 Popover 和 CSS 锚点定位。下载页列出当次发布的安装包和签名说明。 |
 | [Star on GitHub](src/components/GitHubLink.tsx) | [Star Border](https://www.reactbits.dev/animations/star-border) 沿按钮边缘移动。链接打开项目仓库，由访客自行在 GitHub 加星。 |
 | [工作台](src/components/StudioShot.tsx) | [Laser Flow](https://www.reactbits.dev/animations/laser-flow) 落在截图上沿，入场后停止绘制。点击静态截图或「查看大图」打开[原图](public/studio.png)。 |

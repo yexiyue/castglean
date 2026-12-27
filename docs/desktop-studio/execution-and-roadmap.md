@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-27，[官方音色 1.0.1](../../openspec/changes/add-official-voice-packs/edition-1.0.1.md)已发布并完成匿名回读。桌面 0.3.1 固定使用该快照。
+
 2026-12-27，[统一旁白](../../openspec/changes/unify-project-narrator/tasks.md)已接入工程配音、单章、语气重做和批量任务。[Windows 实测](chapter-audio-validation.md#2026-12-27-windows-工程旁白验收)覆盖 IndexTTS 2.5 克隆、批量中途换模换声、重试、新批次、重启及缺失参考阻塞。
 
 

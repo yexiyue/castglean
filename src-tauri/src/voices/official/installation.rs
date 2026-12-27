@@ -126,13 +126,22 @@ impl Voice {
         library: &VoiceLibrary,
         path: &Path,
     ) -> Result<Option<String>, String> {
+        self.inspect_package(library, path, &self.asset_digest)
+    }
+
+    fn inspect_package(
+        &self,
+        library: &VoiceLibrary,
+        path: &Path,
+        expected_digest: &str,
+    ) -> Result<Option<String>, String> {
         let preview = library
             .inspect_import(&[path.to_owned()], Default::default(), &Default::default())
             .map_err(|_| INVALID)?;
         let [entry] = preview.entries() else {
             return Err(INVALID.into());
         };
-        if !self.matches_asset(&entry.asset) {
+        if !self.matches_package_asset(&entry.asset, expected_digest) {
             return Err(INVALID.into());
         }
         Ok(entry.existing_id.clone())
@@ -148,6 +157,19 @@ impl Voice {
             && digest(&wav) == self.reference_sha256
             && digest(asset.transcript().as_bytes()) == self.transcript_sha256)
             .then_some(asset))
+    }
+
+    fn cached_import(&self, library: &VoiceLibrary, data: &Path) -> Result<Option<String>, String> {
+        if let Some(cached) = download::cached(data, &self.files.package)? {
+            return self.inspect(library, &cached);
+        }
+        let Some((previous, expected_digest)) = super::previous::package(self) else {
+            return Ok(None);
+        };
+        let Some(cached) = download::cached(data, &previous)? else {
+            return Ok(None);
+        };
+        self.inspect_package(library, &cached, expected_digest)
     }
 
     fn installed_asset(
@@ -166,12 +188,7 @@ impl Voice {
         }
         // Recover from an import committed before receipt publication, including
         // a conflict resolved under a new local id.
-        let package = &self.files.package;
-        let cached = download::artifact(data, package)?;
-        if download::read(&cached, package)?.is_none() {
-            return Ok(None);
-        }
-        let Some(id) = self.inspect(library, &cached)? else {
+        let Some(id) = self.cached_import(library, data)? else {
             return Ok(None);
         };
         let Some(asset) = self.verify_local(library, &id)? else {

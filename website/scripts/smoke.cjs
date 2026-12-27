@@ -1,6 +1,7 @@
 const { chromium, webkit, firefox } = require("../../node_modules/@playwright/test");
 const assert = require("node:assert/strict");
 const release = require("../src/release.json");
+const voices = require("../../src-tauri/src/voices/official/catalog.json");
 
 const base = "http://127.0.0.1:4321/taletwill/";
 const widths = [1280, 768, 390, 375, 320];
@@ -40,6 +41,20 @@ async function checkLayout(page) {
           "/taletwill/" + (locale ? "" : "en/") + path,
         );
         assert.equal(await page.locator(".topbar a.github").getAttribute("href"), repository);
+        const body = await page.locator("body").innerText();
+        assert.doesNotMatch(body, /CastGlean|拾角/i);
+        if (path === "license/") {
+          const credit = voices.voices[0].license.attribution;
+          assert.ok(body.includes(locale ? `credit ${credit}` : `署名 ${credit}`));
+          assert.ok(body.includes(voices.release));
+          const link = page.getByRole("link", {
+            name: locale ? "Official voice terms" : "官方音色许可",
+          });
+          assert.match(
+            await link.getAttribute("href"),
+            /^https:\/\/huggingface\.co\/datasets\/yexiyue\/castglean-voices\/blob\/[a-f0-9]{40}\/LICENSE$/,
+          );
+        }
         assert.equal(
           await page.locator(".topbar a.download-help").getAttribute("href"),
           "/taletwill/" + locale + "download/",

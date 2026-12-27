@@ -16,9 +16,9 @@ export function sharedLicense(voices: (License | null | undefined)[]) {
 export function isNoncommercialLicense(license: License) {
   // Never substitute the translation of this edition for different legal terms.
   return (
-    license.attribution === "CastGlean" &&
+    license.attribution === "TaleTwill" &&
     license.terms ===
-      "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+      "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
   );
 }
 
@@ -27,7 +27,7 @@ export function VoiceTerms({ license }: { license: License }) {
     <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">
       {isNoncommercialLicense(license) ? (
         <Trans>
-          仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean
+          仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill
           并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。
         </Trans>
       ) : (

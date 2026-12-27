@@ -4,9 +4,9 @@ import math
 
 from production import KEY, RIGHTS, digest, fields, require, valid_sha256
 
-TERMS = ("仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。"
+ATTRIBUTION = "TaleTwill"
+TERMS = (f"仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 {ATTRIBUTION} 并标明 AI 合成。"
          "禁止冒充他人、诈骗或传播虚假信息。")
-ATTRIBUTION = "CastGlean"
 PROBES = ("short", "numbers", "long", "emotion")
 
 

@@ -10,7 +10,6 @@ from urllib.parse import urljoin, urlsplit
 
 from layout import members
 from production import digest, require
-from screened import TERMS
 from voices import LIMITS, check, checked_catalog, compare_releases
 
 
@@ -77,9 +76,9 @@ def mirror(repo, commit, sha256, output, previous=()):
         expected.add("LICENSE")
     check_inventory(repo, commit, expected)
     if "LICENSE" in expected:
-        license_text = (TERMS + "\n").encode()
-        require(read_public(base + "LICENSE", len(license_text)) == license_text
-                and all(v["license"]["terms"] == TERMS for v in catalog["voices"]),
+        # checked_catalog already checked the exact terms for every voice in this edition.
+        license_text = (catalog["voices"][0]["license"]["terms"] + "\n").encode()
+        require(read_public(base + "LICENSE", len(license_text)) == license_text,
                 "仓库许可与入选音色条款不符")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         root = Path(tmp)

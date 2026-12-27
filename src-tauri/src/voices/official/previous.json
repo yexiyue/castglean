@@ -1,0 +1,134 @@
+{
+  "narrator-01": {
+    "current": "abda54d88e7f351dcb9df52a6f4edb59f557554bd3577ca1b7317141a018d470",
+    "sha256": "c2e363c405e90f3744b7d4a39c18f06c91f0ff730b4d41d045154cf72529c21a",
+    "bytes": 331476,
+    "digest": "be45fe4751ab61361a7443b0fe4d1bab88f22fec661728484f13f0494ceedd67"
+  },
+  "narrator-02": {
+    "current": "b6557b067e3ddb87769aee9a6dde338ed9c28ed8dbad6c3acb274aec25a9d67f",
+    "sha256": "0cbd92b567df10d0b9c3a61fedbc845f310dbffd17f348868a307073b1666659",
+    "bytes": 289232,
+    "digest": "65f26760e6cee448d8de56e4a6f8d809c7cdc7c5e5b32329a65bd22e48b6bafd"
+  },
+  "narrator-04": {
+    "current": "2eef2ca7af6aece00a2d95a8330f22bc9349813b2a8edc2677b0c87aedfef40f",
+    "sha256": "ddfa80c151003ae0aded8d1c9b642b22880dbc580386429a8861c46fc4c8d2d9",
+    "bytes": 277716,
+    "digest": "72d5196be20e4dd49b270ec3c718050bbb491535e9501ea5d2b278793a3615d6"
+  },
+  "young-m-01": {
+    "current": "1d575ca52e76f83d7b98b6ab188fbb07eab40882fe4f3a76a7eb1300de5610c7",
+    "sha256": "8a651aa64e0c628e6c1803cc48d03ec87d0b69b90850fc752204255b6cd0f5af",
+    "bytes": 235476,
+    "digest": "663aee4d48b675a99f81c1e64bcf4cf73d04ddab08e7b588912b247aed592782"
+  },
+  "young-m-02": {
+    "current": "cfbba0368f0f337f401f54980281b4b03606856be31618cc902c048f06957eaa",
+    "sha256": "9bc35717d896c2c1a80328832c03c9c49bc15dc805043a468ef585c399268d8a",
+    "bytes": 415934,
+    "digest": "33d0705d8b76e79d2d67c2486528f19da07cb8e806abbb148ded86a2bfcfff45"
+  },
+  "young-m-03": {
+    "current": "1fcb5bdfbf8ad4c43689fd7fc5d5f74f761a4de66c7b817af72bf5251aaeb093",
+    "sha256": "dd337556c4fbe5b08d713bc5bbb4be538bee27128a3ae106f2f1f3355a6ae052",
+    "bytes": 220116,
+    "digest": "33704fd4b55144b19750036feac2122f3a98e04540b7bba00f6d0ac16dd6731b"
+  },
+  "young-m-04": {
+    "current": "3ab568c99edf6eb7a14bba86bbcde5a1f91429afc1a53139110beabcea9b5f4a",
+    "sha256": "a1aaef2d8194da7ee1761701803e32e24c9f151d54d650da345c1d88e735e45d",
+    "bytes": 293061,
+    "digest": "9ab471200d1b6c691ca9ae8c13c72423e88b9a6285c8a89a06dcc96b929f6968"
+  },
+  "young-m-05": {
+    "current": "3e26641df34dbfeb86150538a55509f8b762fdfedc72c01cd359781824de2e8d",
+    "sha256": "b5959436844131f6bef99ded9b63db4688ffb449296cf6f8518a225fcac75d1d",
+    "bytes": 289226,
+    "digest": "b10baeda93c853a38c62e86edd106f0cabbc27bd910a5fdecef6e17f03a67bb5"
+  },
+  "young-f-01": {
+    "current": "dac83f5ce815bd0fe8e113e135b85bdef64abb7a425c27e3784b865c80ac1f3e",
+    "sha256": "ebb2a3a44ef9f4a49bebf57da08e93994ae935c39896fbaa54ef3190bbfdda88",
+    "bytes": 343002,
+    "digest": "c47c85a3738e9ef5773ebbe83f27572007a25e10252d77f9d409ba146606feab"
+  },
+  "young-f-02": {
+    "current": "503baeed96ead5f0053194fd88dab0fd7ff2adb7b777d0f0d8cbe6d3788d3a78",
+    "sha256": "36670abcf4f7818a5d801c0db169f4a68d1e6faf0488ff96c29c32487404ef7d",
+    "bytes": 296910,
+    "digest": "e7095a0cddf8776263e7d0095397a45c89037597655be1c6a8d55e4ff4b80dda"
+  },
+  "young-f-03": {
+    "current": "b22fd5affbc34c0129f8f386a048ff5a5e74412b6738b23e9f0c8fa0f27ef736",
+    "sha256": "82cc9add1f1a19241ada119a5438a222d8a4d4fceec82c7c3a6957d53b76fad5",
+    "bytes": 273864,
+    "digest": "49134f6d640ecbcaedb1e2a4ddd829360b0a9389d7bb6be4f5798fbab37ebb63"
+  },
+  "young-f-04": {
+    "current": "5c412e3381c85fcf44d79fdff05deef1dbb16d7614cdef76bb0715fd7fd09838",
+    "sha256": "99cabd3dd620138e9918d767453fa1e7f975c49c25c89bc6e222440b20927c80",
+    "bytes": 270026,
+    "digest": "33cb1789abc868313cdb1f09095225789bf8c97e6b5998d06c8e456bf40a8065"
+  },
+  "young-f-05": {
+    "current": "84d1b781eb2d27835985e540f031340a8a12c0b1b90e30b1a012c6ad9983cae1",
+    "sha256": "aa3d2750ed5da364c68a2fa9833b0832da00c050fb5ef1890afe93727fa49e89",
+    "bytes": 316110,
+    "digest": "54ff70793862efaf4e0834029c504d9c7997be0fad618c466a7ff0dc8b7eefe4"
+  },
+  "young-f-06": {
+    "current": "5777293441bb6b940c5998b65d9af9cbcb09fb9aa18247c614f915a7fb1c2498",
+    "sha256": "4f2a644dfeffcda8069f8e8ed4638aacfc3deacaf8e3507765e864e5d9a8afa7",
+    "bytes": 254670,
+    "digest": "3569a771bd76a8602a67e9b9837129bba07ef3e3c261d63b4ecddeef2c5ede40"
+  },
+  "mature-m-01": {
+    "current": "01c9377d3f0ceba678c05c0188e6403821cb8fb342b52e03d6579880e095214a",
+    "sha256": "9993d16df29f640302941a5a7a1be369091a1261408b0a62ad2725541b3295e9",
+    "bytes": 281547,
+    "digest": "db6ee87ece403f30c10ba4e1693d759b0f22ca14ef939da572fa98e2a063e235"
+  },
+  "mature-m-02": {
+    "current": "f7be386dfc2db5c504d88be67152443c2bf46885c7110951baeee97d2ee1086f",
+    "sha256": "36689b480bbde2bd8bde813c002bd583925956201648b5004d4147ca8a462b6a",
+    "bytes": 412116,
+    "digest": "b22dc5feb497116c2d241e5508336220c51fcef1ea39ea7982ccff9ef88193f6"
+  },
+  "mature-m-04": {
+    "current": "25e7739d30428442f3eb4aa9cb7699b2aa65abbcef66c8cb310f1bf4b0a3d6da",
+    "sha256": "c8addbb9f4a465522a302a10114f4f8aea0439a3eb6ca4422b81d67cb427aa1a",
+    "bytes": 323796,
+    "digest": "13ed5a9fa1d25bfc7d6a0d719c49c1524d44d2382759e74f647b43616c139c83"
+  },
+  "mature-f-01": {
+    "current": "7e046bb5a9b3260233df9e87651fa0097bdb6bad3fa8fb77cc205f4fa86cf3ff",
+    "sha256": "08afb01c62d969e7cbddac6ceb0da0e554d4d8c4879e8326250c24f2ead4f01b",
+    "bytes": 262350,
+    "digest": "26c981c195166b54b9eb4592b6c17ce30a47de35004e60a37687614bac0db1b4"
+  },
+  "mature-f-02": {
+    "current": "ea564eee358941b7f3f845d7f9b9f587de6f474919fa767c652b4f7b8eb549b2",
+    "sha256": "144c6f23496527d3a763564eb4fcfa752442c8d5cbb4fb37deaadf0878af43e6",
+    "bytes": 281556,
+    "digest": "7262470dceb5caaab1ca5eb545fedfea6d4f570bc4ce776be7f3543ab7466fde"
+  },
+  "mature-f-03": {
+    "current": "6c59dc14f1dd982522608e72f7c29a2429778c68fc1120db724626b9df88516f",
+    "sha256": "27e6f6400910ffebadc2ac1c886f21ad91605073b946bdab372ff98a4f62ece6",
+    "bytes": 258507,
+    "digest": "b39bd1c12626c4f6e99c4de7520c8580daddd618bd3560bd7a03b75f4d10dcee"
+  },
+  "mature-f-04": {
+    "current": "69bff8d62763dce56d96355c1614ddce2c78d57da196eb1f187d90794d2b1dc6",
+    "sha256": "276aef291101734a0de29a84d1d2b1973f4efeb2c05b652faa79d77684950f13",
+    "bytes": 220104,
+    "digest": "c78d8ab8547a8e0cdb37fb821307f91dd2643e14470b753744885966891e182f"
+  },
+  "mature-f-05": {
+    "current": "454c8cb3f58256c9b8eded351c05c089d739b1abf90945488a32e3befa1c9d20",
+    "sha256": "bf403981ac596cefcbd281a13167eaacd3d1e30bec66e633fc49aba254703805",
+    "bytes": 630983,
+    "digest": "c0d8c69aeadd828b8673f4c7ce7bdb3ac97107bb3af6a0846c8f6cd3efb0dc42"
+  }
+}

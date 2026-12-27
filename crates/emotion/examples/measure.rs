@@ -2,9 +2,9 @@
 //! The input is a nonempty JSON array of { "context": "...", "text": "..." }.
 use std::{env, error::Error, fs, time::Instant};
 
-use taletwill_emotion::{Classifier, Input, MAX_BATCH};
 use serde::Deserialize;
 use serde_json::json;
+use taletwill_emotion::{Classifier, Input, MAX_BATCH};
 
 #[derive(Deserialize)]
 struct Sample {

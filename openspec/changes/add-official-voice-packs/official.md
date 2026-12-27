@@ -1,6 +1,6 @@
 # 桌面官方音色目录与导入
 
-[官方音色 1.0.0](https://huggingface.co/datasets/yexiyue/castglean-voices)已公开。客户端将 [22 声目录](../../../src-tauri/src/voices/official/catalog.json)与[经独立复验的提交和目录摘要](first-edition.md#公开交付)一起编译进应用。未固定公开快照时，目录返回 null，不创建目录或访问网络。试听和下载返回 `official_unpublished`。无效选择或校验失败返回 `official_invalid`，网络或本机读写失败可返回 `official_io`。试听租约沿用工作室错误处理。
+[官方音色 1.0.1](https://huggingface.co/datasets/yexiyue/castglean-voices)已公开。客户端将 [22 声目录](../../../src-tauri/src/voices/official/catalog.json)与[经独立复验的提交和目录摘要](edition-1.0.1.md)一起编译进应用。未固定公开快照时，目录返回 null，不创建目录或访问网络。试听和下载返回 `official_unpublished`。无效选择或校验失败返回 `official_invalid`，网络或本机读写失败可返回 `official_io`。试听租约沿用工作室错误处理。
 
 ## IPC 接入
 
@@ -10,7 +10,7 @@
 
 ## 从本地文件安装
 
-也可以从 [Hugging Face 固定快照](https://huggingface.co/datasets/yexiyue/castglean-voices/tree/8f1aa0d0538c0d1eacaec98f7e10650aa83f5c2d/voices)取得单声 `.voice` 文件。在「音色中心 → 导入音色包」多选文件即可。若收到 ZIP，先解压再选择其中的 `.voice` 文件。预览时核对来源和许可，导入完成后可在「我的音色」中查看。
+也可以从 [Hugging Face 固定快照](https://huggingface.co/datasets/yexiyue/castglean-voices/tree/a0005566eba44b1deed1b323521903eb746f6ef7/voices)取得单声 `.voice` 文件。在「音色中心 → 导入音色包」多选文件即可。若收到 ZIP，先解压再选择其中的 `.voice` 文件。预览时核对来源和许可，导入完成后可在「我的音色」中查看。
 
 [本地核验](../../../src-tauri/src/voices/official/import.rs)先对照 SDK 检查到的资产，再从获准的来源中找出与当前发行包大小和 SHA-256 一致的文件。宿主将已验字节暂存至同一数据盘，确认后不再读取原路径。仅已导入和确定已存在的条目保留原包，命中有效缓存时避免重复写入。放弃预览、取消或跳过会释放未提交的临时文件。若音色已入库而原包落盘失败，可重新选择原包完成核验。重打包的个人文件不会因相同名称或录音获得官方推荐权限。
 
@@ -24,7 +24,7 @@
 | 数据根 | `official-voices-v1/<包 SHA-256>/<id>.voice` | 当版目录和 SDK 复验通过。用于跨版本复用及导入中断后的对账 |
 | 数据根 | `official-voices-v1/<目录 SHA-256>/<id>.installed.json` | 只用于同一快照，回执 v1 记录 release、id、reference（录音摘要）和 local（实际库 ID） |
 
-正式资产存入 `voices-v3`。读取安装状态时重新核验本机录音和转写。映射缺失时，先用当前目录验证留存的包，按 SDK 导入来源找回冲突后分配的 ID，验证本机内容后原子补写。下载、跳过、取消本身不产生安装回执。
+正式资产存入 `voices-v3`。读取安装状态时重新核验本机录音和转写。映射缺失时，先用当前目录验证留存的包，按 SDK 导入来源找回冲突后分配的 ID，验证本机内容后原子补写。下载、跳过、取消本身不产生安装回执。1.0.1 调整了署名。对已安装的 1.0.0 音色，宿主额外核对[原包摘要与导入来源](edition-1.0.1.md#已有安装)。
 
 [发行目录](../../../src-tauri/src/voices/official/catalog.rs)只核验固定版本、元数据和可用组合。[安装对账](../../../src-tauri/src/voices/official/installation.rs)负责回执、导入来源和冲突后的实际库 ID。[候选入口](../../../src-tauri/src/voices/casting.rs)按本机录音与逐字稿的指纹检查使用范围。对当前发行的声音，即使再以个人身份导入或开启临时授权，自动配音也要求有安装证据且模型、修订和设备均已审核。用户改动本机名称或说明，不会改变参考指纹。
 

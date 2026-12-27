@@ -11,7 +11,12 @@ impl LibraryVoice {
             id: a.id().into(),
             name: a.name().into(),
             transcript: a.transcript().into(),
-            description: a.description().map(str::to_owned),
+            description: if official.is_some() {
+                official::description(a)
+            } else {
+                a.description()
+            }
+            .map(str::to_owned),
             analysis: super::analysis::official(a.fingerprint()),
             origin: match official {
                 Some(provenance) => VoiceOrigin::Official(provenance),
@@ -323,7 +328,7 @@ mod tests {
             official_id: "narrator-01".into(),
             group: "narrator".into(),
             gender: Some(VoiceGender::Male),
-            attribution: "CastGlean".into(),
+            attribution: "TaleTwill".into(),
             terms: "test".into(),
             models: vec!["qwen/1.7b-base".into()],
             preview_model: "qwen/1.7b-base".into(),

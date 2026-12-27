@@ -39,25 +39,25 @@
     "path": "quality.json",
     "sha256": "34b8994f5af3cbbf54e9daa1ba0b467a2212a14c39a5025309714784ac788a06"
   },
-  "release": "1.0.0",
+  "release": "1.0.1",
   "stage": "selected",
   "version": 1,
   "voices": [
     {
       "age": "成熟",
       "asset": "cg-narrator-01-eb2681f16c6e1f47",
-      "assetDigest": "be45fe4751ab61361a7443b0fe4d1bab88f22fec661728484f13f0494ceedd67",
+      "assetDigest": "2143f6efba63501b9cde49077a624606bffbd4640d220b8f206e09aa5aa034d5",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/narrator/narrator-01.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 331476,
           "path": "voices/narrator/narrator-01.voice",
-          "sha256": "c2e363c405e90f3744b7d4a39c18f06c91f0ff730b4d41d045154cf72529c21a"
+          "sha256": "abda54d88e7f351dcb9df52a6f4edb59f557554bd3577ca1b7317141a018d470"
         },
         "preview": {
           "bytes": 447404,
@@ -69,15 +69,15 @@
       "gender": "男",
       "id": "narrator-01",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -142,18 +142,18 @@
     {
       "age": "成熟",
       "asset": "cg-narrator-02-b295430f043bb9c9",
-      "assetDigest": "65f26760e6cee448d8de56e4a6f8d809c7cdc7c5e5b32329a65bd22e48b6bafd",
+      "assetDigest": "df4f5fab5046ea74aff6cdb6a5c3322250b155c1b72c7bf9af73a361cee7bfd6",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/narrator/narrator-02.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 289232,
           "path": "voices/narrator/narrator-02.voice",
-          "sha256": "0cbd92b567df10d0b9c3a61fedbc845f310dbffd17f348868a307073b1666659"
+          "sha256": "b6557b067e3ddb87769aee9a6dde338ed9c28ed8dbad6c3acb274aec25a9d67f"
         },
         "preview": {
           "bytes": 433004,
@@ -165,15 +165,15 @@
       "gender": "女",
       "id": "narrator-02",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -238,18 +238,18 @@
     {
       "age": "成熟",
       "asset": "cg-narrator-04-fdf9e90f5d138f13",
-      "assetDigest": "72d5196be20e4dd49b270ec3c718050bbb491535e9501ea5d2b278793a3615d6",
+      "assetDigest": "38d8a6640d96257ae9bf4a6a90d605be921306ff144289d21bafecec65ade4bc",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/narrator/narrator-04.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 277716,
           "path": "voices/narrator/narrator-04.voice",
-          "sha256": "ddfa80c151003ae0aded8d1c9b642b22880dbc580386429a8861c46fc4c8d2d9"
+          "sha256": "2eef2ca7af6aece00a2d95a8330f22bc9349813b2a8edc2677b0c87aedfef40f"
         },
         "preview": {
           "bytes": 390764,
@@ -261,15 +261,15 @@
       "gender": "男",
       "id": "narrator-04",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -334,18 +334,18 @@
     {
       "age": "青年",
       "asset": "cg-young-m-01-57b242fa34d0e94c",
-      "assetDigest": "663aee4d48b675a99f81c1e64bcf4cf73d04ddab08e7b588912b247aed592782",
+      "assetDigest": "07d78bc15e9ad9a702daf69209a0dc178640acab23525a0a7cb46688a218be14",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-m/young-m-01.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 235476,
           "path": "voices/young-m/young-m-01.voice",
-          "sha256": "8a651aa64e0c628e6c1803cc48d03ec87d0b69b90850fc752204255b6cd0f5af"
+          "sha256": "1d575ca52e76f83d7b98b6ab188fbb07eab40882fe4f3a76a7eb1300de5610c7"
         },
         "preview": {
           "bytes": 340844,
@@ -357,15 +357,15 @@
       "gender": "男",
       "id": "young-m-01",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -430,18 +430,18 @@
     {
       "age": "青年",
       "asset": "cg-young-m-02-64347b2d360993e2",
-      "assetDigest": "33d0705d8b76e79d2d67c2486528f19da07cb8e806abbb148ded86a2bfcfff45",
+      "assetDigest": "1fde341864a7966d248db40814224896f9c2df0181577f9e736d887f90a9bc76",
       "engine": "voxcpm",
       "files": {
         "license": {
           "bytes": 419,
           "path": "voices/young-m/young-m-02.license.json",
-          "sha256": "ad4b59bfbed59917adfa73d782f2285cc1ec100bb91d267befbbad0967e1eb69"
+          "sha256": "ad2e97cba5db4f90c87e56ce308d92eeddfae628d0f289ba2cb8a07bce1199df"
         },
         "package": {
           "bytes": 415934,
           "path": "voices/young-m/young-m-02.voice",
-          "sha256": "9bc35717d896c2c1a80328832c03c9c49bc15dc805043a468ef585c399268d8a"
+          "sha256": "cfbba0368f0f337f401f54980281b4b03606856be31618cc902c048f06957eaa"
         },
         "preview": {
           "bytes": 370124,
@@ -453,15 +453,15 @@
       "gender": "男",
       "id": "young-m-02",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -526,18 +526,18 @@
     {
       "age": "青年",
       "asset": "cg-young-m-03-9456c82e80615425",
-      "assetDigest": "33704fd4b55144b19750036feac2122f3a98e04540b7bba00f6d0ac16dd6731b",
+      "assetDigest": "cd6cb2320da9be7fcb4c7b822681a9785d9f438a04cf1e1dbf50c57c7d85b901",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-m/young-m-03.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 220116,
           "path": "voices/young-m/young-m-03.voice",
-          "sha256": "dd337556c4fbe5b08d713bc5bbb4be538bee27128a3ae106f2f1f3355a6ae052"
+          "sha256": "1fcb5bdfbf8ad4c43689fd7fc5d5f74f761a4de66c7b817af72bf5251aaeb093"
         },
         "preview": {
           "bytes": 353324,
@@ -549,15 +549,15 @@
       "gender": "男",
       "id": "young-m-03",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -622,18 +622,18 @@
     {
       "age": "青年",
       "asset": "cg-young-m-04-04cc5c232992b765",
-      "assetDigest": "9ab471200d1b6c691ca9ae8c13c72423e88b9a6285c8a89a06dcc96b929f6968",
+      "assetDigest": "bf1b8601e863d5d28aa825727674fa8a9cb4c4fae575b084057d8293b29edeb0",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-m/young-m-04.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 293061,
           "path": "voices/young-m/young-m-04.voice",
-          "sha256": "a1aaef2d8194da7ee1761701803e32e24c9f151d54d650da345c1d88e735e45d"
+          "sha256": "3ab568c99edf6eb7a14bba86bbcde5a1f91429afc1a53139110beabcea9b5f4a"
         },
         "preview": {
           "bytes": 378764,
@@ -645,15 +645,15 @@
       "gender": "男",
       "id": "young-m-04",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -718,18 +718,18 @@
     {
       "age": "青年",
       "asset": "cg-young-m-05-f57f4fa858b26396",
-      "assetDigest": "b10baeda93c853a38c62e86edd106f0cabbc27bd910a5fdecef6e17f03a67bb5",
+      "assetDigest": "ce89259beda1da7ba3a21dbde7218b805ee4b346539176b45a1c9570a45ec05b",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-m/young-m-05.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 289226,
           "path": "voices/young-m/young-m-05.voice",
-          "sha256": "b5959436844131f6bef99ded9b63db4688ffb449296cf6f8518a225fcac75d1d"
+          "sha256": "3e26641df34dbfeb86150538a55509f8b762fdfedc72c01cd359781824de2e8d"
         },
         "preview": {
           "bytes": 406124,
@@ -741,15 +741,15 @@
       "gender": "男",
       "id": "young-m-05",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -813,18 +813,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-01-43450634e13034af",
-      "assetDigest": "c47c85a3738e9ef5773ebbe83f27572007a25e10252d77f9d409ba146606feab",
+      "assetDigest": "f27c12eee3bf164361c679ea9f818043a2fa3d07ded40c04dc2de627ceae963f",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-01.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 343002,
           "path": "voices/young-f/young-f-01.voice",
-          "sha256": "ebb2a3a44ef9f4a49bebf57da08e93994ae935c39896fbaa54ef3190bbfdda88"
+          "sha256": "dac83f5ce815bd0fe8e113e135b85bdef64abb7a425c27e3784b865c80ac1f3e"
         },
         "preview": {
           "bytes": 384044,
@@ -836,15 +836,15 @@
       "gender": "女",
       "id": "young-f-01",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -909,18 +909,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-02-3b1cf248676091f7",
-      "assetDigest": "e7095a0cddf8776263e7d0095397a45c89037597655be1c6a8d55e4ff4b80dda",
+      "assetDigest": "337dea9b9ff15083b8ea576f23da11271f891058c1d1e191d7f0787dca71cf06",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-02.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 296910,
           "path": "voices/young-f/young-f-02.voice",
-          "sha256": "36670abcf4f7818a5d801c0db169f4a68d1e6faf0488ff96c29c32487404ef7d"
+          "sha256": "503baeed96ead5f0053194fd88dab0fd7ff2adb7b777d0f0d8cbe6d3788d3a78"
         },
         "preview": {
           "bytes": 409964,
@@ -932,15 +932,15 @@
       "gender": "女",
       "id": "young-f-02",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1005,18 +1005,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-03-f33d3f4492416889",
-      "assetDigest": "49134f6d640ecbcaedb1e2a4ddd829360b0a9389d7bb6be4f5798fbab37ebb63",
+      "assetDigest": "47ebdadb63eef2f93c46569cc591cd210e31f51480ad1d717f70f7d437b1f18f",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-03.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 273864,
           "path": "voices/young-f/young-f-03.voice",
-          "sha256": "82cc9add1f1a19241ada119a5438a222d8a4d4fceec82c7c3a6957d53b76fad5"
+          "sha256": "b22fd5affbc34c0129f8f386a048ff5a5e74412b6738b23e9f0c8fa0f27ef736"
         },
         "preview": {
           "bytes": 440204,
@@ -1028,15 +1028,15 @@
       "gender": "女",
       "id": "young-f-03",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1101,18 +1101,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-04-9d8efda5ec3d4bd9",
-      "assetDigest": "33cb1789abc868313cdb1f09095225789bf8c97e6b5998d06c8e456bf40a8065",
+      "assetDigest": "96411e8b7ab689b540ab6d14ca4eca3650239e49ab5a002757a81e45dd9d8871",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-04.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 270026,
           "path": "voices/young-f/young-f-04.voice",
-          "sha256": "99cabd3dd620138e9918d767453fa1e7f975c49c25c89bc6e222440b20927c80"
+          "sha256": "5c412e3381c85fcf44d79fdff05deef1dbb16d7614cdef76bb0715fd7fd09838"
         },
         "preview": {
           "bytes": 421004,
@@ -1124,15 +1124,15 @@
       "gender": "女",
       "id": "young-f-04",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1197,18 +1197,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-05-be7fd49424a0dd35",
-      "assetDigest": "54ff70793862efaf4e0834029c504d9c7997be0fad618c466a7ff0dc8b7eefe4",
+      "assetDigest": "153122460b35d531a791a8fb0af1b860adfc719908e133eb2ebfcab817a27472",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-05.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 316110,
           "path": "voices/young-f/young-f-05.voice",
-          "sha256": "aa3d2750ed5da364c68a2fa9833b0832da00c050fb5ef1890afe93727fa49e89"
+          "sha256": "84d1b781eb2d27835985e540f031340a8a12c0b1b90e30b1a012c6ad9983cae1"
         },
         "preview": {
           "bytes": 436844,
@@ -1220,15 +1220,15 @@
       "gender": "女",
       "id": "young-f-05",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1293,18 +1293,18 @@
     {
       "age": "青年",
       "asset": "cg-young-f-06-1f5a24760432e722",
-      "assetDigest": "3569a771bd76a8602a67e9b9837129bba07ef3e3c261d63b4ecddeef2c5ede40",
+      "assetDigest": "bbf2dee34d9cc50a6b4e7e8472eda6734981c42c32fd58d38419120f72409dd1",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/young-f/young-f-06.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 254670,
           "path": "voices/young-f/young-f-06.voice",
-          "sha256": "4f2a644dfeffcda8069f8e8ed4638aacfc3deacaf8e3507765e864e5d9a8afa7"
+          "sha256": "5777293441bb6b940c5998b65d9af9cbcb09fb9aa18247c614f915a7fb1c2498"
         },
         "preview": {
           "bytes": 362924,
@@ -1316,15 +1316,15 @@
       "gender": "女",
       "id": "young-f-06",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1389,18 +1389,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-m-01-4acaff4eacd191f9",
-      "assetDigest": "db6ee87ece403f30c10ba4e1693d759b0f22ca14ef939da572fa98e2a063e235",
+      "assetDigest": "29104cb04c1c15fddbd5365143f422a0f535d1d8bfb3235f84e853370b6b00c8",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-m/mature-m-01.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 281547,
           "path": "voices/mature-m/mature-m-01.voice",
-          "sha256": "9993d16df29f640302941a5a7a1be369091a1261408b0a62ad2725541b3295e9"
+          "sha256": "01c9377d3f0ceba678c05c0188e6403821cb8fb342b52e03d6579880e095214a"
         },
         "preview": {
           "bytes": 413804,
@@ -1412,15 +1412,15 @@
       "gender": "男",
       "id": "mature-m-01",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1484,18 +1484,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-m-02-b55dedb04d240a92",
-      "assetDigest": "b22dc5feb497116c2d241e5508336220c51fcef1ea39ea7982ccff9ef88193f6",
+      "assetDigest": "28b8882f88153fb2485d92c2689824fef17de1e0cbeb73e92ffad73857cedcb0",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-m/mature-m-02.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 412116,
           "path": "voices/mature-m/mature-m-02.voice",
-          "sha256": "36689b480bbde2bd8bde813c002bd583925956201648b5004d4147ca8a462b6a"
+          "sha256": "f7be386dfc2db5c504d88be67152443c2bf46885c7110951baeee97d2ee1086f"
         },
         "preview": {
           "bytes": 413804,
@@ -1507,15 +1507,15 @@
       "gender": "男",
       "id": "mature-m-02",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1579,18 +1579,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-m-04-44ce53853d32a6f6",
-      "assetDigest": "13ed5a9fa1d25bfc7d6a0d719c49c1524d44d2382759e74f647b43616c139c83",
+      "assetDigest": "42edc346f421714b099033fa287cc888de9b713a71e01651bd12cfb5d68b35a7",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-m/mature-m-04.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 323796,
           "path": "voices/mature-m/mature-m-04.voice",
-          "sha256": "c8addbb9f4a465522a302a10114f4f8aea0439a3eb6ca4422b81d67cb427aa1a"
+          "sha256": "25e7739d30428442f3eb4aa9cb7699b2aa65abbcef66c8cb310f1bf4b0a3d6da"
         },
         "preview": {
           "bytes": 448364,
@@ -1602,15 +1602,15 @@
       "gender": "男",
       "id": "mature-m-04",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1675,18 +1675,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-f-01-f2ffb1f5708c6ef2",
-      "assetDigest": "26c981c195166b54b9eb4592b6c17ce30a47de35004e60a37687614bac0db1b4",
+      "assetDigest": "1b471143bbebb89616ee080c361109eef301bf554932bca307f82cd39609d7bb",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-f/mature-f-01.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 262350,
           "path": "voices/mature-f/mature-f-01.voice",
-          "sha256": "08afb01c62d969e7cbddac6ceb0da0e554d4d8c4879e8326250c24f2ead4f01b"
+          "sha256": "7e046bb5a9b3260233df9e87651fa0097bdb6bad3fa8fb77cc205f4fa86cf3ff"
         },
         "preview": {
           "bytes": 436844,
@@ -1698,15 +1698,15 @@
       "gender": "女",
       "id": "mature-f-01",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1771,18 +1771,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-f-02-972eec378c808e50",
-      "assetDigest": "7262470dceb5caaab1ca5eb545fedfea6d4f570bc4ce776be7f3543ab7466fde",
+      "assetDigest": "c3d5d8c9637472544ff8164f4c011680346d17b63383525f54bf6ce9c7c879e3",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-f/mature-f-02.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 281556,
           "path": "voices/mature-f/mature-f-02.voice",
-          "sha256": "144c6f23496527d3a763564eb4fcfa752442c8d5cbb4fb37deaadf0878af43e6"
+          "sha256": "ea564eee358941b7f3f845d7f9b9f587de6f474919fa767c652b4f7b8eb549b2"
         },
         "preview": {
           "bytes": 440684,
@@ -1794,15 +1794,15 @@
       "gender": "女",
       "id": "mature-f-02",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1867,18 +1867,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-f-03-48d049a89134d17f",
-      "assetDigest": "b39bd1c12626c4f6e99c4de7520c8580daddd618bd3560bd7a03b75f4d10dcee",
+      "assetDigest": "7e27deee0b7461e2d1f09eda4a3b0efb9186df4d60cf81d7e399c8cf08126d45",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-f/mature-f-03.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 258507,
           "path": "voices/mature-f/mature-f-03.voice",
-          "sha256": "27e6f6400910ffebadc2ac1c886f21ad91605073b946bdab372ff98a4f62ece6"
+          "sha256": "6c59dc14f1dd982522608e72f7c29a2429778c68fc1120db724626b9df88516f"
         },
         "preview": {
           "bytes": 413324,
@@ -1890,15 +1890,15 @@
       "gender": "女",
       "id": "mature-f-03",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -1963,18 +1963,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-f-04-6d2af4f9447a510f",
-      "assetDigest": "c78d8ab8547a8e0cdb37fb821307f91dd2643e14470b753744885966891e182f",
+      "assetDigest": "0991724dd7b52ba0c4f49b11b64b4a0f48c0ef1d8e6025d78a3cce6d5dcf3012",
       "engine": "qwen-voicedesign",
       "files": {
         "license": {
           "bytes": 429,
           "path": "voices/mature-f/mature-f-04.license.json",
-          "sha256": "e9123db4751b9446c0b0c0f2bb548ebedbde648560cc3f1f5e791237ff0fb8a3"
+          "sha256": "21194d6e4a69f0b4b7fe6d2afc4884a01844919343afc7adb21ebf57029fa934"
         },
         "package": {
           "bytes": 220104,
           "path": "voices/mature-f/mature-f-04.voice",
-          "sha256": "276aef291101734a0de29a84d1d2b1973f4efeb2c05b652faa79d77684950f13"
+          "sha256": "69bff8d62763dce56d96355c1614ddce2c78d57da196eb1f187d90794d2b1dc6"
         },
         "preview": {
           "bytes": 409484,
@@ -1986,15 +1986,15 @@
       "gender": "女",
       "id": "mature-f-04",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · qwen-voicedesign@5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {
@@ -2059,18 +2059,18 @@
     {
       "age": "成熟",
       "asset": "cg-mature-f-05-fbceb9393c25bc1a",
-      "assetDigest": "c0d8c69aeadd828b8673f4c7ce7bdb3ac97107bb3af6a0846c8f6cd3efb0dc42",
+      "assetDigest": "9a48db7cbcaa32701fa93dda535b5da7abee0ee547f1d63defaf58950e7fb703",
       "engine": "voxcpm",
       "files": {
         "license": {
           "bytes": 419,
           "path": "voices/mature-f/mature-f-05.license.json",
-          "sha256": "ad4b59bfbed59917adfa73d782f2285cc1ec100bb91d267befbbad0967e1eb69"
+          "sha256": "ad2e97cba5db4f90c87e56ce308d92eeddfae628d0f289ba2cb8a07bce1199df"
         },
         "package": {
           "bytes": 630983,
           "path": "voices/mature-f/mature-f-05.voice",
-          "sha256": "bf403981ac596cefcbd281a13167eaacd3d1e30bec66e633fc49aba254703805"
+          "sha256": "454c8cb3f58256c9b8eded351c05c089d739b1abf90945488a32e3befa1c9d20"
         },
         "preview": {
           "bytes": 407084,
@@ -2082,15 +2082,15 @@
       "gender": "女",
       "id": "mature-f-05",
       "license": {
-        "attribution": "CastGlean",
+        "attribution": "TaleTwill",
         "permissions": [
           "redistribution",
           "preview",
           "cloning",
           "synthesis"
         ],
-        "source": "CastGlean 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
-        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+        "source": "TaleTwill 原创文稿与 AI 合成设计 · voxcpm@169f64d8b98bbaab1761e4ca3a83e6af653456cc",
+        "terms": "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
       },
       "matrix": [
         {

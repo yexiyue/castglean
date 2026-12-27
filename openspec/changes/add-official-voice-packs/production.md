@@ -12,7 +12,7 @@
 
 首批按发行人的[单人定稿](candidate-round.md#2026-12-20-首期定稿)确定 22 个位置，留空项不替补。技术验证和逐声用途授权独立于选声。参考、试听、逐字稿、资产身份与组别由 [selection.py](../../../tools/official-voices/selection.py) 核对。分批目录仍为 v1，单声包为 v3。
 
-在仓库根目录执行下列步骤。参数都是制作端路径或预先核对的摘要。第一步校对完整盲听记录，生成未放行的隔离试装包、私有疑点和有序名单。随后核实授权范围及每份制作单摘要，第二步再读取已确认的授权记录，核对同稿补验的修订、种子、录音、回读、耗时及试验设备。按实际批次逐个添加 `--cpu` 和 `--recheck`，不能用合成计时推断听感分。
+在仓库根目录执行下列步骤。`NEW_EDITION` 是尚未使用的发行号。参数都是制作端路径或预先核对的摘要。第一步校对完整盲听记录，生成未放行的隔离试装包、私有疑点和有序名单。随后核实授权范围及每份制作单摘要，第二步再读取已确认的授权记录，核对同稿补验的修订、种子、录音、回读、耗时及试验设备。按实际批次逐个添加 `--cpu` 和 `--recheck`，不能用合成计时推断听感分。
 
 ```bash
 python3 -B tools/voice-benchmark/prepare_release.py "$PAIRED" "$ROUND" "$BALLOT" "$EDITION"
@@ -20,7 +20,7 @@ python3 -B tools/voice-benchmark/issue_release.py "$EDITION" "$SELECTION_SHA" \
   "$APPROVAL" "$APPROVAL_SHA" "$REVIEWED" \
   --cpu "$QWEN_CPU" --cpu "$VOXCPM_CPU" \
   --recheck "$QWEN_METAL_RETRY" --recheck "$VOXCPM_METAL_RETRY" --recheck "$VOXCPM_CPU_RETRY"
-python3 -B tools/official-voices/voices.py build "$REVIEWED" "$OUTPUT" selected 1.0.0 0.1.0 \
+python3 -B tools/official-voices/voices.py build "$REVIEWED" "$OUTPUT" selected "$NEW_EDITION" 0.1.0 \
   --selection "$EDITION/selection.json" "$SELECTION_SHA"
 python3 -B tools/official-voices/voices.py check "$OUTPUT" "$CATALOG_SHA" \
   --selection "$EDITION/selection.json" "$SELECTION_SHA"
@@ -84,7 +84,7 @@ python3 -B voices.py check "$FULL_OUTPUT" "$FULL_TRUSTED_SHA256" \
 
 构建、独立复验和匿名回下载时，为每个可信历史版本传入一组 `--previous`。工具先只读复验历史目录、报告与包，再核对本次所有制作单、授权、试听和评审。拒绝复用发行号、同一资产更换位置、参考或逐字稿，以及用新资产 ID 重发旧参考。公开文件只允许约定字段。文本内容、署名与素材授权仍需人工复核。
 
-沿用同一身份、参考、逐字稿、名称、设计来源和包内描述时，构建程序校验并逐字节沿用旧包，同时按本次制作单生成许可、试听和质量报告。仅改署名也应保留原包。重新创建相同参考会分配新的创建时间，可能导致指纹相同但资产摘要不同，已安装的库会提示元数据冲突。独立复验会拒绝这类重建。确实改动包内元数据时须复查安装冲突，不覆盖本机选择。改动录音需新身份。保留旧版和可信摘要供回退。
+沿用同一身份、参考、逐字稿、名称、设计来源和包内描述时，构建程序校验并逐字节沿用旧包，同时按本次制作单生成许可、试听和质量报告。只改包外署名可以保留原包。若描述内也有署名，按[1.0.1](edition-1.0.1.md)的方式在临时库更新描述并导出，核对包内差异和旧安装。重新创建相同参考会分配新的创建时间，可能导致指纹相同但资产摘要不同，已安装的库会提示元数据冲突。独立复验会拒绝这类重建。确实改动包内元数据时须复查安装冲突，不覆盖本机选择。改动录音需新身份。保留旧版和可信摘要供回退。
 
 ### v3 试样重制
 
@@ -103,7 +103,7 @@ UTF-8 JSON，按键排序、两空格缩进、保留中文、末尾换行。所�
 
 ## 公开目录与权限
 
-2026-12-20 发布的[首期中文音色 1.0.0](first-edition.md#公开交付)含实际发行物。下方两文件清单只记录首次建库，不能用于下载正式音色。
+[音色 1.0.1](edition-1.0.1.md)沿用 2026-12-20 的[首期中文音色 1.0.0](first-edition.md#公开交付)，署名更新为 TaleTwill。下方两文件清单只记录首次建库，不能用于下载正式音色。
 
 2026-12-19 已获用户外发许可。在 Hugging Face 的网页端建立公开 Dataset [yexiyue/castglean-voices](https://huggingface.co/datasets/yexiyue/castglean-voices)，已验证账号可以写入。现有命令行凭据仍只可写[模型仓库](https://huggingface.co/yexiyue/talechime-resources/tree/main)。两个仓库独立维护，模型权重不进入音色目录。
 

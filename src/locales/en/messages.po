@@ -1393,8 +1393,8 @@ msgid "仅限非商业用途 · 来源与使用条件"
 msgstr "Noncommercial use only · Source and terms"
 
 #: src/components/voices/official-voice-details.tsx
-msgid "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 CastGlean 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
-msgstr "Noncommercial use only. You may redistribute, preview, clone from references and synthesize speech. Credit CastGlean and label the audio as AI-generated. Impersonation, fraud and spreading false information are prohibited."
+msgid "仅限非商业用途。允许公开分发、试听、参考克隆与合成，须署名 TaleTwill 并标明 AI 合成。禁止冒充他人、诈骗或传播虚假信息。"
+msgstr "Noncommercial use only. You may redistribute, preview, clone from references and synthesize speech. Credit TaleTwill and label the audio as AI-generated. Impersonation, fraud and spreading false information are prohibited."
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "今天想做什么？"

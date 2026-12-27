@@ -115,7 +115,7 @@ def edition_record(record, grant):
     record["reviewer"] = grant["reviewer"]
     record["proof"] = dict.fromkeys(RIGHTS, grant["authorization"])
     record["license"] = dict(attribution=ATTRIBUTION, terms=TERMS,
-                             source="CastGlean 原创文稿与 AI 合成设计 · " + take["modelRevision"])
+                             source="TaleTwill 原创文稿与 AI 合成设计 · " + take["modelRevision"])
     return record
 
 

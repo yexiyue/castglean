@@ -179,7 +179,7 @@ for (const [locale,theme,width] of [["zh","light",380],["en","dark",720]]) {
     const catalog = await openCatalog(page);
     // 共享说明收在工具栏的说明图标里：不占列表行，也不随筛选出现或消失。
     const shared = catalog.getByRole("button",{name:/来源与使用条件|Source and terms/i});
-    const terms = locale === "zh" ? /须署名 CastGlean/ : /Credit CastGlean/;
+    const terms = locale === "zh" ? /须署名 TaleTwill/ : /Credit TaleTwill/;
     await catalog.getByRole("listitem").first().waitFor();
     assert.equal(await page.getByText(terms).count(),0);
     const search = catalog.getByLabel(locale === "zh" ? "搜索官方音色" : "Search official voices");

@@ -15,6 +15,9 @@ from production import (KEY, PLAN, PILOT, ROOT, audio, digest, require,
                         validate_public, validate_reference)
 
 LIMITS = {".voice": 16 << 20, ".wav": 6 << 20, ".json": 1 << 20}
+# Only this exact historical snapshot can use the previous attribution.
+FIRST_CATALOG = "98193cf26704452db84a02737dea32d8063004b23d49101f62fefcdf7df99f80"
+FIRST_TERMS = TERMS.replace(ATTRIBUTION, "CastGlean")
 
 
 def encode(obj):
@@ -49,8 +52,9 @@ def executable():
 def package_metadata(v):
     item = {k: v[k] for k in ("asset", "name", "transcript", "engine")}
     item["description"] = " · ".join([v["gender"], v["age"], v["pitch"], v["timbre"], "、".join(v["tags"])])
-    if v.get("license", {}).get("terms") == TERMS:
-        item["description"] += " · " + TERMS
+    terms = v.get("license", {}).get("terms")
+    if terms in (TERMS, FIRST_TERMS):
+        item["description"] += " · " + terms
     return item
 
 
@@ -140,12 +144,13 @@ def checked_catalog(raw, expected):
     ids = [v["id"] for v in voices]
     selection.check_order(catalog["stage"], ids)
     require(catalog["groups"] == groups(ids), "分组或官方身份")
+    terms, credit = (FIRST_TERMS, "CastGlean") if expected == FIRST_CATALOG else (TERMS, ATTRIBUTION)
     for voice in voices:
         selected = catalog["stage"] == "selected"
         validate_public(voice, selected=selected)
         if selected:
-            require(voice["license"]["terms"] == TERMS
-                    and voice["license"]["attribution"] == ATTRIBUTION, "非商业许可或署名不一致")
+            require(voice["license"]["terms"] == terms
+                    and voice["license"]["attribution"] == credit, "非商业许可或署名不一致")
     for field in ("asset", "fingerprint", "referenceSha256"):
         require(len({v[field] for v in voices}) == len(ids), "重复 " + field)
     references = {v["referenceSha256"] for v in voices}

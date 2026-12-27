@@ -88,10 +88,12 @@ fn allowed(url: &reqwest::Url) -> bool {
             h == "huggingface.co" || h.ends_with(".huggingface.co") || h.ends_with(".hf.co")
         })
 }
+const CACHE_ROOT: &str = "official-voices-v1";
+
 pub(super) fn directory(base: &Path, hash: &str) -> Result<PathBuf, String> {
     let mut dir = base.to_owned();
     std::fs::create_dir_all(base).map_err(|_| IO)?;
-    for component in ["official-voices-v1", hash] {
+    for component in [CACHE_ROOT, hash] {
         dir.push(component);
         if let Err(e) = std::fs::create_dir(&dir)
             && e.kind() != std::io::ErrorKind::AlreadyExists
@@ -111,6 +113,21 @@ pub(super) fn directory(base: &Path, hash: &str) -> Result<PathBuf, String> {
 pub(super) fn artifact(base: &Path, file: &File) -> Result<PathBuf, String> {
     let name = Path::new(&file.path).file_name().ok_or(INVALID)?;
     Ok(directory(base, &file.sha256)?.join(name))
+}
+
+// Merely opening the catalog must not create a per-package cache for each
+// voice and every earlier edition. Existing paths still go through artifact.
+pub(super) fn cached(base: &Path, file: &File) -> Result<Option<PathBuf>, String> {
+    if !base
+        .join(CACHE_ROOT)
+        .join(&file.sha256)
+        .try_exists()
+        .map_err(|_| IO)?
+    {
+        return Ok(None);
+    }
+    let path = artifact(base, file)?;
+    Ok(read(&path, file)?.map(|_| path))
 }
 
 pub(super) fn read(path: &Path, file: &File) -> Result<Option<Vec<u8>>, String> {
