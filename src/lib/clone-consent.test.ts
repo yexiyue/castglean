@@ -90,6 +90,7 @@ describe("clone event consent", () => {
         analytics_schema: 2,
         clone_schema: 1,
         source: "web_frontend",
+        surface: "desktop",
         app_version: expect.any(String),
         channel: expect.stringMatching(/^(stable|candidate)$/),
         os: "macos",

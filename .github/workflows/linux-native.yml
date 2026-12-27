@@ -3,7 +3,7 @@ name: Linux native build
 on:
   push:
     branches: [develop]
-    paths: ['.github/workflows/linux-native.yml', '.github/scripts/*cuda*', '.github/actions/desktop-toolchain/**', '.github/desktop-build.json', 'src-tauri/**', 'crates/**']
+    paths: ['.github/workflows/linux-native.yml', '.github/scripts/setup_cuda.py', '.github/scripts/check_linux.sh', '.github/actions/desktop-toolchain/**', '.github/desktop-build.json', 'src-tauri/**', 'crates/**', 'src/**', 'package.json', 'pnpm-lock.yaml']
   workflow_dispatch:
 
 permissions:
@@ -37,9 +37,10 @@ jobs:
         run: |
           set -euo pipefail
           target=x86_64-unknown-linux-gnu
+          trap 'df -h .; find src-tauri/target -name taletwill-cuda-worker -type f -exec ldd {} \; | grep -E "cuda|cublas|curand|nvrtc|not found" || true' ERR
           df -h .
           cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target "$target" --features cuda-worker --bin taletwill-cuda-worker
           dir="$PWD/src-tauri/target/$target/release"
           config=$(jq -nc --arg worker "$dir/taletwill-cuda-worker" '{bundle:{resources:{($worker):"engine/taletwill-cuda-worker"}}}')
-          node node_modules/@tauri-apps/cli/tauri.js build --target "$target" --bundles appimage --config "$config" -- --locked
+          node node_modules/@tauri-apps/cli/tauri.js build --verbose --target "$target" --bundles appimage --config "$config" -- --locked
           bash .github/scripts/check_linux.sh "$dir"/bundle/appimage/*.AppImage

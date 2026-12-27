@@ -104,7 +104,7 @@ class DesktopPolicy(unittest.TestCase):
             with self.assertRaises(StopBeforeBuild):
                 release.build(target, Path(temp)/"dist")
             config = Path(temp)/"target/desktop-release-config"/(target+".json")
-            if target.startswith("windows"):
+            if not target.startswith("darwin"):
                 worker.assert_called_once()
             return json.loads(config.read_bytes()), command.call_args.kwargs["env"]
 
@@ -184,9 +184,9 @@ class ReleaseAssets(unittest.TestCase):
                 "sha256": {name: release.digest(staging / name) for name in files},
             })
 
-    def test_draft_has_exact_assets_and_both_update_signatures(self):
+    def test_draft_has_exact_assets_and_all_update_signatures(self):
         release.assemble(self.inbox, self.out)
-        self.assertEqual(self.verify.call_count, 2)
+        self.assertEqual(self.verify.call_count, len(release.TARGETS))
         feed = release.read_json(self.out / "taletwill.json")
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(set(feed["platforms"]), set(release.TARGETS))
@@ -194,6 +194,7 @@ class ReleaseAssets(unittest.TestCase):
         self.assertEqual({p.name for p in self.out.iterdir()}, {
             "TaleTwill_0.1.0_aarch64.dmg",
             "TaleTwill_0.1.0_aarch64.app.tar.gz", "TaleTwill_0.1.0_aarch64.app.tar.gz.sig",
+            "TaleTwill_0.1.0_amd64.AppImage", "TaleTwill_0.1.0_amd64.AppImage.sig",
             "TaleTwill_0.1.0_x64-setup.exe", "TaleTwill_0.1.0_x64-setup.exe.sig",
             "taletwill.json", "build-manifest.json", "SHA256SUMS",
             "TaleTwill-LICENSE.txt", "THIRD-PARTY.md",

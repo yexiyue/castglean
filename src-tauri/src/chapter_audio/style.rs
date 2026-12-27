@@ -1,8 +1,8 @@
 //! A unit's direction is independent of the loaded speech engine.
 use crate::engine::EmotionSession;
-use taletwill_emotion::REVISION;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
+use taletwill_emotion::REVISION;
 
 mod cue;
 use crate::engine::catalog::accepts_narration_style;

@@ -99,7 +99,7 @@ pub(crate) fn parse_apple_silicon_tier(brand: &str) -> Option<ComputeTier> {
 
 /// Parse NVIDIA GPU name, total VRAM (in MiB), and optional CUDA compute
 /// capability `(major, minor)` into a `ComputeTier`.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(crate) fn parse_nvidia_gpu_tier(
     name: &str,
     vram_mib: u64,
@@ -161,7 +161,7 @@ pub(crate) fn parse_nvidia_gpu_tier(
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn parse_geforce_model(tokens: &[&str]) -> Option<(u32, u32, bool)> {
     let is_ti_or_super = tokens.iter().any(|t| *t == "ti" || *t == "super");
     for token in tokens {
@@ -252,8 +252,8 @@ pub(crate) async fn detect_profile() -> DeviceProfile {
         };
     }
 
-    #[cfg(windows)]
-    if let Some(gpu) = probe_windows_nvidia_gpu().await {
+    #[cfg(any(windows, target_os = "linux"))]
+    if let Some(gpu) = probe_nvidia_gpu().await {
         let vram_bytes = gpu.vram_mib << 20;
         return DeviceProfile {
             tier: parse_nvidia_gpu_tier(&gpu.name, gpu.vram_mib, gpu.compute_cap),
@@ -353,40 +353,46 @@ fn read_host_ram_and_brand() -> (Option<u64>, Option<String>) {
     (total, brand)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 struct NvidiaGpuInfo {
     name: String,
     vram_mib: u64,
     compute_cap: Option<(u32, u32)>,
 }
 
-#[cfg(windows)]
-async fn probe_windows_nvidia_gpu() -> Option<NvidiaGpuInfo> {
-    use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
-    use std::time::Duration;
-
-    let system = PathBuf::from(std::env::var_os("SystemRoot")?);
-    let mut command = std::process::Command::new(system.join("System32/nvidia-smi.exe"));
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) async fn nvidia_smi(fields: &str) -> Option<String> {
+    #[cfg(windows)]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot")?);
+        let mut cmd = std::process::Command::new(system.join("System32/nvidia-smi.exe"));
+        cmd.creation_flags(0x0800_0000);
+        cmd
+    };
+    #[cfg(target_os = "linux")]
+    let mut command = std::process::Command::new("/usr/bin/nvidia-smi");
     command
-        .args([
-            "--query-gpu=name,memory.total,compute_cap",
-            "--format=csv,noheader,nounits",
-        ])
-        .creation_flags(0x0800_0000);
-    let output = tokio::time::timeout(Duration::from_secs(5), async {
+        .arg(format!("--query-gpu={fields}"))
+        .arg("--format=csv,noheader,nounits");
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
         tokio::process::Command::from(command)
             .kill_on_drop(true)
-            .output()
-            .await
-    })
+            .output(),
+    )
     .await
     .ok()?
     .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+async fn probe_nvidia_gpu() -> Option<NvidiaGpuInfo> {
+    let text = nvidia_smi("name,memory.total,compute_cap").await?;
     text.lines()
         .filter_map(parse_nvidia_smi_line)
         .max_by_key(|gpu| {
@@ -397,7 +403,7 @@ async fn probe_windows_nvidia_gpu() -> Option<NvidiaGpuInfo> {
         })
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn parse_nvidia_smi_line(line: &str) -> Option<NvidiaGpuInfo> {
     let mut parts = line.split(',').map(str::trim);
     let name = parts.next()?.to_owned();

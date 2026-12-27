@@ -9,11 +9,11 @@
 显式真实模型测试默认跳过，需预先准备模型资源：
 
 ```bash
-CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
+TALETWILL_HUB_CACHE="$HOME/.cache/huggingface/hub" \
   cargo test --manifest-path src-tauri/Cargo.toml --lib real_kokoro_generates -- --ignored --nocapture
 ```
 
-可通过 `CASTGLEAN_AUDIO_OUTPUT` 指定新 WAV 输出路径。 该路径必须是尚不存在的绝对路径；测试使用临时应用数据与缓存，只读取指定的 Hub 缓存。
+可通过 `TALETWILL_AUDIO_OUTPUT` 指定新 WAV 输出路径。 该路径必须是尚不存在的绝对路径；测试使用临时应用数据与缓存，只读取指定的 Hub 缓存。
 
 2026-11-14：macOS arm64、Kokoro 1.1-zh-g2pw CPU、已就绪共享缓存，公开自撰样文生成 13 个单元、约 82.1 秒；加载约 4 秒，合成约 118 秒。逐单元检查顺序、覆盖范围、24 kHz 单声道 PCM 和非静音峰值，并核对整章时长。这是宿主合成测试，预先构造计划，不覆盖真实导入、分析、绑定、原生切章或导出，也不代表人工听感。
 
@@ -166,8 +166,8 @@ Rust 用例覆盖角色旧绑定首次选择、绑定重读与版本冲突、未
 在 macOS M4 Pro 上使用本地 Qwen 1.7B Base Metal 与[四声试样](../../openspec/changes/add-official-voice-packs/benchmark.md)。先按基线步骤生成试样，保留私有目录 `$out/clones` 的 references.tsv 和四份 WAV。在仓库根目录执行下列命令。
 
 ```bash
-HF_HUB_OFFLINE=1 CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" \
-  CASTGLEAN_TRIAL_REFS="$out/clones" \
+HF_HUB_OFFLINE=1 TALETWILL_HUB_CACHE="$HOME/.cache/huggingface/hub" \
+  TALETWILL_TRIAL_REFS="$out/clones" \
   cargo test --manifest-path src-tauri/Cargo.toml --lib real_library_chapters_reopen_and_reuse -- --ignored --nocapture
 ```
 

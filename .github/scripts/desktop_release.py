@@ -17,8 +17,10 @@ REPOSITORY = "yexiyue/taletwill"
 TAG = os.environ.get("RELEASE_TAG", "")
 TARGETS = {
     "darwin-aarch64": "aarch64-apple-darwin",
+    "linux-x86_64": "x86_64-unknown-linux-gnu",
     "windows-x86_64": "x86_64-pc-windows-msvc",
 }
+BUNDLES = {"darwin-aarch64": "app,dmg", "linux-x86_64": "appimage", "windows-x86_64": "nsis"}
 TAG_PATTERN = r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?"
 
 
@@ -74,7 +76,8 @@ def check_update_key(tag, public_key):
 def files_by_target(version, target):
     if target == "darwin-aarch64":
         return f"TaleTwill_{version}_aarch64.dmg", f"TaleTwill_{version}_aarch64.app.tar.gz"
-    name = f"TaleTwill_{version}_x64-setup.exe"
+    suffix = {"linux-x86_64": "amd64.AppImage", "windows-x86_64": "x64-setup.exe"}[target]
+    name = f"TaleTwill_{version}_{suffix}"
     return name, name
 
 
@@ -109,11 +112,14 @@ def build_cuda_worker(staging, platform, env):
         "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
         "--bin", "taletwill-cuda-worker", "--features", "cuda-worker", env=env,
     )
-    built = target_dir / platform / "release" / "taletwill-cuda-worker.exe"
+    windows = "windows" in platform
+    built = target_dir / platform / "release" / ("taletwill-cuda-worker.exe" if windows else "taletwill-cuda-worker")
     staged_dir = staging / "worker"
     staged_dir.mkdir(parents=True, exist_ok=True)
     worker = staged_dir / built.name
-    shutil.copyfile(built, worker)
+    shutil.copy(built, worker)
+    if not windows:
+        return worker
     runtimes = cuda_libraries()
     validate_windows_imports(worker, runtimes)
     pins = read_json(TAURI / "src/engine/cuda_runtime_assets.json")
@@ -191,23 +197,29 @@ def build(target, output):
            if not key.startswith("APPLE_")}
     env["TALETWILL_UPDATE_CHANNEL"] = "candidate" if prerelease else "stable"
     platform = TARGETS[target]
-    if target == "windows-x86_64":
+    if target == "linux-x86_64":
+        env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
+    if target in ("windows-x86_64", "linux-x86_64"):
         worker = build_cuda_worker(staging, platform, env)
         config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
-    bundle = "app,dmg" if target == "darwin-aarch64" else "nsis"
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
-            "build", "--target", platform, "--bundles", bundle, "--config", str(config_file)]
+            "build", "--target", platform, "--bundles", BUNDLES[target], "--config", str(config_file)]
+    if target == "linux-x86_64":
+        args.append("--verbose")  # Tauri drops linuxdeploy stderr at the default log level.
     for license_file in (ROOT / "licenses").glob("*.txt"):
         config["bundle"]["resources"][str(license_file)] = f"licenses/{license_file.name}"
     write_json(config_file, config)
     command("node", *args, "--", "--locked", env=env)
     bundle_root = TAURI / "target" / platform / "release" / "bundle"
     install_name, update_name = files_by_target(version, target)
-    if install_name != update_name:
+    if target == "darwin-aarch64":
         dmg = only_file(bundle_root / "dmg", "*.dmg")
         update = only_file(bundle_root / "macos", "*.app.tar.gz")
         check_macos_package(update, config.get("productName", "TaleTwill"))
         shutil.copyfile(dmg, output / install_name)
+    elif target == "linux-x86_64":
+        update = only_file(bundle_root / "appimage", "*.AppImage")
+        command("bash", ".github/scripts/check_linux.sh", str(update), env=env)
     else:
         update = only_file(bundle_root / "nsis", "*-setup.exe")
         executable = bundle_root.parent / "taletwill.exe"
@@ -224,8 +236,8 @@ def build(target, output):
         "platformCertificateRequired": False,
         "imageVersion": os.environ.get("ImageVersion"),
         "toolchain": command("rustc", "--version", capture=True).strip(),
-        "cuda": command("nvcc", "--version", capture=True).strip() if target == "windows-x86_64" else None,
-        "cudaComputeCapability": os.environ.get("CUDA_COMPUTE_CAP") if target == "windows-x86_64" else None,
+        "cuda": command("nvcc", "--version", capture=True).strip() if target != "darwin-aarch64" else None,
+        "cudaComputeCapability": os.environ.get("CUDA_COMPUTE_CAP") if target != "darwin-aarch64" else None,
         "sha256": {name: digest(output / name) for name in sorted({install_name, update_name, f"{update_name}.sig"})},
     })
 
@@ -346,6 +358,7 @@ if __name__ == "__main__":
     mode, *args = sys.argv[1:]
     if mode == "validate":
         release_version()
+        update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
     elif mode == "build":
         build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":

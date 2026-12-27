@@ -138,7 +138,7 @@ async fn synthesize_unit(
 
 enum LoadedModel {
     Local(Box<Engine>, HashMap<String, String>, bool),
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     Cuda(Box<crate::engine::cuda::Client>),
 }
 
@@ -147,7 +147,7 @@ const CPU_CACHE_ADMISSION: u64 = 8 << 30;
 const CPU_CACHE_RESERVE: u64 = 4 << 30;
 
 struct ChapterSynth {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     app: tauri::AppHandle,
     registry: talechime::Registry,
     voices: std::path::PathBuf,
@@ -167,13 +167,13 @@ impl ChapterSynth {
     fn new(
         registry: talechime::Registry,
         voices: std::path::PathBuf,
-        #[cfg(windows)] app: tauri::AppHandle,
+        #[cfg(any(windows, target_os = "linux"))] app: tauri::AppHandle,
         cancel: watch::Receiver<bool>,
     ) -> Self {
         Self {
             registry,
             voices,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             app,
             cancel,
             loaded: None,
@@ -205,7 +205,7 @@ impl ChapterSynth {
             Some((_, LoadedModel::Local(mut engine, _, _))) => {
                 engine.close().await.map_err(|e| e.to_string())
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Some((_, LoadedModel::Cuda(mut client))) => {
                 client.terminate().await.map_err(|e| e.to_string())
             }
@@ -243,9 +243,9 @@ impl ChapterSynth {
             return Err("frozen model resources or text processing have changed".into());
         }
         if config.device == InferenceDevice::Cuda {
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "linux")))]
             return Err("CUDA runtime unavailable".into());
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             return tokio::select! {
                 loaded = crate::engine::cuda::load(&self.app, &config.model) =>
                     loaded.map(Box::new).map(LoadedModel::Cuda).map_err(|e| e.to_string()),
@@ -353,9 +353,9 @@ impl UnitSynth for ChapterSynth {
                 }
                 synthesize_unit(engine, installed, utterance, &mut self.cancel, options).await
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Some(LoadedModel::Cuda(client)) => {
-                // The Windows worker currently serves only Kokoro.
+                // The GPU worker currently serves only Kokoro.
                 if utterance.reference.is_some() {
                     return Err("CUDA cloning unavailable".into());
                 }
@@ -862,7 +862,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         let mut synth = ChapterSynth::new(
             registry,
             engine_state.voice_library_root(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             app.clone(),
             cancel.clone(),
         );

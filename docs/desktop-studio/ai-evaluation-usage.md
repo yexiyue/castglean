@@ -7,11 +7,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=
 python3 -m unittest discover -s scripts/ai_eval -v
 ```
 
-从Cargo输出选择 `castglean_lib` 的测试可执行文件。模型配置JSON只含 `configPath`（宿主连接配置绝对路径）与 `selection:{connectionId,modelId}`，不含凭据。所有输入/输出应位于 `src-tauri/target/`。仅在已授权来源和模型调用时执行：
+从Cargo输出选择 `taletwill_lib` 的测试可执行文件。模型配置JSON只含 `configPath`（宿主连接配置绝对路径）与 `selection:{connectionId,modelId}`，不含凭据。所有输入/输出应位于 `src-tauri/target/`。仅在已授权来源和模型调用时执行：
 
 ```sh
 python3 scripts/ai_eval/run_production_agent.py \
-  --binary /absolute/path/to/castglean_lib-test-binary \
+  --binary /absolute/path/to/taletwill_lib-test-binary \
   --config /absolute/path/to/native-config.json \
   --cases evaluations/chapter-tool-agent-v1/cases.jsonl \
   --output src-tauri/target/production-agent-eval-new

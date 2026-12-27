@@ -15,7 +15,11 @@ import {
   frontendExceptionProperties,
 } from "@/lib/telemetry-exception";
 import { version } from "../../package.json";
-import { cancelCloneRequests, sendCloneEvent } from "./clone-transport";
+import {
+  cancelCloneRequests,
+  desktopContext,
+  sendCloneEvent,
+} from "./clone-transport";
 
 const KNOWN_STATIC_ROUTES = new Set([
   "/",
@@ -37,6 +41,9 @@ export type QueueAction =
   | "pause"
   | "continue";
 export type FrontendAnalyticsEvents = CloneAnalyticsEvents & {
+  import_preview_ready: { multiple: boolean };
+  import_submitted: { multiple: boolean; append: boolean };
+  import_failed: { stage: "preview" | "commit" };
   listening_chapter_selected: {
     entry: "directory" | "queue" | "transport";
     action: "play" | "restart" | "resume";
@@ -187,7 +194,7 @@ function ensurePostHogInitialized(): boolean {
         return event;
       }
       if (props.route_template != null) props.route_template = route;
-      props.app_version = version;
+      Object.assign(props, desktopContext());
       props.analytics_schema = 2;
       props.$current_url = route;
       props.$pathname = route;

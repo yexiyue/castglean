@@ -1,7 +1,14 @@
-# 织声更名与更新兼容
+# 织声更名与本地数据
 
-2026-12-27，macOS 与 Windows。已发布的 CastGlean 0.2.0 对更新 URL 做完整字符串校验。仅依赖 GitHub 仓库重命名的重定向无法通过文件名校验。
+2026-12-27，适用于 0.3.1 起的桌面分发。0.3.0 曾为 CastGlean 0.2.0 的精确地址检查提供旧文件名副本和第二份清单。维护者决定结束这条更新通道。已公开的历史资产保持原样。
 
-[发版脚本](../../../.github/scripts/desktop_release.py)将已校验的更新包以旧名增加副本，供旧仓库路径下的 latest.json 使用。保留 GitHub 旧路径的重定向，避免重用旧仓库名。新版使用 taletwill.json 和新仓库的 TaleTwill 文件名。[客户端](../../../src-tauri/src/desktop_updates/offer.rs)仍严格校验 URL。
+[发版脚本](../../../.github/scripts/desktop_release.py)只生成 `taletwill.json` 和 TaleTwill 安装包。[客户端](../../../src-tauri/src/desktop_updates/offer.rs)继续核对版本、平台和下载地址。织声 0.3.0 读取的本地化说明字段仍叫 `castglean`。旧 CastGlean 用户需手动安装并保留本机数据目录。
 
-保留应用标识、候选标识、内部二进制名、更新密钥、历史数据字段和官方音色署名。更名没有迁移用户目录。脚本测试覆盖两个入口的文件内容、签名和地址，旧路径可读现有公开清单。正式发布前仍需实测双平台覆盖升级、安装目录与快捷方式，特别是 Windows 产品名变化后的卸载项。
+| 保留项 | 用途 |
+| --- | --- |
+| `com.yexiyue.castglean` 和独立的 `.rc` 标识 | 定位原来的配置、工程、缓存与更新渠道 |
+| `castglean.sqlite3`、`app-state.json`、`app.castglean.llm` | 读取工程、偏好和系统凭据，保留分析开关和匿名安装身份 |
+| 官方音色仓库、固定的模型文件路径和 CastGlean 署名 | 对齐已发布的校验值、离线缓存与素材许可 |
+| 支持会话的存储键、维护端私有配置目录和反馈草稿标识 | 保留既有支持会话、凭据和防重复提交记录 |
+
+Rust 主程序、CUDA 进程、发布环境变量和日志段已采用 `taletwill` 或 `TALETWILL_`。日志按编号排列，最后展示最近一次异常，不让文件名前缀决定展示顺序。旧日志不加入新诊断包。每次升级的实机验收与检查边界见[发行记录](../../../openspec/changes/release-desktop-app/validation.md)。

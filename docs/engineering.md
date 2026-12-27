@@ -9,7 +9,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `src/` | React 19 + TypeScript 界面，只维护临时界面状态 |
-| `src-tauri/` | Rust 宿主 crate `castglean`（tauri 2）；工程持久化与后台任务随产品功能落地 |
+| `src-tauri/` | Rust 宿主 crate `taletwill`（Tauri 2），负责工程持久化与后台任务 |
 | `crates/emotion/` | Rust 情绪分类库与性能示例，独立运行时使用自己的 Cargo.lock 并与宿主对齐 Candle fork。检测命令见[包说明](../crates/emotion/README.md) |
 | `src-tauri/src/main.rs`、`lib.rs` | 应用入口与 Tauri 装配，随实现按模块拆分 |
 | `src-tauri/capabilities/` | Tauri 权限声明 |

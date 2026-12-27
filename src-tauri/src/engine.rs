@@ -8,9 +8,9 @@ pub(crate) mod catalog;
 pub(crate) mod commands;
 pub(crate) mod config;
 pub(crate) mod cuda;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod cuda_client;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod cuda_protocol;
 #[cfg(any(windows, test))]
 mod cuda_runtime;

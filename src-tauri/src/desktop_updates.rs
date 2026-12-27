@@ -84,6 +84,7 @@ fn release_target() -> Option<(&'static str, &'static str, &'static str)> {
 fn target_for(os: &str, arch: &str) -> Option<(&'static str, &'static str, &'static str)> {
     match (os, arch) {
         ("macos", "aarch64") => Some(("darwin-aarch64", "aarch64", ".app.tar.gz")),
+        ("linux", "x86_64") => Some(("linux-x86_64", "amd64", ".AppImage")),
         ("windows", "x86_64") => Some(("windows-x86_64", "x64", "-setup.exe")),
         _ => None,
     }
@@ -652,7 +653,12 @@ mod tests {
     }
 
     #[test]
-    fn windows_uses_one_update_target_and_asset() {
+    fn each_desktop_uses_one_update_target_and_asset() {
+        assert_eq!(
+            target_for("linux", "x86_64"),
+            Some(("linux-x86_64", "amd64", ".AppImage"))
+        );
+        assert_eq!(target_for("linux", "aarch64"), None);
         assert_eq!(
             target_for("windows", "x86_64"),
             Some(("windows-x86_64", "x64", "-setup.exe"))

@@ -5,12 +5,12 @@ use crate::engine::{
     EngineState,
     resources::{ModelGate, ModelUse},
 };
-use taletwill_emotion::{Error, Input, MAX_BATCH, Prediction};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, Weak},
 };
+use taletwill_emotion::{Error, Input, MAX_BATCH, Prediction};
 
 #[derive(Default)]
 pub(crate) struct EmotionPool(Mutex<HashMap<PathBuf, Weak<EmotionSession>>>, ModelGate);

@@ -114,6 +114,8 @@ impl Default for StoredState {
 pub(crate) struct AppState {
     path: PathBuf,
     inner: Mutex<RuntimeState>,
+    /// True only on the boot that created the profile, regardless of wizard completion.
+    pub(crate) first_launch: bool,
 }
 
 struct RuntimeState {
@@ -228,8 +230,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app-state.json");
         let state = AppState::open(path.clone());
+        assert!(state.first_launch);
         assert!(state.complete_onboarding().unwrap().onboarding_completed);
         let reopened = AppState::open(path);
+        assert!(!reopened.first_launch);
         assert!(reopened.snapshot().unwrap().onboarding_completed);
     }
 

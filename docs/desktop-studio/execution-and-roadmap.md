@@ -170,7 +170,7 @@ flowchart TD
 
 2026-12-27 [应用更新第一阶段](../../openspec/changes/streamline-desktop-updates/tasks.md)已在开发分支实现启动提醒、手动下载和取消、跨启动验签复用、安装保护与重启版本核对。[四项看板](../../openspec/changes/streamline-desktop-updates/analytics.md)已建立。候选双平台真实升级、正式版发布和七日样本分别验收。
 
-[0.2.0 稳定版](https://github.com/yexiyue/taletwill/releases/tag/v0.2.0) 已发布，提供 Apple Silicon DMG 和 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
+[桌面分发](https://github.com/yexiyue/taletwill/releases/latest)自 0.3.1 起增加 Linux x86_64 AppImage，与 Apple Silicon DMG 和 Windows x64 NSIS 安装器共用签名更新流程。Linux 通过独立 CUDA 进程使用系统运行库，支持范围见[发行说明](../../.github/release-notes/v0.3.1.md)。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
 RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。v0.1.0 和 v0.2.0 分别获准采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。2026-12-27 起取消后续平台证书要求，保留正式更新签名与版本校验。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[发行记录与待验范围](../../openspec/changes/release-desktop-app/validation.md)
 

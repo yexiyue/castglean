@@ -155,7 +155,8 @@ fn snapshot_files(dir: &Path) -> io::Result<Vec<LogFile>> {
         }
         files.push(LogFile { name, contents });
     }
-    files.sort_by(|a, b| a.name.cmp(&b.name));
+    // Show chronological log segments first regardless of the application name.
+    files.sort_by(|a, b| (a.name == LAST_PANIC, &a.name).cmp(&(b.name == LAST_PANIC, &b.name)));
     Ok(files)
 }
 

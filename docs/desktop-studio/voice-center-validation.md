@@ -73,8 +73,8 @@ pnpm exec lingui compile --strict
 以下命令只盘点或加载已准备权重，不下载新权重；模型、私人音频和输出不进入 Git。
 
 ```sh
-CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" cargo test --manifest-path src-tauri/Cargo.toml --test voice_models cached_model_inventory -- --ignored --nocapture
-CASTGLEAN_HUB_CACHE="$HOME/.cache/huggingface/hub" cargo test --manifest-path src-tauri/Cargo.toml --test voice_models cached_nano_synthesis -- --ignored --nocapture
+TALETWILL_HUB_CACHE="$HOME/.cache/huggingface/hub" cargo test --manifest-path src-tauri/Cargo.toml --test voice_models cached_model_inventory -- --ignored --nocapture
+TALETWILL_HUB_CACHE="$HOME/.cache/huggingface/hub" cargo test --manifest-path src-tauri/Cargo.toml --test voice_models cached_nano_synthesis -- --ignored --nocapture
 ```
 
 每个模型/设备组合必须分别记录资源、加载、真实推理与听感。缺少本地转换产物时按模型文档准备，再重新盘点；不把空目录视为转换成功。

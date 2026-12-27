@@ -34,8 +34,8 @@
 复现（会调用选定真实服务，正常测试不自动运行）：
 
 ```sh
-CASTGLEAN_REAL_ANALYSIS_ENDPOINT=http://127.0.0.1:3425 \
-CASTGLEAN_REAL_ANALYSIS_MODEL=zcode/GLM-5.3-Flash \
+TALETWILL_REAL_ANALYSIS_ENDPOINT=http://127.0.0.1:3425 \
+TALETWILL_REAL_ANALYSIS_MODEL=zcode/GLM-5.3-Flash \
 cargo test --manifest-path src-tauri/Cargo.toml --lib selected_real_model_public_chapter_acceptance -- --ignored --nocapture
 ```
 

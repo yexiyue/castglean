@@ -18,16 +18,20 @@ impl RuntimeState {
     pub(super) fn load(&mut self, path: &Path) -> Result<&mut StoredState, AppStateError> {
         match self.stored {
             Some(ref mut state) => Ok(state),
-            None => Ok(self.stored.insert(read(path)?)),
+            None => Ok(self.stored.insert(read(path)?.0)),
         }
     }
 }
 
 impl AppState {
     pub(crate) fn open(path: PathBuf) -> Self {
-        let stored = read(&path).ok();
+        let (stored, first_launch) = match read(&path) {
+            Ok((state, created)) => (Some(state), created),
+            Err(_) => (None, false),
+        };
         Self {
             path,
+            first_launch,
             inner: Mutex::new(RuntimeState {
                 stored,
                 deleted_books: Default::default(),
@@ -121,7 +125,7 @@ fn new_install_id() -> String {
 }
 
 /// 只有缺失状态文件时才创建默认值，读取或版本错误留待重试。
-fn read(path: &Path) -> Result<StoredState, AppStateError> {
+fn read(path: &Path) -> Result<(StoredState, bool), AppStateError> {
     let raw = match std::fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -134,14 +138,14 @@ fn read(path: &Path) -> Result<StoredState, AppStateError> {
                 crate::atomic_json::save(path, &state, None)
                     .map_err(|_| AppStateError::WriteFailed)?;
             }
-            return Ok(state);
+            return Ok((state, true));
         }
         Err(_) => return Err(AppStateError::Unavailable),
     };
     match serde_json::from_str::<StoredState>(&raw) {
         Ok(mut state) if state.version == STATE_VERSION => {
             state.restore_listening();
-            Ok(state)
+            Ok((state, false))
         }
         _ => {
             tracing::warn!(

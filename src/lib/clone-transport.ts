@@ -22,6 +22,10 @@ export function observeDesktopPlatform(value: DesktopPlatform) {
     platform = value;
 }
 
+export function desktopContext() {
+  return { surface: "desktop", channel, os: platform, app_version: version };
+}
+
 export function cancelCloneRequests() {
   for (const request of pending) request.abort();
   pending.clear();
@@ -61,9 +65,7 @@ export function sendCloneEvent(
         properties: {
           $process_person_profile: false,
           source: "web_frontend",
-          app_version: version,
-          channel,
-          os: platform,
+          ...desktopContext(),
           analytics_schema: 2,
           route_template: route,
           ...safe,

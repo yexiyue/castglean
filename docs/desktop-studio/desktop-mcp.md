@@ -7,7 +7,7 @@
 ```sh
 tauri-mcp driver-session start --port 9223
 tauri-mcp driver-session status --json
-tauri-mcp webview-screenshot --file /tmp/castglean-desktop.png
+tauri-mcp webview-screenshot --file /tmp/taletwill-desktop.png
 tauri-mcp manage-window --action list --json
 ```
 

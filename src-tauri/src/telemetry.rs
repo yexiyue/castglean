@@ -278,6 +278,7 @@ fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
     props.insert("arch".into(), json!(std::env::consts::ARCH));
     props.insert("analytics_schema".into(), json!(2));
     props.insert("source".into(), json!("rust_host"));
+    props.insert("surface".into(), json!("desktop"));
 
     let mut payload = json!({
         "api_key": api_key,
@@ -436,7 +437,10 @@ pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
     capture_analytics(
         app,
         "app_launched",
-        json!({ "cold_start_ms": cold_start_ms }),
+        json!({
+            "cold_start_ms": cold_start_ms,
+            "first_launch": app.state::<Arc<AppState>>().first_launch,
+        }),
     );
     report_device(app);
     if let Ok(log_dir) = app.path().app_log_dir()

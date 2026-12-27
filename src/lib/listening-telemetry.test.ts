@@ -75,6 +75,8 @@ describe("desktop listening telemetry with an offline SDK", () => {
     expect(JSON.stringify(event)).not.toContain("private");
     expect(event.properties).toMatchObject({
       $pathname: "/project/:id",
+      surface: "desktop",
+      channel: "stable",
       analytics_schema: 2,
     });
     expect(

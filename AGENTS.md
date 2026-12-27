@@ -1,6 +1,6 @@
-# CastGlean repository guidance
+# TaleTwill repository guidance
 
-CastGlean is a desktop audiobook production app under development. The repository was restarted on 2026-11-02 on a fresh Tauri 2 scaffold (React 19 + TypeScript + Vite, pnpm); current implementation and validation status live in `README.md`. Follow `docs/desktop-studio/technology-choice.md` for UI/runtime boundaries and responsiveness validation. Read `README.md`, `docs/desktop-studio/README.md`, `docs/desktop-studio/execution-and-roadmap.md`, and `docs/data-format.md` before implementing behavior; keep these documents aligned with the current implementation. Do not describe planned commands or integrations as shipped features.
+TaleTwill is a desktop audiobook production app under development. The repository was restarted on 2026-11-02 on a fresh Tauri 2 scaffold (React 19 + TypeScript + Vite, pnpm); current implementation and validation status live in `README.md`. Follow `docs/desktop-studio/technology-choice.md` for UI/runtime boundaries and responsiveness validation. Read `README.md`, `docs/desktop-studio/README.md`, `docs/desktop-studio/execution-and-roadmap.md`, and `docs/data-format.md` before implementing behavior; keep these documents aligned with the current implementation. Do not describe planned commands or integrations as shipped features.
 
 - The voice engine is integrated as a path dependency on the sibling TaleChime checkout (`src-tauri/Cargo.toml`: `../../talechime/crates/talechime`, CPU backends: MOSS, Kokoro, Qwen, IndexTTS, CosyVoice3, VoxCPM and OmniVoice; Metal is macOS-target-scoped). The host must repeat TaleChime's `[patch.crates-io]` candle fork pins — patches do not cross workspaces. Engine objects are non-Send `Rc`s and live only on the dedicated engine thread (`src-tauri/src/engine/resources.rs`); IPC talks to it over channels. Model resources download through hf-hub into the shared Hugging Face cache and load directly from verified cache paths; writable data and application caches stay separate; engine-internal types must not leak into `bindings.ts`.
 - Prioritize the desktop app's chapter production loop. Rebuild analysis capabilities as `src-tauri` host modules or dedicated crates only when a concrete app workflow requires them, with relevant validation before use. Prefer deterministic workflows before optional bounded tool loops.
@@ -13,7 +13,7 @@ CastGlean is a desktop audiobook production app under development. The repositor
 - Use Mermaid for diagrams. Track implementation status honestly in the README roadmap.
 - Follow `docs/brand.md`; final image assets and generation records live under `assets/brand/`.
 - Keep formatting, Clippy, rustdoc and relevant tests passing; distinguish automated checks, real desktop acceptance and platform limitations.
-- Use named module files (`foo.rs`, with `foo/bar.rs` for children). Keep modules private by default and expose intentional APIs through re-exports. The Rust host lives in the single `castglean` crate under `src-tauri`. See `docs/engineering.md` for module and test conventions.
+- Use named module files (`foo.rs`, with `foo/bar.rs` for children). Keep modules private by default and expose intentional APIs through re-exports. The Rust host lives in the single `taletwill` crate under `src-tauri`. See `docs/engineering.md` for module and test conventions.
 - Write OpenSpec proposal, design, spec and task content in Chinese. Keep parser-required structural markers and protocol/code identifiers unchanged.
 
 ## 开发与知识积累工作流

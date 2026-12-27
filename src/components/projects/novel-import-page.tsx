@@ -1,6 +1,3 @@
-import { setupDestinationVisible } from "@/lib/clone-destination";
-import { stageCloneReview } from "@/lib/clone-application";
-import { useDesktopSession } from "@/lib/desktop-session";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
@@ -46,6 +43,9 @@ import {
   type FilePreview,
   type LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
+import { stageCloneReview } from "@/lib/clone-application";
+import { setupDestinationVisible } from "@/lib/clone-destination";
+import { useDesktopSession } from "@/lib/desktop-session";
 import { focusNeighborAfterRemoval } from "@/lib/focus-neighbor";
 import {
   hasGarbledSamples,
@@ -62,6 +62,7 @@ import {
   useLocalProjects,
 } from "@/lib/local-projects";
 import { formatBytes } from "@/lib/models";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type ImportMode = ImportSession["mode"];
 
@@ -309,6 +310,8 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     try {
       return (await commands.localProjectImport(importReq)).revision;
     } catch (cause) {
+      if (cause !== "cancelled")
+        captureAnalyticsEvent("import_failed", { stage: "commit" });
       if (
         typeof cause === "string" &&
         [
@@ -429,6 +432,10 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     title: string,
     files: FilePreview[],
   ): Promise<void> {
+    captureAnalyticsEvent("import_submitted", {
+      multiple: files.length > 1,
+      append: !!appendTarget,
+    });
     let project = current;
     let firstId = current?.id;
     const modeAtStart = session.mode;
@@ -575,6 +582,9 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
    */
   async function acceptSelected(selected: FilePreview[]): Promise<void> {
     if (!selected.length) return;
+    captureAnalyticsEvent("import_preview_ready", {
+      multiple: selected.length > 1,
+    });
     const combined = [...session.files, ...selected];
     const nextFiles = session.manualOrder
       ? combined
@@ -590,7 +600,11 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
   ): Promise<void> {
     await prepareImportSelections();
     if (!mounted.current) return;
-    const selected = await select();
+    const selected = await select().catch((cause: unknown) => {
+      if (cause !== "cancelled")
+        captureAnalyticsEvent("import_failed", { stage: "preview" });
+      throw cause;
+    });
     if (!mounted.current) {
       await Promise.all(
         selected.map((file) =>

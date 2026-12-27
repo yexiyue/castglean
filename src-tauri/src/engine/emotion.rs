@@ -1,8 +1,8 @@
 //! Text analysis shares the host's download client, never a speech backend.
 use super::{ModelEntry, inventory};
-use taletwill_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
 use std::path::{Path, PathBuf};
 use talechime::{PinnedFile, PinnedManifest, PinnedScan};
+use taletwill_emotion::{Classifier, FILES, MODEL_ID, ModelFile, REVISION};
 
 pub(super) const BACKEND: &str = "emotion";
 pub(super) const MODEL: &str = "roberta-multilabel-28-3-classes";

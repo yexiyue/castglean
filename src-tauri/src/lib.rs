@@ -339,7 +339,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             specta.mount_events(app);
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             app.manage(engine::cuda::State::default());
             // 日志最先初始化：后续所有阶段（含失败路径）都有地方可记。
             if let Err(error) = logging::init(app.handle()) {

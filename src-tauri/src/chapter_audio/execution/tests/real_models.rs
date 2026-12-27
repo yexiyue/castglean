@@ -199,7 +199,7 @@ async fn real_kokoro_generates_a_multi_voice_chapter_in_order() -> anyhow::Resul
     .await
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 async fn cpu_engine(
     registry: &talechime::Registry,
     backend: &str,
@@ -218,7 +218,7 @@ async fn cpu_engine(
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "explicit Kokoro and MOSS synthesis using prepared weights"]
 async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result<()> {
@@ -308,7 +308,7 @@ async fn real_model_switch_redoes_only_the_changed_character() -> anyhow::Result
     }).await
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "explicit CPU cache benchmark using prepared Kokoro, MOSS or VoxCPM weights"]
 async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
@@ -430,7 +430,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
     }).await
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 async fn exercise_cpu_cache_lifecycle(
     fx: &Fixture,
     registry: talechime::Registry,

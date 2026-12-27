@@ -51,7 +51,7 @@ jobs:
             echo 'prerelease=false' >> "$GITHUB_OUTPUT"
           fi
 
-  # One WebView build for both platforms. Only this job sees the source maps.
+  # One WebView build for all platforms. Only this job sees the source maps.
   frontend:
     needs: plan
     runs-on: ubuntu-24.04
@@ -107,6 +107,9 @@ jobs:
           - target: darwin-aarch64
             runner: macos-15
             timeout_minutes: 65
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+            timeout_minutes: 100
           - target: windows-x86_64
             runner: windows-2022
             # The installer needs separate release builds of the CUDA worker and CPU host.
@@ -119,7 +122,7 @@ jobs:
       - uses: ./taletwill/.github/actions/desktop-toolchain
         id: tools
         with:
-          cuda: ${{ matrix.target == 'windows-x86_64' }}
+          cuda: ${{ matrix.target != 'darwin-aarch64' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: webview
@@ -164,6 +167,7 @@ jobs:
           }
           Write-Host "Verified installed payload for $name SHA-256 $hash"
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'
+          $env:TALETWILL_TELEMETRY_DISABLED = '1'
           $app = Start-Process (Join-Path $directory 'taletwill.exe') -PassThru
           try {
             node .github/scripts/verify_installed_catalog.mjs
@@ -191,7 +195,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: '{darwin-aarch64,windows-x86_64}'
+          pattern: '{darwin-aarch64,linux-x86_64,windows-x86_64}'
           path: incoming
       - name: Install updater signature verifier
         run: |
@@ -264,7 +268,7 @@ jobs:
             diff <(find . -maxdepth 1 -type f -printf '%f\n' | sort) \
               <( { awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)
             jq -e --arg tag "$RELEASE_TAG" --arg sha "$(git -C .. rev-parse HEAD)" \
-              '.tag == $tag and (.targets | keys == ["darwin-aarch64","windows-x86_64"] and all(.[]; .commit == $sha))' build-manifest.json >/dev/null
+              '.tag == $tag and (.targets | keys == ["darwin-aarch64","linux-x86_64","windows-x86_64"] and all(.[]; .commit == $sha))' build-manifest.json >/dev/null
           )
           latest=false
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/taletwill.json"

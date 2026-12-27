@@ -34,7 +34,7 @@ macOS arm64 开发版。MOSS Nano 和 Realtime 共用后端，但 Realtime 在�
 
 macOS arm64、Tauri 2 调试构建。通过 LaunchServices 打开单独的验收应用包时，WebKit 已使用临时目录，但宿主按 Tauri 应用标识和进程 HOME 解析存储。只改应用包标识和 LSEnvironment 未能隔离 SQLite，默认库的 WAL 与共享内存文件在启动时有更新。发现后在进行产品操作前停止进程。没有回滚或删除默认库文件。
 
-复测时使用空白临时目录，直接给可执行文件的进程同时设置 HOME、CFFIXED_USER_HOME、CASTGLEAN_TELEMETRY_DISABLED=1 和 HF_HUB_OFFLINE=1。仅把模型缓存位置配置为已有的 Hugging Face 缓存。首次操作前用 lsof 检查进程实际打开的数据库和应用锁，核对界面已关闭采集。隔离实例的收藏、音色库、测试书和章节音频均写入临时目录。参见[验收记录](../../../openspec/changes/build-voice-cloning-studio/implementation.md#2026-12-27-macos-原生文件与试听)和[宿主存储解析](../../../src-tauri/src/storage.rs)。未在 Windows 复测。
+复测时使用空白临时目录，直接给可执行文件的进程同时设置 HOME、CFFIXED_USER_HOME、TALETWILL_TELEMETRY_DISABLED=1 和 HF_HUB_OFFLINE=1。仅把模型缓存位置配置为已有的 Hugging Face 缓存。首次操作前用 lsof 检查进程实际打开的数据库和应用锁，核对界面已关闭采集。隔离实例的收藏、音色库、测试书和章节音频均写入临时目录。参见[验收记录](../../../openspec/changes/build-voice-cloning-studio/implementation.md#2026-12-27-macos-原生文件与试听)和[宿主存储解析](../../../src-tauri/src/storage.rs)。未在 Windows 复测。
 
 ## 首次克隆审查（2026-12-27）
 

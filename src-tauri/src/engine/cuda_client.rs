@@ -22,27 +22,41 @@ pub(crate) struct CudaClient {
 impl CudaClient {
     /// The caller supplies authenticated installation paths. The worker receives no credentials.
     pub(crate) fn start(binary: &Path, runtime: &Path, scratch: &Path) -> anyhow::Result<Self> {
-        use std::os::windows::process::CommandExt;
-
         let binary = binary.canonicalize()?;
-        let runtime = runtime.canonicalize()?;
-        let windows = std::env::var_os("SystemRoot").context("Windows system root unavailable")?;
-        let system = Path::new(&windows).join("System32");
-        let dll_search = std::env::join_paths([&runtime, &system])?;
         let scratch = staging::create(scratch)?;
         let mut command = std::process::Command::new(binary);
         command
             .arg(scratch.path())
             .current_dir(scratch.path())
             .env_clear()
-            .env("SystemRoot", windows)
-            .env("PATH", dll_search)
-            .env("TEMP", scratch.path())
-            .env("TMP", scratch.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let windows =
+                std::env::var_os("SystemRoot").context("Windows system root unavailable")?;
+            let system = Path::new(&windows).join("System32");
+            let dll_search = std::env::join_paths([runtime.canonicalize()?, system])?;
+            command
+                .env("SystemRoot", windows)
+                .env("PATH", dll_search)
+                .env("TEMP", scratch.path())
+                .env("TMP", scratch.path())
+                .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        #[cfg(target_os = "linux")]
+        {
+            // Use the host CUDA installation, never an inherited AppImage or user library path.
+            command
+                .env(
+                    "LD_LIBRARY_PATH",
+                    std::env::join_paths([runtime, Path::new("/usr/local/cuda/lib64")])?,
+                )
+                .env("TMPDIR", scratch.path())
+                .env("HOME", scratch.path());
+        }
         let mut command = tokio::process::Command::from(command);
         let mut child = command.kill_on_drop(true).spawn()?;
         let input = child.stdin.take().context("CUDA worker stdin missing")?;

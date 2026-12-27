@@ -1,11 +1,11 @@
 //! Optional CPU classifiers. Model preparation uses the engine's pinned Hub client.
 mod ecapa;
 use super::{EngineState, ModelEntry, inventory};
-use taletwill_voice_analysis::{Classifier, Kind};
 pub(crate) use ecapa::{Comparator, ENCODER, LABELS};
 use std::path::{Path, PathBuf};
 use talechime::PinnedFile as ModelFile;
 use talechime::{PinnedManifest, ResourceInventory, ResourceStatus};
+use taletwill_voice_analysis::{Classifier, Kind};
 
 pub(crate) const BACKEND: &str = "voice-analysis";
 const FILE: &str = "onnx/model_quantized.onnx";

@@ -1,6 +1,6 @@
 # 项目知识库
 
-[织声更名与更新兼容](decisions/taletwill.md)记录旧客户端的精确地址校验与保留标识。
+[织声更名与本地数据](decisions/taletwill.md)记录 0.3.1 停止旧更新通道与保留数据标识的决定。[实现与验收索引](../desktop-studio/implementation.md)按工作流程整理了原根 README 中的验证记录与历史入口。
 
 [多参考与全书旁白](decisions/voice-and-desktop-release.md#2026-12-27-多参考与全书旁白)记录跨页面选模与试听的一致性。
 
@@ -48,7 +48,7 @@
 | [Rust 宿主审计与测试拆分](../../openspec/changes/refactor-rust-audio-host/validation.md#第二轮宿主审计) | 2026-12-12，ohmyrust 0.2.1 无豁免复查方法、测试路径识别、跨任务所有权与 macOS 验证范围 |
 | [音色选择器刷新后搜索词丢失](lessons/voice-picker-query.md) | 2026-12-12，Base UI 1.9.0 弹层输入框在章节刷新时保留查询的条件与回归方法 |
 | [桌面开发启动与 Vite 依赖扫描](lessons/tauri-dev-dependency-scan.md) | 2026-12-10，限定 Vite 的应用入口，避免扫描 Rust 生成文档。分段核对 Vite 就绪、Cargo 构建和 macOS 原生窗口出现时间 |
-| [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | [0.2.0 稳定版](https://github.com/yexiyue/castglean/releases/tag/v0.2.0) 已公开。前两版 macOS 临时签名且未公证，Windows 未签名，更新文件由独立正式密钥签名。稳定版之间的升级待验。RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-12 的 RC 16 已公开，双平台更新签名、草稿复验和匿名重下载校验通过，已验证 RC 14 复核目录冲突的修复 |
+| [桌面发行与更新验收](../../openspec/changes/release-desktop-app/validation.md) | [0.2.0 稳定版](https://github.com/yexiyue/taletwill/releases/tag/v0.2.0) 已公开。前两版 macOS 临时签名且未公证，Windows 未签名，更新文件由独立正式密钥签名。稳定版之间的升级待验。RC 7 → RC 8 候选通道的安装与原位重启，区分 macOS 真机、Windows 托管和 Windows 本机证据；RC 11 已完成统一 Windows 安装包和 Apple Silicon DMG 的签名草稿；RC 10 Windows 调试包验证了 NVIDIA 运行库续传与复用，并在 RTX 5070 上完成 Kokoro 合成、播放和 WAV 导出。Apple Silicon 本地 DMG 已验证 Kokoro Metal 整章合成、播放、WAV 导出和切回 CPU。当前验证边界包括签名包跨版本更新及全新 CUDA 环境。2026-12-02 起，发版流程由版本标签触发，见[发行操作](../../openspec/changes/release-desktop-app/operations.md)。2026-12-12 的 RC 16 已公开，双平台更新签名、草稿复验和匿名重下载校验通过，已验证 RC 14 复核目录冲突的修复 |
 | [原生窗口统一验收清单](plans/native-acceptance-checklist.md) | 2026-12-07 汇总，2026-12-21 补充官方音色的导入收尾，尚未执行：按流程步骤列出各变更仍未做的原生窗口、其他平台、读屏、输入法与人工听感验收，对应到变更任务；实现缺口单列在末尾 |
 | [Archify 架构变更验收](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/validation.md) | 2026-11-26：基线、双前端口径和宿主复测、自动化与 macOS 验证；[逐条清单](../../openspec/changes/archive/2026-11-26-resolve-architecture-findings/archify-reconciliation.md)记录原始 147 条和复测新增 20 条的逐项处置 |
 | [工作台视觉层级与信息密度](decisions/workbench-visual-hierarchy.md) | 《Refactoring UI》的项目规则，覆盖操作主次、留白、排版、色彩、表面和反馈，包含三栏播放栏的章名、切章、制作进度与恢复操作的优先级，以及助手会话 |
@@ -163,6 +163,7 @@
 | [音色特征分析模型调研](../research/voice-trait-analysis-models.md) | 2026-12-21，22 个官方音色的分类与跨录音复测、104 位普通话说话人的年龄排序对照。首期设计标签与听感可能不一致。后续原生实现和真人样例实验以文末记录为准。 |
 | [ParaSpeechCLAP 与同类对比模型调研](../research/speech-text-contrastive-voice-models.md) | 2026-12-21 调研并用同一批 22 个官方音色实测（无人工听感标注）：语音-文本对比模型分风格专用（ParaCLAP、ParaSpeechCLAP、VoiceCLAP）、通用（LAION-CLAP、CLAP2）与全模态嵌入三层；性别 21–22/22，按「中年 − 年轻」提示差值区分设计成熟与青年时 CLAP2-M 的 AUC 0.85（speaker-age 为 0.66），用设计描述检索音色 CLAP2-M 前五 17/22；原生标签在中文 TTS 声上退化，御姐音／萝莉音仍给不出，中文提示只稳到性别与粗声区。建议作排序与校验工具，未拍板 |
 | [傲娇桌面效率伴侣市场调研](../research/tsundere-desktop-companion-market-feasibility.md) | 2026-12-24 调研完成，未立项、无产品实测：国内桌宠与 AI 桌宠格局（Steam 国区数据、逗逗、QQ 宠物回归、米哈游桌面陪伴产品关服）、《人工智能拟人化互动服务管理暂行办法》第二条对工具型产品的豁免、草案技术主张逐项核查与成本；企划草案在 [docs/proposals](../proposals/tsundere-desktop-companion/README.md)，不属于 CastGlean 范围 |
+| [官网首屏离开视口后仍在绘制](lessons/hero-animation-visibility.md) | 2026-12-27，跳到试听区后，画布恰好贴着视口边缘。通过相交面积和实际绘制次数检查动画是否停止。 |
 | [判断布局前先让动画结束](lessons/settled-screenshots-before-judging-layout.md) | 2026-12-09 已验证：截图截在弹层入场或菜单退场的半途会误判布局，面板内的悬浮按钮会被当成被折叠的控件；判断前等动画结束或读 DOM 盒模型。2026-12-15 补充按钮反馈后的最终几何断言 |
 | [资源列表的排版、表格与分页调研](../research/resource-list-layout-and-pagination.md) | 2026-12-09：四处列表现状审计、可复用的 shadcn 官方件、GitLab/Primer/Carbon/Atlassian/MUI/Ant 的分页规定与同类产品做法；方案已拍板并实现，见上方决定记录 |
 | [全应用控件与交互一致性](decisions/desktop-interface-consistency.md) | 已实现：四档语义圆角、共享搜索、创建与设置减负；128 组中英亮暗/运行环境/页面检查和真实组件计算样式通过，原生桌面另行验收 |
