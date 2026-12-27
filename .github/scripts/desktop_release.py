@@ -63,7 +63,7 @@ def release_version():
 def requires_platform_certificate(tag):
     if not re.fullmatch(TAG_PATTERN, tag):
         raise SystemExit("Invalid release tag")
-    return "-rc." not in tag and tag != "v0.1.0"
+    return "-rc." not in tag and tag not in {"v0.1.0", "v0.2.0"}
 
 
 def check_update_key(tag, public_key):

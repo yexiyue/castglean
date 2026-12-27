@@ -49,6 +49,7 @@ class DesktopPolicy(unittest.TestCase):
     def test_platform_exception_is_exact(self):
         for tag, required in [
             ("v0.1.0", False), ("v0.1.0-rc.16", False), ("v0.1.1", True),
+            ("v0.2.0", False), ("v0.2.1", True), ("v0.3.0", True),
             ("v0.10.0", True), ("v1.0.0", True), ("v1.0.0-rc.1", False),
         ]:
             with self.subTest(tag=tag):
@@ -67,6 +68,7 @@ class DesktopPolicy(unittest.TestCase):
     def test_cannot_cross_update_channels(self):
         for tag, allowed, denied in [
             ("v0.1.0", self.stable, self.candidate),
+            ("v0.2.0", self.stable, self.candidate),
             ("v0.1.0-rc.1", self.candidate, self.stable),
             ("v0.1.1", self.stable, self.candidate),
         ]:
@@ -93,22 +95,29 @@ class DesktopPolicy(unittest.TestCase):
                 self.assertFalse(worker.call_args.args[2])
             return json.loads(config.read_bytes()), command.call_args.kwargs["env"]
 
-    def test_first_stable_keeps_identity_feed_and_signed_version(self):
-        for target in release.TARGETS:
-            config, env = self.config("v0.1.0", target)
-            self.assertNotIn("identifier", config)
-            self.assertNotIn("productName", config)
-            self.assertNotIn("APPLE_CERTIFICATE", env)
-            self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "stable")
-            self.assertTrue(config["bundle"]["createUpdaterArtifacts"])
-            if target.startswith("darwin"):
-                self.assertEqual(config["bundle"]["macOS"]["signingIdentity"], "-")
-            else:
-                self.assertNotIn("certificateThumbprint", config["bundle"]["windows"])
-            updater = config["plugins"]["updater"]
-            self.assertEqual(updater["pubkey"], self.stable)
-            self.assertTrue(updater["requireSignedVersion"])
-            self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/latest.json"))
+    def test_stable_exceptions_keep_identity_feed_and_signed_version(self):
+        for tag in ("v0.1.0", "v0.2.0"):
+            for target in release.TARGETS:
+                with self.subTest(tag=tag, target=target):
+                    self.check_stable_config(tag, target)
+
+    def check_stable_config(self, tag, target):
+        config, env = self.config(tag, target)
+        self.assertNotIn("identifier", config)
+        self.assertNotIn("productName", config)
+        self.assertNotIn("APPLE_CERTIFICATE", env)
+        self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "stable")
+        self.assertTrue(config["bundle"]["createUpdaterArtifacts"])
+        if target.startswith("darwin"):
+            self.assertEqual(config["bundle"]["macOS"]["signingIdentity"], "-")
+        else:
+            self.assertNotIn("certificateThumbprint", config["bundle"]["windows"])
+        updater = config["plugins"]["updater"]
+        self.assertEqual(updater["pubkey"], self.stable)
+        self.assertTrue(updater["requireSignedVersion"])
+        self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/latest.json"))
+
+    def test_candidate_has_separate_identity_and_feed(self):
         candidate, env = self.config("v0.1.0-rc.16", "darwin-aarch64")
         self.assertEqual(candidate["identifier"], "com.yexiyue.castglean.rc")
         self.assertEqual(env["CASTGLEAN_UPDATE_CHANNEL"], "candidate")

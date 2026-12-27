@@ -6,7 +6,7 @@ CastGlean 已在 macOS 原生调试窗口跑通单章制作，下一步需要交
 
 ## What Changes
 
-- 用 GitHub Actions 构建带版本号的 Tauri 安装包。首发覆盖 macOS Apple Silicon 和 Windows x64。仅 `v0.1.0` 允许 macOS 临时签名、未公证 DMG 和未签名 Windows NSIS，后续稳定版恢复平台签名要求，启动和 CPU 合成无需 CUDA。
+- 用 GitHub Actions 构建带版本号的 Tauri 安装包。首发覆盖 macOS Apple Silicon 和 Windows x64。仅 `v0.1.0` 和 `v0.2.0` 允许 macOS 临时签名、未公证 DMG 和未签名 Windows NSIS，后续稳定版恢复平台签名要求，启动和 CPU 合成无需 CUDA。
 - 通过 GitHub Release 草稿汇总安装包、签名更新包、更新清单、校验和及发布说明。推送版本标签触发签名构建及自动发布。发布 job 复核草稿字节，发布后检查匿名下载和对应更新源。首个稳定版独立签署并校验两个更新包，逐平台公开系统风险和未测范围。后续稳定版在打标签前以签名候选包完成实机验收。
 - 接入 Tauri 2 自动更新。应用非阻塞检查新版本，用户可在设置中主动检查和查看变更，确认后下载、校验、安装并重启。安装时保护活动中的任务及未保存编辑。
 - 候选包以独立 Tauri updater 密钥签名，先跳过 Apple Developer ID、公证和 Windows Authenticode，演练真实跨版本更新。稳定版从首包开始接入稳定源，后续用第一对正式版本补齐稳定到稳定的真机证据。
