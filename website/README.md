@@ -64,13 +64,15 @@ SCREENSHOTS=/tmp/taletwill-shots node scripts/smoke.cjs
 
 ## 统计偏好
 
-官网统计默认关闭。仓库变量 `WEBSITE_POSTHOG_KEY` 是官网的公开项目令牌，`WEBSITE_POSTHOG_HOST` 是采集地址。未设置令牌时不启用统计。用户在隐私页同意后才加载 PostHog，可随时撤回。
+官网统计默认关闭。首次访问时，[统计提示](src/components/AnalyticsChoice.astro)出现在桌面右下角或手机底部。忽略或拒绝都可以正常试听和下载。同意后才加载 PostHog，不补发之前的操作。浏览器用 `localStorage` 记住选择，访客可从页脚进入[隐私与统计](https://yexiyue.github.io/taletwill/privacy/#analytics)修改。仓库变量 `WEBSITE_POSTHOG_KEY` 是官网的公开项目令牌，`WEBSITE_POSTHOG_HOST` 是采集地址。未设置令牌时不显示提示、不启用统计。
 
 [统计实现](src/stats.ts)关闭自动捕获和录屏，事件以 `website_` 开头，`surface` 为 `website`。按标签页会话在 `sessionStorage` 保存匿名标识。撤回时立即清除，同源其他标签页同步停止采集。下载点击无法证明已安装。事件定义和看板见[产品分析](../docs/posthog-release.md#下载与首次收听)。
 
-在仓库根运行以下测试时，仅向本地浏览器提供测试令牌。脚本拦截所有浏览器请求，核对同意、跨页会话、三种安装包入口、GitHub 点击、地址脱敏和撤回。测试后可在官网目录运行 `pnpm build` 恢复无统计构建。
+在仓库根运行以下测试时，仅向本地浏览器提供测试令牌。脚本拦截所有浏览器请求，核对双语提示位置、忽略、拒绝、同意、跨页会话、三种安装包入口、GitHub 点击、地址脱敏、跨标签页撤回和禁用存储。测试后可在官网目录运行 `pnpm build` 恢复无统计构建。
 
 ```sh
 PUBLIC_POSTHOG_KEY=phc_localtest PUBLIC_POSTHOG_HOST=http://127.0.0.1:46121 pnpm --dir website build
-node website/scripts/stats.test.cjs
+for engine in chromium firefox webkit; do
+  TEST_BROWSER=$engine node website/scripts/stats.test.cjs
+done
 ```

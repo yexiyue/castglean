@@ -79,7 +79,13 @@ export default function DownloadPicker({ en, location }: { en: boolean; location
       ? "Get TaleTwill"
       : "下载织声";
   const options = en ? "Download options" : "选择下载版本";
-  const name = compact ? (en ? "Download" : "下载") : label;
+  const download = en ? "Download" : "下载";
+  const name = (
+    <>
+      <span>{compact ? download : label}</span>
+      {location === "hero" && <span className="narrow-download">{download}</span>}
+    </>
+  );
   const order = [...platforms].sort((a, b) => Number(b === os) - Number(a === os));
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -115,7 +121,7 @@ export default function DownloadPicker({ en, location }: { en: boolean; location
             aria-label={label}
           >
             <DownloadIcon os={primary} />
-            <span>{name}</span>
+            {name}
           </a>
         )}
         {device && (
@@ -133,7 +139,7 @@ export default function DownloadPicker({ en, location }: { en: boolean; location
             ) : (
               <>
                 <DownloadIcon os={os} />
-                <span>{name}</span>
+                {name}
               </>
             )}
             <svg

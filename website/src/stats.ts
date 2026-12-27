@@ -5,6 +5,7 @@ const choice = "taletwill.site.analytics";
 const session = "taletwill.site.session";
 let client: PostHog | undefined;
 let ready = false;
+let storageBlocked = false;
 
 type Action =
   | "page_viewed"
@@ -17,12 +18,18 @@ type Action =
   | "download_clicked"
   | "github_clicked";
 
-export function enabled() {
+function preference() {
+  if (!key || storageBlocked) return undefined;
   try {
-    return !!key && localStorage.getItem(choice) === "yes";
+    const value = localStorage.getItem(choice);
+    return value === "yes" || value === "no" ? value : null;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function enabled() {
+  return preference() === "yes";
 }
 
 export function track(action: Action, properties: Record<string, string> = {}) {
@@ -46,14 +53,13 @@ export function track(action: Action, properties: Record<string, string> = {}) {
   );
 }
 
-export async function start() {
+async function start() {
   if (!enabled() || ready) return;
   try {
-    const { default: ph } = await import("posthog-js/dist/module.no-external");
-    if (!enabled() || ready) return;
-    // Keep only the anonymous identifier across navigation, never SDK attribution or raw URLs.
     const id = sessionStorage.getItem(session) || crypto.randomUUID();
     sessionStorage.setItem(session, id);
+    const { default: ph } = await import("posthog-js/dist/module.no-external");
+    if (!enabled() || ready) return;
     client ??= ph.init(key, {
       api_host: import.meta.env.PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
       autocapture: false,
@@ -107,23 +113,37 @@ export async function start() {
   }
 }
 
-function stop() {
-  ready = false;
-  sessionStorage.removeItem(session);
-  client?.reset(true);
-}
+export function watchConsent(render: (value: ReturnType<typeof preference>) => void) {
+  const sync = () => {
+    const value = preference();
+    render(value);
+    if (value === "yes") {
+      void start();
+    } else {
+      ready = false;
+      client?.reset(true);
+      try {
+        sessionStorage.removeItem(session);
+      } catch {
+        // Storage can be disabled by the browser.
+      }
+    }
+  };
 
-export function consent(ok: boolean) {
-  try {
-    localStorage.setItem(choice, ok ? "yes" : "no");
-    if (ok) void start();
-    else stop();
-  } catch {
-    ready = false;
-  }
-}
-
-if (typeof window !== "undefined")
   window.addEventListener("storage", (event) => {
-    if ((event.key === choice || event.key === null) && !enabled()) stop();
+    if (event.key === choice || event.key === null) sync();
   });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) sync();
+  });
+  sync();
+
+  return (allow: boolean) => {
+    try {
+      localStorage.setItem(choice, allow ? "yes" : "no");
+    } catch {
+      storageBlocked = true;
+    }
+    sync();
+  };
+}

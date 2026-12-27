@@ -54,7 +54,8 @@
 .download-control .download-choose {
   padding-inline-end: 16px;
 }
-.compact-download {
+.compact-download,
+.narrow-download {
   display: none;
 }
 .download-chevron {
@@ -237,5 +238,13 @@
   }
   .hero .download-control:has(.download-toggle) .download-link span {
     font-size: 14px;
+  }
+}
+@media (max-width: 440px) {
+  .hero .download-link span:not(.narrow-download) {
+    display: none;
+  }
+  .hero .download-link .narrow-download {
+    display: inline;
   }
 }

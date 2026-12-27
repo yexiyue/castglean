@@ -116,7 +116,7 @@ footer a:not(.button) {
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: clamp(660px, calc(100svh - var(--header-height)), 834px);
+  min-height: clamp(510px, calc(100svh - var(--header-height)), 834px);
   padding: 12px 0 80px;
   display: flex;
   flex-direction: column;
@@ -157,7 +157,7 @@ footer a:not(.button) {
 .motion-toggle {
   position: absolute;
   right: max(var(--gutter), (100% - var(--measure)) / 2);
-  bottom: 28px;
+  top: 12px;
   color: var(--quiet);
   width: 44px;
   height: 44px;
@@ -233,6 +233,14 @@ footer a:not(.button) {
     height: 275px;
   }
 }
+@media (min-width: 681px) and (max-height: 820px) {
+  .hero {
+    padding-bottom: 106px;
+  }
+  .hero-mark {
+    height: clamp(184px, calc(54svh - 142px), 320px);
+  }
+}
 @media (max-width: 680px) {
   .topbar {
     font-size: 14px;
@@ -266,11 +274,11 @@ footer a:not(.button) {
     margin-inline-end: 0;
   }
   .hero {
-    padding: 0 0 64px;
-    min-height: clamp(530px, calc(91svh - var(--header-height)), 680px);
+    padding: 0 0 96px;
+    min-height: clamp(436px, calc(91svh - var(--header-height)), 680px);
   }
   .hero-mark {
-    height: clamp(220px, 33svh, 300px);
+    height: clamp(116px, calc(54svh - 204px), 300px);
   }
   .hero-mark .mark {
     width: clamp(96px, 29%, 160px);
@@ -279,7 +287,7 @@ footer a:not(.button) {
     font-size: clamp(30px, 8.6vw, 46px);
   }
   .hero-copy {
-    margin-top: 12px;
+    margin-top: 0;
   }
   .intro {
     margin-top: 16px;
@@ -292,8 +300,20 @@ footer a:not(.button) {
     padding-inline: 16px;
   }
   .motion-toggle {
-    bottom: 10px;
     right: 12px;
+  }
+}
+@media (max-height: 660px) {
+  .hero .actions {
+    margin-top: 18px;
+  }
+  .hero .intro {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+  .hero .platforms {
+    margin-top: 10px;
+    font-size: 13px;
   }
 }
 @media (max-width: 440px) {
@@ -677,8 +697,8 @@ article > h2:not(:first-of-type) {
 article p {
   margin-top: 12px;
 }
-article #consent {
-  margin-top: 20px;
+#analytics {
+  scroll-margin-top: 24px;
 }
 .resources {
   display: flex;

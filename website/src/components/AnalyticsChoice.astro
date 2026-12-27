@@ -1,0 +1,198 @@
+---
+interface Props {
+  en: boolean;
+  privacyUrl?: string;
+}
+
+const { en, privacyUrl } = Astro.props;
+---
+
+<aside
+  id="analytics-choice"
+  class:list={{ notice: privacyUrl }}
+  aria-label={en ? "Website analytics" : "网站统计"}
+  data-nosnippet
+  hidden
+>
+  <div>
+    {privacyUrl && (
+      <p>
+        <strong>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M1 8h3v6H1zm5-6h3v12H6zm5 3h3v9h-3z" />
+          </svg>
+          {en ? "Website analytics" : "网站统计"}
+        </strong>
+        {en
+          ? "May we use PostHog to count visits, plays and download clicks?"
+          : "允许织声用 PostHog 统计访问、试听和下载点击吗？"}{" "}
+        <a href={privacyUrl + "#analytics"}>{en ? "Privacy" : "隐私说明"}</a>
+      </p>
+    )}
+    <div class="choices">
+      <button type="button" class="button" value="no">
+        {en ? "Decline" : "拒绝"}
+      </button>
+      <button type="button" class="button" value="yes">
+        {en ? "Allow" : "允许"}
+      </button>
+    </div>
+  </div>
+</aside>
+{!privacyUrl && (
+  <p id="analytics-unavailable" hidden>
+    {en ? "Browser storage is unavailable. Analytics are off." : "浏览器存储不可用，统计已关闭。"}
+  </p>
+)}
+
+<script>
+  import { watchConsent } from "../stats";
+
+  const panel = document.querySelector<HTMLElement>("#analytics-choice");
+  if (panel) {
+    const notice = panel.classList.contains("notice");
+    const unavailable = document.querySelector<HTMLElement>("#analytics-unavailable");
+    const buttons = panel.querySelectorAll("button");
+    const choose = watchConsent((value) => {
+      panel.hidden = value === undefined || (notice && value !== null);
+      if (unavailable) unavailable.hidden = value !== undefined;
+      if (!notice) {
+        for (const button of buttons) {
+          button.setAttribute("aria-pressed", String(button.value === value));
+        }
+      }
+    });
+    for (const button of buttons) button.onclick = () => choose(button.value === "yes");
+    if (notice) {
+      new ResizeObserver(() => {
+        const gap = getComputedStyle(panel).position === "sticky" ? panel.offsetHeight : 0;
+        document.documentElement.style.scrollPaddingBottom = gap ? gap + 8 + "px" : "";
+      }).observe(panel);
+    }
+  }
+</script>
+
+<style>
+  .notice {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-inline-start: auto;
+    width: 380px;
+    max-width: 100%;
+    padding: 0 20px calc(20px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .notice > div {
+    pointer-events: auto;
+    display: grid;
+    gap: 16px;
+    padding: 18px;
+    background: var(--feature-surface);
+    border: 1px solid var(--control);
+    border-radius: 12px;
+    box-shadow: 0 6px 26px #0006;
+  }
+  .notice p {
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .notice > div {
+      animation: reveal 220ms var(--ease-out);
+    }
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 550;
+  }
+  svg {
+    color: var(--accent);
+  }
+  .notice a {
+    color: var(--accent);
+    white-space: nowrap;
+    text-underline-offset: 0.22em;
+  }
+  .notice a:hover {
+    text-decoration: underline;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: fit-content;
+    flex-shrink: 0;
+  }
+  .notice .choices {
+    width: 100%;
+  }
+  .choices button {
+    min-height: 44px;
+    padding-inline: 16px;
+    background: var(--hover);
+    min-width: 76px;
+  }
+  .choices button:hover {
+    border-color: var(--quiet);
+  }
+  .choices [aria-pressed="true"] {
+    background: var(--download);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  aside:not(.notice) {
+    margin-top: 20px;
+  }
+  @media (min-width: 681px) and (max-width: 1160px) {
+    .notice {
+      width: min(100%, 616px);
+    }
+    .notice > div {
+      display: flex;
+      align-items: center;
+      padding: 12px 16px;
+    }
+    .notice .choices {
+      width: fit-content;
+    }
+    strong {
+      display: none;
+    }
+  }
+  @media (max-width: 680px) {
+    .notice {
+      margin-inline: auto;
+      padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+      width: min(100%, 408px);
+    }
+    .notice > div {
+      gap: 10px;
+      padding: 12px 14px;
+    }
+    strong {
+      display: none;
+    }
+    .choices {
+      width: 100%;
+    }
+  }
+  @media (max-height: 420px) {
+    .notice {
+      position: static;
+    }
+  }
+</style>

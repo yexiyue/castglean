@@ -8,6 +8,7 @@ import SpotlightCard from "../components/react-bits/SpotlightCard";
 import GitHubLink from "../components/GitHubLink";
 import StudioShot from "../components/StudioShot";
 import Features from "../components/Features.astro";
+import AnalyticsChoice from "../components/AnalyticsChoice.astro";
 import DownloadPicker, { PackageLink } from "../components/DownloadPicker";
 import { installer, platforms } from "../downloads";
 import HeroBackdrop from "../components/HeroBackdrop";
@@ -348,18 +349,35 @@ const steps = [
                   "The sample is a prerecorded Mandarin excerpt. You can listen without uploading a book, sharing a recording or connecting a speech service.",
                 )}
               </p>
-              <h2>{t("网站统计", "Website analytics")}</h2>
+              <h2 id="analytics" tabindex="-1">
+                {t("网站统计", "Website analytics")}
+              </h2>
               <p>
                 {t(
-                  "下载推荐在浏览器本地完成。网站统计默认关闭。开启后，PostHog 会收到页面访问、试听、下载与 GitHub 链接点击、系统与浏览器信息。匿名标识只在当前标签页的会话中保存，不与桌面应用关联。点击下载无法判断是否安装。浏览器会记住你的选择，可随时撤回。",
-                  "Download recommendations are made in your browser. Analytics are off by default. If you opt in, PostHog receives page views, player actions, download and GitHub link clicks, and browser and device information. The anonymous ID lasts for this tab’s session and is separate from the desktop app. A click can’t tell us whether you installed the app. You can change your choice in this browser at any time.",
+                  "只有你允许后，织声才会通过 PostHog（美国）统计页面访问、试听操作、下载和 GitHub 链接点击，以及系统、浏览器和设备类型。我们用这些数据了解哪些内容有用。下载推荐在浏览器本地完成，点击下载无法判断是否安装。",
+                  "With your permission, we use PostHog (US) to see which parts of the site people use. We count visits, player actions, download and GitHub link clicks, along with OS, browser and device type. Your browser picks a download locally. A click doesn’t tell us whether you installed the app.",
+                )}
+              </p>
+              <p>
+                {t(
+                  "浏览器在本地记住你的选择。统计不用跟踪 Cookie，只用当前标签页会话里的随机标识串起操作，不关联桌面应用。你随时可以在这里更改选择。拒绝后会清除会话标识，试听和下载照常可用。",
+                  "Your browser remembers your choice locally. We use a random ID for this tab’s session without tracking cookies or linking it to the desktop app. You can change your choice here anytime. Declining clears the ID. Listening and downloading work either way.",
                 )}
               </p>
               {import.meta.env.PUBLIC_POSTHOG_KEY ? (
-                <button id="consent" class="button" hidden></button>
+                <AnalyticsChoice en={en} />
               ) : (
                 <p>{t("本站当前未启用统计。", "Analytics are currently disabled on this site.")}</p>
               )}
+              <p>
+                <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">
+                  GitHub Pages
+                </a>
+                {t(
+                  " 为本站提供托管服务，会为安全目的记录访问 IP。这个记录与上面的统计选择无关。",
+                  " hosts this site and logs IP addresses for security, regardless of your analytics choice.",
+                )}
+              </p>
               <h2>{t("桌面应用", "Desktop app")}</h2>
               <p>
                 {t(
@@ -431,28 +449,11 @@ const steps = [
       <a href={link("license")}>{nav.license}</a>
       <GitHubLink href={repo} client:visible />
     </footer>
+    {import.meta.env.PUBLIC_POSTHOG_KEY && page !== "privacy" && (
+      <AnalyticsChoice en={en} privacyUrl={link("privacy")} />
+    )}
     <script>
-      import { start, enabled, consent, track } from "../stats";
-      void start();
-      const button = document.querySelector<HTMLButtonElement>("#consent");
-      if (button) {
-        const label = () => {
-          button.textContent =
-            document.documentElement.lang === "en"
-              ? enabled()
-                ? "Disable analytics"
-                : "Enable analytics"
-              : enabled()
-                ? "关闭统计"
-                : "开启统计";
-        };
-        label();
-        button.hidden = false;
-        button.onclick = () => {
-          consent(!enabled());
-          label();
-        };
-      }
+      import { track } from "../stats";
 
       document.addEventListener("click", (event) => {
         if (!(event.target instanceof Element)) return;
