@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-28，[TaleTwill 0.3.1](../../openspec/changes/ship-taletwill-031/validation.md) 已发布。三平台公开包、更新签名、官网下载、PostHog 源码映射与发版标注已核验。Linux 已通过虚拟显示环境启动检查，NVIDIA 实机推理与原机升级仍待验证。
+
 2026-12-27，[官方音色 1.0.1](../../openspec/changes/add-official-voice-packs/edition-1.0.1.md)已发布并完成匿名回读。桌面 0.3.1 固定使用该快照。
 
 2026-12-27，[统一旁白](../../openspec/changes/unify-project-narrator/tasks.md)已接入工程配音、单章、语气重做和批量任务。[Windows 实测](chapter-audio-validation.md#2026-12-27-windows-工程旁白验收)覆盖 IndexTTS 2.5 克隆、批量中途换模换声、重试、新批次、重启及缺失参考阻塞。
