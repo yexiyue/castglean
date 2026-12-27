@@ -46,7 +46,7 @@ fn package_size(data: &Value, target: &str) -> Option<u32> {
 }
 pub(super) fn valid(version: &str, url: &str, arch: &str, suffix: &str) -> bool {
     super::history::release(version)
-        && url == format!("{RELEASES}/download/v{version}/CastGlean_{version}_{arch}{suffix}")
+        && url == format!("{RELEASES}/download/v{version}/TaleTwill_{version}_{arch}{suffix}")
 }
 impl UpdateOffer {
     pub(super) fn new(update: &Update) -> Self {
@@ -97,7 +97,7 @@ mod tests {
         assert!(!valid("1.0.1", "https://example.org", "x64", "-setup.exe"));
         assert!(valid(
             "1.0.1",
-            &format!("{RELEASES}/download/v1.0.1/CastGlean_1.0.1_x64-setup.exe"),
+            &format!("{RELEASES}/download/v1.0.1/TaleTwill_1.0.1_x64-setup.exe"),
             "x64",
             "-setup.exe"
         ));

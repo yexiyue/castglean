@@ -84,9 +84,9 @@
 ```mermaid
 flowchart TD
     UI[Tauri Web 界面] --> Host[Rust 制作工程与任务编排]
-    Host --> Core[CastGlean 分析与修正工作流]
+    Host --> Core[TaleTwill 分析与修正工作流]
     Host --> Integration[TaleChime 宿主集成]
-    Models[CastGlean 模型适配] --> Core
+    Models[TaleTwill 模型适配] --> Core
     Host --> Models
     Integration --> TTS[TaleChime 语音执行]
     Host --> Store[工程、候选与生成记录]
@@ -170,7 +170,7 @@ flowchart TD
 
 2026-12-27 [应用更新第一阶段](../../openspec/changes/streamline-desktop-updates/tasks.md)已在开发分支实现启动提醒、手动下载和取消、跨启动验签复用、安装保护与重启版本核对。[四项看板](../../openspec/changes/streamline-desktop-updates/analytics.md)已建立。候选双平台真实升级、正式版发布和七日样本分别验收。
 
-[0.2.0 稳定版](https://github.com/yexiyue/castglean/releases/tag/v0.2.0) 已发布，提供 Apple Silicon DMG 和 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 CastGlean 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
+[0.2.0 稳定版](https://github.com/yexiyue/taletwill/releases/tag/v0.2.0) 已发布，提供 Apple Silicon DMG 和 Windows x64 NSIS 安装器。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
 RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。v0.1.0 和 v0.2.0 分别获准采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。后续稳定版恢复平台证书要求。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[发行记录与待验范围](../../openspec/changes/release-desktop-app/validation.md)
 
@@ -186,7 +186,7 @@ RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试
 
 ### 桌面迷你播放器
 
-接续多章制作交付，复用章节顺序、可播放成品状态和同一个播放会话。首版支持可拖动、可选置顶、上一章、播放或暂停、下一章和返回工作台。以 macOS 真机验证隐藏主窗口后继续播放、两处控制同步和相邻章节缺成品的反馈。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
+接续多章制作交付，复用章节顺序、可播放成品状态和同一个播放会话。首版支持可拖动、可选置顶、上一章、播放或暂停、下一章和返回工作台。以 macOS 真机验证隐藏主窗口后继续播放、两处控制同步和相邻章节缺成品的反馈。[GitHub Issue #4](https://github.com/yexiyue/taletwill/issues/4)
 
 ### 工程助手与连续收听（2026-12-12）
 

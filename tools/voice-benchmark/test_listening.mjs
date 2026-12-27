@@ -76,7 +76,7 @@ try {
   const title = await page.locator("h1").textContent();
   const groups = { 四声盲听: 12, 四模型盲听: 2, 补样盲听: 1 }[title];
   assert(groups);
-  assert.equal(await page.title(), title + " · CastGlean");
+  assert.equal(await page.title(), title + " · TaleTwill");
   assert(await button("上一组").isDisabled());
   if (groups > 1) {
     await button("下一组").click();

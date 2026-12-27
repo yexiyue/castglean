@@ -2,7 +2,7 @@
 export const project = 844644;
 export const owner = "castglean/streamline-desktop-updates";
 export const board = {
-  name: "拾角 · 应用更新",
+  name: "织声 · 应用更新",
   tags: [owner, "schema:1"],
   description:
     "近 30 天 · 稳定渠道 · 匿名安装。仅覆盖同意使用分析并上报的设备，内部流量按已知标记排除，未标记的内部安装可能计入。七日窗口未满单列，未观测到成功不等于失败。",

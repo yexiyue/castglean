@@ -29,7 +29,7 @@ pub(crate) fn database_unavailable(app: &tauri::AppHandle) {
             "无法打开本机工程数据库。已有文件未被清空。请保留应用数据目录，检查访问权限，并使用匹配数据库版本的应用重试。",
             "\n\nLocal project data could not be opened. Existing files are kept. Preserve the application data directory, check access permissions, and retry with an app version that supports this database."
         ))
-        .title("CastGlean · 本机数据不可用 / Local data unavailable")
+        .title("TaleTwill · 本机数据不可用 / Local data unavailable")
         .kind(MessageDialogKind::Error)
         .show(move |_| exit.exit(1));
 }
@@ -46,7 +46,7 @@ pub(crate) fn database_incompatible(
         .message(format!(
             "此版本无法打开数据库（版本 {version}）。备份并重置后会重启到空工程列表，旧数据库保存在应用数据目录的 database-backups 文件夹。\n\nThis app cannot open database version {version}. Back up and reset to restart with an empty project list. The old database is kept in the database-backups folder inside the app data directory."
         ))
-        .title("CastGlean · 数据库版本不兼容 / Incompatible database")
+        .title("TaleTwill · 数据库版本不兼容 / Incompatible database")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
             "备份并重置 / Back Up and Reset".into(),
@@ -67,10 +67,10 @@ pub(crate) fn database_incompatible(
                         let exit = handle.clone();
                         handle.dialog()
                             .message(concat!(
-                                "无法备份旧数据库。请关闭其他 CastGlean 实例并检查应用数据目录的访问权限。",
-                                "\n\nThe database could not be backed up. Close other CastGlean instances and check permissions on the app data directory."
+                                "无法备份旧数据库。请关闭其他 TaleTwill 实例并检查应用数据目录的访问权限。",
+                                "\n\nThe database could not be backed up. Close other TaleTwill instances and check permissions on the app data directory."
                             ))
-                            .title("CastGlean · 重置失败 / Reset failed")
+                            .title("TaleTwill · 重置失败 / Reset failed")
                             .kind(MessageDialogKind::Error)
                             .show(move |_| exit.exit(1));
                     }

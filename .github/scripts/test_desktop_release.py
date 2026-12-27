@@ -116,7 +116,7 @@ class DesktopPolicy(unittest.TestCase):
         updater = config["plugins"]["updater"]
         self.assertEqual(updater["pubkey"], self.stable)
         self.assertTrue(updater["requireSignedVersion"])
-        self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/latest.json"))
+        self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/taletwill.json"))
 
     def test_candidate_has_separate_identity_and_feed(self):
         candidate, env = self.config("v0.1.0-rc.16", "darwin-aarch64")
@@ -177,11 +177,18 @@ class ReleaseAssets(unittest.TestCase):
     def test_draft_has_exact_assets_and_both_update_signatures(self):
         release.assemble(self.inbox, self.out)
         self.assertEqual(self.verify.call_count, 2)
-        feed = release.read_json(self.out / "latest.json")
+        feed = release.read_json(self.out / "taletwill.json")
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(set(feed["platforms"]), set(release.TARGETS))
         sums = (self.out / "SHA256SUMS").read_text().splitlines()
-        self.assertEqual(len(sums), 9)
+        self.assertEqual(len(sums), 12)
+        legacy = release.read_json(self.out / "latest.json")
+        for target, entry in legacy["platforms"].items():
+            current = release.files_by_target("0.1.0", target)[1]
+            alias = current.replace("TaleTwill_", "CastGlean_")
+            self.assertEqual(entry["url"], f"https://github.com/yexiyue/castglean/releases/download/v0.1.0/{alias}")
+            self.assertEqual(entry["signature"], feed["platforms"][target]["signature"])
+            self.assertEqual((self.out / alias).read_bytes(), (self.out / current).read_bytes())
         self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
                                 if p.name != "SHA256SUMS"])
 
@@ -192,7 +199,7 @@ class ReleaseAssets(unittest.TestCase):
         import json
         notes.write_text("Summary\n\n<!-- castglean-update " + json.dumps(info) + " -->")
         release.assemble(self.inbox, self.out)
-        feed = release.read_json(self.out / "latest.json")
+        feed = release.read_json(self.out / "taletwill.json")
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(feed["castglean"]["highlights"], info["highlights"])
         for target in release.TARGETS:
@@ -233,7 +240,7 @@ class ReleaseAssets(unittest.TestCase):
 
     def test_rejects_alternate_download_origins_versions_and_signatures(self):
         release.assemble(self.inbox, self.out)
-        path = self.out / "latest.json"
+        path = self.out / "taletwill.json"
         feed = release.read_json(path)
         platform = feed["platforms"]["windows-x86_64"]
         url = platform["url"]

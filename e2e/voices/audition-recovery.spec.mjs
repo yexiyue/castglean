@@ -73,7 +73,7 @@ try {
   await page.getByRole("button", { name: /重试「.*」的原试听请求/ }).waitFor();
   assert.equal(await page.evaluate(() => window.fixture.auditionStarts), 1);
   await page.evaluate(() => window.fixture.fireWindowClose());
-  const close = page.getByRole("alertdialog", { name: "关闭 CastGlean？" });
+  const close = page.getByRole("alertdialog", { name: "关闭 TaleTwill？" });
   await close.getByText("声音配置草稿或任务请求尚未完成，关闭后草稿及原请求身份可能丢失。").waitFor();
   await close.getByRole("button", { name: "继续使用" }).click();
   await page.locator('a[href="/models"]').first().click();

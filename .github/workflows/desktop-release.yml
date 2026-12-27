@@ -190,10 +190,10 @@ jobs:
           $name = $installer[0].Name
           $hash = (Get-FileHash -LiteralPath ($installer[0].FullName) -Algorithm SHA256).Hash
           if ($hash -ne $manifest.sha256.$name) { throw 'Installer digest mismatch' }
-          $directory = Join-Path $env:RUNNER_TEMP ('CastGlean-' + [guid]::NewGuid().ToString('N'))
+          $directory = Join-Path $env:RUNNER_TEMP ('TaleTwill-' + [guid]::NewGuid().ToString('N'))
           $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
-          foreach ($file in 'castglean.exe', 'engine/castglean-cuda-worker.exe', 'CastGlean-LICENSE.txt', 'THIRD-PARTY.md') {
+          foreach ($file in 'castglean.exe', 'engine/castglean-cuda-worker.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') {
             if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
           }
           Write-Host "Verified installed payload for $name SHA-256 $hash"
@@ -244,7 +244,7 @@ jobs:
             flags=()
             if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
             gh release create "$RELEASE_TAG" --verify-tag --draft --latest=false "${flags[@]}" \
-              --title "CastGlean $RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md"
+              --title "TaleTwill $RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md"
             release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)
           fi
           jq -e --argjson rc "$PRERELEASE" '.isPrerelease == $rc' <<< "$release" >/dev/null

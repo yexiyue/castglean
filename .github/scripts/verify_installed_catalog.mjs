@@ -17,7 +17,7 @@ async function connectToInstalledApp() {
     }
     await delay(1000);
   }
-  throw new Error("Installed CastGlean WebView2 did not start");
+  throw new Error("Installed TaleTwill WebView2 did not start");
 }
 
 const catalog = JSON.parse(await readFile("src-tauri/src/voices/official/catalog.json", "utf8"));

@@ -1,34 +1,44 @@
 {
-  "brand": "CastGlean · 拾角",
-  "version": 1,
-  "created": "2026-10-06",
-  "generator": "OpenAI built-in imagegen",
+  "brand": "TaleTwill · 织声",
+  "version": 3,
+  "created": "2026-12-27",
+  "generator": "SVG, Tauri CLI, OpenAI imagegen and browser layout",
   "license": "MIT",
   "prompts": "generation-prompts.md",
   "assets": [
     {
+      "file": "logo.svg",
+      "bytes": 301,
+      "sha256": "d0e693847c2bdc59948bc4887902cd440ba3211f551af0a9ac6f6286a9e6128f"
+    },
+    {
+      "file": "mark.svg",
+      "bytes": 221,
+      "sha256": "1b48be1d1ab9c399e19a88a70071e0ee99457de362cb383696d43fc53f7928e1"
+    },
+    {
       "file": "logo.png",
-      "width": 1254,
-      "height": 1254,
-      "bytes": 738204,
-      "alpha_channel": true,
-      "sha256": "32a38058ecc6d1fc405858cfd69977d2dd9b3010e04bb9a5a4864b672787720a"
+      "bytes": 7772,
+      "sha256": "92755c79b1ac7873930475b2e36d78e98cf4a7e82a6820d66d7dcd52c5a76e64",
+      "width": 512,
+      "height": 512,
+      "alpha_channel": true
     },
     {
       "file": "mascot.png",
-      "width": 1254,
-      "height": 1254,
-      "bytes": 1072051,
-      "alpha_channel": true,
-      "sha256": "160bde41d36b61bf812e659bfb30791a6632200bfb52bfbc081c4cc2356e3e15"
+      "bytes": 2068330,
+      "sha256": "d44c9e2fc0be6c27c9fb0f497461c2c1bb9be12398a3ad37a7cfbba0afa4f983",
+      "width": 1128,
+      "height": 1394,
+      "alpha_channel": true
     },
     {
       "file": "readme-cover.png",
-      "width": 2172,
-      "height": 724,
-      "bytes": 2143189,
-      "alpha_channel": false,
-      "sha256": "48d2556de7fc3bb21ec09a2da8eea94361783c744165eb4a06a3d2c785c7dd19"
+      "bytes": 423535,
+      "sha256": "29a069b459ec3025c96362e7fa90ffa21d3961c5ac46e3781459344c40a7fb83",
+      "width": 2160,
+      "height": 696,
+      "alpha_channel": false
     }
   ]
 }

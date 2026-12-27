@@ -38,7 +38,7 @@ try {
   await page.waitForURL("http://localhost:1437/");
   await page.waitForFunction(() => typeof window.fixture.fireWindowClose === "function");
   await page.evaluate(() => window.fixture.fireWindowClose());
-  const close = page.getByRole("alertdialog", { name: "关闭 CastGlean？" });
+  const close = page.getByRole("alertdialog", { name: "关闭 TaleTwill？" });
   await close.getByText("角色资料有未保存草稿或待核对操作；关闭后草稿及原操作身份可能丢失。").waitFor();
   await close.getByRole("button", { name: "继续使用" }).click();
   await page.goBack();

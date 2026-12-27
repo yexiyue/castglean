@@ -232,3 +232,13 @@ test("deferring a ready update stops task checks and reopening refreshes them", 
   await expect(button(page, "安装并重启")).toBeEnabled();
   expect(await reads()).toBeGreaterThan(before);
 });
+
+test("About shows the TaleTwill identity and loads both brand assets", async ({ page }) => {
+  await page.goto("/settings?section=about&fixture=desktop&updateFixture=1");
+  await expect(page.getByRole("heading", { name: "TaleTwill · 织声" })).toBeVisible();
+  for (const name of ["logo", "mascot"]) {
+    const image = page.locator(`img[src*="${name}.png"], img[src*="/${name}-"]`).first();
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
+  }
+});

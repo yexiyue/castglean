@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TAURI = ROOT / "src-tauri"
-REPOSITORY = "yexiyue/castglean"
+REPOSITORY = "yexiyue/taletwill"
 TAG = os.environ.get("RELEASE_TAG", "")
 TARGETS = {
     "darwin-aarch64": "aarch64-apple-darwin",
@@ -79,8 +79,8 @@ def check_update_key(tag, public_key):
 
 def files_by_target(version, target):
     if target == "darwin-aarch64":
-        return f"CastGlean_{version}_aarch64.dmg", f"CastGlean_{version}_aarch64.app.tar.gz"
-    name = f"CastGlean_{version}_x64-setup.exe"
+        return f"TaleTwill_{version}_aarch64.dmg", f"TaleTwill_{version}_aarch64.app.tar.gz"
+    name = f"TaleTwill_{version}_x64-setup.exe"
     return name, name
 
 
@@ -207,18 +207,18 @@ def build(target, output):
     config = {
         "bundle": {
             "createUpdaterArtifacts": True,
-            "resources": {str(ROOT / "LICENSE"): "CastGlean-LICENSE.txt",
+            "resources": {str(ROOT / "LICENSE"): "TaleTwill-LICENSE.txt",
                           str(ROOT / ".github/release-notes/THIRD-PARTY.md"): "THIRD-PARTY.md"},
         },
         "plugins": {"updater": {
             "pubkey": public_key,
             "requireSignedVersion": True,
-            "endpoints": [f"https://github.com/{REPOSITORY}/releases/{feed}/latest.json"],
+            "endpoints": [f"https://github.com/{REPOSITORY}/releases/{feed}/taletwill.json"],
         }},
     }
     if prerelease:
         config["identifier"] = "com.yexiyue.castglean.rc"
-        config["productName"] = "CastGlean RC"
+        config["productName"] = "TaleTwill RC"
     if target == "darwin-aarch64" and not certified:
         config["bundle"]["macOS"] = {"signingIdentity": "-"}
     if target.startswith("windows-"):
@@ -257,7 +257,7 @@ def build(target, output):
     if install_name != update_name:
         dmg = only_file(bundle_root / "dmg", "*.dmg")
         update = only_file(bundle_root / "macos", "*.app.tar.gz")
-        check_macos_package(dmg, update, config.get("productName", "CastGlean"), certified)
+        check_macos_package(dmg, update, config.get("productName", "TaleTwill"), certified)
         shutil.copyfile(dmg, output / install_name)
     else:
         update = only_file(bundle_root / "nsis", "*-setup.exe")
@@ -323,7 +323,7 @@ def update_display(notes, sizes):
 
 def verify_feed(output, version, public_key):
     """Validate what the updater will read, including its exact download destinations."""
-    feed = read_json(output / "latest.json")
+    feed = read_json(output / "taletwill.json")
     if feed["version"] != version or set(feed["platforms"]) != set(TARGETS):
         raise SystemExit("Unexpected updater version or platforms")
     for target, platform in feed["platforms"].items():
@@ -380,16 +380,27 @@ def assemble(inbox, output):
         platforms[target] = {"signature": signature, "url": f"{base_url}/{update_file}"}
         manifests[target] = manifest
     source_date = command("git", "show", "-s", "--format=%cI", capture=True).strip()
-    write_json(output / "latest.json", {
+    write_json(output / "taletwill.json", {
         "castglean": update_display(notes, {
             target: (output / files_by_target(version, target)[1]).stat().st_size for target in TARGETS
         }),
         "version": version, "notes": summary, "pub_date": source_date, "platforms": platforms,
     })
     verify_feed(output, version, signing_key)
+    # Existing CastGlean clients require the original repository AND exact asset names.
+    # Keep the legacy feed separate so new installations never depend on the redirect.
+    legacy = read_json(output / "taletwill.json")
+    for target, item in legacy["platforms"].items():
+        current = files_by_target(version, target)[1]
+        alias = current.replace("TaleTwill_", "CastGlean_", 1)
+        shutil.copyfile(output / current, output / alias)
+        if digest(output / current) != digest(output / alias):
+            raise SystemExit(f"Invalid update alias for {target}")
+        item["url"] = f"https://github.com/yexiyue/castglean/releases/download/{TAG}/{alias}"
+    write_json(output / "latest.json", legacy)
     write_json(output / "build-manifest.json", {"tag": TAG, "targets": manifests})
     shutil.copyfile(ROOT / ".github/release-notes/THIRD-PARTY.md", output / "THIRD-PARTY.md")
-    shutil.copyfile(ROOT / "LICENSE", output / "CastGlean-LICENSE.txt")
+    shutil.copyfile(ROOT / "LICENSE", output / "TaleTwill-LICENSE.txt")
     with (output / "SHA256SUMS").open("w", encoding="utf-8") as checksums:
         for path in sorted(p for p in output.iterdir() if p.name != "SHA256SUMS"):
             checksums.write(f"{digest(path)}  {path.name}\n")

@@ -15,7 +15,7 @@ try {
  await page.waitForURL('http://localhost:1437/');
  await page.waitForFunction(()=>typeof window.fixture.fireWindowClose==='function');
  await page.evaluate(()=>window.fixture.fireWindowClose());
- const close=page.getByRole('alertdialog',{name:'关闭 CastGlean？'});await close.waitFor();
+ const close=page.getByRole('alertdialog',{name:'关闭 TaleTwill？'});await close.waitFor();
  assert.match(await close.innerText(),/片段修改尚未完成核对/);
  await close.getByRole('button',{name:'继续使用'}).click();
  // 书架不再显示已打开工程切换：从书架回到工程走书籍卡片。

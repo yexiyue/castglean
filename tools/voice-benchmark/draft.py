@@ -125,7 +125,7 @@ def build(root, host, destination, reserve=None, *, include_voxcpm=False):
             "使用 v3 音色库和单资产 v3 包。请使用当前构建导入，原有旧库不会自动迁入。\n\n"
             "AI 合成音色，仅供本机内部试用。未完成授权复核与双人盲听，请勿上传、发布或再分发。\n\n"
             "[Q 组试样](qwen-voicedesign/) · [V 组试样](voxcpm/)\n\n"
-            "1. 在 CastGlean 音色中心打开「导入音色包」，先在一个目录中多选四个 .voice 文件。"
+            "1. 在 TaleTwill 音色中心打开「导入音色包」，先在一个目录中多选四个 .voice 文件。"
             "qwen-voicedesign 为 Q 组，voxcpm 为 V 组。核对导入预览后再确认。\n"
             "2. 在「我的音色」试听，或在试验工程手动绑定。两组都选择 Qwen 1.7B Base 克隆，"
             "便于对照相同的朗读模型。需要自动选角时，逐声允许本次使用并设置性别。\n"

@@ -180,7 +180,7 @@ impl HostEffects {
 
     fn report(&self, failure: RunFailure) -> ErrorReport {
         self.fail(failure);
-        ErrorReport::new(ErrorKind::Internal, "CastGlean could not finish the effect")
+        ErrorReport::new(ErrorKind::Internal, "TaleTwill could not finish the effect")
             .with_retryable(false)
     }
 

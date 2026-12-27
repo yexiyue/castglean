@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
-<title>混排辨声 · CastGlean</title>
+<title>混排辨声 · TaleTwill</title>
 <style>
 :root{font:15px/1.55 system-ui;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,Canvas);--dim:color-mix(in srgb,CanvasText 74%,Canvas)}
 *{box-sizing:border-box}body{max-width:870px;margin:auto;padding:22px 18px 44px}
@@ -53,7 +53,7 @@ const $=id=>document.getElementById(id), letters=["A","B","C","D"], options=[...
 const questions=sheet.groups.flatMap((g,group)=>g.questions.map((q,index)=>({...q,group,index})));
 let pos=0, active=-1, dirty=false;
 let answers=questions.map(q=>({id:q.id,choice:"",note:""}));
-$("batch").textContent="CastGlean · 内部试样 · 批次 "+sheet.batch.slice(0,12);
+$("batch").textContent="TaleTwill · 内部试样 · 批次 "+sheet.batch.slice(0,12);
 $("anchorText").textContent=sheet.anchorText;
 function progress(){
   const n=answers.filter(r=>r.choice).length;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
-<title>四声盲听 · CastGlean</title>
+<title>四声盲听 · TaleTwill</title>
 <style>
 :root{font:15px/1.55 system-ui;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 16%,Canvas);--dim:color-mix(in srgb,CanvasText 71%,Canvas);--soft:color-mix(in srgb,CanvasText 5%,Canvas)}
 *{box-sizing:border-box}body{max-width:944px;margin:auto;padding:26px 22px 56px}h1,h2,h3,p{margin:0}
@@ -128,7 +128,7 @@ function display(){
   const row=reviews[pos], group=sheet.groups[pos];
   $("roles").replaceChildren();$("rounds").replaceChildren();$("ratings").replaceChildren();
   document.querySelector("h1").textContent=sheet.preset?"四模型盲听":reviews.length===1?"补样盲听":"四声盲听";
-  document.title=document.querySelector("h1").textContent+" · CastGlean";
+  document.title=document.querySelector("h1").textContent+" · TaleTwill";
   sheet.groups.forEach((g,i)=>{
     if(sheet.preset){button($("roles"),"第 "+(i+1)+" 组",pos===i,()=>go(i));return}
     if(i%3===0)button($("roles"),g.role,Math.floor(i/3)===Math.floor(pos/3),()=>go(i+pos%3));
@@ -193,7 +193,7 @@ $("save").onclick=()=>{
 $("balance").onchange=playPanel;$("reviewer").oninput=changed;
 $("prev").onclick=()=>go(pos-1);$("next").onclick=()=>go(pos+1);
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=true}});
-$("batch").textContent="CastGlean · 内部试样 · 批次 "+sheet.batch.slice(0,12);display();
+$("batch").textContent="TaleTwill · 内部试样 · 批次 "+sheet.batch.slice(0,12);display();
 </script>
 </body>
 </html>

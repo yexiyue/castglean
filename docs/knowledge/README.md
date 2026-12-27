@@ -1,5 +1,7 @@
 # 项目知识库
 
+[织声更名与更新兼容](decisions/taletwill.md)记录旧客户端的精确地址校验与保留标识。
+
 [多参考与全书旁白](decisions/voice-and-desktop-release.md#2026-12-27-多参考与全书旁白)记录跨页面选模与试听的一致性。
 
 [更新缓存、安装与统计](decisions/desktop-update-receipts.md)说明为何要分离已下载、交接安装、实际启动和匿名分析的记录。

@@ -57,7 +57,7 @@ try {
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), true);
   await page.waitForFunction(() => typeof window.fixture.fireWindowClose === "function");
   await page.evaluate(() => window.fixture.fireWindowClose());
-  const close = page.getByRole("alertdialog", { name: "关闭 CastGlean？" });
+  const close = page.getByRole("alertdialog", { name: "关闭 TaleTwill？" });
   await close.getByText("设置草稿或保存结果尚未确认；关闭后草稿、密钥输入及原请求身份会丢失。").waitFor();
   await close.getByRole("button", { name: "继续使用" }).click();
   await page.getByRole("button", { name: "重试原保存" }).click();

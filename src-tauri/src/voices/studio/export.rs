@@ -331,7 +331,7 @@ pub(crate) fn export_with_dialog(
             .message(format!(
                 "替换已有文件「{file_name}」？ / Replace existing file \"{file_name}\"?"
             ))
-            .title("CastGlean")
+            .title("TaleTwill")
             .buttons(MessageDialogButtons::OkCancel);
         if let Some(window) = app.get_webview_window("main") {
             dialog = dialog.parent(&window);

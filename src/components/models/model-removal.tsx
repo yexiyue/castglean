@@ -178,7 +178,7 @@ export function ModelRemovalAction({
                 )}
                 <p>
                   <Trans>
-                    其他应用也可能使用此 Hugging Face 缓存。CastGlean
+                    其他应用也可能使用此 Hugging Face 缓存。TaleTwill
                     无法检测它们是否正在使用这些文件。
                   </Trans>
                 </p>

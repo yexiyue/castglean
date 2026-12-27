@@ -90,7 +90,7 @@ if (params.get("fixture") === "desktop") {
       ],
       notice: "Back up your projects before installing.",
     },
-    release_url: "https://github.com/yexiyue/castglean/releases/tag/v" + targetVersion,
+    release_url: "https://github.com/yexiyue/taletwill/releases/tag/v" + targetVersion,
   };
   let updateState = {
     revision: 1,

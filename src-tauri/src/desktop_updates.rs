@@ -7,7 +7,7 @@ use tauri_specta::Event;
 use tokio::sync::{Mutex as AsyncMutex, RwLock, RwLockReadGuard};
 
 const CHANNEL: Option<&str> = option_env!("CASTGLEAN_UPDATE_CHANNEL");
-const RELEASES: &str = "https://github.com/yexiyue/castglean/releases";
+const RELEASES: &str = "https://github.com/yexiyue/taletwill/releases";
 
 mod cache;
 mod history;

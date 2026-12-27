@@ -1,24 +1,16 @@
-# CastGlean · 拾角：品牌与资产
+# TaleTwill · 织声
 
-版本：2。日期：2026-11-03。
+2026-12-27，第三版。原名 CastGlean · 拾角。仓库为 [yexiyue/taletwill](https://github.com/yexiyue/taletwill)。
 
 ## 名称与定位
 
-英文展示名 **CastGlean**，中文名 **拾角**，仓库与拟议 CLI 名 **castglean**。英文由 Cast（故事人物）与 Glean（拾取线索）组成。正文中使用 CastGlean，路径和命令使用小写 castglean。
-
-定位：有证据的小说角色与台词分析。品牌表达安静、细致、可核对的档案员形象。
-
-中文标语：**从原文拾取线索，让人物与台词有据可循。**
-
-英文标语：**Every character. Every line. Evidence attached.**
-
-标语描述设计方向，不代表当前算法准确率或已交付能力；面向用户的页面必须保留实际项目状态。
+TaleTwill 是本地优先的多角色有声书制作与收听工具。中文名为织声，标语为「用声音，编织故事。」
 
 ## 视觉概念
 
-主标志将展开的书页与猫头鹰合成一个轮廓。两只眼睛采用引号形状，喙采用朱红菱形；折叠页面呼应阅读、角色档案和可引用的文本。
+采用用户选定的第④版双 T，保留平齐的基线和窄斜切。应用图标使用深墨绿 `#001F18` 底和白色字形，不加红色切口。透明标志用于导航栏，深色背景使用白色字形。
 
-吉祥物名为 **拾拾 / Shishi**。纸页组成身体与羽翼，手持证据卡；个性温和、专注，允许疑惑和查证，不表现成无所不知。吉祥物用于文档封面、空状态和后续教程，主标志用于头像与小尺寸识别。
+吉祥物织织（Zhizhi）沿用 B 版纸艺猫头鹰，手捧红书，在复古麦克风前朗读。吉祥物和标志分别使用。
 
 ## 品牌色与界面主题
 
@@ -36,6 +28,8 @@
 
 | 文件 | 背景 | 建议用途 |
 | --- | --- | --- |
+| [logo.svg](../assets/brand/logo.svg) | 深墨绿 | Tauri 图标母版，网页副本为 public/favicon.svg |
+| [mark.svg](../assets/brand/mark.svg) | 透明 | 导航栏标志 |
 | [logo.png](../assets/brand/logo.png) | 透明 | 项目标志、头像与应用图标的基础稿 |
 | [mascot.png](../assets/brand/mascot.png) | 透明 | 文档插图、教程、后续产品空状态 |
 | [readme-cover.png](../assets/brand/readme-cover.png) | 暖纸白 | README 和项目介绍的横向封面 |

@@ -1,7 +1,7 @@
 [package]
 name = "castglean"
 version = "0.2.1"
-description = "CastGlean desktop audiobook studio"
+description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
 default-run = "castglean"

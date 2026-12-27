@@ -2251,8 +2251,8 @@ msgstr "关闭"
 
 #. 确认关闭整个应用窗口的对话框标题
 #: src/components/window-close-guard.tsx
-msgid "关闭 CastGlean？"
-msgstr "关闭 CastGlean？"
+msgid "关闭 TaleTwill？"
+msgstr "关闭 TaleTwill？"
 
 #. 仅关闭已打开的制作视图，保留本地工程
 #: src/components/desktop-shell.tsx
@@ -2309,8 +2309,8 @@ msgid "其他"
 msgstr "其他"
 
 #: src/components/models/model-removal.tsx
-msgid "其他应用也可能使用此 Hugging Face 缓存。CastGlean 无法检测它们是否正在使用这些文件。"
-msgstr "其他应用也可能使用此 Hugging Face 缓存。CastGlean 无法检测它们是否正在使用这些文件。"
+msgid "其他应用也可能使用此 Hugging Face 缓存。TaleTwill 无法检测它们是否正在使用这些文件。"
+msgstr "其他应用也可能使用此 Hugging Face 缓存。TaleTwill 无法检测它们是否正在使用这些文件。"
 
 #: src/components/voices/reference-binding-options.tsx
 msgid "其他语气使用默认版本。"
@@ -4454,16 +4454,16 @@ msgid "存在冲突的风格标签，请检查互斥项。"
 msgstr "存在冲突的风格标签，请检查互斥项。"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "安装将重新启动拾角，也可以稍后安装。"
-msgstr "安装将重新启动拾角，也可以稍后安装。"
+msgid "安装将重新启动织声，也可以稍后安装。"
+msgstr "安装将重新启动织声，也可以稍后安装。"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装并重启"
 msgstr "安装并重启"
 
 #: src/components/window-close-guard.tsx
-msgid "安装更新并重新启动 CastGlean？"
-msgstr "安装更新并重新启动 CastGlean？"
+msgid "安装更新并重新启动 TaleTwill？"
+msgstr "安装更新并重新启动 TaleTwill？"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装未完成。请重试，或前往版本详情手动下载。"
@@ -4621,8 +4621,8 @@ msgstr "导入 {count} 个文件"
 
 #. 首次使用引导：还没有工程
 #: src/components/onboarding/first-run-guide.tsx
-#~ msgid "导入 TXT 小说，CastGlean 自动分章并保存在本机。模型可以稍后准备，不影响整理原文。"
-#~ msgstr "导入 TXT 小说，CastGlean 自动分章并保存在本机。模型可以稍后准备，不影响整理原文。"
+#~ msgid "导入 TXT 小说，TaleTwill 自动分章并保存在本机。模型可以稍后准备，不影响整理原文。"
+#~ msgstr "导入 TXT 小说，TaleTwill 自动分章并保存在本机。模型可以稍后准备，不影响整理原文。"
 
 #. 首次使用引导：还没有工程
 #: src/components/onboarding/first-run-guide.tsx
@@ -6870,13 +6870,13 @@ msgstr "所选章节还没有可播放的音频"
 
 #. 在外部浏览器打开项目主页
 #: src/components/settings/about-settings.tsx
-msgid "打开 CastGlean 的 GitHub 项目主页"
-msgstr "打开 CastGlean 的 GitHub 项目主页"
+msgid "打开 TaleTwill 的 GitHub 项目主页"
+msgstr "打开 TaleTwill 的 GitHub 项目主页"
 
 #. 在外部浏览器打开项目的问题列表与反馈入口
 #: src/components/settings/about-settings.tsx
-msgid "打开 CastGlean 的问题反馈页面"
-msgstr "打开 CastGlean 的问题反馈页面"
+msgid "打开 TaleTwill 的问题反馈页面"
+msgstr "打开 TaleTwill 的问题反馈页面"
 
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #~ msgid "打开审阅弹窗调整"
@@ -7042,13 +7042,13 @@ msgstr "拼接中"
 
 #. 品牌吉祥物的中英文名字
 #: src/components/settings/about-settings.tsx
-msgid "拾拾 · Shishi"
-msgstr "拾拾 · Shishi"
+msgid "织织 · Zhizhi"
+msgstr "织织 · Zhizhi"
 
 #. 关于页面的品牌吉祥物
 #: src/components/settings/about-settings.tsx
-msgid "拾拾，CastGlean 的纸页猫头鹰吉祥物"
-msgstr "拾拾，CastGlean 的纸页猫头鹰吉祥物"
+msgid "织织，TaleTwill 的纸页猫头鹰吉祥物"
+msgstr "织织，TaleTwill 的纸页猫头鹰吉祥物"
 
 #: src/components/projects/chapter-narration-style-field.tsx
 msgid "指定的参考录音不可用，请在工程角色中重新确认。"
@@ -13813,8 +13813,8 @@ msgid "请使用有权使用且尚未保存的克隆候选。"
 msgstr "请使用有权使用且尚未保存的克隆候选。"
 
 #: src/components/settings/llm-connection-dialog.tsx
-msgid "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean 中使用。"
-msgstr "请使用此套餐专属的密钥，并确认套餐允许在 CastGlean 中使用。"
+msgid "请使用此套餐专属的密钥，并确认套餐允许在 TaleTwill 中使用。"
+msgstr "请使用此套餐专属的密钥，并确认套餐允许在 TaleTwill 中使用。"
 
 #: src/lib/chapter-emotions.ts
 #~ msgid "请先准备或验证 Liudev RoBERTa。"

@@ -110,7 +110,7 @@ pub(super) async fn export_from(
             && !app
                 .dialog()
                 .message("Replace the existing voice package? / 替换已有音色包？")
-                .title("CastGlean")
+                .title("TaleTwill")
                 .parent(&window)
                 .buttons(MessageDialogButtons::OkCancel)
                 .blocking_show()

@@ -1009,7 +1009,7 @@ export function LlmConnectionDialog({
                   ) : preset?.group === "coding" ? (
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        请使用此套餐专属的密钥，并确认套餐允许在 CastGlean
+                        请使用此套餐专属的密钥，并确认套餐允许在 TaleTwill
                         中使用。
                       </Trans>
                     </p>

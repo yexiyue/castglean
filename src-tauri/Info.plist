@@ -2,5 +2,5 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>NSMicrophoneUsageDescription</key>
-<string>拾角使用麦克风录制本地音色参考。CastGlean records a voice sample on this device.</string>
+<string>织声使用麦克风录制本地音色参考。TaleTwill records a voice sample on this device.</string>
 </dict></plist>

@@ -1,4 +1,4 @@
-//! CastGlean voices built from a neutral, reproducible model-scoped reference.
+//! TaleTwill voices built from a neutral, reproducible model-scoped reference.
 //! The model owns its revision-scoped cache. No library entry or book text is involved.
 use super::{
     PcmBudget, encode_wav,
@@ -126,7 +126,7 @@ struct Anchor {
 
 const NARRATOR: Anchor = Anchor {
     id: "cg-v1-natural-narrator",
-    name: "CastGlean 固定旁白",
+    name: "TaleTwill 固定旁白",
     seed: 42,
     description: None,
 };

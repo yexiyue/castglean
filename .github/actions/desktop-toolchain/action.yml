@@ -1,5 +1,5 @@
 name: Set up desktop toolchain
-description: Check out the pinned engine adjacent to CastGlean and provision native build tools.
+description: Check out the pinned engine adjacent to TaleTwill and provision native build tools.
 inputs:
   cuda:
     description: Install the Windows CUDA Toolkit.

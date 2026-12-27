@@ -17,7 +17,7 @@ try {
  await page.getByRole('heading',{name:'最近制作'}).waitFor();
  await page.waitForFunction(()=>typeof window.fixture.fireWindowClose==='function');
  await page.evaluate(()=>window.fixture.fireWindowClose());
- const close=page.getByRole('alertdialog',{name:'关闭 CastGlean？'}); await close.waitFor();
+ const close=page.getByRole('alertdialog',{name:'关闭 TaleTwill？'}); await close.waitFor();
  assert.match(await close.innerText(),/候选操作尚未完成恢复/);
  await close.getByRole('button',{name:'继续使用'}).click();
  await page.getByRole('navigation',{name:'工程导航'}).getByRole('button',{name:'章节制作'}).click();

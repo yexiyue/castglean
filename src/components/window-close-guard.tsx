@@ -231,10 +231,10 @@ export function WindowCloseGuard() {
             {unresolved ? (
               <Trans>请先处理未完成的操作</Trans>
             ) : context?.updating ? (
-              <Trans>安装更新并重新启动 CastGlean？</Trans>
+              <Trans>安装更新并重新启动 TaleTwill？</Trans>
             ) : (
               <Trans comment="确认关闭整个应用窗口的对话框标题">
-                关闭 CastGlean？
+                关闭 TaleTwill？
               </Trans>
             )}
           </AlertDialogTitle>

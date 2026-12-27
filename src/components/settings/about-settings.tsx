@@ -18,7 +18,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 }
 
-const projectHomepage = "https://github.com/yexiyue/castglean";
+const projectHomepage = "https://github.com/yexiyue/taletwill";
 
 export function AboutSettings({ active }: { active: boolean }) {
   const { t } = useLingui();
@@ -41,7 +41,7 @@ export function AboutSettings({ active }: { active: boolean }) {
       href: projectHomepage,
       accessibleLabel: t({
         comment: "在外部浏览器打开项目主页",
-        message: "打开 CastGlean 的 GitHub 项目主页",
+        message: "打开 TaleTwill 的 GitHub 项目主页",
       }),
     },
     {
@@ -51,7 +51,7 @@ export function AboutSettings({ active }: { active: boolean }) {
       href: `${projectHomepage}/issues`,
       accessibleLabel: t({
         comment: "在外部浏览器打开项目的问题列表与反馈入口",
-        message: "打开 CastGlean 的问题反馈页面",
+        message: "打开 TaleTwill 的问题反馈页面",
       }),
     },
   ];
@@ -72,7 +72,7 @@ export function AboutSettings({ active }: { active: boolean }) {
     setExportState({ kind: "busy" });
     try {
       const target = await save({
-        defaultPath: `castglean-diagnostics-${new Date().toISOString().slice(0, 10)}.zip`,
+        defaultPath: `taletwill-diagnostics-${new Date().toISOString().slice(0, 10)}.zip`,
         filters: [{ name: "ZIP", extensions: ["zip"] }],
       });
       if (!target) {
@@ -100,7 +100,7 @@ export function AboutSettings({ active }: { active: boolean }) {
             className="size-12 shrink-0 object-contain"
           />
           <div className="min-w-0">
-            <h2 className="text-base font-semibold">CastGlean · 拾角</h2>
+            <h2 className="text-base font-semibold">TaleTwill · 织声</h2>
             <p className="text-sm text-muted-foreground">
               <Trans>小说与有声内容制作工作台。</Trans>
             </p>
@@ -212,13 +212,13 @@ export function AboutSettings({ active }: { active: boolean }) {
           src={mascotUrl}
           alt={t({
             comment: "关于页面的品牌吉祥物",
-            message: "拾拾，CastGlean 的纸页猫头鹰吉祥物",
+            message: "织织，TaleTwill 的纸页猫头鹰吉祥物",
           })}
           className="size-28 shrink-0 object-contain"
         />
         <div className="min-w-0 flex-1 basis-40 space-y-2">
           <p className="text-sm font-medium">
-            <Trans comment="品牌吉祥物的中英文名字">拾拾 · Shishi</Trans>
+            <Trans comment="品牌吉祥物的中英文名字">织织 · Zhizhi</Trans>
           </p>
           <p className="text-sm leading-6 text-muted-foreground">
             <Trans>从原文拾取线索，让人物与台词有据可循。</Trans>

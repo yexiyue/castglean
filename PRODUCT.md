@@ -1,4 +1,4 @@
-# CastGlean · 拾角
+# TaleTwill · 织声
 
 <!-- impeccable:product-schema 1 -->
 
@@ -24,7 +24,7 @@ web
 
 ## Positioning
 
-CastGlean 是个人有声书制作与收听工具。以不可变原文、稳定角色身份、可检查的归属与声音绑定连接模型建议和实际音频，用户保留制作决定权。
+TaleTwill 是个人有声书制作与收听工具。以不可变原文、稳定角色身份、可检查的归属与声音绑定连接模型建议和实际音频，用户保留制作决定权。
 
 正文是制作与播放的操作材料，不另建无音频的通用阅读器。完整阅读体验由独立项目 TRNovel 承担；后续复用形式尚未确定。角色分析服务于可听成品，不是产品的终点。
 
@@ -48,7 +48,7 @@ CastGlean 是个人有声书制作与收听工具。以不可变原文、稳定�
 
 ## Brand Commitments
 
-英文名 CastGlean，中文名拾角；命令和路径使用小写 `castglean`。现有标志、吉祥物拾拾 / Shishi 与资产来源见[品牌文档](docs/brand.md)和 `assets/brand/`。
+英文名 TaleTwill，中文名织声；仓库名为 `taletwill`，内部 Rust crate 和旧数据标识保留 `castglean`。现有标志、吉祥物织织 / Zhizhi 与资产来源见[品牌文档](docs/brand.md)和 `assets/brand/`。
 
 沟通应细致、克制、可核对。使用角色分析、台词归属、原文证据、人工修正等具体术语；不确定时表达未知或候选，不宣称零幻觉、百分之百识别或未经验证的质量。
 

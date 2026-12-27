@@ -1,14 +1,20 @@
-# CastGlean
+# TaleTwill · 织声
 
-用本地语音模型把 TXT 做成有声书。可以直接听第一章，也可以给角色分配声音、重录台词，最后导出整章 WAV。
+![TaleTwill · 织声，纸艺猫头鹰正在对着麦克风读书](assets/brand/readme-cover.png)
 
-中文章节对 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 统一规划连续朗读单元，合成后压缩过长的内部静音。可在模型中心的分析模型中下载 WeTTS Baker 辅助长句断句，Nano 可通过本地回读复核漏读。见[安装与适用范围](docs/knowledge/decisions/narration-boundaries.md)。
+用本地语音模型把 TXT 小说做成多角色有声书。选好旁白就能开始听，也可以为角色选声、重录某句台词，最后导出整章 WAV。
 
-**[下载 CastGlean 0.2.0](https://github.com/yexiyue/castglean/releases/tag/v0.2.0)** · [macOS Apple Silicon](https://github.com/yexiyue/castglean/releases/download/v0.2.0/CastGlean_0.2.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/castglean/releases/download/v0.2.0/CastGlean_0.2.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/castglean/releases/download/v0.2.0/SHA256SUMS)
+**织声原名 CastGlean（拾角）。** 当前公开下载的 0.2.0 仍使用旧名称和图标。
+
+**[下载 CastGlean 0.2.0](https://github.com/yexiyue/taletwill/releases/tag/v0.2.0)** · [macOS Apple Silicon](https://github.com/yexiyue/taletwill/releases/download/v0.2.0/CastGlean_0.2.0_aarch64.dmg) · [Windows x64](https://github.com/yexiyue/taletwill/releases/download/v0.2.0/CastGlean_0.2.0_x64-setup.exe) · [SHA256SUMS](https://github.com/yexiyue/taletwill/releases/download/v0.2.0/SHA256SUMS)
 
 0.2.0 的 Mac 应用使用临时签名，未经 Apple 公证。Windows 应用和安装器未签名。Gatekeeper 或 SmartScreen 可能拦截安装。两个平台的应用内更新均使用正式渠道的独立密钥签名。候选版工程不会自动迁移，请先备份数据。
 
-开发分支已加入[应用更新第一阶段](openspec/changes/streamline-desktop-updates/implementation.md)，尚未随安装包发布。支持更新的构建会在启动后检查新版。点击设置齿轮进入「关于」，可查看本机更新大小与发行说明，自行下载、取消或稍后安装。下载过程中可继续工作。再次启动后需联网复验，任务结束也不会自动重启。
+## 快速开始
+
+1. 在模型中心准备朗读模型，在音色中心试听并下载喜欢的声音。
+2. 拖入一本 TXT 小说，确认书名、编码与分章。
+3. 选择旁白，打开第一章，点击「开始听」。首段生成后即可播放。
 
 ### 用官方音色朗读
 
@@ -65,6 +71,10 @@ Kokoro 使用 g2pW 中文多音字预测和英文神经未知词后备。已完�
 音色库已支持[本地听感分析](tools/voice-traits/README.md)。22 个官方音色可直接按听感搜索。在音色库点「选择」并勾选录音即可批量测量音高、语调和高频。在「模型中心 → 分析模型」可分别下载 ECAPA-TDNN 和 AISHELL-3 真人声线特征库，回到音色库重新分析即可比较年轻感和成熟感。性别和听感年龄分类器仍可独立下载，桌面运行无需 Python。详见[模型对照与局限](docs/research/voice-trait-analysis-models.md)。
 
 ## 技术栈
+
+中文章节对 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 统一规划连续朗读单元，合成后压缩过长的内部静音。可在模型中心的分析模型中下载 WeTTS Baker 辅助长句断句，Nano 可通过本地回读复核漏读。见[安装与适用范围](docs/knowledge/decisions/narration-boundaries.md)。
+
+开发分支已加入[应用更新第一阶段](openspec/changes/streamline-desktop-updates/implementation.md)，尚未随安装包发布。支持更新的构建会在启动后检查新版。点击设置齿轮进入「关于」，可查看本机更新大小与发行说明，自行下载、取消或稍后安装。下载过程中可继续工作。再次启动后需联网复验，任务结束也不会自动重启。
 
 工程助手、分章、归属分析与预审、选角共用 Rig ECS 0.47.1。宿主通过 SQLite 保存 Rig 日志和消息转录，并经 Tauri IPC 投影 AG-UI 快照。工程助手每轮最多派发 8 项任务，同时执行 4 个模型请求。回复中的活动组按发生顺序显示思考、工具与子任务。点击委派行可进入子任务的只读会话，沿嵌套任务逐级查看和返回。输入区上方的子任务目录按运行中和已结束分组。运行中的任务支持定向追问和单独停止，追问回到主输入框并显示接收者。点击会话标题可搜索、切换或新建会话。已完成的回复可从「更多」分叉。[活动时间线规格](openspec/changes/archive/2026-12-03-refactor-assistant-activity-timeline/design.md)
 
@@ -197,10 +207,10 @@ Windows 安装器包含 CPU 桌面宿主和独立 CUDA worker。开发时用 `ca
 - [x] 章节音频工作台：可直接用单音色朗读整章，也可直接请求多角色收听，由宿主按需准备角色与音色。播放栏中央可直接开始听、继续、暂停或重试。本书音频设置保存朗读模式及合成设备，旁白音色和克隆模型保存在工程配音中，切章和重启后沿用。合成设备默认自动，结合当前模型、正文语言和本机设备证据选择 CPU、Metal 或已启用的 Windows CUDA。片段轨道默认收起，展开后位于播放控制栏下方。「制作结果」按工程展示最多五条最近任务，活动任务优先。打开记录只切换章节。WAV 导出保留在宿主，页面导出入口待接入。见[章节音频验收](docs/desktop-studio/chapter-audio-validation.md#2026-11-30-章节-wav-原位导出)。
 - [x] 全局快捷键统一治理：TanStack Hotkeys 声明式注册（`src/lib/hotkeys.ts` 为唯一键位来源）、弹窗与音频拖拽独占作用域、Cmd+B 双触发消除、输入框焦点与 IME 生命周期防护、显式按键复位；构建与前端回归、macOS 原生面板/弹窗及真实组件合成事件验证见[验收记录](openspec/changes/introduce-hotkeys/validation.md)，系统 IME 物理按键终验另列
 - [x] 单章收尾：修改归属或音色后按当前计划重做，只合成输入变化的单元，其余沿用已落盘音频；同输入重录指定单元，结果先待采用；版本可查看、重新采用或放弃，派生版本继承可精确锚定的停顿；WAV 导出只接受当前采用版本。该流程由 v13 引入。宿主测试与浏览器回归通过。macOS 原生已验修正、沿用、同段重录与试听、放弃及采用、重启和 WAV 导出。人工听感、VoiceOver、完整原生中英亮暗矩阵、其他模型与平台仍待验。[详细验收](openspec/changes/add-chapter-audio-redo-and-adoption/validation.md#macos-原生流程验收2026-11-24)
-- [x] [桌面稳定版 0.2.0](https://github.com/yexiyue/castglean/releases/tag/v0.2.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。
+- [x] [桌面稳定版 0.2.0](https://github.com/yexiyue/taletwill/releases/tag/v0.2.0) 已公开，包含 Apple Silicon DMG、Windows x64 安装器与两平台的签名更新文件。Windows 默认使用 CPU，符合条件的设备可按需准备 CUDA 运行库。
 - [ ] 后续正式版的平台证书签名、Apple 公证、全新环境安装与稳定版跨版本升级待验收。见[发行记录](openspec/changes/release-desktop-app/validation.md)。
 - [ ] 「音频制作」页与多章批量生成同批交付，提供选章、批量检查、持久队列和结果管理。[多章音频制作路线](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)
-- [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/castglean/issues/4)
+- [ ] 多章制作之后：桌面迷你播放器，支持播放、暂停与切章。[GitHub Issue #4](https://github.com/yexiyue/taletwill/issues/4)
 - [x] 助手结果卡就地领域操作（`agent-card-direct-operations`）：统一三段式工具卡（展示行/进度/结果面，结果区折叠态外可见），选角建议卡内逐目标试听与采用绑定/画像（复用角色中心面板）、分章候选卡内整套采用/放弃、归属候选卡内采用/放弃并保留检查器段级修正；全部走既有幂等命令、宿主零改动。浏览器已覆盖归属候选原命令重试、选角进度锚定、选角卡内采用和分章整套采用；桌面真窗口验收待做，见[验证](openspec/changes/agent-card-direct-operations/validation.md)
 - [x] [本地段落情绪分类](crates/emotion/README.md)支持 CPU 推理。在「模型中心 → 分析模型」中可按需准备和验证 Liudev RoBERTa，复用原有下载任务与共享缓存。应用不附带权重。
 - [x] 新书默认开启「自动朗读风格」，保留已关闭的偏好。多角色章节分析完成后，悬停正文片段或打开片段属性即可查看语气。「设置 → 朗读」默认优先用本地 Liudev，未下载时由归属 LLM 顺带标注，也可选始终使用 LLM 或仅用本地。单音色旁白只用 Liudev，未下载时保持原声。Qwen 1.7B CustomVoice 和 VoxCPM 2B 预置音色可按标注朗读，其他音色正常朗读，片段属性提示能力限制。告诉工程助手或在「朗读语气」中修改，已有完整有效采用录音时自动重录受影响的片段并采用，可撤销。音频区与音轨显示实际录制语气。[实现与验证范围](openspec/changes/apply-local-narration-style/validation.md)

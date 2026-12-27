@@ -3,7 +3,7 @@ name = "castglean-emotion"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Local context-aware emotion classification for CastGlean"
+description = "Local context-aware emotion classification for TaleTwill"
 
 [dependencies]
 candle-core = "=0.11.1"
