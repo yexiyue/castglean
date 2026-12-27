@@ -36,10 +36,31 @@ function persist(bookmark: ListeningBookmark) {
   return writePosition(() => commands.saveListeningBookmark(bookmark));
 }
 
+let playing = false;
+let latest: ListeningBookmark | null = null;
+let retryBookmark: ListeningBookmark | null = null;
+export function playingForUpdate() {
+  return playing;
+}
+export async function flushForUpdate() {
+  const bookmark = playing ? latest : retryBookmark;
+  if (!bookmark) {
+    await writes;
+    if (!retryBookmark) return;
+  }
+  const position = bookmark ?? retryBookmark;
+  if (!position) return;
+  retryBookmark = position;
+  await persist(position);
+  retryBookmark = null;
+}
+
 export function useListeningBookmark(state: ChapterPlayerState) {
   const last = useRef("");
   useEffect(() => {
     const { target, unit, offsetMs } = state;
+    playing = state.playing;
+    latest = null;
     if (
       !isTauri() ||
       !target ||
@@ -49,6 +70,14 @@ export function useListeningBookmark(state: ChapterPlayerState) {
       offsetMs == null
     )
       return;
+    latest = {
+      projectId: target.projectId,
+      chapterId: target.chapterId,
+      chapterTitle: target.chapterTitle,
+      runId: target.runId,
+      unitIndex: unit.index,
+      offsetMs,
+    };
     const key = JSON.stringify([
       target.runId,
       unit.index,
@@ -57,15 +86,17 @@ export function useListeningBookmark(state: ChapterPlayerState) {
     ]);
     if (key === last.current) return;
     last.current = key;
-    void persist({
-      projectId: target.projectId,
-      chapterId: target.chapterId,
-      chapterTitle: target.chapterTitle,
-      runId: target.runId,
-      unitIndex: unit.index,
-      offsetMs,
-    }).catch(() => {
-      if (last.current === key) last.current = "";
-    });
+    const position = latest;
+    void persist(position).then(
+      () => {
+        if (last.current === key) retryBookmark = null;
+      },
+      () => {
+        if (last.current === key) {
+          retryBookmark = position;
+          last.current = "";
+        }
+      },
+    );
   }, [state]);
 }

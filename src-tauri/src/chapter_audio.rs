@@ -79,18 +79,19 @@ async fn updated_view(
     Ok(update.0)
 }
 
-pub(crate) async fn active_tasks(app: &tauri::AppHandle) -> Result<u32, String> {
+pub(crate) async fn active_tasks(app: &tauri::AppHandle) -> Result<(u32, u32), String> {
     let state = app.state::<ChapterAudioState>();
     let active = batch::active(app)
         || state.active()
         || store::any_active(app.state::<sea_orm::DatabaseConnection>().inner())
             .await
             .map_err(|_| "task_status_unavailable")?;
-    let exports = app
-        .state::<export::ExportState>()
+    Ok((u32::from(active), active_exports(app)?))
+}
+fn active_exports(app: &tauri::AppHandle) -> Result<u32, String> {
+    app.state::<export::ExportState>()
         .active_count()
-        .map_err(|_| "task_status_unavailable")?;
-    Ok(u32::from(active) + exports)
+        .map_err(|_| "task_status_unavailable".to_owned())
 }
 
 pub(crate) fn exporting_book(app: &tauri::AppHandle, project_id: &str) -> bool {

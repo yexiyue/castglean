@@ -9,70 +9,67 @@ use tokio::sync::{Mutex as AsyncMutex, RwLock, RwLockReadGuard};
 const CHANNEL: Option<&str> = option_env!("CASTGLEAN_UPDATE_CHANNEL");
 const RELEASES: &str = "https://github.com/yexiyue/castglean/releases";
 
-#[derive(Clone, Default, Serialize, specta::Type)]
-#[serde(tag = "status", rename_all = "camelCase")]
-pub(crate) enum DesktopUpdateStatus {
+mod cache;
+mod history;
+mod offer;
+pub(crate) use history::reset_analytics;
+use offer::UpdateOffer;
+use serde_json::json;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum UpdatePhase {
     #[default]
     Idle,
     Disabled,
     Checking,
     Current,
-    Available {
-        offer: UpdateOffer,
-    },
-    Downloading {
-        offer: UpdateOffer,
-        received: u32,
-        total: Option<u32>,
-    },
-    Ready {
-        offer: UpdateOffer,
-    },
-    Installing {
-        offer: UpdateOffer,
-    },
-    Failed {
-        problem: UpdateProblem,
-        offer: Option<UpdateOffer>,
-    },
+    Available,
+    Downloading,
+    Verifying,
+    Ready,
+    Installing,
+    Failed,
 }
-
-#[derive(Clone, Serialize, specta::Type)]
-pub(crate) struct UpdateOffer {
-    version: String,
-    notes: String,
-    release_url: String,
+use UpdatePhase::*;
+#[derive(Clone, Default, Serialize, specta::Type)]
+pub(crate) struct DesktopUpdateStatus {
+    revision: u32,
+    status: UpdatePhase,
+    offer: Option<UpdateOffer>,
+    problem: Option<UpdateProblem>,
+    received: u32,
+    total: Option<u32>,
+    checked: Option<f64>,
+    pending: bool,
+    notified: bool,
+    restarted: Option<bool>,
 }
-
 #[derive(Clone, Copy, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum UpdateProblem {
     Check,
     Download,
     Signature,
+    Storage,
     Busy,
+    Unknown,
     Install,
 }
-
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
 pub(crate) struct DesktopUpdateChanged(pub DesktopUpdateStatus);
-
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
-pub(crate) struct DesktopUpdateInstallRequested;
-
-struct Candidate {
-    update: Update,
-    offer: UpdateOffer,
-    bytes: Option<Vec<u8>>,
-}
-
+pub(crate) struct DesktopUpdateInstallRequested(pub u32);
 #[derive(Default)]
 pub(crate) struct UpdateState {
     action: AsyncMutex<()>,
     status: Mutex<DesktopUpdateStatus>,
-    candidate: Mutex<Option<Candidate>>,
+    candidate: Mutex<Option<(Update, bool)>>,
+    cancel: Mutex<Option<CancellationToken>>,
+    analytics: Mutex<()>,
+    history: Mutex<()>,
 }
-
 #[derive(Default)]
 pub(crate) struct InstallGate(RwLock<()>);
 
@@ -107,298 +104,532 @@ pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, tauri_plugin_up
     }
 }
 
-fn set(app: &AppHandle, status: DesktopUpdateStatus) {
-    if let Ok(mut current) = app.state::<UpdateState>().status.lock() {
-        *current = status.clone();
+impl DesktopUpdateStatus {
+    fn transition(&mut self, phase: UpdatePhase, problem: Option<UpdateProblem>) {
+        self.status = phase;
+        self.problem = problem;
+        if phase != Downloading {
+            self.total = None;
+            self.received = 0;
+        }
+        self.revision = self.revision.wrapping_add(1);
     }
-    let _ = DesktopUpdateChanged(status).emit(app);
+    fn accepts(&self, revision: u32, phase: UpdatePhase) -> bool {
+        self.revision == revision && self.status == phase && self.offer.is_some()
+    }
 }
-
+fn publish(
+    app: &AppHandle,
+    phase: UpdatePhase,
+    problem: Option<UpdateProblem>,
+    edit: impl FnOnce(&mut DesktopUpdateStatus),
+) {
+    let state = app.state::<UpdateState>();
+    let snapshot = {
+        let mut s = state
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        edit(&mut s);
+        s.transition(phase, problem);
+        s.clone()
+    };
+    let _ = DesktopUpdateChanged(snapshot).emit(app);
+}
+fn phase(app: &AppHandle, phase: UpdatePhase) {
+    publish(app, phase, None, |_| {});
+}
+fn failure(app: &AppHandle, next: UpdatePhase, p: UpdateProblem, origin: &str, reason: &str) {
+    let snapshot = desktop_update_status(app.clone());
+    let stage = match p {
+        UpdateProblem::Signature => "verify",
+        UpdateProblem::Storage => "storage",
+        UpdateProblem::Check => "check",
+        UpdateProblem::Download => "download",
+        UpdateProblem::Install => "install",
+        _ => {
+            publish(app, next, Some(p), |_| {});
+            return;
+        }
+    };
+    history::event(
+        app,
+        snapshot.offer.as_ref().map(|o| o.version.as_str()),
+        "desktop_update_failed",
+        json!({"origin":origin,"stage":stage,"reason":reason}),
+    );
+    publish(app, next, Some(p), |_| {});
+}
 pub(crate) fn start(app: &AppHandle) {
     if enabled() {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            check(&app).await;
+            if crate::telemetry::analytics_identity(&app).is_none() {
+                reset_analytics(&app);
+            }
+            let outcome = history::recover(&app);
+            let mut h = history::History::get(&app);
+            if outcome == Some(true) {
+                if let Ok(dir) = cache::root(&app) {
+                    cache::clear(&dir);
+                }
+                h.checked = None;
+                h.write(&app);
+            }
+            publish(&app, Idle, None, |s| {
+                s.restarted = outcome;
+                s.checked = h.checked;
+            });
+            check(&app, true).await;
         });
     }
 }
-
-fn valid_package(update: &Update, arch: &str, suffix: &str) -> bool {
-    let version = &update.version;
-    update.download_url.as_str()
-        == format!("{RELEASES}/download/v{version}/CastGlean_{version}_{arch}{suffix}")
-}
-
-async fn check(app: &AppHandle) {
-    if !enabled() {
-        return;
+fn storage_reason(error: &std::io::Error) -> &'static str {
+    match error.kind() {
+        std::io::ErrorKind::StorageFull => "space",
+        std::io::ErrorKind::PermissionDenied => "permission",
+        _ => "io",
     }
+}
+fn reason(e: &Error) -> &'static str {
+    match e {
+        Error::Reqwest(e) if e.is_timeout() => "timeout",
+        Error::Reqwest(_) | Error::Network(_) => "network",
+        Error::Minisign(_)
+        | Error::Base64(_)
+        | Error::SignatureUtf8(_)
+        | Error::MissingSignedVersion
+        | Error::SignedVersionMismatch { .. } => "signature",
+        _ => "manifest",
+    }
+}
+async fn check(app: &AppHandle, automatic: bool) {
+    let Some((target, arch, suffix)) = release_target().filter(|_| enabled()) else {
+        return;
+    };
     let state = app.state::<UpdateState>();
     let Ok(_action) = state.action.try_lock() else {
         return;
     };
-    // A confirmed download remains ready even if the user requests another check.
-    if let Ok(candidate) = state.candidate.lock()
-        && candidate
-            .as_ref()
-            .is_some_and(|candidate| candidate.bytes.is_some())
-    {
-        return;
-    }
-    set(app, DesktopUpdateStatus::Checking);
-    if let Ok(mut candidate) = state.candidate.lock() {
-        *candidate = None;
-    }
+    *state
+        .candidate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    let dir = cache::root(app).ok();
+    let pending = dir.as_deref().is_some_and(cache::pending);
+    publish(app, Checking, None, |s| {
+        s.offer = None;
+        s.pending = pending;
+    });
     let result = async {
-        let Some((_, arch, suffix)) = release_target() else {
-            return Ok(None);
-        };
         let update = app
             .updater_builder()
             .timeout(Duration::from_secs(25))
             .version_comparator(|current, release| {
-                let same_channel = release.version.pre.is_empty() == (CHANNEL == Some("stable"));
-                release.version > current && same_channel
+                release.version > current
+                    && offer::same_channel(CHANNEL, release.version.pre.is_empty())
             })
             .build()?
             .check()
             .await?;
-        match update {
-            Some(mut update) if valid_package(&update, arch, suffix) => {
-                update.timeout = Some(Duration::from_secs(900));
-                Ok(Some(update))
-            }
-            Some(_) => Err(Error::InvalidUpdaterFormat),
-            None => Ok(None),
+        if let Some(u) = &update
+            && (u.target != target
+                || !offer::valid(&u.version, u.download_url.as_str(), arch, suffix))
+        {
+            return Err(Error::InvalidUpdaterFormat);
         }
+        Ok(update)
     }
     .await;
-    match result {
-        Ok(Some(update)) => {
-            let offer = UpdateOffer {
-                version: update.version.clone(),
-                notes: update
-                    .body
-                    .as_deref()
-                    .unwrap_or_default()
-                    .chars()
-                    .take(2500)
-                    .collect(),
-                release_url: format!("{RELEASES}/tag/v{}", update.version),
-            };
-            if let Ok(mut candidate) = state.candidate.lock() {
-                *candidate = Some(Candidate {
-                    update,
-                    offer: offer.clone(),
-                    bytes: None,
-                });
-                set(app, DesktopUpdateStatus::Available { offer });
-            }
+    let update = match result {
+        Ok(u) => u,
+        Err(e) => {
+            failure(app, Failed, UpdateProblem::Check, "check", reason(&e));
+            return;
         }
-        Ok(None) => set(app, DesktopUpdateStatus::Current),
-        Err(error) => {
-            tracing::warn!(event = "desktop_update_check_failed", %error);
-            set(
-                app,
-                DesktopUpdateStatus::Failed {
-                    problem: UpdateProblem::Check,
-                    offer: None,
-                },
-            );
+    };
+    let h = history::History::modify(app, |h| h.checked = Some(history::now()));
+    let Some(mut update) = update else {
+        if let Some(dir) = dir {
+            cache::clear(&dir)
         }
+        publish(app, Current, None, |s| {
+            s.checked = h.checked;
+            s.pending = false;
+        });
+        return;
+    };
+    update.timeout = Some(Duration::from_secs(900));
+    let offer = UpdateOffer::new(&update);
+    let notified = h.notified.contains(&offer.version);
+    history::event(
+        app,
+        Some(&offer.version),
+        "desktop_update_available",
+        json!({"trigger":if automatic{"automatic"}else{"manual"}}),
+    );
+    let cached = if let Some(dir) = dir.filter(|_| pending) {
+        let u = update.clone();
+        tauri::async_runtime::spawn_blocking(move || cache::verified(&dir, &u).map(|v| v.is_some()))
+            .await
+            .unwrap_or(Err(()))
+    } else {
+        Ok(false)
+    };
+    let ready = cached == Ok(true);
+    *state
+        .candidate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((update, ready));
+    publish(app, if ready { Ready } else { Available }, None, |s| {
+        s.offer = Some(offer);
+        s.checked = h.checked;
+        s.pending = false;
+        s.notified = notified;
+    });
+    if cached.is_err() {
+        failure(
+            app,
+            Available,
+            UpdateProblem::Signature,
+            "cache",
+            "signature",
+        );
     }
 }
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) fn desktop_update_status(app: AppHandle) -> DesktopUpdateStatus {
     if !enabled() {
-        return DesktopUpdateStatus::Disabled;
+        return DesktopUpdateStatus {
+            status: Disabled,
+            ..Default::default()
+        };
     }
     app.state::<UpdateState>()
         .status
         .lock()
-        .map(|status| status.clone())
-        .unwrap_or_default()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn desktop_update_check(app: AppHandle) {
-    check(&app).await;
+    check(&app, false).await
 }
 
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum UpdateIntent {
+    Notified,
+    Viewed,
+    Notification,
+    Direct,
+    Later,
+}
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn desktop_update_download(app: AppHandle) -> Result<(), String> {
-    if !enabled() {
-        return Err("updates_unavailable".into());
+pub(crate) async fn desktop_update_intent(app: AppHandle, version: String, intent: UpdateIntent) {
+    let s = desktop_update_status(app.clone());
+    if !s.offer.is_some_and(|o| o.version == version) {
+        return;
     }
+    if !s.notified {
+        history::History::modify(&app, |h| h.note(&version));
+        let state = app.state::<UpdateState>();
+        let mut current = state
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if current.offer.as_ref().is_some_and(|o| o.version == version) {
+            current.notified = true;
+        }
+    }
+    use UpdateIntent::*;
+    match intent {
+        Notified => {}
+        Later if matches!(s.status, Ready | Available) => history::event(
+            &app,
+            Some(&version),
+            "desktop_update_deferred",
+            json!({"reason":"later","stage":s.status}),
+        ),
+        Later => {}
+        _ => history::event(
+            &app,
+            Some(&version),
+            "desktop_update_viewed",
+            json!({"entry":match intent{Notification=>"notification",Direct=>"direct",_=>"settings"}}),
+        ),
+    }
+}
+fn require(app: &AppHandle, revision: u32, phase: UpdatePhase) -> Result<(), String> {
+    if !desktop_update_status(app.clone()).accepts(revision, phase) {
+        return Err("update_changed".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn desktop_update_cancel(app: AppHandle, version: String) -> Result<(), String> {
+    let state = app.state::<UpdateState>();
+    let cancel = state
+        .cancel
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let s = desktop_update_status(app.clone());
+    if s.status != Downloading || !s.offer.is_some_and(|o| o.version == version) {
+        return Err("update_changed".into());
+    }
+    cancel.as_ref().ok_or("not_downloading")?.cancel();
+    Ok(())
+}
+async fn cancellable<T>(token: &CancellationToken, transfer: impl Future<Output = T>) -> Option<T> {
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => None,
+        result = transfer => Some(result),
+    }
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn desktop_update_download(app: AppHandle, revision: u32) -> Result<(), String> {
     let state = app.state::<UpdateState>();
     let _action = state.action.try_lock().map_err(|_| "update_in_progress")?;
-    let (update, offer) = {
-        let candidate = state.candidate.lock().map_err(|_| "updates_unavailable")?;
-        let candidate = candidate.as_ref().ok_or("update_not_found")?;
-        if candidate.bytes.is_some() {
-            return Ok(());
-        }
-        (candidate.update.clone(), candidate.offer.clone())
-    };
+    require(&app, revision, Available)?;
+    let (update, _) = state
+        .candidate
+        .lock()
+        .map_err(|_| "update_changed")?
+        .clone()
+        .ok_or("update_changed")?;
+    let token = CancellationToken::new();
+    *state
+        .cancel
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token.clone());
+    history::event(
+        &app,
+        Some(&update.version),
+        "desktop_update_download_started",
+        json!({}),
+    );
+    phase(&app, Downloading);
     let mut received = 0u32;
     let mut reported = std::time::Instant::now();
-    set(
-        &app,
-        DesktopUpdateStatus::Downloading {
-            offer: offer.clone(),
-            received,
-            total: None,
+    let transfer = update.download(
+        |size, total| {
+            received = received.saturating_add(u32::try_from(size).unwrap_or(u32::MAX));
+            if reported.elapsed() >= Duration::from_millis(125) {
+                publish(&app, Downloading, None, |s| {
+                    s.received = received;
+                    s.total = total.and_then(|n| u32::try_from(n).ok());
+                });
+                reported = std::time::Instant::now();
+            }
         },
+        || phase(&app, Verifying),
     );
-    match update
-        .download(
-            |size, total| {
-                received = received.saturating_add(u32::try_from(size).unwrap_or(u32::MAX));
-                if reported.elapsed() >= Duration::from_millis(125) {
-                    set(
-                        &app,
-                        DesktopUpdateStatus::Downloading {
-                            offer: offer.clone(),
-                            received,
-                            total: total.and_then(|value| u32::try_from(value).ok()),
-                        },
-                    );
-                    reported = std::time::Instant::now();
-                }
-            },
-            || {},
-        )
-        .await
-    {
+    let result = cancellable(&token, transfer).await;
+    state
+        .cancel
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    let Some(result) = result.filter(|_| !token.is_cancelled()) else {
+        history::event(
+            &app,
+            Some(&update.version),
+            "desktop_update_deferred",
+            json!({"stage":"download","reason":"cancel_download"}),
+        );
+        phase(&app, Available);
+        return Ok(());
+    };
+    match result {
         Ok(bytes) => {
-            let mut candidate = state.candidate.lock().map_err(|_| "updates_unavailable")?;
-            *candidate = Some(Candidate {
-                update,
-                offer: offer.clone(),
-                bytes: Some(bytes),
-            });
-            set(&app, DesktopUpdateStatus::Ready { offer });
+            let handle = app.clone();
+            let u = update.clone();
+            let stored = tauri::async_runtime::spawn_blocking(move || {
+                cache::store(&cache::root(&handle)?, &u, &bytes)
+            })
+            .await;
+            if matches!(stored, Ok(Ok(()))) {
+                history::event(
+                    &app,
+                    Some(&update.version),
+                    "desktop_update_download_completed",
+                    json!({}),
+                );
+                phase(&app, Ready);
+            } else {
+                let why = stored
+                    .ok()
+                    .and_then(Result::err)
+                    .as_ref()
+                    .map_or("io", storage_reason);
+                failure(&app, Available, UpdateProblem::Storage, "transfer", why);
+            }
         }
-        Err(error) => {
-            let problem = match error {
-                Error::Minisign(_)
-                | Error::Base64(_)
-                | Error::SignatureUtf8(_)
-                | Error::SignedVersionMismatch { .. } => UpdateProblem::Signature,
-                _ => UpdateProblem::Download,
-            };
-            tracing::warn!(event = "desktop_update_download_failed", %error);
-            set(
+        Err(e) => {
+            let why = reason(&e);
+            failure(
                 &app,
-                DesktopUpdateStatus::Failed {
-                    problem,
-                    offer: Some(offer),
+                Available,
+                if why == "signature" {
+                    UpdateProblem::Signature
+                } else {
+                    UpdateProblem::Download
                 },
+                "transfer",
+                why,
             );
         }
     }
     Ok(())
 }
-
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn desktop_update_request_install(window: WebviewWindow) -> Result<(), String> {
-    if !enabled() || window.label() != "main" {
+pub(crate) fn desktop_update_request_install(
+    window: WebviewWindow,
+    revision: u32,
+) -> Result<(), String> {
+    if window.label() != "main" {
         return Err("updates_unavailable".into());
     }
-    DesktopUpdateInstallRequested
+    require(window.app_handle(), revision, Ready)?;
+    DesktopUpdateInstallRequested(revision)
         .emit_to(&window, "main")
         .map_err(|_| "updates_unavailable".into())
 }
-
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn desktop_update_install(window: WebviewWindow) -> Result<(), String> {
-    if !enabled() || window.label() != "main" {
+pub(crate) async fn desktop_update_install(
+    window: WebviewWindow,
+    revision: u32,
+) -> Result<(), String> {
+    if window.label() != "main" {
         return Err("updates_unavailable".into());
     }
     let app = window.app_handle();
     let state = app.state::<UpdateState>();
     let _action = state.action.try_lock().map_err(|_| "update_in_progress")?;
-    let _installing = app.state::<InstallGate>().inner().0.try_write();
-    let offer = state
+    require(app, revision, Ready)?;
+    let (update, cached) = state
         .candidate
         .lock()
-        .map_err(|_| "updates_unavailable")?
-        .as_ref()
-        .filter(|candidate| candidate.bytes.is_some())
-        .map(|candidate| candidate.offer.clone())
-        .ok_or("update_not_downloaded")?;
-    if _installing.is_err()
-        || crate::desktop_window::window_close_context(app.clone())
-            .await
-            .map_or(true, |context| context.active_tasks != 0)
-    {
-        set(
-            app,
-            DesktopUpdateStatus::Failed {
-                problem: UpdateProblem::Busy,
-                offer: Some(offer),
-            },
-        );
+        .map_err(|_| "update_changed")?
+        .clone()
+        .ok_or("update_changed")?;
+    let Ok(_installing) = app.state::<InstallGate>().inner().0.try_write() else {
+        failure(app, Ready, UpdateProblem::Busy, "install", "other");
         return Err("update_busy".into());
+    };
+    match crate::desktop_window::window_close_context(app.clone()).await {
+        Ok(c) if c.active_tasks == 0 => {}
+        other => {
+            failure(
+                app,
+                Ready,
+                if other.is_err() {
+                    UpdateProblem::Unknown
+                } else {
+                    UpdateProblem::Busy
+                },
+                "install",
+                "other",
+            );
+            return Err("update_busy".into());
+        }
     }
-    let staged = state
-        .candidate
-        .lock()
-        .map_err(|_| "updates_unavailable")?
-        .take()
-        .ok_or("update_not_downloaded")?;
-    set(
-        app,
-        DesktopUpdateStatus::Installing {
-            offer: offer.clone(),
-        },
-    );
-    let (result, staged) = tauri::async_runtime::spawn_blocking(move || {
-        let result = staged
-            .bytes
-            .as_ref()
-            .map_or(Err(Error::InvalidUpdaterFormat), |bytes| {
-                staged.update.install(bytes)
-            });
-        (result, staged)
+    phase(app, Installing);
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let dir = cache::root(&handle).map_err(|_| UpdateProblem::Storage)?;
+        let bytes = cache::verified(&dir, &update)
+            .ok()
+            .flatten()
+            .ok_or(UpdateProblem::Signature)?;
+        history::prepare(&handle, &update.version).map_err(|_| UpdateProblem::Storage)?;
+        history::event(
+            &handle,
+            Some(&update.version),
+            "desktop_update_install_started",
+            json!({"package_source":if cached{"cache"}else{"fresh"}}),
+        );
+        update.install(&bytes).map_err(|_| UpdateProblem::Install)
     })
     .await
-    .map_err(|_| {
-        set(
-            app,
-            DesktopUpdateStatus::Failed {
-                problem: UpdateProblem::Install,
-                offer: None,
-            },
-        );
-        "update_install_failed"
-    })?;
-    if let Err(error) = result {
-        tracing::warn!(event = "desktop_update_install_failed", %error);
-        if let Ok(mut candidate) = state.candidate.lock() {
-            *candidate = Some(staged);
-        }
-        set(
-            app,
-            DesktopUpdateStatus::Failed {
-                problem: UpdateProblem::Install,
-                offer: Some(offer),
-            },
-        );
+    .unwrap_or(Err(UpdateProblem::Install));
+    if let Err(p) = result {
+        history::abort(app);
+        let (next, origin, why) = match p {
+            UpdateProblem::Signature => (Available, "cache", "signature"),
+            UpdateProblem::Storage => (Ready, "cache", "io"),
+            _ => (Ready, "install", "installer"),
+        };
+        failure(app, next, p, origin, why);
         return Err("update_install_failed".into());
     }
     crate::desktop_window::restart_after_update(app)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn cancellation_wins_ties_and_drops_slow_transfer() {
+        let token = CancellationToken::new();
+        let slow = cancellable(&token, std::future::pending::<u32>());
+        let (result, ()) = tokio::join!(slow, async {
+            tokio::task::yield_now().await;
+            token.cancel()
+        });
+        assert_eq!(result, None);
+        assert_eq!(cancellable(&token, async { 42 }).await, None);
+        assert_eq!(
+            cancellable(&CancellationToken::new(), async { 42 }).await,
+            Some(42)
+        );
+    }
+
+    #[test]
+    fn phase_change_invalidates_previous_action_and_progress() {
+        let mut status = DesktopUpdateStatus {
+            received: 20,
+            total: Some(40),
+            checked: Some(8.0),
+            ..Default::default()
+        };
+        status.transition(Downloading, None);
+        assert_eq!(status.received, 20);
+        status.transition(Verifying, None);
+        assert_eq!(
+            (status.revision, status.received, status.total),
+            (2, 0, None)
+        );
+        assert!(!status.accepts(1, Downloading));
+        status.transition(Failed, Some(UpdateProblem::Check));
+        assert_eq!(status.checked, Some(8.0));
+    }
+
+    #[test]
+    fn operation_lock_rejects_duplicates_and_releases_on_failure() {
+        let state = UpdateState::default();
+        let action = state.action.try_lock().unwrap();
+        assert!(state.action.try_lock().is_err());
+        drop(action);
+        assert!(state.action.try_lock().is_ok());
+        assert_eq!(
+            storage_reason(&std::io::ErrorKind::StorageFull.into()),
+            "space"
+        );
+        assert_eq!(
+            storage_reason(&std::io::ErrorKind::PermissionDenied.into()),
+            "permission"
+        );
+        assert!(!enabled() || !cfg!(debug_assertions));
+    }
 
     #[test]
     fn windows_uses_one_update_target_and_asset() {

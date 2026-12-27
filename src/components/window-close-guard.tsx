@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -11,8 +11,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  flushForUpdate,
+  playingForUpdate,
+} from "@/hooks/use-listening-bookmark";
 import { commands, events } from "@/lib/bindings";
+import { pauseChapterPlayback } from "@/lib/chapter-playback";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { updateIssue } from "@/lib/desktop-updates";
 import { useLocalProjects } from "@/lib/local-projects";
 
 /** All native close/quit requests reach the host boundary, including the traffic lights. */
@@ -39,143 +45,175 @@ export function WindowCloseGuard() {
     latestUnsaved.current = unsaved;
   }, [unsaved]);
   const pending = useRef(false);
-  const [context, setContext] = useState<{
-    updating?: boolean;
-    unsaved: boolean;
+  const readEdits = useCallback(
+    () => ({
+      unsaved: latestUnsaved.current,
+      pendingCandidate: hasPendingCandidateOperations(),
+      pendingBinding: hasPendingBindingOperations(),
+      pendingSegment: hasPendingSegmentEdits(),
+      unsavedVoice: hasUnsavedVoiceEdits(),
+      pendingStudio: hasPendingStudioOperations(),
+      pendingAi: hasPendingAiStarts(),
+      unsavedConnection: hasUnsavedConnectionSettings(),
+      unsavedStructure: hasUnsavedStructure(),
+    }),
+    [
+      hasPendingCandidateOperations,
+      hasPendingBindingOperations,
+      hasPendingSegmentEdits,
+      hasUnsavedVoiceEdits,
+      hasPendingStudioOperations,
+      hasPendingAiStarts,
+      hasUnsavedConnectionSettings,
+      hasUnsavedStructure,
+    ],
+  );
+  type Request = ReturnType<typeof readEdits> & {
+    updating: boolean;
     tasks: number;
-    pendingCandidate: boolean;
-    pendingBinding: boolean;
-    pendingSegment: boolean;
-    unsavedVoice: boolean;
-    pendingStudio: boolean;
-    pendingAi: boolean;
-    unsavedConnection: boolean;
-    unsavedStructure: boolean;
-  } | null>(null);
+    revision?: number;
+    playing: boolean;
+  };
+  const [context, setContext] = useState<Request | null>(null);
   const [failed, setFailed] = useState(false);
   const [closing, setClosing] = useState(false);
+  const install = useCallback(
+    async (request: Request) => {
+      const shell = document.getElementById("root");
+      const wasInert = shell?.inert;
+      if (shell) shell.inert = true;
+      try {
+        if (request.playing) pauseChapterPlayback();
+        try {
+          await flushForUpdate();
+        } catch {
+          updateIssue("bookmark");
+          return;
+        }
+        const edits = readEdits();
+        if (
+          Object.entries(edits).some(
+            ([key, value]) => value && !request[key as keyof typeof edits],
+          ) ||
+          (!request.playing && playingForUpdate())
+        ) {
+          updateIssue("action");
+          return;
+        }
+        if (request.revision === undefined) throw new Error();
+        await commands.desktopUpdateInstall(request.revision);
+      } catch {
+        updateIssue("action");
+      } finally {
+        if (shell) shell.inert = !!wasInert;
+        pending.current = false;
+        setClosing(false);
+        setContext(null);
+      }
+    },
+    [readEdits],
+  );
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
     const stops: (() => void)[] = [];
-    async function handleRequest(updating: boolean) {
+    async function handleRequest(updating: boolean, revision?: number) {
       if (disposed || pending.current) return;
       pending.current = true;
       setFailed(false);
       try {
         if (!(await canCloseAll())) {
           pending.current = false;
+          if (updating) updateIssue("action");
           return;
         }
         const snapshot = await commands.windowCloseContext();
         if (disposed) return;
-        const next = {
-          updating,
-          unsaved: latestUnsaved.current,
-          tasks: snapshot.active_tasks,
-          pendingCandidate: hasPendingCandidateOperations(),
-          pendingBinding: hasPendingBindingOperations(),
-          pendingSegment: hasPendingSegmentEdits(),
-          unsavedVoice: hasUnsavedVoiceEdits(),
-          pendingStudio: hasPendingStudioOperations(),
-          pendingAi: hasPendingAiStarts(),
-          unsavedConnection: hasUnsavedConnectionSettings(),
-          unsavedStructure: hasUnsavedStructure(),
-        };
-        if (
-          !next.unsaved &&
-          !next.tasks &&
-          !next.pendingCandidate &&
-          !next.pendingBinding &&
-          !next.pendingSegment &&
-          !next.unsavedVoice &&
-          !next.pendingStudio &&
-          !next.pendingAi &&
-          !next.unsavedConnection &&
-          !next.unsavedStructure
-        ) {
-          if (updating) await commands.desktopUpdateInstall();
-          else await commands.confirmWindowClose();
+        if (updating && snapshot.active_tasks) {
           pending.current = false;
-        } else setContext(next);
-      } catch {
-        if (!disposed) {
-          setFailed(true);
-          setContext({
-            updating,
-            unsaved: latestUnsaved.current,
-            tasks: 0,
-            pendingCandidate: hasPendingCandidateOperations(),
-            pendingBinding: hasPendingBindingOperations(),
-            pendingSegment: hasPendingSegmentEdits(),
-            unsavedVoice: hasUnsavedVoiceEdits(),
-            pendingStudio: hasPendingStudioOperations(),
-            pendingAi: hasPendingAiStarts(),
-            unsavedConnection: hasUnsavedConnectionSettings(),
-            unsavedStructure: hasUnsavedStructure(),
-          });
+          updateIssue("tasks");
+          return;
         }
+        const edits = readEdits();
+        const next = {
+          ...edits,
+          updating,
+          tasks: snapshot.active_tasks,
+          revision,
+          playing: updating && playingForUpdate(),
+        };
+        if (Object.values(edits).some(Boolean) || next.tasks || next.playing)
+          setContext(next);
+        else if (updating) await install(next);
+        else {
+          await commands.confirmWindowClose();
+          pending.current = false;
+        }
+      } catch {
+        if (disposed) return;
+        if (updating) {
+          pending.current = false;
+          updateIssue("tasks");
+          return;
+        }
+        setFailed(true);
+        setContext({
+          ...readEdits(),
+          updating: false,
+          tasks: 0,
+          playing: false,
+        });
       }
     }
     function retain(unlisten: () => void) {
       if (disposed) unlisten();
       else stops.push(unlisten);
     }
-    void Promise.all([
-      events.windowCloseRequested
-        .listen(() => handleRequest(false))
-        .then(retain),
-      events.desktopUpdateInstallRequested
-        .listen(() => handleRequest(true))
-        .then(retain),
-    ]).catch(() => {
-      if (!disposed) {
-        setFailed(true);
-        setContext({
-          unsaved: latestUnsaved.current,
-          tasks: 0,
-          pendingCandidate: hasPendingCandidateOperations(),
-          pendingBinding: hasPendingBindingOperations(),
-          pendingSegment: hasPendingSegmentEdits(),
-          unsavedVoice: hasUnsavedVoiceEdits(),
-          pendingStudio: hasPendingStudioOperations(),
-          pendingAi: hasPendingAiStarts(),
-          unsavedConnection: hasUnsavedConnectionSettings(),
-          unsavedStructure: hasUnsavedStructure(),
-        });
-      }
-    });
+    void events.windowCloseRequested
+      .listen(() => handleRequest(false))
+      .then(retain)
+      .catch(() => {
+        if (!disposed) {
+          setFailed(true);
+          setContext({
+            ...readEdits(),
+            updating: false,
+            playing: false,
+            tasks: 0,
+          });
+        }
+      });
+    void events.desktopUpdateInstallRequested
+      .listen(({ payload }) => handleRequest(true, payload))
+      .then(retain)
+      .catch(() => {
+        if (!disposed) updateIssue("action");
+      });
     return () => {
       disposed = true;
       for (const stop of stops) stop();
     };
-  }, [
-    canCloseAll,
-    hasPendingCandidateOperations,
-    hasPendingBindingOperations,
-    hasPendingSegmentEdits,
-    hasUnsavedVoiceEdits,
-    hasPendingStudioOperations,
-    hasPendingAiStarts,
-    hasUnsavedConnectionSettings,
-    hasUnsavedStructure,
-  ]);
+  }, [canCloseAll, install, readEdits]);
   async function confirm() {
     setClosing(true);
+    if (context?.updating) return install(context);
     try {
-      if (context?.updating) await commands.desktopUpdateInstall();
-      else await commands.confirmWindowClose();
+      await commands.confirmWindowClose();
     } catch {
-      if (context?.updating) {
-        pending.current = false;
-        setContext(null);
-        setClosing(false);
-        return;
-      }
       setFailed(true);
       setClosing(false);
     }
   }
+  const unresolved =
+    context?.updating &&
+    (context.pendingAi ||
+      context.pendingCandidate ||
+      context.pendingSegment ||
+      context.pendingStudio ||
+      context.pendingBinding ||
+      context.unsavedConnection ||
+      context.unsavedStructure ||
+      context.unsavedVoice);
   return (
     <AlertDialog
       open={context !== null}
@@ -189,7 +227,9 @@ export function WindowCloseGuard() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {context?.updating ? (
+            {unresolved ? (
+              <Trans>请先处理未完成的操作</Trans>
+            ) : context?.updating ? (
               <Trans>安装更新并重新启动 CastGlean？</Trans>
             ) : (
               <Trans comment="确认关闭整个应用窗口的对话框标题">
@@ -198,6 +238,11 @@ export function WindowCloseGuard() {
             )}
           </AlertDialogTitle>
           <AlertDialogDescription>
+            {context?.playing && (
+              <span className="block">
+                <Trans>重启将暂停播放，并保存当前收听位置。</Trans>
+              </span>
+            )}
             {context?.unsaved && (
               <span className="block">
                 <Trans>
@@ -207,13 +252,9 @@ export function WindowCloseGuard() {
             )}
             {!!context?.tasks && (
               <span className="block">
-                {context.updating ? (
-                  <Trans>后台任务尚未结束，请稍后安装更新。</Trans>
-                ) : (
-                  <Trans>
-                    后台任务尚未结束，关闭后任务将停止；已保存的音色和文件会保留。
-                  </Trans>
-                )}
+                <Trans>
+                  后台任务尚未结束，关闭后任务将停止；已保存的音色和文件会保留。
+                </Trans>
               </span>
             )}
             {context?.pendingCandidate && (
@@ -281,23 +322,35 @@ export function WindowCloseGuard() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={closing}>
-            <Trans comment="取消关闭应用，返回工作台">继续使用</Trans>
-          </AlertDialogCancel>
-          <Button
-            variant="destructive"
-            disabled={
-              closing || failed || (context?.updating && context.tasks > 0)
-            }
-            onClick={() => void confirm()}
-          >
-            {context?.updating ? (
-              <Trans>放弃未保存的改动并安装</Trans>
+            {unresolved || (context?.updating && context.unsaved) ? (
+              <Trans>返回处理</Trans>
             ) : (
-              <Trans comment="确认丢弃未保存会话并停止任务，关闭整个应用窗口">
-                仍然关闭
-              </Trans>
+              <Trans comment="取消关闭应用，返回工作台">继续使用</Trans>
             )}
-          </Button>
+          </AlertDialogCancel>
+          {!unresolved && (
+            <Button
+              variant={
+                context?.updating && !context.unsaved
+                  ? "default"
+                  : "destructive"
+              }
+              disabled={closing || failed}
+              onClick={() => void confirm()}
+            >
+              {context?.updating ? (
+                context.unsaved ? (
+                  <Trans>放弃未提交的导入并安装</Trans>
+                ) : (
+                  <Trans>暂停并重启</Trans>
+                )
+              ) : (
+                <Trans comment="确认丢弃未保存会话并停止任务，关闭整个应用窗口">
+                  仍然关闭
+                </Trans>
+              )}
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

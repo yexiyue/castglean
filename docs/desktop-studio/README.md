@@ -1,5 +1,7 @@
 # CastGlean 桌面有声书工作台企划
 
+[应用更新](../../openspec/changes/streamline-desktop-updates/implementation.md)的入口在「设置 → 关于」。安装前若正在收听，先确认暂停并保存位置。若有未保存内容，可返回处理。导出、生成、录音等任务结束后，重新点击「安装并重启」。开发版和浏览器预览不提供更新操作。
+
 [桌面运营](../../openspec/changes/operate-desktop-posthog/validation.md)覆盖周报、故障与客服提醒、版本标注、匿名分群和自动预生成保护。团队可审核 AI 私有草稿。
 
 [收听与设备分析](../../openspec/changes/measure-listening-activation/validation.md)分别统计生成、实际开播和到达章末，记录设备能力与实际合成设备。引导与通用设置提供独立的匿名使用分析和错误报告开关。

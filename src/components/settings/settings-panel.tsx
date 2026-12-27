@@ -29,9 +29,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useUpdateBadge } from "@/components/update-notices";
 import { useTheme } from "@/hooks/use-theme";
-import { useOnboardingState } from "@/lib/onboarding-state";
 import { dynamicActivate, isLocaleKey, locales } from "@/lib/i18n";
+import { useOnboardingState } from "@/lib/onboarding-state";
 import type { SettingsSection } from "@/lib/settings-navigation";
 import { LlmSettings } from "./llm-settings";
 import { SettingsColumns } from "./settings-columns";
@@ -62,6 +63,7 @@ export function SettingsPanel({
       ?.focus({ preventScroll: true });
   }, [active, section]);
 
+  const updateBadge = useUpdateBadge();
   const { t, i18n } = useLingui();
   const [languageBusy, setLanguageBusy] = useState(false);
   const [languageFailed, setLanguageFailed] = useState(false);
@@ -177,6 +179,11 @@ export function SettingsPanel({
               <span className="min-w-0 whitespace-normal">
                 {category.label}
               </span>
+              {category.id === "about" && updateBadge && (
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {updateBadge}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
@@ -217,7 +224,8 @@ export function SettingsPanel({
                     </FieldLabel>
                     <FieldDescription>
                       <Trans>
-                        重新运行首次启动引导，配置 HF 镜像、模型下载与 LLM 连接。
+                        重新运行首次启动引导，配置 HF 镜像、模型下载与 LLM
+                        连接。
                       </Trans>
                     </FieldDescription>
                   </FieldContent>
@@ -332,7 +340,7 @@ export function SettingsPanel({
             )}
             {activeSection === "speech" && <SpeechSettings />}
             {activeSection === "shortcuts" && <ShortcutHelp />}
-            {activeSection === "about" && <AboutSettings />}
+            {activeSection === "about" && <AboutSettings active={active} />}
           </div>
         </div>
       </main>

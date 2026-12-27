@@ -241,6 +241,11 @@ msgstr "{0} chapters failed"
 #~ msgid "{0} 项未完成"
 #~ msgstr "{0} unfinished"
 
+#. placeholder {0}: reasons[blockers[0]] ?? reasons.other
+#: src/components/settings/desktop-update-settings.tsx
+#~ msgid "{0}，任务结束后即可安装。"
+#~ msgstr "{0}. Install when the task is complete."
+
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
 #: src/components/projects/chapter-audio-controls.tsx
@@ -421,6 +426,10 @@ msgstr "{name}, hide details"
 msgid "{name}，更多选项"
 msgstr "{name}, more options"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "{next} 已下载"
+msgstr "{next} downloaded"
+
 #: src/components/projects/chapter-directory-actions.tsx
 msgid "{playLabel} {title}"
 msgstr "{playLabel} “{title}”"
@@ -428,6 +437,14 @@ msgstr "{playLabel} “{title}”"
 #: src/components/voices/voice-transfer-tasks.tsx
 msgid "{present} 个音色已在音色库中，没有重复导入"
 msgstr "Already in your library: {present} · Nothing imported again"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "{primaryBlocker}，任务结束后即可安装。"
+msgstr "{primaryBlocker}. Install when the task is complete."
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "{primaryBlocker}，还有 {otherBlockers} 类任务，全部结束后即可安装。"
+msgstr "{primaryBlocker}. Other active categories: {otherBlockers}. Install when all tasks are complete."
 
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "{protectedCount, plural, one {将替换 # 条人工确认的归属。} other {将替换 # 条人工确认的归属。}}"
@@ -490,6 +507,10 @@ msgstr "{total, plural, one {# item} other {# items}}"
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "{value} 像素每秒"
 #~ msgstr "{value} pixels per second"
+
+#: src/components/update-notices.tsx
+msgid "{version} 已下载，可稍后安装"
+msgstr "{version} downloaded. Install when ready."
 
 #. placeholder {0}: summary.finished
 #: src/components/assistant-ui/elements/activity-group.tsx
@@ -807,6 +828,11 @@ msgstr "The previous import is finishing. Try again shortly."
 #~ msgid "上次执行未完成，已有结果保留。"
 #~ msgstr "The last run did not finish. Existing results are preserved."
 
+#. placeholder {0}: date(snap.checked, true)
+#: src/components/settings/desktop-update-settings.tsx
+msgid "上次检查 {0}"
+msgstr "Last checked {0}"
+
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "上次请求"
 msgstr "Last request"
@@ -915,9 +941,14 @@ msgstr "Download ({0})"
 
 #. 模型准备阶段
 #. 模型资源下载进行中
+#: src/components/update-notices.tsx
 #: src/lib/models.ts
 msgid "下载中"
 msgstr "Downloading"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "下载中断，请检查网络后重试。"
+msgstr "Download interrupted. Check your connection and try again."
 
 #: src/components/voices/import-voice-dialog.tsx
 msgid "下载后可逐项选择导入，无需下载模型。"
@@ -3020,6 +3051,10 @@ msgstr "Assistant commands"
 #~ msgid "助手正在处理"
 #~ msgstr "Assistant is working"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "助手正在处理任务"
+msgstr "The assistant is working"
+
 #: src/components/window-close-guard.tsx
 msgid "助手请求尚未核对；关闭后本次请求身份会丢失，无法继续按原身份恢复。"
 msgstr "An assistant request is awaiting confirmation. Closing will lose its identity and prevent recovery with the same request."
@@ -3171,10 +3206,9 @@ msgstr "The original operation is still unconfirmed. Retry or read the current v
 msgid "原操作可能仍在完成，当前值之后仍可能变化。"
 msgstr "The original operation may still complete, so this value could change later."
 
-#. 切回只读小说正文视图
-#: src/components/projects/chapter-splitting-workbench.tsx
-#~ msgid "原文"
-#~ msgstr "Source"
+#: src/components/settings/desktop-update-settings.tsx
+msgid "原文"
+msgstr "Source"
 
 #: src/components/projects/character-voice-gender.tsx
 msgid "原文 {years} 岁"
@@ -3396,6 +3430,14 @@ msgstr "Conversation"
 msgid "发布中"
 msgstr "Publishing"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "发现新版本 {next}"
+msgstr "Version {next} available"
+
+#: src/components/update-notices.tsx
+msgid "发现新版本 {version}"
+msgstr "Version {version} available"
+
 #. Whether a crowd speaks in unison or an unnamed member speaks
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "发言方式"
@@ -3481,6 +3523,7 @@ msgstr "Cancelled {0}"
 #. 取消任务，已下载的缓存仍保留
 #. 移除暂停任务记录，保留共享缓存
 #: src/components/models/prepare-actions.tsx
+#: src/components/settings/desktop-update-settings.tsx
 #: src/components/voices/import-voice-dialog.tsx
 msgid "取消下载"
 msgstr "Cancel download"
@@ -3603,6 +3646,10 @@ msgstr "Only the range changes. Splitting or merging keeps the same type and spe
 #~ msgid "可同时添加多个文件"
 #~ msgstr "You can add several files at once."
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "可在后台继续下载"
+msgstr "Downloading in the background"
+
 #: src/components/settings/llm-connection-browser.tsx
 msgid "可在连接设置中设置默认模型。未设置时，助手里首次选择的模型将成为默认模型。"
 msgstr "Set a default model in connection settings. If unset, the first model you pick in the assistant becomes the default."
@@ -3646,8 +3693,8 @@ msgid "可用内存不足，或暂时无法确认内存满足模型要求。"
 msgstr "Available memory is too low or could not be verified."
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "可用版本 {version}"
-msgstr "Version {version} is available"
+#~ msgid "可用版本 {version}"
+#~ msgstr "Version {version} is available"
 
 #: src/components/models/model-preparation-dialog.tsx
 msgid "可用空间"
@@ -3770,13 +3817,17 @@ msgstr "Name or model purpose…"
 #~ msgid "名称未保存，输入已保留。请检查存储位置是否可写后重试。"
 #~ msgstr "The name was not saved. Your input is kept. Check write access to the storage location, then try again."
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "后台任务尚未结束"
+msgstr "Background tasks are running"
+
 #: src/components/window-close-guard.tsx
 msgid "后台任务尚未结束，关闭后任务将停止；已保存的音色和文件会保留。"
 msgstr "Background tasks are still running and will stop when you close the app. Saved voices and files will be kept."
 
 #: src/components/window-close-guard.tsx
-msgid "后台任务尚未结束，请稍后安装更新。"
-msgstr "Background tasks are still running. Install the update after they finish."
+#~ msgid "后台任务尚未结束，请稍后安装更新。"
+#~ msgstr "Background tasks are still running. Install the update after they finish."
 
 #: src/components/listening/batch-progress.tsx
 msgid "后台收听任务"
@@ -4385,12 +4436,20 @@ msgid "存在冲突的风格标签，请检查互斥项。"
 msgstr "Conflicting style tags selected. Remove mutually exclusive items."
 
 #: src/components/settings/desktop-update-settings.tsx
+msgid "安装将重新启动拾角，也可以稍后安装。"
+msgstr "Installation restarts CastGlean. You can also install later."
+
+#: src/components/settings/desktop-update-settings.tsx
 msgid "安装并重启"
 msgstr "Install and restart"
 
 #: src/components/window-close-guard.tsx
 msgid "安装更新并重新启动 CastGlean？"
 msgstr "Install the update and restart CastGlean?"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "安装未完成。请重试，或前往版本详情手动下载。"
+msgstr "Installation did not finish. Try again or download manually from the release page."
 
 #. 退出音色库批量选择模式
 #: src/components/voices/clone-application.tsx
@@ -4935,6 +4994,10 @@ msgstr "Show {hiddenCount} remaining steps"
 msgid "展开试听文本"
 msgstr "Show full audition text"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "展开说明"
+msgstr "Show more"
+
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "展开轨道"
 #~ msgstr "Expand track"
@@ -5064,6 +5127,10 @@ msgstr "Project home"
 #: src/components/models/model-resource-feedback.tsx
 #~ msgid "已下载"
 #~ msgstr "Downloaded"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "已下载，联网确认版本后即可安装。"
+msgstr "Downloaded. Connect to the internet to verify the version before installing."
 
 #: src/components/projects/production-results.tsx
 #: src/lib/listening-status.ts
@@ -5499,8 +5566,12 @@ msgid "已放弃"
 msgstr "Discarded"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "已是最新版本。"
-msgstr "You're up to date."
+msgid "已是最新版本"
+msgstr "You're up to date"
+
+#: src/components/settings/desktop-update-settings.tsx
+#~ msgid "已是最新版本。"
+#~ msgstr "You're up to date."
 
 #. 下载已停止，断点保留，可手动继续
 #: src/components/projects/chapter-audio-track.tsx
@@ -5510,6 +5581,10 @@ msgstr "You're up to date."
 #: src/lib/models.ts
 msgid "已暂停"
 msgstr "Paused"
+
+#: src/components/update-notices.tsx
+msgid "已更新至 {current}"
+msgstr "Updated to {current}"
 
 #: src/hooks/use-chapter-listening.ts
 msgid "已有制作任务，请稍后重试"
@@ -5846,6 +5921,10 @@ msgstr "Apply selected changes"
 #: src/components/settings/engine-storage-settings.tsx
 msgid "应用数据目录"
 msgstr "Application data folder"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "应用更新"
+msgstr "App updates"
 
 #: src/components/voices/clone-application.tsx
 msgid "应用目标"
@@ -6196,6 +6275,10 @@ msgstr "There are no connections."
 msgid "当前版本"
 msgstr "Current version"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "当前版本 {version}"
+msgstr "Current version {version}"
+
 #. placeholder {0}: chapterAudioModelList(versionModels)
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "当前版本使用 {0}"
@@ -6388,6 +6471,10 @@ msgstr "Needs an answer"
 #: src/components/assistant-ui/thread/session-plan.tsx
 msgid "待处理"
 msgstr "Pending"
+
+#: src/components/update-notices.tsx
+msgid "待安装"
+msgstr "Ready to install"
 
 #: src/components/casting/suggestion-panel.tsx
 msgid "待安装的官方音色"
@@ -7560,6 +7647,7 @@ msgid "收藏试听"
 msgstr "Save preview"
 
 #: src/components/projects/playback-queue-range.tsx
+#: src/components/settings/desktop-update-settings.tsx
 msgid "收起"
 msgstr "Collapse"
 
@@ -7658,8 +7746,12 @@ msgid "放弃方案"
 msgstr "Discard proposal"
 
 #: src/components/window-close-guard.tsx
-msgid "放弃未保存的改动并安装"
-msgstr "Discard unsaved changes and install"
+#~ msgid "放弃未保存的改动并安装"
+#~ msgstr "Discard unsaved changes and install"
+
+#: src/components/window-close-guard.tsx
+msgid "放弃未提交的导入并安装"
+msgstr "Discard import and install"
 
 #: src/components/voices/import-voice-dialog.tsx
 msgid "放弃本次导入"
@@ -7955,6 +8047,14 @@ msgstr "Check microphone access, device connection and other apps using the micr
 msgid "无法保存到当前版本，请关闭后重新选择原文。"
 msgstr "Could not save to the current revision. Close this dialog and select the text again."
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "无法保存收听位置，已停止安装。请重试。"
+msgstr "Could not save your listening position. Installation stopped. Try again."
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "无法保存更新，请检查磁盘空间和写入权限。"
+msgstr "Could not save the update. Check disk space and write permissions."
+
 #: src/components/support/support-dialog.tsx
 msgid "无法保存本机会话，消息未发送。请检查存储权限。"
 msgstr "Couldn’t save the session. Check storage permissions before sending."
@@ -7976,8 +8076,8 @@ msgstr "Couldn’t delete the model files. Check folder permissions and try agai
 #~ msgstr "Could not refresh chapter generation tasks."
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "无法完成更新操作，请重试。"
-msgstr "Couldn't complete the update operation. Try again."
+#~ msgid "无法完成更新操作，请重试。"
+#~ msgstr "Couldn't complete the update operation. Try again."
 
 #: src/components/window-close-guard.tsx
 msgid "无法完成窗口操作。请取消后重试。"
@@ -8006,6 +8106,7 @@ msgid "无法恢复原版，请检查版本历史。"
 msgstr "Could not restore the original. Check version history."
 
 #: src/components/settings/about-settings.tsx
+#: src/components/settings/desktop-update-settings.tsx
 msgid "无法打开浏览器"
 msgstr "Couldn’t open the browser"
 
@@ -8438,6 +8539,10 @@ msgstr "Pause download"
 msgid "暂停下载失败，请重试。"
 msgstr "Could not pause the download. Please try again."
 
+#: src/components/window-close-guard.tsx
+msgid "暂停并重启"
+msgstr "Pause and restart"
+
 #: src/components/voices/reference-recorder.tsx
 msgid "暂停录音"
 msgstr "Pause recording"
@@ -8543,11 +8648,23 @@ msgstr "No chapters yet"
 msgid "暂时关闭"
 msgstr "Close for now"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "暂时无法检查更新，请检查网络后重试。"
+msgstr "Could not check for updates. Check your connection and try again."
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "暂时无法确认能否安装，请重新检查。"
+msgstr "Could not confirm whether it’s safe to install. Check again."
+
 #: src/components/assistant-ui/tools/chapter-analysis-task.tsx
 #: src/components/projects/imported-workspace.tsx
 #: src/lib/listening-status.ts
 msgid "暂时无法读取分析进度"
 msgstr "Analysis progress is temporarily unavailable"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "暂时无法读取更新状态。"
+msgstr "Could not load update status."
 
 #. 没有可推荐先准备的朗读模型时的说明
 #: src/components/models/model-center.tsx
@@ -8634,12 +8751,24 @@ msgid "更新下载进度"
 msgstr "Update download progress"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "更新已下载，可以稍后安装。"
-msgstr "The update is downloaded. You can install it later."
+#~ msgid "更新已下载，可以稍后安装。"
+#~ msgstr "The update is downloaded. You can install it later."
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "更新文件的签名校验失败。"
-msgstr "The update's signature could not be verified."
+msgid "更新操作未完成，请重试。"
+msgstr "Update did not finish. Try again."
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "更新文件未通过安全校验，已停止安装。"
+msgstr "The file failed verification. Installation stopped."
+
+#: src/components/settings/desktop-update-settings.tsx
+#~ msgid "更新文件的签名校验失败。"
+#~ msgstr "The update's signature could not be verified."
+
+#: src/components/update-notices.tsx
+msgid "更新未完成，当前版本为 {current}"
+msgstr "Update incomplete. You're running {current}."
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "更新消息"
@@ -8696,6 +8825,10 @@ msgstr "About {0} s of audible sound"
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "有待安装音色"
 msgstr "Voices available to install"
+
+#: src/components/update-notices.tsx
+msgid "有新版"
+msgstr "Update available"
 
 #: src/components/projects/chapter-recovery-notices.tsx
 msgid "有新的分析候选，查看变化"
@@ -8969,8 +9102,8 @@ msgstr "Not bound"
 #~ msgstr "Unbound · suggestions come from the voice portrait; binding needs manual confirmation"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "未能下载更新，请重试。"
-msgstr "Couldn't download the update. Try again."
+#~ msgid "未能下载更新，请重试。"
+#~ msgstr "Couldn't download the update. Try again."
 
 #: src/components/projects/workspace-assistant-composer.tsx
 msgid "未能保存会话偏好。"
@@ -9001,8 +9134,8 @@ msgid "未能取消导出。"
 msgstr "Couldn’t cancel the export."
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "未能安装更新，请重试。"
-msgstr "Couldn't install the update. Try again."
+#~ msgid "未能安装更新，请重试。"
+#~ msgstr "Couldn't install the update. Try again."
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "未能完成，请重试"
@@ -9405,6 +9538,7 @@ msgid "查找章节标题"
 msgstr "Find chapter headings"
 
 #: src/components/projects/chapter-audio-controls.tsx
+#: src/components/update-notices.tsx
 #: src/components/voices/official-catalog-dialog.tsx
 msgid "查看"
 msgstr "View"
@@ -9503,6 +9637,11 @@ msgstr "What data is collected?"
 #: src/components/ai-elements/session-messages.tsx
 #~ msgid "查看方案"
 #~ msgstr "Review proposal"
+
+#: src/components/settings/desktop-update-settings.tsx
+#: src/components/update-notices.tsx
+msgid "查看更新"
+msgstr "View update"
 
 #: src/components/assistant-ui/thread/task-artifacts.tsx
 msgid "查看朗读批次"
@@ -10069,13 +10208,21 @@ msgstr "The pattern is invalid or exceeds the limit. Lookaround is not supported
 msgid "正在{title}"
 msgstr "In progress · {title}"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在下载 {next}"
+msgstr "Downloading {next}"
+
 #: src/components/voices/import-voice-dialog.tsx
 #~ msgid "正在下载…"
 #~ msgstr "Downloading…"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "正在下载更新…"
-msgstr "Downloading the update…"
+#~ msgid "正在下载更新…"
+#~ msgstr "Downloading the update…"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在传输音色"
+msgstr "Transferring voices"
 
 #: src/components/projects/chapter-wav-export.tsx
 msgid "正在保存"
@@ -10170,6 +10317,10 @@ msgstr "Preparing playback"
 msgid "正在准备旁白"
 msgstr "Preparing the narrator voice"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在准备模型"
+msgstr "Preparing models"
+
 #. 首次试听时在本机生成角色的固定参考，后续复用
 #: src/components/voices/studio-job-feedback.tsx
 msgid "正在准备角色声音"
@@ -10178,6 +10329,10 @@ msgstr "Preparing character voice"
 #: src/components/voices/reference-versions-audition.tsx
 msgid "正在准备试听…"
 msgstr "Preparing preview…"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在准备运行库"
+msgstr "Preparing the runtime"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在准备章节音频…"
@@ -10319,8 +10474,16 @@ msgid "正在处理子任务：{title}"
 msgstr "Working on subtask: {title}"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "正在安装更新…"
-msgstr "Installing the update…"
+msgid "正在处理音色"
+msgstr "Processing voices"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在安装，即将重启…"
+msgstr "Installing. Restarting soon…"
+
+#: src/components/settings/desktop-update-settings.tsx
+#~ msgid "正在安装更新…"
+#~ msgstr "Installing the update…"
 
 #: src/lib/models.ts
 msgid "正在完成下载…"
@@ -10355,6 +10518,14 @@ msgstr "Exporting {0}"
 #: src/components/voices/voice-export-control.tsx
 msgid "正在导出音色包"
 msgstr "Exporting voice bundle"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在导出音频"
+msgstr "Exporting audio"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在录音"
+msgstr "Recording audio"
 
 #. Assistant has started streaming a visible reasoning part.
 #: src/components/assistant-ui/elements/activity-group.tsx
@@ -10508,12 +10679,16 @@ msgid "正在检查制作条件"
 msgstr "Checking production requirements"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "正在检查应用更新…"
-msgstr "Checking for updates…"
+#~ msgid "正在检查应用更新…"
+#~ msgstr "Checking for updates…"
 
 #: src/components/voices/reference-clip-editor.tsx
 msgid "正在检查录音…"
 msgstr "Checking recording…"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在检查更新…"
+msgstr "Checking for updates…"
 
 #: src/components/models/model-inventory-progress.tsx
 #~ msgid "正在检查本机语音模型"
@@ -10567,9 +10742,9 @@ msgstr "Generating previews"
 msgid "正在生成音频"
 msgstr "Generating audio"
 
-#: src/components/assistant-ui/thread/chapter-audio-task-cards.tsx
-#~ msgid "正在生成章节音频"
-#~ msgstr "Generating chapter audio"
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在生成章节音频"
+msgstr "Generating chapter audio"
 
 #: src/components/projects/chapter-audio-track.tsx
 msgid "正在确认“{pendingTitle}”的停顿修改…"
@@ -10779,6 +10954,10 @@ msgstr "Reviewing"
 #: src/components/models/prepare-actions.tsx
 msgid "正在验证…"
 msgstr "Verifying…"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "正在验证更新…"
+msgstr "Verifying update…"
 
 #. 正文阅读区标题，章节名称已在顶部工具栏显示
 #: src/components/workspace/chapter-workspace.tsx
@@ -11443,9 +11622,7 @@ msgstr "Segment type"
 msgid "片段试听"
 msgstr "Clip preview"
 
-#. 关于页面中的应用发布版本
 #: src/components/projects/chapter-audio-controls.tsx
-#: src/components/settings/about-settings.tsx
 msgid "版本"
 msgstr "Version"
 
@@ -11467,7 +11644,6 @@ msgstr "Use at most 60 characters for the version name."
 msgid "版本试听候选"
 msgstr "Version preview candidate"
 
-#. 在外部浏览器打开该应用版本的 GitHub 发行说明
 #: src/components/settings/desktop-update-settings.tsx
 msgid "版本详情"
 msgstr "Release notes"
@@ -12174,6 +12350,10 @@ msgstr "Remove rule {0}"
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "移除追问目标"
 msgstr "Remove follow-up recipient"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "稍后"
+msgstr "Later"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "窗口容量未知，可在模型设置中填写。应用默认不设置输出上限。"
@@ -13617,6 +13797,10 @@ msgstr "Preview and approve the default and all mapped versions in Voices first.
 msgid "请先在章节制作中完成录音并确认采用。"
 msgstr "Finish and adopt a recording in Chapter production first."
 
+#: src/components/window-close-guard.tsx
+msgid "请先处理未完成的操作"
+msgstr "Finish pending changes first"
+
 #: src/lib/voice-messages.ts
 msgid "请先完成或取消当前音色任务，再继续操作。"
 msgstr "Finish or cancel the current voice task before continuing."
@@ -13770,8 +13954,8 @@ msgid "请求超时，请稍后重试。"
 msgstr "Request timed out. Try again later."
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "请等待制作任务结束，再安装更新。"
-msgstr "Wait for the production tasks to finish before installing the update."
+#~ msgid "请等待制作任务结束，再安装更新。"
+#~ msgstr "Wait for the production tasks to finish before installing the update."
 
 #: src/components/assistant-ui/tools/casting-choices.tsx
 msgid "请缩短反馈并移除无效字符。"
@@ -14452,6 +14636,10 @@ msgstr "Back to feedback"
 #: src/components/assistant-ui/input/session-input.tsx
 #~ msgid "返回回答"
 #~ msgstr "Return to answer"
+
+#: src/components/window-close-guard.tsx
+msgid "返回处理"
+msgstr "Go back"
 
 #: src/routes/project.$id.tsx
 msgid "返回工程列表"
@@ -15213,6 +15401,10 @@ msgstr "Duplicate numbers ({0})"
 msgid "重启后切换存储目录"
 msgstr "Restart to change storage folders"
 
+#: src/components/window-close-guard.tsx
+msgid "重启将暂停播放，并保存当前收听位置。"
+msgstr "Restarting pauses playback and saves your listening position."
+
 #. 重命名库内音色
 #: src/components/projects/character-target-detail.tsx
 #: src/components/voices/voice-item-menu.tsx
@@ -15231,6 +15423,10 @@ msgstr "Duplicate chapter number {number}"
 #: src/components/projects/chapter-inspector.tsx
 msgid "重录此段"
 msgstr "Retake this segment"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "重新下载"
+msgstr "Download again"
 
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/projects/imported-workspace.tsx
@@ -15275,6 +15471,7 @@ msgstr "Check again"
 #: src/components/models/model-removal.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/components/settings/desktop-update-settings.tsx
 msgid "重新检查"
 msgstr "Check again"
 
@@ -15331,6 +15528,7 @@ msgstr "Review the updated download size and disk requirements before preparing 
 #: src/components/projects/project-workspace.tsx
 #: src/components/projects/split-proposal.tsx
 #: src/components/projects/virtual-source-reader.tsx
+#: src/components/settings/desktop-update-settings.tsx
 #: src/components/settings/llm-settings.tsx
 #: src/components/voices/clone-application.tsx
 #: src/components/voices/clone-results.tsx
@@ -15662,6 +15860,10 @@ msgstr "Retry original identity operation"
 #: src/components/voices/library-voice-actions.tsx
 msgid "重试原音色修改"
 msgstr "Retry original voice edit"
+
+#: src/components/settings/desktop-update-settings.tsx
+msgid "重试安装"
+msgstr "Retry installation"
 
 #. Retry locating the same manuscript passage after a read error.
 #: src/components/projects/continue-listening.tsx

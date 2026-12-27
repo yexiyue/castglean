@@ -187,6 +187,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
             desktop_updates::desktop_update_status,
             desktop_updates::desktop_update_check,
             desktop_updates::desktop_update_download,
+            desktop_updates::desktop_update_cancel,
+            desktop_updates::desktop_update_intent,
             desktop_updates::desktop_update_request_install,
             desktop_updates::desktop_update_install,
             desktop_window::desktop_platform,

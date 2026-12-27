@@ -159,9 +159,11 @@ export const commands = {
 	llmCleanupCredentials: () => __TAURI_INVOKE<LlmSnapshot_Serialize>("llm_cleanup_credentials"),
 	desktopUpdateStatus: () => __TAURI_INVOKE<DesktopUpdateStatus_Serialize>("desktop_update_status"),
 	desktopUpdateCheck: () => __TAURI_INVOKE<void>("desktop_update_check"),
-	desktopUpdateDownload: () => __TAURI_INVOKE<null>("desktop_update_download"),
-	desktopUpdateRequestInstall: () => __TAURI_INVOKE<null>("desktop_update_request_install"),
-	desktopUpdateInstall: () => __TAURI_INVOKE<null>("desktop_update_install"),
+	desktopUpdateDownload: (revision: number) => __TAURI_INVOKE<null>("desktop_update_download", { revision }),
+	desktopUpdateCancel: (version: string) => __TAURI_INVOKE<null>("desktop_update_cancel", { version }),
+	desktopUpdateIntent: (version: string, intent: UpdateIntent) => __TAURI_INVOKE<void>("desktop_update_intent", { version, intent }),
+	desktopUpdateRequestInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_request_install", { revision }),
+	desktopUpdateInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_install", { revision }),
 	desktopPlatform: () => __TAURI_INVOKE<DesktopPlatform>("desktop_platform"),
 	windowCloseContext: () => __TAURI_INVOKE<WindowCloseContext>("window_close_context"),
 	/**  唯一确认出口。前端不获得 destroy / exit 权限，原生与自绘按钮共用此边界。 */
@@ -1457,13 +1459,35 @@ export type DesktopUpdateChanged_Deserialize = DesktopUpdateStatus_Deserialize;
 
 export type DesktopUpdateChanged_Serialize = DesktopUpdateStatus_Serialize;
 
-export type DesktopUpdateInstallRequested = null;
+export type DesktopUpdateInstallRequested = number;
 
 export type DesktopUpdateStatus = DesktopUpdateStatus_Serialize | DesktopUpdateStatus_Deserialize;
 
-export type DesktopUpdateStatus_Deserialize = { status: "idle" } | { status: "disabled" } | { status: "checking" } | { status: "current" } | { status: "available"; offer: UpdateOffer } | { status: "downloading"; offer: UpdateOffer; received: number; total?: number | null } | { status: "ready"; offer: UpdateOffer } | { status: "installing"; offer: UpdateOffer } | { status: "failed"; problem: UpdateProblem; offer?: UpdateOffer | null };
+export type DesktopUpdateStatus_Deserialize = {
+	revision: number,
+	status: UpdatePhase,
+	offer?: UpdateOffer_Deserialize | null,
+	problem?: UpdateProblem | null,
+	received: number,
+	total?: number | null,
+	checked?: number | null,
+	pending: boolean,
+	notified: boolean,
+	restarted?: boolean | null,
+};
 
-export type DesktopUpdateStatus_Serialize = { status: "idle" } | { status: "disabled" } | { status: "checking" } | { status: "current" } | { status: "available"; offer: UpdateOffer } | { status: "downloading"; offer: UpdateOffer; received: number; total: number | null } | { status: "ready"; offer: UpdateOffer } | { status: "installing"; offer: UpdateOffer } | { status: "failed"; problem: UpdateProblem; offer: UpdateOffer | null };
+export type DesktopUpdateStatus_Serialize = {
+	revision: number,
+	status: UpdatePhase,
+	offer: UpdateOffer_Serialize | null,
+	problem: UpdateProblem | null,
+	received: number,
+	total: number | null,
+	checked: number | null,
+	pending: boolean,
+	notified: boolean,
+	restarted: boolean | null,
+};
 
 export type DeviceProfile = DeviceProfile_Serialize | DeviceProfile_Deserialize;
 
@@ -1784,6 +1808,11 @@ export type HeadingRule = {
 	name: string,
 	pattern: string,
 	kind: RuleKind,
+};
+
+export type Highlights = {
+	items: string[],
+	notice: string,
 };
 
 export type ImportIssue = {
@@ -3485,13 +3514,33 @@ export type UnitSummary = {
 	text: string,
 };
 
-export type UpdateOffer = {
+export type UpdateIntent = "notified" | "viewed" | "notification" | "direct" | "later";
+
+export type UpdateOffer = UpdateOffer_Serialize | UpdateOffer_Deserialize;
+
+export type UpdateOffer_Deserialize = {
 	version: string,
 	notes: string,
 	release_url: string,
+	published?: number | null,
+	size?: number | null,
+	zh?: Highlights | null,
+	en?: Highlights | null,
 };
 
-export type UpdateProblem = "check" | "download" | "signature" | "busy" | "install";
+export type UpdateOffer_Serialize = {
+	version: string,
+	notes: string,
+	release_url: string,
+	published: number | null,
+	size: number | null,
+	zh: Highlights | null,
+	en: Highlights | null,
+};
+
+export type UpdatePhase = "idle" | "disabled" | "checking" | "current" | "available" | "downloading" | "verifying" | "ready" | "installing" | "failed";
+
+export type UpdateProblem = "check" | "download" | "signature" | "storage" | "busy" | "unknown" | "install";
 
 /**  One chapter's usage of a target. */
 export type UsageChapterView = {
@@ -3793,6 +3842,7 @@ export type Volume = {
 
 export type WindowCloseContext = {
 	active_tasks: number,
+	blockers: string[],
 };
 
 export type WindowCloseRequested = null;

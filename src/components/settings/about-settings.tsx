@@ -20,7 +20,7 @@ function formatBytes(bytes: number): string {
 
 const projectHomepage = "https://github.com/yexiyue/castglean";
 
-export function AboutSettings() {
+export function AboutSettings({ active }: { active: boolean }) {
   const { t } = useLingui();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [inventory, setInventory] = useState<DiagnosticsInventory | null>(null);
@@ -106,13 +106,8 @@ export function AboutSettings() {
             </p>
           </div>
         </div>
+        <DesktopUpdateSettings active={active} version={appConfig.version} />
         <dl className="divide-y divide-border/60 text-sm *:py-2 *:first:pt-0 *:last:pb-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">
-              <Trans comment="关于页面中的应用发布版本">版本</Trans>
-            </dt>
-            <dd className="tabular-nums">{appConfig.version}</dd>
-          </div>
           {links.map((link) => (
             <div
               key={link.id}
@@ -151,7 +146,6 @@ export function AboutSettings() {
         </dl>
       </div>
       <div className="flex min-w-0 flex-col gap-6">
-        <DesktopUpdateSettings />
         <div className="flex flex-col gap-3">
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted-foreground">

@@ -413,3 +413,15 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 [运营开关](../src/lib/listening-ahead-flag.ts)仅在使用分析授权生效后，向美国区 PostHog 发送现有随机安装标识、公开项目键和指定开关名，关闭地理定位。只在内存保留评估结果，不写入本书设置。前端报错可附带已注入分块的 ID、构建文件名及行列号，原始异常消息、本地路径和函数名不上传。宿主与工程存储格式不变。
 
 [收听分析事件](../openspec/changes/measure-listening-activation/validation.md)使用独立的 `analytics_schema=2`，不升级应用状态文件。设备产品型号、处理器型号、加速器型号、操作系统版本和内存分档仅用于获准的使用分析，不写入工程。收听时长里程碑仅在当前窗口内存中累计，撤回或切换安装身份后重置。
+
+## 桌面更新
+
+发行清单保留原有版本、说明、平台 URL 和签名。[汇总脚本](../.github/scripts/desktop_release.py)增加可选 `castglean.schema = 1`、`size_bytes[平台]`（实际更新包字节数）、`highlights[语言]`（1 至 3 行）和 `notices[平台][语言]`。平台为 darwin-aarch64、windows-x86_64，语言为 zh、en。展示数据缺失或不适用时保留受限纯文本，忽略未知大小。见[发行说明模板](../.github/release-notes/TEMPLATE.md)。
+
+宿主在缓存根下的 `desktop-updates-<channel>/` 维护 `package` 与最后提交的 `index.json`。索引记录 schema 1、channel、target、version、signature_hash（签名字符串的 SHA-256）和 length（1 字节至 1 GiB）。同目录临时文件前缀为 `.update-`。重开清除未提交残留。仅复用与可信清单一致且重新验签的更新，安装前再校验。清理不遍历工程、音色或模型目录。
+
+应用配置根下 `updates-v1-<channel>/` 中的时间为 Unix 秒。各记录通过同目录临时文件替换，单个 JSON 读取上限 32 KiB。
+
+- `history.json` 保存 checked（最近一次成功检查）和 notified（至多 32 个已提醒或查看的目标）。
+- `install.json` 保存 from、to、channel、at。同步失败删除，启动核对时消费一次，损坏或跳版不推断成功。
+- `analytics.json` 仅在使用分析授权期间保存匿名身份摘要、from、to 和发现、查看、传输、安装标记，至多 32 条。撤回或身份变化清理，环境禁用时不采集。功能恢复不依赖本文件。字段和窗口见[分析契约](../openspec/changes/streamline-desktop-updates/analytics.md)。

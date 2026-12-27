@@ -224,14 +224,15 @@ impl TelemetryState {
     }
 
     fn enqueue(&self, category: Category, event: &'static str, properties: Value) {
-        self.enqueue_at(category, event, properties, None);
+        self.enqueue_at(category, event, properties, None, None);
     }
     fn enqueue_at(
         &self,
         category: Category,
         event: &'static str,
         properties: Value,
-        receipt: Option<(u64, &std::sync::atomic::AtomicBool)>,
+        receipt: Option<(u64, Option<&std::sync::atomic::AtomicBool>)>,
+        owner: Option<&str>,
     ) {
         if self.disabled_by_env || self.config.is_none() {
             return;
@@ -240,8 +241,11 @@ impl TelemetryState {
             return;
         };
         if !inner.permits(category)
+            || owner.is_some_and(|id| inner.install_id.as_deref() != Some(id))
             || inner.queue.len() >= MAX_QUEUE_LEN
-            || receipt.is_some_and(|(_, live)| !live.load(std::sync::atomic::Ordering::Acquire))
+            || receipt
+                .and_then(|(_, live)| live)
+                .is_some_and(|live| !live.load(std::sync::atomic::Ordering::Acquire))
         {
             return;
         }
@@ -334,12 +338,46 @@ pub(crate) fn init(app: &tauri::AppHandle) {
     app.manage(state);
 }
 
+pub(crate) fn analytics_identity(app: &tauri::AppHandle) -> Option<String> {
+    let state = app.try_state::<Arc<TelemetryState>>()?;
+    if state.disabled_by_env || state.config.is_none() {
+        return None;
+    }
+    let inner = state.inner.lock().ok()?;
+    if !inner.permits(Category::Analytics) {
+        return None;
+    }
+    inner.install_id.clone()
+}
+
+pub(crate) fn capture_update(
+    app: &tauri::AppHandle,
+    owner: &str,
+    event: &'static str,
+    fields: Value,
+    at: u64,
+) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        state.enqueue_at(
+            Category::Analytics,
+            event,
+            fields,
+            Some((at, None)),
+            Some(owner),
+        );
+    }
+}
+
 pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences) {
     if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        let previous = analytics_identity(app);
         if let Some(service) = app.try_state::<cloning::Service>() {
             service.sync(&state, prefs);
         } else {
             state.sync(prefs);
+        }
+        if !prefs.analytics_enabled || previous != analytics_identity(app) {
+            crate::desktop_updates::reset_analytics(app);
         }
     }
 }
@@ -484,6 +522,34 @@ mod tests {
         let env_disabled = TelemetryState::new(true, Some(dummy_config()), &enabled_prefs());
         env_disabled.capture_analytics("app_launched", json!({}));
         assert!(env_disabled.inner.lock().unwrap().queue.is_empty());
+    }
+
+    #[test]
+    fn update_queue_bounds_timestamp_and_identity() {
+        let prefs = enabled_prefs();
+        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        let send = |id| {
+            state.enqueue_at(
+                Category::Analytics,
+                "desktop_update_available",
+                json!({}),
+                Some((1234, None)),
+                Some(id),
+            )
+        };
+        send("old");
+        assert!(state.pop_next().is_none());
+        for _ in 0..=MAX_QUEUE_LEN {
+            send(prefs.install_id.as_deref().unwrap());
+        }
+        assert_eq!(state.inner.lock().unwrap().queue.len(), MAX_QUEUE_LEN);
+        let (item, id) = state.pop_next().unwrap();
+        assert_eq!(
+            build_payload("test", &id, item)["timestamp"],
+            "1970-01-01T00:00:01.234Z"
+        );
+        state.sync(&TelemetryPreferences::default());
+        assert!(state.pop_next().is_none());
     }
 
     #[test]

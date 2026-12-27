@@ -294,7 +294,8 @@ impl Worker {
                     Category::Analytics,
                     event.name,
                     event.fields,
-                    Some((at, &self.active)),
+                    Some((at, Some(&self.active))),
+                    None,
                 );
             }
         }

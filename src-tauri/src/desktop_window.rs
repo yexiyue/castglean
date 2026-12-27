@@ -102,6 +102,7 @@ pub(crate) fn desktop_platform() -> DesktopPlatform {
 #[derive(Serialize, specta::Type)]
 pub(crate) struct WindowCloseContext {
     pub(crate) active_tasks: u32,
+    pub(crate) blockers: Vec<String>,
 }
 
 #[tauri::command]
@@ -118,18 +119,75 @@ pub(crate) async fn window_close_context(
     let ai = crate::ai::active_tasks(app.state::<sea_orm::DatabaseConnection>().inner())
         .await
         .map_err(|_| "task_status_unavailable".to_owned())?;
-    let chapter_audio = crate::chapter_audio::active_tasks(&app).await?;
-    Ok(WindowCloseContext {
-        active_tasks: chapter_audio
-            + voices
-            + models
-            + u32::from(crate::engine::cuda::active(&app))
-            + ai
-            + app
+    let (chapter_audio, exports) = crate::chapter_audio::active_tasks(&app).await?;
+    let counts = [
+        ("chapter", chapter_audio),
+        ("export", exports),
+        ("voice", voices),
+        (
+            "recording",
+            u32::from(
+                app.state::<crate::voices::studio::recording::Recorder>()
+                    .busy(),
+            ),
+        ),
+        ("model", models),
+        ("runtime", u32::from(crate::engine::cuda::active(&app))),
+        (
+            "assistant",
+            ai + app
                 .state::<std::sync::Arc<crate::llm::LlmState>>()
-                .active_foreground()
-            + u32::from(app.state::<crate::voices::studio::StudioState>().active()),
-    })
+                .active_foreground(),
+        ),
+        (
+            "studio",
+            u32::from(app.state::<crate::voices::studio::StudioState>().active()),
+        ),
+    ];
+    Ok(close_context(counts))
+}
+
+fn close_context<const N: usize>(counts: [(&str, u32); N]) -> WindowCloseContext {
+    WindowCloseContext {
+        active_tasks: counts.iter().map(|(_, n)| *n).sum(),
+        blockers: counts
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .map(|(name, _)| name.to_owned())
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn blockers_list_each_active_category_once_and_keep_the_total() {
+    let counts = [
+        ("chapter", 1),
+        ("export", 2),
+        ("model", 3),
+        ("runtime", 1),
+        ("assistant", 2),
+        ("recording", 1),
+        ("voice", 1),
+        ("studio", 1),
+        ("idle", 0),
+    ];
+    let context = close_context(counts);
+    assert_eq!(context.active_tasks, 12);
+    assert_eq!(
+        context.blockers,
+        [
+            "chapter",
+            "export",
+            "model",
+            "runtime",
+            "assistant",
+            "recording",
+            "voice",
+            "studio"
+        ]
+    );
+    assert!(close_context([("chapter", 0)]).blockers.is_empty());
 }
 
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]

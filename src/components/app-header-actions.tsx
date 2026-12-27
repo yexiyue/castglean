@@ -2,6 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import {
+  CheckIcon,
+  DownloadIcon,
   type FillableIcon,
   HomeIcon,
   MessageCircleQuestionIcon,
@@ -14,7 +16,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useUpdateBadge } from "@/components/update-notices";
 import { useOpenSettings } from "@/lib/desktop-session";
+import { useUpdatePhase } from "@/lib/desktop-updates";
 import { cn } from "@/lib/utils";
 
 export function RailItem({
@@ -23,12 +27,14 @@ export function RailItem({
   icon: Icon,
   label,
   render,
+  badge,
 }: {
   active: boolean;
   className?: string;
   icon: FillableIcon;
   label: string;
   render: ReactElement;
+  badge?: ReactElement | null;
 }) {
   return (
     <Tooltip>
@@ -50,6 +56,7 @@ export function RailItem({
           <Icon className="size-5" data-icon="outline" />
           <Icon className="size-5" data-icon="filled" filled />
         </span>
+        {badge}
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={10}>
         {label}
@@ -81,13 +88,31 @@ export function RailHomeLink() {
 function SettingsTrigger() {
   const { t } = useLingui();
   const openSettings = useOpenSettings();
+  const badge = useUpdateBadge();
+  const phase = useUpdatePhase();
+  const Marker = phase === "ready" ? CheckIcon : DownloadIcon;
+  const settings = t({ comment: "打开应用设置", message: "设置" });
   const { pathname } = useLocation();
   const active = pathname === "/settings";
   return (
     <RailItem
       active={active}
       icon={SettingsIcon}
-      label={t({ comment: "打开应用设置", message: "设置" })}
+      className="relative"
+      badge={
+        badge ? (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute top-0.5 right-0.5 flex items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background",
+              phase === "available" ? "size-2" : "size-3",
+            )}
+          >
+            {phase !== "available" && <Marker className="size-2.5" />}
+          </span>
+        ) : null
+      }
+      label={badge ? `${settings} · ${badge}` : settings}
       render={
         <Button
           variant="ghost"

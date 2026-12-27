@@ -1,0 +1,32 @@
+{
+  "project": 844644,
+  "owner": "castglean/streamline-desktop-updates",
+  "version": 1,
+  "series": [
+    {
+      "key": "U1",
+      "id": 16027952,
+      "short": "rySV2hPb",
+      "tile": 18319164
+    },
+    {
+      "key": "U2",
+      "id": 16027988,
+      "short": "xJ8C84h1",
+      "tile": 18319222
+    },
+    {
+      "key": "U3",
+      "id": 16027994,
+      "short": "NIuNNaQE",
+      "tile": 18319229
+    },
+    {
+      "key": "U4",
+      "id": 16028011,
+      "short": "jrwHbZrA",
+      "tile": 18319253
+    }
+  ],
+  "id": 2564732
+}

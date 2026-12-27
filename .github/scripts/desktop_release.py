@@ -298,6 +298,29 @@ def verify_update(package, signature, public_key, version):
         command("minisign", "-V", "-q", "-p", str(key_path), "-x", str(signature_path), "-m", str(package))
 
 
+def update_display(notes, sizes):
+    """Old notes remain usable. An explicit block must cover both locales and targets."""
+    marker = "<!-- castglean-update"
+    display = {"schema": 1, "size_bytes": sizes}
+    if marker not in notes:
+        return display
+    payload, end, _ = notes.split(marker, 1)[1].partition("-->")
+    if not end or notes.count(marker) != 1:
+        raise SystemExit("Invalid update display block")
+    data = json.loads(payload)
+    try:
+        for locale in ("zh", "en"):
+            items = data["highlights"][locale]
+            if not isinstance(items, list) or not 1 <= len(items) <= 3:
+                raise ValueError
+            for item in items + [data["notices"][target][locale] for target in TARGETS]:
+                if not isinstance(item, str) or not item.strip() or len(item) > 240:
+                    raise ValueError
+    except (TypeError, KeyError, ValueError):
+        raise SystemExit("Incomplete update highlights or platform notices") from None
+    return {**display, "highlights": data["highlights"], "notices": data["notices"]}
+
+
 def verify_feed(output, version, public_key):
     """Validate what the updater will read, including its exact download destinations."""
     feed = read_json(output / "latest.json")
@@ -311,6 +334,8 @@ def verify_feed(output, version, public_key):
         signature = (output / f"{name}.sig").read_text(encoding="utf-8").strip()
         if not signature or platform["signature"] != signature:
             raise SystemExit(f"Invalid updater signature reference for {target}")
+        if "castglean" in feed and feed["castglean"]["size_bytes"][target] != (output / name).stat().st_size:
+            raise SystemExit("Update package size mismatch")
         verify_update(output / name, signature, public_key, version)
 
 
@@ -356,6 +381,9 @@ def assemble(inbox, output):
         manifests[target] = manifest
     source_date = command("git", "show", "-s", "--format=%cI", capture=True).strip()
     write_json(output / "latest.json", {
+        "castglean": update_display(notes, {
+            target: (output / files_by_target(version, target)[1]).stat().st_size for target in TARGETS
+        }),
         "version": version, "notes": summary, "pub_date": source_date, "platforms": platforms,
     })
     verify_feed(output, version, signing_key)

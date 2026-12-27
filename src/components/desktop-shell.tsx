@@ -31,6 +31,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UpdateNotices } from "@/components/update-notices";
 import { AuditionRecovery } from "@/components/voices/audition-recovery";
 import { CandidateMutationRecovery } from "@/components/voices/candidate-mutation-recovery";
 import { ReferenceRecovery } from "@/components/voices/reference-recovery";
@@ -326,6 +327,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
             />
           )}
         </header>
+        <UpdateNotices />
         <WindowCloseGuard />
         <AuditionRecovery />
         <CandidateMutationRecovery />

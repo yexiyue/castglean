@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-async function openShelf(page, boundary = null) {
-  await page.goto("/models?fixture=desktop&audio=1&onboardingCompleted=1");
+async function openShelf(page, boundary = null, update = false) {
+  await page.goto("/models?fixture=desktop&audio=1&onboardingCompleted=1" + (update ? "&updateFixture=1" : ""));
   const home = page.getByRole("link", { name: "工程首页", exact: true });
   await expect(home).toBeVisible();
   await page.evaluate(async (boundary) => {
@@ -123,3 +123,65 @@ for (const boundary of ["last", "next"]) {
     expect(state.offset).toBe(0);
   });
 }
+
+test("update gives playback a safe way back and blocks restart on bookmark failure", async ({
+  page,
+}) => {
+  const { resume, bar } = await openShelf(page, "last", true);
+  await resume.click();
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await page.locator('[data-settings-opener="gear"]').click();
+  await page.getByRole("link", { name: /关于/ }).click();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("下载更新").click();
+  await button("安装并重启").click();
+  await expect(button("暂停并重启")).toBeVisible();
+  await button("继续使用").click();
+  expect(await page.evaluate(() => window.shelfAudio.paused)).toBe(false);
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    window.savePosition = commands.saveListeningBookmark;
+    commands.saveListeningBookmark = async () => {
+      throw new Error("fixture");
+    };
+  });
+  await button("安装并重启").click();
+  await button("暂停并重启").click();
+  await expect(page.getByText(/无法保存收听位置/)).toBeVisible();
+  expect(await page.evaluate(() => window.shelfAudio.paused)).toBe(true);
+  expect(await page.evaluate(() => window.fixture.updateInstallCalls ?? 0)).toBe(0);
+  await page.evaluate(async () => {
+    const { commands } = await import("/src/lib/bindings.ts");
+    commands.saveListeningBookmark = window.savePosition;
+  });
+  await button("安装并重启").click();
+  await expect.poll(() => page.evaluate(() => window.fixture.updateInstallCalls)).toBe(1);
+});
+
+test("unsaved import and ongoing listening share one non-destructive update prompt", async ({
+  page,
+}) => {
+  const { resume, bar } = await openShelf(page, "last", true);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await resume.click();
+  await expect(bar.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.fixture.selectionResult = "file";
+  });
+  await button("导入小说").click();
+  await button("选择 TXT 文件").click();
+  const title = page.getByRole("textbox", { name: "书名", exact: true });
+  await title.fill("保留这份草稿");
+  await page.locator('[data-settings-opener="gear"]').click();
+  await page.getByRole("link", { name: /关于/ }).click();
+  await button("下载更新").click();
+  await button("安装并重启").click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+  await expect(page.getByText(/重启将暂停播放/)).toBeVisible();
+  await expect(button("放弃未提交的导入并安装")).toBeVisible();
+  await button("返回处理").click();
+  await button("退出设置").click();
+  await expect(title).toHaveValue("保留这份草稿");
+  expect(await page.evaluate(() => window.shelfAudio.paused)).toBe(false);
+  expect(await page.evaluate(() => window.fixture.updateInstallCalls ?? 0)).toBe(0);
+});

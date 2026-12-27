@@ -184,6 +184,24 @@ class ReleaseAssets(unittest.TestCase):
         self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
                                 if p.name != "SHA256SUMS"])
 
+    def test_display_uses_localized_notes_and_exact_archive_sizes(self):
+        notes = release.ROOT / ".github/release-notes/v0.1.0.md"
+        info = {"highlights": {"zh": ["连播"], "en": ["Queue"]},
+                "notices": {target: {"zh": "备份", "en": "Back up"} for target in release.TARGETS}}
+        import json
+        notes.write_text("Summary\n\n<!-- castglean-update " + json.dumps(info) + " -->")
+        release.assemble(self.inbox, self.out)
+        feed = release.read_json(self.out / "latest.json")
+        self.assertEqual(feed["notes"], "Summary")
+        self.assertEqual(feed["castglean"]["highlights"], info["highlights"])
+        for target in release.TARGETS:
+            name = release.files_by_target("0.1.0", target)[1]
+            self.assertEqual(feed["castglean"]["size_bytes"][target], len(name))
+            self.assertEqual(feed["platforms"][target]["signature"], name + ".sig")
+        del info["notices"]["darwin-aarch64"]["en"]
+        with self.assertRaises(SystemExit):
+            release.update_display("<!-- castglean-update " + json.dumps(info) + " -->", {})
+
     def test_wrong_build_id_or_platform_never_assembles(self):
         path = self.inbox / "darwin-aarch64/target.json"
         manifest = release.read_json(path)

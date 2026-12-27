@@ -1,5 +1,7 @@
 # 项目知识库
 
+[更新缓存、安装与统计](decisions/desktop-update-receipts.md)说明为何要分离已下载、交接安装、实际启动和匿名分析的记录。
+
 [桌面发版和运营](../../openspec/changes/operate-desktop-posthog/validation.md)记录 5 条告警配额下的独立分组、客服私有草稿联调，以及[无源码映射的运行时文件](../posthog-release.md)如何影响双平台发布。
 
 [设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。2026-12-27 补充个人克隆音色的版本核验、七日窗口、重听、撤回和首版四项看板口径。

@@ -24,6 +24,12 @@ fn recording_bytes(limit: usize) -> usize {
 #[derive(Default)]
 pub(crate) struct Recorder(Mutex<Option<Session>>);
 
+impl Recorder {
+    pub(crate) fn busy(&self) -> bool {
+        self.0.try_lock().map_or(true, |slot| slot.is_some())
+    }
+}
+
 struct Session {
     id: String,
     reservation: Arc<()>,
@@ -199,6 +205,8 @@ pub(crate) async fn start_voice_recording(
     device: Option<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let gate = app.state::<crate::desktop_updates::InstallGate>();
+        let _admission = crate::desktop_updates::admit(&gate).map_err(|_| "input_busy")?;
         let state = app.state::<Recorder>();
         let mut slot = state.0.try_lock().map_err(|_| "input_busy")?;
         if slot.is_some() {
@@ -268,6 +276,8 @@ pub(crate) async fn end_voice_recording(
     keep: bool,
 ) -> Result<Option<StagedReferenceAudio>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let gate = app.state::<crate::desktop_updates::InstallGate>();
+        let _admission = crate::desktop_updates::admit(&gate).map_err(|_| "input_busy")?;
         let state = app.state::<Recorder>();
         let mut session = {
             let mut slot = state.0.lock().map_err(|_| EXPIRED)?;

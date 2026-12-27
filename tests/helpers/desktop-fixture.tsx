@@ -1,3 +1,4 @@
+import updateConfig from "../../src-tauri/tauri.conf.json";
 // Acceptance-only synthetic IPC. No real files, model services or credentials are used.
 import { audioMock, readNarrationStyles, writeNarrationStyle } from "./audio-workbench-fixture";
 import { analysisMock, analysisProject } from "./analysis-fixture";
@@ -71,11 +72,52 @@ if (params.has("windowFixture")) {
   };
 }
 if (params.get("fixture") === "desktop") {
+  const targetVersion = Number(updateConfig.version.split(".")[0]) + 1 + ".0.0";
   const updateOffer = {
-    version: "0.1.1",
+    version: targetVersion,
+    published: 1798106000,
+    size: 94217345,
     notes: "公开示例发行说明",
-    release_url: "https://github.com/yexiyue/castglean/releases/tag/v0.1.1",
+    zh: {
+      items: ["支持调整连播队列和播放顺序", "可按章节查看收听记录", "新增睡眠定时"],
+      notice: "安装前请备份工程。",
+    },
+    en: {
+      items: [
+        "Reorder your listening queue",
+        "Review listening history by chapter",
+        "Set a sleep timer",
+      ],
+      notice: "Back up your projects before installing.",
+    },
+    release_url: "https://github.com/yexiyue/castglean/releases/tag/v" + targetVersion,
   };
+  let updateState = {
+    revision: 1,
+    status: "available",
+    offer: updateOffer,
+    problem: null,
+    checked: 1798106300,
+    notified: false,
+    pending: false,
+    restarted: null,
+    received: 0,
+    total: null,
+  };
+  async function publishUpdate(change) {
+    updateState = {
+      ...updateState,
+      revision: updateState.revision + 1,
+      problem: null,
+      ...change,
+    };
+    const { emit } = await import("@tauri-apps/api/event");
+    await emit("desktop-update-changed", updateState);
+  }
+  window.fixture.publishUpdate = publishUpdate;
+  window.fixture.updateActions = [];
+  window.fixture.updateActiveTasks = params.has("updateBusy") ? 1 : 0;
+  window.fixture.failStatus = params.has("failUpdateRead");
   let readerFixture: ReturnType<typeof whitespaceRouteFixture> | ReturnType<typeof continuousRouteFixture> | ReturnType<typeof chapteredRouteFixture> | ReturnType<typeof chapterDirectoryRouteFixture> | null = null;
   if (params.has("richWhitespace")) readerFixture = whitespaceRouteFixture(params.has("longblank"));
   else if (params.has("continuousReader")) readerFixture = continuousRouteFixture();
@@ -423,23 +465,45 @@ if (params.get("fixture") === "desktop") {
       if (result.handled) return result.value;
     }
     if (command === "desktop_update_status") {
-      return params.has("updateFixture") ? { status: "available", offer: updateOffer } : { status: "disabled" };
+      if (window.fixture.failStatus) throw "read_failed";
+      return params.has("updateFixture")
+        ? { ...updateState }
+        : { status: "disabled", revision: 1 };
     }
     if (params.has("updateFixture")) {
-      if (command === "window_close_context") return { active_tasks: window.fixture.updateActiveTasks ?? 0 };
-      if (command === "desktop_update_download" || command === "desktop_update_request_install") {
-        return import("@tauri-apps/api/event").then(async ({ emit }) => {
-          if (command === "desktop_update_download") {
-            await emit("desktop-update-changed", { status: "ready", offer: updateOffer });
-          } else {
-            await emit("desktop-update-install-requested", null);
-          }
-          return null;
-        });
+      const f = window.fixture;
+      if (command === "window_close_context") {
+        if (f.failTasks) throw "unknown";
+        return {
+          active_tasks: f.updateActiveTasks,
+          blockers: f.updateActiveTasks ? ["export"] : [],
+        };
       }
-      if (command === "desktop_update_install") {
-        window.fixture.updateInstallCalls = (window.fixture.updateInstallCalls ?? 0) + 1;
-        return null;
+      if (command.startsWith("desktop_update_")) {
+        f.updateActions.push({ command, ...args });
+        if (command === "desktop_update_intent") {
+          updateState.notified = true;
+          return null;
+        }
+        if (command === "desktop_update_check")
+          return publishUpdate({ status: "available", offer: updateOffer });
+        if (command === "desktop_update_cancel") return publishUpdate({ status: "available" });
+        if (args.revision !== updateState.revision) throw "stale";
+        if (command === "desktop_update_download")
+          return publishUpdate({ status: params.has("holdUpdate") ? "downloading" : "ready" });
+        if (command === "desktop_update_request_install")
+          return import("@tauri-apps/api/event").then(({ emit }) =>
+            emit("desktop-update-install-requested", args.revision),
+          );
+        if (command === "desktop_update_install") {
+          f.updateInstallCalls = (f.updateInstallCalls ?? 0) + 1;
+          if (f.failInstall) {
+            return publishUpdate({ status: "ready", problem: "install" }).then(() => {
+              throw "failed";
+            });
+          }
+          return publishUpdate({ status: "installing" });
+        }
       }
     }
     if (params.has("windowFixture") && command === "window_close_context") return { active_tasks: 0 };
