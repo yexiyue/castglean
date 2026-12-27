@@ -1,5 +1,7 @@
 # TaleTwill · 织声
 
+[官网与试听](https://yexiyue.github.io/taletwill/) · [官网源码](website/README.md) · [品牌规范](docs/brand.md)
+
 ![TaleTwill · 织声，纸艺猫头鹰正在对着麦克风读书](assets/brand/readme-cover.png)
 
 用本地语音模型把 TXT 小说做成多角色有声书。选好旁白就能开始听，也可以为角色选声、重录某句台词，最后导出整章 WAV。

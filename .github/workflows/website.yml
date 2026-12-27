@@ -1,0 +1,56 @@
+name: Website
+on:
+  push:
+    branches: [main, develop]
+    paths: ['website/**', 'assets/brand/**', '.github/workflows/website.yml']
+  workflow_run:
+    workflows: ['Desktop release']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12.3.4
+          package_json_file: website/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/release.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: pnpm check && pnpm build
+        env:
+          PUBLIC_POSTHOG_KEY: ${{ vars.WEBSITE_POSTHOG_KEY }}
+          PUBLIC_POSTHOG_HOST: ${{ vars.WEBSITE_POSTHOG_HOST }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: website/dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency: website-pages
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
