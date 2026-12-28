@@ -308,18 +308,22 @@ pub fn run() {
     };
     let app = builder
         .register_asynchronous_uri_scheme_protocol("voice-audio", |context, request, responder| {
-            let app = context.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(voices::studio::respond_audio(&app, request));
-            });
+            audio_protocol::dispatch(
+                context.app_handle(),
+                request,
+                responder,
+                voices::studio::respond_audio,
+            );
         })
         .register_asynchronous_uri_scheme_protocol(
             "chapter-audio",
             |context, request, responder| {
-                let app = context.app_handle().clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    responder.respond(chapter_audio::media::respond(&app, request));
-                });
+                audio_protocol::dispatch(
+                    context.app_handle(),
+                    request,
+                    responder,
+                    chapter_audio::media::respond,
+                );
             },
         )
         .manage(desktop_window::WindowLifecycle::default())

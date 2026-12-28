@@ -2,6 +2,31 @@
 use std::io::{Read, Seek, SeekFrom};
 use tauri::http::{Request, Response, StatusCode};
 
+type AudioReader = fn(&tauri::AppHandle, Request<Vec<u8>>) -> Response<Vec<u8>>;
+
+/// Read authorized bytes off the UI thread. On macOS, deliver the entire Wry
+/// response on the same run loop as stopURLSchemeTask. Otherwise cancellation
+/// can race the check immediately before didReceiveData or didFinish.
+pub(crate) fn dispatch(
+    app: &tauri::AppHandle,
+    request: Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+    read: AudioReader,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let response = read(&app, request);
+        let deliver = move || responder.respond(response);
+        #[cfg(target_os = "macos")]
+        if app.run_on_main_thread(deliver).is_err() {
+            // Shutdown: never fall back to calling WebKit on the worker.
+            tracing::debug!("audio response discarded after event loop shutdown");
+        }
+        #[cfg(not(target_os = "macos"))]
+        deliver();
+    });
+}
+
 pub(crate) fn error_response(status: u16) -> Response<Vec<u8>> {
     let mut response = Response::new(Vec::new());
     *response.status_mut() =

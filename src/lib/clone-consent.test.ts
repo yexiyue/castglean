@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { observeDesktopPlatform } from "./clone-transport";
+import { observeDesktopPlatform } from "./direct-transport";
 import {
   _resetTelemetryRuntimeForTest,
   captureAnalyticsEvent,
@@ -49,6 +49,39 @@ describe("clone event consent", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     _resetTelemetryRuntimeForTest();
+  });
+  it("timestamps activation at the device and drops extra data or revoked events", () => {
+    prefs(false);
+    captureAnalyticsEvent("setup_skipped_all", { first_run: true });
+    prefs(true);
+    captureAnalyticsEvent("import_submitted", {
+      multiple: false,
+      append: false,
+      filename: "private",
+    } as never);
+    expect(transport).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    const now = new Date("2026-12-28T03:16:08.910Z");
+    vi.setSystemTime(now);
+    captureAnalyticsEvent("import_submitted", {
+      multiple: false,
+      append: false,
+    });
+    captureAnalyticsEvent("setup_skipped_all", { first_run: false });
+    expect(sdk.capture).not.toHaveBeenCalled();
+    expect(transport).toHaveBeenCalledTimes(2);
+    const sent = transport.mock.calls.map(([, options]) =>
+      JSON.parse(String(options?.body)),
+    );
+    expect(sent[0]).toMatchObject({
+      timestamp: now.toISOString(),
+      distinct_id: "anonymous",
+    });
+    expect(sent[0]).not.toHaveProperty("sent_at");
+    expect(sent[1].properties.first_run).toBe(false);
+    prefs(false);
+    for (const [, options] of transport.mock.calls)
+      expect(options?.signal?.aborted).toBe(true);
   });
   it("never buffers a disabled, offline or error-only interaction", () => {
     observeDesktopPlatform("macos");

@@ -22,6 +22,7 @@ import { Button, PlainButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDragImport } from "@/hooks/use-drag-import";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { useOnboardingState } from "@/lib/onboarding-state";
 
 const bookActionClass =
@@ -95,7 +96,13 @@ function HomePage() {
             size="sm"
             className="text-muted-foreground"
             disabled={completing || telemetrySaving}
-            onClick={() => void completeOnboarding()}
+            onClick={async () => {
+              if (await completeOnboarding()) {
+                captureAnalyticsEvent("setup_skipped_all", {
+                  first_run: !reopened,
+                });
+              }
+            }}
           >
             <Trans>跳过全部</Trans>
           </Button>

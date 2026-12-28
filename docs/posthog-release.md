@@ -35,7 +35,8 @@
 | 访问到下载 · 01–03 | 官网在 1 天内从 `website_page_viewed` 到 `website_download_clicked`。图 02 额外要求中间有 `website_demo_started`。图 03 区分菜单打开、查看说明、直达点击、菜单点击和下载页点击 |
 | 试听 · 12–13 | `website_demo_link_clicked` 只代表从导航或首屏定位试听，直接滚动也能播放。`website_demo_play_requested` 区分播放或恢复、重试、点台词。实际开播、完成、失败和切换读法分别为 `website_demo_started`、`website_demo_completed`、`website_demo_failed`、`website_demo_mode_changed`。图 12 要求 1 天内依次访问、请求、开播和听完。图 13 也能看历史单步与 GitHub 链接点击，无法确认 Star |
 | 首次收听 · 04、11 | 稳定版从 `app_launched` 且 `first_launch=true` 起 7 天内到 `listening_started`。图 04 还要求依序发生 `project_imported`、`synthesis_completed`。图 11 允许直接播放已有音频。首次指创建本地状态，从 0.3.1 开始提供，升级和重开引导不重复计数 |
-| 导入 · 05、10、16 | 1 天内从 `import_preview_ready` 到 `import_submitted` 再到宿主确认导入。失败按 `import_failed.stage` 区分预览、建档、读取草稿、提交。取消不计故障。图 16 覆盖全部稳定版安装，从导入到合成再开播，限时 7 天 |
+| 初始设置 | 进入为 `setup_started`，单步跳过为 `setup_skipped`，正常完成为 `setup_completed`。0.3.2 后的开发版新增 `setup_skipped_all`，仅在宿主保存成功后记录，按 `first_run` 区分首次和重新引导 |
+| 导入 · 05、10、16 | 1 天内从 `import_preview_ready` 到 `import_submitted` 再到宿主确认导入。失败按 `import_failed.stage` 区分预览、建档、读取草稿、提交。取消不计故障。图 05 按安装去重，可能跨次匹配。0.3.2 曾有提交与保存时间反转，详见[实机回归](knowledge/decisions/activation-funnels.md)。图 16 覆盖全部稳定版安装，从导入到合成再开播，限时 7 天 |
 | 持续收听 · 06 | 从确认的正文播放到 `listening_milestone` 的 1、5 分钟，窗口 1 天。分钟在单次应用窗口内累计，允许跨书。单句试听和暂停恢复不增加开播 |
 | 正文播放 · 17 | 章节和助手操作在实际提交收听请求时记录 `listening_chapter_selected`。失败按 `listening_playback_failed.reason` 区分请求、播放计划、媒体。批次启动后按播放方式计数，无法将每次开播反推到某个具体入口 |
 | 历史与缺步 · 14–15 | 缺少渠道的桌面播放只列在图 14。图 15 汇总稳定版观察期内的启动缺失与旧版无首次标记。跨期运行、授权变化或丢报都可能影响结果，不从后续动作推算首次启动 |

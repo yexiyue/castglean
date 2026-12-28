@@ -1,5 +1,3 @@
-import { type CloneAnalyticsEvents, isCloneEvent } from "./clone-analytics";
-
 export type { SetupAction } from "./clone-analytics";
 
 import posthog from "posthog-js/dist/module.no-external";
@@ -16,10 +14,12 @@ import {
 } from "@/lib/telemetry-exception";
 import { version } from "../../package.json";
 import {
-  cancelCloneRequests,
+  type DirectEvents,
+  isDirectEvent,
+  cancelDirectRequests,
   desktopContext,
-  sendCloneEvent,
-} from "./clone-transport";
+  sendDirectEvent,
+} from "./direct-transport";
 
 const KNOWN_STATIC_ROUTES = new Set([
   "/",
@@ -44,10 +44,7 @@ export type QueueAction =
   | "listen"
   | "pause"
   | "continue";
-export type FrontendAnalyticsEvents = CloneAnalyticsEvents & {
-  import_preview_ready: { multiple: boolean };
-  import_submitted: { multiple: boolean; append: boolean };
-  import_failed: { stage: "preview" | "create" | "restore" | "commit" };
+export type FrontendAnalyticsEvents = DirectEvents & {
   listening_chapter_selected: {
     entry: "directory" | "queue" | "transport" | "chapter" | "assistant";
     action: "play" | "restart" | "resume";
@@ -111,13 +108,10 @@ const sdkFields = new Set([
 ]);
 
 // A new event field needs an explicit privacy decision even when the SDK adds
-// new default properties. Clone events use their own validated transport.
-type SdkEvents = Omit<FrontendAnalyticsEvents, keyof CloneAnalyticsEvents>;
+// new default properties. Direct events are validated separately.
+type SdkEvents = Omit<FrontendAnalyticsEvents, keyof DirectEvents>;
 type EventKeys<T> = T extends object ? keyof T : never;
 const analyticsFields = {
-  multiple: true,
-  append: true,
-  stage: true,
   entry: true,
   action: true,
   mode: true,
@@ -219,8 +213,8 @@ function ensurePostHogInitialized(): boolean {
       );
       delete event.$set;
       delete event.$set_once;
-      // Clone events have a dedicated one-shot transport. Never enqueue another copy.
-      if (isCloneEvent(event.event)) return null;
+      // Direct events have a dedicated one-shot transport. Never enqueue another copy.
+      if (isDirectEvent(event.event)) return null;
       if (event.event === "$exception") {
         delete event.$unset;
         // An error-only opt-in must not attach analytics or persisted attribution.
@@ -285,7 +279,7 @@ export function syncTelemetryState(
     listeningTime = newListeningTime();
   if (analytics !== runtime.analyticsEnabled || id !== runtime.installId) {
     cloneEpoch++;
-    cancelCloneRequests();
+    cancelDirectRequests();
   }
   runtime.analyticsEnabled = analytics;
   runtime.errorReportingEnabled = errors;
@@ -322,9 +316,9 @@ export function captureAnalyticsEvent<K extends keyof FrontendAnalyticsEvents>(
   event: K,
   properties: FrontendAnalyticsEvents[K],
 ): void {
-  if (isCloneEvent(event)) {
+  if (isDirectEvent(event)) {
     if (currentCloneEpoch() === null || !runtime.installId) return;
-    sendCloneEvent(
+    sendDirectEvent(
       event,
       properties,
       runtime.installId,
@@ -403,7 +397,7 @@ export function captureFrontendException(
 }
 
 export function _resetTelemetryRuntimeForTest(): void {
-  cancelCloneRequests();
+  cancelDirectRequests();
   listeningTime = newListeningTime();
   runtime.initialized = false;
   runtime.analyticsEnabled = false;

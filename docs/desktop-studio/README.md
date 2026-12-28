@@ -8,7 +8,7 @@
 
 [桌面运营](../../openspec/changes/operate-desktop-posthog/validation.md)覆盖周报、故障与客服提醒、版本标注、匿名分群和自动预生成保护。团队可审核 AI 私有草稿。
 
-[首启与收听漏斗](../../openspec/changes/complete-activation-funnels/validation.md)分开观察新安装直接收听和从导入到合成再开播。首启重试与导入故障细分随下个桌面版本交付。
+[首启与收听漏斗](../../openspec/changes/complete-activation-funnels/validation.md)分开观察新安装直接收听和从导入到合成再开播。0.3.2 已交付首启重试和导入故障细分。后续开发版修复了[音频请求取消](../knowledge/lessons/macos-audio-cancel.md)、快速导入事件排序和整段引导跳过统计。
 
 [收听与设备分析](../../openspec/changes/measure-listening-activation/validation.md)分别统计生成、实际开播和到达章末，记录设备能力与实际合成设备。引导与通用设置提供独立的匿名使用分析和错误报告开关。
 

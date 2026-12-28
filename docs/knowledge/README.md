@@ -1,5 +1,7 @@
 # 项目知识库
 
+[macOS 音频请求取消](lessons/macos-audio-cancel.md)记录 0.3.2 长章异常退出的原生复现、主线程交付边界和回归方式。
+
 [首启、试听与收听分析](decisions/activation-funnels.md)记录首次启动补报、媒体播放确认、SDK 会话地址过滤和跨端统计边界。
 
 [Linux AppImage 与可选 CUDA 进程](lessons/linux-appimage-cuda.md)记录 Linux 打包时的驱动依赖、进程位置与无 GPU 启动检查。

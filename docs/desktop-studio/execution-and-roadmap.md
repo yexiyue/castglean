@@ -1,6 +1,6 @@
 # 执行边界与实施路线
 
-2026-12-28，[官网与桌面激活分析](../../openspec/changes/complete-activation-funnels/validation.md)已更新看板，分开看试听请求、开播、下载和桌面首启。桌面首启补报、导入失败分段、播放范围与 SDK 字段过滤已在开发版验证，已发布的 0.3.1 保持原样。
+2026-12-28，[官网与桌面激活分析](../../openspec/changes/complete-activation-funnels/validation.md)已更新看板，分开看试听请求、开播、下载和桌面首启。0.3.2 已交付首启补报、导入失败分段、播放范围与 SDK 字段过滤。后续开发版修复 [macOS 音频响应竞态](../knowledge/lessons/macos-audio-cancel.md)及[导入和引导统计](../knowledge/decisions/activation-funnels.md)。
 
 2026-12-28，[TaleTwill 0.3.1](../../openspec/changes/ship-taletwill-031/validation.md) 已发布。三平台公开包、更新签名、官网下载、PostHog 源码映射与发版标注已核验。Linux 已通过虚拟显示环境启动检查，NVIDIA 实机推理与原机升级仍待验证。
 

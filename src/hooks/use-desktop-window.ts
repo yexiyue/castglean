@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DesktopPlatform } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
-import { observeDesktopPlatform } from "@/lib/clone-transport";
+import { observeDesktopPlatform } from "@/lib/direct-transport";
 
 type WindowState = {
   platform: DesktopPlatform | "browser";

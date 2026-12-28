@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="module">
+  // Race abort against response delivery, then require an intact final response.
+  for (let batch = 0; batch < 500; batch++) {
+    const controller = new AbortController();
+    const requests = Array.from({ length: 8 }, (_, index) =>
+      fetch(`chapter-audio://localhost/${batch}-${index}`, {
+        signal: controller.signal,
+      }).then((response) => response.arrayBuffer()),
+    );
+    await new Promise((resolve) => setTimeout(resolve, batch % 4));
+    controller.abort();
+    await Promise.allSettled(requests);
+  }
+  const response = await fetch("chapter-audio://localhost/final");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length === 65536 && bytes.every((byte) => byte === 42))
+    await fetch("chapter-audio://localhost/done");
+</script>

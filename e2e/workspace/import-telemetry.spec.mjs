@@ -6,9 +6,7 @@ test.use({
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
 });
 
-test("reports each import failure once and sends confirmed listening with the same anonymous ID", async ({
-  page,
-}) => {
+async function collectEvents(page) {
   const events = [];
   // Keep the real SDK and before_send. Only the test page points at the intercepted local receiver.
   await page.addInitScript(() => {
@@ -38,17 +36,47 @@ test("reports each import failure once and sends confirmed listening with the sa
         ).toString();
       const body = JSON.parse(text);
       for (const row of body.batch ?? [body]) {
-        if (/^(import_|listening_)/.test(row.event)) events.push(row);
+        if (/^(import_|listening_|setup_)/.test(row.event)) events.push(row);
       }
     }
     await route.fulfill({ json: { status: 1 } });
   });
+  return events;
+}
+
+test("skip all reports only the saved result, separate from skipping a step", async ({ page }) => {
+  const events = await collectEvents(page);
+  await page.goto("/?fixture=desktop&empty=1");
+  const skip = page.getByRole("button", { name: "跳过全部", exact: true });
+  await skip.waitFor({ state: "visible" });
+  const outcomes = () => events.filter((e) =>
+    ["setup_skipped_all", "setup_skipped", "setup_completed"].includes(e.event),
+  );
+  await page.evaluate(() => { window.fixture.failCompletion = true; });
+  await skip.click();
+  await expect(page.getByText("未能保存初始设置，请重试。")).toBeVisible();
+  expect(outcomes()).toEqual([]);
+  await page.evaluate(() => { window.fixture.failCompletion = false; });
+  await skip.click();
+  await expect(skip).toBeHidden();
+  await expect.poll(outcomes).toHaveLength(1);
+  expect(outcomes()[0]).toMatchObject({
+    event: "setup_skipped_all",
+    distinct_id: "inst_fixture_0001",
+    properties: { first_run: true },
+  });
+});
+
+test("reports each import failure once and sends confirmed listening with the same anonymous ID", async ({
+  page,
+}) => {
+  const events = await collectEvents(page);
   await page.goto("/import?fixture=desktop&onboardingCompleted=1");
   const choose = page.getByRole("button", {
     name: "选择 TXT 文件",
     exact: true,
   });
-  await expect(choose).toBeVisible();
+  await choose.waitFor({ state: "visible" });
   await page.evaluate(() => {
     window.fixture.selectedFiles = [
       "secret-selection-a",
@@ -157,8 +185,15 @@ test("reports each import failure once and sends confirmed listening with the sa
     /secret-|private excerpt|onboardingCompleted|\$session_entry/,
   );
   for (const row of events) {
+    if (row.event.startsWith("import_")) {
+      expect(row.distinct_id).toBe("inst_fixture_0001");
+      expect(row.timestamp).toBeTruthy();
+      expect(row.sent_at).toBeUndefined();
+      expect(row.properties.clone_schema).toBeUndefined();
+    } else {
+      expect(row.properties.distinct_id).toBe("inst_fixture_0001");
+    }
     expect(row.properties).toMatchObject({
-      distinct_id: "inst_fixture_0001",
       surface: "desktop",
       source: "web_frontend",
       channel: expect.stringMatching(/^(candidate|stable)$/),

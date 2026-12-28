@@ -1,7 +1,38 @@
 import { version } from "../../package.json";
 import type { DesktopPlatform } from "./bindings";
-import { cloneProperties } from "./clone-analytics";
+import { z } from "zod";
+import {
+  cloneProperties,
+  isCloneEvent,
+  type CloneAnalyticsEvents,
+} from "./clone-analytics";
 import { desktopPostHogConfig } from "./posthog-config";
+
+// The SDK may apply a server clock offset. Import intent and Rust's
+// project_imported must both use the device clock, even on a slow network.
+const activation = {
+  import_preview_ready: z.strictObject({ multiple: z.boolean() }),
+  import_submitted: z.strictObject({
+    multiple: z.boolean(),
+    append: z.boolean(),
+  }),
+  import_failed: z.strictObject({
+    stage: z.enum(["preview", "create", "restore", "commit"]),
+  }),
+  setup_skipped_all: z.strictObject({ first_run: z.boolean() }),
+};
+export type DirectEvents = CloneAnalyticsEvents & {
+  [K in keyof typeof activation]: z.infer<(typeof activation)[K]>;
+};
+export const isDirectEvent = (event: string) =>
+  Object.hasOwn(activation, event) || isCloneEvent(event);
+
+function directProperties(event: string, properties: unknown) {
+  if (!Object.hasOwn(activation, event))
+    return cloneProperties(event, properties);
+  return activation[event as keyof typeof activation].safeParse(properties)
+    .data;
+}
 
 // Bypass the SDK retry queue. A queued payload could outlive the consent
 // that allowed it, even with request batching and session replay disabled.
@@ -26,12 +57,12 @@ export function desktopContext() {
   return { surface: "desktop", channel, os: platform, app_version: version };
 }
 
-export function cancelCloneRequests() {
+export function cancelDirectRequests() {
   for (const request of pending) request.abort();
   pending.clear();
 }
 
-export function sendCloneEvent(
+export function sendDirectEvent(
   event: string,
   properties: unknown,
   installId: string,
@@ -46,7 +77,7 @@ export function sendCloneEvent(
   };
   try {
     const config = desktopPostHogConfig();
-    const safe = cloneProperties(event, properties);
+    const safe = directProperties(event, properties);
     if (!config || !safe) return;
     pending.add(request);
     timer = setTimeout(() => request.abort(), 5000);
