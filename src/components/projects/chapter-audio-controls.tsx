@@ -1030,14 +1030,13 @@ export function ChapterAudioControls({
 
   function startCurrent(pausedAt?: number) {
     if (!current || !preview) return;
+    const complete = hasCompleteAudio(current);
     const follow =
-      !viewing &&
-      !pending &&
-      current.run.id === status?.run.id &&
-      hasCompleteAudio(current);
+      !viewing && !pending && current.run.id === status?.run.id && complete;
     void player.start(preview.index, current, {
       follow,
       continueBook: follow,
+      listeningEntry: complete && !follow ? "version" : undefined,
       pausedAt,
     });
   }

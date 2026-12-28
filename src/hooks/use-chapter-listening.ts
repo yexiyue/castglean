@@ -7,6 +7,7 @@ import type { Configuration } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
 import { startListeningRange } from "@/lib/listening-batch-start";
 import { listeningFailure, listeningStage } from "@/lib/listening-status";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type Options = {
   chapterId: string;
@@ -109,7 +110,7 @@ export function useChapterListening({
     return analysisReady ? t`自动配音并播放` : t`分析角色并播放`;
   }
 
-  async function submit() {
+  async function submit(entry: "chapter" | "assistant") {
     if (disabled || pending.current) return;
     if (listening) {
       if (!player.state.playing)
@@ -119,6 +120,10 @@ export function useChapterListening({
     if (failed) return refresh();
     if (needsModel) return chooseModel();
     pending.current = true;
+    captureAnalyticsEvent("listening_chapter_selected", {
+      entry,
+      action: "play",
+    });
     setSubmission({ key, status: "sending" });
     try {
       await startListeningRange({
@@ -130,6 +135,13 @@ export function useChapterListening({
       await refresh();
       setSubmission(undefined);
     } catch (cause) {
+      if (cause !== "cancelled")
+        captureAnalyticsEvent("listening_playback_failed", {
+          mode: "multi_role",
+          batch: true,
+          reason: "request",
+          entry,
+        });
       setSubmission({ key, status: cause === "busy" ? "busy" : "failed" });
     } finally {
       pending.current = false;
@@ -158,7 +170,10 @@ export function useChapterListening({
     analysisReady,
     settingsSaveFailed: !!single && !!batch?.settingsSaveFailed,
     start: () => {
-      void afterPauseExit(submit);
+      void afterPauseExit(() => submit("chapter"));
+    },
+    startFromAssistant: () => {
+      void afterPauseExit(() => submit("assistant"));
     },
   };
 }

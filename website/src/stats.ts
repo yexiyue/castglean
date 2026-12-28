@@ -9,6 +9,8 @@ let storageBlocked = false;
 
 type Action =
   | "page_viewed"
+  | "demo_link_clicked"
+  | "demo_play_requested"
   | "demo_mode_changed"
   | "demo_started"
   | "demo_completed"

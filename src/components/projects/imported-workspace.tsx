@@ -2635,7 +2635,10 @@ export function ImportedWorkspace({
                     }
                     domain={{
                       playChapter: (index, status) =>
-                        player.start(index, status, { follow: true }),
+                        player.start(index, status, {
+                          follow: true,
+                          listeningEntry: "assistant",
+                        }),
                       projectRevision: project.revision,
                       selectionChapterId: chapter.id,
                       listen:
@@ -2646,7 +2649,7 @@ export function ImportedWorkspace({
                               label: listening.label,
                               issue: listening.issue,
                               disabled: listening.disabled,
-                              start: listening.start,
+                              start: listening.startFromAssistant,
                             }
                           : undefined,
                       onReviewSelection: (suggestion) =>

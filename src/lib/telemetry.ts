@@ -33,7 +33,11 @@ const KNOWN_STATIC_ROUTES = new Set([
 
 export type SetupEndpointType = "official" | "mirror" | "custom";
 
-export type ListeningContext = { mode: ChapterAudioMode; batch: boolean };
+export type ListeningContext = {
+  mode: ChapterAudioMode;
+  batch: boolean;
+  entry?: "version" | "assistant" | "chapter";
+};
 export type QueueAction =
   | BatchEdit["kind"]
   | "prepare"
@@ -43,16 +47,18 @@ export type QueueAction =
 export type FrontendAnalyticsEvents = CloneAnalyticsEvents & {
   import_preview_ready: { multiple: boolean };
   import_submitted: { multiple: boolean; append: boolean };
-  import_failed: { stage: "preview" | "commit" };
+  import_failed: { stage: "preview" | "create" | "restore" | "commit" };
   listening_chapter_selected: {
-    entry: "directory" | "queue" | "transport";
+    entry: "directory" | "queue" | "transport" | "chapter" | "assistant";
     action: "play" | "restart" | "resume";
   };
   listening_started: ListeningContext;
   listening_milestone: { minutes: 1 | 5 | 15 };
   listening_finished: ListeningContext;
   listening_buffering: ListeningContext;
-  listening_playback_failed: ListeningContext & { reason: "plan" | "media" };
+  listening_playback_failed: ListeningContext & {
+    reason: "request" | "plan" | "media";
+  };
   listening_queue_opened: { has_batch: boolean };
   listening_queue_action: { action: QueueAction };
   listening_queue_result: {
@@ -88,6 +94,49 @@ export type FrontendAnalyticsEvents = CloneAnalyticsEvents & {
     llm_configured: boolean;
   };
 };
+
+// posthog-js adds session entry URLs, attribution and device properties before
+// before_send. Keep the SDK fields used for delivery and session grouping only.
+const sdkFields = new Set([
+  "token",
+  "$lib",
+  "$lib_version",
+  "$insert_id",
+  "$time",
+  "$session_id",
+  "$window_id",
+  "$pageview_id",
+  "$process_person_profile",
+  "$is_identified",
+]);
+
+// A new event field needs an explicit privacy decision even when the SDK adds
+// new default properties. Clone events use their own validated transport.
+type SdkEvents = Omit<FrontendAnalyticsEvents, keyof CloneAnalyticsEvents>;
+type EventKeys<T> = T extends object ? keyof T : never;
+const analyticsFields = {
+  multiple: true,
+  append: true,
+  stage: true,
+  entry: true,
+  action: true,
+  mode: true,
+  batch: true,
+  minutes: true,
+  reason: true,
+  has_batch: true,
+  outcome: true,
+  window: true,
+  timer_type: true,
+  stop_generation: true,
+  scope: true,
+  step: true,
+  step_name: true,
+  endpoint_type: true,
+  trigger: true,
+  llm_configured: true,
+  changed: true,
+} satisfies Record<EventKeys<SdkEvents[keyof SdkEvents]>, true>;
 
 interface RuntimeState {
   initialized: boolean;
@@ -193,26 +242,22 @@ function ensurePostHogInitialized(): boolean {
         };
         return event;
       }
-      if (props.route_template != null) props.route_template = route;
-      Object.assign(props, desktopContext());
-      props.analytics_schema = 2;
-      props.$current_url = route;
-      props.$pathname = route;
-      // Discard SDK attribution including previous initial URLs and query parameters.
-      for (const key of Object.keys(props)) {
-        if (
-          key.startsWith("$initial_") ||
-          [
-            "$set",
-            "$set_once",
-            "$host",
-            "$referrer",
-            "$referring_domain",
-            "$title",
-          ].includes(key)
-        )
-          delete props[key];
-      }
+      delete event.$unset;
+      event.properties = {
+        ...Object.fromEntries(
+          Object.entries(props).filter(
+            ([key]) =>
+              sdkFields.has(key) || Object.hasOwn(analyticsFields, key),
+          ),
+        ),
+        distinct_id: runtime.installId,
+        source: "web_frontend",
+        ...desktopContext(),
+        analytics_schema: 2,
+        ...(props.route_template != null && { route_template: route }),
+        $current_url: route,
+        $pathname: route,
+      };
       return event;
     },
   });

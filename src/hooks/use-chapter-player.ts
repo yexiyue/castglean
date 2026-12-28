@@ -35,6 +35,7 @@ export interface ChapterPlayerState {
   active: boolean;
   playing: boolean;
   bufferIntent?: number;
+  listeningEntry?: ListeningContext["entry"];
   continueBook?: boolean;
   finishedChapter?: {
     target: NonNullable<ChapterPlayerState["target"]>;
@@ -373,6 +374,7 @@ export function useChapterPlayer(
         patch({
           batchId: session.batchId,
           continueBook: session.continueBook,
+          listeningEntry: session.listening?.entry,
           bufferIntent: session.follow ? chapterPlaybackIntent() : undefined,
           gapIndex: session.gapIndex,
           stoppedAfterIndex: current.unit.index,
@@ -380,9 +382,11 @@ export function useChapterPlayer(
           target: session.target,
           revision: session.revision,
         });
-      } else if (current && (session.batchId || session.continueBook)) {
+      } else if (current) {
         if (session.listening && session.listeningStarted)
           captureAnalyticsEvent("listening_finished", session.listening);
+        // An explicit recording can finish without advancing the book or its bookmark.
+        if (!session.batchId && !session.continueBook) return;
         finishListening(session.target);
         if (sleepAtChapterEnd()) return;
         const intent = chapterPlaybackIntent();
@@ -488,6 +492,7 @@ export function useChapterPlayer(
       {
         follow = false,
         continueBook = false,
+        listeningEntry,
         clipOnly = false,
         afterGap = false,
         resume,
@@ -502,6 +507,7 @@ export function useChapterPlayer(
         choice?: AbortSignal;
         follow?: boolean;
         continueBook?: boolean;
+        listeningEntry?: ListeningContext["entry"];
         clipOnly?: boolean;
         afterGap?: boolean;
         resume?: GapResume;
@@ -543,8 +549,12 @@ export function useChapterPlayer(
         runId: status.run.id,
       };
       const listening =
-        !clipOnly && (batchId || continueBook)
-          ? { mode: target.mode, batch: !!batchId }
+        !clipOnly && (batchId || continueBook || listeningEntry)
+          ? {
+              mode: target.mode,
+              batch: !!batchId,
+              ...(listeningEntry && { entry: listeningEntry }),
+            }
           : undefined;
       function failedPlan() {
         if (!isCurrentRequest()) return;
@@ -563,6 +573,7 @@ export function useChapterPlayer(
               afterGap,
               follow,
               continueBook,
+              listeningEntry,
               offsetMs,
               pausedAt,
               batchId,

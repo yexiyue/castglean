@@ -310,8 +310,6 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
     try {
       return (await commands.localProjectImport(importReq)).revision;
     } catch (cause) {
-      if (cause !== "cancelled")
-        captureAnalyticsEvent("import_failed", { stage: "commit" });
       if (
         typeof cause === "string" &&
         [
@@ -467,6 +465,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
             fileId: file.id,
           });
         }
+        let stage: "create" | "restore" | "commit" = "create";
         try {
           if (modeAtStart === "separate") {
             const existing = session.bookDrafts[file.id];
@@ -474,6 +473,7 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
               stripTxtExtension(file.filename) ||
               title ||
               file.filename.slice(0, 80);
+            if (existing) stage = "restore";
             project = existing
               ? await commands.localProjectSnapshot(existing)
               : await commands.localProjectCreate(bookTitle, "");
@@ -487,9 +487,12 @@ export function NovelImportPage({ request }: { request: ImportRequest }) {
           if (!firstId) firstId = project.id;
           if (project.id === firstId) accept(project);
           else upsertProject(project);
+          stage = "commit";
           const revision = await importSource(project, file);
           project = { ...project, revision };
         } catch (cause) {
+          if (cause !== "cancelled")
+            captureAnalyticsEvent("import_failed", { stage });
           failed = true;
           updateImportSession(session, (value) => {
             value.errors[file.id] =

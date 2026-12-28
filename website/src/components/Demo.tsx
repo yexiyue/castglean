@@ -97,10 +97,6 @@ export default function Demo({ en }: { en: boolean }) {
   function play(i: number, next = mode, restart = true) {
     const audio = player.current!;
     if (restart || !audio.getAttribute("src") || audio.error) {
-      if (i === 0) {
-        uninterrupted.current = true;
-        started.current = false;
-      }
       meter.current?.style.removeProperty("--played");
       audio.src = `${import.meta.env.BASE_URL}demo/${recordings[next][i]}.mp3`;
     }
@@ -111,6 +107,14 @@ export default function Demo({ en }: { en: boolean }) {
     audio.play().catch((e) => {
       if (e.name !== "AbortError" && audio.src === source) playbackFailed();
     });
+  }
+
+  function requestPlay(i: number, entry: "play" | "retry" | "line") {
+    track("demo_play_requested", { mode, entry });
+    // Only an explicit start from the beginning can count as a full listen.
+    // A pause, mode change or automatic next line keeps the same play session.
+    if (entry !== "play" || !started.current) uninterrupted.current = i === 0;
+    play(i, mode, entry !== "play");
   }
 
   function changeMode(next: Mode) {
@@ -166,7 +170,9 @@ export default function Demo({ en }: { en: boolean }) {
             aria-label={action}
             title={action}
             onClick={() =>
-              player.current!.paused ? play(index, mode, failed) : player.current!.pause()
+              player.current!.paused
+                ? requestPlay(index, failed ? "retry" : "play")
+                : player.current!.pause()
             }
           >
             <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -209,10 +215,7 @@ export default function Demo({ en }: { en: boolean }) {
               key={i}
               disabled={!ready}
               aria-current={index === i}
-              onClick={() => {
-                uninterrupted.current = false;
-                play(i);
-              }}
+              onClick={() => requestPlay(i, "line")}
             >
               <span className="speaker">{names[mode === "cast" ? role : 0]}</span>
               <span className="speech">

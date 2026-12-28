@@ -4,10 +4,11 @@
 //! - New installs start enabled unless disabled by environment. Respect saved preferences.
 //! - Withdrawing consent immediately clears queued events for that category.
 //! - Never transmits user text, book/chapter titles, audio, credentials, or local paths.
-//! - Never blocks startup, synthesis, or shutdown; network failures are silently dropped.
+//! - Network delivery is asynchronous. Only the first launch has a durable retry record.
 
 pub(crate) mod cloning;
 mod device;
+mod launch;
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -34,7 +35,7 @@ enum Category {
 
 #[derive(Debug, Clone)]
 struct QueuedEvent {
-    occurred_at: Option<u64>,
+    occurred_at: u64,
     category: Category,
     event: &'static str,
     properties: Map<String, Value>,
@@ -71,6 +72,7 @@ pub(crate) struct TelemetryState {
     config: Option<PostHogConfig>,
     inner: Mutex<Inner>,
     notify: Notify,
+    launch: launch::Delivery,
 }
 
 pub(crate) fn is_disabled_by_env() -> bool {
@@ -196,6 +198,7 @@ impl TelemetryState {
                 queue: VecDeque::new(),
             }),
             notify: Notify::new(),
+            launch: launch::Delivery::default(),
         }
     }
 
@@ -203,6 +206,9 @@ impl TelemetryState {
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
+        if !prefs.analytics_enabled || inner.install_id != prefs.install_id {
+            self.launch.revoke();
+        }
         if inner.install_id != prefs.install_id {
             inner.queue.clear();
             inner.install_id.clone_from(&prefs.install_id);
@@ -242,19 +248,33 @@ impl TelemetryState {
         };
         if !inner.permits(category)
             || owner.is_some_and(|id| inner.install_id.as_deref() != Some(id))
-            || inner.queue.len() >= MAX_QUEUE_LEN
             || receipt
                 .and_then(|(_, live)| live)
                 .is_some_and(|live| !live.load(std::sync::atomic::Ordering::Acquire))
         {
             return;
         }
+        if inner.queue.len() >= MAX_QUEUE_LEN {
+            // Keep the first committed clip in order, and let import confirmation
+            // displace a later per-unit sample if a long chapter fills the queue.
+            if event != "project_imported" {
+                return;
+            }
+            let Some(index) = inner
+                .queue
+                .iter()
+                .rposition(|item| item.event == "synthesis_completed")
+            else {
+                return;
+            };
+            inner.queue.remove(index);
+        }
         let map = match properties {
             Value::Object(map) => map,
             _ => Map::new(),
         };
         inner.queue.push_back(QueuedEvent {
-            occurred_at: receipt.map(|(at, _)| at),
+            occurred_at: receipt.map_or_else(now_ms, |(at, _)| at),
             category,
             event,
             properties: map,
@@ -268,6 +288,36 @@ impl TelemetryState {
         // sync() prunes withdrawn categories and clears the queue on identity change.
         Some((inner.queue.pop_front()?, inner.install_id.clone()?))
     }
+}
+
+// Caller holds the per-file lock. If removal fails, remember the revocation
+// across restarts even when consent is granted again before the next launch.
+fn clear_receipt(path: &Path) -> bool {
+    fn remove(path: &Path) -> bool {
+        match std::fs::remove_file(path) {
+            Ok(()) => true,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => true,
+            Err(err) => {
+                tracing::warn!(event = "telemetry_cleanup_failed", kind = ?err.kind());
+                false
+            }
+        }
+    }
+    let marker = path.with_extension("cleanup-pending");
+    if !remove(path) {
+        if crate::atomic_json::save(&marker, &true, None).is_err() {
+            tracing::warn!(event = "telemetry_cleanup_marker_failed");
+        }
+        return false;
+    }
+    remove(&marker)
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
@@ -286,13 +336,20 @@ fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
         "distinct_id": distinct_id,
         "properties": Value::Object(props),
     });
-    if let Some(time) = item
-        .occurred_at
-        .and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64))
-    {
+    if let Some(time) = chrono::DateTime::from_timestamp_millis(item.occurred_at as i64) {
         payload["timestamp"] = json!(time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
     }
     payload
+}
+
+fn http_client() -> Result<reqwest::Client, reqwest::Error> {
+    let builder = reqwest::Client::builder();
+    #[cfg(test)]
+    let builder = builder.no_proxy();
+    builder
+        .timeout(HTTP_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
 }
 
 fn spawn_worker(state: Arc<TelemetryState>) {
@@ -302,11 +359,7 @@ fn spawn_worker(state: Arc<TelemetryState>) {
     if state.disabled_by_env {
         return;
     }
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(HTTP_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-    else {
+    let Ok(client) = http_client() else {
         return;
     };
 
@@ -333,7 +386,14 @@ pub(crate) fn init(app: &tauri::AppHandle) {
     } else {
         resolve_config()
     };
-    let state = Arc::new(TelemetryState::new(disabled_by_env, config, &prefs));
+    let mut state = TelemetryState::new(disabled_by_env, config, &prefs);
+    if !cfg!(debug_assertions) {
+        state.launch = launch::Delivery::new(app.path().app_config_dir().ok());
+        if !prefs.analytics_enabled || prefs.install_id.is_none() {
+            state.launch.revoke();
+        }
+    }
+    let state = Arc::new(state);
     spawn_worker(state.clone());
     cloning::Service::install(app, state.clone(), &prefs);
     app.manage(state);
@@ -434,14 +494,29 @@ fn report_device(app: &tauri::AppHandle) {
 }
 
 pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
-    capture_analytics(
-        app,
-        "app_launched",
-        json!({
-            "cold_start_ms": cold_start_ms,
-            "first_launch": app.state::<Arc<AppState>>().first_launch,
-        }),
-    );
+    let first = app.state::<Arc<AppState>>().first_launch;
+    let telemetry = app.state::<Arc<TelemetryState>>();
+    if let Some(owner) = analytics_identity(app)
+        && let Some(config) = &telemetry.config
+        && let Some(pending) = telemetry
+            .launch
+            .prepare(config, &owner, first, cold_start_ms)
+    {
+        let state = telemetry.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(config) = &state.config {
+                state.launch.deliver(config, &owner, pending).await;
+            }
+        });
+    }
+    if !first {
+        telemetry.capture_analytics(
+            "app_launched",
+            json!({
+                "cold_start_ms": cold_start_ms, "first_launch": false,
+            }),
+        );
+    }
     report_device(app);
     if let Ok(log_dir) = app.path().app_log_dir()
         && let Some(state) = app.try_state::<Arc<TelemetryState>>()
@@ -554,6 +629,23 @@ mod tests {
         );
         state.sync(&TelemetryPreferences::default());
         assert!(state.pop_next().is_none());
+    }
+
+    #[test]
+    fn import_keeps_its_occurrence_time_even_in_a_full_synthesis_queue() {
+        let state = TelemetryState::new(false, Some(dummy_config()), &enabled_prefs());
+        for _ in 0..MAX_QUEUE_LEN {
+            state.capture_analytics("synthesis_completed", json!({}));
+        }
+        let start = now_ms();
+        state.capture_analytics("project_imported", json!({}));
+        let end = now_ms();
+        let mut queue = state.inner.lock().unwrap();
+        assert_eq!(queue.queue.len(), MAX_QUEUE_LEN);
+        let item = queue.queue.pop_back().unwrap();
+        assert_eq!(item.event, "project_imported");
+        assert!((start..=end).contains(&item.occurred_at));
+        assert!(build_payload("test", "test", item)["timestamp"].is_string());
     }
 
     #[test]

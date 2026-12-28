@@ -415,6 +415,8 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 [运营开关](../src/lib/listening-ahead-flag.ts)仅在使用分析授权生效后，向美国区 PostHog 发送现有随机安装标识、公开项目键和指定开关名，关闭地理定位。只在内存保留评估结果，不写入本书设置。前端报错可附带已注入分块的 ID、构建文件名及行列号，原始异常消息、本地路径和函数名不上传。宿主与工程存储格式不变。
 
+[首次启动补报](../src-tauri/src/telemetry/launch.rs)使用应用配置目录的 `first-launch-v1.json`，独立于工程和应用状态。只保留一份至多 1 KiB 的记录。字段为安装、渠道与目标配置的联合摘要 `owner`、事件 `uuid`、原始 `appVersion`、开始时间 `timestamp`、启动耗时 `coldStartMs`、已尝试次数 `attempts` 和下次可尝试时间 `retryAt`。时间戳单位为 Unix 毫秒。不存明文身份、令牌、网址和正文。首次投递在内至多九次，限时 24 小时。到期后下次检查时清除。成功、永久失败、撤回授权或身份不匹配时删除。删除失败时尝试写入同名 `.cleanup-pending` 标记，优先清理旧记录，再授权不重放。其他使用事件不使用这个文件。
+
 [收听分析事件](../openspec/changes/measure-listening-activation/validation.md)使用独立的 `analytics_schema=2`，不升级应用状态文件。设备产品型号、处理器型号、加速器型号、操作系统版本和内存分档仅用于获准的使用分析，不写入工程。收听时长里程碑仅在当前窗口内存中累计，撤回或切换安装身份后重置。
 
 ## 桌面更新

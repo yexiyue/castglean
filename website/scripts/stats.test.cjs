@@ -22,6 +22,7 @@ async function verify(browser) {
   const choice = "taletwill.site.analytics";
   const session = "taletwill.site.session";
   let loads = 0;
+  let failClips = false;
   context.setDefaultTimeout(6500);
   context.on("weberror", (error) => unexpected.push(error.error().message));
   await context.route("**/*", (route) => {
@@ -33,6 +34,9 @@ async function verify(browser) {
       return route.abort();
     }
     if (/\/module\..*js$/.test(url.pathname)) loads++;
+    if (failClips && url.pathname.endsWith(".mp3")) {
+      return route.fulfill({ status: 503, body: "" });
+    }
     const relative = url.pathname.slice("/taletwill/".length);
     return route.fulfill({
       path: path.join(dist, relative, relative.endsWith("/") || !relative ? "index.html" : ""),
@@ -116,7 +120,8 @@ async function verify(browser) {
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator(".hero .download-link[data-platform=win]").click();
-  await page.locator(".controls button").click();
+  // Use a different resource so Firefox cannot satisfy the later failure case from its media cache.
+  await page.locator(".lines button").last().click();
   await page.waitForFunction(() => document.querySelector("#listen > audio").currentTime > 0);
   await page.locator(".controls button").click();
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), choice), null);
@@ -142,6 +147,42 @@ async function verify(browser) {
   assert.equal((await context.cookies()).length, 0);
   await page.goto(site + "en/");
   await waitFor("page_viewed", 2);
+  const controls = page.locator(".controls button");
+  const clip = page.locator("#listen > audio");
+  await page.locator('[data-listen="header"]').click();
+  await page.locator('[data-listen="hero"]').click();
+  await waitFor("demo_link_clicked", 2);
+  assert.equal(count("demo_play_requested"), 0);
+  assert.deepEqual(
+    events.filter((e) => e.event === "website_demo_link_clicked").map((e) => e.properties.entry),
+    ["header", "hero"],
+  );
+  failClips = true;
+  await controls.click();
+  await waitFor("demo_failed", 1);
+  assert.equal(count("demo_started"), 0);
+  failClips = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await waitFor("demo_started", 1);
+  await controls.click();
+  await page.getByRole("button", { name: "Play excerpt" }).click();
+  await page.locator(".modes button").first().click();
+  await waitFor("demo_mode_changed", 1);
+  await page.locator(".lines button").last().click();
+  await page.waitForFunction(() => !document.querySelector("#listen > audio").hasAttribute("src"));
+  assert.deepEqual([count("demo_started"), count("demo_completed")], [1, 0]);
+  await clip.evaluate((audio) => {
+    audio.defaultPlaybackRate = 4;
+    audio.playbackRate = 4;
+  });
+  await controls.click();
+  await waitFor("demo_started", 2);
+  await waitFor("demo_completed", 1);
+  assert.equal(count("demo_started"), 2);
+  assert.deepEqual(
+    events.filter((e) => e.event === "website_demo_play_requested").map((e) => e.properties.entry),
+    ["play", "retry", "play", "line", "play"],
+  );
   await page.locator(".hero .download-toggle").click();
   await waitFor("download_menu_opened", 1);
   assert.equal(count("download_clicked"), 0);
@@ -220,7 +261,7 @@ async function verify(browser) {
   assert.deepEqual([loads, events.length], resumed);
   assert.deepEqual(unexpected, []);
   console.log(
-    "Verified bilingual non-blocking consent, opt-out, session continuity, downloads, GitHub, redaction, cross-tab withdrawal and blocked storage without external requests.",
+    "Verified bilingual non-blocking consent, opt-out, session continuity, player requests, errors, retries, completion, downloads, GitHub, redaction, cross-tab withdrawal and blocked storage without external requests.",
   );
 }
 

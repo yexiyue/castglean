@@ -13,7 +13,14 @@ export function useBufferedPlayback(
     handoff?: boolean;
   } | null,
 ) {
-  const { target, gapIndex, bufferIntent, batchId, continueBook } = state;
+  const {
+    target,
+    gapIndex,
+    bufferIntent,
+    batchId,
+    continueBook,
+    listeningEntry,
+  } = state;
   const suspended =
     !!batch?.handoff ||
     (!!batchId && (!batch || batch.batchId !== batchId || batch.paused));
@@ -85,6 +92,7 @@ export function useBufferedPlayback(
           const started = await start(next.index, status, {
             follow: true,
             afterGap: true,
+            listeningEntry,
             continueBook,
             batchId,
             allowed: () => live && chapterPlaybackIntent() === expected,
@@ -112,6 +120,7 @@ export function useBufferedPlayback(
     suspended,
     batchId,
     continueBook,
+    listeningEntry,
     start,
     stop,
   ]);

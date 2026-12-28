@@ -132,7 +132,9 @@ const steps = [
         TaleTwill
       </a>
       <nav aria-label={t("主导航", "Main navigation")}>
-        <a href={link() + "#listen"}>{t("试听", "Listen")}</a>
+        <a data-listen="header" href={link() + "#listen"}>
+          {t("试听", "Listen")}
+        </a>
         <a href={link() + "#studio"}>{t("工作台", "Studio")}</a>
         <a href={link() + "#features"}>{t("功能", "Features")}</a>
         <a
@@ -179,7 +181,7 @@ const steps = [
               </p>
               <div class="actions">
                 <DownloadPicker en={en} location="hero" client:load />
-                <a class="button whitespace-nowrap" href="#listen">
+                <a class="button whitespace-nowrap" data-listen="hero" href="#listen">
                   <Icon name="sound" />
                   {t("先听一段", "Listen")}
                 </a>
@@ -354,8 +356,8 @@ const steps = [
               </h2>
               <p>
                 {t(
-                  "只有你允许后，本站才会通过 PostHog（美国）统计页面访问、试听操作、下载和 GitHub 链接点击，以及系统、浏览器和设备类型。我们用这些数据了解哪些内容有用。下载推荐在浏览器本地完成，点击下载无法判断是否安装。",
-                  "With your permission, we use PostHog (US) to see which parts of the site people use. We count visits, player actions, download and GitHub link clicks, along with OS, browser and device type. Your browser picks a download locally. A click doesn’t tell us whether you installed the app.",
+                  "只有你允许后，本站才会通过 PostHog（美国）统计页面访问、试听入口点击、播放请求和结果、下载和 GitHub 链接点击，以及系统、浏览器和设备类型。我们用这些数据了解哪些内容有用。下载推荐在浏览器本地完成，点击下载无法判断是否安装。",
+                  "With your permission, we use PostHog (US) to see which parts of the site people use. We count visits, sample link clicks, playback requests and outcomes, download and GitHub link clicks, along with OS, browser and device type. Your browser picks a download locally. A click doesn’t tell us whether you installed the app.",
                 )}
               </p>
               <p>
@@ -462,7 +464,9 @@ const steps = [
         const picker = link.closest<HTMLElement>(".download-picker");
         const entry = picker?.dataset.entry ?? "download";
         const platform = link.dataset.platform;
-        if (platform) {
+        if (link.dataset.listen) {
+          track("demo_link_clicked", { entry: link.dataset.listen });
+        } else if (platform) {
           track("download_clicked", {
             entry,
             platform,

@@ -1,5 +1,7 @@
 # 项目知识库
 
+[首启、试听与收听分析](decisions/activation-funnels.md)记录首次启动补报、媒体播放确认、SDK 会话地址过滤和跨端统计边界。
+
 [Linux AppImage 与可选 CUDA 进程](lessons/linux-appimage-cuda.md)记录 Linux 打包时的驱动依赖、进程位置与无 GPU 启动检查。
 
 [织声更名与本地数据](decisions/taletwill.md)记录 0.3.1 停止旧更新通道、保留数据标识及[音色署名升级](decisions/taletwill.md#官方音色署名)的决定。仓库改名时须同步核对 [PostHog 的 CI 授权](../posthog-release.md#接入条件)。[实现与验收索引](../desktop-studio/implementation.md)按工作流程整理了原根 README 中的验证记录与历史入口。

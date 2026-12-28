@@ -11,8 +11,8 @@ use crate::{
 };
 use sea_orm::DatabaseConnection;
 use std::{
-    io::{ErrorKind, Read},
-    path::{Path, PathBuf},
+    io::Read,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -66,26 +66,7 @@ impl Local {
     }
     pub fn clear(&self) -> bool {
         let _guard = self.io.lock().unwrap_or_else(|err| err.into_inner());
-        let marker = self.cleanup_marker();
-        if !remove_if_present(&self.path) {
-            // A restart with consent already restored must still discard the old cohort.
-            if crate::atomic_json::save(&marker, &true, None).is_err() {
-                tracing::warn!(event = "clone_listening_cleanup_marker_failed");
-            }
-            return false;
-        }
-        remove_if_present(&marker)
-    }
-}
-
-fn remove_if_present(path: &Path) -> bool {
-    match std::fs::remove_file(path) {
-        Ok(()) => true,
-        Err(err) if err.kind() == ErrorKind::NotFound => true,
-        Err(err) => {
-            tracing::warn!(event = "clone_listening_cleanup_failed", kind = ?err.kind());
-            false
-        }
+        crate::telemetry::clear_receipt(&self.path)
     }
 }
 

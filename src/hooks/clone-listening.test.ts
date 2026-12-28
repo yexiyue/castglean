@@ -207,6 +207,33 @@ describe("local chapter listening evidence", () => {
     ]);
   });
 
+  it.each(["assistant", "version"] as const)(
+    "measures %s chapter audio without requesting the next chapter",
+    async (entry) => {
+      await player.start(1, undefined, {
+        listeningEntry: entry,
+        clipOnly: true,
+      });
+      audio.tick(100, 100, "ended");
+      expect(sdk.capture).not.toHaveBeenCalled();
+      await player.start(1, undefined, { listeningEntry: entry });
+      player.toggle();
+      player.toggle();
+      await Promise.resolve();
+      audio.tick(100, 100, "ended");
+      const fields = {
+        mode: "narrator",
+        batch: false,
+        entry,
+        source: "web_frontend",
+      };
+      expect(sdk.capture.mock.calls).toEqual([
+        ["listening_started", fields],
+        ["listening_finished", fields],
+      ]);
+    },
+  );
+
   it("skips previews and unconfirmed playback even when timeupdate arrives first", async () => {
     for (const options of [{}, { clipOnly: true, ...single }]) {
       await player.start(1, undefined, options);

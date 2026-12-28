@@ -70,6 +70,16 @@ test("an analyzed chapter without a chat model uses host admission and can retry
 });
 
 test("a rejected start and a failed preference save have separate recovery actions", async ({ page }) => {
+  await page.route("**/src/lib/telemetry.ts*", async (request) => {
+    if (request.request().url().includes("original")) return request.continue();
+    await request.fulfill({
+      contentType: "text/javascript",
+      body: `export * from "/src/lib/telemetry.ts?original";
+        export function captureAnalyticsEvent(name, fields) {
+          if (name.startsWith("listening_")) (window.listeningEvents ??= []).push([name, fields]);
+        }`,
+    });
+  });
   await page.goto(route);
   await (await chapterTask(page, "分析本章角色")).click();
   const card = page.locator("[data-analysis-review-card]");
@@ -92,6 +102,12 @@ test("a rejected start and a failed preference save have separate recovery actio
   await expect(settings.getByRole("radio", {name:"多角色",exact:true})).toBeChecked();
   await expect(settings.getByText(/未能保存/)).toHaveCount(0);
   expect(await calls(page,"listening_batch_start")).toHaveLength(2);
+  const selected = ["listening_chapter_selected", { entry: "assistant", action: "play" }];
+  expect(await page.evaluate(() => window.listeningEvents)).toEqual([
+    selected,
+    ["listening_playback_failed", { mode: "multi_role", batch: true, entry: "assistant", reason: "request" }],
+    selected,
+  ]);
 });
 
 for (const late of [false, true]) {

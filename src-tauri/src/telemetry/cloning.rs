@@ -9,21 +9,14 @@ mod tests;
 pub(crate) use tests::assert_played_version;
 mod worker;
 
+use super::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 pub(super) use worker::Service;
 
 const DAY: u64 = 86_400_000;
 const WINDOW: u64 = 7 * DAY;
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, specta::Type, Default)]
 #[serde(rename_all = "snake_case")]

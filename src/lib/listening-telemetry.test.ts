@@ -62,6 +62,11 @@ describe("desktop listening telemetry with an offline SDK", () => {
       event: "listening_started",
       properties: {
         source: "web_frontend",
+        $session_entry_url: "private",
+        $session_entry_pathname: "private",
+        $session_entry_referrer: "private",
+        $raw_user_agent: "private",
+        utm_source: "private",
         $initial_custom: "private",
         $title: "private",
         $host: "private",

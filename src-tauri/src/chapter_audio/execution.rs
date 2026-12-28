@@ -609,9 +609,28 @@ async fn drive<S: UnitSynth>(
             duration_ms = unit_started.elapsed().as_millis() as u64,
             bytes,
         );
+        // Timestamp the committed clip before notifying a player that can start
+        // immediately. A later cancellation does not undo this unit.
+        if let Some(app) = app {
+            let rtf = if duration_ms > 0.0 {
+                (synth_ms / duration_ms * 1000.0).round() / 1000.0
+            } else {
+                0.0
+            };
+            crate::telemetry::capture_analytics(
+                app,
+                "synthesis_completed",
+                serde_json::json!({
+                    "backend": engine.backend,
+                    "device": engine.device.as_str(),
+                    "duration_ms": unit_started.elapsed().as_millis() as u64,
+                    "audio_duration_ms": duration_ms,
+                    "rtf": rtf,
+                    "char_bucket": crate::telemetry::char_bucket(slice.chars().count()),
+                }),
+            );
+        }
         notify(completed);
-        // Only a newly synthesized, committed unit reaches this point. A later
-        // cancellation does not undo its commit, and resume skips it as done.
         if let (Some(app), Some(reference)) = (app, &config.reference)
             && duration_ms.is_finite()
             && duration_ms > 0.0
@@ -628,25 +647,6 @@ async fn drive<S: UnitSynth>(
             );
         }
         if !*cancel.borrow() {
-            if let Some(app) = app {
-                let rtf = if duration_ms > 0.0 {
-                    (synth_ms / duration_ms * 1000.0).round() / 1000.0
-                } else {
-                    0.0
-                };
-                crate::telemetry::capture_analytics(
-                    app,
-                    "synthesis_completed",
-                    serde_json::json!({
-                        "backend": engine.backend,
-                        "device": engine.device.as_str(),
-                        "duration_ms": unit_started.elapsed().as_millis() as u64,
-                        "audio_duration_ms": duration_ms,
-                        "rtf": rtf,
-                        "char_bucket": crate::telemetry::char_bucket(slice.chars().count()),
-                    }),
-                );
-            }
             let first_ms = (first_new_audio && run.completed_units == 0)
                 .then(|| wait_ms + started.elapsed().as_secs_f64() * 1000.0);
             first_new_audio = false;
