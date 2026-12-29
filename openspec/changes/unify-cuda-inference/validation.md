@@ -10,6 +10,12 @@ v0.3.6 的 [Linux 打包任务](https://github.com/yexiyue/taletwill/actions/run
 
 本次按要求直接发布稳定版。尚需在 Windows 11 / RTX 5070 上重新检测 cuDNN，启用后分别验证全新 MOSS 章节、OmniVoice 试听和 IndexTTS 克隆。历史日志无法区分采样异常和临时文件操作失败，也未记录旧版试听的实际设备。未完成 Linux GPU 推理和三平台原地升级实测。
 
+### v0.3.7 正式包复验
+
+2026-12-30 02:57（北京时间），[桌面发行](https://github.com/yexiyue/taletwill/actions/runs/52569442927)从 `b75a0ce3` 发布 [v0.3.7](https://github.com/yexiyue/taletwill/releases/tag/v0.3.7)。macOS ARM 运行器四次排队超时后重试通过，复用了 Windows 和 Linux 产物。GitHub Latest、全部 13 项资产及校验表、两仓提交、GPU 构建号和三平台更新签名已核对。CrabNebula stable 的 updater.json 与 GitHub 一致，使用 0.3.5 请求三平台更新均返回 0.3.7。[官网](https://github.com/yexiyue/taletwill/actions/runs/52591125638)已部署并逐项核对下载地址。
+
+[Windows 和 Linux 安装检查](https://github.com/yexiyue/taletwill/actions/runs/52591038981)使用已公开安装包，Windows 复核 NSIS 和安装后的四个引擎摘要，WebView2 展示目录 1.0.1 的全部 22 个音色。Linux 检查 AppImage 依赖、四个引擎及无 GPU 环境启动。Mac 本地校验 DMG，挂载后核对临时签名、arm64 架构及版本，未启动应用。上述检查不涉及 NVIDIA 实机合成。
+
 ## 首发组件与 v0.3.5
 
 2026-12-29，[TaleChime c43a48e](https://github.com/yexiyue/talechime/releases/tag/gpu-c43a48ea3f9ccf49b29c035f1c0f6623838229cf) 在 [独立流水线](https://github.com/yexiyue/talechime/actions/runs/52505288977) 生成四份正式组件。下载后核对每份 GitHub 构建证明、工作流、main 分支、提交及摘要，验证协议 v3、八个程序的身份与资源路径、平台许可证归档。SDK 与 GPU 程序分开锁定。旧版试构建不进入发行路径。
