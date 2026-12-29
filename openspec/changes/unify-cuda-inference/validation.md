@@ -6,6 +6,20 @@
 
 macOS 上用相同的 serve 入口和本地 Kokoro 缓存运行临时 CPU 测试程序。过期模型修订和未知音色均被拒绝，合法音色返回 24 kHz、34,320 个有限值采样，峰值约 0.30。签名候选实机首启与单章制作仅获本版豁免，未验证 GPU 硬件、升级和真机听感。
 
+### v0.3.5 正式包复验
+
+2026-12-29，[桌面发行任务](https://github.com/yexiyue/taletwill/actions/runs/52514653571)从 `f6576879` 发布 [v0.3.5](https://github.com/yexiyue/taletwill/releases/tag/v0.3.5)。核对构建清单中的两仓提交、引擎构建号和发行摘要。CrabNebula stable 更新清单与 GitHub 副本逐字节一致，含三平台更新签名。官网下载页三个按钮分别匹配 stable 的对应安装包。
+
+Windows 取包验签用时 14 秒，Linux 用时 9 秒。Windows 构建安装包并签署更新耗时 43 分 13 秒，v0.3.4 同一步骤耗时 78 分 39 秒。Windows 整个任务耗时 47 分 24 秒，其中 Rust 编译耗时 38 分 09 秒。macOS 首轮因运行器排队取消，重试后从推送标签到公开共约 79 分钟。
+
+[安装复验](https://github.com/yexiyue/taletwill/actions/runs/52528378271)从已发布的资产取包。首次复验在下载前因目录参数错误退出，开发分支改用 `--dir` 后重跑，未重建安装包。
+
+| 平台 | SHA-256 | 覆盖范围 |
+| --- | --- | --- |
+| Windows x64 | `a227c00125b31e94514a92759e485840107a2dcf1d12c11795434869459b304b` | NSIS 安装、四个引擎摘要、WebView2 展示目录 1.0.1 的全部 22 个音色 |
+| Linux x64 | `f9c29291daa5a63afd3528fef9ecd5965fcfea93b7f0c3bfc2a85d36ce4066ac` | AppImage 解包、四个引擎摘要和动态依赖、无 GPU 环境打开窗口 |
+| macOS arm64 | `39d3c0e838fc62073614a4f0fdc361fbc2319b1eea82e0cce947a1264585ba88` | 本地只读挂载 DMG，检查镜像完整性、临时签名、版本和架构，未启动应用 |
+
 ## 历史试构建协议 v2
 
 2026-12-29，TaleChime [42bded0](https://github.com/yexiyue/talechime/commit/42bded025864b14dbc1196218fb7c54fa1e6d02d)。macOS 本地编译独立入口，验证无 CUDA 设备时返回不可用、正常关闭和旧版本拒绝。协议测试覆盖参考摘要不符、采样参数和回读策略传递。Windows、Linux [原生试构建](https://github.com/yexiyue/talechime/actions/runs/52499597297)与组件发行分开记录，构建成功不能代表 GPU 推理通过。

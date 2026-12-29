@@ -178,7 +178,7 @@ flowchart TD
 
 ### 桌面稳定版与自动更新
 
-2026-12-29 [CrabNebula 云分发](../../openspec/changes/distribute-with-crabnebula/design.md)已随 v0.3.4 发布。GitHub 保留安装包、签名、说明和校验表。新桌面构建读取各自的云端更新清单，官网按已核实的稳定版本固定下载链接。v0.3.5 改为[消费 TaleChime 预编译引擎](../knowledge/decisions/parallel-gpu-builds.md)，标签只打包分发，实际发布耗时待验。
+2026-12-29 [CrabNebula 云分发](../../openspec/changes/distribute-with-crabnebula/design.md)已随 v0.3.4 发布。GitHub 保留安装包、签名、说明和校验表。新桌面构建读取各自的云端更新清单，官网按已核实的稳定版本固定下载链接。v0.3.5 已使用 [TaleChime 预编译引擎](../knowledge/decisions/parallel-gpu-builds.md)，Windows 取包验签用时 14 秒，详见[发版耗时与正式包复验](../../openspec/changes/unify-cuda-inference/validation.md#v035-正式包复验)。
 
 2026-12-27 [应用更新第一阶段](../../openspec/changes/streamline-desktop-updates/tasks.md)已在开发分支实现启动提醒、手动下载和取消、跨启动验签复用、安装保护与重启版本核对。[四项看板](../../openspec/changes/streamline-desktop-updates/analytics.md)已建立。候选双平台真实升级、正式版发布和七日样本分别验收。
 
