@@ -76,17 +76,8 @@ pub(crate) async fn llm_list_remote_models(
         },
     };
     let result = providers::list(protocol, &endpoint, &key).await;
-    if let Err(ref error) = result
-        && !matches!(error, LlmError::Cancelled)
-    {
-        crate::telemetry::capture_error(
-            &app,
-            "llm_request_failed",
-            serde_json::json!({
-                "provider_kind": format!("{protocol:?}").to_ascii_lowercase(),
-                "error_code": error.to_string(),
-            }),
-        );
+    if let Err(error) = &result {
+        crate::telemetry::Failure::Llm(protocol, *error).capture(&app);
     }
     result
 }
@@ -118,17 +109,8 @@ pub(crate) async fn llm_probe(
         .lock()
         .map_err(|_| LlmError::ReadFailed)?
         .finish(request_id);
-    if let Err(ref error) = result
-        && !matches!(error, LlmError::Cancelled)
-    {
-        crate::telemetry::capture_error(
-            &app,
-            "llm_request_failed",
-            serde_json::json!({
-                "provider_kind": format!("{:?}", lease.connection.protocol).to_ascii_lowercase(),
-                "error_code": error.to_string(),
-            }),
-        );
+    if let Err(error) = &result {
+        crate::telemetry::Failure::Llm(lease.connection.protocol, *error).capture(&app);
     }
     let probe = ProbeResult {
         model_id: selected.model_id.clone(),

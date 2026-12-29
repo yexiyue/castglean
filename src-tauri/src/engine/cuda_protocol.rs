@@ -53,6 +53,7 @@ pub enum Outcome {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
+    RegistryFailed,
     DeviceUnavailable,
     ModelUnavailable,
     UnexpectedCommand,

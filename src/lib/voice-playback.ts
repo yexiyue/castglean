@@ -1,5 +1,9 @@
 import type { VoiceWaveform } from "./bindings";
-import { interruptedByPause, requiresPlaybackGesture } from "./media-playback";
+import {
+  interruptedByPause,
+  reportPlaybackError,
+  requiresPlaybackGesture,
+} from "./media-playback";
 
 export interface PlaybackWaveform {
   duration: number;
@@ -13,7 +17,7 @@ export interface VoiceAudioSource {
   playback?: {
     media: HTMLAudioElement;
     waveform: PlaybackWaveform;
-    onError: () => void;
+    onError: (error: unknown) => void;
     onPlaying: () => void;
   };
 }
@@ -132,13 +136,15 @@ export class VoicePlayback {
     const request = ++this.request;
     const source: VoiceAudioSource = { id, label, transcript };
     const held = this.currentLease?.id === id ? this.currentLease : undefined;
-    const fail = () => {
+    const fail = (fault?: unknown) => {
       if (request !== this.request || this.snapshot.error) return;
+      if (fault !== undefined) reportPlaybackError(fault, this.playback?.media);
       // Releasing the last lease would delete a library reference's temporary WAV.
       this.detachMedia();
       this.publish(source, true);
     };
     this.publish(source);
+    let waveform: PlaybackWaveform;
     try {
       await this.clearCurrent(held);
       if (request !== this.request) return;
@@ -154,12 +160,18 @@ export class VoicePlayback {
       }
       const result = await this.host.voiceAudioWaveform(id);
       if (request !== this.request) return;
-      const waveform = validateWaveform(result);
+      waveform = validateWaveform(result);
+    } catch {
+      fail();
+      return;
+    }
+    try {
       const media = this.createMedia(id);
       const playback = {
         media,
         waveform,
-        onError: fail,
+        onError: (error: unknown) =>
+          fail(error instanceof Event ? (media.error ?? null) : error),
         onPlaying: () => {
           if (request === this.request && !media.paused) onStarted?.();
         },
@@ -180,8 +192,8 @@ export class VoicePlayback {
             throw error;
         }
       }
-    } catch {
-      fail();
+    } catch (error) {
+      fail(error);
     }
   }
 
@@ -215,7 +227,7 @@ export class VoicePlayback {
     try {
       await current.media.play();
     } catch (error) {
-      if (!interruptedByPause(current.media, error)) current.onError();
+      if (!interruptedByPause(current.media, error)) current.onError(error);
     }
   }
 

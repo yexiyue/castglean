@@ -1,5 +1,11 @@
 //! CUDA imports belong to this executable. Build the desktop separately without its feature.
 #[cfg(all(test, windows))]
+#[path = "../engine/cuda"]
+mod cuda {
+    pub(super) mod diagnostics;
+    pub(super) mod staging;
+}
+#[cfg(all(test, windows))]
 #[path = "../engine/cuda_client.rs"]
 mod cuda_client;
 #[path = "../engine/cuda_protocol.rs"]
@@ -113,7 +119,10 @@ fn probe(scratch: &Path) -> Outcome {
         {
             Outcome::Available
         }
-        _ => Outcome::Failed {
+        Err(_) => Outcome::Failed {
+            reason: Failure::RegistryFailed,
+        },
+        Ok(_) => Outcome::Failed {
             reason: Failure::DeviceUnavailable,
         },
     }
@@ -239,10 +248,17 @@ mod tests {
             std::env::var_os("TALETWILL_CUDA_TEST_DOWNLOAD").context("runtime output")?,
         );
         let assets = cuda_runtime::RuntimeAssets::pinned()?;
-        let runtime = assets.prepare(&root, |_| {}).await?;
+        let runtime = assets
+            .prepare(&root, &mut cuda::diagnostics::Download::default(), |_| {})
+            .await?;
         assert_eq!(runtime, root.join(&assets.version));
         assets.verify_installed(runtime.clone()).await?;
-        assert_eq!(assets.prepare(&root, |_| {}).await?, runtime);
+        assert_eq!(
+            assets
+                .prepare(&root, &mut cuda::diagnostics::Download::default(), |_| {})
+                .await?,
+            runtime
+        );
         Ok(())
     }
 }

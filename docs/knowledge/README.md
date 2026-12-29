@@ -1,5 +1,7 @@
 # 项目知识库
 
+[桌面错误报告](decisions/host-fault-reporting.md)说明前端与 IPC 诊断、异常分组、日志字段、授权代次、跨层去重、异常退出判断和 CUDA 诊断边界。
+
 [macOS 音频请求取消](lessons/macos-audio-cancel.md)记录 0.3.2 长章异常退出的原生复现、主线程交付边界和回归方式。
 
 [首启、试听与收听分析](decisions/activation-funnels.md)记录首次启动补报、媒体播放确认、SDK 会话地址过滤和跨端统计边界。

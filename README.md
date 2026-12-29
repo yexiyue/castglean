@@ -78,6 +78,7 @@ pnpm tauri dev
 | 进度 | 功能 |
 | --- | --- |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
+| 开发中 | [桌面端自动错误报告与 CUDA 分阶段诊断](docs/posthog-release.md#rust-宿主故障排查)，关联 WebView、IPC、宿主异常与结构化日志，可单独关闭 |
 | 计划中 | [多章批量制作](docs/desktop-studio/execution-and-roadmap.md#音频制作页与多章批量生成)、[桌面迷你播放器](https://github.com/yexiyue/taletwill/issues/4) |
 
 开发前可以先看[工程约定与测试命令](docs/engineering.md)、[实现与验收索引](docs/desktop-studio/implementation.md)和[数据格式](docs/data-format.md)。提交 [Issue](https://github.com/yexiyue/taletwill/issues) 时，请附系统、应用版本、模型和复现步骤。需要示例时请用自写的短文，别贴私人正文、录音或密钥。

@@ -232,6 +232,7 @@ pub(in crate::voice_binding::suggest) async fn resume(
         if let Some(clip) = &mut feedback
             && !clip.freeze_reference(app).await
         {
+            tracing::error!(name: "host.audition_reference_failed", "audition reference unavailable");
             preview.status = PreviewStatus::Failed;
             save_previews(db, lease, &row.id, &mut response, &previews).await?;
             continue;

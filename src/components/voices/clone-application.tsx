@@ -30,6 +30,7 @@ import {
   stageCloneReview,
 } from "@/lib/clone-application";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import { useLocalProjects } from "@/lib/local-projects";
 import { modelId } from "@/lib/models";
 import { supportsReference } from "@/lib/reference-duration";
@@ -206,7 +207,15 @@ function ReviewDialog({
         const voice = inventory.voices.find(
           (row) => row.id === voiceId && row.origin.kind === "imported",
         );
-        if (!voice || project.id !== projectId) throw Error();
+        if (project.id !== projectId || !voice) {
+          if (project.id !== projectId)
+            reportFrontendFault(
+              "clone_error",
+              new Error("clone_project_mismatch"),
+            );
+          setFailed(true);
+          return;
+        }
         setData({
           project,
           voice,

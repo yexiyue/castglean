@@ -45,6 +45,9 @@ pub(crate) async fn generate(
         .await
         .map_err(|error| error.to_string())
         .and_then(|result| result)
+        .inspect_err(
+            |_| tracing::error!(name: "host.audition_capture_failed", "audition capture failed"),
+        )
     } else {
         Err("casting audition did not complete".into())
     };

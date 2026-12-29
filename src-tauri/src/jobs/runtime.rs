@@ -189,22 +189,24 @@ impl Runtime {
                     id: &job,
                     token: &token,
                 };
-                match self.configure(config).await {
+                let result = match self.configure(config).await {
                     Ok(model) => {
-                        if let Err(error) = analysis::run(
-                            self.app.get(),
-                            &self.db,
-                            &self.root,
-                            claim,
-                            model,
-                            &token,
-                        )
-                        .await
-                        {
-                            tracing::info!(%job_id,?error,"batch analysis stopped");
-                        }
+                        analysis::run(self.app.get(), &self.db, &self.root, claim, model, &token)
+                            .await
+                            .map(|_| ())
                     }
-                    Err(error) => claim.fail(&self.db, error).await?,
+                    Err(error) => {
+                        claim.fail(&self.db, error).await?;
+                        Err(error)
+                    }
+                };
+                if let Err(error) = result {
+                    tracing::info!(%job_id,?error,"batch analysis stopped");
+                    if !token.is_cancelled()
+                        && let Some(app) = self.app.get()
+                    {
+                        crate::telemetry::Failure::Analysis(error).capture(app);
+                    }
                 }
                 return Ok(());
             }
@@ -278,8 +280,19 @@ impl Runtime {
         };
         // Keep admission until the terminal commit. If this write fails the
         // started run stays interrupted/recoverable, never automatically rerun.
-        let finished = ai::runs::finish(&self.db, lease, status, outcome.err()).await;
-        finished.map(|_| ())
+        let finished = ai::runs::finish(&self.db, lease, status, outcome.err()).await?;
+        if let (RunStatus::Failed, Some(error), Some(app)) =
+            (finished.status, finished.error, self.app.get())
+        {
+            use crate::telemetry::Failure;
+            let action = finished.workspace_context.map(|context| context.action);
+            match action {
+                Some(ai::WorkspaceAction::Analyze) => Failure::Analysis(error),
+                _ => Failure::Assistant(error),
+            }
+            .capture(app);
+        }
+        Ok(())
     }
 }
 

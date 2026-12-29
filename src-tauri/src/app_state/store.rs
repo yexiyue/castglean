@@ -2,13 +2,24 @@
 use super::*;
 
 impl StoredState {
+    fn commit(&mut self, path: &Path, change: impl FnOnce(&mut Self)) -> Result<(), AppStateError> {
+        let mut next = self.clone();
+        change(&mut next);
+        crate::atomic_json::save(path, &next, None).map_err(|_| AppStateError::WriteFailed)?;
+        *self = next;
+        Ok(())
+    }
+
     fn snapshot(&self) -> AppStateSnapshot {
         AppStateSnapshot {
             onboarding_completed: self.onboarding_completed,
             onboarding_reopened: self.onboarding_reopened,
             bookmark: self.bookmark.clone(),
             bookmarks: self.bookmarks.clone(),
-            telemetry: self.telemetry.clone(),
+            telemetry: TelemetryPreferences {
+                error_epoch: None,
+                ..self.telemetry.clone()
+            },
             telemetry_disabled: crate::telemetry::is_disabled_by_env(),
         }
     }
@@ -24,6 +35,13 @@ impl RuntimeState {
 }
 
 impl AppState {
+    /// Startup may fail before acquiring data ownership. Never create a new
+    /// profile or infer consent on this read-only path.
+    pub(crate) fn saved_telemetry(path: &Path) -> Option<TelemetryPreferences> {
+        let stored: StoredState = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        (stored.version == STATE_VERSION).then_some(stored.telemetry)
+    }
+
     pub(crate) fn open(path: PathBuf) -> Self {
         let (stored, first_launch) = match read(&path) {
             Ok((state, created)) => (Some(state), created),
@@ -69,30 +87,27 @@ impl AppState {
     }
 
     pub(crate) fn snapshot_telemetry(&self) -> Result<TelemetryPreferences, AppStateError> {
-        Ok(self.snapshot()?.telemetry)
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        Ok(inner.load(&self.path)?.telemetry.clone())
     }
 
     pub(super) fn complete_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         let inner = inner.load(&self.path)?;
-        let mut next = inner.clone();
-        next.onboarding_completed = true;
-        next.telemetry.prompted = true;
-        crate::atomic_json::save(&self.path, &next, None)
-            .map_err(|_| AppStateError::WriteFailed)?;
-        *inner = next;
+        inner.commit(&self.path, |next| {
+            next.onboarding_completed = true;
+            next.telemetry.prompted = true;
+        })?;
         Ok(inner.snapshot())
     }
 
     pub(super) fn reset_onboarding(&self) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         let inner = inner.load(&self.path)?;
-        let mut next = inner.clone();
-        next.onboarding_completed = false;
-        next.onboarding_reopened = true;
-        crate::atomic_json::save(&self.path, &next, None)
-            .map_err(|_| AppStateError::WriteFailed)?;
-        *inner = next;
+        inner.commit(&self.path, |next| {
+            next.onboarding_completed = false;
+            next.onboarding_reopened = true;
+        })?;
         Ok(inner.snapshot())
     }
 
@@ -104,16 +119,19 @@ impl AppState {
     ) -> Result<AppStateSnapshot, AppStateError> {
         let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
         let inner = inner.load(&self.path)?;
-        let mut next = inner.clone();
-        next.telemetry.analytics_enabled = analytics_enabled;
-        next.telemetry.error_reporting_enabled = error_reporting_enabled;
-        next.telemetry.prompted = true;
-        if (analytics_enabled || error_reporting_enabled) && next.telemetry.install_id.is_none() {
-            next.telemetry.install_id = Some(new_install_id());
-        }
-        crate::atomic_json::save(&self.path, &next, None)
-            .map_err(|_| AppStateError::WriteFailed)?;
-        *inner = next;
+        inner.commit(&self.path, |next| {
+            next.telemetry.analytics_enabled = analytics_enabled;
+            if next.telemetry.error_reporting_enabled != error_reporting_enabled {
+                next.telemetry.error_epoch =
+                    error_reporting_enabled.then(|| uuid::Uuid::new_v4().to_string());
+                next.telemetry.error_reporting_enabled = error_reporting_enabled;
+            }
+            next.telemetry.prompted = true;
+            if (analytics_enabled || error_reporting_enabled) && next.telemetry.install_id.is_none()
+            {
+                next.telemetry.install_id = Some(new_install_id());
+            }
+        })?;
         // Publish in commit order, even if the IPC caller disconnects.
         sync(&inner.telemetry);
         Ok(inner.snapshot())

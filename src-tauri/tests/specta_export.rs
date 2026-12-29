@@ -1,6 +1,6 @@
 //! 强制导出 TypeScript bindings 的测试。
 //!
-//! `cargo build` 不会触发 `lib.rs` debug 分支里的 export（应用没起来），
+//! 此处是唯一的生成入口，统一接入命令和事件订阅诊断。
 //! 把 export 抽到这里，`cargo test` 即可刷新 `src/lib/bindings.ts`，
 //! CI 借此校验 bindings 与命令注册保持同步：
 //!
@@ -20,7 +20,26 @@ fn export_bindings() {
         .expect("export TS bindings");
     // Normalize exporter whitespace as part of generation, never by editing the generated file.
     let exported = std::fs::read_to_string(path).expect("read generated bindings");
+    // Keep the raw command and its inferred result type. Only replace the transport.
+    let import = r#"import { invoke as __TAURI_INVOKE, Channel } from "@tauri-apps/api/core";"#;
+    assert_eq!(
+        exported.matches(import).count(),
+        1,
+        "Specta invoke import changed"
+    );
+    let listen = "__TAURI_EVENT.listen(name,";
+    assert_eq!(
+        exported.matches(listen).count(),
+        1,
+        "Specta listen call changed"
+    );
     let canonical = exported
+        .replace(
+            import,
+            r#"import { Channel } from "@tauri-apps/api/core";
+import { invokeCommand as __TAURI_INVOKE, listen as __TAURI_LISTEN } from "./ipc";"#,
+        )
+        .replace(listen, "__TAURI_LISTEN(name,")
         .lines()
         .map(str::trim_end)
         .collect::<Vec<_>>()

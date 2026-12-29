@@ -82,6 +82,14 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
         let state = if result.is_ok() {
             JobState::Succeeded
         } else {
+            match job.request {
+                StudioRequest::Design { .. } => {
+                    tracing::error!(name: "host.voice_design_failed", "voice design failed")
+                }
+                StudioRequest::Audition { .. } => {
+                    tracing::error!(name: "host.voice_audition_failed", "voice audition failed")
+                }
+            }
             JobState::Failed
         };
         publish(&app, job.id, state, "finished", Some(result));

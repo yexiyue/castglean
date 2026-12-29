@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import { chapterPlaybackPlan } from "../../tests/helpers/chapter-playback-plan";
 import type {
   commands,
@@ -25,6 +26,7 @@ const sdk = vi.hoisted(() => ({
   capture: vi.fn(),
 }));
 vi.mock("../lib/bindings", () => ({ commands: host }));
+vi.mock("@/lib/frontend-log", () => ({ reportFrontendFault: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (id: string) => `local://${id}`,
   isTauri: () => false,
@@ -147,6 +149,49 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   _resetTelemetryRuntimeForTest();
+});
+
+describe("chapter playback diagnostics", () => {
+  it("reports an active media error once even if play rejects too", async () => {
+    const error = new Error("decode");
+    play.mockImplementationOnce(async () => {
+      Object.assign(audio, { error });
+      audio.emit("error");
+      throw new Error("play rejected");
+    });
+    await player.start(1, undefined, single);
+    expect(reportFrontendFault).toHaveBeenCalledExactlyOnceWith(
+      "playback_error",
+      error,
+    );
+  });
+
+  it("distinguishes plan IPC, gestures and cancelled choices from broken media", async () => {
+    host.chapterAudioPlayback.mockRejectedValueOnce(new Error("ipc"));
+    await player.start(1, undefined, single);
+    play.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    await player.start(1, undefined, single);
+    const choice = player.beginChapterChoice();
+    play.mockImplementationOnce(async () => {
+      choice.abort();
+      throw new Error("retired");
+    });
+    await player.start(1, undefined, {
+      choice: choice.signal,
+      allowed: () => true,
+    });
+    expect(reportFrontendFault).not.toHaveBeenCalled();
+    const failure = new Error("play");
+    play.mockRejectedValueOnce(failure);
+    await player.start(1, undefined, {
+      choice: player.beginChapterChoice().signal,
+      allowed: () => true,
+    });
+    expect(reportFrontendFault).toHaveBeenCalledExactlyOnceWith(
+      "playback_error",
+      failure,
+    );
+  });
 });
 
 describe("local chapter listening evidence", () => {

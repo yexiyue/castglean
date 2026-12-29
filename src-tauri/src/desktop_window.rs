@@ -11,6 +11,12 @@ pub(crate) struct WindowLifecycle {
     closing: AtomicBool,
 }
 
+pub(crate) fn closing(app: &tauri::AppHandle) -> bool {
+    app.state::<WindowLifecycle>()
+        .closing
+        .load(Ordering::Acquire)
+}
+
 /// Failed storage initialization cannot fall through to an empty project UI or workers.
 fn hide_failed_window(app: &tauri::AppHandle) {
     app.state::<WindowLifecycle>()
@@ -62,8 +68,8 @@ pub(crate) fn database_incompatible(
                 drop(owner);
                 match result {
                     Ok(_) => handle.request_restart(),
-                    Err(error) => {
-                        tracing::error!(event = "database_reset_failed", %error);
+                    Err(_) => {
+                        tracing::error!(name: "host.database_reset_failed", event = "database_reset_failed");
                         let exit = handle.clone();
                         handle.dialog()
                             .message(concat!(
@@ -264,11 +270,12 @@ pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent
 }
 
 pub(crate) fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    // ExitRequested can still be vetoed by the user or the active task gate.
+    if matches!(event, tauri::RunEvent::Exit) {
+        crate::telemetry::finish_run(app);
+    }
     if let tauri::RunEvent::ExitRequested { api, .. } = event
-        && !app
-            .state::<WindowLifecycle>()
-            .closing
-            .load(Ordering::Acquire)
+        && !closing(app)
     {
         api.prevent_exit();
         request_close(app);
@@ -298,6 +305,7 @@ pub(crate) fn restart_after_update(app: &tauri::AppHandle) -> ! {
     app.state::<WindowLifecycle>()
         .closing
         .store(true, Ordering::Release);
+    crate::telemetry::finish_run(app);
     app.restart()
 }
 

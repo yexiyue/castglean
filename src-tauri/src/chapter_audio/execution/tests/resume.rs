@@ -136,7 +136,7 @@ struct Fake {
 }
 
 impl UnitSynth for Fake {
-    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let Utterance {
             text, voice, style, ..
         } = utterance;
@@ -149,7 +149,7 @@ impl UnitSynth for Fake {
             cancel.send_replace(true);
         }
         if self.fail_at == Some(call) {
-            return Err("backend exploded with private detail".into());
+            anyhow::bail!("backend exploded with private detail");
         }
         Ok(Pcm {
             // 每次调用用不同幅值，拼接顺序可从样本直接核对。

@@ -229,7 +229,7 @@ pub(crate) async fn diagnostics_export(
             None
         }
     }
-    .ok_or_else(|| DiagnosticsError::PreviewExpired.report(started, "preview", None))?;
+    .ok_or(DiagnosticsError::PreviewExpired)?;
     let destination = PathBuf::from(destination);
     tauri::async_runtime::spawn_blocking(move || {
         export_zip(&destination, &snapshot.files, &snapshot.manifest, started)
@@ -378,61 +378,19 @@ fn chrono_like_now() -> u64 {
         .unwrap_or(0)
 }
 
-/// 前端只接受固定事件类别；任何未经信任的消息和堆栈都不进入日志。
+/// Project onto the same bounded, revocable queue as native diagnostics.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn frontend_log(
-    level: String,
-    message: String,
-    stack: Option<String>,
-) -> Result<(), ()> {
-    let _ = stack;
-    let category = frontend_category(&message);
-    match level.as_str() {
-        "error" => tracing::error!(target: "frontend", event = "frontend_error", category),
-        "warn" => tracing::warn!(target: "frontend", event = "frontend_warn", category),
-        "info" => tracing::info!(target: "frontend", event = "frontend_info", category),
-        _ => tracing::debug!(target: "frontend", event = "frontend_debug", category),
-    }
-    Ok(())
-}
-
-fn frontend_category(value: &str) -> &'static str {
-    match value {
-        "script_error" => "script_error",
-        "unhandled_rejection" => "unhandled_rejection",
-        "render_error" => "render_error",
-        _ => "other",
-    }
+pub(crate) fn frontend_log(
+    state: tauri::State<'_, std::sync::Arc<crate::telemetry::TelemetryState>>,
+    fault: crate::telemetry::FrontendFault,
+) {
+    fault.record(&state);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn frontend_command_does_not_log_message_or_stack() {
-        let (_guard, bytes) = crate::logging::capture();
-        frontend_log(
-            "error".into(),
-            "私人正文 sk-secret".into(),
-            Some("stack sk-secret".into()),
-        )
-        .await
-        .unwrap();
-        let output = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
-        assert!(output.contains("frontend_error"));
-        assert!(output.contains("other"));
-        assert!(!output.contains("私人正文"));
-        assert!(!output.contains("sk-secret"));
-    }
-
-    #[test]
-    fn frontend_categories_never_preserve_untrusted_content() {
-        assert_eq!(frontend_category("script_error"), "script_error");
-        assert_eq!(frontend_category("正文样本 sk-secret"), "other");
-        assert_eq!(frontend_category("render_error\nsecret"), "other");
-    }
 
     #[test]
     fn inventory_only_picks_log_files() {
@@ -470,6 +428,9 @@ mod tests {
 
     #[test]
     fn export_uses_the_preview_after_segments_rotate_or_change() {
+        // Both export tests must have a subscriber. Otherwise the first call
+        // on a parallel thread can cache this shared callsite as disabled.
+        let (_guard, logs) = crate::logging::capture();
         let dir = tempfile::tempdir().unwrap();
         let name = "taletwill.log.v2.0000020768.0000000001";
         std::fs::write(dir.path().join(name), "previewed log").unwrap();
@@ -487,6 +448,10 @@ mod tests {
         .unwrap();
         let out = dir.path().join("diag.zip");
         export_zip(&out, &files, b"{}", Instant::now()).unwrap();
+        let logs = logs.lock().unwrap();
+        let output = std::str::from_utf8(&logs).unwrap();
+        assert!(output.contains("diagnostics_exported"));
+        assert!(!output.contains("previewed") && !output.contains("diag.zip"));
         let mut reader = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
         let names: Vec<_> = reader
             .file_names()

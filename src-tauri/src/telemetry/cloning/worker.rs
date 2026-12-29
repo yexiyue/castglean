@@ -4,11 +4,7 @@ use super::{
     cohort::{State, key},
     *,
 };
-use crate::{
-    app_state::TelemetryPreferences,
-    chapter_audio::listening,
-    telemetry::{Category, TelemetryState},
-};
+use crate::{app_state::TelemetryPreferences, chapter_audio::listening, telemetry::TelemetryState};
 use sea_orm::DatabaseConnection;
 use std::{
     io::Read,
@@ -272,7 +268,6 @@ impl Worker {
             checkpoint = tokio::time::Instant::now();
             for event in events {
                 self.telemetry.enqueue_at(
-                    Category::Analytics,
                     event.name,
                     event.fields,
                     Some((at, Some(&self.active))),
@@ -303,7 +298,7 @@ mod tests {
         };
         let config = PostHogConfig {
             api_key: "example".into(),
-            capture_url: "https://invalid.test".into(),
+            host: "https://invalid.test".into(),
         };
         let state = Arc::new(TelemetryState::new(false, Some(config), &prefs));
 

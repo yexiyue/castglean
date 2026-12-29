@@ -14,16 +14,16 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
             self.loaded.as_ref() != Some(config)
         }
 
-        async fn load(&mut self, config: EngineConfig) -> Result<(), String> {
+        async fn load(&mut self, config: EngineConfig) -> anyhow::Result<()> {
             self.loads.push(config.model.clone());
             if self.fail_moss && config.backend == "moss" {
-                return Err("test model load failed".into());
+                anyhow::bail!("test model load failed");
             }
             self.loaded = Some(config);
             Ok(())
         }
 
-        async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+        async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
             self.fake.synthesize(utterance).await
         }
     }

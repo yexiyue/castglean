@@ -76,6 +76,16 @@ pub(crate) struct EngineThread {
     gate: ModelGate,
 }
 
+fn disconnected<T>(_: T) -> String {
+    tracing::error!(name: "host.engine_thread_unavailable", "engine thread unavailable");
+    "engine thread unavailable".into()
+}
+
+fn dropped_request(_: oneshot::error::RecvError) -> String {
+    tracing::error!(name: "host.engine_request_dropped", "engine thread dropped request");
+    "engine thread dropped request".into()
+}
+
 impl EngineThread {
     /// 启动引擎线程，以宿主运行时驱动本线程的 LocalSet。
     /// 所有 `Rc` 引擎对象只在该线程内存在。
@@ -109,16 +119,15 @@ impl EngineThread {
                 })
             })))
             .await
-            .map_err(|_| "engine thread unavailable".to_string())?;
-        done.await
-            .map_err(|_| "engine thread dropped request".to_string())?
+            .map_err(disconnected)?;
+        done.await.map_err(dropped_request)?
     }
 
     async fn send(&self, request: EngineRequest) -> Result<(), String> {
         self.tx
             .send(Message::Work(self.gate.enter()?, Box::new(request)))
             .await
-            .map_err(|_| "engine thread unavailable".into())
+            .map_err(disconnected)
     }
 
     async fn request<T>(
@@ -127,8 +136,7 @@ impl EngineThread {
     ) -> Result<T, String> {
         let (reply, done) = oneshot::channel();
         self.send(build(reply)).await?;
-        done.await
-            .map_err(|_| "engine thread dropped request".to_string())
+        done.await.map_err(dropped_request)
     }
 
     pub(crate) async fn studio(&self, job: crate::voices::studio::StudioJob) -> Result<(), String> {

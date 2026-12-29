@@ -11,6 +11,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use talechime::Event;
 use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
 
 use super::{
     EngineState, PrepareOutcome, ResourceState,
@@ -29,7 +30,7 @@ pub(crate) use gate::{ModelGate, ModelUse};
 
 /// 引擎线程内进行中任务的登记表。
 enum TaskKind {
-    Verify,
+    Request(CancellationToken),
     Finishing,
     Download(talechime::Downloads),
 }
@@ -38,17 +39,43 @@ struct LocalTask {
     kind: TaskKind,
 }
 impl LocalTask {
+    // A cancelled request must still resolve its reply. Dropping the sender
+    // is reserved for an unexpected loss of the engine task.
+    fn request<T: 'static>(
+        reply: oneshot::Sender<Result<T, String>>,
+        work: impl Future<Output = Result<T, String>> + 'static,
+    ) -> Self {
+        let cancel = CancellationToken::new();
+        let stopped = cancel.clone();
+        let handle = tokio::task::spawn_local(async move {
+            let result = tokio::select! {
+                biased;
+                () = stopped.cancelled() => Err("cancelled".into()),
+                result = work => result,
+            };
+            respond(reply, result);
+        });
+        Self {
+            handle,
+            kind: TaskKind::Request(cancel),
+        }
+    }
+
     fn is_verifying(&self) -> bool {
-        matches!(self.kind, TaskKind::Verify)
+        // Planning requests live in the separate pending map.
+        matches!(self.kind, TaskKind::Request(_))
     }
     async fn stop(self) -> bool {
-        self.handle.abort();
+        match &self.kind {
+            TaskKind::Request(cancel) => cancel.cancel(),
+            _ => self.handle.abort(),
+        }
         let _ = self.handle.await;
         matches!(self.kind, TaskKind::Download(client) if client.checkpoint_failed())
     }
 }
 type LocalTasks = Rc<RefCell<HashMap<(String, String), LocalTask>>>;
-type PendingStarts = Rc<RefCell<HashMap<(String, String), tokio::task::JoinHandle<()>>>>;
+type PendingStarts = LocalTasks;
 
 struct PendingStartGuard {
     pending: PendingStarts,
@@ -61,23 +88,29 @@ impl Drop for PendingStartGuard {
 }
 
 async fn cancel_pending(pending: &PendingStarts, backend: &str, model: &str) -> bool {
-    let handle = pending
+    let task = pending
         .borrow_mut()
         .remove(&(backend.to_owned(), model.to_owned()));
-    if let Some(handle) = handle {
-        handle.abort();
-        let _ = handle.await;
+    if let Some(task) = task {
+        task.stop().await;
         true
     } else {
         false
     }
 }
 
+fn read_settings(state: &EngineState) -> Result<super::config::EngineSettings, String> {
+    state.settings().map_err(|error| {
+        tracing::error!(name: "host.engine_settings_read_failed", "engine settings unavailable");
+        error.to_string()
+    })
+}
+
 fn settings_view(
     state: &EngineState,
     revision: &SettingsRevision,
 ) -> Result<EngineSettingsView, String> {
-    let settings = state.settings().map_err(|error| error.to_string())?;
+    let settings = read_settings(state)?;
     Ok(EngineSettingsView::new(settings, revision.current()))
 }
 
@@ -147,7 +180,10 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         let state = app.state::<EngineState>();
                         let result = super::preparation::plan(&state, &backend, model.as_deref())
                             .await
-                            .map_err(|_| "无法计算资源准备计划".to_string());
+                            .map_err(|_| {
+                                tracing::error!(name: "host.model_plan_failed", "model preparation planning failed");
+                                "无法计算资源准备计划".to_string()
+                            });
                         respond(reply, result);
                     });
                 }
@@ -200,10 +236,13 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                                 // An error can follow a disk commit. Invalidate older snapshots
                                 // even when the write does not return success.
                                 settings_revision.advance();
-                                let current =
-                                    state.settings().map_err(|error| error.to_string())?;
+                                let current = read_settings(&state)?;
                                 let next = settings.clone().resolve(&current)?;
-                                state.set_settings(next).map_err(|error| error.to_string())
+                                state.set_settings(next)
+                                    .inspect_err(|_| {
+                                        tracing::error!(name: "host.engine_settings_failed", "engine settings write failed");
+                                    })
+                                    .map_err(|error| error.to_string())
                             }
                         })
                         .and_then(|()| settings_view(&state, &settings_revision));
@@ -240,6 +279,9 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                                 Ok(u32::try_from(stale.saturating_add(calibration))
                                     .unwrap_or(u32::MAX))
                             })()
+                            .inspect_err(|_| {
+                                tracing::error!(name: "host.cache_cleanup_failed", "cache cleanup failed");
+                            })
                             .map_err(|_| "无法清理应用缓存".to_string())
                         };
                     respond(reply, result);
@@ -272,6 +314,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         let cache = match app.state::<EngineState>().download_config() {
                             Ok(config) => config.cache_dir,
                             Err(error) => {
+                                tracing::error!(name: "host.transcription_config_failed", "transcription configuration unavailable");
                                 respond(reply, Err(error.to_string()));
                                 return;
                             }
@@ -285,6 +328,9 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         .await
                         .map_err(|error| error.to_string())
                         .and_then(|inner| inner.map_err(|error| error.to_string()));
+                        if result.is_err() {
+                            tracing::error!(name: "host.transcription_failed", "transcription failed");
+                        }
                         respond(reply, result);
                     });
                 }
@@ -318,10 +364,16 @@ fn schedule_prepare(
 ) {
     // reply 失败说明前端已离开；Started 的任务照常跑完并
     // 发送 Channel 更新（幂等，重进页面即见权威状态）。
-    let selection = app.state::<EngineState>().registry().and_then(|registry| {
-        let resolved = Target::resolve(&registry, &backend, model.as_deref())?;
-        Ok((registry, resolved))
-    });
+    let selection = app
+        .state::<EngineState>()
+        .registry()
+        .inspect_err(|error| {
+            report_model_failure(app, &backend, inventory::classify_failure(error))
+        })
+        .and_then(|registry| {
+            let resolved = Target::resolve(&registry, &backend, model.as_deref())?;
+            Ok((registry, resolved))
+        });
     let (registry, resolved) = match selection {
         Ok(selection) => selection,
         Err(error) => {
@@ -340,15 +392,14 @@ fn schedule_prepare(
     let tasks = tasks.clone();
     let pending_tasks = pending.clone();
     let pending_key = key.clone();
-    let handle = tokio::task::spawn_local(async move {
+    let task = LocalTask::request(reply, async move {
         let _pending_guard = PendingStartGuard {
             pending: pending_tasks,
             key: pending_key,
         };
-        let outcome = begin_prepare(&app, &tasks, backend, registry, resolved, fingerprint).await;
-        respond(reply, outcome);
+        begin_prepare(&app, &tasks, backend, registry, resolved, fingerprint).await
     });
-    pending.borrow_mut().insert(key, handle);
+    pending.borrow_mut().insert(key, task);
 }
 
 fn schedule_verification(
@@ -378,6 +429,9 @@ fn schedule_verification(
     }
     let resolved = state
         .registry()
+        .inspect_err(|error| {
+            report_model_failure(app, &backend, inventory::classify_failure(error))
+        })
         .and_then(|registry| Target::resolve(&registry, &backend, model.as_deref()));
     match resolved {
         Err(error) => {
@@ -395,14 +449,14 @@ fn schedule_verification(
             let task_key = key.clone();
             let verify_gate = studio_gate.clone();
             let app = app.clone();
-            let handle = tokio::task::spawn_local(async move {
+            let task = LocalTask::request(reply, async move {
                 let Ok(_permit) = verify_gate.acquire().await else {
                     active_tasks.borrow_mut().remove(&task_key);
-                    respond(reply, Err("模型验证已停止".into()));
-                    return;
+                    return Err("模型验证已停止".into());
                 };
                 let result = resolved.verify().await;
                 if result.is_err() {
+                    tracing::error!(name: "host.model_verify_failed", "model verification failed");
                     let state = app.state::<EngineState>();
                     if super::is_analysis_backend(&task_key.0)
                         || task_key.0 == super::designs::BACKEND
@@ -413,15 +467,9 @@ fn schedule_verification(
                     }
                 }
                 active_tasks.borrow_mut().remove(&task_key);
-                respond(reply, result);
+                result
             });
-            tasks.borrow_mut().insert(
-                key,
-                LocalTask {
-                    handle,
-                    kind: TaskKind::Verify,
-                },
-            );
+            tasks.borrow_mut().insert(key, task);
         }
     }
 }
@@ -452,11 +500,18 @@ async fn begin_prepare(
         return Ok(PrepareOutcome::AlreadyPreparing);
     }
 
-    let config = state.download_config().map_err(|_| "无法读取资源设置")?;
-    let (inventory, transfer) = resolved
-        .plan_download(&registry, &config)
-        .await
-        .map_err(|_| "无法计算资源准备计划")?;
+    let config = state.download_config().map_err(|error| {
+        report_model_failure(app, &key.0, inventory::classify_failure(&error));
+        "无法读取资源设置"
+    })?;
+    let (inventory, transfer) =
+        resolved
+            .plan_download(&registry, &config)
+            .await
+            .map_err(|error| {
+                report_model_failure(app, &key.0, inventory::classify_failure(&error));
+                "无法计算资源准备计划"
+            })?;
     // Inventory yields while hashing; recheck all start guards before registration.
     if app.state::<crate::voices::studio::StudioState>().active()
         || app
@@ -508,6 +563,7 @@ async fn begin_prepare(
     )
     .publish(&app)?;
     if let Err(error) = state.persist_resource_tasks() {
+        report_model_failure(&app, backend, super::PrepareFailure::Disk);
         let _ = ModelResourceUpdate::state(
             backend,
             model_id,
@@ -523,11 +579,11 @@ async fn begin_prepare(
     let active_tasks = tasks.clone();
     let downloads = registry.downloads().clone();
     let prepare_started = std::time::Instant::now();
-    let endpoint_kind = state
+    let endpoint = state
         .settings()
         .ok()
         .and_then(|settings| settings.download_endpoint);
-    let endpoint_kind = crate::telemetry::endpoint_type(endpoint_kind.as_deref());
+    let endpoint_kind = crate::telemetry::endpoint_type(endpoint.as_deref());
     let handle = tokio::task::spawn_local(async move {
         // Forwarding belongs to this task and drops with cancellation.
         let forward = super::progress::forward(rx, |resource, metrics| {
@@ -581,16 +637,12 @@ async fn begin_prepare(
                 );
             }
             ResourceState::Failed { error, .. } => {
-                crate::telemetry::capture_error(
-                    &app,
-                    "model_prepare_failed",
-                    serde_json::json!({
-                        "backend": task_backend,
-                        "model": task_model,
-                        "endpoint_type": endpoint_kind,
-                        "error_code": format!("{error:?}").to_ascii_lowercase(),
-                    }),
-                );
+                crate::telemetry::Failure::Model {
+                    backend: &task_backend,
+                    endpoint: endpoint.as_deref(),
+                    error: *error,
+                }
+                .capture(&app);
             }
             _ => {}
         }
@@ -704,12 +756,28 @@ async fn finish_stop(
     ModelResourceUpdate::state(backend, model, next).publish(app)?;
     state
         .persist_resource_tasks()
+        .inspect_err(|_| report_model_failure(app, backend, super::PrepareFailure::Disk))
         .map_err(|error| format!("下载已停止，但任务保存失败：{error}"))?;
     Ok(true)
 }
 
+fn report_model_failure(app: &tauri::AppHandle, backend: &str, error: super::PrepareFailure) {
+    let endpoint = app
+        .state::<EngineState>()
+        .settings()
+        .ok()
+        .and_then(|s| s.download_endpoint);
+    crate::telemetry::Failure::Model {
+        backend,
+        endpoint: endpoint.as_deref(),
+        error,
+    }
+    .capture(app);
+}
+
 fn checkpoint_failure(app: &tauri::AppHandle, backend: &str, model: &str) -> String {
     let state = app.state::<EngineState>();
+    report_model_failure(app, backend, super::PrepareFailure::Disk);
     let missing_bytes = match state
         .task_state(backend, model)
         .as_ref()
@@ -751,10 +819,11 @@ mod tests {
                 let stopped = Rc::new(std::cell::Cell::new(false));
                 let marker = stopped.clone();
                 let (started, started_rx) = oneshot::channel();
-                let task = tokio::task::spawn_local(async move {
+                let (reply, result) = oneshot::channel();
+                let task = LocalTask::request(reply, async move {
                     let _guard = OnDrop(marker);
                     let _ = started.send(());
-                    std::future::pending::<()>().await;
+                    std::future::pending::<Result<(), String>>().await
                 });
                 pending
                     .borrow_mut()
@@ -762,6 +831,7 @@ mod tests {
                 started_rx.await.unwrap();
                 assert!(cancel_pending(&pending, "voxcpm", "2b-q8_0").await);
                 assert!(stopped.get());
+                assert_eq!(result.await.unwrap(), Err("cancelled".into()));
                 assert!(pending.borrow().is_empty());
                 assert!(!cancel_pending(&pending, "voxcpm", "2b-q8_0").await);
             })

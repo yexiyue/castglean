@@ -24,6 +24,7 @@ function transcriptSubscriber(
       return render?.(value);
     };
   }
+  const runError = flush(ui.onRunErrorEvent);
   return {
     ...ui,
     onTextMessageStartEvent: defer(ui.onTextMessageStartEvent),
@@ -37,7 +38,12 @@ function transcriptSubscriber(
     onSubagentErrorEvent: defer(ui.onSubagentErrorEvent),
     onMessagesSnapshotEvent: flush(ui.onMessagesSnapshotEvent),
     onRunFinishedEvent: flush(ui.onRunFinishedEvent),
-    onRunErrorEvent: flush(ui.onRunErrorEvent),
+    // The UI adapter copies code to its Error, even when replaying history.
+    onRunErrorEvent: (params) =>
+      runError({
+        ...params,
+        event: { ...params.event, code: DesktopTranscriptAgent.hostRunError },
+      }),
     onRunFailed: flush(ui.onRunFailed),
     onRunFinalized: flush(ui.onRunFinalized),
   };
@@ -45,6 +51,8 @@ function transcriptSubscriber(
 
 /** Presentation adapter for useAgUiRuntime's read-only event subscriber. */
 export class DesktopTranscriptAgent extends DesktopAgent {
+  static readonly hostRunError = "host_run_error";
+
   override runAgent(input?: RunAgentParameters, ui?: AgentSubscriber) {
     return super.runAgent(input, transcriptSubscriber(ui));
   }

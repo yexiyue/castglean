@@ -212,7 +212,15 @@ async fn produce_ordered(
                 "analysis_model_required" | "configuration_changed" => "analysis_model_required",
                 "casting_blocked" => "casting_blocked",
                 "analysis_failed" => "analysis_failed",
-                _ => "generation_failed",
+                // The analysis and synthesis workers own their terminal errors.
+                "generation_failed"
+                | "stopped"
+                | "chapter_audio_blocked"
+                | "chapter_audio_conflict" => "generation_failed",
+                _ => {
+                    tracing::error!(name: "host.batch_chapter_failed", "batch chapter preparation failed");
+                    "generation_failed"
+                }
             };
             batch.items[index].chapter.error = Some(code.to_owned());
             checkpoint(app, db, batch, index, ChapterStage::Failed).await?;

@@ -85,6 +85,8 @@ taletwill-voice-analysis = { path = "../crates/voice-analysis" }
 talechime = { path = "../../talechime/crates/talechime", default-features = false, features = [
     "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
 ] }
+opentelemetry-proto = { version = "0.32", default-features = false, features = ["gen-tonic-messages", "logs"] }
+prost = "0.14"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "registry", "env-filter", "tracing-log", "ansi"] }
 tracing-appender = "0.2.5"

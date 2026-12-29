@@ -28,3 +28,24 @@ it("never enables test, debug, fixture or onboarding preview windows even with a
     apiHost: "https://invalid.test",
   });
 });
+
+it("rejects personal credentials and insecure ingestion even in release builds", () => {
+  vi.stubGlobal("window", { location: { search: "" } });
+  vi.stubEnv("DEV", false);
+  vi.stubEnv("MODE", "production");
+  vi.stubEnv("VITE_PUBLIC_POSTHOG_HOST", "");
+  vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", "phx_private");
+  expect(desktopPostHogConfig()).toBeNull();
+  vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", "phc_public");
+  expect(desktopPostHogConfig()?.apiHost).toBe("https://us.i.posthog.com");
+  for (const host of [
+    "invalid",
+    "http://example.org",
+    "https://user@example.org",
+    "https://example.org/?token",
+    "https://example.org/#test",
+  ]) {
+    vi.stubEnv("VITE_PUBLIC_POSTHOG_HOST", host);
+    expect(desktopPostHogConfig()).toBeNull();
+  }
+});

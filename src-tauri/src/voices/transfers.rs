@@ -457,6 +457,19 @@ fn run(
         let snapshot = registry.finish(id, result);
         drop(registry);
         if let Some(snapshot) = snapshot {
+            if snapshot
+                .error
+                .iter()
+                .chain(snapshot.items.iter().filter_map(|item| item.error.as_ref()))
+                .any(|error| {
+                    matches!(
+                        error.code,
+                        VoiceFailure::Io | VoiceFailure::Disk | VoiceFailure::Unavailable
+                    )
+                })
+            {
+                tracing::error!(name: "host.voice_transfer_failed", "voice transfer failed");
+            }
             VoiceTransferEvent::publish(snapshot, &app);
         }
     });

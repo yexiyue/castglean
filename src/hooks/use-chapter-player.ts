@@ -19,7 +19,11 @@ import {
   type PlaybackUnit as Unit,
 } from "@/lib/chapter-playback";
 import { CloneListening, type ClonePlaybackEvent } from "@/lib/clone-listening";
-import { interruptedByPause } from "@/lib/media-playback";
+import {
+  interruptedByPause,
+  playbackSource,
+  reportPlaybackError,
+} from "@/lib/media-playback";
 import { sleepAtChapterEnd } from "@/lib/sleep-timer";
 import {
   captureAnalyticsEvent,
@@ -136,23 +140,27 @@ function startMuted(
   mediaId: string,
   signal: AbortSignal,
 ) {
-  return new Promise<boolean>((resolve) => {
-    const finish = (started: boolean) => {
+  return new Promise<{ started: boolean; error?: unknown }>((resolve) => {
+    const finish = (started: boolean, error?: unknown) => {
       signal.removeEventListener("abort", cancel);
-      audio.removeEventListener("error", cancel);
-      resolve(started);
+      audio.removeEventListener("error", onError);
+      resolve({ started, error });
     };
     const cancel = () => finish(false);
+    const onError = () => finish(false, audio.error);
     if (signal.aborted) return cancel();
     signal.addEventListener("abort", cancel);
-    audio.addEventListener("error", cancel);
+    audio.addEventListener("error", onError);
     try {
       audio.muted = true;
-      audio.src = convertFileSrc(mediaId, PROTOCOL);
+      audio.src = playbackSource(convertFileSrc(mediaId, PROTOCOL));
       audio.load();
-      audio.play().then(() => finish(true), cancel);
-    } catch {
-      cancel();
+      audio.play().then(
+        () => finish(true),
+        (error) => finish(false, error),
+      );
+    } catch (error) {
+      finish(false, error);
     }
   });
 }
@@ -272,34 +280,38 @@ export function useChapterPlayer(
     setState(IDLE);
   }, [releaseMedia]);
 
-  const failPlayback = useCallback(() => {
-    const session = sessionRef.current;
-    const entry = entryRef.current;
-    if (!session || !entry) return;
-    reportPlaybackFailure(session.listening, "media");
-    const checkpoint = session.resume?.checkpoint;
-    const offset = Math.max(
-      0,
-      Math.min(
-        pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0,
-        entry.end - entry.start,
-      ),
-    );
-    releaseMedia();
-    if (checkpoint) {
-      setState({ ...checkpoint, failed: true });
-      return;
-    }
-    retryRef.current = { kind: "media", session, entry, offset };
-    setState((current) => ({
-      ...current,
-      active: false,
-      playing: false,
-      failed: true,
-      time: entry.start + offset,
-      offsetMs: bookmarkOffset(entry, offset),
-    }));
-  }, [releaseMedia]);
+  const failPlayback = useCallback(
+    (error: unknown) => {
+      const session = sessionRef.current;
+      const entry = entryRef.current;
+      if (!session || !entry) return;
+      reportPlaybackError(error, audioRef.current);
+      reportPlaybackFailure(session.listening, "media");
+      const checkpoint = session.resume?.checkpoint;
+      const offset = Math.max(
+        0,
+        Math.min(
+          pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0,
+          entry.end - entry.start,
+        ),
+      );
+      releaseMedia();
+      if (checkpoint) {
+        setState({ ...checkpoint, failed: true });
+        return;
+      }
+      retryRef.current = { kind: "media", session, entry, offset };
+      setState((current) => ({
+        ...current,
+        active: false,
+        playing: false,
+        failed: true,
+        time: entry.start + offset,
+        offsetMs: bookmarkOffset(entry, offset),
+      }));
+    },
+    [releaseMedia],
+  );
 
   const playOrFail = useCallback(() => {
     const audio = audioRef.current;
@@ -327,7 +339,7 @@ export function useChapterPlayer(
           request === playRequestRef.current &&
           !interruptedByPause(audio, error)
         )
-          failPlayback();
+          failPlayback(error);
       },
     );
   }, [failPlayback, observeClone, patch]);
@@ -344,11 +356,11 @@ export function useChapterPlayer(
       pendingSeekRef.current = seekTo;
       sourceIdRef.current = mediaId;
       try {
-        audio.src = convertFileSrc(mediaId, PROTOCOL);
+        audio.src = playbackSource(convertFileSrc(mediaId, PROTOCOL));
         audio.load();
         if (playing) playOrFail();
-      } catch {
-        failPlayback();
+      } catch (error) {
+        failPlayback(error);
       }
     },
     [failPlayback, playOrFail],
@@ -453,7 +465,7 @@ export function useChapterPlayer(
       });
       on("ended", advance);
       on("error", () => {
-        if (sessionRef.current) failPlayback();
+        if (sessionRef.current) failPlayback(element.error);
       });
       on("loadedmetadata", () => {
         if (pendingSeekRef.current != null) {
@@ -612,7 +624,11 @@ export function useChapterPlayer(
         const candidate = choice ? new Audio() : null;
         const wasMuted = candidate?.muted ?? false;
         if (candidate && choice) {
-          const started = await startMuted(candidate, mediaId, choice);
+          const { started, error } = await startMuted(
+            candidate,
+            mediaId,
+            choice,
+          );
           if (
             !started ||
             !isCurrentRequest() ||
@@ -620,7 +636,11 @@ export function useChapterPlayer(
             candidate.ended ||
             candidate.error
           ) {
-            if (isCurrentRequest()) reportPlaybackFailure(listening, "media");
+            if (isCurrentRequest()) {
+              if (!started || candidate.error)
+                reportPlaybackError(error ?? candidate.error, candidate);
+              reportPlaybackFailure(listening, "media");
+            }
             discardAudio(candidate);
             return false;
           }
@@ -628,7 +648,8 @@ export function useChapterPlayer(
         if (candidate && local > 0) {
           try {
             candidate.currentTime = local;
-          } catch {
+          } catch (error) {
+            reportPlaybackError(error, candidate);
             reportPlaybackFailure(listening, "media");
             discardAudio(candidate);
             return false;

@@ -59,6 +59,10 @@ macOS 调试构建与单元测试链接全部语音后端时，DWARF 展开表�
 
 排查本地章节任务时，先按 `run_id` 查 `chapter_audio_admission_conflict`，再查 `chapter_audio_recovered_unowned_runs` 和 `chapter_audio_recovery_retrying`。诊断 ZIP 失败查 `diagnostics_export_failed` 的 `stage` 和 `io_kind`。模型资源状态回执查 `model_update_unavailable`；LLM 请求使用 `http_request_id` 对齐 `llm_first_byte`、`llm_http_finished` 和 `llm_request_failed`，成功路径的时序由 `--verbose` 输出。
 
+桌面命令和事件从 Specta 导出。生成时由 [specta_export](../src-tauri/tests/specta_export.rs) 接入[共享 IPC 入口](../src/lib/ipc.ts)。新增拒绝码时在 [ipc-fault](../src/lib/ipc-fault.ts) 判定系统故障、预期结果或宿主已报，并补充正反例。普通调用方保留原有恢复逻辑，不要再为同一拒绝手工上报。全局事件订阅由共享入口处理，非 IPC 的已处理异常才调用 `reportFrontendFault`。浏览器 SDK 负责使用分析，桌面错误授权、队列和网络投递由宿主统一处理。
+
+宿主的业务故障使用[类型化分类](../src-tauri/src/telemetry/diagnostics/business.rs)或显式的 `tracing::error!(name: "host.固定分类", …)`。把报告放在能判断取消和终态的边界。已有独立报告的同一条本地日志才使用 `target: "reported"`，避免重复异常。通用层不读取动态字段，排查和验证见[覆盖表](posthog-release.md#覆盖范围与查找方式)。
+
 采用 Rust 官方推荐的新项目模块文件布局：`document.rs` 表示模块入口；出现实际子模块后，再增加 `document/normalize.rs` 等文件，由 `document.rs` 声明。避免仅为一个模块入口创建目录；本项目统一使用具名文件而非 `mod.rs`，便于编辑器定位。[模块文件指南](https://doc.rust-lang.org/stable/book/ch07-05-separating-modules-into-different-files.html)
 
 模块默认私有，仅为跨模块访问使用 `pub(crate)`，面向使用方的类型和函数通过 `lib.rs` 的 `pub use` 导出。有意提供模块命名空间时才用 `pub mod`，避免把内部文件布局提前变成公开 API。

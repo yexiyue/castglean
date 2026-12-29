@@ -49,16 +49,13 @@ pub(crate) async fn run(
             job.fail(&db, error)
                 .await
                 .map_err(|_| RunFailure::StorageFailed)?;
-            if !matches!(error, RunFailure::Cancelled)
+            // Direct analyses are reported by the owning run after the final
+            // cancellation check. An assistant tool can fail without ending its run.
+            if !job.direct
+                && !cancel.is_cancelled()
                 && let Some(app) = telemetry_app.as_ref()
             {
-                crate::telemetry::capture_error(
-                    app,
-                    "chapter_analysis_failed",
-                    serde_json::json!({
-                        "error_code": format!("{error:?}").to_ascii_lowercase(),
-                    }),
-                );
+                crate::telemetry::Failure::Analysis(error).capture(app);
             }
             return Err(error);
         }

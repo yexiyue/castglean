@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyEndpointType, sanitizeRoutePath } from "@/lib/telemetry";
+import { classifyEndpointType } from "@/lib/telemetry";
 import {
-  frontendExceptionProperties,
+  projectException,
   sanitizeErrorStack,
 } from "@/lib/telemetry-exception";
+import { sanitizeRoutePath } from "./telemetry-route";
 
 describe("telemetry privacy sanitization", () => {
   it("maps known static routes and redacts project IDs", () => {
@@ -64,39 +65,27 @@ describe("PostHog source map frames", () => {
     vi.stubGlobal("_posthogChunkIds", chunks);
     const error = new TypeError("private book");
     error.stack = `privateTitle@${other}:2:345\n@${url}:5:67`;
-    const capture = () => frontendExceptionProperties(error, "render_error");
-    expect(capture().$exception_list[0].stacktrace?.frames).toHaveLength(1);
+    const capture = () => projectException(error);
+    expect(capture().frames).toHaveLength(1);
     chunks[`@${other}:1:125\n@${url}:8:12`] = lazy;
     const result = capture();
     expect(JSON.stringify(result)).not.toMatch(/private|tauri:|assets\//);
-    expect(result.$exception_list).toEqual([
-      {
-        type: "TypeError",
-        value: "render_error",
-        mechanism: { handled: true, type: "render_error" },
-        stacktrace: {
-          type: "raw",
-          frames: [
-            {
-              platform: "web:javascript",
-              in_app: true,
-              filename: "index-Di1Pjebo.js",
-              lineno: 5,
-              colno: 67,
-              chunk_id: index,
-            },
-            {
-              platform: "web:javascript",
-              in_app: true,
-              filename: "voices.new-CWncrhDR.js",
-              lineno: 2,
-              colno: 345,
-              chunk_id: lazy,
-            },
-          ],
+    expect(result).toEqual({
+      error_type: "TypeError",
+      stack: null,
+      frames: [
+        {
+          lineno: 5,
+          colno: 67,
+          chunk_id: index,
         },
-      },
-    ]);
+        {
+          lineno: 2,
+          colno: 345,
+          chunk_id: lazy,
+        },
+      ],
+    });
   });
 
   it("limits WebView2 frames to the nearest eight, rejecting unregistered or foreign URLs", () => {
@@ -119,13 +108,34 @@ describe("PostHog source map frames", () => {
         (_, i) => `    at private (${url}:3:${i + 10})`,
       ),
     ].join("\n");
-    const report = frontendExceptionProperties(error, "script_error");
+    const report = projectException(error);
     expect(JSON.stringify(report)).not.toMatch(/private|123:45|tauri|file:/);
-    const frames = report.$exception_list[0].stacktrace?.frames;
+    const frames = report.frames;
     expect(frames?.map((f) => f.colno)).toEqual([
       17, 16, 15, 14, 13, 12, 11, 10,
     ]);
     expect(frames?.every((f) => f.chunk_id === index)).toBe(true);
+  });
+
+  it("does not lose exceptions when the injection registry cannot be read", () => {
+    vi.stubGlobal(
+      "_posthogChunkIds",
+      new Proxy(
+        {},
+        {
+          ownKeys() {
+            throw new Error("private");
+          },
+        },
+      ),
+    );
+    const error = new TypeError("private");
+    error.stack = " at private (tauri://localhost/assets/index-123.js:22:11)";
+    expect(projectException(error)).toEqual({
+      error_type: "TypeError",
+      frames: [],
+      stack: "<app>:22:11",
+    });
   });
 
   it("falls back to a fixed category when stack access throws or a rejection is plain text", () => {
@@ -135,11 +145,10 @@ describe("PostHog source map frames", () => {
       },
     });
     for (const reason of [error, "private"]) {
-      const report = frontendExceptionProperties(reason, "unhandled_rejection");
-      expect(report.$exception_list[0]).toEqual({
-        type: "Error",
-        value: "unhandled_rejection",
-        mechanism: { handled: false, type: "unhandled_rejection" },
+      expect(projectException(reason)).toEqual({
+        error_type: "Error",
+        frames: [],
+        stack: null,
       });
     }
   });

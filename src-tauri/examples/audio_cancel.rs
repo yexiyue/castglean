@@ -11,6 +11,7 @@ fn main() {
     use tauri::{WebviewUrl, WebviewWindowBuilder, http::Response};
 
     static READS: AtomicUsize = AtomicUsize::new(0);
+    static FAULTS: AtomicUsize = AtomicUsize::new(0);
     let mut context = tauri::generate_context!();
     context.config_mut().app.windows.clear();
     context.config_mut().identifier = "com.yexiyue.taletwill.audio-cancel-test".into();
@@ -25,17 +26,34 @@ fn main() {
                 ),
                 "/done" => {
                     let count = READS.load(Ordering::Relaxed);
-                    println!("Native audio requests served: {count}");
-                    ctx.app_handle().exit(if count > 500 { 0 } else { 1 });
+                    let faults = FAULTS.load(Ordering::Relaxed);
+                    println!(
+                        "Native audio requests served: {count}, correlated failures: {faults}"
+                    );
+                    ctx.app_handle()
+                        .exit(if count > 500 && faults == 1 { 0 } else { 1 });
                 }
-                _ => audio_protocol::dispatch(ctx.app_handle(), request, responder, |_, _| {
-                    READS.fetch_add(1, Ordering::Relaxed);
-                    Response::builder()
-                        .header("Content-Type", "audio/wav")
-                        .header("Cache-Control", "no-store")
-                        .body(vec![42; 65536])
-                        .unwrap()
-                }),
+                _ => audio_protocol::dispatch(
+                    ctx.app_handle(),
+                    request,
+                    responder,
+                    |_, playback, status| {
+                        if status == 500 && playback == Some(uuid::Uuid::from_u128(1)) {
+                            FAULTS.fetch_add(1, Ordering::Relaxed);
+                        }
+                    },
+                    |_, request| {
+                        if request.uri().path() == "/fault" {
+                            return audio_protocol::error_response(500);
+                        }
+                        READS.fetch_add(1, Ordering::Relaxed);
+                        Response::builder()
+                            .header("Content-Type", "audio/wav")
+                            .header("Cache-Control", "no-store")
+                            .body(vec![42; 65536])
+                            .unwrap()
+                    },
+                ),
             }
         })
         .setup(|app| {

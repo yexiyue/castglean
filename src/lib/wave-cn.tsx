@@ -19,7 +19,7 @@ export interface WavePlayerOptions {
   media: HTMLAudioElement;
   peaks: number[][];
   duration: number;
-  onError: () => void;
+  onError: (error: unknown) => void;
 }
 
 export function useWavePlayer({
@@ -31,7 +31,7 @@ export function useWavePlayer({
 }: WavePlayerOptions) {
   const reportError = useCallback(
     (error: unknown) => {
-      if (!interruptedByPause(media, error)) onError();
+      if (!interruptedByPause(media, error)) onError(error);
     },
     [media, onError],
   );

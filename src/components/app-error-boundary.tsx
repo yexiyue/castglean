@@ -1,9 +1,9 @@
 // 顶层渲染异常边界：记录进宿主日志并给用户一个可恢复的界面。
 
 import { useLingui } from "@lingui/react/macro";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { reportFrontendError } from "@/lib/frontend-log";
+import { reportFrontendFault } from "@/lib/frontend-log";
 
 interface Props {
   children: ReactNode;
@@ -42,8 +42,8 @@ export class AppErrorBoundary extends Component<Props, State> {
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    reportFrontendError(error, info.componentStack?.trim() ?? "render");
+  componentDidCatch(error: Error) {
+    reportFrontendFault("render_error", error);
   }
 
   render() {

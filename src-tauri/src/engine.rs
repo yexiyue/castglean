@@ -8,9 +8,11 @@ pub(crate) mod catalog;
 pub(crate) mod commands;
 pub(crate) mod config;
 pub(crate) mod cuda;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod cuda_client;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod cuda_protocol;
 #[cfg(any(windows, test))]
 mod cuda_runtime;
@@ -440,8 +442,8 @@ impl EngineState {
         } else {
             states.remove(&key);
         }
-        if let Err(error) = journal.save(&states, force) {
-            tracing::warn!(event = "download_checkpoint_failed", detail = %error);
+        if journal.save(&states, force).is_err() {
+            tracing::warn!(event = "download_checkpoint_failed");
         }
     }
     pub(crate) fn persist_resource_tasks(&self) -> anyhow::Result<()> {

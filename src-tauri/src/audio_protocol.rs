@@ -11,11 +11,20 @@ pub(crate) fn dispatch(
     app: &tauri::AppHandle,
     request: Request<Vec<u8>>,
     responder: tauri::UriSchemeResponder,
+    on_error: fn(&tauri::AppHandle, Option<uuid::Uuid>, u16),
     read: AudioReader,
 ) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let playback = request
+            .uri()
+            .query()
+            .and_then(|query| query.strip_prefix("playback="))
+            .and_then(|id| uuid::Uuid::parse_str(id).ok());
         let response = read(&app, request);
+        if response.status().is_server_error() {
+            on_error(&app, playback, response.status().as_u16());
+        }
         let deliver = move || responder.respond(response);
         #[cfg(target_os = "macos")]
         if app.run_on_main_thread(deliver).is_err() {

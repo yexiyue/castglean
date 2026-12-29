@@ -11,7 +11,7 @@ const ID: &str = "fixture-install";
 fn config(addr: &str) -> PostHogConfig {
     PostHogConfig {
         api_key: "fixture-key".into(),
-        capture_url: format!("http://{addr}/capture/"),
+        host: format!("http://{addr}"),
     }
 }
 

@@ -503,20 +503,15 @@ pub(crate) fn start(
                 view.progress = Some(progress);
             });
         });
+        let cancelled = cancel.load(Ordering::Relaxed);
         exports.update(&id, |v| match outcome {
             Ok(ms) => {
                 v.status = "succeeded".into();
                 v.progress = Some(1.0);
                 v.duration_ms = Some(ms);
             }
-            Err(_) => {
-                v.status = if cancel.load(Ordering::Relaxed) {
-                    "cancelled"
-                } else {
-                    "failed"
-                }
-                .into()
-            }
+            Err(_) if cancelled => v.status = "cancelled".into(),
+            Err(_) => v.status = "failed".into(),
         });
         if outcome.is_ok() {
             crate::telemetry::capture_analytics(
@@ -524,6 +519,8 @@ pub(crate) fn start(
                 "chapter_exported",
                 serde_json::json!({ "format": "wav" }),
             );
+        } else if !cancelled {
+            tracing::error!(name: "host.chapter_export_failed", event = "chapter_export_failed");
         }
     });
     Ok(Some(view))

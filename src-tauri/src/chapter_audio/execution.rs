@@ -49,15 +49,15 @@ trait UnitSynth {
         false
     }
 
-    async fn load(&mut self, _config: EngineConfig) -> Result<(), String> {
+    async fn load(&mut self, _config: EngineConfig) -> anyhow::Result<()> {
         Ok(())
     }
 
-    async fn select_loaded(&mut self, _config: &EngineConfig) -> Result<(), String> {
+    async fn select_loaded(&mut self, _config: &EngineConfig) -> anyhow::Result<()> {
         Ok(())
     }
 
-    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String>;
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm>;
 }
 
 #[cfg(test)]
@@ -65,7 +65,7 @@ struct EngineSynth<'a>(&'a Engine);
 
 #[cfg(test)]
 impl UnitSynth for EngineSynth<'_> {
-    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let (_tx, mut cancel) = watch::channel(false);
         synthesize_unit(
             self.0,
@@ -75,6 +75,7 @@ impl UnitSynth for EngineSynth<'_> {
             Default::default(),
         )
         .await
+        .map_err(anyhow::Error::msg)
     }
 }
 
@@ -194,20 +195,20 @@ impl ChapterSynth {
         }
     }
 
-    async fn close(&mut self) -> Result<(), String> {
+    async fn close(&mut self) -> anyhow::Result<()> {
         let active = Self::close_model(self.loaded.take()).await;
         let standby = Self::close_model(self.standby.take()).await;
         active.and(standby)
     }
 
-    async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> Result<(), String> {
+    async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> anyhow::Result<()> {
         match model {
             Some((_, LoadedModel::Local(mut engine, _, _))) => {
-                engine.close().await.map_err(|e| e.to_string())
+                engine.close().await.map_err(anyhow::Error::from)
             }
             #[cfg(any(windows, target_os = "linux"))]
             Some((_, LoadedModel::Cuda(mut client))) => {
-                client.terminate().await.map_err(|e| e.to_string())
+                client.terminate().await.map_err(anyhow::Error::from)
             }
             None => Ok(()),
         }
@@ -224,7 +225,7 @@ impl ChapterSynth {
         memory::available_bytes().is_some_and(|bytes| bytes >= minimum)
     }
 
-    async fn release_standby_under_pressure(&mut self) -> Result<(), String> {
+    async fn release_standby_under_pressure(&mut self) -> anyhow::Result<()> {
         if self.standby.is_some() && !self.has_headroom(CPU_CACHE_RESERVE) {
             self.fall_back_to_single("low_reserve");
             Self::close_model(self.standby.take()).await?;
@@ -232,24 +233,26 @@ impl ChapterSynth {
         Ok(())
     }
 
-    async fn open(&mut self, config: &EngineConfig) -> Result<LoadedModel, String> {
+    async fn open(&mut self, config: &EngineConfig) -> anyhow::Result<LoadedModel> {
         if *self.cancel.borrow() {
-            return Err("cancelled".into());
+            return Err(anyhow::anyhow!("cancelled"));
         }
         if crate::engine::catalog::text_revision(&self.registry, &config.backend, &config.model)
             .as_deref()
             != Some(&config.text_semantics)
         {
-            return Err("frozen model resources or text processing have changed".into());
+            return Err(anyhow::anyhow!(
+                "frozen model resources or text processing have changed"
+            ));
         }
         if config.device == InferenceDevice::Cuda {
             #[cfg(not(any(windows, target_os = "linux")))]
-            return Err("CUDA runtime unavailable".into());
+            return Err(anyhow::anyhow!("CUDA runtime unavailable"));
             #[cfg(any(windows, target_os = "linux"))]
             return tokio::select! {
                 loaded = crate::engine::cuda::load(&self.app, &config.model) =>
-                    loaded.map(Box::new).map(LoadedModel::Cuda).map_err(|e| e.to_string()),
-                _ = cancelled(&mut self.cancel) => Err("cancelled".into()),
+                    loaded.map(Box::new).map(LoadedModel::Cuda),
+                _ = cancelled(&mut self.cancel) => Err(anyhow::anyhow!("cancelled")),
             };
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
@@ -260,9 +263,7 @@ impl ChapterSynth {
         {
             self.load_count += 1;
         }
-        let mut engine = Engine::load(&self.registry, options, |_| {})
-            .await
-            .map_err(|e| e.to_string())?;
+        let mut engine = Engine::load(&self.registry, options, |_| {}).await?;
         let mut readback = false;
         let downloads = self.registry.downloads();
         if config.backend == "moss"
@@ -273,8 +274,7 @@ impl ChapterSynth {
             match talechime::load_cached_readback(Default::default(), downloads).await {
                 Ok(pair) => {
                     engine
-                        .set_verifier(std::rc::Rc::new(pair.review_insertions_and_deletions()))
-                        .map_err(|e| e.to_string())?;
+                        .set_verifier(std::rc::Rc::new(pair.review_insertions_and_deletions()))?;
                     readback = true;
                 }
                 Err(_) => tracing::debug!(event = "nano_cached_readback_unavailable"),
@@ -297,7 +297,7 @@ impl UnitSynth for ChapterSynth {
             .any(|(key, _)| key == config)
     }
 
-    async fn select_loaded(&mut self, config: &EngineConfig) -> Result<(), String> {
+    async fn select_loaded(&mut self, config: &EngineConfig) -> anyhow::Result<()> {
         if self.standby.as_ref().is_some_and(|(key, _)| key == config) {
             std::mem::swap(&mut self.loaded, &mut self.standby);
             tracing::debug!(event = "chapter_cpu_model_cache_hit", backend = %config.backend, model = %config.model);
@@ -305,7 +305,7 @@ impl UnitSynth for ChapterSynth {
         self.release_standby_under_pressure().await
     }
 
-    async fn load(&mut self, config: EngineConfig) -> Result<(), String> {
+    async fn load(&mut self, config: EngineConfig) -> anyhow::Result<()> {
         self.release_standby_under_pressure().await?;
         Self::close_model(self.standby.take()).await?;
         let cpu_pair = config.device == InferenceDevice::Cpu
@@ -332,7 +332,7 @@ impl UnitSynth for ChapterSynth {
         self.release_standby_under_pressure().await
     }
 
-    async fn synthesize(&mut self, utterance: Utterance<'_>) -> Result<Pcm, String> {
+    async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let continuous = utterance.continuous;
         let mut pcm = match self.loaded.as_mut().map(|(_, model)| model) {
             Some(LoadedModel::Local(engine, installed, readback)) => {
@@ -351,26 +351,28 @@ impl UnitSynth for ChapterSynth {
                 if let Some(seed) = self.benchmark_seed {
                     options.seed = talechime::SeedPolicy::Pinned(seed);
                 }
-                synthesize_unit(engine, installed, utterance, &mut self.cancel, options).await
+                synthesize_unit(engine, installed, utterance, &mut self.cancel, options)
+                    .await
+                    .map_err(anyhow::Error::msg)
             }
             #[cfg(any(windows, target_os = "linux"))]
             Some(LoadedModel::Cuda(client)) => {
                 // The GPU worker currently serves only Kokoro.
                 if utterance.reference.is_some() {
-                    return Err("CUDA cloning unavailable".into());
+                    return Err(anyhow::anyhow!("CUDA cloning unavailable"));
                 }
                 debug_assert!(utterance.style.is_none());
                 tokio::select! {
                     result = client.synthesize(
                         utterance.text.to_owned(), utterance.voice.to_owned(), continuous,
-                    ) => result.map_err(|error| error.to_string()),
+                    ) => result,
                     _ = cancelled(&mut self.cancel) => {
                         let _ = client.terminate().await;
-                        Err("cancelled".into())
+                        Err(anyhow::anyhow!("cancelled"))
                     }
                 }
             }
-            None => Err("no model loaded".into()),
+            None => Err(anyhow::anyhow!("no model loaded")),
         }?;
         if continuous {
             super::pauses::compact(&mut pcm);
@@ -456,10 +458,12 @@ async fn drive<S: UnitSynth>(
             settled: None,
         };
         let Some(slice) = text.get(unit.range_start as usize..unit.range_end as usize) else {
+            tracing::error!(name: "host.chapter_source_range_invalid", event = "chapter_source_range_invalid");
             notify(store::finish(db, run_id, fail(code::SOURCE, None).await).await?);
             return Ok(());
         };
         let Some(mut config) = store::unit_config(&run, &unit, chapter_start) else {
+            tracing::error!(name: "host.chapter_config_invalid", event = "chapter_config_invalid");
             notify(
                 store::finish(
                     db,
@@ -497,8 +501,21 @@ async fn drive<S: UnitSynth>(
             continue;
         }
         if let Err(detail) = selected {
+            if let Some(app) = app {
+                crate::telemetry::Failure::Load(
+                    &config.engine.backend,
+                    config.engine.device,
+                    &detail,
+                )
+                .capture(app);
+            }
             notify(
-                store::finish(db, run_id, fail(code::ENGINE, Some(brief(&detail))).await).await?,
+                store::finish(
+                    db,
+                    run_id,
+                    fail(code::ENGINE, Some(brief(&detail.to_string()))).await,
+                )
+                .await?,
             );
             return Ok(());
         }
@@ -538,9 +555,10 @@ async fn drive<S: UnitSynth>(
         let synth_ms = unit_started.elapsed().as_secs_f64() * 1000.0;
         let pcm = match result {
             Ok(pcm) => pcm,
-            Err(detail) if detail == "cancelled" && *cancel.borrow() => continue,
+            Err(_) if *cancel.borrow() => continue,
             Err(detail) => {
                 tracing::error!(
+                    target: "reported",
                     event = "unit_failed",
                     run_id,
                     unit = index,
@@ -548,21 +566,14 @@ async fn drive<S: UnitSynth>(
                     duration_ms = unit_started.elapsed().as_millis() as u64,
                 );
                 if let Some(app) = app {
-                    crate::telemetry::capture_error(
-                        app,
-                        "synthesis_failed",
-                        serde_json::json!({
-                            "backend": engine.backend,
-                            "device": engine.device.as_str(),
-                            "error_code": crate::telemetry::classify_synth_error(&detail),
-                        }),
-                    );
+                    crate::telemetry::Failure::Synthesis(&engine.backend, engine.device, &detail)
+                        .capture(app);
                 }
                 notify(
                     store::finish(
                         db,
                         run_id,
-                        fail(code::SYNTHESIS, Some(brief(&detail))).await,
+                        fail(code::SYNTHESIS, Some(brief(&detail.to_string()))).await,
                     )
                     .await?,
                 );
@@ -592,7 +603,7 @@ async fn drive<S: UnitSynth>(
             .await
             .inspect_err(|error| {
                 tracing::error!(
-                    event = "unit_persist_failed",
+                    target: "reported", event = "unit_persist_failed",
                     run_id,
                     unit = index,
                     error_code = %error,
@@ -691,6 +702,7 @@ async fn drive<S: UnitSynth>(
         .map(|unit| state.unit_path(run_id, u32::try_from(unit.index).unwrap_or_default()))
         .collect::<Vec<_>>();
     if produced.is_empty() {
+        tracing::warn!(name: "host.chapter_no_audio", event = "chapter_no_audio");
         notify(
             store::finish(
                 db,
@@ -767,7 +779,7 @@ async fn drive<S: UnitSynth>(
                 terminal(
                     ChapterAudioStatus::Failed,
                     Some(code::CONCAT),
-                    Some(brief(&detail)),
+                    Some(brief(&detail.to_string())),
                     settled,
                 ),
             )
@@ -851,10 +863,12 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
         })
         .await
         else {
+            tracing::error!(name: "host.chapter_source_unavailable", event = "chapter_source_unavailable");
             notify(store::finish(&db, &run_id, failed(code::SOURCE, None)).await?);
             return Ok(());
         };
         let Ok(registry) = engine_state.registry() else {
+            tracing::error!(name: "host.chapter_registry_failed", event = "chapter_registry_failed");
             notify(store::finish(&db, &run_id, failed(code::ENGINE, None)).await?);
             return Ok(());
         };
@@ -889,6 +903,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
     .await;
     let mut needs_recovery = false;
     if outcome.is_err() {
+        tracing::error!(name: "host.chapter_execution_failed", event = "chapter_execution_failed");
         match store::finish(
             &db,
             &run_id,

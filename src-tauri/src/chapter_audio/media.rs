@@ -15,7 +15,10 @@ fn open(state: &ChapterAudioState, path: &str) -> Result<std::fs::File, u16> {
         return Err(404);
     }
     // 身份已签发但文件被清理时如实返回 404，不回退到其他产物。
-    std::fs::File::open(state.media_path(id).ok_or(404u16)?).map_err(|_| 404)
+    std::fs::File::open(state.media_path(id).ok_or(404u16)?).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => 404,
+        _ => 500,
+    })
 }
 
 pub(crate) fn respond(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {

@@ -1,10 +1,12 @@
 import { Trans } from "@lingui/react/macro";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { LibrarySidebar } from "@/components/library-sidebar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { isCancellation } from "@/lib/cancellation";
+import { reportFrontendFault } from "@/lib/frontend-log";
 
 export function RouteNotFound() {
   return (
@@ -42,16 +44,23 @@ export function RoutePending() {
     </div>
   );
 }
-export function RouteFailure({ reset }: ErrorComponentProps) {
+export function RouteFailure({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const reported = useRef<unknown>(null);
+  useEffect(() => {
+    if (reported.current === error || isCancellation(error)) return;
+    reported.current = error;
+    reportFrontendFault("route_error", error);
+  }, [error]);
   async function retry() {
     setBusy(true);
     try {
       await router.invalidate();
       reset();
-    } catch {
-      /* Keep recovery controls available if retry also fails. */
+    } catch (cause) {
+      if (cause !== reported.current && !isCancellation(cause))
+        reportFrontendFault("route_error", cause);
     } finally {
       setBusy(false);
     }

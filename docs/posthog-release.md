@@ -7,6 +7,7 @@
 - GitHub 环境 `desktop-posthog-release` 仅允许 **标签** `v*`，不允许分支。由维护者配置部署限制并在 PostHog US 项目 `844644` 批准该仓库的 OIDC 信任，预设为 `environment=desktop-posthog-release`。授权 `error_tracking:write,annotation:write`，后者涵盖查重和回读。CI 不运行 `hog ci setup`，不需要个人 API 密钥。
 - 2026-12-27，仓库更名后，PostHog 的受信工作负载需要同时匹配仓库 ID `1406473259` 和全名 `yexiyue/taletwill`。名称不匹配时 OIDC 登录会失败，构建可能继续但没有源码映射。更名后必须在相同环境、相同权限下核对并更新仓库名，再检查新构建输出的映射数量与提交。已打包的 WebView 无法事后补注入。
 - 只有 `frontend` 和 `annotate` 两个任务申请 `id-token: write`，仅有仓库读取权限。签名环境、上传草稿和发布权限保持独立。两个任务会分别进入专用环境，配置人工审批时应考虑两次进入的时机。
+- 桌面宿主和 WebView 只用构建期的公开项目令牌（`phc_`）及不含用户信息、查询串和片段的 HTTPS 采集地址。宿主不读取运行时的项目配置或通用 `POSTHOG_API_KEY`、`POSTHOG_HOST`。发布脚本在上传映射前拒绝非空的非项目令牌。
 - 沿用仓库级公开变量 `VITE_PUBLIC_POSTHOG_KEY` 和 `VITE_PUBLIC_POSTHOG_HOST`。确认公开项目令牌属于上述项目，采集主机为美国区，留空默认使用 `https://us.i.posthog.com`。专用环境与两个签名环境须保持相同原始值，摘要会检查差异。hog 管理端使用 `https://us.posthog.com`。
 - [脚本](../scripts/posthog-release.py)通过 npx 固定使用 hog 1.3.4。客户端与 CLI 都使用 `package.json` 的名称 `taletwill` 和不含 `v` 的版本。标签必须匹配，检出提交必须等于 `GITHUB_SHA`，hog 从 GitHub Actions 上下文取仓库和提交。版本不拼接平台、构建号或 SHA。
 
@@ -46,3 +47,50 @@
 官网的首访提示与隐私页共用统计偏好，同意后才加载 SDK。首个浏览事件记在同意时所在的页面。忽略、拒绝和同意前的操作不进入漏斗，无法据此计算总访问量或同意率。对比首访提示上线前后的数据时，需考虑样本范围的变化。测试使用[本地拦截脚本](../website/scripts/stats.test.cjs)，不向生产项目注入测试事件。发布后新字段需等待真实使用数据。
 
 在桌面初始设置或「设置 → 通用」关闭匿名使用分析后，不再发送后续使用事件。错误报告单独开关。0.3.1 之后的开发版新增[首启补报](data-format.md)、完整录音版本与助手章节播放的识别、导入建档与草稿失败分段，并限制 SDK 自动附加字段。正文确认、暂停和重试的验证见[激活链路验收](../openspec/changes/complete-activation-funnels/validation.md)。已发布版本无法补写历史事件。
+
+## Rust 宿主故障排查
+
+0.3.3 之后的开发版在有项目配置且开启「自动错误报告」时启用。调试构建、环境禁用、偏好不可用和没有匿名安装标识时不投递。使用分析独立控制 `cuda_preference_result`、更新漏斗和播放行为。WebView 只投影受限字段，由宿主统一检查授权和投递。
+
+1. 在 [Error Tracking](https://us.posthog.com/project/844644/error_tracking) 按来源筛选 `source=rust_host` 或 `source=web_frontend`，并指定目标 `app_version`、`channel`。查看单次异常的 `fault`、`stage`、`reason` 和 `report_id`。宿主按代码位置或故障阶段与原因生成指纹。前端保留 JS 异常栈分组。
+2. 在 [Logs](https://us.posthog.com/project/844644/logs) 查服务 `taletwill`，按日志属性 `report_id` 找同次记录。普通 WARN 仅有日志。普通 ERROR 由 Rust 模块与源码行定位。受控故障使用业务分类。日志不传安装标识，两个目的地独立投递，允许单边缺失。
+3. CUDA 开关与已安装运行库自检失败查 `cuda_runtime_prepare_failed`。主动操作带 `requested_enabled`，自动探测带 `readiness_check=true`。初检未发现兼容设备或需要下载属于正常状态。先看 `stage` 和 `reason`，再看下表中当时可用的字段。缺失表示没有测到。
+
+| 阶段 | 核对字段及含义 |
+| --- | --- |
+| admission、driver | 操作冲突、查询是否成功、驱动主次版本、计算能力是否符合要求 |
+| runtime、download | 缓存命中、包序号（从 1 开始）、HTTP 状态、累计重试次数、已准备及复用字节、预期总量 |
+| verify、extract、publish | 大小与摘要、解压及目录发布失败；有系统错误码时记录数值 |
+| worker、probe | 启动、管道、超时、进程退出码、协议、自检和设备可用性 |
+| preference | 运行目录与开关写入或删除；探测成功不保证偏好能保存 |
+
+### 覆盖范围与查找方式
+
+| 出口 | Error Tracking 与 Logs 中的标识 | 边界 |
+| --- | --- | --- |
+| WebView | `frontend_error`，按 `category`、`error_type` 与路由模板查找 | 脚本、未处理 Promise、渲染、路由、播放、录音、克隆、导入、资源订阅与助手。异常最多附 8 个匹配已注入资源的 JS 帧，仅含分块 ID、行列号和固定元数据。无匹配时只保留脱敏行列号 |
+| IPC 与订阅 | `ipc_failed`、`subscription_failed` | `stage` 是已注册的命令或事件名。工程、导入、设置、模型、会话等按拒绝码分类，无参数和原始错误。Tauri 插件自有 IPC 不经过 Specta |
+| 媒体协议 | `audio_protocol_failed` | 章节和音色音频共用，服务端错误才报，清理后 404 和无效 Range 不报。用本机随机标识合并一次加载的多个 5xx 和播放器异常，保留最近 32 个失败标识，重新加载单独计数 |
+| 运行中断 | `webview_interrupted`、`app_exit_unconfirmed` | macOS 内容进程终止进入异常和日志。Windows 与 Linux 前台连续 3 次探测无响应、下次启动发现未确认退出都只记 WARN。退出标记不等同于崩溃 |
+| 启动 | `startup_failed`，按 `stage` 区分 storage、data_owner、database、llm 和其他初始化步骤 | 初始化应用状态前只读已保存的有效偏好，首次启动尚无身份时不能上报 |
+| 助手、章节分析、LLM 连接 | `assistant_run_failed`、`chapter_analysis_failed`、`llm_request_failed` | 助手直接分析以最终提交的任务状态为准。取消不报，工具内部独立失败在工具边界处理 |
+| 资源、引擎与合成 | `model_prepare_failed`、`engine_load_failed`、`synthesis_failed`、`model_verify_failed`、`engine_thread_unavailable` | CUDA 运行期看 `device=cuda`，按 `worker`、`load`、`synthesis` 等阶段查看原因。子进程异常退出可带 `worker_exit_code` |
+| 音色、章节、批量朗读与导出 | `voice_design_failed`、`voice_audition_failed`、`voice_transfer_failed`、`chapter_execution_failed`、`batch_interrupted`、`chapter_export_failed` 等 | 音色导入按任务报告磁盘、I/O 和服务不可用。批量朗读不为已报告的分析或生成终态重复建单 |
+| 更新、panic | `desktop_update_failed`、`app_panic_recovered` | 重启后仍运行原版本记作 `install/version_unchanged`。panic 依赖下次启动匹配授权与安装范围 |
+| 其他宿主 tracing | 显式静态名称，或 `rust_host_error`、`rust_host_warning`，带模块与源码行 | WARN 仅进 Logs。排除前端、第三方库、遥测自身、panic 钩子和已有专门报告的信号 |
+
+命名业务错误、异常和日志来自同一份受限字段，使用相同的 `report_id`。用户撤权或切换身份时清空对应队列，取消尚未完成的请求。服务端已接收的记录无法撤回。原始错误、动态日志字段、任意模型名、正文、音频、路径和凭据不上传。诊断服务的 HTTP 拒收与网络失败只写本地 `diagnostic_rejected`、`diagnostic_unreachable`，可按 `sink` 区分目的地。
+
+生成的命令在共享入口检查拒绝。专报命令到达宿主前的可识别传输故障仍走 IPC 诊断。对同一 Promise 直接去重，对继续冒泡的同一对象或已知 IPC 字符串错误码使用 1 秒窗口。新命令调用独立记录。异步转抛过晚可能重复，窗口内其他代码独立抛出同一字符串可能被合并。
+
+预期的输入校验、用户取消和历史状态重读不生成异常。无法可靠区分的自由文本、IPC 本身失联、未再次启动或日志目录不可写时，远端可能没有记录。队列拥塞、离线及进程快速退出也可能丢失报告。排查历史版本须使用对应安装的「设置 → 关于 → 导出诊断信息」。
+
+[异常投递约定](https://posthog.com/docs/error-tracking/installation/manual)和 [OTLP HTTP 接入](https://posthog.com/docs/logs/installation/rust)分别对应现有项目的 `/capture/` 与 `/i/v1/logs`。请使用隔离项目验收入库，逐项核查授权开关、分组及明细。不要向生产项目制造故障。
+
+### 线上稳定性规则
+
+2026-12-29 更新[稳定性看板](https://us.posthog.com/project/844644/dashboard/2562425)中前端、模型准备两个明细及下列两个告警查询。均为滚动一小时，命名事件和对应异常按 `report_id` 去重，无该字段的历史记录按事件 UUID 计数。各组独立判定，勿把播放行为、前端媒体异常和宿主协议故障的计数相加作为受影响人数。
+
+- [前端、模型、播放和宿主](https://us.posthog.com/project/844644/insights/RVrym5hl)每组 2 次。前端按类别和异常类型，模型按后端和原因，其他宿主故障按故障、阶段、原因及可用行号分组，包括 CUDA 和 IPC。
+- [合成、引擎、分析、助手和大模型](https://us.posthog.com/project/844644/insights/dea0EJM6)每组 3 次。合成和引擎按后端，其余按错误码。
+- [panic 恢复](https://us.posthog.com/project/844644/insights/xjQIrPIN)保持每版本 1 次。未确认退出和探测超时不进入崩溃统计。

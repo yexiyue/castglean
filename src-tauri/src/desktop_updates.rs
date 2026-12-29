@@ -144,7 +144,13 @@ fn publish(
 fn phase(app: &AppHandle, phase: UpdatePhase) {
     publish(app, phase, None, |_| {});
 }
-fn failure(app: &AppHandle, next: UpdatePhase, p: UpdateProblem, origin: &str, reason: &str) {
+fn failure(
+    app: &AppHandle,
+    next: UpdatePhase,
+    p: UpdateProblem,
+    origin: &str,
+    reason: &'static str,
+) {
     let snapshot = desktop_update_status(app.clone());
     let stage = match p {
         UpdateProblem::Signature => "verify",
@@ -157,6 +163,7 @@ fn failure(app: &AppHandle, next: UpdatePhase, p: UpdateProblem, origin: &str, r
             return;
         }
     };
+    crate::telemetry::report_update(app, stage, reason);
     history::event(
         app,
         snapshot.offer.as_ref().map(|o| o.version.as_str()),
@@ -174,6 +181,9 @@ pub(crate) fn start(app: &AppHandle) {
             }
             let outcome = history::recover(&app);
             let mut h = history::History::get(&app);
+            if outcome == Some(false) {
+                crate::telemetry::report_update(&app, "install", "version_unchanged");
+            }
             if outcome == Some(true) {
                 if let Ok(dir) = cache::root(&app) {
                     cache::clear(&dir);
@@ -227,8 +237,20 @@ async fn check(app: &AppHandle, automatic: bool) {
         s.pending = pending;
     });
     let result = async {
-        let update = app
-            .updater_builder()
+        let builder = app.updater_builder();
+        // The Windows installer calls process::exit directly. Replacing the
+        // plugin hook must preserve its normal Tauri cleanup.
+        #[cfg(windows)]
+        let builder = {
+            let app = app.clone();
+            builder.on_before_exit(move || {
+                // ShellExecuteW can still fail after this hook. Keep the
+                // window close guard active until the process actually exits.
+                crate::telemetry::finish_run(&app);
+                app.cleanup_before_exit();
+            })
+        };
+        let update = builder
             .timeout(Duration::from_secs(25))
             .version_comparator(|current, release| {
                 release.version > current
@@ -568,6 +590,10 @@ pub(crate) async fn desktop_update_install(
     .await
     .unwrap_or(Err(UpdateProblem::Install));
     if let Err(p) = result {
+        #[cfg(windows)]
+        if matches!(p, UpdateProblem::Install) {
+            crate::telemetry::resume_after_installer_failure(app);
+        }
         history::abort(app);
         let (next, origin, why) = match p {
             UpdateProblem::Signature => (Available, "cache", "signature"),

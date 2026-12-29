@@ -26,7 +26,7 @@ pub(crate) struct LoggingState {
 }
 
 /// Report through the console before a tracing subscriber is available.
-pub(crate) fn startup_error(message: impl std::fmt::Display) {
+pub(crate) fn startup_error(message: &'static str) {
     eprintln!("{message}");
 }
 
@@ -35,14 +35,19 @@ pub(crate) fn startup_error(message: impl std::fmt::Display) {
 pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
     let verbose = std::env::args().any(|arg| arg == "--verbose" || arg == "-v");
     let filter = tracing_subscriber::EnvFilter::new(if verbose { "debug" } else { "info" });
-    let log_dir = app.path().app_log_dir();
-    match log_dir {
-        Ok(dir) => {
-            std::fs::create_dir_all(&dir)?;
-            let appender = retention::production(dir.clone(), RETAIN_BYTES, RETAIN_DAYS)?;
+    let layer = crate::telemetry::HostLayer::default();
+    app.manage(layer.clone());
+    let files = || -> anyhow::Result<_> {
+        let dir = app.path().app_log_dir()?;
+        std::fs::create_dir_all(&dir)?;
+        let appender = retention::production(dir.clone(), RETAIN_BYTES, RETAIN_DAYS)?;
+        Ok((dir, appender))
+    };
+    match files() {
+        Ok((dir, appender)) => {
             let (writer, guard) = tracing_appender::non_blocking(appender);
-            apply(filter, Some(writer));
-            install_panic_hook(dir.clone());
+            apply(filter, Some(writer), layer.clone());
+            install_panic_hook(Some(dir.clone()), layer);
             app.manage(LoggingState {
                 _guard: guard,
                 log_dir: dir,
@@ -50,8 +55,9 @@ pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
         }
         Err(error) => {
             // 无日志目录（权限/平台异常）：退化为仅 stdout，不阻塞应用。
-            apply(filter, None);
-            eprintln!("log directory unavailable, falling back to stdout only: {error}");
+            apply(filter, None, layer.clone());
+            install_panic_hook(None, layer);
+            return Err(error);
         }
     }
     tracing::info!(
@@ -69,6 +75,7 @@ pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
 fn apply(
     filter: tracing_subscriber::EnvFilter,
     writer: Option<tracing_appender::non_blocking::NonBlocking>,
+    layer: crate::telemetry::HostLayer,
 ) {
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -78,9 +85,9 @@ fn apply(
             let layered = builder.with_writer(writer).with_ansi(false).finish();
             #[cfg(debug_assertions)]
             let layered = layered.with(tracing_subscriber::fmt::layer());
-            layered.init();
+            layered.with(layer).init();
         }
-        None => builder.init(),
+        None => builder.finish().with(layer).init(),
     }
 }
 
@@ -90,12 +97,15 @@ fn panic_record(location: Option<&std::panic::Location<'_>>) -> String {
     format!("panic (payload omitted), line {line}")
 }
 
-fn install_panic_hook(log_dir: PathBuf) {
+fn install_panic_hook(log_dir: Option<PathBuf>, layer: crate::telemetry::HostLayer) {
     std::panic::set_hook(Box::new(move |info| {
         let record = panic_record(info.location());
+        layer.save_panic(info.location().map_or(0, |loc| loc.line()));
         tracing::error!(target: "panic", event = "panic", detail = %record);
         // Fixed-size, sanitized fallback survives abort when the queue cannot flush.
-        if let Err(error) = std::fs::write(log_dir.join(LAST_PANIC), record) {
+        if let Some(dir) = &log_dir
+            && let Err(error) = std::fs::write(dir.join(LAST_PANIC), record)
+        {
             tracing::warn!(target: "panic", kind = ?error.kind(), "panic fallback write failed");
         }
     }));
@@ -145,6 +155,16 @@ pub(crate) fn capture() -> (
 }
 
 #[cfg(test)]
+pub(crate) fn exercise_host_layer() {
+    tracing::info!("SECRET");
+    tracing::warn!(event = "SECRET", detail = "SECRET");
+    tracing::error!(name: "host.example_failed", event = "SECRET", error = "SECRET");
+    tracing::error!(target: "frontend", "SECRET");
+    tracing::error!(target: "panic", "SECRET");
+    tracing::error!(target: "reported", "SECRET");
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -153,7 +173,7 @@ mod tests {
         let Some(dir) = std::env::var_os("TALETWILL_PANIC_TEST_DIR") else {
             return;
         };
-        install_panic_hook(dir.into());
+        install_panic_hook(Some(dir.into()), Default::default());
         let _ = std::panic::catch_unwind(|| panic!("私人正文 sk-secret"));
     }
 

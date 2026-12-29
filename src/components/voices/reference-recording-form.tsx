@@ -656,7 +656,7 @@ export function ReferenceRecordingForm({
   };
   const dragging = useDragImport(() => {
     void handlePickAudio(true);
-  });
+  }, "clone_error");
   const removeWaiting = (item: QueuedRecording, use: boolean) => {
     const rest = waiting.filter((w) => w.clip.audio !== item.clip.audio);
     if (use) {

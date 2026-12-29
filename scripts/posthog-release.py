@@ -84,6 +84,9 @@ def process_maps(work, bundles, version):
 
 
 def prepare(version, commit):
+    key = os.getenv("VITE_PUBLIC_POSTHOG_KEY", "").strip()
+    if key and not re.fullmatch(r"phc_[A-Za-z0-9_]+", key):
+        raise SystemExit("Refusing to package a non-project PostHog key")
     # Process a copy so even an interrupted inject never leaves half-patched JS in dist.
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
@@ -92,7 +95,7 @@ def prepare(version, commit):
         bundles = [path.relative_to(DIST) for path in DIST.rglob("*.js")
                    if path.with_suffix(".js.map").is_file()]
         try:
-            if not bundles or not os.environ.get("VITE_PUBLIC_POSTHOG_KEY", "").strip():
+            if not bundles or not key:
                 raise RuntimeError("No client configuration or bundles")
             for js in bundles:
                 (work / js).parent.mkdir(parents=True, exist_ok=True)

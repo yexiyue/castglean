@@ -11,6 +11,7 @@ import {
 } from "@/lib/bindings";
 import { pauseChapterPlayback } from "@/lib/chapter-playback";
 import { durationBucket } from "@/lib/clone-analytics";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import {
   currentCloneEpoch,
   type FrontendAnalyticsEvents,
@@ -216,6 +217,10 @@ export function ReferenceRecorder({
           recordingEvent(consent, "voice_recording_started", { script: kind });
         }
         if (!received && performance.now() - opened > 6000) {
+          reportFrontendFault(
+            "recording_error",
+            new Error("recording_timeout"),
+          );
           setError(t`未收到声音，请检查麦克风权限和输入设备。`);
           await finish(false, "device");
           return;
@@ -224,6 +229,11 @@ export function ReferenceRecorder({
         if (!state.paused)
           setLevels((old) => [...old.slice(-55), state.peak ?? 0]);
         if (state.finished) {
+          if (state.interrupted)
+            reportFrontendFault(
+              "recording_error",
+              new Error("recording_interrupted"),
+            );
           setError(
             state.interrupted
               ? t`设备已断开，请回听已录制的部分。`

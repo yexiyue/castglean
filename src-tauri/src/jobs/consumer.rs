@@ -22,7 +22,11 @@ fn spawn_consumer(
         .build(|job: RunJob, runtime: Data<Arc<Runtime>>| async move {
             let task = job.clone();
             if let Err(error) = runtime.handle(job).await {
-                tracing::warn!(event = "ai_queue_handler_failed", ?task, error_code = %error);
+                if matches!(error, crate::ai::AiError::StorageFailed) {
+                    tracing::error!(name: "host.ai_queue_storage_failed", "queue handler storage failed");
+                } else {
+                    tracing::warn!(event = "ai_queue_handler_failed", ?task, error_code = %error);
+                }
             }
         });
     workers.spawn(worker.run());

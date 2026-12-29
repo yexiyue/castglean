@@ -1,4 +1,5 @@
 //! Private runtime files identified by a fixed NVIDIA release manifest.
+use super::cuda::diagnostics::{Download, Fault};
 use anyhow::{Context, ensure};
 use rig_reqwest::reqwest::{self, StatusCode, header};
 use serde::Deserialize;
@@ -81,10 +82,22 @@ impl RuntimeAssets {
     pub(crate) async fn prepare(
         &self,
         root: &Path,
+        facts: &mut Download,
         progress: impl Fn(u64),
     ) -> anyhow::Result<PathBuf> {
+        const DIRECTORY: Fault = Fault::new("runtime", "directory_failed");
+        const LOCK: Fault = Fault::new("runtime", "lock_failed");
+        const CLIENT: Fault = Fault::new("download", "client_failed");
+        const MANIFEST: Fault = Fault::new("runtime", "invalid_manifest");
+        const EXTRACT: Fault = Fault::new("extract", "archive_failed");
+        const VERIFY: Fault = Fault::new("verify", "invalid_runtime");
+        const PUBLISH: Fault = Fault::new("publish", "replace_failed");
+        *facts = Download {
+            total_bytes: self.download_size(),
+            ..Default::default()
+        };
         let runtime = root.join(&self.version);
-        async_fs::create_dir_all(root).await?;
+        async_fs::create_dir_all(root).await.context(DIRECTORY)?;
         let lock_path = root.join("prepare.lock");
         let lock = spawn_blocking(move || -> anyhow::Result<File> {
             let lock = OpenOptions::new()
@@ -96,9 +109,13 @@ impl RuntimeAssets {
                 .context("CUDA preparation is already active")?;
             Ok(lock)
         })
-        .await??;
-        if self.verify_installed(runtime.clone()).await.is_ok() {
-            progress(self.download_size());
+        .await
+        .context(LOCK)?
+        .context(LOCK)?;
+        let installed = self.verify_installed(runtime.clone()).await.is_ok();
+        facts.cache_hit = Some(installed);
+        if installed {
+            progress(facts.total_bytes);
             return Ok(runtime);
         }
         let client = reqwest::Client::builder()
@@ -114,36 +131,30 @@ impl RuntimeAssets {
                     attempt.error("unexpected CUDA download redirect")
                 }
             }))
-            .build()?;
-        let mut received = 0;
+            .build()
+            .context(CLIENT)?;
         let mut downloads = Vec::with_capacity(self.packages.len());
-        for package in &self.packages {
-            let archive_name = package
-                .path
-                .rsplit('/')
-                .next()
-                .context("CUDA archive name")?;
+        for (index, package) in self.packages.iter().enumerate() {
+            facts.package_index = Some(index + 1);
+            let archive_name = package.path.rsplit('/').next().context(MANIFEST)?;
             let download_path = root.join(format!("{archive_name}.partial"));
             let url = format!("https://{NVIDIA_HOST}/compute/cuda/redist/{}", package.path);
-            download(&client, &url, package, &download_path, |bytes| {
-                progress(received + bytes)
-            })
-            .await?;
+            download(&client, &url, package, &download_path, facts, &progress).await?;
             downloads.push((package.clone(), download_path));
-            received += package.size;
-            progress(received);
+            progress(facts.received_bytes);
         }
+        facts.package_index = None;
         let assets = self.clone();
         let root = root.to_owned();
         spawn_blocking(move || {
             // Keep the lock until extraction and publication finish, even if the caller goes away.
             let _lock = lock;
-            let staged = tempfile::tempdir_in(root)?;
+            let staged = tempfile::tempdir_in(root).context(EXTRACT)?;
             for (package, archive) in &downloads {
-                extract(package, archive, staged.path())?;
+                extract(package, archive, staged.path()).context(EXTRACT)?;
             }
-            assets.verified(staged.path())?;
-            publish(&staged, &runtime)?;
+            assets.verified(staged.path()).context(VERIFY)?;
+            publish(&staged, &runtime).context(PUBLISH)?;
             for (_, archive) in downloads {
                 if let Err(error) = fs::remove_file(archive)
                     && error.kind() != std::io::ErrorKind::NotFound
@@ -153,7 +164,8 @@ impl RuntimeAssets {
             }
             Ok(runtime)
         })
-        .await?
+        .await
+        .context(EXTRACT)?
     }
 }
 
@@ -178,7 +190,30 @@ async fn verify_archive(path: &Path, package: &Package) -> anyhow::Result<()> {
     let path = path.to_owned();
     let size = package.size;
     let digest = package.sha256.clone();
-    spawn_blocking(move || verify(&path, size, &digest)).await?
+    const CHECK: Fault = Fault::new("verify", "archive_task_failed");
+    spawn_blocking(move || verify(&path, size, &digest))
+        .await
+        .context(CHECK)?
+}
+
+fn download_error(error: reqwest::Error) -> anyhow::Error {
+    const TIMEOUT: Fault = Fault::new("download", "timeout");
+    const REDIRECT: Fault = Fault::new("download", "redirect_rejected");
+    const CONNECT: Fault = Fault::new("download", "connect_failed");
+    const HTTP: Fault = Fault::new("download", "http_error");
+    const NETWORK: Fault = Fault::new("download", "transfer_failed");
+    let kind = if error.is_timeout() {
+        TIMEOUT
+    } else if error.is_redirect() {
+        REDIRECT
+    } else if error.is_connect() {
+        CONNECT
+    } else if error.is_status() {
+        HTTP
+    } else {
+        NETWORK
+    };
+    anyhow::Error::new(error).context(kind)
 }
 
 async fn download(
@@ -186,46 +221,58 @@ async fn download(
     url: &str,
     package: &Package,
     staged: &Path,
+    facts: &mut Download,
     progress: impl Fn(u64),
 ) -> anyhow::Result<()> {
+    const FILE: Fault = Fault::new("download", "file_failed");
+    const RANGE: Fault = Fault::new("download", "invalid_range");
+    const SHORT: Fault = Fault::new("download", "short_response");
+    let previous = facts.received_bytes;
     let metadata = async_fs::symlink_metadata(staged).await;
     let mut received = match metadata {
         Ok(metadata) => {
-            ensure!(
-                metadata.is_file() && !metadata.is_symlink(),
-                "invalid partial path"
-            );
+            ensure!(metadata.is_file() && !metadata.is_symlink(), FILE);
             metadata.len()
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(anyhow::Error::new(error).context(FILE)),
     };
     if received == package.size && verify_archive(staged, package).await.is_ok() {
+        facts.received_bytes += received;
+        facts.reused_bytes += received;
         return Ok(());
     }
     if received >= package.size {
         received = 0;
     }
+    facts.reused_bytes += received;
+    facts.received_bytes += received;
     let mut file = async_fs::OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(received == 0)
         .open(staged)
-        .await?;
-    file.seek(io::SeekFrom::Start(received)).await?;
-    progress(received);
+        .await
+        .context(FILE)?;
+    file.seek(io::SeekFrom::Start(received))
+        .await
+        .context(FILE)?;
+    progress(facts.received_bytes);
     let mut attempts = 0;
     while received < package.size {
         let end = (received + RANGE_SIZE).min(package.size) - 1;
         let expected = format!("bytes {received}-{end}/{}", package.size);
         let result: anyhow::Result<()> = async {
-            let mut response = client
+            facts.http_status = None;
+            let response = client
                 .get(url)
                 .header(header::ACCEPT_ENCODING, "identity")
                 .header(header::RANGE, format!("bytes={received}-{end}"))
                 .send()
-                .await?
-                .error_for_status()?;
+                .await
+                .map_err(download_error)?;
+            facts.http_status = Some(response.status().as_u16());
+            let mut response = response.error_for_status().map_err(download_error)?;
             let matches_range = response.status() == StatusCode::PARTIAL_CONTENT
                 && response
                     .headers()
@@ -234,35 +281,40 @@ async fn download(
                     == Some(expected.as_str());
             let complete =
                 response.status() == StatusCode::OK && received == 0 && end + 1 == package.size;
-            ensure!(matches_range || complete, "invalid CUDA download range");
-            while let Some(chunk) = response.chunk().await? {
+            ensure!(matches_range || complete, RANGE);
+            while let Some(chunk) = response.chunk().await.map_err(download_error)? {
                 let next = received + chunk.len() as u64;
-                ensure!(next <= end + 1, "CUDA archive exceeded pinned range");
-                file.write_all(&chunk).await?;
+                ensure!(next <= end + 1, RANGE);
+                file.write_all(&chunk).await.context(FILE)?;
                 received = next;
-                progress(received);
+                facts.received_bytes = previous + received;
+                progress(facts.received_bytes);
             }
-            ensure!(received == end + 1, "partial CUDA response");
+            ensure!(received == end + 1, SHORT);
             Ok(())
         }
         .await;
         match result {
             Ok(()) => attempts = 0,
             Err(error) => {
-                file.set_len(received).await?;
-                file.seek(io::SeekFrom::Start(received)).await?;
+                file.set_len(received).await.context(FILE)?;
+                file.seek(io::SeekFrom::Start(received))
+                    .await
+                    .context(FILE)?;
                 attempts += 1;
                 if attempts == 3 {
                     return Err(error);
                 }
+                facts.retry_count += 1;
                 tokio::time::sleep(Duration::from_secs(attempts)).await;
             }
         }
     }
-    file.sync_all().await?;
+    facts.http_status = None;
+    file.sync_all().await.context(FILE)?;
     drop(file);
     if let Err(error) = verify_archive(staged, package).await {
-        async_fs::remove_file(staged).await?;
+        async_fs::remove_file(staged).await.context(FILE)?;
         return Err(error);
     }
     Ok(())
@@ -294,18 +346,18 @@ fn extract(package: &Package, archive: &Path, destination: &Path) -> anyhow::Res
 }
 
 fn verify(path: &Path, size: u64, digest: &str) -> anyhow::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
+    const INVALID: Fault = Fault::new("verify", "invalid_file");
+    const CHECKSUM: Fault = Fault::new("verify", "checksum_mismatch");
+    const READ: Fault = Fault::new("verify", "read_failed");
+    let metadata = fs::symlink_metadata(path).context(READ)?;
     ensure!(
         metadata.is_file() && !metadata.is_symlink() && metadata.len() == size,
-        "unexpected CUDA file size or type"
+        INVALID
     );
-    let mut file = File::open(path)?;
+    let mut file = File::open(path).context(READ)?;
     let mut sha = Sha256::new();
-    io::copy(&mut file, &mut sha)?;
-    ensure!(
-        format!("{:x}", sha.finalize()) == digest,
-        "CUDA checksum mismatch"
-    );
+    io::copy(&mut file, &mut sha).context(READ)?;
+    ensure!(format!("{:x}", sha.finalize()) == digest, CHECKSUM);
     Ok(())
 }
 
@@ -367,14 +419,117 @@ mod tests {
             .timeout(Duration::from_secs(10))
             .build()?;
 
-        download(&client, &url, &package, &partial, |received| {
+        let mut facts = Download::default();
+        download(&client, &url, &package, &partial, &mut facts, |received| {
             if received == 4 {
                 let _ = received_prefix.send(());
             }
         })
         .await?;
+        assert_eq!(facts.retry_count, 1);
+        assert_eq!(facts.received_bytes, 6);
+        assert_eq!(facts.reused_bytes, 2);
+        assert_eq!(facts.http_status, None);
         assert_eq!(fs::read(partial)?, b"abcdef");
         server.join().expect("test HTTP server")?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn range_and_checksum_failures_keep_distinct_diagnostics() -> anyhow::Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}/private", listener.local_addr()?);
+        let server = std::thread::spawn(move || -> io::Result<()> {
+            for range in ["0-1", "0-1", "0-1", "2-3"] {
+                let (mut stream, _) = listener.accept()?;
+                stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+                for line in BufReader::new(&mut stream).lines() {
+                    if line?.is_empty() {
+                        break;
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {range}/4\r\nContent-Length: 2\r\nConnection: close\r\n\r\ncd"
+                )?;
+            }
+            Ok(())
+        });
+        let directory = tempfile::tempdir()?;
+        let partial = directory.path().join("archive.partial");
+        fs::write(&partial, b"ab")?;
+        let package = Package {
+            path: String::new(),
+            size: 4,
+            sha256: format!("{:x}", Sha256::digest(b"bad!")),
+            files: vec![],
+        };
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()?;
+        let mut facts = Download::default();
+        let error = download(&client, &url, &package, &partial, &mut facts, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(
+            Fault::classify(&error),
+            Fault::new("download", "invalid_range")
+        );
+        assert_eq!((facts.retry_count, facts.http_status), (2, Some(206)));
+        assert_eq!((facts.received_bytes, facts.reused_bytes), (2, 2));
+        let mut facts = Download::default();
+        let error = download(&client, &url, &package, &partial, &mut facts, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(
+            Fault::classify(&error),
+            Fault::new("verify", "checksum_mismatch")
+        );
+        assert_eq!((facts.received_bytes, facts.reused_bytes), (4, 2));
+        assert!(!partial.exists());
+        server.join().expect("test HTTP server")?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cached_archive_failure_is_not_a_download_failure() -> anyhow::Result<()> {
+        let root = tempfile::tempdir()?;
+        fs::write(root.path().join("fixture.partial"), b"test")?;
+        let assets = RuntimeAssets {
+            version: "fixture".into(),
+            packages: vec![Package {
+                path: "fixture".into(),
+                size: 4,
+                sha256: format!("{:x}", Sha256::digest(b"test")),
+                files: vec![],
+            }],
+        };
+        let mut facts = Download::default();
+        let error = assets
+            .prepare(root.path(), &mut facts, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(
+            Fault::classify(&error),
+            Fault::new("extract", "archive_failed")
+        );
+        assert_eq!(facts.cache_hit, Some(false));
+        assert_eq!((facts.received_bytes, facts.reused_bytes), (4, 4));
+        assert_eq!(facts.retry_count, 0);
+
+        // A directory in place of the partial file fails before any network request.
+        fs::remove_file(root.path().join("fixture.partial"))?;
+        fs::create_dir(root.path().join("fixture.partial"))?;
+        let error = assets
+            .prepare(root.path(), &mut facts, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(
+            Fault::classify(&error),
+            Fault::new("download", "file_failed")
+        );
+        assert_eq!(facts.package_index, Some(1));
         Ok(())
     }
 
@@ -401,7 +556,14 @@ mod tests {
         fs::create_dir(&runtime)?;
         fs::write(runtime.join("fixture.dll"), b"test")?;
 
-        assert_eq!(assets.prepare(root.path(), |_| {}).await?, runtime);
+        let mut facts = Download::default();
+        assert_eq!(
+            assets.prepare(root.path(), &mut facts, |_| {}).await?,
+            runtime
+        );
+        assert_eq!(facts.cache_hit, Some(true));
+        assert_eq!(facts.received_bytes, 0);
+        assert_eq!(facts.total_bytes, 4);
         fs::write(runtime.join("fixture.dll"), b"fail")?;
         assert!(assets.verify_installed(runtime).await.is_err());
         Ok(())

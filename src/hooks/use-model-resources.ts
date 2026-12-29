@@ -3,6 +3,8 @@ import { Channel, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ModelResourceMessage, ModelResourceUpdate } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
+import { isCancellation } from "@/lib/cancellation";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import {
   displayModel,
   type ModelEntry,
@@ -86,7 +88,15 @@ function readResources(cacheChanged: boolean): Promise<void> {
       if (current !== generation) return;
     }
     const latest = new Map<string, ModelResourceUpdate>();
-    const channel = new Channel<ModelResourceMessage>();
+    let channel: Channel<ModelResourceMessage>;
+    try {
+      channel = new Channel<ModelResourceMessage>();
+    } catch (error) {
+      if (!isCancellation(error))
+        reportFrontendFault("model_subscription_error", error);
+      publish({ loading: false, error: "resource_read_failed" });
+      return;
+    }
     channel.onmessage = (message) => {
       if (message.type === "inventory") {
         if (current !== generation || !state.loading) return;
@@ -147,10 +157,10 @@ function readResources(cacheChanged: boolean): Promise<void> {
     } catch {
       if (current === generation)
         publish({ loading: false, error: "resource_read_failed" });
-    } finally {
-      if (current === generation) pending = null;
     }
-  })();
+  })().finally(() => {
+    if (current === generation) pending = null;
+  });
   return pending;
 }
 /** Voice pickers default to speech. All scopes share one host subscription. */

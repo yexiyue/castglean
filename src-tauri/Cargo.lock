@@ -1446,96 +1446,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "taletwill"
-version = "0.3.3"
-dependencies = [
- "ag-ui",
- "anyhow",
- "apalis",
- "apalis-sqlite",
- "bevy_app",
- "bevy_ecs",
- "taletwill-emotion",
- "taletwill-voice-analysis",
- "chrono",
- "cpal",
- "encoding_rs",
- "flacenc",
- "fs2",
- "futures-util",
- "hound",
- "keyring",
- "libc",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "regex",
- "rig-agent",
- "rig-basics",
- "rig-cassette",
- "rig-core",
- "rig-ecs",
- "rig-harness",
- "rig-memory",
- "rig-reqwest",
- "rusty_mp3",
- "schemars 1.2.3",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "specta",
- "specta-typescript",
- "symphonia 0.5.5",
- "sysinfo",
- "talechime",
- "talechime-ort",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-mcp-bridge",
- "tauri-plugin-opener",
- "tauri-plugin-snap-layout",
- "tauri-plugin-updater",
- "tauri-specta",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "url",
- "uuid",
- "vorbis-enc",
- "windows-registry",
- "zip",
-]
-
-[[package]]
-name = "taletwill-emotion"
-version = "0.1.0"
-dependencies = [
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.24",
- "tokenizers 0.22.2",
-]
-
-[[package]]
-name = "taletwill-voice-analysis"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "hound",
- "rsworld-sys",
- "rustfft",
- "talechime-ort",
-]
-
-[[package]]
 name = "cbc"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6011,6 +5921,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "opentelemetry"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0142c63252a9e054e68a4c61a5778f7b14f576274d593f8ce883d191a099682"
+dependencies = [
+ "js-sys",
+]
+
+[[package]]
+name = "opentelemetry-proto"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56d658ba1faf63f7b9c492cfbe6e0ec365440a16132d3270c1065f7b33f1b638"
+dependencies = [
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "prost",
+]
+
+[[package]]
+name = "opentelemetry_sdk"
+version = "0.32.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b59f80e1ac4d5ff7a2db8fb6c80badb7f0f3f858211fba08dd9aaec750894f9"
+dependencies = [
+ "futures-channel",
+ "futures-executor",
+ "futures-util",
+ "opentelemetry",
+ "portable-atomic",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6531,6 +6475,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools 0.15.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -9492,6 +9459,98 @@ dependencies = [
  "serde_json",
  "tokenizers 1.0.1",
  "tracing",
+]
+
+[[package]]
+name = "taletwill"
+version = "0.3.3"
+dependencies = [
+ "ag-ui",
+ "anyhow",
+ "apalis",
+ "apalis-sqlite",
+ "bevy_app",
+ "bevy_ecs",
+ "chrono",
+ "cpal",
+ "encoding_rs",
+ "flacenc",
+ "fs2",
+ "futures-util",
+ "hound",
+ "keyring",
+ "libc",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "opentelemetry-proto",
+ "prost",
+ "regex",
+ "rig-agent",
+ "rig-basics",
+ "rig-cassette",
+ "rig-core",
+ "rig-ecs",
+ "rig-harness",
+ "rig-memory",
+ "rig-reqwest",
+ "rusty_mp3",
+ "schemars 1.2.3",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "specta",
+ "specta-typescript",
+ "symphonia 0.5.5",
+ "sysinfo",
+ "talechime",
+ "talechime-ort",
+ "taletwill-emotion",
+ "taletwill-voice-analysis",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-mcp-bridge",
+ "tauri-plugin-opener",
+ "tauri-plugin-snap-layout",
+ "tauri-plugin-updater",
+ "tauri-specta",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "vorbis-enc",
+ "windows-registry",
+ "zip",
+]
+
+[[package]]
+name = "taletwill-emotion"
+version = "0.1.0"
+dependencies = [
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.24",
+ "tokenizers 0.22.2",
+]
+
+[[package]]
+name = "taletwill-voice-analysis"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hound",
+ "rsworld-sys",
+ "rustfft",
+ "talechime-ort",
 ]
 
 [[package]]

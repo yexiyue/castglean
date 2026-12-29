@@ -11,6 +11,7 @@ import {
 } from "react";
 import { commands } from "@/lib/bindings";
 import { pauseChapterPlayback } from "@/lib/chapter-playback";
+import { playbackSource } from "@/lib/media-playback";
 import {
   type VoiceAudioSource,
   VoicePlayback,
@@ -112,7 +113,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
     () =>
       new VoicePlayback(
         commands,
-        (id) => new Audio(convertFileSrc(id, "voice-audio")),
+        (id) => new Audio(playbackSource(convertFileSrc(id, "voice-audio"))),
         (next) => setSnapshot({ ...next, inlineOwner: ownerRef.current }),
       ),
   );

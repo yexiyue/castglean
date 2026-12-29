@@ -313,7 +313,7 @@ pub(crate) fn export_with_dialog(
         .parent()
         .ok_or("invalid export destination")?
         .canonicalize()
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "write_failed")?;
     if let Ok(data_dir) = crate::storage::data(app).canonicalize()
         && parent.starts_with(data_dir)
     {
@@ -340,8 +340,8 @@ pub(crate) fn export_with_dialog(
             return Ok(None);
         }
     }
-    let encoded = encode(wav_bytes, format)?;
-    write_atomic(&destination, &encoded)?;
+    let encoded = encode(wav_bytes, format).map_err(|_| "encode_failed")?;
+    write_atomic(&destination, &encoded).map_err(|_| "write_failed")?;
     Ok(Some(file_name))
 }
 

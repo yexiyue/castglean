@@ -24,7 +24,7 @@ pub(crate) use providers::{call, model};
 use std::sync::Arc;
 use tauri::Manager;
 pub(crate) use transport::{RequestAccounting, WIRE_ACCOUNTING, WireAccounting};
-pub(crate) use types::{LlmError, LlmModel, ModelSelection, ReasoningSetting};
+pub(crate) use types::{LlmError, LlmModel, LlmProtocol, ModelSelection, ReasoningSetting};
 
 pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
     let path = app.path().app_config_dir()?.join("llm-connections.json");

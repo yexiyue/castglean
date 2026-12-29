@@ -1,15 +1,10 @@
-import { name, version } from "../../package.json";
-
-export type FrontendExceptionCategory =
-  | "script_error"
-  | "unhandled_rejection"
-  | "render_error";
+import type { JavascriptError } from "./bindings";
 
 const chunkId = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 // WebView2 (V8) and WKWebView (JavaScriptCore). Never use an arbitrary URL,
 // source path, function name or message as a frame property.
 const bundleFrame =
-  /^(?:\s*at (?:[^()]*\()?|[^@]*@)((?:tauri:\/\/localhost|https?:\/\/tauri\.localhost)\/assets\/([\w.-]{1,128}\.js)):(\d{1,9}):(\d{1,9})\)?\s*$/;
+  /^(?:\s*at (?:[^()]*\()?|[^@]*@)((?:tauri:\/\/localhost|https?:\/\/tauri\.localhost)\/assets\/[\w.-]{1,128}\.js):(\d{1,9}):(\d{1,9})\)?\s*$/;
 
 function injectedChunks() {
   // hog indexes IDs by the stack captured when each bundle first executes.
@@ -36,13 +31,10 @@ function mappedFrames(stack: string) {
   for (const line of stack.split("\n", 64)) {
     const match = bundleFrame.exec(line);
     if (!match) continue;
-    const [, url, filename, lineno, colno] = match;
+    const [, url, lineno, colno] = match;
     const id = chunks.get(url);
     if (!id) continue;
     frames.push({
-      platform: "web:javascript",
-      in_app: true,
-      filename,
       chunk_id: id,
       lineno: Number(lineno),
       colno: Number(colno),
@@ -70,11 +62,8 @@ export function sanitizeErrorStack(rawStack: string | undefined): string {
     .join("\n");
 }
 
-export function frontendExceptionProperties(
-  error: unknown,
-  category: FrontendExceptionCategory,
-) {
-  let type = "Error";
+export function projectException(error: unknown) {
+  let type: JavascriptError = "Error";
   let stack = "";
   try {
     if (error instanceof Error) {
@@ -85,7 +74,7 @@ export function frontendExceptionProperties(
           candidate,
         )
       ) {
-        type = candidate;
+        type = candidate as JavascriptError;
       }
       const raw = error.stack;
       if (typeof raw === "string") stack = raw.slice(0, 32768);
@@ -93,24 +82,15 @@ export function frontendExceptionProperties(
   } catch {
     // Rejected values can be proxies or have throwing accessors.
   }
-  const frames = stack ? mappedFrames(stack) : [];
+  let frames: ReturnType<typeof mappedFrames> = [];
+  try {
+    if (stack) frames = mappedFrames(stack);
+  } catch {
+    // A damaged injection registry should not suppress the error itself.
+  }
   return {
-    // Manual capture bypasses the SDK's captureException release enrichment.
-    $app_namespace: name,
-    $app_version: version,
-    $exception_level: "error",
-    $exception_list: [
-      {
-        type,
-        value: category,
-        mechanism: { handled: category === "render_error", type: category },
-        ...(frames.length > 0 && { stacktrace: { type: "raw", frames } }),
-      },
-    ],
-    category,
     error_type: type,
-    sanitized_stack: frames.length
-      ? undefined
-      : sanitizeErrorStack(stack) || undefined,
+    frames,
+    stack: frames.length ? null : sanitizeErrorStack(stack) || null,
   };
 }

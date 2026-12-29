@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { version } from "../../package.json";
 import {
   _resetTelemetryRuntimeForTest,
   captureAnalyticsEvent,
-  captureFrontendException,
   sampleListeningTime,
   syncTelemetryState,
   trackQueueAction,
@@ -34,7 +32,7 @@ describe("desktop listening telemetry with an offline SDK", () => {
   beforeEach(() => {
     vi.stubEnv("MODE", "production");
     vi.stubEnv("DEV", false);
-    vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", "mock");
+    vi.stubEnv("VITE_PUBLIC_POSTHOG_KEY", "phc_mock");
     vi.stubGlobal("window", {
       location: { search: "", pathname: "/project/private" },
     });
@@ -96,7 +94,7 @@ describe("desktop listening telemetry with an offline SDK", () => {
     });
     syncTelemetryState({ ...prefs, analyticsEnabled: false }, false);
     expect(beforeSend(eventFor("listening_started"))).toBeNull();
-    expect(beforeSend(eventFor("$exception"))).not.toBeNull();
+    expect(beforeSend(eventFor("$exception"))).toBeNull();
     syncTelemetryState(prefs, true);
     expect(beforeSend(eventFor("$exception"))).toBeNull();
   });
@@ -116,64 +114,18 @@ describe("desktop listening telemetry with an offline SDK", () => {
     expect(sdk.capture).not.toHaveBeenCalled();
   });
 
-  it("excludes raw exception messages and user-defined error names", () => {
-    syncTelemetryState(prefs, false);
-    const error = new Error("private book");
-    error.name = "private chapter";
-    error.stack =
-      "Error: private book\n at privateTitle (tauri://localhost/private:2:3)";
-    captureFrontendException(error, "script_error");
-    expect(JSON.stringify(sdk.capture.mock.calls)).not.toContain("private");
-    expect(sdk.capture.mock.calls[0][1].sanitized_stack).toBe("<app>:2:3");
-  });
-
-  it("sends only release and diagnostic data with error-only consent and checks revocation again", () => {
+  it("leaves diagnostics to the host even when analytics are disabled", () => {
     syncTelemetryState({ ...prefs, analyticsEnabled: false }, false);
+    expect(sdk.init).not.toHaveBeenCalled();
+    syncTelemetryState(prefs, false);
     const config = sdk.init.mock.calls[0][1];
     expect(config.capture_exceptions).toBe(false);
-    const error = new RangeError("private message");
-    error.stack = "RangeError: private:123:456";
-    captureFrontendException(error, "script_error");
-    const [event, properties] = sdk.capture.mock.calls[0];
-    const payload = () => ({
-      event,
-      properties: {
-        ...properties,
-        token: "mock",
-        $session_id: "private",
-        $current_url: "private",
-        $exception_message: "private",
-        $device_id: "private",
-        arbitrary: "private",
-      },
-      $set: { title: "private" },
-      $unset: ["private"],
-    });
-    const sent = config.before_send(payload());
-    expect(sent).toMatchObject({
-      event: "$exception",
-      properties: {
-        token: "mock",
-        distinct_id: prefs.installId,
-        $process_person_profile: false,
-        route_template: "/project/:id",
-        $app_namespace: "taletwill",
-        $app_version: version,
-        app_version: version,
-        $exception_level: "error",
-        $exception_list: [{ type: "RangeError", value: "script_error" }],
-      },
-    });
-    expect(JSON.stringify(sent)).not.toMatch(/private|123:456/);
-    syncTelemetryState({ ...prefs, errorReportingEnabled: false }, false);
-    expect(config.before_send(payload())).toBeNull();
-    const read = vi.fn();
-    captureFrontendException(
-      Object.defineProperty(error, "stack", { get: read }),
-      "render_error",
-    );
-    expect(read).not.toHaveBeenCalled();
-    expect(sdk.capture).toHaveBeenCalledTimes(1);
+    expect(
+      config.before_send({
+        event: "$exception",
+        properties: { source: "web_frontend" },
+      }),
+    ).toBeNull();
   });
 
   it("counts each submitted queue action once and preserves failures", async () => {

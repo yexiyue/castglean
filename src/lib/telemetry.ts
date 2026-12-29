@@ -9,27 +9,13 @@ import type {
 } from "@/lib/bindings";
 import { desktopPostHogConfig } from "@/lib/posthog-config";
 import {
-  type FrontendExceptionCategory,
-  frontendExceptionProperties,
-} from "@/lib/telemetry-exception";
-import { version } from "../../package.json";
-import {
   type DirectEvents,
   isDirectEvent,
   cancelDirectRequests,
   desktopContext,
   sendDirectEvent,
 } from "./direct-transport";
-
-const KNOWN_STATIC_ROUTES = new Set([
-  "/",
-  "/setup",
-  "/import",
-  "/models",
-  "/settings",
-  "/voices",
-  "/voices/new",
-]);
+import { sanitizeRoutePath } from "./telemetry-route";
 
 export type SetupEndpointType = "official" | "mirror" | "custom";
 
@@ -135,33 +121,14 @@ const analyticsFields = {
 interface RuntimeState {
   initialized: boolean;
   analyticsEnabled: boolean;
-  errorReportingEnabled: boolean;
   installId: string | null;
 }
 
 const runtime: RuntimeState = {
   initialized: false,
   analyticsEnabled: false,
-  errorReportingEnabled: false,
   installId: null,
 };
-
-export function sanitizeRoutePath(rawPath: string): string {
-  const withoutHash = rawPath.split("#")[0] ?? "/";
-  const withoutQuery = withoutHash.split("?")[0] ?? "/";
-  const normalized =
-    withoutQuery.length > 1
-      ? withoutQuery.replace(/\/+$/, "")
-      : withoutQuery || "/";
-
-  if (KNOWN_STATIC_ROUTES.has(normalized)) {
-    return normalized;
-  }
-  if (/^\/project\/[^/]+(?:\/.*)?$/.test(normalized)) {
-    return "/project/:id";
-  }
-  return "/other";
-}
 
 export function classifyEndpointType(
   endpoint: string | null | undefined,
@@ -174,7 +141,6 @@ export function classifyEndpointType(
 
 function canSend(event: string) {
   if (!runtime.installId) return false;
-  if (event === "$exception") return runtime.errorReportingEnabled;
   return (
     runtime.analyticsEnabled &&
     (!event.startsWith("$") || event === "$pageview")
@@ -215,27 +181,6 @@ function ensurePostHogInitialized(): boolean {
       delete event.$set_once;
       // Direct events have a dedicated one-shot transport. Never enqueue another copy.
       if (isDirectEvent(event.event)) return null;
-      if (event.event === "$exception") {
-        delete event.$unset;
-        // An error-only opt-in must not attach analytics or persisted attribution.
-        event.properties = {
-          token: props.token,
-          distinct_id: runtime.installId,
-          $process_person_profile: false,
-          source: props.source,
-          app_version: version,
-          analytics_schema: 2,
-          route_template: route,
-          $app_namespace: props.$app_namespace,
-          $app_version: props.$app_version,
-          $exception_level: props.$exception_level,
-          $exception_list: props.$exception_list,
-          category: props.category,
-          error_type: props.error_type,
-          sanitized_stack: props.sanitized_stack,
-        };
-        return event;
-      }
       delete event.$unset;
       event.properties = {
         ...Object.fromEntries(
@@ -274,7 +219,6 @@ export function syncTelemetryState(
 ): void {
   const id = disabled ? null : prefs.installId?.trim() || null;
   const analytics = !!id && prefs.analyticsEnabled;
-  const errors = !!id && prefs.errorReportingEnabled;
   if (!analytics || id !== runtime.installId)
     listeningTime = newListeningTime();
   if (analytics !== runtime.analyticsEnabled || id !== runtime.installId) {
@@ -282,8 +226,7 @@ export function syncTelemetryState(
     cancelDirectRequests();
   }
   runtime.analyticsEnabled = analytics;
-  runtime.errorReportingEnabled = errors;
-  const nextId = analytics || errors ? id : null;
+  const nextId = analytics ? id : null;
   if (nextId === runtime.installId) return;
   runtime.installId = null;
   try {
@@ -381,26 +324,10 @@ export function sampleListeningTime(
   clock.source = source;
 }
 
-export function captureFrontendException(
-  error: unknown,
-  category: FrontendExceptionCategory,
-): void {
-  if (!runtime.installId || !runtime.errorReportingEnabled) return;
-  try {
-    capture("$exception", {
-      ...frontendExceptionProperties(error, category),
-      route_template: sanitizeRoutePath(window.location.pathname),
-    });
-  } catch {
-    // A broken stack accessor or injected registry must not cause another error.
-  }
-}
-
 export function _resetTelemetryRuntimeForTest(): void {
   cancelDirectRequests();
   listeningTime = newListeningTime();
   runtime.initialized = false;
   runtime.analyticsEnabled = false;
-  runtime.errorReportingEnabled = false;
   runtime.installId = null;
 }

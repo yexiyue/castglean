@@ -90,7 +90,7 @@ pub(crate) fn respond_audio(
         if !matches!(request.method().as_str(), "GET" | "HEAD") {
             return Err(405);
         }
-        let state = app.state::<StudioState>();
+        let state = app.try_state::<StudioState>().ok_or(503u16)?;
         let store = state.store.lock().map_err(|_| 500u16)?;
         let file = open(&store, request.uri().path())?;
         drop(store);

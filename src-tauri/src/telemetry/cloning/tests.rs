@@ -337,10 +337,11 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
         error_reporting_enabled: true,
         install_id: Some("installation".into()),
         prompted: true,
+        error_epoch: None,
     };
     let config = PostHogConfig {
         api_key: "example".into(),
-        capture_url: "https://invalid.test".into(),
+        host: "https://invalid.test".into(),
     };
     let service = Service::new(db, path.clone());
     let created = |id: &str| Signal::Created {
@@ -367,11 +368,13 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
     service.submit(created(A));
     wait(&state, 1).await;
     assert!(path.exists());
-    state.capture_error("app_error", json!({}));
+    state.capture(crate::telemetry::Failure::Assistant(
+        crate::ai::RunFailure::Timeout,
+    ));
     prefs.analytics_enabled = false;
     service.sync(&state, &prefs);
     assert!(!path.exists());
-    assert_eq!(state.pop_next().unwrap().0.event, "app_error");
+    assert!(state.next_report().is_some());
     assert!(state.pop_next().is_none());
     service.submit(created("private-disabled"));
     prefs.analytics_enabled = true;
@@ -383,7 +386,7 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
     });
     service.submit(created(B));
     wait(&state, 1).await;
-    let (message, installation) = state.pop_next().unwrap();
+    let (message, installation, _) = state.pop_next().unwrap();
     let payload = build_payload("example", &installation, message);
     assert_eq!(payload["event"], "voice_created");
     assert_eq!(payload["properties"]["first_in_cohort"], true);
@@ -463,7 +466,7 @@ pub(crate) async fn assert_played_version(
     };
     let config = PostHogConfig {
         api_key: "example".into(),
-        capture_url: "https://invalid.test".into(),
+        host: "https://invalid.test".into(),
     };
     let telemetry = Arc::new(TelemetryState::new(false, Some(config), &prefs));
     let service = Service::new(db.clone(), path.clone());
@@ -514,7 +517,7 @@ pub(crate) async fn assert_played_version(
     });
     wait(&telemetry, 7).await;
     let mut events = Vec::new();
-    while let Some((item, id)) = telemetry.pop_next() {
+    while let Some((item, id, _)) = telemetry.pop_next() {
         let payload = build_payload("example", &id, item);
         for private in [media, "voice-a", "cccccccccccc", S] {
             assert!(!payload.to_string().contains(private));

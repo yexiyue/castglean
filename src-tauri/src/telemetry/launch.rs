@@ -3,10 +3,9 @@
 #[cfg(test)]
 mod tests;
 
-use super::{Category, PostHogConfig, QueuedEvent, build_payload, http_client, now_ms};
+use super::{PostHogConfig, QueuedEvent, build_payload, http_client, now_ms};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use std::{fs, io::Read, path::PathBuf, sync::Mutex, time::Duration};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -88,18 +87,7 @@ impl Delivery {
         {
             return None;
         }
-        let owner = format!(
-            "{:x}",
-            Sha256::digest(
-                [
-                    id,
-                    super::app_channel(),
-                    &config.capture_url,
-                    &config.api_key
-                ]
-                .join("\0")
-            )
-        );
+        let owner = config.owner(id);
         let now = now_ms();
         if first {
             let item = Pending {
@@ -142,7 +130,6 @@ impl Delivery {
             QueuedEvent {
                 occurred_at: item.timestamp,
                 event: "app_launched",
-                category: Category::Analytics,
                 properties: [
                     ("cold_start_ms".into(), json!(item.cold_start_ms)),
                     ("first_launch".into(), json!(true)),
@@ -177,7 +164,7 @@ impl Delivery {
             let response = tokio::select! {
                 biased;
                 _ = self.cancelled.cancelled() => return,
-                result = client.post(&config.capture_url).json(&body).send() => result,
+                result = client.post(config.capture_url()).json(&body).send() => result,
             };
             if let Ok(response) = response {
                 let status = response.status();

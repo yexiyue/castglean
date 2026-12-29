@@ -378,9 +378,9 @@ pub(crate) async fn voice_audio_waveform(
             if let Some(waveform) = &media.waveform {
                 return Ok(waveform.clone());
             }
-            media.file.reopen().map_err(|e| e.to_string())?
+            media.file.reopen().map_err(|_| "read_failed")?
         };
-        let waveform = super::waveform::extract(file)?;
+        let waveform = super::waveform::extract(file).map_err(|_| "waveform_failed")?;
         let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
         let media = store.media.get_mut(&id).ok_or("audio was released")?;
         media.waveform = Some(waveform.clone());

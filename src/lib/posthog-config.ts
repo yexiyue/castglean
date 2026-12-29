@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { isFixtureWindow } from "./telemetry-route";
 
 export const US_INGEST = "https://us.i.posthog.com";
 
@@ -9,24 +10,36 @@ function readEnv(
   return typeof value === "string" ? value.trim() : "";
 }
 
-function isFixtureOrTestRuntime(): boolean {
-  if (import.meta.env.DEV || import.meta.env.MODE === "test") return true;
-  if (typeof window === "undefined") return true;
-  const search = window.location?.search ?? "";
-  return search.includes("fixture") || search.includes("onboardingCompleted");
-}
-
 export function desktopPostHogConfig() {
-  if (!isTauri() || isFixtureOrTestRuntime()) return null;
+  if (
+    !isTauri() ||
+    import.meta.env.DEV ||
+    import.meta.env.MODE === "test" ||
+    isFixtureWindow()
+  )
+    return null;
   const apiKey = readEnv("VITE_PUBLIC_POSTHOG_KEY");
-  if (!apiKey) return null;
+  if (!/^phc_\w+$/.test(apiKey)) return null;
   const apiHost = readEnv("VITE_PUBLIC_POSTHOG_HOST") || US_INGEST;
-  return { apiKey, apiHost };
+  try {
+    const url = new URL(apiHost);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      apiHost.includes("?") ||
+      apiHost.includes("#")
+    )
+      return null;
+    return { apiKey, apiHost };
+  } catch {
+    return null;
+  }
 }
 
 // Widget and flag requests go directly to the US endpoint. Never forward a proxy key.
 export function usDesktopProjectKey() {
   const config = desktopPostHogConfig();
   if (config?.apiHost.replace(/\/+$/, "") !== US_INGEST) return null;
-  return /^phc_\w+$/.test(config.apiKey) ? config.apiKey : null;
+  return config.apiKey;
 }

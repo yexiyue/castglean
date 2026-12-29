@@ -13,6 +13,8 @@
     controller.abort();
     await Promise.allSettled(requests);
   }
+  const fault = await fetch("chapter-audio://localhost/fault?playback=00000000-0000-0000-0000-000000000001");
+  if (fault.status !== 500) throw new Error("Expected an audio protocol failure");
   const response = await fetch("chapter-audio://localhost/final");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length === 65536 && bytes.every((byte) => byte === 42))

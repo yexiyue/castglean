@@ -1,4 +1,10 @@
 //! CUDA readiness and per-model device selection owned by the desktop host.
+#[cfg(any(windows, target_os = "linux", test))]
+pub(super) mod diagnostics;
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) use diagnostics::Fault;
+#[cfg(any(windows, target_os = "linux", test))]
+mod driver;
 #[cfg(any(windows, target_os = "linux"))]
 mod host;
 #[cfg(any(windows, target_os = "linux", test))]
@@ -75,14 +81,17 @@ pub(crate) async fn cuda_runtime_enable(
         } else {
             Preference::Disable
         };
-        let result = set_preference(&app, action).await;
+        let started = std::time::Instant::now();
+        let mut facts = diagnostics::Diagnostics::default();
+        let result = set_preference(&app, action, &mut facts).await;
+        let elapsed = started.elapsed();
         crate::telemetry::capture_analytics(
             &app,
             "cuda_preference_result",
             serde_json::json!({ "requested_enabled": enabled, "success": result.is_ok() }),
         );
         result.map_err(|error| {
-            tracing::warn!(event = "cuda_runtime_prepare_failed", %error);
+            report_failure(&app, &facts, Some(enabled), elapsed, &error);
             "cuda_runtime_prepare_failed".into()
         })
     }
@@ -91,4 +100,18 @@ pub(crate) async fn cuda_runtime_enable(
         let _ = (app, enabled);
         Err("cuda_unavailable".into())
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn report_failure(
+    app: &tauri::AppHandle,
+    facts: &diagnostics::Diagnostics,
+    requested: Option<bool>,
+    elapsed: std::time::Duration,
+    error: &anyhow::Error,
+) {
+    let Fault { stage, reason, .. } = Fault::classify(error);
+    let details = facts.details(requested, elapsed, error);
+    tracing::warn!(target: "reported", event = "cuda_runtime_prepare_failed", stage, reason, %details);
+    crate::telemetry::report_cuda(app, stage, reason, details);
 }

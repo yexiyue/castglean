@@ -1,5 +1,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useRef, useState } from "react";
+import { isCancellation } from "@/lib/cancellation";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import { desktop } from "@/lib/local-projects";
 
 /**
@@ -7,7 +9,10 @@ import { desktop } from "@/lib/local-projects";
  * 注册失败（事件不可用）静默降级为按钮导入，不向用户暴露底层异常。
  * 返回是否正有文件悬停在窗口上；松开的路径交给 onDrop。
  */
-export function useDragImport(onDrop: (paths: string[]) => void) {
+export function useDragImport(
+  onDrop: (paths: string[]) => void,
+  category: "import_error" | "clone_error" = "import_error",
+) {
   const [dragging, setDragging] = useState(false);
   const onDropRef = useRef(onDrop);
   useEffect(() => {
@@ -31,13 +36,14 @@ export function useDragImport(onDrop: (paths: string[]) => void) {
         if (disposed) stop();
         else unlisten = stop;
       })
-      .catch(() => {
-        // 事件监听不可用：保持按钮导入可用即可，不提示。
+      .catch((error) => {
+        if (!disposed && !isCancellation(error))
+          reportFrontendFault(category, error);
       });
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [category]);
   return dragging;
 }

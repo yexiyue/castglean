@@ -17,28 +17,37 @@ import {
   type LocalProjectSnapshot_Serialize,
 } from "@/lib/bindings";
 import { navigationOrigin } from "@/lib/desktop-session";
+import { reportFrontendFault } from "@/lib/frontend-log";
 
 export const desktop = isTauri();
 const selectionStorageKey = "taletwill.pending-source-selections";
 let staleSelectionCleanup: Promise<void> | undefined;
 
+function selectionStorage<T>(access: (storage: Storage) => T): T {
+  try {
+    return access(sessionStorage);
+  } catch (error) {
+    reportFrontendFault("import_error", error);
+    throw error;
+  }
+}
+
 function prepareImportSelections() {
   if (!desktop) return Promise.resolve();
   if (!staleSelectionCleanup) {
     staleSelectionCleanup = (async () => {
-      const stored = sessionStorage.getItem(selectionStorageKey);
+      const stored = selectionStorage((storage) =>
+        storage.getItem(selectionStorageKey),
+      );
       let ids: unknown = [];
       try {
         ids = stored ? JSON.parse(stored) : [];
       } catch {
-        sessionStorage.removeItem(selectionStorageKey);
+        // Invalid cached selections have no usable IDs to release.
       }
-      if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
-        sessionStorage.removeItem(selectionStorageKey);
-        return;
-      }
-      await Promise.all(ids.map((id) => commands.localSourceRelease(id)));
-      sessionStorage.removeItem(selectionStorageKey);
+      if (Array.isArray(ids) && ids.every((id) => typeof id === "string"))
+        await Promise.all(ids.map((id) => commands.localSourceRelease(id)));
+      selectionStorage((storage) => storage.removeItem(selectionStorageKey));
     })().catch((error) => {
       staleSelectionCleanup = undefined;
       throw error;
@@ -155,7 +164,9 @@ export function LocalProjectsProvider({ children }: { children: ReactNode }) {
       );
       pendingRef.current = ids.length;
       if (desktop)
-        sessionStorage.setItem(selectionStorageKey, JSON.stringify(ids));
+        selectionStorage((storage) =>
+          storage.setItem(selectionStorageKey, JSON.stringify(ids)),
+        );
       refreshSessions((version) => version + 1);
     },
     [],

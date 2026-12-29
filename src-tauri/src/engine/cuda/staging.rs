@@ -3,16 +3,12 @@ use anyhow::ensure;
 use std::path::Path;
 use talechime::Pcm;
 
-pub(in crate::engine) fn create(root: &Path) -> anyhow::Result<tempfile::TempDir> {
+pub(crate) fn create(root: &Path) -> anyhow::Result<tempfile::TempDir> {
     std::fs::create_dir_all(root)?;
     Ok(tempfile::tempdir_in(root.canonicalize()?)?)
 }
 
-pub(in crate::engine) fn take_pcm(
-    scratch: &Path,
-    id: u32,
-    max_bytes: usize,
-) -> anyhow::Result<Pcm> {
+pub(crate) fn take_pcm(scratch: &Path, id: u32, max_bytes: usize) -> anyhow::Result<Pcm> {
     let path = scratch.join(format!("{id}.wav"));
     let scratch_path = scratch.canonicalize()?;
     ensure!(

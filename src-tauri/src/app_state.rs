@@ -40,6 +40,10 @@ pub(crate) struct TelemetryPreferences {
     pub prompted: bool,
     #[serde(default)]
     pub install_id: Option<String>,
+    /// Local only. Rotated on opt-in, even if deleting old log receipts failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(skip)]
+    pub error_epoch: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -197,6 +201,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn startup_error_reads_only_an_existing_valid_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        assert!(AppState::saved_telemetry(&path).is_none());
+        assert!(!path.exists());
+        let state = AppState::open(path.clone());
+        for enabled in [true, false] {
+            let saved = state.set_telemetry(false, enabled, |_| {}).unwrap();
+            assert_eq!(
+                AppState::saved_telemetry(&path),
+                Some(state.snapshot_telemetry().unwrap())
+            );
+            assert!(saved.telemetry.error_epoch.is_none());
+        }
+        std::fs::write(&path, "bad").unwrap();
+        assert!(AppState::saved_telemetry(&path).is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "bad");
+    }
+
+    #[test]
     fn fresh_telemetry_survives_restart_and_respects_opt_out() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app-state.json");
@@ -271,7 +295,22 @@ mod tests {
         let updated = state.set_telemetry(false, true, |_| {}).unwrap();
         assert_eq!(updated.telemetry.install_id, Some(install_id.clone()));
 
-        let reopened = AppState::open(path).snapshot().unwrap();
+        let reopened = AppState::open(path);
+        let epoch = reopened.snapshot_telemetry().unwrap().error_epoch.unwrap();
+        let view = reopened.snapshot().unwrap();
+        assert!(!serde_json::to_string(&view).unwrap().contains(&epoch));
+        reopened.set_telemetry(false, true, |_| {}).unwrap();
+        assert_eq!(
+            reopened.snapshot_telemetry().unwrap().error_epoch.as_ref(),
+            Some(&epoch)
+        );
+        reopened.set_telemetry(false, false, |_| {}).unwrap();
+        reopened.set_telemetry(false, true, |_| {}).unwrap();
+        assert_ne!(
+            reopened.snapshot_telemetry().unwrap().error_epoch.unwrap(),
+            epoch
+        );
+        let reopened = reopened.snapshot().unwrap();
         assert!(!reopened.telemetry.analytics_enabled);
         assert!(reopened.telemetry.error_reporting_enabled);
         assert_eq!(reopened.telemetry.install_id, Some(install_id));

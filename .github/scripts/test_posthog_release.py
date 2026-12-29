@@ -25,7 +25,7 @@ class PostHogRelease(unittest.TestCase):
         self.enterContext(chdir(folder))
         self.enterContext(patch.dict(os.environ, {
             "GITHUB_ACTIONS": "true", "GITHUB_SHA": SHA, "GITHUB_REF": f"refs/tags/v{VERSION}",
-            "VITE_PUBLIC_POSTHOG_KEY": "fixture", "GITHUB_OUTPUT": "output", "RUNNER_TEMP": folder,
+            "VITE_PUBLIC_POSTHOG_KEY": "phc_fixture", "GITHUB_OUTPUT": "output", "RUNNER_TEMP": folder,
         }, clear=True))
         self.log = self.enterContext(redirect_stdout(io.StringIO()))
         Path("package.json").write_text(json.dumps({"name": "taletwill", "version": VERSION}))
@@ -63,6 +63,13 @@ class PostHogRelease(unittest.TestCase):
         return {"dryRun": False, "release": {"name": "taletwill", "version": VERSION, "id": "id"},
                 "skipped": [], "injected": [{"chunkId": CHUNK, "path": str(js)}],
                 "symbolSets": [{"chunkId": CHUNK, "status": status}]}
+
+    def test_private_token_stops_before_map_upload_or_packaging(self):
+        with patch.dict(os.environ, VITE_PUBLIC_POSTHOG_KEY="phx_private"), patch.object(release, "hog") as hog:
+            with self.assertRaises(SystemExit):
+                release.prepare(VERSION, SHA)
+            hog.assert_not_called()
+            self.assertFalse(Path("output").exists())
 
     def test_injected_bytes_only_and_digest(self):
         for status in ("uploaded", "already_present"):

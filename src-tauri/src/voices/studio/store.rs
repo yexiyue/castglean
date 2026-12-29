@@ -269,9 +269,9 @@ impl Store {
             .ok_or("unknown audio")?
             .file
             .reopen()
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| "read_failed")?;
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        file.read_to_end(&mut bytes).map_err(|_| "read_failed")?;
         Ok(bytes)
     }
     pub fn playback_lease(&mut self, id: &str, playing: bool, lease: String) -> Result<(), String> {

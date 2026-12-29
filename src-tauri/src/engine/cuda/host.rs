@@ -1,4 +1,7 @@
-use super::CudaStatus;
+use super::{
+    CudaStatus,
+    diagnostics::{Diagnostics, Fault},
+};
 #[cfg(windows)]
 use crate::engine::cuda_runtime::RuntimeAssets;
 use crate::engine::{
@@ -94,25 +97,9 @@ pub(crate) fn spawn_status(app: &tauri::AppHandle) -> CudaStatus {
     CudaStatus::Checking
 }
 
-async fn driver_supports_cuda() -> anyhow::Result<()> {
-    let devices = crate::tts_routing::hardware::nvidia_smi("driver_version,compute_cap")
-        .await
-        .context("NVIDIA driver not available")?;
-    ensure!(
-        devices.lines().any(|line| {
-            let Some((driver, capability)) = line.split_once(',') else {
-                return false;
-            };
-            capability.trim() == "12.0"
-                && driver
-                    .split('.')
-                    .next()
-                    .and_then(|major| major.trim().parse::<u32>().ok())
-                    .is_some_and(|major| major >= 580)
-        }),
-        "no validated CUDA device or driver"
-    );
-    Ok(())
+async fn check_driver(facts: &mut Diagnostics) -> anyhow::Result<()> {
+    let devices = crate::tts_routing::hardware::nvidia_smi("driver_version,compute_cap").await;
+    super::driver::check(facts, devices.as_deref())
 }
 
 #[cfg(target_os = "linux")]
@@ -121,15 +108,48 @@ fn system_runtime() -> PathBuf {
 }
 
 async fn inspect(app: &tauri::AppHandle) -> anyhow::Result<CudaStatus> {
-    if driver_supports_cuda().await.is_err() {
+    let started = std::time::Instant::now();
+    let mut facts = Diagnostics::default();
+    inspect_runtime(app, &mut facts, started)
+        .await
+        .inspect_err(|error| {
+            super::report_failure(app, &facts, None, started.elapsed(), error);
+        })
+}
+
+async fn inspect_runtime(
+    app: &tauri::AppHandle,
+    facts: &mut Diagnostics,
+    started: std::time::Instant,
+) -> anyhow::Result<CudaStatus> {
+    let root = root(app).context(Fault::new("preference", "directory_unavailable"))?;
+    let enabled = match tokio::fs::metadata(root.join("enabled")).await {
+        Ok(metadata) => metadata.is_file(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => {
+            return Err(anyhow::Error::new(e).context(Fault::new("preference", "read_failed")));
+        }
+    };
+    if let Err(error) = check_driver(facts).await {
+        if enabled {
+            super::report_failure(app, facts, None, started.elapsed(), &error);
+        }
         return Ok(CudaStatus::DriverUnavailable);
     }
-    let root = root(app)?;
     #[cfg(windows)]
     let runtime = {
-        let assets = RuntimeAssets::pinned()?;
+        let assets = RuntimeAssets::pinned().context(Fault::new("runtime", "invalid_manifest"))?;
         let runtime = root.join(&assets.version);
-        if assets.verify_installed(runtime.clone()).await.is_err() {
+        if let Err(error) = assets.verify_installed(runtime.clone()).await {
+            if enabled || tokio::fs::try_exists(&runtime).await.unwrap_or(true) {
+                super::report_failure(
+                    app,
+                    facts,
+                    None,
+                    started.elapsed(),
+                    &error.context(Fault::new("verify", "invalid_runtime")),
+                );
+            }
             return Ok(CudaStatus::NeedsDownload {
                 total: assets.download_size().try_into()?,
             });
@@ -138,11 +158,8 @@ async fn inspect(app: &tauri::AppHandle) -> anyhow::Result<CudaStatus> {
     };
     #[cfg(target_os = "linux")]
     let runtime = system_runtime();
-    let enabled = tokio::fs::metadata(root.join("enabled"))
-        .await
-        .is_ok_and(|metadata| metadata.is_file());
     if enabled || cfg!(target_os = "linux") {
-        probe(app, runtime).await?;
+        probe(app, runtime, facts).await?;
     }
     Ok(CudaStatus::Ready { enabled })
 }
@@ -157,15 +174,27 @@ async fn start(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<CudaC
     .await?
 }
 
-async fn probe(app: &tauri::AppHandle, runtime: PathBuf) -> anyhow::Result<()> {
-    let mut client = start(app, runtime).await?;
-    let available = matches!(client.request(Command::Probe).await?, Outcome::Available);
-    client.terminate().await?;
+async fn probe(
+    app: &tauri::AppHandle,
+    runtime: PathBuf,
+    facts: &mut Diagnostics,
+) -> anyhow::Result<()> {
+    const START: Fault = Fault::new("worker", "start_failed");
+    const STOP: Fault = Fault::new("worker", "termination_failed");
+    let mut client = start(app, runtime).await.context(START)?;
+    let reply = client.request(Command::Probe).await;
+    let stopped = client.terminate().await;
+    let outcome = reply.inspect_err(|error| {
+        if Fault::classify(error).stage == "probe" {
+            facts.probe_succeeded = Some(false);
+        }
+    })?;
+    facts.probe_succeeded = Some(matches!(outcome, Outcome::Available));
     ensure!(
-        available,
-        "CUDA worker could not initialize a compatible GPU"
+        matches!(outcome, Outcome::Available),
+        Fault::new("probe", "unexpected_reply")
     );
-    Ok(())
+    stopped.context(STOP)
 }
 
 pub(super) enum Preference {
@@ -176,54 +205,66 @@ pub(super) enum Preference {
 pub(super) async fn set_preference(
     app: &tauri::AppHandle,
     action: Preference,
+    facts: &mut Diagnostics,
 ) -> anyhow::Result<()> {
+    const UPDATING: Fault = Fault::new("admission", "update_in_progress");
+    const BUSY: Fault = Fault::new("admission", "already_active");
+    const WORKER: Fault = Fault::new("worker", "lookup_failed");
+    const ROOT: Fault = Fault::new("preference", "directory_unavailable");
+    const REMOVE: Fault = Fault::new("preference", "remove_failed");
+    const WRITE: Fault = Fault::new("preference", "write_failed");
     let install_gate = app.state::<crate::desktop_updates::InstallGate>();
     let _gate = crate::desktop_updates::admit(install_gate.inner())
-        .map_err(|()| anyhow::anyhow!("app update in progress"))?;
+        .map_err(|()| anyhow::anyhow!(UPDATING))?;
     let state = app.state::<State>();
-    let _operation = state
-        .operation
-        .try_lock()
-        .context("CUDA preparation already active")?;
+    let _operation = state.operation.try_lock().context(BUSY)?;
     let app_for_worker = app.clone();
-    tokio::task::spawn_blocking(move || worker(&app_for_worker)).await??;
-    let root = root(app)?;
+    tokio::task::spawn_blocking(move || worker(&app_for_worker))
+        .await
+        .context(WORKER)?
+        .context(WORKER)?;
+    let root = root(app).context(ROOT)?;
     let preference = root.join("enabled");
     if matches!(action, Preference::Disable) {
         match tokio::fs::remove_file(preference).await {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(anyhow::Error::new(error).context(REMOVE)),
         }
         set(app, inspect(app).await.unwrap_or(CudaStatus::Failed));
         return Ok(());
     }
     let result: anyhow::Result<()> = async {
-        if driver_supports_cuda().await.is_err() {
+        if let Err(error) = check_driver(facts).await {
             set(app, CudaStatus::DriverUnavailable);
-            anyhow::bail!("no compatible NVIDIA device or driver");
+            return Err(error);
         }
         #[cfg(target_os = "linux")]
         let runtime = system_runtime();
         #[cfg(windows)]
         let runtime = {
-            let assets = RuntimeAssets::pinned()?;
-            let total = assets.download_size().try_into()?;
+            const MANIFEST: Fault = Fault::new("runtime", "invalid_manifest");
+            let assets = RuntimeAssets::pinned().context(MANIFEST)?;
+            let total = assets.download_size().try_into().context(MANIFEST)?;
             set(app, CudaStatus::Downloading { received: 0, total });
             assets
-                .prepare(&root, |received| {
-                    set(
-                        app,
-                        CudaStatus::Downloading {
-                            received: received as u32,
-                            total,
-                        },
-                    );
-                })
+                .prepare(
+                    &root,
+                    facts.download.insert(Default::default()),
+                    |received| {
+                        set(
+                            app,
+                            CudaStatus::Downloading {
+                                received: received as u32,
+                                total,
+                            },
+                        );
+                    },
+                )
                 .await?
         };
-        probe(app, runtime).await?;
-        tokio::fs::write(preference, b"1\n").await?;
+        probe(app, runtime, facts).await?;
+        tokio::fs::write(preference, b"1\n").await.context(WRITE)?;
         set(app, CudaStatus::Ready { enabled: true });
         Ok(())
     }
@@ -258,8 +299,10 @@ pub(crate) async fn load(app: &tauri::AppHandle, model: &str) -> anyhow::Result<
     let runtime = system_runtime();
     #[cfg(windows)]
     let runtime = {
-        let assets = RuntimeAssets::pinned()?;
-        let runtime = root(app)?.join(&assets.version);
+        let assets = RuntimeAssets::pinned().context(Fault::new("runtime", "invalid_manifest"))?;
+        let runtime = root(app)
+            .context(Fault::new("preference", "directory_unavailable"))?
+            .join(&assets.version);
         if let Err(error) = assets.verify_installed(runtime.clone()).await {
             let state = app.state::<State>();
             state.update_status(|slot| {
@@ -267,19 +310,25 @@ pub(crate) async fn load(app: &tauri::AppHandle, model: &str) -> anyhow::Result<
                     *slot = None;
                 }
             });
-            return Err(error.context("CUDA runtime unavailable"));
+            return Err(error.context(Fault::new("verify", "invalid_runtime")));
         }
         runtime
     };
-    let mut client = start(app, runtime).await?;
-    let hub_cache = app.state::<EngineState>().download_config()?.cache_dir;
+    let mut client = start(app, runtime)
+        .await
+        .context(Fault::new("worker", "start_failed"))?;
+    let hub_cache = app
+        .state::<EngineState>()
+        .download_config()
+        .context(Fault::new("load", "cache_unavailable"))?
+        .cache_dir;
     let command = Command::Load {
         model: model.to_owned(),
         hub_cache,
     };
     ensure!(
         matches!(client.request(command).await?, Outcome::Loaded),
-        "CUDA model load failed"
+        Fault::new("load", "unexpected_reply")
     );
     Ok(client)
 }

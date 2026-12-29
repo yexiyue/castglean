@@ -131,12 +131,14 @@ fn start_worker<'a>(
             record.status = if token.is_cancelled() {
                 BatchStatus::Stopped
             } else if execution.is_err() {
+                tracing::error!(name: "host.batch_interrupted", "listening batch interrupted");
                 BatchStatus::Interrupted
             } else {
                 BatchStatus::Finished
             };
             break guard;
         };
+        let mut first_failure = true;
         loop {
             match record.save(db.inner()).await {
                 Ok(()) => {
@@ -145,7 +147,11 @@ fn start_worker<'a>(
                     record.notify(&app);
                     break;
                 }
-                Err(error) => tracing::error!(%error, "retrying final batch checkpoint"),
+                Err(_) if first_failure => {
+                    first_failure = false;
+                    tracing::error!(name: "host.batch_checkpoint_failed", "retrying final batch checkpoint");
+                }
+                Err(_) => tracing::debug!("retrying final batch checkpoint"),
             }
             drop(guard);
             tokio::time::sleep(delay).await;

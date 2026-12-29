@@ -27,7 +27,9 @@ import {
   commands,
   type SelectionAttributionTarget,
 } from "@/lib/bindings";
+import { isCancellation } from "@/lib/cancellation";
 import { useDesktopSession } from "@/lib/desktop-session";
+import { reportFrontendFault } from "@/lib/frontend-log";
 import { useWorkspaceReader } from "@/lib/workspace/reader";
 import {
   useAssistantSessions,
@@ -163,6 +165,17 @@ export function useAiSession({
         error.sessionId !== view.current.id
       )
         return;
+      if (
+        view.current.id === selected.id &&
+        !(error instanceof AiRequestError) &&
+        !isCancellation(error) &&
+        !(
+          error instanceof Error &&
+          "code" in error &&
+          error.code === DesktopTranscriptAgent.hostRunError
+        )
+      )
+        reportFrontendFault("assistant_error", error);
       if (error instanceof AiSubscriptionError) reportReadFailure(error);
       else reportFailure(error);
     },
@@ -230,16 +243,20 @@ export function useAiSession({
       const current = () =>
         id === readId.current && view.current.id === selected.id;
       setLoading(true);
+      let page: AgentPage | undefined;
       try {
         await waitForAssistantPreferences();
-        const page = await commands.agentHistory(selected.id, null, 20);
+        page = await commands.agentHistory(selected.id, null, 20);
         if (!current() || !inScope(page.session)) return;
         const restored = agent.restore(page);
         if (!restored) return;
         agent.close();
         void restoreRuntime(restored, { sameSession });
       } catch (error) {
-        if (current()) reportReadFailure(error);
+        if (!current()) return;
+        if (page && !isCancellation(error))
+          reportFrontendFault("assistant_error", error);
+        reportReadFailure(error);
       } finally {
         if (current()) setLoading(false);
       }
