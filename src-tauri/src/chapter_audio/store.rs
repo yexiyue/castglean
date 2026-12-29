@@ -66,8 +66,7 @@ pub(super) fn unit_config(run: &run::Model, unit: &unit::Model, start: i32) -> O
     if let Some(reference) = &config.reference
         && (reference.id != unit.voice
             || !reference.valid()
-            || !matches!(config.style, super::style::NarrationStyle::Off {})
-            || config.engine.device == crate::engine::InferenceDevice::Cuda)
+            || !matches!(config.style, super::style::NarrationStyle::Off {}))
     {
         return None;
     }

@@ -1004,23 +1004,22 @@ if (params.get("fixture") === "desktop") {
     if (command === "agent_remember_model") return null;
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
+    if (command === "plugin:opener|open_url") return null;
     if (command === "cuda_runtime_status") {
       const override = window.fixture.cudaStatus;
       if (override === "read_error") throw "read_failed";
       if (override) return override;
       const mode = params.get("cuda");
-      if (mode === "needs_download") return { kind: "needs_download", total: 779_000_000 };
-      if (mode === "downloading") return { kind: "downloading", received: 271_000_000, total: 779_000_000 };
-      if (mode === "ready") return { kind: "ready", enabled: true };
-      if (mode === "ready_disabled") return { kind: "ready", enabled: false };
-      if (mode === "driver_unavailable") return { kind: "driver_unavailable" };
+      if (["runtime_missing", "driver_too_old", "unsupported_gpu", "detection_failed", "failed"].includes(mode ?? "")) return { kind: mode };
+      if (mode === "ready") return { kind: "ready", enabled: true, cudnn: "ready" };
+      if (mode === "ready_disabled") return { kind: "ready", enabled: false, cudnn: "ready" };
       return { kind: "unsupported" };
     }
     if (command === "cuda_runtime_enable") {
-      window.fixture.cudaStatus = args.enabled
-        ? { kind: "downloading", received: 271_000_000, total: 779_000_000 }
-        : { kind: "ready", enabled: false };
-      return null;
+      const current = window.fixture.cudaStatus;
+      const cudnn = current?.kind === "ready" ? current.cudnn : "ready";
+      window.fixture.cudaStatus = { kind: "ready", enabled: args.enabled, cudnn };
+      return window.fixture.cudaStatus;
     }
     if (command === "plugin:event|listen") return 1;
     if (command === "plugin:event|unlisten") return null;

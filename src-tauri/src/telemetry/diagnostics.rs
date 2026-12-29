@@ -173,16 +173,9 @@ fn cuda(stage: &'static str, reason: &'static str, details: Value) -> Report {
         "readiness_check",
         "driver_major",
         "driver_minor",
-        "cache_hit",
-        "total_bytes",
-        "received_bytes",
-        "reused_bytes",
-        "retry_count",
-        "http_status",
         "probe_succeeded",
         "worker_exit_code",
         "os_error_code",
-        "package_index",
     ] {
         let value = &details[key];
         if value.is_boolean() || value.is_i64() || value.is_u64() {
@@ -192,7 +185,7 @@ fn cuda(stage: &'static str, reason: &'static str, details: Value) -> Report {
     report
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(crate) fn report_cuda(
     app: &tauri::AppHandle,
     stage: &'static str,

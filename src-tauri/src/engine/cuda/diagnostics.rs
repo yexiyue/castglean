@@ -36,21 +36,6 @@ pub(crate) struct Diagnostics {
     pub driver_major: Option<u32>,
     pub driver_minor: Option<u32>,
     pub probe_succeeded: Option<bool>,
-    #[cfg(any(windows, test))]
-    #[serde(flatten)]
-    pub download: Option<Download>,
-}
-
-#[cfg(any(windows, test))]
-#[derive(Default, serde::Serialize)]
-pub(crate) struct Download {
-    pub cache_hit: Option<bool>,
-    pub total_bytes: u64,
-    pub received_bytes: u64,
-    pub reused_bytes: u64,
-    pub retry_count: u32,
-    pub http_status: Option<u16>,
-    pub package_index: Option<usize>,
 }
 
 impl Diagnostics {

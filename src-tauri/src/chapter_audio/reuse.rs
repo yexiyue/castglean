@@ -113,13 +113,21 @@ pub(super) fn retake_scope<'a>(
 }
 
 pub(super) fn plan_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
-    matches_units(row, plan, units, UnitConfig::matches_plan)
+    matches_units(row, plan, units, |saved, planned| {
+        saved.matches_plan(planned)
+    })
 }
 
 /// Continuing a listening job keeps its frozen directions even when the book
 /// preference or classifier availability changed. New recordings compare style.
 pub(super) fn listening_matches(row: &run::Model, plan: &Plan, units: &[unit::Model]) -> bool {
-    matches_units(row, plan, units, |saved, planned| {
+    let resuming = can_resume(row);
+    matches_units(row, plan, units, |mut saved, planned| {
+        // Compare identities here. Admission restores and rechecks the actual
+        // CUDA device before a stopped run can be queued again.
+        if resuming && saved.engine.device == crate::engine::InferenceDevice::Cuda {
+            saved.engine.device = planned.engine.device;
+        }
         saved.engine == planned.engine && saved.reference == planned.reference
     })
 }
@@ -128,7 +136,7 @@ fn matches_units(
     row: &run::Model,
     plan: &Plan,
     units: &[unit::Model],
-    compatible: fn(&UnitConfig, &UnitConfig) -> bool,
+    compatible: impl Fn(UnitConfig, &UnitConfig) -> bool,
 ) -> bool {
     let start = store::chapter_start(units);
     same_inputs(row, plan)
@@ -142,7 +150,7 @@ fn matches_units(
                 && unit.character_id == planned.target.columns().1
                 && match &planned.config {
                     Some(expected) => store::unit_config(row, unit, start)
-                        .is_some_and(|config| compatible(&config, expected)),
+                        .is_some_and(|config| compatible(config, expected)),
                     None => unit.status == "empty" && unit.config.is_none(),
                 }
         })

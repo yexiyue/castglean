@@ -54,15 +54,15 @@
 
 1. 在 [Error Tracking](https://us.posthog.com/project/844644/error_tracking) 按来源筛选 `source=rust_host` 或 `source=web_frontend`，并指定目标 `app_version`、`channel`。查看单次异常的 `fault`、`stage`、`reason` 和 `report_id`。宿主按代码位置或故障阶段与原因生成指纹。前端保留 JS 异常栈分组。
 2. 在 [Logs](https://us.posthog.com/project/844644/logs) 查服务 `taletwill`，按日志属性 `report_id` 找同次记录。普通 WARN 仅有日志。普通 ERROR 由 Rust 模块与源码行定位。受控故障使用业务分类。日志不传安装标识，两个目的地独立投递，允许单边缺失。
-3. CUDA 开关与已安装运行库自检失败查 `cuda_runtime_prepare_failed`。主动操作带 `requested_enabled`，自动探测带 `readiness_check=true`。初检未发现兼容设备或需要下载属于正常状态。先看 `stage` 和 `reason`，再看下表中当时可用的字段。缺失表示没有测到。
+3. CUDA 开关与已安装运行库自检失败查 `cuda_runtime_prepare_failed`。主动操作带 `requested_enabled`，自动探测带 `readiness_check=true`。初检未发现兼容设备或缺少系统运行库属于正常状态。先看 `stage` 和 `reason`，再看下表中当时可用的字段。缺失表示没有测到。
 
 | 阶段 | 核对字段及含义 |
 | --- | --- |
-| admission、driver | 操作冲突、查询是否成功、驱动主次版本、计算能力是否符合要求 |
-| runtime、download | 缓存命中、包序号（从 1 开始）、HTTP 状态、累计重试次数、已准备及复用字节、预期总量 |
-| verify、extract、publish | 大小与摘要、解压及目录发布失败；有系统错误码时记录数值 |
-| worker、probe | 启动、管道、超时、进程退出码、协议、自检和设备可用性 |
-| preference | 运行目录与开关写入或删除；探测成功不保证偏好能保存 |
+| admission、driver | 更新冲突、查询异常、计算能力不匹配、驱动过旧。已知版本记录 `driver_major` 和 `driver_minor` |
+| runtime | 系统运行库缺失。应用不下载运行库 |
+| worker、probe | 启动、管道、超时、协议、设备目录。可用时记录 `worker_exit_code`、`probe_succeeded` |
+| cudnn | 可选进程自检失败。普通 CUDA 仍可用，系统未安装 cuDNN 不记异常 |
+| preference | 本地开关写入或删除失败，可用时记录 `os_error_code` |
 
 ### 覆盖范围与查找方式
 

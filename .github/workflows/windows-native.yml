@@ -7,6 +7,7 @@ on:
       - .github/actions/desktop-toolchain/**
       - .github/desktop-build.json
       - .github/scripts/setup_cuda.py
+      - .github/scripts/desktop_release.py
       - src-tauri/**
       - src/**
       - package.json
@@ -20,6 +21,7 @@ on:
       - .github/actions/desktop-toolchain/**
       - .github/desktop-build.json
       - .github/scripts/setup_cuda.py
+      - .github/scripts/desktop_release.py
       - src-tauri/**
       - src/**
       - package.json
@@ -33,7 +35,7 @@ jobs:
   windows:
     name: Windows x64 / ${{ matrix.variant }}
     runs-on: windows-2022
-    timeout-minutes: 50
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +54,6 @@ jobs:
         shell: pwsh
         env:
           VARIANT: ${{ matrix.variant }}
-          CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
           # Keep the native link check fast. The signed release uses the Cargo profile.
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
@@ -61,12 +62,11 @@ jobs:
           if ($env:VARIANT -eq 'cuda') {
             nvcc --version
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target $target --features cuda-worker --bin taletwill-cuda-worker
-            $executable = 'taletwill-cuda-worker.exe'
-          } else {
-            $build = @('node_modules/@tauri-apps/cli/tauri.js', 'build', '--target', $target, '--no-bundle', '--', '--locked')
-            node @build
-            $executable = 'taletwill.exe'
+            python .github/scripts/desktop_release.py build-workers $target
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            exit 0
           }
+          $build = @('node_modules/@tauri-apps/cli/tauri.js', 'build', '--target', $target, '--no-bundle', '--', '--locked')
+          node @build
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (!(Test-Path "src-tauri/target/$target/release/$executable")) { throw 'Native executable missing' }
+          python .github/scripts/desktop_release.py check-windows-host "src-tauri/target/$target/release/taletwill.exe"

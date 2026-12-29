@@ -10,8 +10,10 @@ from tempfile import TemporaryDirectory
 import tomllib
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import desktop_release as release
+import setup_cuda
 
 
 class StopBeforeBuild(Exception):
@@ -19,6 +21,76 @@ class StopBeforeBuild(Exception):
 
 
 class DevelopmentConfig(unittest.TestCase):
+    def test_cuda_toolchain_selects_matching_cudnn_archive(self):
+        target = "windows-x86_64"
+        pins = Path(__file__).resolve().parents[1] / "desktop-build.json"
+        versions = release.read_json(pins)
+        def download(url, destination, checksum):
+            if destination.name == "manifest.json":
+                manifest = {"cuda_nvcc": {target: {"relative_path": "cuda.zip", "sha256": "cuda"}}}
+                destination.write_text(json.dumps(manifest))
+            elif destination.name == "cudnn.json":
+                self.assertEqual(url, setup_cuda.CUDNN_BASE + f"redistrib_{versions['cudnn']}.json")
+                self.assertEqual(checksum, versions["cudnn_manifest_sha256"])
+                packages = {"cuda13": {"relative_path": "cuda13.zip", "sha256": "cudnn13"},
+                            "cuda12": {"relative_path": "cuda12.zip", "sha256": "cudnn12"}}
+                destination.write_text(json.dumps({"cudnn": {target: packages}}))
+            else:
+                with zipfile.ZipFile(destination, "w") as archive:
+                    if destination.name == "cudnn":
+                        self.assertEqual((url, checksum), (setup_cuda.CUDNN_BASE + "cuda13.zip", "cudnn13"))
+                        archive.writestr("archive/lib/x64/cudnn.lib", b"cudnn")
+                    else:
+                        archive.writestr("archive/bin/nvcc.exe", b"")
+                        archive.writestr("archive/include/cuda.h", b"")
+                        for name in ("cuda", "cudart", "cublas", "cublasLt", "curand", "nvrtc"):
+                            archive.writestr(f"archive/lib/x64/{name}.lib", b"")
+            return destination
+
+        with TemporaryDirectory() as temp:
+            env = {"RUNNER_TEMP": temp, "GITHUB_ENV": str(Path(temp)/"env"),
+                   "GITHUB_PATH": str(Path(temp)/"path")}
+            with (patch.dict(os.environ, env), patch.object(setup_cuda.sys, "platform", "win32"),
+                  patch.object(setup_cuda, "COMPONENTS", ("cuda_nvcc",)),
+                  patch.object(setup_cuda, "download", download), patch.object(subprocess, "run"),
+                  patch.object(subprocess, "check_output", return_value="RuntimeLibrary=MD_DynamicRelease")):
+                setup_cuda.setup(pins)
+            root = Path(temp) / f"taletwill-cuda-{versions['cuda']}"
+            self.assertEqual((root / "lib/x64/cudnn.lib").read_bytes(), b"cudnn")
+
+    def test_worker_targets_are_distinct_and_checked(self):
+        with TemporaryDirectory() as temp, patch.object(release, "TAURI", Path(temp)):
+            built = Path(temp)/"target/linux/release/taletwill-cuda-worker"
+            built.parent.mkdir(parents=True)
+            def compile_worker(*args, env):
+                built.write_text(".target sm_" + env["CUDA_COMPUTE_CAP"] + " " + args[-1])
+            with patch.object(release, "command", side_effect=compile_worker):
+                workers = release.build_cuda_workers(Path(temp), "linux", {})
+                self.assertEqual({w.name: w.read_text() for w in workers}, {
+                    f"taletwill-{kind}-worker-{cap}": f".target sm_{cap} {kind}-worker"
+                    for kind in ("cuda", "cudnn") for cap in ("86", "120")
+                })
+            with patch.object(release, "command"), self.assertRaisesRegex(SystemExit, "sm_86"):
+                release.build_cuda_workers(Path(temp), "linux", {})
+
+    def test_windows_cuda_imports_are_confined_to_workers(self):
+        host = Path("taletwill.exe")
+        worker = Path("taletwill-cuda-worker-86.exe")
+        libs = {"nvcuda.dll", "cudart64_13.dll"}
+        with patch.object(release, "command", return_value="  nvcuda.dll\n  cudart64_13.dll\n"):
+            release.validate_windows_imports(worker, libs)
+            with self.assertRaisesRegex(SystemExit, "Unexpected CUDA import"):
+                release.validate_windows_imports(host)
+        with patch.object(release, "command", return_value="  cudnn64_9.dll\n"):
+            with self.assertRaisesRegex(SystemExit, "Unexpected cuDNN"):
+                release.validate_windows_imports(worker, libs)
+            release.validate_windows_imports(worker, libs, cudnn=True)
+        with patch.object(release, "command", return_value="  cublas64_12.dll\n"):
+            with self.assertRaisesRegex(SystemExit, "Missing cuDNN"):
+                release.validate_windows_imports(worker, libs, cudnn=True)
+            with self.assertRaisesRegex(SystemExit, "cublas64_12.dll"):
+                release.validate_windows_imports(worker, libs)
+
     def test_brand_and_installer_icons_keep_application_identity(self):
         base = release.read_json(release.TAURI / "tauri.conf.json")
         self.assertEqual(base["productName"], "TaleTwill")
@@ -45,7 +117,7 @@ class DevelopmentConfig(unittest.TestCase):
         cargo = tomllib.loads((release.TAURI / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertTrue(cargo["dependencies"]["tauri-plugin-mcp-bridge"]["optional"])
         self.assertEqual(cargo["features"]["mcp-development"], ["dep:tauri-plugin-mcp-bridge"])
-        for feature in ("default", "cuda-worker"):
+        for feature in ("default", "cuda-worker", "cudnn-worker"):
             self.assertNotIn("mcp-development", cargo["features"].get(feature, []))
 
         for name in ("tauri.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json"):
@@ -104,7 +176,7 @@ class DesktopPolicy(unittest.TestCase):
         with TemporaryDirectory() as temp, patch.dict(os.environ, env, clear=True), \
                 patch.object(release, "TAURI", Path(temp)), patch.object(release, "TAG", tag), \
                 patch.object(release, "release_version", return_value=tag[1:]), \
-                patch.object(release, "build_cuda_worker", return_value=Path("worker.exe")) as worker, \
+                patch.object(release, "build_cuda_workers", return_value=[Path(f"{k}-worker-{cap}") for k in ("cuda", "cudnn") for cap in ("86", "120")]) as worker, \
                 patch.object(release, "command", side_effect=StopBeforeBuild) as command:
             with self.assertRaises(StopBeforeBuild):
                 release.build(target, Path(temp)/"dist")
@@ -137,11 +209,21 @@ class DesktopPolicy(unittest.TestCase):
             "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/updater.json?channel=stable"
         ])
 
+    def test_windows_includes_all_workers_without_private_dlls(self):
+        config, _ = self.config("v0.3.1", "windows-x86_64")
+        resources = config["bundle"]["resources"]
+        for kind in ("cuda", "cudnn"):
+            for cap in ("86", "120"):
+                name = f"{kind}-worker-{cap}"
+                self.assertEqual(resources[name], f"engine/{name}")
+        self.assertFalse(any(name.lower().endswith(".dll") for name in resources.values()))
+
     def test_linux_keeps_optional_cuda_outside_the_host_library_scan(self):
         config, env = self.config("v0.3.1", "linux-x86_64")
         self.assertEqual(config["bundle"]["linux"]["appimage"]["files"],
-                         {"/usr/libexec/taletwill/taletwill-cuda-worker": "worker.exe"})
-        self.assertNotIn("worker.exe", config["bundle"]["resources"])
+                         {f"/usr/libexec/taletwill/{k}-worker-{cap}": f"{k}-worker-{cap}"
+                          for k in ("cuda", "cudnn") for cap in ("86", "120")})
+        self.assertNotIn("cuda-worker-86", config["bundle"]["resources"])
         self.assertEqual(env["NO_STRIP"], "true")
 
     def test_candidate_has_separate_identity_and_feed(self):

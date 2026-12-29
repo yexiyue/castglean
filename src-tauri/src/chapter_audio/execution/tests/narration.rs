@@ -294,6 +294,34 @@ async fn frozen_instruction_reaches_only_the_style_argument_and_survives_reuse()
 }
 
 #[tokio::test]
+async fn listening_recognizes_a_stopped_cuda_run_after_switching_to_cpu() -> anyhow::Result<()> {
+    let mut plan = one_unit("indextts", "2.5", "narrator", "一句原文。");
+    plan.units[0].config.as_mut().unwrap().engine.device = InferenceDevice::Cuda;
+    let fx = start(&plan).await?;
+    store::finish(
+        &fx.db,
+        "style",
+        terminal(ChapterAudioStatus::Cancelled, None, None, None),
+    )
+    .await?;
+    let row = store::find(&fx.db, "style").await?;
+    let units = store::units(&fx.db, "style").await?;
+    plan.units[0].config.as_mut().unwrap().engine.device = InferenceDevice::Cpu;
+    assert!(reuse::listening_matches(&row, &plan, &units));
+    // Persisting a resume still requires the original device and exact model.
+    assert!(!reuse::resumable(&row, &plan, &units));
+    plan.units[0]
+        .config
+        .as_mut()
+        .unwrap()
+        .engine
+        .model
+        .push_str("-different");
+    assert!(!reuse::listening_matches(&row, &plan, &units));
+    Ok(())
+}
+
+#[tokio::test]
 async fn missing_snapshot_is_frozen_as_plain_audio_before_retry() -> anyhow::Result<()> {
     let text = "一句原文。";
     let mut plan = one_unit("voxcpm", "2b-q8_0", "narrator", text);

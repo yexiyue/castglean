@@ -1,5 +1,7 @@
 # TaleTwill 桌面有声书工作台企划
 
+开发版在首次设置向导和设置页共用 [NVIDIA CUDA 检查](../knowledge/decisions/system-cuda.md)。缺少系统运行库时可前往 NVIDIA 官网，安装后重新检测。IndexTTS 2.5 的 GPU 克隆还需要适用于 CUDA 13 的 cuDNN 9，可从同一入口打开下载页。开启后仅影响新建章节的设备选择。续跑和重录沿用原任务设备。
+
 [官方音色 1.0.1](../../openspec/changes/add-official-voice-packs/edition-1.0.1.md)保留首批 22 个中文音色。仅限非商业用途，须署名 TaleTwill 并标明 AI 合成。
 
 新构建的更新清单由宿主按发行渠道读取。正式包只读 stable，候选包只读 candidate。维护者可查阅[发布操作](../../openspec/changes/release-desktop-app/operations.md#crabnebula-分发)。

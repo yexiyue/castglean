@@ -27,13 +27,13 @@
 
 #### Scenario: Windows 更新复用 CUDA 运行库
 
-- **WHEN** Windows 应用更新，且已安装的 CUDA 运行库满足新版本引擎要求
+- **WHEN** Windows 应用更新，且系统安装的 CUDA 运行库满足新版本引擎要求
 - **THEN** 下载的 Windows 应用更新包不包含 CUDA 运行库，安装后继续复用现有运行库
 
 #### Scenario: 更新后需要另一个运行库版本
 
 - **WHEN** 新版 Windows 应用需要不同的 CUDA 运行库版本
-- **THEN** 应用可启动，模型中心在用户选择 CUDA 时提示单独准备所需版本，旧运行库及工程数据保持可用
+- **THEN** 应用可启动，向导和设置在检查 CUDA 时引导用户前往 NVIDIA 官网安装所需版本，保留工程数据和旧文件
 
 #### Scenario: 更新源无法使用
 

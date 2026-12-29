@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-29，开发版接入 [TaleChime 独立推理接口](../knowledge/decisions/system-cuda.md)。两个平台共用系统 CUDA 检测与双目标构建，支持按模型选卡及复用章节音色逻辑。每个架构单独构建 IndexTTS 2.5 的可选 cuDNN 进程。原生包和实际 GPU 结果单列在[验证记录](../../openspec/changes/unify-cuda-inference/validation.md)。
+
 2026-12-28，[官网与桌面激活分析](../../openspec/changes/complete-activation-funnels/validation.md)已更新看板，分开看试听请求、开播、下载和桌面首启。0.3.2 已交付首启补报、导入失败分段、播放范围与 SDK 字段过滤。后续开发版修复 [macOS 音频响应竞态](../knowledge/lessons/macos-audio-cancel.md)及[导入和引导统计](../knowledge/decisions/activation-funnels.md)。
 
 2026-12-28，[TaleTwill 0.3.1](../../openspec/changes/ship-taletwill-031/validation.md) 已发布。三平台公开包、更新签名、官网下载、PostHog 源码映射与发版标注已核验。Linux 已通过虚拟显示环境启动检查，NVIDIA 实机推理与原机升级仍待验证。
@@ -180,9 +182,9 @@ flowchart TD
 
 2026-12-27 [应用更新第一阶段](../../openspec/changes/streamline-desktop-updates/tasks.md)已在开发分支实现启动提醒、手动下载和取消、跨启动验签复用、安装保护与重启版本核对。[四项看板](../../openspec/changes/streamline-desktop-updates/analytics.md)已建立。候选双平台真实升级、正式版发布和七日样本分别验收。
 
-[桌面分发](https://github.com/yexiyue/taletwill/releases/latest)自 0.3.1 起增加 Linux x86_64 AppImage，与 Apple Silicon DMG 和 Windows x64 NSIS 安装器共用签名更新流程。Linux 通过独立 CUDA 进程使用系统运行库，支持范围见[发行说明](../../.github/release-notes/v0.3.1.md)。Windows 桌面宿主默认可用 CPU，模型中心按需准备 CUDA 运行库，满足驱动、固定版本校验和实际探测条件时，新任务可选择 CUDA。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
+[桌面分发](https://github.com/yexiyue/taletwill/releases/latest)自 0.3.1 起增加 Linux x86_64 AppImage，与 Apple Silicon DMG 和 Windows x64 NSIS 安装器共用签名更新流程。Linux 通过独立 CUDA 进程使用系统运行库，支持范围见[发行说明](../../.github/release-notes/v0.3.1.md)。早期 Windows 版按需下载运行库，开发版已改用系统安装。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
-RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。v0.1.0 和 v0.2.0 分别获准采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。2026-12-27 起取消后续平台证书要求，保留正式更新签名与版本校验。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。候选包升级、无 Toolkit 的 Windows CUDA 设备和正式平台签名仍分别验收。[发行记录与待验范围](../../openspec/changes/release-desktop-app/validation.md)
+RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。v0.1.0 和 v0.2.0 分别获准采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。2026-12-27 起取消后续平台证书要求，保留正式更新签名与版本校验。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。旧版无 Toolkit 的 Windows 验收只适用于当时的分发方式。[发行记录与待验范围](../../openspec/changes/release-desktop-app/validation.md)
 
 ### 音频制作页与多章批量生成
 

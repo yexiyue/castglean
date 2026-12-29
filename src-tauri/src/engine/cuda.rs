@@ -6,49 +6,48 @@ pub(crate) use diagnostics::Fault;
 #[cfg(any(windows, target_os = "linux", test))]
 mod driver;
 #[cfg(any(windows, target_os = "linux"))]
+pub(crate) use driver::hardware_gpu;
+#[cfg(any(windows, target_os = "linux", test))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod host;
 #[cfg(any(windows, target_os = "linux", test))]
-pub(super) mod staging;
+mod runtime;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) use super::cuda_client::CudaClient as Client;
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) use host::{State, active, load, preferred, ready};
+pub(crate) use host::{State, active, ensure_checked, load, refresh, vram};
 
 #[cfg(any(windows, target_os = "linux"))]
-use host::{Preference, set_preference, spawn_status};
+use host::set_preference;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CudnnStatus {
+    Missing,
+    Failed,
+    Ready,
+}
 
 #[derive(Clone, Copy, serde::Serialize, specta::Type)]
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum CudaStatus {
     Unsupported,
-    Checking,
-    DriverUnavailable,
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    NeedsDownload {
-        total: u32,
-    },
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    Downloading {
-        received: u32,
-        total: u32,
-    },
-    Ready {
-        enabled: bool,
-    },
+    DetectionFailed,
+    UnsupportedGpu,
+    DriverTooOld,
+    RuntimeMissing,
+    Ready { enabled: bool, cudnn: CudnnStatus },
     Failed,
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub(crate) fn preferred(_: &tauri::AppHandle, _: &str, _: &str) -> bool {
-    false
+pub(crate) fn vram(_: &tauri::AppHandle, _: &str, _: &str, _: bool) -> Option<u64> {
+    None
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub(crate) fn ready(_: &tauri::AppHandle, _: &str, _: &str) -> bool {
-    false
-}
-
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) fn active(_: &tauri::AppHandle) -> bool {
     false
@@ -56,10 +55,10 @@ pub(crate) fn active(_: &tauri::AppHandle) -> bool {
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn cuda_runtime_status(app: tauri::AppHandle) -> CudaStatus {
+pub(crate) async fn cuda_runtime_status(app: tauri::AppHandle) -> CudaStatus {
     #[cfg(any(windows, target_os = "linux"))]
     {
-        spawn_status(&app)
+        host::refresh(&app).await
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
@@ -73,17 +72,12 @@ pub(crate) fn cuda_runtime_status(app: tauri::AppHandle) -> CudaStatus {
 pub(crate) async fn cuda_runtime_enable(
     app: tauri::AppHandle,
     enabled: bool,
-) -> Result<(), String> {
+) -> Result<CudaStatus, String> {
     #[cfg(any(windows, target_os = "linux"))]
     {
-        let action = if enabled {
-            Preference::Enable
-        } else {
-            Preference::Disable
-        };
         let started = std::time::Instant::now();
         let mut facts = diagnostics::Diagnostics::default();
-        let result = set_preference(&app, action, &mut facts).await;
+        let result = set_preference(&app, enabled, &mut facts).await;
         let elapsed = started.elapsed();
         crate::telemetry::capture_analytics(
             &app,
@@ -102,7 +96,8 @@ pub(crate) async fn cuda_runtime_enable(
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn report_failure(
     app: &tauri::AppHandle,
     facts: &diagnostics::Diagnostics,

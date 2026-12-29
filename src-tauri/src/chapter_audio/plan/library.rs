@@ -32,8 +32,8 @@ fn validate(
     if !revision.is_some_and(|rev| route.matches_model(&entry.backend, &entry.model, rev))
         || !entry.capabilities.reference_cloning
         || entry.resource != ResourceState::Ready
-        || !entry.available_devices.contains(&device)
-        || device == InferenceDevice::Cuda
+        // CUDA is admitted by the isolated registry, not the CPU host.
+        || (device != InferenceDevice::Cuda && !entry.available_devices.contains(&device))
     {
         return Err(unavailable());
     }
@@ -482,7 +482,27 @@ mod tests {
             )
             .is_err()
         );
+        let gpu = validate(
+            &binding,
+            &choice,
+            Some(&entry),
+            Some("rev"),
+            Ok(InferenceDevice::Cuda),
+        )
+        .unwrap();
+        assert_eq!(gpu.engine.device, InferenceDevice::Cuda);
+        assert_eq!(gpu.reference, config.reference);
         entry.capabilities.reference_cloning = false;
+        assert!(
+            validate(
+                &binding,
+                &choice,
+                Some(&entry),
+                Some("rev"),
+                Ok(InferenceDevice::Cuda)
+            )
+            .is_err()
+        );
         assert!(check(&entry).is_err());
         entry.capabilities.reference_cloning = true;
         entry.available_devices.clear();

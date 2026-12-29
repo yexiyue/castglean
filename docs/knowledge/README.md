@@ -1,5 +1,7 @@
 # 项目知识库
 
+[系统 CUDA 与多模型章节加速](decisions/system-cuda.md)记录开发版替代 Windows 私有下载的决定、引擎边界、双目标包、IndexTTS 可选 cuDNN 进程、设备选择及真机验证范围。
+
 [桌面错误报告](decisions/host-fault-reporting.md)说明前端与 IPC 诊断、异常分组、日志字段、授权代次、跨层去重、异常退出判断和 CUDA 诊断边界。
 
 [macOS 音频请求取消](lessons/macos-audio-cancel.md)记录 0.3.2 长章异常退出的原生复现、主线程交付边界和回归方式。

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
@@ -29,7 +29,6 @@ jobs:
       - name: Build and launch the CPU host with the isolated CUDA worker
         working-directory: taletwill
         env:
-          CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
           CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
@@ -38,8 +37,8 @@ jobs:
           set -euo pipefail
           target=x86_64-unknown-linux-gnu
           df -h .
-          cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target "$target" --features cuda-worker --bin taletwill-cuda-worker
+          python3 -B .github/scripts/desktop_release.py build-workers "$target"
           dir="$PWD/src-tauri/target/$target/release"
-          config=$(python3 -B .github/scripts/desktop_release.py linux-worker-config "$dir/taletwill-cuda-worker")
+          config="$PWD/src-tauri/target/native/linux.json"
           node node_modules/@tauri-apps/cli/tauri.js build --verbose --target "$target" --bundles appimage --config "$config" -- --locked
           bash .github/scripts/check_linux.sh "$dir"/bundle/appimage/*.AppImage

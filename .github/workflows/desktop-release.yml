@@ -105,11 +105,11 @@ jobs:
             timeout_minutes: 65
           - target: linux-x86_64
             runner: ubuntu-24.04
-            timeout_minutes: 100
+            timeout_minutes: 210
           - target: windows-x86_64
             runner: windows-2022
             # The installer needs separate release builds of the CUDA worker and CPU host.
-            timeout_minutes: 100
+            timeout_minutes: 210
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
@@ -138,7 +138,6 @@ jobs:
           VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          CUDA_COMPUTE_CAP: ${{ steps.tools.outputs.cuda_cap }}
         run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/taletwill-release"
       - name: Check installed Windows app and voice catalog
         if: runner.os == 'Windows'
@@ -157,7 +156,9 @@ jobs:
           $directory = Join-Path $env:RUNNER_TEMP ('TaleTwill-' + [guid]::NewGuid().ToString('N'))
           $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
-          foreach ($file in 'taletwill.exe', 'engine/taletwill-cuda-worker.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') {
+          $workers = @($manifest.cudaWorkers | ForEach-Object { "engine/$_" })
+          if (!$workers.Count) { throw 'Missing CUDA targets' }
+          foreach ($file in @('taletwill.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') + $workers) {
             if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
           }
           Write-Host "Verified installed payload for $name SHA-256 $hash"

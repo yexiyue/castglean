@@ -9,7 +9,7 @@ default-run = "taletwill"
 [[bin]]
 name = "taletwill-cuda-worker"
 path = "src/bin/taletwill-cuda-worker.rs"
-required-features = ["cuda-worker"]
+required-features = ["isolated-worker"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -21,7 +21,9 @@ name = "taletwill_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-cuda-worker = ["talechime/kokoro-cuda"]
+isolated-worker = []
+cuda-worker = ["isolated-worker", "talechime/cuda-tts"]
+cudnn-worker = ["isolated-worker", "talechime/indextts-cuda-cudnn"]
 mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 
 [build-dependencies]
@@ -83,7 +85,7 @@ taletwill-emotion = { path = "../crates/emotion" }
 taletwill-voice-analysis = { path = "../crates/voice-analysis" }
 # Explicit CPU backends on every platform; Metal stays target-scoped.
 talechime = { path = "../../talechime/crates/talechime", default-features = false, features = [
-    "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
+    "isolated", "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
 ] }
 opentelemetry-proto = { version = "0.32", default-features = false, features = ["gen-tonic-messages", "logs"] }
 prost = "0.14"

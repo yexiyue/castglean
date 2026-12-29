@@ -156,10 +156,10 @@ async fn loopback_correlates_exception_and_protobuf_and_only_logs_warnings() {
     let state = Arc::new(TelemetryState::new(false, Some(config), &prefs()));
     let worker = tokio::spawn(run(state.clone(), http_client().unwrap()));
     state.report(cuda(
-        "download",
-        "range",
+        "worker",
+        "exited",
         json!({
-            "duration_ms":321,"retry_count":2,"cache_hit":false,"worker_exit_code":-1,
+            "duration_ms":321,"driver_minor":2,"probe_succeeded":false,"worker_exit_code":-1,
             "driver_major":"SECRET","url":"SECRET","unapproved":12
         }),
     ));
@@ -192,10 +192,10 @@ async fn loopback_correlates_exception_and_protobuf_and_only_logs_warnings() {
     );
     assert_eq!(
         props["$exception_fingerprint"],
-        "taletwill:cuda_runtime_prepare_failed:download:range:0"
+        "taletwill:cuda_runtime_prepare_failed:worker:exited:0"
     );
     assert_eq!(props["worker_exit_code"], -1);
-    assert_eq!(props["cache_hit"], false);
+    assert_eq!(props["probe_succeeded"], false);
     assert!(props.get("unapproved").is_none());
     assert_eq!(logs.len(), 2);
     assert_eq!(logs[0].severity_text, "ERROR");
@@ -216,8 +216,8 @@ async fn loopback_correlates_exception_and_protobuf_and_only_logs_warnings() {
         attr("report_id"),
         Attr::StringValue(props["report_id"].as_str().unwrap().into())
     );
-    assert_eq!(attr("retry_count"), Attr::IntValue(2));
-    assert_eq!(attr("cache_hit"), Attr::BoolValue(false));
+    assert_eq!(attr("driver_minor"), Attr::IntValue(2));
+    assert_eq!(attr("probe_succeeded"), Attr::BoolValue(false));
     assert!(
         timeout(Duration::from_millis(100), listener.accept())
             .await

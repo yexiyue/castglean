@@ -296,8 +296,18 @@ pub(super) fn fits_device_memory(
     ram: Option<u64>,
     vram: Option<u64>,
 ) -> bool {
+    fits_model_memory(&entry.backend, &entry.model, device, ram, vram)
+}
+
+fn fits_model_memory(
+    backend: &str,
+    model: &str,
+    device: InferenceDevice,
+    ram: Option<u64>,
+    vram: Option<u64>,
+) -> bool {
     // Rounded-up process/VRAM budgets covering all integrated TTS backends.
-    let required = match (entry.backend.as_str(), entry.model.as_str(), device) {
+    let required = match (backend, model, device) {
         ("voxcpm", "2b-bf16", _) => 10,
         ("voxcpm", "2b-q8_0", _) => 6,
         // Peak footprint on unified memory, not the RSS of the first sentence.
@@ -370,12 +380,23 @@ fn device_with_evidence(
     }
 }
 
+pub(crate) fn cuda_available(
+    app: &tauri::AppHandle,
+    backend: &str,
+    model: &str,
+    frozen: bool,
+) -> bool {
+    engine::cuda::vram(app, backend, model, frozen).is_some_and(|vram| {
+        fits_model_memory(backend, model, InferenceDevice::Cuda, None, Some(vram))
+    })
+}
+
 pub(crate) fn preferred_device(
     app: &tauri::AppHandle,
     choice: Option<ChapterAudioDeviceChoice>,
     entry: &ModelEntry,
 ) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
-    let cuda = choice.is_none() && engine::cuda::preferred(app, &entry.backend, &entry.model);
+    let cuda = choice.is_none() && cuda_available(app, &entry.backend, &entry.model, false);
     select_device(choice, &entry.available_devices, cuda)
 }
 

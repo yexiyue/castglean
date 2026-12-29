@@ -3,7 +3,7 @@ use super::{CastingPool, LibraryRole, ModelGroup};
 use crate::{
     app_state::speech::SpeechPreference,
     chapter_audio::ChapterAudioDeviceChoice,
-    engine::{self, InferenceDevice, ModelEntry, ResourceState},
+    engine::{self, ModelEntry, ResourceState},
     tts_routing::{self as routing, Language, Observations, Purpose, policy::PresetUse},
     voice_binding::{BindingError, CloneRoute, VoiceRef},
     voices::{CastingReference, CloneModel},
@@ -89,8 +89,7 @@ fn ready_clones(
             let revision = routing::revision(app, &entry.backend, &entry.model)?;
             let device =
                 routing::synthesis_device(app, device, entry, Language::Chinese, &revision).ok()?;
-            if device == InferenceDevice::Cuda || !usage.eligible(entry, Language::Chinese, device)
-            {
+            if !usage.eligible(entry, Language::Chinese, device) {
                 return None;
             }
             Some(CloneModel {
@@ -137,6 +136,10 @@ pub(crate) async fn load_presets(
     usage: PresetUse,
     tier: routing::hardware::ComputeTier,
 ) -> CastingPool {
+    #[cfg(any(windows, target_os = "linux"))]
+    if device.is_none() {
+        engine::cuda::ensure_checked(app).await;
+    }
     let observations = match app.try_state::<sea_orm::DatabaseConnection>() {
         Some(db) => Observations::load(db.inner(), language)
             .await

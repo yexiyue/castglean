@@ -647,13 +647,29 @@ msgstr "API 密钥"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "CUDA 准备失败，可重试或切回 CPU。"
-msgstr "CUDA 准备失败，可重试或切回 CPU。"
+#~ msgid "CUDA 准备失败，可重试或切回 CPU。"
+#~ msgstr "CUDA 准备失败，可重试或切回 CPU。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "CUDA 已启用。cuDNN 自检失败，IndexTTS 暂用 CPU。"
+msgstr "CUDA 已启用。cuDNN 自检失败，IndexTTS 暂用 CPU。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "CUDA 已启用。IndexTTS 暂用 CPU，安装适用于 CUDA 13 的 cuDNN 9 后可重新检测。"
+msgstr "CUDA 已启用。IndexTTS 暂用 CPU，安装适用于 CUDA 13 的 cuDNN 9 后可重新检测。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "CUDA 已就绪，新章节当前使用 CPU。"
+msgstr "CUDA 已就绪，新章节当前使用 CPU。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "CUDA 自检失败，可继续使用 CPU。"
+msgstr "CUDA 自检失败，可继续使用 CPU。"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "CUDA 运行库已就绪，章节生成当前使用 CPU。"
-msgstr "CUDA 运行库已就绪，章节生成当前使用 CPU。"
+#~ msgid "CUDA 运行库已就绪，章节生成当前使用 CPU。"
+#~ msgstr "CUDA 运行库已就绪，章节生成当前使用 CPU。"
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "Enter 发送 · Shift + Enter 换行"
@@ -704,7 +720,6 @@ msgstr "Kimi 开放平台（国际）"
 msgid "MOSS · 音色设计"
 msgstr "MOSS · 音色设计"
 
-#. 模型中心的可选 NVIDIA 章节生成加速设置
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "NVIDIA CUDA 加速"
@@ -942,6 +957,14 @@ msgstr "下载 {0} 后即可自动按段落情绪调整朗读语气。"
 msgid "下载 {modelName} 后即可自动按段落情绪调整朗读语气。"
 msgstr "下载 {modelName} 后即可自动按段落情绪调整朗读语气。"
 
+#: src/components/models/cuda-runtime-control.tsx
+msgid "下载 CUDA Toolkit"
+msgstr "下载 CUDA Toolkit"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "下载 cuDNN"
+msgstr "下载 cuDNN"
+
 #: src/components/voices/reference-recording-form.tsx
 msgid "下载 Qwen3-ASR 即可自动识别参考录音文本，也可以直接手动填写。"
 msgstr "下载 Qwen3-ASR 即可自动识别参考录音文本，也可以直接手动填写。"
@@ -1058,8 +1081,8 @@ msgstr "下载进度"
 #. 打开 NVIDIA 官网的显卡驱动下载页
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "下载驱动"
-msgstr "下载驱动"
+#~ msgid "下载驱动"
+#~ msgstr "下载驱动"
 
 #: src/components/voices/import-voice-dialog.tsx
 msgid "不会覆盖已有声音。导入中途取消时，已完成的音色会保留。"
@@ -1185,13 +1208,13 @@ msgstr "中高算力设备，平衡朗读自然度与生成速度"
 #. total 是从 NVIDIA 下载的运行库压缩包总大小
 #. placeholder {0}: formatBytes(cuda.status.total)
 #: src/components/onboarding/setup-wizard.tsx
-msgid "为 Kokoro 章节生成启用 CUDA，需先下载 {0}。"
-msgstr "为 Kokoro 章节生成启用 CUDA，需先下载 {0}。"
+#~ msgid "为 Kokoro 章节生成启用 CUDA，需先下载 {0}。"
+#~ msgstr "为 Kokoro 章节生成启用 CUDA，需先下载 {0}。"
 
 #. total 是从 NVIDIA 下载的运行库压缩包总大小
 #: src/components/models/cuda-runtime-control.tsx
-msgid "为 Kokoro 章节生成启用 CUDA，需先下载 {total}。"
-msgstr "为 Kokoro 章节生成启用 CUDA，需先下载 {total}。"
+#~ msgid "为 Kokoro 章节生成启用 CUDA，需先下载 {total}。"
+#~ msgstr "为 Kokoro 章节生成启用 CUDA，需先下载 {total}。"
 
 #. placeholder {0}: title(target)
 #: src/components/casting/prepare-resources.tsx
@@ -1605,8 +1628,8 @@ msgstr "使用 {0} 合成"
 
 #. 清除 CUDA 选择，让新的章节生成任务用 CPU
 #: src/components/models/cuda-runtime-control.tsx
-msgid "使用 CPU"
-msgstr "使用 CPU"
+#~ msgid "使用 CPU"
+#~ msgstr "使用 CPU"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 #~ msgid "使用共用音色"
@@ -2449,8 +2472,8 @@ msgid "准备 {0} 后即可试听并应用此音色。"
 msgstr "准备 {0} 后即可试听并应用此音色。"
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "准备中"
-msgstr "准备中"
+#~ msgid "准备中"
+#~ msgstr "准备中"
 
 #: src/components/voices/import-voice-dialog.tsx
 #~ msgid "准备中 · {preparing}"
@@ -2744,10 +2767,7 @@ msgstr "切换会话：{title}"
 msgid "切换侧栏"
 msgstr "切换侧栏"
 
-#. 停止用 CUDA 生成新章节，改用 CPU
-#. 停止用 CUDA 生成新章节，改用 CPU
 #: src/components/models/cuda-runtime-control.tsx
-#: src/components/onboarding/setup-wizard.tsx
 #: src/components/projects/chapter-generation-check.tsx
 msgid "切换到 CPU"
 msgstr "切换到 CPU"
@@ -3923,10 +3943,7 @@ msgstr "听感约 {age} 岁"
 msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 msgstr "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级设置中修改。"
 
-#. 确认并启用 CUDA，可触发首次下载运行库
-#. 确认并启用 CUDA，可触发首次下载运行库
 #: src/components/models/cuda-runtime-control.tsx
-#: src/components/onboarding/setup-wizard.tsx
 msgid "启用 CUDA"
 msgstr "启用 CUDA"
 
@@ -5368,8 +5385,8 @@ msgstr "已听完的章节"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "已启用"
-msgstr "已启用"
+#~ msgid "已启用"
+#~ msgstr "已启用"
 
 #: src/components/assistant-ui/elements/tool-fallback.aui.tsx
 msgid "已回答"
@@ -6302,6 +6319,10 @@ msgstr "当前版本"
 msgid "当前版本 {version}"
 msgstr "当前版本 {version}"
 
+#: src/components/models/cuda-runtime-control.tsx
+msgid "当前版本不支持这张显卡的计算能力，可继续使用 CPU。"
+msgstr "当前版本不支持这张显卡的计算能力，可继续使用 CPU。"
+
 #. placeholder {0}: chapterAudioModelList(versionModels)
 #: src/components/projects/chapter-audio-settings.tsx
 #~ msgid "当前版本使用 {0}"
@@ -7040,16 +7061,6 @@ msgstr "拖放 TXT 到此处"
 msgid "拼接中"
 msgstr "拼接中"
 
-#. 品牌吉祥物的中英文名字
-#: src/components/settings/about-settings.tsx
-msgid "织织 · Zhizhi"
-msgstr "织织 · Zhizhi"
-
-#. 关于页面的品牌吉祥物
-#: src/components/settings/about-settings.tsx
-msgid "织织，TaleTwill 的纸页猫头鹰吉祥物"
-msgstr "织织，TaleTwill 的纸页猫头鹰吉祥物"
-
 #: src/components/projects/chapter-narration-style-field.tsx
 msgid "指定的参考录音不可用，请在工程角色中重新确认。"
 msgstr "指定的参考录音不可用，请在工程角色中重新确认。"
@@ -7575,6 +7586,10 @@ msgstr "操作"
 msgid "操作失败，请检查章节与朗读设置后重试"
 msgstr "操作失败，请检查章节与朗读设置后重试"
 
+#: src/components/models/cuda-runtime-control.tsx
+msgid "操作失败，请重新检测。"
+msgstr "操作失败，请重新检测。"
+
 #: src/components/analysis/candidate-review.tsx
 #: src/components/assistant-ui/tools/result-surfaces/analysis-result.tsx
 #: src/components/casting/suggestion-panel.tsx
@@ -7976,8 +7991,12 @@ msgstr "新建角色"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "新的 Kokoro 章节生成任务将使用 CUDA。"
-msgstr "新的 Kokoro 章节生成任务将使用 CUDA。"
+#~ msgid "新的 Kokoro 章节生成任务将使用 CUDA。"
+#~ msgstr "新的 Kokoro 章节生成任务将使用 CUDA。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "新章节将为支持的语音模型使用 CUDA。"
+msgstr "新章节将为支持的语音模型使用 CUDA。"
 
 #: src/components/projects/production-results.tsx
 msgid "方式"
@@ -8811,6 +8830,10 @@ msgstr "更新消息"
 msgid "更新计划"
 msgstr "更新计划"
 
+#: src/components/models/cuda-runtime-control.tsx
+msgid "更新驱动"
+msgstr "更新驱动"
+
 #: src/components/analysis/version-history.tsx
 msgid "更早的分析"
 msgstr "更早的分析"
@@ -9189,6 +9212,10 @@ msgstr "未能恢复自动顺序，请重试。"
 #: src/components/assistant-ui/thread/message-queue.tsx
 msgid "未能更新队列，请重试。"
 msgstr "未能更新队列，请重试。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "未能检测到 NVIDIA 显卡，可继续使用 CPU。"
+msgstr "未能检测到 NVIDIA 显卡，可继续使用 CPU。"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "未能生成选区归属建议。"
@@ -10319,8 +10346,8 @@ msgstr "正在停止…"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "正在准备 CUDA 运行库…"
-msgstr "正在准备 CUDA 运行库…"
+#~ msgid "正在准备 CUDA 运行库…"
+#~ msgstr "正在准备 CUDA 运行库…"
 
 #: src/lib/listening-status.ts
 msgid "正在准备分析…"
@@ -10702,7 +10729,6 @@ msgid "正在检查"
 msgstr "正在检查"
 
 #: src/components/models/cuda-runtime-control.tsx
-#: src/components/onboarding/setup-wizard.tsx
 msgid "正在检查 NVIDIA 显卡和运行库…"
 msgstr "正在检查 NVIDIA 显卡和运行库…"
 
@@ -12662,6 +12688,16 @@ msgstr "累计请求 {0} 次"
 msgid "细节波形读取失败，暂时显示概览。"
 msgstr "细节波形读取失败，暂时显示概览。"
 
+#. 品牌吉祥物的中英文名字
+#: src/components/settings/about-settings.tsx
+msgid "织织 · Zhizhi"
+msgstr "织织 · Zhizhi"
+
+#. 关于页面的品牌吉祥物
+#: src/components/settings/about-settings.tsx
+msgid "织织，TaleTwill 的纸页猫头鹰吉祥物"
+msgstr "织织，TaleTwill 的纸页猫头鹰吉祥物"
+
 #: src/components/voices/reference-clip-editor.tsx
 msgid "终点"
 msgstr "终点"
@@ -12961,6 +12997,10 @@ msgstr "缩减行宽"
 #: src/components/projects/chapter-audio-track.tsx
 #~ msgid "缩放"
 #~ msgstr "缩放"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。"
+msgstr "缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。"
 
 #: src/lib/listening-status.ts
 msgid "缺少可用音色"
@@ -13943,6 +13983,10 @@ msgstr "请填写声音描述。"
 #: src/components/voices/audition-panel.tsx
 msgid "请填写试听文本。"
 msgstr "请填写试听文本。"
+
+#: src/components/models/cuda-runtime-control.tsx
+msgid "请将 NVIDIA 驱动更新至 580 或更高版本。"
+msgstr "请将 NVIDIA 驱动更新至 580 或更高版本。"
 
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "请手动确认片段类型或说话人。"
@@ -15535,6 +15579,7 @@ msgstr "重新检查模型"
 msgid "重新检查生成条件"
 msgstr "重新检查生成条件"
 
+#: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "重新检测"
 msgstr "重新检测"
@@ -16137,8 +16182,8 @@ msgstr "需检查"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "需要受支持的 NVIDIA 显卡和兼容驱动。"
-msgstr "需要受支持的 NVIDIA 显卡和兼容驱动。"
+#~ msgid "需要受支持的 NVIDIA 显卡和兼容驱动。"
+#~ msgstr "需要受支持的 NVIDIA 显卡和兼容驱动。"
 
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "需要回答"

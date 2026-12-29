@@ -3,26 +3,44 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type CudaStatus, commands } from "@/lib/bindings";
 
-const NVIDIA_DRIVER_URL = "https://www.nvidia.com/Download/index.aspx";
+const downloads = {
+  cudnn: "https://developer.nvidia.com/cudnn-downloads",
+  driver: "https://www.nvidia.com/Download/index.aspx",
+  toolkit: "https://developer.nvidia.com/cuda-13-0-2-download-archive",
+};
 
-/**
- * 宿主 CUDA 运行库状态与开关。仅在检查中或下载中按 1s 轮询，空闲时不空转 IPC。
- */
+function missingDependency(
+  status?: CudaStatus,
+): keyof typeof downloads | undefined {
+  if (status?.kind === "driver_too_old") return "driver";
+  if (status?.kind === "runtime_missing") return "toolkit";
+  if (status?.kind === "ready" && status.enabled && status.cudnn === "missing")
+    return "cudnn";
+}
+
 export function useCudaRuntime(active = true) {
   const [status, setStatus] = useState<CudaStatus>();
-  const [working, setWorking] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-
   const generation = useRef(0);
-  const refresh = useCallback(async () => {
-    const request = ++generation.current;
+
+  const refresh = useCallback(async (enabled?: boolean) => {
+    const id = ++generation.current;
+    setBusy(true);
+    setFailed(false);
     try {
-      const next = await commands.cudaRuntimeStatus();
-      if (request !== generation.current) return;
-      setStatus(next);
-      setFailed(false);
+      const next: CudaStatus =
+        enabled === undefined
+          ? await commands.cudaRuntimeStatus()
+          : await commands.cudaRuntimeEnable(enabled);
+      if (id === generation.current) setStatus(next);
     } catch {
-      if (request === generation.current) setFailed(true);
+      if (id === generation.current) {
+        setFailed(true);
+        setStatus({ kind: "failed" });
+      }
+    } finally {
+      if (id === generation.current) setBusy(false);
     }
   }, []);
 
@@ -34,58 +52,19 @@ export function useCudaRuntime(active = true) {
     };
   }, [active, refresh]);
 
-  const polling = status?.kind === "checking" || status?.kind === "downloading";
-  useEffect(() => {
-    if (!active || !polling || working) return;
-    let disposed = false;
-    let timer: number;
-    async function poll() {
-      await refresh();
-      if (!disposed) timer = window.setTimeout(poll, 1000);
-    }
-    timer = window.setTimeout(poll, 1000);
-    return () => {
-      disposed = true;
-      window.clearTimeout(timer);
-    };
-  }, [active, polling, working, refresh]);
-
-  const setEnabled = useCallback(
-    async (enabled: boolean) => {
-      generation.current++;
-      setWorking(true);
-      setFailed(false);
-      try {
-        await commands.cudaRuntimeEnable(enabled);
-        await refresh();
-      } catch {
-        setFailed(true);
-      } finally {
-        setWorking(false);
-      }
-    },
-    [refresh],
-  );
-
-  const openDriverDownload = useCallback(() => {
-    void openUrl(NVIDIA_DRIVER_URL).catch(() => setFailed(true));
-  }, []);
-
-  const supported = status != null && status.kind !== "unsupported";
   const enabled = status?.kind === "ready" && status.enabled;
-  const percent =
-    status?.kind === "downloading" && status.total > 0
-      ? Math.min(100, Math.max(0, (status.received / status.total) * 100))
-      : null;
+  const missing = missingDependency(status);
 
   return {
     status,
-    supported,
-    enabled,
-    percent,
-    busy: working || polling,
+    busy,
     failed,
-    setEnabled,
-    openDriverDownload,
+    visible: status != null && status.kind !== "unsupported",
+    enabled,
+    refresh,
+    download: missing && {
+      dependency: missing,
+      open: () => void openUrl(downloads[missing]).catch(() => setFailed(true)),
+    },
   };
 }

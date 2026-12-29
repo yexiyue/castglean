@@ -104,59 +104,82 @@ def cuda_libraries():
     # Match the NVRTC loader name and skip the alternate DLL shipped by CUDA 13.
     patterns = ("cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll",
                 "curand64_*.dll", "nvrtc64_*_0.dll", "nvrtc-builtins64_*.dll")
-    resources = {}
+    libraries = []
     root = cuda / "bin"
     # CUDA 13 Windows installations may place these runtime libraries in bin/x64.
     for pattern in patterns:
         matches = sorted(root.rglob(pattern))
         if len(matches) != 1 or not matches[0].is_file():
             raise SystemExit(f"Expected exactly one CUDA redistributable matching {pattern}: {matches}")
-        path = matches[0]
-        resources[str(path)] = path.name
-    return resources
+        libraries.append(matches[0])
+    return libraries
 
 
-def linux_worker_config(worker):
-    # linuxdeploy examines every ELF under usr/lib, including ordinary Tauri resources.
-    # Keep optional NVIDIA dependencies out of the CPU application's library tree.
-    return {"appimage": {"files": {"/usr/libexec/taletwill/taletwill-cuda-worker": str(worker)}}}
+def cuda_targets():
+    targets = read_json(ROOT / "src-tauri/src/engine/cuda/targets.json")
+    if not targets or not all(re.fullmatch(r"[0-9]{2,3}", value) for value in targets.values()):
+        raise SystemExit("Invalid CUDA target map")
+    return sorted(set(targets.values()), key=int)
 
 
-def build_cuda_worker(staging, platform, env):
+def worker_specs():
+    for target in cuda_targets():
+        for runtime in ("cuda", "cudnn"):
+            yield target, f"{runtime}-worker", f"taletwill-{runtime}-worker-{target}"
+
+
+def linux_worker_config(workers):
+    # Keep optional CUDA dependencies outside linuxdeploy's host library scan.
+    return {"appimage": {"files": {
+        f"/usr/libexec/taletwill/{worker.name}": str(worker) for worker in workers
+    }}}
+
+
+def build_cuda_workers(staging, platform, env):
+    windows = platform.endswith("-windows-msvc")
     target_dir = TAURI / "target"
-    command(
-        "cargo", "build", "--locked", "--release", "--target", platform,
-        "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
-        "--bin", "taletwill-cuda-worker", "--features", "cuda-worker", env=env,
-    )
-    windows = "windows" in platform
-    built = target_dir / platform / "release" / ("taletwill-cuda-worker.exe" if windows else "taletwill-cuda-worker")
+    suffix = ".exe" if windows else ""
+    built = target_dir / platform / "release" / f"taletwill-cuda-worker{suffix}"
     staged_dir = staging / "worker"
     staged_dir.mkdir(parents=True, exist_ok=True)
-    worker = staged_dir / built.name
-    shutil.copy(built, worker)
-    if not windows:
-        return worker
-    runtimes = cuda_libraries()
-    validate_windows_imports(worker, runtimes)
-    pins = read_json(TAURI / "src/engine/cuda_runtime_assets.json")
-    pinned = {item["name"]: item["sha256"] for package in pins["packages"] for item in package["files"]}
-    if {name: digest(Path(path)) for path, name in runtimes.items()} != pinned:
-        raise SystemExit("CUDA build libraries differ from the downloadable runtime")
-    return worker
+    workers = []
+    if windows:
+        libraries = cuda_libraries()
+        provided = {path.name.lower() for path in libraries} | {"nvcuda.dll"}
+        for library in libraries:
+            validate_windows_imports(library, provided)
+    # cudaforge tracks CUDA_COMPUTE_CAP in both PTX and object cache keys.
+    # Copy before rebuilding and verify the embedded PTX to reject a stale artifact.
+    for target, feature, name in worker_specs():
+        command(
+            "cargo", "build", "--locked", "--release", "--target", platform,
+            "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
+            "--bin", "taletwill-cuda-worker", "--features", feature,
+            env=env | {"CUDA_COMPUTE_CAP": target},
+        )
+        worker = staged_dir / f"{name}{suffix}"
+        shutil.copy(built, worker)
+        if not re.search(rb"\.target\s+sm_" + target.encode() + rb"[af]?\b", worker.read_bytes()):
+            raise SystemExit(f"Missing embedded PTX for sm_{target}")
+        if windows:
+            validate_windows_imports(worker, provided, cudnn=feature == "cudnn-worker")
+        workers.append(worker)
+    return workers
 
 
-def validate_windows_imports(executable, runtimes):
-    bundled = {name.lower() for name in runtimes.values() if name.lower().endswith(".dll")}
-    for path in [executable, *(Path(path) for path in runtimes if path.lower().endswith(".dll"))]:
-        imports = command("dumpbin", "/DEPENDENTS", str(path), capture=True)
-        for name in re.findall(r"^\s+([\w.-]+\.dll)\s*$", imports, re.M | re.I):
-            library = name.lower()
-            if library.startswith(("cuda", "nvcuda", "cublas", "curand", "nvrtc", "nvjitlink")):
-                if library == "nvcuda.dll" and bundled:
-                    continue
-                if library not in bundled:
-                    raise SystemExit(f"Unshipped CUDA import {name} in {path.name}")
+def validate_windows_imports(path, provided=(), *, cudnn=False):
+    imports = command("dumpbin", "/DEPENDENTS", str(path), capture=True)
+    dependencies = {name.lower() for name in re.findall(r"^\s+([\w.-]+\.dll)\s*$", imports, re.M | re.I)}
+    if cudnn and "cudnn64_9.dll" not in dependencies:
+        raise SystemExit(f"Missing cuDNN import in {path.name}")
+    for library in sorted(dependencies):
+        if library.startswith("cudnn"):
+            if cudnn and library == "cudnn64_9.dll":
+                continue
+            raise SystemExit(f"Unexpected cuDNN import {library} in {path.name}")
+        if library.startswith(("cuda", "nvcuda", "cublas", "curand", "nvrtc", "nvjitlink")):
+            if library not in provided:
+                raise SystemExit(f"Unexpected CUDA import {library} in {path.name}")
 
 
 def check_macos_package(archive, product_name):
@@ -213,11 +236,12 @@ def build(target, output):
     if target == "linux-x86_64":
         env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
     if target in ("windows-x86_64", "linux-x86_64"):
-        worker = build_cuda_worker(staging, platform, env)
+        workers = build_cuda_workers(staging, platform, env)
         if target == "linux-x86_64":
-            config["bundle"]["linux"] = linux_worker_config(worker)
+            config["bundle"]["linux"] = linux_worker_config(workers)
         else:
-            config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
+            for worker in workers:
+                config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
             "build", "--target", platform, "--bundles", BUNDLES[target], "--config", str(config_file)]
     if target == "linux-x86_64":
@@ -239,7 +263,7 @@ def build(target, output):
     else:
         update = only_file(bundle_root / "nsis", "*-setup.exe")
         executable = bundle_root.parent / "taletwill.exe"
-        validate_windows_imports(executable, {})
+        validate_windows_imports(executable)
     shutil.copyfile(update, output / update_name)
     signature = only_file(update.parent, f"{update.name}.sig")
     shutil.copyfile(signature, output / f"{update_name}.sig")
@@ -253,7 +277,7 @@ def build(target, output):
         "imageVersion": os.environ.get("ImageVersion"),
         "toolchain": command("rustc", "--version", capture=True).strip(),
         "cuda": command("nvcc", "--version", capture=True).strip() if target != "darwin-aarch64" else None,
-        "cudaComputeCapability": os.environ.get("CUDA_COMPUTE_CAP") if target != "darwin-aarch64" else None,
+        "cudaWorkers": [w.name for w in workers] if target != "darwin-aarch64" else [],
         "sha256": {name: digest(output / name) for name in sorted({install_name, update_name, f"{update_name}.sig"})},
     })
 
@@ -384,8 +408,14 @@ if __name__ == "__main__":
     if mode == "validate":
         release_version()
         update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
-    elif mode == "linux-worker-config":
-        print(json.dumps({"bundle": {"linux": linux_worker_config(Path(args[0]).resolve(strict=True))}}))
+    elif mode == "check-windows-host":
+        validate_windows_imports(Path(args[0]))
+    elif mode == "worker-names":
+        print(*(name for _, _, name in worker_specs()))
+    elif mode == "build-workers":
+        workers = build_cuda_workers(TAURI / "target/native", args[0], dict(os.environ))
+        if args[0].endswith("-linux-gnu"):
+            write_json(TAURI / "target/native/linux.json", {"bundle": {"linux": linux_worker_config(workers)}})
     elif mode == "build":
         build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":

@@ -47,7 +47,10 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import {
+  CudaActions,
+  CudaDetail,
+} from "@/components/models/cuda-runtime-control";
 import {
   SegmentedControl,
   type SegmentedControlOption,
@@ -72,7 +75,6 @@ import { commands } from "@/lib/bindings";
 import { desktop } from "@/lib/local-projects";
 import {
   findModel,
-  formatBytes,
   type ModelEntry,
   modelId,
   synthesisDeviceLabel,
@@ -607,8 +609,11 @@ export function SetupWizard({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={preflightLoading}
-                    onClick={() => void runPreflight()}
+                    disabled={preflightLoading || cuda.busy}
+                    onClick={() => {
+                      void runPreflight();
+                      if (cuda.visible) void cuda.refresh();
+                    }}
                   >
                     <RotateCcwIcon data-icon="inline-start" />
                     <Trans>重新检测</Trans>
@@ -640,7 +645,8 @@ export function SetupWizard({
                           : t`正在读取设备信息…`
                       }
                       meta={
-                        preflight ? (
+                        preflight &&
+                        preflight.deviceProfile.accelerator !== "Cuda" ? (
                           <Badge
                             variant={
                               preflight.deviceProfile.accelerator === "Cpu"
@@ -655,102 +661,20 @@ export function SetupWizard({
                         ) : null
                       }
                     />
-                    {cuda.supported && cuda.status && (
+                    {cuda.visible && (
                       <CheckRow
                         tone={
-                          cuda.status.kind === "checking" ||
-                          cuda.status.kind === "downloading"
+                          cuda.busy
                             ? "loading"
-                            : cuda.enabled
-                              ? "pass"
-                              : cuda.status.kind === "failed" || cuda.failed
-                                ? "fail"
+                            : cuda.status?.kind === "failed"
+                              ? "fail"
+                              : cuda.status?.kind === "ready"
+                                ? "pass"
                                 : "warn"
                         }
                         label={<Trans>NVIDIA CUDA 加速</Trans>}
-                        detail={
-                          cuda.status.kind === "checking" ? (
-                            <Trans>正在检查 NVIDIA 显卡和运行库…</Trans>
-                          ) : cuda.status.kind === "driver_unavailable" ? (
-                            <Trans>需要受支持的 NVIDIA 显卡和兼容驱动。</Trans>
-                          ) : cuda.status.kind === "needs_download" ? (
-                            <Trans comment="total 是从 NVIDIA 下载的运行库压缩包总大小">
-                              为 Kokoro 章节生成启用 CUDA，需先下载{" "}
-                              {formatBytes(cuda.status.total)}。
-                            </Trans>
-                          ) : cuda.status.kind === "downloading" ? (
-                            <div className="mt-1.5 max-w-xs space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 tabular-nums">
-                                <span>
-                                  <Trans>正在准备 CUDA 运行库…</Trans>
-                                </span>
-                                <span className="font-medium text-foreground">
-                                  {cuda.percent == null
-                                    ? "—"
-                                    : `${cuda.percent.toFixed(1)}%`}
-                                </span>
-                              </div>
-                              <Progress
-                                value={cuda.percent ?? 0}
-                                className="h-1.5"
-                              />
-                              <div className="tabular-nums">
-                                {formatBytes(cuda.status.received)} /{" "}
-                                {formatBytes(cuda.status.total)}
-                              </div>
-                            </div>
-                          ) : cuda.status.kind === "failed" || cuda.failed ? (
-                            <Trans>CUDA 准备失败，可重试或切回 CPU。</Trans>
-                          ) : cuda.enabled ? (
-                            <Trans>新的 Kokoro 章节生成任务将使用 CUDA。</Trans>
-                          ) : (
-                            <Trans>
-                              CUDA 运行库已就绪，章节生成当前使用 CPU。
-                            </Trans>
-                          )
-                        }
-                        meta={
-                          cuda.enabled ? (
-                            <Badge variant="secondary">
-                              <Trans>已启用</Trans>
-                            </Badge>
-                          ) : null
-                        }
-                        action={
-                          cuda.status.kind === "driver_unavailable" ? (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              onClick={cuda.openDriverDownload}
-                            >
-                              <Trans comment="打开 NVIDIA 官网的显卡驱动下载页">
-                                下载驱动
-                              </Trans>
-                            </Button>
-                          ) : cuda.status.kind !== "checking" &&
-                            cuda.status.kind !== "downloading" ? (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant={cuda.enabled ? "outline" : "default"}
-                              disabled={cuda.busy}
-                              onClick={() =>
-                                void cuda.setEnabled(!cuda.enabled)
-                              }
-                            >
-                              {cuda.enabled ? (
-                                <Trans comment="停止用 CUDA 生成新章节，改用 CPU">
-                                  切换到 CPU
-                                </Trans>
-                              ) : (
-                                <Trans comment="确认并启用 CUDA，可触发首次下载运行库">
-                                  启用 CUDA
-                                </Trans>
-                              )}
-                            </Button>
-                          ) : null
-                        }
+                        detail={<CudaDetail cuda={cuda} />}
+                        action={<CudaActions cuda={cuda} recheck={false} />}
                       />
                     )}
                     <CheckRow

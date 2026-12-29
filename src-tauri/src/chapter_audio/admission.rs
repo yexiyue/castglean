@@ -28,7 +28,7 @@ async fn chapter_source(
     Ok(row)
 }
 
-fn restore_frozen_settings(
+async fn restore_frozen_settings(
     app: &tauri::AppHandle,
     source: &run::Model,
     units: &[crate::database::entity::chapter_audio_unit::Model],
@@ -56,11 +56,25 @@ fn restore_frozen_settings(
         }
         config.style = frozen.style;
     }
+    // Revalidate the actual frozen routes before changing the persisted run.
+    // This includes automatic listening resumes, regardless of today's preference.
+    #[cfg(any(windows, target_os = "linux"))]
+    if plan.engines().any(|e| e.device == InferenceDevice::Cuda)
+        && !matches!(
+            crate::engine::cuda::refresh(app).await,
+            crate::engine::cuda::CudaStatus::Ready { .. }
+        )
+    {
+        return Err(ChapterAudioError::Conflict);
+    }
     for engine in plan.engines() {
         let available = match engine.device {
-            InferenceDevice::Cuda => {
-                crate::engine::cuda::ready(app, &engine.backend, &engine.model)
-            }
+            InferenceDevice::Cuda => crate::tts_routing::policy::cuda_available(
+                app,
+                &engine.backend,
+                &engine.model,
+                true,
+            ),
             device => registry
                 .available_devices_for(&engine.backend, Some(&engine.model))
                 .contains(&device.into()),
@@ -105,7 +119,7 @@ async fn persist(
         ChapterAudioStart::Resume { run_id } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
             let units = store::units(db, &source.id).await?;
-            restore_frozen_settings(app, &source, &units, &mut plan)?;
+            restore_frozen_settings(app, &source, &units, &mut plan).await?;
             if !reuse::resumable(&source, &plan, &units) {
                 return Err(ChapterAudioError::Conflict);
             }
@@ -158,7 +172,7 @@ async fn persist(
         ChapterAudioStart::Retake { run_id, units } => {
             let source = chapter_source(db, &project_id, &chapter_id, &run_id).await?;
             let source_units = store::units(db, &source.id).await?;
-            restore_frozen_settings(app, &source, &source_units, &mut plan)?;
+            restore_frozen_settings(app, &source, &source_units, &mut plan).await?;
             // 重录只针对完整、与当前计划一致的当前采用版本。
             if source.status != "succeeded"
                 || source.adoption != ChapterAudioAdoption::Adopted.as_str()
@@ -201,6 +215,10 @@ pub(super) async fn build_plan(
     input: ChapterAudioInput,
     policy: PlanPolicy,
 ) -> Result<super::plan::Outcome, ChapterAudioError> {
+    #[cfg(any(windows, target_os = "linux"))]
+    if matches!(policy, PlanPolicy::Current) && input.device().is_none() {
+        crate::engine::cuda::ensure_checked(app).await;
+    }
     let input = match policy {
         PlanPolicy::Current => input,
         PlanPolicy::Frozen => input.for_recording(),

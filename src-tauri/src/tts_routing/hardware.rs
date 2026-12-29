@@ -253,7 +253,7 @@ pub(crate) async fn detect_profile() -> DeviceProfile {
     }
 
     #[cfg(any(windows, target_os = "linux"))]
-    if let Some(gpu) = probe_nvidia_gpu().await {
+    if let Some(gpu) = crate::engine::cuda::hardware_gpu().await {
         let vram_bytes = gpu.vram_mib << 20;
         return DeviceProfile {
             tier: parse_nvidia_gpu_tier(&gpu.name, gpu.vram_mib, gpu.compute_cap),
@@ -351,78 +351,6 @@ fn read_host_ram_and_brand() -> (Option<u64>, Option<String>) {
         .map(|cpu| cpu.brand().trim().to_owned())
         .filter(|brand| !brand.is_empty());
     (total, brand)
-}
-
-#[cfg(any(windows, target_os = "linux", test))]
-struct NvidiaGpuInfo {
-    name: String,
-    vram_mib: u64,
-    compute_cap: Option<(u32, u32)>,
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-pub(crate) async fn nvidia_smi(fields: &str) -> Option<String> {
-    #[cfg(windows)]
-    let mut command = {
-        use std::os::windows::process::CommandExt;
-        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot")?);
-        let mut cmd = std::process::Command::new(system.join("System32/nvidia-smi.exe"));
-        cmd.creation_flags(0x0800_0000);
-        cmd
-    };
-    #[cfg(target_os = "linux")]
-    let mut command = std::process::Command::new("/usr/bin/nvidia-smi");
-    command
-        .arg(format!("--query-gpu={fields}"))
-        .arg("--format=csv,noheader,nounits");
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tokio::process::Command::from(command)
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-async fn probe_nvidia_gpu() -> Option<NvidiaGpuInfo> {
-    let text = nvidia_smi("name,memory.total,compute_cap").await?;
-    text.lines()
-        .filter_map(parse_nvidia_smi_line)
-        .max_by_key(|gpu| {
-            (
-                parse_nvidia_gpu_tier(&gpu.name, gpu.vram_mib, gpu.compute_cap),
-                gpu.vram_mib,
-            )
-        })
-}
-
-#[cfg(any(windows, target_os = "linux", test))]
-fn parse_nvidia_smi_line(line: &str) -> Option<NvidiaGpuInfo> {
-    let mut parts = line.split(',').map(str::trim);
-    let name = parts.next()?.to_owned();
-    if name.is_empty() {
-        return None;
-    }
-    let vram_mib = parts.next()?.parse::<u32>().ok()?;
-    if vram_mib == 0 {
-        return None;
-    }
-    let compute_cap = parts.next().and_then(|cap| {
-        let (major, minor) = cap.split_once('.')?;
-        Some((major.parse().ok()?, minor.parse().ok()?))
-    });
-    Some(NvidiaGpuInfo {
-        name,
-        vram_mib: u64::from(vram_mib),
-        compute_cap,
-    })
 }
 
 #[cfg(test)]
@@ -577,16 +505,5 @@ mod tests {
             Some(((8_u64 << 30) / 3) * 2)
         );
         assert_eq!(device_memory_budget(None, Some(7 << 30)), Some(7 << 30));
-    }
-
-    #[test]
-    fn nvidia_smi_csv_line_parses_cleanly() {
-        for invalid in ["NaN", "inf", "-1", "0", "18446744073709551615"] {
-            assert!(parse_nvidia_smi_line(&format!("GPU, {invalid}, 8.0")).is_none());
-        }
-        let parsed = parse_nvidia_smi_line("NVIDIA GeForce RTX 5060 Ti, 16384, 12.0").unwrap();
-        assert_eq!(parsed.name, "NVIDIA GeForce RTX 5060 Ti");
-        assert_eq!(parsed.vram_mib, 16384);
-        assert_eq!(parsed.compute_cap, Some((12, 0)));
     }
 }

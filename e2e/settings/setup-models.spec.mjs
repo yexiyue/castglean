@@ -180,40 +180,142 @@ test("speech settings offer in-place download for missing emotion model", async 
   ).toContainText("/synthetic/cache");
 });
 
-test("cuda acceleration is available in onboarding preflight and speech settings, not model center", async ({
+test("CUDA onboarding opens NVIDIA and rechecks the system installation", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1080, height: 760 });
-  await page.goto("/?fixture=desktop&empty=1&tier=high&cuda=needs_download");
+  await page.setViewportSize({ width: 960, height: 680 });
+  await page.goto("/?fixture=desktop&empty=1&tier=high&cuda=runtime_missing");
   await expect(page.getByText("NVIDIA CUDA 加速")).toBeVisible();
-  await page.getByRole("button", { name: "启用 CUDA" }).click();
-  await expect(page.getByText("正在准备 CUDA 运行库…")).toBeVisible();
-  await expect(page.getByText("34.8%")).toBeVisible();
-  await expect(page.getByRole("button", { name: "启用 CUDA" })).toHaveCount(0);
+  await page.getByRole("button", { name: "下载 CUDA Toolkit" }).click();
+  expect(
+    await page.evaluate(
+      () =>
+        window.fixture.calls
+          .filter((c) => c.command === "plugin:opener|open_url")
+          .at(-1)?.args.url,
+    ),
+  ).toBe("https://developer.nvidia.com/cuda-13-0-2-download-archive");
+  expect(
+    await page.evaluate(() =>
+      window.fixture.calls.some((c) => c.command === "cuda_runtime_enable"),
+    ),
+  ).toBe(false);
   await page.screenshot({ path: test.info().outputPath("setup-cuda.png") });
-
-  await page.goto("/models?fixture=desktop&cuda=downloading");
-  await expect(page.getByRole("button", { name: "Kokoro", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = {
+      kind: "ready",
+      enabled: false,
+      cudnn: "ready",
+    };
+  });
+  await page.getByRole("button", { name: "重新检测", exact: true }).click();
+  await page.getByRole("button", { name: "启用 CUDA" }).click();
+  await expect(
+    page.getByText("新章节将为支持的语音模型使用 CUDA。"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "切换到 CPU" }).click();
+  await expect(page.getByRole("button", { name: "启用 CUDA" })).toBeVisible();
+  await page.goto("/models?fixture=desktop&cuda=ready");
+  await expect(
+    page.getByRole("button", { name: "Kokoro", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("NVIDIA CUDA 加速")).toHaveCount(0);
-
-  await page.goto("/settings?section=speech&fixture=desktop&cuda=downloading");
-  const cudaSection = page.locator('[data-slot="settings-cuda-runtime"]');
-  await expect(cudaSection).toBeVisible();
-  await expect(cudaSection).toContainText("正在准备 CUDA 运行库…");
-  await expect(cudaSection).toContainText("34.8%");
-  await expect(cudaSection.getByRole("button", { name: "启用 CUDA" })).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath("settings-cuda.png") });
 });
 
-test("CUDA polling clears a transient read error after recovery", async ({ page }) => {
-  await page.goto("/settings?section=speech&fixture=desktop&cuda=downloading");
+test("CUDA settings distinguish architecture, driver and detection errors", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 940, height: 680 });
   const section = page.locator('[data-slot="settings-cuda-runtime"]');
-  await expect(section).toContainText("34.8%");
-  const reads = () =>
-    page.evaluate(() => window.fixture.calls.filter((call) => call.command === "cuda_runtime_status").length);
-  await page.evaluate(() => { window.fixture.cudaStatus = "read_error"; });
-  const before = await reads();
-  await expect.poll(reads).toBeGreaterThan(before);
-  await page.evaluate(() => { window.fixture.cudaStatus = { kind: "ready", enabled: true }; });
-  await expect(section).toContainText("新的 Kokoro 章节生成任务将使用 CUDA");
+  await page.goto(
+    "/settings?section=speech&fixture=desktop&theme=dark&locale=en&cuda=unsupported_gpu",
+  );
+  await expect(section).toContainText("GPU architecture");
+  await expect(section.getByRole("button")).toHaveCount(1);
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("settings-cuda.png") });
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = { kind: "driver_too_old" };
+  });
+  await section.getByRole("button", { name: "Check again" }).click();
+  await section.getByRole("button", { name: "Update driver" }).click();
+  expect(
+    await page.evaluate(
+      () =>
+        window.fixture.calls
+          .filter((c) => c.command === "plugin:opener|open_url")
+          .at(-1)?.args.url,
+    ),
+  ).toBe("https://www.nvidia.com/Download/index.aspx");
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = "read_error";
+  });
+  await section.getByRole("button", { name: "Check again" }).click();
+  await expect(section).toContainText("Something went wrong");
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = {
+      kind: "ready",
+      enabled: true,
+      cudnn: "ready",
+    };
+  });
+  await section.getByRole("button", { name: "Check again" }).click();
+  await expect(section).toContainText("New chapters will use CUDA");
+});
+
+test("cuDNN is optional and can be rechecked without disabling CUDA", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 680 });
+  await page.goto(
+    "/settings?section=speech&fixture=desktop&cuda=ready_disabled",
+  );
+  const section = page.locator('[data-slot="settings-cuda-runtime"]');
+  await expect(
+    section.getByRole("button", { name: "启用 CUDA" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = {
+      kind: "ready",
+      enabled: false,
+      cudnn: "missing",
+    };
+  });
+  await section.getByRole("button", { name: "启用 CUDA" }).click();
+  await expect(section).toContainText("IndexTTS 暂用 CPU");
+  await section.getByRole("button", { name: "下载 cuDNN" }).click();
+  expect(
+    await page.evaluate(
+      () =>
+        window.fixture.calls
+          .filter((c) => c.command === "plugin:opener|open_url")
+          .at(-1)?.args.url,
+    ),
+  ).toBe("https://developer.nvidia.com/cudnn-downloads");
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("settings-cudnn.png") });
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = {
+      kind: "ready",
+      enabled: true,
+      cudnn: "failed",
+    };
+  });
+  await section.getByRole("button", { name: "重新检测" }).click();
+  await expect(section).toContainText("cuDNN 自检失败");
+  await expect(section.getByRole("button", { name: "下载 cuDNN" })).toHaveCount(
+    0,
+  );
+  await page.evaluate(() => {
+    window.fixture.cudaStatus = {
+      kind: "ready",
+      enabled: true,
+      cudnn: "ready",
+    };
+  });
+  await section.getByRole("button", { name: "重新检测" }).click();
+  await expect(section).not.toContainText("暂用 CPU");
+  await expect(
+    section.getByRole("button", { name: "切换到 CPU" }),
+  ).toBeVisible();
 });

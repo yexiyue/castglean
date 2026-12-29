@@ -1,139 +1,116 @@
 import { Trans } from "@lingui/react/macro";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
-import { formatBytes } from "@/lib/models";
+
+type Props = { cuda: ReturnType<typeof useCudaRuntime> };
+
+export function CudaDetail({ cuda }: Props) {
+  if (cuda.busy) return <Trans>正在检查 NVIDIA 显卡和运行库…</Trans>;
+  if (cuda.failed) return <Trans>操作失败，请重新检测。</Trans>;
+  switch (cuda.status?.kind) {
+    case "detection_failed":
+      return <Trans>未能检测到 NVIDIA 显卡，可继续使用 CPU。</Trans>;
+    case "unsupported_gpu":
+      return <Trans>当前版本不支持这张显卡的计算能力，可继续使用 CPU。</Trans>;
+    case "driver_too_old":
+      return <Trans>请将 NVIDIA 驱动更新至 580 或更高版本。</Trans>;
+    case "runtime_missing":
+      return (
+        <Trans>缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。</Trans>
+      );
+    case "failed":
+      return <Trans>CUDA 自检失败，可继续使用 CPU。</Trans>;
+    case "ready":
+      if (cuda.enabled && cuda.status.cudnn === "missing") {
+        return (
+          <Trans>
+            CUDA 已启用。IndexTTS 暂用 CPU，安装适用于 CUDA 13 的 cuDNN 9
+            后可重新检测。
+          </Trans>
+        );
+      }
+      if (cuda.enabled && cuda.status.cudnn === "failed") {
+        return <Trans>CUDA 已启用。cuDNN 自检失败，IndexTTS 暂用 CPU。</Trans>;
+      }
+      return cuda.enabled ? (
+        <Trans>新章节将为支持的语音模型使用 CUDA。</Trans>
+      ) : (
+        <Trans>CUDA 已就绪，新章节当前使用 CPU。</Trans>
+      );
+    default:
+      return null;
+  }
+}
+
+export function CudaActions({
+  cuda,
+  recheck = true,
+}: Props & { recheck?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {cuda.download && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={cuda.busy}
+          onClick={cuda.download.open}
+        >
+          {cuda.download.dependency === "driver" && <Trans>更新驱动</Trans>}
+          {cuda.download.dependency === "cudnn" && <Trans>下载 cuDNN</Trans>}
+          {cuda.download.dependency === "toolkit" && (
+            <Trans>下载 CUDA Toolkit</Trans>
+          )}
+        </Button>
+      )}
+      {cuda.status?.kind === "ready" ? (
+        <Button
+          size="sm"
+          variant={cuda.enabled ? "outline" : "default"}
+          disabled={cuda.busy}
+          onClick={() => void cuda.refresh(!cuda.enabled)}
+        >
+          {cuda.enabled ? <Trans>切换到 CPU</Trans> : <Trans>启用 CUDA</Trans>}
+        </Button>
+      ) : null}
+      {recheck &&
+      (cuda.status?.kind !== "ready" ||
+        (cuda.enabled && cuda.status.cudnn !== "ready")) ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={cuda.busy}
+          onClick={() => void cuda.refresh()}
+        >
+          <Trans>重新检测</Trans>
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 export function CudaRuntimeControl() {
-  const {
-    status,
-    supported,
-    enabled,
-    busy,
-    percent,
-    failed,
-    setEnabled,
-    openDriverDownload,
-  } = useCudaRuntime();
-
-  if (!supported || !status) return null;
-  const total = "total" in status ? formatBytes(status.total) : null;
-  const downloading = status.kind === "downloading";
-
+  const cuda = useCudaRuntime();
+  if (!cuda.visible) return null;
   return (
     <>
       <Separator />
       <section
         data-slot="settings-cuda-runtime"
-        className="flex flex-col gap-3"
+        className="flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-medium">
-                <Trans comment="模型中心的可选 NVIDIA 章节生成加速设置">
-                  NVIDIA CUDA 加速
-                </Trans>
-              </h3>
-              {enabled ? (
-                <Badge variant="secondary">
-                  <Trans>已启用</Trans>
-                </Badge>
-              ) : downloading ? (
-                <Badge variant="outline">
-                  <Trans>准备中</Trans>
-                </Badge>
-              ) : null}
-            </div>
-            <p
-              aria-live="polite"
-              className="text-xs leading-5 text-muted-foreground"
-            >
-              {status.kind === "checking" ? (
-                <Trans>正在检查 NVIDIA 显卡和运行库…</Trans>
-              ) : status.kind === "driver_unavailable" ? (
-                <Trans>需要受支持的 NVIDIA 显卡和兼容驱动。</Trans>
-              ) : status.kind === "needs_download" ? (
-                <Trans comment="total 是从 NVIDIA 下载的运行库压缩包总大小">
-                  为 Kokoro 章节生成启用 CUDA，需先下载 {total}。
-                </Trans>
-              ) : downloading ? (
-                <Trans>正在准备 CUDA 运行库…</Trans>
-              ) : status.kind === "failed" || failed ? (
-                <Trans>CUDA 准备失败，可重试或切回 CPU。</Trans>
-              ) : enabled ? (
-                <Trans>新的 Kokoro 章节生成任务将使用 CUDA。</Trans>
-              ) : (
-                <Trans>CUDA 运行库已就绪，章节生成当前使用 CPU。</Trans>
-              )}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {status.kind === "driver_unavailable" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={openDriverDownload}
-              >
-                <Trans comment="打开 NVIDIA 官网的显卡驱动下载页">
-                  下载驱动
-                </Trans>
-              </Button>
-            )}
-            {status.kind !== "checking" &&
-              status.kind !== "driver_unavailable" &&
-              !downloading && (
-                <Button
-                  size="sm"
-                  variant={enabled ? "outline" : "default"}
-                  disabled={busy}
-                  onClick={() => void setEnabled(!enabled)}
-                >
-                  {enabled ? (
-                    <Trans comment="停止用 CUDA 生成新章节，改用 CPU">
-                      切换到 CPU
-                    </Trans>
-                  ) : (
-                    <Trans comment="确认并启用 CUDA，可触发首次下载运行库">
-                      启用 CUDA
-                    </Trans>
-                  )}
-                </Button>
-              )}
-            {(status.kind === "driver_unavailable" ||
-              status.kind === "failed") && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void setEnabled(false)}
-              >
-                <Trans comment="清除 CUDA 选择，让新的章节生成任务用 CPU">
-                  使用 CPU
-                </Trans>
-              </Button>
-            )}
-          </div>
+        <div className="min-w-48 flex-1 space-y-1">
+          <h3 className="text-sm font-medium">
+            <Trans>NVIDIA CUDA 加速</Trans>
+          </h3>
+          <p
+            aria-live="polite"
+            className="text-xs leading-5 text-muted-foreground"
+          >
+            <CudaDetail cuda={cuda} />
+          </p>
         </div>
-
-        {downloading && (
-          <div className="max-w-sm space-y-1.5 rounded-md border border-border/60 bg-muted/30 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-              <span>
-                {formatBytes(status.received)} / {formatBytes(status.total)}
-              </span>
-              {percent != null && (
-                <span className="font-medium text-foreground">
-                  {percent.toFixed(1)}%
-                </span>
-              )}
-            </div>
-            <Progress value={percent ?? 0} className="h-1.5" />
-          </div>
-        )}
+        <CudaActions cuda={cuda} />
       </section>
     </>
   );

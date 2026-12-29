@@ -12,7 +12,10 @@ import time
 import urllib.request
 import zipfile
 
+from desktop_release import cuda_targets
+
 BASE = "https://developer.download.nvidia.com/compute/cuda/redist/"
+CUDNN_BASE = "https://developer.download.nvidia.com/compute/cudnn/redist/"
 COMPONENTS = (
     "cuda_cccl", "cuda_crt", "cuda_cudart", "cuda_nvcc", "cuda_nvrtc",
     "libcublas", "libcurand", "libnvjitlink", "libnvptxcompiler", "libnvvm",
@@ -64,6 +67,11 @@ def setup(pins_path):
             download(BASE + f"redistrib_{pins['cuda']}.json", staging / "manifest.json",
                      pins["cuda_manifest_sha256"]).read_text(encoding="utf-8")
         )
+        cudnn = json.loads(
+            download(CUDNN_BASE + f"redistrib_{pins['cudnn']}.json", staging / "cudnn.json",
+                     pins["cudnn_manifest_sha256"]).read_text(encoding="utf-8")
+        )
+        cudnn_package = cudnn["cudnn"][target]["cuda" + pins["cuda"].split(".")[0]]
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
             tasks = {
                 component: executor.submit(
@@ -72,15 +80,21 @@ def setup(pins_path):
                 for component in COMPONENTS
                 for package in [release[component][target]]
             }
+            tasks["cudnn"] = executor.submit(
+                download, CUDNN_BASE + cudnn_package["relative_path"],
+                staging / "cudnn", cudnn_package["sha256"]
+            )
             for component, task in tasks.items():
                 archive = task.result()
                 if linux:
                     subprocess.run(["tar", "-xJf", str(archive), "--strip-components=1",
-                                    "--exclude=libcublas*_static.a", "--no-same-owner", "-C", str(root)], check=True)
+                                    "--exclude=libcublas*_static.a", "--exclude=libcudnn*.a", "--no-same-owner", "-C", str(root)], check=True)
                 else:
                     unpack_windows(archive, component, root)
                 archive.unlink()
     if linux:
+        if not (root / "lib/libcudnn.so").is_file():
+            raise SystemExit("Missing cuDNN link library")
         (root / "lib64").symlink_to("lib")
         with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as stream:
             for key in ("CUDA_HOME", "CUDA_PATH", "CUDA_ROOT"):
@@ -91,7 +105,7 @@ def setup(pins_path):
         return
     for needed in ("bin/nvcc.exe", "include/cuda.h", "lib/x64/cuda.lib",
                    "lib/x64/cudart.lib", "lib/x64/cublas.lib", "lib/x64/cublasLt.lib",
-                   "lib/x64/curand.lib", "lib/x64/nvrtc.lib"):
+                   "lib/x64/curand.lib", "lib/x64/nvrtc.lib", "lib/x64/cudnn.lib"):
         if not (root / needed).is_file():
             raise SystemExit(f"CUDA Toolkit is missing {needed}")
     # The ONNX Runtime used by Kokoro is built with the dynamic MSVC CRT.
@@ -104,7 +118,7 @@ def setup(pins_path):
         obj = probe_dir / "runtime.obj"
         env = os.environ | {"CUDA_PATH": str(root), "NVCC_APPEND_FLAGS": runtime_flags}
         subprocess.run([
-            str(root / "bin/nvcc.exe"), "-std=c++17", "-arch", f"sm_{pins['cuda_cap']}",
+            str(root / "bin/nvcc.exe"), "-std=c++17", "-arch", f"sm_{cuda_targets()[0]}",
             "-c", str(source), "-o", str(obj),
         ], env=env, check=True)
         directs = subprocess.check_output(["dumpbin", "/DIRECTIVES", str(obj)], text=True)

@@ -55,7 +55,7 @@ impl EngineConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Reference {
+pub(crate) struct Reference {
     pub binding_id: String,
     pub binding_revision: u32,
     /// Stable library anchor, even when the selected recording is a snapshot.

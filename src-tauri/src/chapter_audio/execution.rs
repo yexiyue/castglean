@@ -137,6 +137,87 @@ async fn synthesize_unit(
         .await
 }
 
+async fn install_readback(
+    engine: &mut Engine,
+    registry: &talechime::Registry,
+) -> anyhow::Result<bool> {
+    let caps = engine.capabilities()?;
+    if caps.backend == "moss"
+        && caps.model.as_deref() == Some("nano-candle")
+        && crate::engine::asr_available(registry.downloads().cache_dir())
+    {
+        match talechime::load_cached_readback(Default::default(), registry.downloads()).await {
+            Ok(pair) => {
+                engine.set_verifier(Rc::new(pair.review_insertions_and_deletions()))?;
+                return Ok(true);
+            }
+            Err(_) => tracing::debug!(event = "nano_cached_readback_unavailable"),
+        }
+    }
+    Ok(false)
+}
+
+fn unit_options(readback: bool, text: &str) -> talechime::SynthesisOptions {
+    let mut options = talechime::SynthesisOptions::default();
+    if readback && crate::tts_routing::Language::of(text) == crate::tts_routing::Language::Chinese {
+        options.verification.timeout_ms = 120_000;
+        options.verification.policy = talechime::VerificationPolicy::Gate {
+            max_retries: 1,
+            strict_suspect: false,
+        };
+    }
+    options
+}
+
+#[cfg(any(windows, target_os = "linux", test, feature = "isolated-worker"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerUnit {
+    pub text: String,
+    pub voice: String,
+    pub reference: Option<super::plan::Reference>,
+    pub style: Option<String>,
+    pub continuous: bool,
+}
+
+/// CUDA process entry. Keep voice materialization and verification identical to local production.
+#[cfg(any(feature = "isolated-worker", test))]
+pub async fn serve_cuda(scratch: &std::path::Path) -> anyhow::Result<()> {
+    let mut installed = HashMap::new();
+    let mut readback = None;
+    let (_tx, mut cancel) = watch::channel(false);
+    talechime::isolated::serve(
+        scratch,
+        talechime::Device::Cuda,
+        async |engine, registry, unit: WorkerUnit| {
+            let enabled = match readback {
+                Some(value) => value,
+                None => {
+                    let value = install_readback(engine, registry).await?;
+                    readback = Some(value);
+                    value
+                }
+            };
+            synthesize_unit(
+                engine,
+                &mut installed,
+                Utterance {
+                    continuous: unit.continuous,
+                    text: &unit.text,
+                    voice: &unit.voice,
+                    style: unit.style.as_deref(),
+                    reference: unit.reference.as_ref(),
+                },
+                &mut cancel,
+                unit_options(enabled, &unit.text),
+            )
+            .await
+            .map_err(anyhow::Error::msg)
+        },
+    )
+    .await
+}
+
 enum LoadedModel {
     Local(Box<Engine>, HashMap<String, String>, bool),
     #[cfg(any(windows, target_os = "linux"))]
@@ -207,9 +288,7 @@ impl ChapterSynth {
                 engine.close().await.map_err(anyhow::Error::from)
             }
             #[cfg(any(windows, target_os = "linux"))]
-            Some((_, LoadedModel::Cuda(mut client))) => {
-                client.terminate().await.map_err(anyhow::Error::from)
-            }
+            Some((_, LoadedModel::Cuda(mut client))) => client.close().await,
             None => Ok(()),
         }
     }
@@ -249,11 +328,15 @@ impl ChapterSynth {
             #[cfg(not(any(windows, target_os = "linux")))]
             return Err(anyhow::anyhow!("CUDA runtime unavailable"));
             #[cfg(any(windows, target_os = "linux"))]
-            return tokio::select! {
-                loaded = crate::engine::cuda::load(&self.app, &config.model) =>
-                    loaded.map(Box::new).map(LoadedModel::Cuda),
-                _ = cancelled(&mut self.cancel) => Err(anyhow::anyhow!("cancelled")),
-            };
+            return crate::engine::cuda::load(
+                &self.app,
+                &config.backend,
+                &config.model,
+                &mut self.cancel,
+            )
+            .await
+            .map(Box::new)
+            .map(LoadedModel::Cuda);
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
         options.model = Some(config.model.clone());
@@ -264,22 +347,8 @@ impl ChapterSynth {
             self.load_count += 1;
         }
         let mut engine = Engine::load(&self.registry, options, |_| {}).await?;
-        let mut readback = false;
-        let downloads = self.registry.downloads();
-        if config.backend == "moss"
-            && config.model == "nano-candle"
-            && crate::engine::asr_available(downloads.cache_dir())
-            && !*self.cancel.borrow()
-        {
-            match talechime::load_cached_readback(Default::default(), downloads).await {
-                Ok(pair) => {
-                    engine
-                        .set_verifier(std::rc::Rc::new(pair.review_insertions_and_deletions()))?;
-                    readback = true;
-                }
-                Err(_) => tracing::debug!(event = "nano_cached_readback_unavailable"),
-            }
-        }
+        let readback =
+            !*self.cancel.borrow() && install_readback(&mut engine, &self.registry).await?;
         Ok(LoadedModel::Local(
             Box::new(engine),
             HashMap::new(),
@@ -336,17 +405,8 @@ impl UnitSynth for ChapterSynth {
         let continuous = utterance.continuous;
         let mut pcm = match self.loaded.as_mut().map(|(_, model)| model) {
             Some(LoadedModel::Local(engine, installed, readback)) => {
-                let mut options = talechime::SynthesisOptions::default();
-                if *readback
-                    && crate::tts_routing::Language::of(utterance.text)
-                        == crate::tts_routing::Language::Chinese
-                {
-                    options.verification.timeout_ms = 120_000;
-                    options.verification.policy = talechime::VerificationPolicy::Gate {
-                        max_retries: 1,
-                        strict_suspect: false,
-                    };
-                }
+                #[cfg_attr(not(test), allow(unused_mut))]
+                let mut options = unit_options(*readback, utterance.text);
                 #[cfg(test)]
                 if let Some(seed) = self.benchmark_seed {
                     options.seed = talechime::SeedPolicy::Pinned(seed);
@@ -357,20 +417,18 @@ impl UnitSynth for ChapterSynth {
             }
             #[cfg(any(windows, target_os = "linux"))]
             Some(LoadedModel::Cuda(client)) => {
-                // The GPU worker currently serves only Kokoro.
-                if utterance.reference.is_some() {
-                    return Err(anyhow::anyhow!("CUDA cloning unavailable"));
-                }
-                debug_assert!(utterance.style.is_none());
-                tokio::select! {
-                    result = client.synthesize(
-                        utterance.text.to_owned(), utterance.voice.to_owned(), continuous,
-                    ) => result,
-                    _ = cancelled(&mut self.cancel) => {
-                        let _ = client.terminate().await;
-                        Err(anyhow::anyhow!("cancelled"))
-                    }
-                }
+                client
+                    .synthesize(
+                        WorkerUnit {
+                            text: utterance.text.to_owned(),
+                            voice: utterance.voice.to_owned(),
+                            reference: utterance.reference.cloned(),
+                            style: utterance.style.map(str::to_owned),
+                            continuous,
+                        },
+                        &mut self.cancel,
+                    )
+                    .await
             }
             None => Err(anyhow::anyhow!("no model loaded")),
         }?;

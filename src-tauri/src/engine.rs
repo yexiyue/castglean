@@ -11,11 +11,6 @@ pub(crate) mod cuda;
 #[cfg(any(windows, target_os = "linux", test))]
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod cuda_client;
-#[cfg(any(windows, target_os = "linux", test))]
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-mod cuda_protocol;
-#[cfg(any(windows, test))]
-mod cuda_runtime;
 pub(crate) mod designs;
 mod emotion;
 pub(crate) mod events;

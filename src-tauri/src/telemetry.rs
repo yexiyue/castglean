@@ -10,7 +10,7 @@ pub(crate) mod cloning;
 mod device;
 mod diagnostics;
 use diagnostics::lifecycle;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(crate) use diagnostics::report_cuda;
 pub(crate) use diagnostics::{
     Failure, FrontendFault, HostLayer, report_audio, report_startup, report_update,
