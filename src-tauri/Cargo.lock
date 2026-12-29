@@ -9463,7 +9463,7 @@ dependencies = [
 
 [[package]]
 name = "taletwill"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "ag-ui",
  "anyhow",
