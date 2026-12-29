@@ -41,27 +41,19 @@ jobs:
           path: taletwill
           persist-credentials: false
           fetch-depth: 0
-      - name: Find a verified build of this component
-        id: component
-        working-directory: taletwill
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: python -B .github/scripts/gpu_components.py prepare "$env:GPU_TARGET" "$env:GPU_ARCH"
       - uses: ./taletwill/.github/actions/desktop-toolchain
-        if: steps.component.outputs.hit != 'true'
         with:
           cuda: 'true'
           cache-scope: gpu-sm${{ matrix.arch }}
       - name: Build CUDA and cuDNN for one architecture
-        if: steps.component.outputs.hit != 'true'
+        id: component
         working-directory: taletwill
         shell: pwsh
         run: python -B .github/scripts/gpu_components.py build "$env:GPU_TARGET" "$env:GPU_ARCH"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ steps.component.outputs.hit == 'true' && 'reused-' || '' }}${{ steps.component.outputs.name }}
+          name: ${{ steps.component.outputs.name }}
           path: taletwill/gpu/
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: error
           overwrite: true

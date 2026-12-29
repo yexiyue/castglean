@@ -1,6 +1,5 @@
-"""Offline GPU producer/consumer and split release tests."""
+"""Offline GPU producer/consumer and packaging tests."""
 import json
-import os
 import re
 from pathlib import Path
 import subprocess
@@ -102,7 +101,7 @@ class Components(unittest.TestCase):
         with zipfile.ZipFile(archive, "w") as z:
             for path in folder.iterdir():
                 z.write(path, "86/" + path.name)
-        item = dict(name="component", id=91, expired=False, workflow_run={"id":123},
+        item = dict(name=f"gpu-{self.target}-86-{self.key}", id=91, expired=False, workflow_run={"id":123},
                     digest="sha256:" + release.digest(archive))
         def api(endpoint, **kw):
             if endpoint == "artifacts/91/zip":
@@ -111,7 +110,7 @@ class Components(unittest.TestCase):
             response = {"artifacts":[item]} if endpoint.startswith("artifacts?") else self.run
             return subprocess.CompletedProcess([], 0, json.dumps(response))
         def restore(dest):
-            return gpu.restore(self.target, "86", self.key, "component", self.root / dest)
+            return gpu.restore(self.target, "86", self.root / dest, list(gpu.artifacts()))
         with patch.object(gpu, "api", api):
             self.assertTrue(restore("copy"))
             self.assertEqual((folder/"component.json").read_bytes(),
@@ -125,44 +124,30 @@ class Components(unittest.TestCase):
             item["expired"] = True
             self.assertFalse(restore("expired"))
 
-    def test_restore_failure_requests_a_clean_rebuild(self):
-        path = self.root / "staging"
-        def interrupt(*args):
-            path.mkdir()
-            (path / "partial").touch()
-            raise ValueError("bad archive")
-        output = self.root / "output"
-        with patch.object(gpu, "restore", interrupt), patch.dict(os.environ,
-                GITHUB_REPOSITORY=release.REPOSITORY, GITHUB_OUTPUT=str(output)):
-            gpu.prepare(self.target, "86", path)
-        self.assertIn("hit=false", output.read_text())
-        self.assertFalse(path.exists())
+    def test_missing_components_never_trigger_compilation(self):
+        with patch.object(gpu, "artifacts", return_value=[]), patch.object(gpu, "build") as build:
+            with self.assertRaisesRegex(SystemExit, "prepare-gpu"):
+                gpu.fetch(self.target, self.root / "staging")
+            build.assert_not_called()
 
-    def test_host_bound_to_exact_run_and_webview(self):
-        with patch.object(release, "ROOT", self.root), patch.object(release, "TAURI", self.root/"src-tauri"), \
-                patch.object(release, "command", return_value=self.sha), \
-                patch.dict(os.environ, GITHUB_RUN_ID="123", TALETWILL_WEBVIEW_DIGEST="web",
-                           TALETWILL_UPDATE_PUBLIC_KEY="public"):
-            incoming = self.root / "cpu/taletwill"
-            incoming.parent.mkdir()
-            incoming.write_bytes(b"program")
-            info = release.host_identity(self.target, incoming)
-            release.write_json(incoming.parent/"host.json", info)
-            release.restore_host(self.target)
-            self.assertEqual(release.host_file(self.target).read_bytes(), b"program")
-            for field in ("run", "tag", "webview", "commit", "publicKey", "target", "sha256"):
-                release.write_json(incoming.parent/"host.json", info | {field: "changed"})
-                with self.assertRaisesRegex(SystemExit, "Wrong CPU"):
-                    release.restore_host(self.target)
+    def test_manual_producer(self):
+        run = self.run | dict(event="workflow_dispatch", path=".github/workflows/desktop-delivery-checks.yml")
+        self.assertTrue(gpu.trusted(run, self.target, "86", self.key))
+        self.assertFalse(gpu.trusted(run | dict(event="push"), self.target, "86", self.key))
 
-    def test_no_release_secrets_or_publishing_in_worker_workflow(self):
+    def test_tag_only_packages_and_manual_maintenance(self):
         workflows = release.ROOT / ".github/workflows"
-        content = (workflows / "desktop-workers.yml").read_text()
-        self.assertIn("fromJSON(needs.targets.outputs.arches)", content)
-        self.assertNotIn("secrets.", content)
-        self.assertNotIn("environment:", content)
-        for name in gpu.PLATFORMS.values():
-            native = (workflows / name).read_text()
-            self.assertIn("uses: ./.github/workflows/desktop-workers.yml", native)
-            self.assertNotIn("TAURI_SIGNING", native)
-            self.assertNotIn("gh release", native)
+        tag = (workflows / "desktop-release.yml").read_text()
+        self.assertIn("gpu_components.py fetch", tag)
+        for text in ["desktop-workers.yml", "unittest", "gh release download",
+                     "gpu_components.py build", "cloud_release.py verify", "check_linux.sh"]:
+            self.assertNotIn(text, tag)
+        manual = (workflows / "desktop-delivery-checks.yml").read_text()
+        self.assertIn("workflow_dispatch:", manual)
+        self.assertIn("uses: ./.github/workflows/desktop-workers.yml", manual)
+        self.assertNotIn("push:", manual)
+        workers = (workflows / "desktop-workers.yml").read_text()
+        self.assertIn("fromJSON(needs.targets.outputs.arches)", workers)
+        for workflow in [manual, workers]:
+            self.assertNotIn("secrets.", workflow)
+            self.assertNotIn("environment:", workflow)

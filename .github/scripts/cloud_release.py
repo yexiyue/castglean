@@ -182,10 +182,12 @@ if __name__ == "__main__":
                     raise
                 print(f"CDN not ready: {error}")
                 time.sleep(10)
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            print(f"### CrabNebula · {cloud_channel(version)} · {version}", file=summary)
-            print(f"Verified release `{staged['release']}`", file=summary)
-            for name, asset_id in staged["assets"].items():
-                print(f"- [{name}]({CDN}/asset/{asset_id})", file=summary)
     else:
         raise SystemExit("Expected stage, publish or verify")
+    if mode in ("publish", "verify"):
+        staged = read_json(stage_file)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            print(f"### CrabNebula · {cloud_channel(version)} · {version}", file=summary)
+            print(f"Published release `{staged['release']}`", file=summary)
+            for name, asset_id in staged["assets"].items():
+                print(f"- [{name}]({CDN}/asset/{asset_id})", file=summary)

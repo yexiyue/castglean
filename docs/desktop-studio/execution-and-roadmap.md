@@ -178,11 +178,11 @@ flowchart TD
 
 ### 桌面稳定版与自动更新
 
-2026-12-29 [CrabNebula 云分发](../../openspec/changes/distribute-with-crabnebula/design.md)已接入工作分支。GitHub 保留安装包、签名、说明和校验表。新桌面构建读取各自的云端更新清单，官网按已核实的稳定版本固定下载链接。v0.3.3 仅做独立测速，尚未在真实候选或稳定标签上验证新流程。
+2026-12-29 [CrabNebula 云分发](../../openspec/changes/distribute-with-crabnebula/design.md)已随 v0.3.4 发布。GitHub 保留安装包、签名、说明和校验表。新桌面构建读取各自的云端更新清单，官网按已核实的稳定版本固定下载链接。开发版改为[手动准备推理组件](../knowledge/decisions/parallel-gpu-builds.md)，标签只打包分发，实际发布耗时待验。
 
 2026-12-27 [应用更新第一阶段](../../openspec/changes/streamline-desktop-updates/tasks.md)已在开发分支实现启动提醒、手动下载和取消、跨启动验签复用、安装保护与重启版本核对。[四项看板](../../openspec/changes/streamline-desktop-updates/analytics.md)已建立。候选双平台真实升级、正式版发布和七日样本分别验收。
 
-[桌面分发](https://github.com/yexiyue/taletwill/releases/latest)自 0.3.1 起增加 Linux x86_64 AppImage，与 Apple Silicon DMG 和 Windows x64 NSIS 安装器共用签名更新流程。Linux 通过独立 CUDA 进程使用系统运行库，支持范围见[发行说明](../../.github/release-notes/v0.3.1.md)。早期 Windows 版按需下载运行库，开发版已改用系统安装。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，重新下载校验通过后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
+[桌面分发](https://github.com/yexiyue/taletwill/releases/latest)自 0.3.1 起增加 Linux x86_64 AppImage，与 Apple Silicon DMG 和 Windows x64 NSIS 安装器共用签名更新流程。Linux 通过独立 CUDA 进程使用系统运行库，支持范围见[发行说明](../../.github/release-notes/v0.3.1.md)。早期 Windows 版按需下载运行库，开发版已改用系统安装。GitHub Actions 固定 TaleTwill 与 TaleChime 构建输入，推送版本标签后，CI 汇总安装包、发布说明、校验和及签名更新资产，核对上传摘要后自动公开 GitHub Release。[桌面分发 OpenSpec](../../openspec/changes/release-desktop-app/proposal.md)
 
 RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试包已在 RTX 5070 上完成 Kokoro 生成、播放和 WAV 导出。v0.1.0 和 v0.2.0 分别获准采用 macOS 临时签名且未公证、Windows 未签名，独立稳定更新签名与版本验证仍保留。2026-12-27 起取消后续平台证书要求，保留正式更新签名与版本校验。2026-11-27 已在 Apple Silicon 本地安装包上验证 Kokoro 整章 Metal、播放、WAV 导出和同章切回 CPU。旧版无 Toolkit 的 Windows 验收只适用于当时的分发方式。[发行记录与待验范围](../../openspec/changes/release-desktop-app/validation.md)
 

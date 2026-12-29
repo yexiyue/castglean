@@ -70,23 +70,22 @@ const cloud = {
     digest: "sha256:" + createHash("sha256").update(item.name).digest("hex"),
   })),
 };
-function mockCdn({ origin = "https://cdn.crabnebula.app", corrupt = false, missing = false } = {}) {
-  const names = new Map();
+function mockCdn({ origin = "https://cdn.crabnebula.app", missing = false } = {}) {
   return async (url, options) => {
-    if (options.redirect === "manual") {
-      assert.ok(url.startsWith("https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/"));
-      assert.ok(url.endsWith("?channel=stable"));
-      if (missing) return new Response(null, { status: 404 });
-      const id = "01MAZYKPE44Y5AN865KM5V660" + names.size;
-      const pinned = origin + "/asset/" + id;
-      names.set(pinned, new URL(url).pathname.split("/").pop());
-      return Response.redirect(pinned + "?from=test", 302);
-    }
-    assert.equal(options.redirect, "error");
-    const data = names.get(url);
-    return new Response(corrupt ? "X".repeat(data.length) : data, {
-      headers: { "content-length": String(data.length) },
-    });
+    assert.equal(options.redirect, "manual");
+    const index = [mac, win, linux].findIndex(
+      (item) =>
+        url ===
+        "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/" +
+          item.name +
+          "?channel=stable",
+    );
+    assert.ok(index >= 0, "No binary downloads");
+    if (missing) return new Response(null, { status: 404 });
+    return Response.redirect(
+      origin + "/asset/01MAZYKPE44Y5AN865KM5V660" + index + "?from=test",
+      302,
+    );
   };
 }
 test("cloud snapshots pin all three stable downloads and keep the archive checksum link", async () => {
@@ -100,13 +99,16 @@ test("cloud snapshots pin all three stable downloads and keep the archive checks
   assert.equal(result.checksums, root + sums.name);
   assert.deepEqual(await publishedSnapshot(stable), releaseSnapshot(stable));
 });
-test("cloud release cannot degrade to a partial, redirected or corrupt download", async () => {
+test("cloud release cannot degrade to a partial, off-site or untracked download", async () => {
   await assert.rejects(
     publishedSnapshot(cloud, mockCdn({ origin: "https://bad.example" })),
     /Unexpected stable/,
   );
   await assert.rejects(publishedSnapshot(cloud, mockCdn({ missing: true })), /Unexpected stable/);
-  await assert.rejects(publishedSnapshot(cloud, mockCdn({ corrupt: true })), /digest mismatch/);
+  await assert.rejects(
+    publishedSnapshot({ ...cloud, assets: [mac, ...cloud.assets.slice(1)] }, mockCdn()),
+    /Missing GitHub digest/,
+  );
   await assert.rejects(
     publishedSnapshot(
       { ...cloud, assets: cloud.assets.filter((a) => a.name !== linux.name) },

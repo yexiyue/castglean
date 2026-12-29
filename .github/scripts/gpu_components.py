@@ -40,11 +40,17 @@ def neutral(path, data):
     return result
 
 
-def identity(target, arch, revision="HEAD"):
+# Retain the original producer identity, including its build scripts. Consumers
+# compare native inputs independently so changes to release orchestration alone
+# do not invalidate a compatible binary from an earlier trusted commit.
+NATIVE = ("src-tauri", "crates", ".cargo", ".github/desktop-build.json", ".github/scripts/setup_cuda.py")
+
+
+def identity(target, arch, revision="HEAD", inputs=INPUTS):
     if target not in PLATFORMS or arch not in release.cuda_targets():
         raise ValueError("Unknown GPU target")
     h = hashlib.sha256(f"{target}/sm{arch}\0".encode())
-    for item in git("ls-tree", "-r", "-z", revision, "--", *INPUTS).split(b"\0"):
+    for item in git("ls-tree", "-r", "-z", revision, "--", *inputs).split(b"\0"):
         if not item:
             continue
         metadata, name = item.split(b"\t", 1)
@@ -68,8 +74,10 @@ def verify(directory, target, arch):
             or any(p.is_symlink() or not p.is_file() for p in directory.iterdir())):
         raise ValueError("Unexpected GPU component files")
     info = release.read_json(directory / "component.json")
-    if ((info["target"], info["arch"], info["key"]) != (target, arch, identity(target, arch))
-            or not re.fullmatch("[0-9a-f]{40}", info["commit"])
+    if (not re.fullmatch("[0-9a-f]{40}", info["commit"])
+            or (info["target"], info["arch"]) != (target, arch)
+            or info["key"] != identity(target, arch, info["commit"])
+            or identity(target, arch, info["commit"], NATIVE) != identity(target, arch, inputs=NATIVE)
             or not re.fullmatch("[0-9]+", info["run"])
             or not info["nvcc"]
             or info["sha256"] != {p.name: release.digest(p) for p in files}):
@@ -111,31 +119,44 @@ def build(target, arch, directory):
 
 def api(endpoint, **kwargs):
     return subprocess.run(["gh", "api", f"repos/{release.REPOSITORY}/actions/{endpoint}"],
-                          check=True, timeout=180, **kwargs)
+                          check=True, timeout=600, **kwargs)
 
 
 def trusted(run, target, arch, key):
     sha = run["head_sha"]
-    return (run["event"] == "push" and run["conclusion"] == "success"
+    source = (run["event"], run["path"])
+    return (source in {("push", ".github/workflows/" + PLATFORMS[target]),
+                       ("workflow_dispatch", ".github/workflows/desktop-delivery-checks.yml")}
+            and run["conclusion"] == "success"
             and run["head_branch"] in ("develop", "main")
             and run["head_repository"]["full_name"] == release.REPOSITORY
-            and run["path"] == ".github/workflows/" + PLATFORMS[target]
             and re.fullmatch("[0-9a-f]{40}", sha)
             and subprocess.run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], cwd=ROOT,
                                stderr=subprocess.DEVNULL).returncode == 0
-            and identity(target, arch, sha) == key)
+            and identity(target, arch, sha) == key
+            and identity(target, arch, sha, NATIVE) == identity(target, arch, inputs=NATIVE))
 
 
-def restore(target, arch, key, name, directory):
-    # GitHub branch caches cannot transfer develop builds to a tag. Accept
-    # immutable artifacts only from successful, matching native push runs.
-    entries = json.loads(api(f"artifacts?name={name}&per_page=20", capture_output=True).stdout)
-    for item in entries["artifacts"]:
-        if item["expired"] or item["name"] != name or not item.get("digest"):
+def artifacts():
+    page = 1
+    while True:
+        response = api(f"artifacts?per_page=100&page={page}", capture_output=True)
+        rows = json.loads(response.stdout)["artifacts"]
+        yield from rows
+        if len(rows) < 100:
+            break
+        page += 1
+
+
+def restore(target, arch, directory, entries):
+    for item in entries:
+        name = item["name"]
+        match = re.fullmatch(f"gpu-{target}-{arch}-([0-9a-f]{{64}})", name)
+        if not match or item["expired"] or not item.get("digest"):
             continue
         run_id = int(item["workflow_run"]["id"])
         run = json.loads(api(f"runs/{run_id}", capture_output=True).stdout)
-        if not trusted(run, target, arch, key):
+        if not trusted(run, target, arch, match[1]):
             continue
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "workers.zip"
@@ -159,33 +180,28 @@ def restore(target, arch, key, name, directory):
     return False
 
 
-def prepare(target, arch, directory):
-    if directory.exists():
-        raise ValueError("GPU staging directory must start empty")
-    key = identity(target, arch)
-    name = f"gpu-{target}-{arch}-{key}"
-    hit = False
-    if os.environ.get("GITHUB_REPOSITORY") == release.REPOSITORY:
-        try:
-            hit = restore(target, arch, key, name, directory)
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError, zipfile.BadZipFile, SystemExit) as error:
-            print(f"::warning::GPU reuse unavailable ({type(error).__name__}), rebuilding")
-            if directory.exists():
-                shutil.rmtree(directory)
-    print(f"{name}: {'reused' if hit else 'building from source'}")
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-        print(f"name={name}", file=out)
-        print(f"hit={str(hit).lower()}", file=out)
+def fetch(target, root):
+    if root.exists():
+        raise SystemExit("GPU staging directory must start empty")
+    entries = list(artifacts())
+    for arch in release.cuda_targets():
+        if not restore(target, arch, root / arch, entries):
+            raise SystemExit(f"No compatible {target} sm_{arch} components. "
+                             "Run Desktop maintenance > prepare-gpu on develop or main, then retry.")
 
 
 if __name__ == "__main__":
-    mode, target, arch = sys.argv[1:]
-    directory = ROOT / "gpu" / arch
-    if target not in PLATFORMS or arch not in release.cuda_targets():
+    mode, target, *args = sys.argv[1:]
+    if target not in PLATFORMS:
         raise SystemExit("Unexpected GPU target")
-    if mode == "prepare":
-        prepare(target, arch, directory)
+    if mode == "fetch":
+        fetch(target, ROOT / "gpu")
     elif mode == "build":
-        build(target, arch, directory)
+        arch, = args
+        if arch not in release.cuda_targets():
+            raise SystemExit("Unknown GPU architecture")
+        build(target, arch, ROOT / "gpu" / arch)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            print(f"name=gpu-{target}-{arch}-{identity(target, arch)}", file=out)
     else:
         raise SystemExit("Unknown component operation")

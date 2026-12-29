@@ -78,4 +78,4 @@ runs:
         workspaces: "taletwill/src-tauri -> target"
         shared-key: "desktop-v3-${{ inputs.cache-scope }}-${{ steps.pins.outputs.rust }}-${{ steps.pins.outputs.cuda }}-${{ steps.pins.outputs.cudnn }}"
         key: "${{ steps.pins.outputs.talechime }}"
-        save-if: "${{ github.event_name == 'push' && github.ref_type == 'branch' }}"
+        save-if: "${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}"

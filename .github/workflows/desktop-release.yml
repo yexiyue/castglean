@@ -33,7 +33,6 @@ jobs:
           [[ "$REF_TYPE" == tag ]]
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]
           test -s ".github/release-notes/$TAG.md"
-          python3 -B -m unittest discover -s .github/scripts
           RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py validate
           if [[ "$TAG" == *-rc.* ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/develop
@@ -91,79 +90,39 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  workers:
-    needs: plan
+  build:
+    needs: [plan, frontend]
+    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
     permissions:
       contents: read
       actions: read
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x86_64, windows-x86_64]
-    uses: ./.github/workflows/desktop-workers.yml
-    with:
-      target: ${{ matrix.target }}
-
-  mac:
-    needs: [plan, frontend]
-    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
-    runs-on: macos-15
-    timeout-minutes: 65
-    steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
-        with:
-          path: taletwill
-          persist-credentials: false
-      - uses: ./taletwill/.github/actions/desktop-toolchain
-        with:
-          cache-scope: release-cpu
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: webview
-          path: taletwill/dist
-      - name: Use the verified WebView instead of rebuilding it
-        working-directory: taletwill
-        run: python scripts/posthog-release.py configure
-      - name: Build installers and sign updates
-        working-directory: taletwill
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
-          TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
-          VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
-          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: python .github/scripts/desktop_release.py build "darwin-aarch64" "${{ runner.temp }}/taletwill-release"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: darwin-aarch64
-          path: ${{ runner.temp }}/taletwill-release/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-
-  host:
-    needs: [plan, frontend]
-    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
         include:
-          - target: linux-x86_64
-            runner: ubuntu-24.04
-          - target: windows-x86_64
-            runner: windows-2022
+          - { target: darwin-aarch64, runner: macos-15 }
+          - { target: windows-x86_64, runner: windows-2022 }
+          - { target: linux-x86_64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
           path: taletwill
+          fetch-depth: 0
           persist-credentials: false
+      - name: Fetch prebuilt NVIDIA components
+        if: runner.os != 'macOS'
+        working-directory: taletwill
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B .github/scripts/gpu_components.py fetch "${{ matrix.target }}"
       - uses: ./taletwill/.github/actions/desktop-toolchain
         with:
-          cache-scope: release-cpu
+          cache-scope: desktop-thin-16
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: webview
@@ -171,52 +130,6 @@ jobs:
       - name: Use the verified WebView instead of rebuilding it
         working-directory: taletwill
         run: python scripts/posthog-release.py configure
-      - name: Build the release host without signing keys
-        working-directory: taletwill
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
-          TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
-          VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
-          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
-        run: python .github/scripts/desktop_release.py host "${{ matrix.target }}" "${{ runner.temp }}/cpu"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: cpu-${{ matrix.target }}
-          path: ${{ runner.temp }}/cpu/
-          if-no-files-found: error
-          overwrite: true
-
-  build:
-    needs: [plan, frontend, workers, host]
-    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            runner: ubuntu-24.04
-          - target: windows-x86_64
-            runner: windows-2022
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
-        with:
-          path: taletwill
-          persist-credentials: false
-      - uses: ./taletwill/.github/actions/desktop-toolchain
-        with:
-          cache-scope: bundle
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: cpu-${{ matrix.target }}
-          path: taletwill/cpu
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: '*gpu-${{ matrix.target }}-*'
-          merge-multiple: true
-          path: taletwill/gpu
       - name: Build installers and sign updates
         working-directory: taletwill
         env:
@@ -228,44 +141,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: python .github/scripts/desktop_release.py build "${{ matrix.target }}" "${{ runner.temp }}/taletwill-release"
-      - name: Check installed Windows app and voice catalog
-        if: runner.os == 'Windows'
-        working-directory: taletwill
-        shell: pwsh
-        timeout-minutes: 6
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $staging = Join-Path $env:RUNNER_TEMP 'taletwill-release'
-          $manifest = Get-Content (Join-Path $staging 'target.json') -Raw | ConvertFrom-Json
-          $installer = @(Get-ChildItem $staging -File -Filter '*_x64-setup.exe')
-          if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
-          $name = $installer[0].Name
-          $hash = (Get-FileHash -LiteralPath ($installer[0].FullName) -Algorithm SHA256).Hash
-          if ($hash -ne $manifest.sha256.$name) { throw 'Installer digest mismatch' }
-          $directory = Join-Path $env:RUNNER_TEMP ('TaleTwill-' + [guid]::NewGuid().ToString('N'))
-          $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
-          $workers = @($manifest.cudaWorkers | ForEach-Object { "engine/$_" })
-          if (!$workers.Count) { throw 'Missing CUDA targets' }
-          foreach ($component in $manifest.gpuComponents) {
-            foreach ($file in $component.sha256.PSObject.Properties) {
-              $actual = (Get-FileHash -LiteralPath (Join-Path $directory "engine/$($file.Name)") -Algorithm SHA256).Hash
-              if ($actual -ne $file.Value) { throw "Installed GPU digest mismatch: $($file.Name)" }
-            }
-          }
-          foreach ($file in @('taletwill.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') + $workers) {
-            if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
-          }
-          Write-Host "Verified installed payload for $name SHA-256 $hash"
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'
-          $env:TALETWILL_TELEMETRY_DISABLED = '1'
-          $app = Start-Process (Join-Path $directory 'taletwill.exe') -PassThru
-          try {
-            node .github/scripts/verify_installed_catalog.mjs
-            if ($LASTEXITCODE) { throw 'Installed WebView verification failed' }
-          } finally {
-            if (!$app.HasExited) { Stop-Process -InputObject $app }
-          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.target }}
@@ -274,13 +149,18 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  draft:
-    needs: [plan, mac, build]
-    runs-on: ubuntu-24.04
+  publish:
+    needs: build
+    environment: desktop-crabnebula
     permissions:
       contents: write
-    outputs:
-      checksums_sha256: ${{ steps.upload.outputs.checksums_sha256 }}
+    concurrency:
+      group: desktop-publication
+      queue: max
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
@@ -292,100 +172,13 @@ jobs:
       - name: Install updater signature verifier
         run: |
           sudo apt-get update && sudo apt-get install -y minisign
-          python3 -B -m unittest discover -s .github/scripts -k SignedUpdate
-      - name: Assemble and upload one complete draft
-        id: upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
-        run: |
-          set -euo pipefail
-          python .github/scripts/desktop_release.py assemble incoming outgoing
-          if ! release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets); then
-            flags=()
-            if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
-            gh release create "$RELEASE_TAG" --verify-tag --draft --latest=false "${flags[@]}" \
-              --title "TaleTwill $RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md"
-            release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)
-          fi
-          jq -e --argjson rc "$PRERELEASE" '.isPrerelease == $rc' <<< "$release" >/dev/null
-          is_draft=$(jq -r '.isDraft' <<< "$release")
-          mkdir previous
-          if jq -e '.assets | length > 0' <<< "$release" >/dev/null; then
-            gh release download "$RELEASE_TAG" --dir previous --pattern '*'
-          fi
-          for path in previous/*; do
-            [[ -e "$path" ]] || continue
-            cmp "$path" "outgoing/$(basename "$path")"
-          done
-          for path in outgoing/*; do
-            if [[ ! -f "previous/$(basename "$path")" ]]; then
-              [[ "$is_draft" == true ]]
-              gh release upload "$RELEASE_TAG" "$path"
-            fi
-          done
-          checksums=$(sha256sum outgoing/SHA256SUMS)
-          echo "$checksums" >> "$GITHUB_STEP_SUMMARY"
-          echo "checksums_sha256=${checksums%% *}" >> "$GITHUB_OUTPUT"
-
-  publish:
-    needs: [plan, draft]
-    environment: desktop-crabnebula
-    timeout-minutes: 45
-    env:
-      RELEASE_TAG: ${{ github.ref_name }}
-      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
-      CHECKSUMS_SHA256: ${{ needs.draft.outputs.checksums_sha256 }}
-    runs-on: ubuntu-24.04
-    concurrency:
-      group: desktop-publication
-      queue: max
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
-        with:
-          persist-credentials: false
-      - name: Verify the GitHub draft and publication order
+      - name: Assemble signed packages and update manifests once
+        run: python3 -B .github/scripts/desktop_release.py assemble incoming checked
+      - name: Upload missing GitHub assets and check publication order
         id: archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$CHECKSUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease)
-          jq -e --argjson rc "$PRERELEASE" '.isPrerelease == $rc' <<< "$release" >/dev/null
-          is_draft=$(jq -r '.isDraft' <<< "$release")
-          gh release download "$RELEASE_TAG" --dir checked --pattern '*'
-          ( cd checked
-            printf '%s  SHA256SUMS\n' "$CHECKSUMS_SHA256" | sha256sum --check --strict
-            sha256sum --check --strict SHA256SUMS
-            diff <(find . -maxdepth 1 -type f -printf '%f\n' | sort) \
-              <( { awk '{print $2}' SHA256SUMS; echo SHA256SUMS; } | sort)
-            jq -e --arg tag "$RELEASE_TAG" --arg sha "$(git -C .. rev-parse HEAD)" \
-              '.tag == $tag and (.targets | keys == ["darwin-aarch64","linux-x86_64","windows-x86_64"] and all(.[]; .commit == $sha))' build-manifest.json >/dev/null
-          )
-          latest=false
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/taletwill.json"
-          if [[ "$PRERELEASE" == false ]]; then
-            latest=true
-            previous=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
-            if [[ "$is_draft" == true ]]; then
-              python - "$previous" "$RELEASE_TAG" <<'PY'
-          import sys
-          def version(tag):
-              return tuple(map(int, tag.removeprefix('v').split('.')))
-          previous, candidate = sys.argv[1:]
-          if previous and version(candidate) <= version(previous):
-              raise SystemExit('New stable version must be newer than the current Latest release')
-          PY
-            fi
-            if [[ "$is_draft" == true || "$previous" == "$RELEASE_TAG" ]]; then
-              url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/taletwill.json"
-            fi
-          fi
-          printf 'draft=%s\nlatest=%s\nurl=%s\n' "$is_draft" "$latest" "$url" >> "$GITHUB_OUTPUT"
+        run: python3 -B .github/scripts/github_archive.py
       - name: Install verified CrabNebula CLI 0.13.6
         run: |
           set -euo pipefail
@@ -398,40 +191,22 @@ jobs:
         env:
           CN_API_KEY: ${{ secrets.CN_API_KEY }}
         run: python3 -B .github/scripts/cloud_release.py stage
-      - name: Publish and verify GitHub archive
+      - name: Publish GitHub archive
+        if: steps.archive.outputs.draft == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          latest: ${{ steps.archive.outputs.latest }}
-          url: ${{ steps.archive.outputs.url }}
-          is_draft: ${{ steps.archive.outputs.draft }}
         run: |
-          set -euo pipefail
-          if [[ "$is_draft" == true ]]; then
-            gh release edit "$RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md" --draft=false --latest="$latest"
-          fi
-          for attempt in {1..8}; do
-            if curl --fail --silent --show-error --location --max-time 25 "$url" -o public-feed.json &&
-              cmp -s public-feed.json checked/taletwill.json; then break; fi
-            sleep 10
-          done
-          cmp public-feed.json checked/taletwill.json
-          # The checkout already contains Vite's public/ directory.
-          mkdir redownloaded
-          downloads="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          while read -r checksum name; do
-            curl --fail --silent --show-error --location --max-time 600 --retry 2 "$downloads/$name" -o "redownloaded/$name"
-            ( cd redownloaded; printf '%s  %s\n' "$checksum" "$name" | sha256sum --check --strict )
-          done < checked/SHA256SUMS
-
-      - name: Publish the checked CrabNebula draft
+          gh release edit "$RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md" --draft=false --latest="${{ steps.archive.outputs.latest }}"
+          gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -Fx false
+      - name: Publish CrabNebula and confirm uploaded assets
         env:
           CN_API_KEY: ${{ secrets.CN_API_KEY }}
         run: python3 -B .github/scripts/cloud_release.py publish
-      - name: Verify anonymous CDN downloads and update records
-        run: python3 -B .github/scripts/cloud_release.py verify
 
   annotate:
     needs: [plan, publish]
+    continue-on-error: true
+    timeout-minutes: 3
     runs-on: ubuntu-24.04
     environment: desktop-posthog-release
     permissions:

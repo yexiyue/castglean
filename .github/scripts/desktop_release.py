@@ -205,29 +205,6 @@ def check_macos_package(archive, product_name):
             raise SystemExit(f"Expected an arm64 macOS executable: {binary}")
 
 
-def host_file(target):
-    binary = "taletwill.exe" if target == "windows-x86_64" else "taletwill"
-    return TAURI / "target" / TARGETS[target] / "release" / binary
-
-
-def host_identity(target, binary):
-    return {"target": target, "tag": TAG, "sha256": digest(binary),
-            "commit": command("git", "rev-parse", "HEAD", capture=True).strip(),
-            "run": os.environ["GITHUB_RUN_ID"], "webview": os.environ["TALETWILL_WEBVIEW_DIGEST"],
-            "publicKey": os.environ["TALETWILL_UPDATE_PUBLIC_KEY"].strip()}
-
-
-def restore_host(target):
-    binary = host_file(target)
-    incoming = ROOT / "cpu" / binary.name
-    if (incoming.is_symlink() or not incoming.is_file() or not incoming.stat().st_size
-            or read_json(incoming.parent / "host.json") != host_identity(target, incoming)):
-        raise SystemExit("Wrong CPU host digest or build identity")
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(incoming, binary)
-    binary.chmod(0o755)
-
-
 def attach_workers(config, target):
     from gpu_components import collect
     workers, components = collect(target, ROOT / "gpu")
@@ -239,12 +216,12 @@ def attach_workers(config, target):
     return workers, components
 
 
-def build(target, output, *, host_only=False):
+def build(target, output):
     version = release_version()
     prerelease = "-rc." in TAG
-    if not host_only and not os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
+    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
         raise SystemExit("Missing updater signing private key")
-    if not host_only and not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
+    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
         raise SystemExit("Missing updater signing private key password")
     public_key = os.environ["TALETWILL_UPDATE_PUBLIC_KEY"].strip()
     check_update_key(TAG, public_key)
@@ -276,33 +253,14 @@ def build(target, output, *, host_only=False):
     env["TALETWILL_UPDATE_CHANNEL"] = cloud_channel(version)
     platform = TARGETS[target]
     if target == "linux-x86_64":
-        env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
-    components = []
-    workers = []
-    separate = target in ("windows-x86_64", "linux-x86_64")
-    if separate and not host_only:
-        workers, components = attach_workers(config, target)
-        restore_host(target)
-    operation = "bundle" if separate and not host_only else "build"
+        env["NO_STRIP"] = "true"
+    workers, components = ([], []) if target == "darwin-aarch64" else attach_workers(config, target)
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
-            operation, "--target", platform, "--config", str(config_file)]
-    if host_only:
-        args.append("--no-bundle")
-    else:
-        args.extend(["--bundles", BUNDLES[target]])
-    if target == "linux-x86_64":
-        args.append("--verbose")
+            "build", "--target", platform, "--config", str(config_file), "--bundles", BUNDLES[target]]
     for license_file in (ROOT / "licenses").glob("*.txt"):
         config["bundle"]["resources"][str(license_file)] = f"licenses/{license_file.name}"
     write_json(config_file, config)
-    if operation == "build":
-        args.extend(["--", "--locked"])
-    command("node", *args, env=env)
-    if host_only:
-        binary = host_file(target)
-        shutil.copyfile(binary, output / binary.name)
-        write_json(output / "host.json", host_identity(target, binary))
-        return
+    command("node", *args, "--", "--locked", env=env)
     bundle_root = TAURI / "target" / platform / "release" / "bundle"
     install_name, update_name = files_by_target(version, target)
     if target == "darwin-aarch64":
@@ -312,7 +270,6 @@ def build(target, output, *, host_only=False):
         shutil.copyfile(dmg, output / install_name)
     elif target == "linux-x86_64":
         update = only_file(bundle_root / "appimage", "*.AppImage")
-        command("bash", ".github/scripts/check_linux.sh", str(update), env=env)
     else:
         update = only_file(bundle_root / "nsis", "*-setup.exe")
         executable = bundle_root.parent / "taletwill.exe"
@@ -462,16 +419,10 @@ if __name__ == "__main__":
     if mode == "validate":
         release_version()
         update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
-    elif mode == "check-windows-host":
-        validate_windows_imports(Path(args[0]))
     elif mode == "worker-names":
         print(*(name for _, _, name in worker_specs()))
-    elif mode == "native-config":
-        config = {"bundle": {"resources": {}}}
-        attach_workers(config, args[0])
-        write_json(ROOT / "gpu-native.json", config)
-    elif mode in ("build", "host"):
-        build(args[0], Path(args[1]).resolve(), host_only=mode == "host")
+    elif mode == "build":
+        build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":
         assemble(*[Path(arg).resolve() for arg in args])
     else:
