@@ -223,6 +223,8 @@ pub(crate) async fn subscribe_model_resources(
     on_event: tauri::ipc::Channel<super::events::ModelResourceMessage>,
 ) -> Result<u32, EngineCommandError> {
     let app = window.app_handle().clone();
+    #[cfg(any(windows, target_os = "linux"))]
+    super::cuda::ensure_checked(&app).await;
     let owner = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
@@ -236,6 +238,9 @@ pub(crate) async fn subscribe_model_resources(
                 let _ = on_event
                     .send(super::events::ModelResourceMessage::Inventory { checked, total });
             }))?;
+        let entries = preview_devices(entries, |backend, model| {
+            crate::tts_routing::policy::cuda_available(&app, backend, model, false)
+        });
         state
             .model_stream
             .subscribe(owner, on_event, entries, since)
@@ -267,4 +272,51 @@ pub(crate) async fn open_model_cache(app: tauri::AppHandle) -> Result<(), Engine
     .await
     .map_err(|_| EngineCommandError::Internal)?
     .map_err(EngineCommandError::from)
+}
+
+// Only project worker devices into the UI copy. Local SDK catalog users (e.g.
+// design or model verification) cannot open an out-of-process CUDA engine.
+fn preview_devices(
+    mut entries: Vec<ModelEntry>,
+    available: impl Fn(&str, &str) -> bool,
+) -> Vec<ModelEntry> {
+    use super::{InferenceDevice::Cuda, ModelPurpose};
+    for entry in &mut entries {
+        if entry.purpose == ModelPurpose::Speech && available(&entry.backend, &entry.model) {
+            if !entry.compiled_devices.contains(&Cuda) {
+                entry.compiled_devices.push(Cuda);
+            }
+            entry.available_devices.retain(|d| *d != Cuda);
+            entry.available_devices.insert(0, Cuda);
+            entry.unavailable_reason = None;
+        }
+    }
+    entries
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use crate::engine::{InferenceDevice::*, ModelPurpose, ResourceState};
+    #[test]
+    fn verified_worker_enables_only_speech_and_preserves_manual_cpu() {
+        let mut voice = ModelEntry::cpu_analysis(
+            ModelPurpose::Speech,
+            "omnivoice",
+            "0.6b",
+            "OmniVoice",
+            None,
+            ResourceState::Ready,
+        );
+        let mut design = voice.clone();
+        design.purpose = ModelPurpose::Design;
+        let local = preview_devices(vec![voice.clone()], |_, _| false);
+        assert_eq!(local[0].available_devices, [Cpu]);
+        voice.unavailable_reason = Some(crate::engine::ModelUnavailableReason::NoAvailableDevice);
+        let entries = preview_devices(vec![voice, design], |b, m| b == "omnivoice" && m == "0.6b");
+        assert_eq!(entries[0].available_devices, [Cuda, Cpu]);
+        assert_eq!(entries[0].compiled_devices, [Cpu, Cuda]);
+        assert!(entries[0].unavailable_reason.is_none());
+        assert_eq!(entries[1].available_devices, [Cpu]);
+    }
 }

@@ -30,9 +30,11 @@ test("a clone preview uses the same voice, model and device as the draft", async
   assert.equal(requests.length,1);
   const mixed = { ...clone, available_devices: ["Cuda", "Cpu"] };
   playVoiceRef({ voice, clone: mixed, studio, models: [] });
-  assert.equal(requests[1].device, "Cpu");
+  assert.equal(requests[1].device, "Cuda");
+  playVoiceRef({ voice, clone: mixed, device: "cpu", studio, models: [] });
+  assert.equal(requests[2].device, "Cpu");
   playVoiceRef({ voice, clone: mixed, device: "metal", studio, models: [] });
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
 });
 
 test("manual clone choices check recording constraints independently of automatic casting", async () => {

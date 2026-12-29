@@ -28,7 +28,9 @@ export function auditionDevice(
   device?: ChapterAudioDeviceChoice | null,
 ) {
   if (!device)
-    return entry.available_devices.find((d) => d === "Metal" || d === "Cpu");
+    return entry.available_devices.find(
+      (d) => d === "Cuda" || d === "Metal" || d === "Cpu",
+    );
   const requested = device === "metal" ? "Metal" : "Cpu";
   return entry.available_devices.includes(requested) ? requested : undefined;
 }

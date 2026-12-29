@@ -2,7 +2,7 @@
 
 [TaleChime GPU 引擎交付](decisions/parallel-gpu-builds.md)记录两仓库职责、版本锁定、来源校验与历史构建耗时。
 
-[系统 CUDA 与多模型章节加速](decisions/system-cuda.md)记录开发版替代 Windows 私有下载的决定、引擎边界、双目标包、IndexTTS 可选 cuDNN 进程、设备选择及真机验证范围。
+[系统 CUDA 与多模型章节加速](decisions/system-cuda.md)记录开发版替代 Windows 私有下载的决定、引擎边界、双目标包、IndexTTS 可选 cuDNN 进程、设备选择及真机验证范围。2026-12-30 补充 Windows cuDNN 复检、试听路由和管道交付。
 
 [桌面错误报告](decisions/host-fault-reporting.md)说明前端与 IPC 诊断、异常分组、日志字段、授权代次、跨层去重、异常退出判断和 CUDA 诊断边界。
 

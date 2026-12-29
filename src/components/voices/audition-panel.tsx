@@ -397,6 +397,7 @@ function AuditionForm({
           name="style"
           render={({ field }) => (
             <StyleInstructionField
+              inputRef={field.ref}
               id={`${formId}-style`}
               spec={model.style_spec}
               value={field.value}

@@ -211,6 +211,9 @@ if (params.get("fixture") === "desktop") {
     entries.push(candidate("moss", "nano-candle", "MOSS Nano", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 预置", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
+  if (params.has("cudaAudition")) {
+    entries.push({ ...structuredClone(entries[0]), backend: "omnivoice", model: "0.6b", name: "OmniVoice", available_devices: ["Cuda", "Cpu"] });
+  }
   if (params.has("longClone")) {
     for(const model of ["realtime-1.7b","nano-candle"]) entries.push({...structuredClone(entries[0]), backend:"moss",model,name:model});
   }

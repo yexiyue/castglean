@@ -59,6 +59,11 @@ function refresh(): Promise<void> {
   return pending ?? readResources(false);
 }
 
+/** Device changes must supersede any older snapshot still being scanned. */
+export function refreshPreviewDevices(): void {
+  if (initialized) void readResources(false);
+}
+
 /** A saved cache change supersedes even a scan that is still in flight. */
 export function invalidateModelCache(): void {
   if (initialized) void readResources(true);

@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
 
@@ -8,9 +9,10 @@ try {
   await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&voiceCandidateDeletion=1&voiceLibraryDeletion=1");
   const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
   const open = candidate.getByRole("button", { name: "打开试听配置" });
-  await open.click();
   const collapse = candidate.getByRole("button", { name: "收起试听配置" });
   const dialog = candidate.getByRole("region", { name: "试听配置" });
+  const options = dialog.getByRole("button", { name: /模型与试听设置/ });
+  await options.click();
   const fields = dialog.locator('[data-slot="field-group"]').first();
   const layout = await fields.evaluate(element => ({ display: getComputedStyle(element).display, direction: getComputedStyle(element).flexDirection }));
   assert.deepEqual(layout, { display: "flex", direction: "column" });
@@ -29,7 +31,7 @@ try {
   await style.fill("青".repeat(1366));
   await submit.click();
   await dialog.getByText("风格指令不能超过 4096 字节。").waitFor();
-  assert.equal(await style.evaluate((element) => element === document.activeElement), true);
+  await expect(style).toBeFocused();
   await style.fill("平静叙述");
   const model = dialog.getByRole("combobox", { name: "模型", exact: true });
   await model.selectOption("kokoro/other");
@@ -60,8 +62,8 @@ try {
   await page.locator('a[href="/models"]').first().click();
   await page.locator('a[href="/voices"]').first().click();
   await page.getByRole("link", { name: "创建音色", exact: true }).click();
-  await page.getByRole("article").filter({ hasText: "山风候选" }).getByRole("button", { name: "打开试听配置" }).click();
   assert.equal(await text.inputValue(), "  公开试听文本\n第二行  ");
+  await options.click();
   assert.equal(await style.inputValue(), "平静叙述");
   await submit.click();
   await page.waitForFunction(() => window.fixture.calls.some((call) => call.command === "start_voice_job"));
@@ -120,7 +122,6 @@ try {
   await page.getByRole("region", { name: "通知" }).getByText("已删除音色「山风」").waitFor();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
   await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&locale=en&theme=dark");
-  await page.getByRole("article").filter({ hasText: "山风候选" }).getByRole("button", { name: "Open audition settings" }).click();
   const englishDialog = page.getByRole("region", { name: "Audition settings" });
   const englishText = englishDialog.getByRole("textbox", { name: "Audition text" });
   await englishText.fill("");

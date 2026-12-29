@@ -20,6 +20,7 @@ pub(crate) enum Failure<'a> {
     },
     Load(&'a str, InferenceDevice, &'a anyhow::Error),
     Synthesis(&'a str, InferenceDevice, &'a anyhow::Error),
+    Audition(&'a str, InferenceDevice, &'static str, &'a str),
     Panic(u32),
 }
 
@@ -75,6 +76,21 @@ impl Failure<'_> {
                     "synthesis_failed"
                 };
                 let mut report = Report::engine(kind, error)?;
+                report.backend(backend);
+                report
+                    .fields
+                    .insert("device".into(), json!(device.as_str()));
+                report
+            }
+            Self::Audition(backend, device, stage, message) => {
+                let reason = match classify_synth_error(message) {
+                    "cancelled" => return None,
+                    "synthesis_error" if stage == "load" => "load_error",
+                    "synthesis_error" if stage == "reference" => "reference_error",
+                    "synthesis_error" if stage == "store" => "storage_error",
+                    other => other,
+                };
+                let mut report = Report::failure("voice_audition_failed", stage, reason);
                 report.backend(backend);
                 report
                     .fields

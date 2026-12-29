@@ -12,10 +12,12 @@ pub(crate) use driver::hardware_gpu;
 mod host;
 #[cfg(any(windows, target_os = "linux", test))]
 mod runtime;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(crate) use super::cuda_client::GpuSession;
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) use host::{State, active, ensure_checked, load, refresh, vram};
+pub(crate) use host::{State, active, refresh, vram};
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) use host::{ensure_checked, load};
 
 #[cfg(any(windows, target_os = "linux"))]
 use host::set_preference;
@@ -57,7 +59,9 @@ pub(crate) fn active(_: &tauri::AppHandle) -> bool {
 pub(crate) async fn cuda_runtime_status(app: tauri::AppHandle) -> CudaStatus {
     #[cfg(any(windows, target_os = "linux"))]
     {
-        host::refresh(&app).await
+        let status = host::refresh(&app).await;
+        crate::telemetry::capture_analytics(&app, "cuda_status_checked", serde_json::json!(status));
+        status
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
@@ -81,7 +85,7 @@ pub(crate) async fn cuda_runtime_enable(
         crate::telemetry::capture_analytics(
             &app,
             "cuda_preference_result",
-            serde_json::json!({ "requested_enabled": enabled, "success": result.is_ok() }),
+            serde_json::json!({ "requested_enabled": enabled, "success": result.is_ok(), "status": result.as_ref().ok() }),
         );
         result.map_err(|error| {
             report_failure(&app, &facts, Some(enabled), elapsed, &error);

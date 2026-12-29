@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-30，v0.3.6 将 [GPU 音频交付](../knowledge/decisions/system-cuda.md)切换到有界管道，扩展 Windows cuDNN 检测并将独立引擎接入音色试听。实际显卡与原地升级仍待验证。
+
 2026-12-29，v0.3.5 接入 [TaleChime 独立推理接口](../knowledge/decisions/system-cuda.md)。两个平台共用系统 CUDA 检测与双目标构建，支持按模型选卡及复用章节音色逻辑。推理程序由 TaleChime 独立构建，桌面端只打包固定版本的 CUDA 和可选 cuDNN 程序。原生包和实际 GPU 结果单列在[验证记录](../../openspec/changes/unify-cuda-inference/validation.md)。
 
 2026-12-28，[官网与桌面激活分析](../../openspec/changes/complete-activation-funnels/validation.md)已更新看板，分开看试听请求、开播、下载和桌面首启。0.3.2 已交付首启补报、导入失败分段、播放范围与 SDK 字段过滤。后续开发版修复 [macOS 音频响应竞态](../knowledge/lessons/macos-audio-cancel.md)及[导入和引导统计](../knowledge/decisions/activation-funnels.md)。

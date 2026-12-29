@@ -1,7 +1,9 @@
 //! Inference objects never leave the existing engine owner thread.
 use super::tasks::exclusive;
 use super::*;
-use crate::engine::{SynthVoice, SynthesisMode, cancelled, encode_wav};
+use crate::engine::{
+    InferenceDevice, RenderEngine, SynthVoice, SynthesisMode, cancelled, encode_wav,
+};
 use std::rc::Rc;
 use talechime::{DesignOptions, Engine, ModelOptions, VoiceStudio};
 use tauri::Manager;
@@ -67,12 +69,14 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
     else {
         return;
     };
+    let mut phase = "admission";
     let result = exclusive(&gate, cancel.clone(), |mut cancel| {
         let app = &app;
         let job = &job;
+        let phase = &mut phase;
         async move {
             publish(app, job.id, JobState::Running, "loading", None);
-            execute(app, job, &mut cancel, queued_at.elapsed()).await
+            execute(app, job, &mut cancel, queued_at.elapsed(), phase).await
         }
     })
     .await;
@@ -82,12 +86,18 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
         let state = if result.is_ok() {
             JobState::Succeeded
         } else {
-            match job.request {
+            match &job.request {
                 StudioRequest::Design { .. } => {
                     tracing::error!(name: "host.voice_design_failed", "voice design failed")
                 }
-                StudioRequest::Audition { .. } => {
-                    tracing::error!(name: "host.voice_audition_failed", "voice audition failed")
+                StudioRequest::Audition {
+                    backend, device, ..
+                } => {
+                    tracing::error!(target: "reported", event = "voice_audition_failed", phase, device = device.as_str());
+                    if let Err(error) = &result {
+                        crate::telemetry::Failure::Audition(backend, *device, phase, error)
+                            .capture(&app);
+                    }
                 }
             }
             JobState::Failed
@@ -100,6 +110,7 @@ async fn execute(
     job: &StudioJob,
     cancel: &mut watch::Receiver<bool>,
     wait: std::time::Duration,
+    phase: &mut &'static str,
 ) -> JobResult {
     if app
         .state::<crate::engine::EngineState>()
@@ -117,7 +128,7 @@ async fn execute(
         .library
         .root()
         .to_owned();
-    let studio = VoiceStudio::at_registry(&registry, &voices).map_err(|e| e.to_string())?;
+
     match &job.request {
         StudioRequest::Design {
             engine,
@@ -127,6 +138,7 @@ async fn execute(
             text,
             seed,
         } => {
+            let studio = VoiceStudio::at_registry(&registry, &voices).map_err(|e| e.to_string())?;
             let options = DesignOptions {
                 engine: Some(engine.clone()),
                 device: (*device).into(),
@@ -157,15 +169,32 @@ async fn execute(
         } => {
             let started = std::time::Instant::now();
             let revision = crate::engine::catalog::text_revision(&registry, backend, model);
-            let mut options = ModelOptions::new(backend, registry.root());
-            options.model = Some(model.clone());
-            options.device = (*device).into();
-            options.voices = Some(voices);
-            // Loading may own blocking backend work. Keep the slot until it finishes,
-            // then close the engine before acknowledging cancellation.
-            let mut engine = Engine::load(&registry, options, |event| progress(app, job.id, event))
-                .await
-                .map_err(|e| e.to_string())?;
+            *phase = "load";
+            let engine = if *device == InferenceDevice::Cuda {
+                #[cfg(any(windows, target_os = "linux", test))]
+                {
+                    crate::engine::cuda::ensure_checked(app).await;
+                    if !crate::tts_routing::policy::cuda_available(app, backend, model, false) {
+                        return Err("CUDA device unavailable".into());
+                    }
+                    let session =
+                        crate::engine::cuda::load(app, &registry, &voices, backend, model, cancel)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    PreviewEngine::Cuda(Box::new(session))
+                }
+                #[cfg(not(any(windows, target_os = "linux", test)))]
+                return Err("CUDA device unavailable".into());
+            } else {
+                let mut options = ModelOptions::new(backend, registry.root());
+                options.model = Some(model.clone());
+                options.device = (*device).into();
+                options.voices = Some(voices);
+                let engine = Engine::load(&registry, options, |event| progress(app, job.id, event))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                PreviewEngine::Local(Box::new(engine))
+            };
             if *cancel.borrow() {
                 engine.close().await.map_err(|e| e.to_string())?;
                 return Err("cancelled".into());
@@ -181,6 +210,7 @@ async fn execute(
                 style.clone(),
                 cancel,
                 &mut timing,
+                phase,
             )
             .await;
             if result.is_ok()
@@ -213,6 +243,30 @@ async fn execute(
         }
     }
 }
+enum PreviewEngine {
+    Local(Box<Engine>),
+    #[cfg(any(windows, target_os = "linux", test))]
+    Cuda(Box<crate::engine::cuda::GpuSession>),
+}
+
+impl PreviewEngine {
+    fn render(&mut self) -> RenderEngine<'_> {
+        match self {
+            Self::Local(engine) => RenderEngine::Local(engine),
+            #[cfg(any(windows, target_os = "linux", test))]
+            Self::Cuda(session) => RenderEngine::Cuda(session),
+        }
+    }
+
+    async fn close(self) -> anyhow::Result<()> {
+        match self {
+            Self::Local(mut engine) => Ok(engine.close().await?),
+            #[cfg(any(windows, target_os = "linux", test))]
+            Self::Cuda(session) => session.close().await,
+        }
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "The Studio invocation includes timing and cancellation"
@@ -220,28 +274,44 @@ async fn execute(
 async fn audition(
     app: &tauri::AppHandle,
     id: u32,
-    mut engine: Engine,
+    mut owner: PreviewEngine,
     voice: &VoiceSelection,
     text: &str,
     style: Option<String>,
     cancel: &mut watch::Receiver<bool>,
     timing: &mut (f64, f64),
+    phase: &mut &'static str,
 ) -> JobResult {
     let result = async {
+        *phase = "reference";
+        let mut engine = owner.render();
         let (voice, asset) = match voice {
             VoiceSelection::Preset { voice } => (
-                SynthVoice::preset(
-                    &mut crate::engine::RenderEngine::Local(&engine),
-                    voice,
-                    cancel,
-                    || publish(app, id, JobState::Running, "preparing_voice", None),
-                )
+                SynthVoice::preset(&mut engine, voice, cancel, || {
+                    publish(app, id, JobState::Running, "preparing_voice", None)
+                })
                 .await
                 .map_err(|e| e.to_string())?,
                 None,
             ),
             VoiceSelection::Library { id, version: None } => {
-                (SynthVoice::Direct(id.clone()), Some(id.clone()))
+                // The worker owns a private voice library. Only the host can resolve a saved ID.
+                let selected = match &engine {
+                    RenderEngine::Local(_) => id.clone(),
+                    #[cfg(any(windows, target_os = "linux", test))]
+                    RenderEngine::Cuda(_) => {
+                        let library = engine.library().map_err(|e| e.to_string())?;
+                        let asset = library.get(id).map_err(|e| e.to_string())?;
+                        let reference = library
+                            .load_reference(id, asset.fingerprint())
+                            .map_err(|e| e.to_string())?;
+                        engine
+                            .install(&reference, cancel)
+                            .await
+                            .map_err(|e| e.to_string())?
+                    }
+                };
+                (SynthVoice::Direct(selected), Some(id.clone()))
             }
             VoiceSelection::Library {
                 id,
@@ -250,7 +320,7 @@ async fn audition(
                 let reference =
                     versions::audition_reference(app.clone(), id.clone(), version.clone()).await?;
                 let voice = engine
-                    .install_candidate(&reference)
+                    .install(&reference, cancel)
                     .await
                     .map_err(|e| e.to_string())?;
                 (SynthVoice::Direct(voice), Some(id.clone()))
@@ -263,17 +333,18 @@ async fn audition(
                     .map_err(|_| "studio unavailable")?
                     .reference(id)?;
                 let voice = engine
-                    .install_candidate(&reference)
+                    .install(&reference, cancel)
                     .await
                     .map_err(|e| e.to_string())?;
                 (SynthVoice::Direct(voice), None)
             }
         };
         publish(app, id, JobState::Running, "generating", None);
+        *phase = "synthesis";
         let synth_started = std::time::Instant::now();
         let pcm = voice
             .synthesize(
-                &mut crate::engine::RenderEngine::Local(&engine),
+                &mut engine,
                 text,
                 style,
                 Default::default(),
@@ -287,6 +358,7 @@ async fn audition(
             pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)
                 * 1000.0,
         );
+        *phase = "encode";
         let wav = encode_wav(&pcm)?;
         if *cancel.borrow() {
             return Err("cancelled".into());
@@ -294,10 +366,12 @@ async fn audition(
         Ok::<_, String>((wav, asset))
     }
     .await;
-    let closed = engine.close().await.map_err(|e| e.to_string());
+    let closed = owner.close().await.map_err(|e| e.to_string());
     match result {
         Ok((wav, asset)) => {
+            *phase = "shutdown";
             closed?;
+            *phase = "store";
             commit(app, id, |store| {
                 let audio = store.audio(&wav, asset)?;
                 Ok(JobOutput {

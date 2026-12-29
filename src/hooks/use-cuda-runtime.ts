@@ -3,6 +3,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type CudaStatus, commands } from "@/lib/bindings";
 
+import { refreshPreviewDevices } from "./use-model-resources";
+
 const downloads = {
   cudnn: "https://developer.nvidia.com/cudnn-downloads",
   driver: "https://www.nvidia.com/Download/index.aspx",
@@ -23,6 +25,7 @@ export function useCudaRuntime(active = true) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
+  const previous = useRef<CudaStatus | undefined>(undefined);
 
   const refresh = useCallback(async (enabled?: boolean) => {
     const id = ++generation.current;
@@ -33,7 +36,17 @@ export function useCudaRuntime(active = true) {
         enabled === undefined
           ? await commands.cudaRuntimeStatus()
           : await commands.cudaRuntimeEnable(enabled);
-      if (id === generation.current) setStatus(next);
+      if (id === generation.current) {
+        const before = previous.current;
+        previous.current = next;
+        setStatus(next);
+        if (
+          enabled !== undefined ||
+          before !== undefined ||
+          (next.kind === "ready" && next.enabled)
+        )
+          refreshPreviewDevices();
+      }
     } catch {
       if (id === generation.current) {
         setFailed(true);

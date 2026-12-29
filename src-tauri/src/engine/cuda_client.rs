@@ -4,7 +4,7 @@ use anyhow::{Context, ensure};
 use std::{path::Path, process::Stdio, time::Duration};
 use talechime::Pcm;
 use talechime::isolated::{
-    self, Channel, ChannelError, Command, Failure, MAX_PCM_BYTES, ModelKey, Outcome, Synthesis,
+    self, Channel, ChannelError, Command, Failure, ModelKey, Outcome, Synthesis,
 };
 use tokio::{
     io::BufReader,
@@ -30,7 +30,8 @@ fn checked(outcome: Outcome, stage: &'static str) -> anyhow::Result<Outcome> {
         Failure::UnexpectedCommand => "unexpected_command",
         Failure::InstallationFailed => "installation_failed",
         Failure::SynthesisFailed => "synthesis_failed",
-        Failure::OutputFailed => "output_failed",
+        Failure::InvalidPcm => "invalid_pcm",
+        Failure::AudioLimit => "audio_limit",
     };
     anyhow::bail!(Fault::new(stage, reason))
 }
@@ -53,19 +54,23 @@ impl GpuSession {
         unit: Synthesis,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
     ) -> anyhow::Result<Pcm> {
-        let (id, outcome) = self
+        let (_, outcome) = self
             .client
             .exchange(Command::Synthesize { unit }, super::cancelled(cancel))
             .await?;
-        ensure!(
-            matches!(outcome, Outcome::Audio),
-            Fault::new("synthesis", "unexpected_reply")
-        );
-        let scratch = self.client.scratch_path()?.to_owned();
-        tokio::task::spawn_blocking(move || isolated::take_pcm(&scratch, id, MAX_PCM_BYTES))
-            .await
-            .context(Fault::new("synthesis", "audio_task_failed"))?
-            .context(Fault::new("synthesis", "invalid_audio"))
+        let Outcome::Audio {
+            sample_rate,
+            samples,
+            ..
+        } = outcome
+        else {
+            anyhow::bail!(Fault::new("synthesis", "unexpected_reply"));
+        };
+        Ok(Pcm {
+            sample_rate,
+            channels: 1,
+            samples,
+        })
     }
 
     pub(crate) async fn install(
@@ -199,8 +204,8 @@ impl CudaClient {
         } else {
             REQUEST_TIMEOUT
         };
-        // Only interrupt pipe I/O. Startup, reaping and blocking PCM reads own
-        // the scratch directory and must finish before the chapter releases it.
+        // The timeout covers the header and the entire audio payload. A partial
+        // transfer invalidates the channel and requires child teardown.
         let result = tokio::select! {
             biased;
             _ = cancel => {
@@ -395,13 +400,17 @@ mod tests {
         let version = isolated::VERSION;
         let replies = [
             serde_json::json!({"status":"loaded","capabilities":caps,"readback":false}),
-            serde_json::json!({"status":"audio"}),
+            serde_json::json!({"status":"audio","count":1,"sample_rate":24000}),
             serde_json::json!({"status":"closed"}),
         ];
         for (index, outcome) in replies.into_iter().enumerate() {
             let id = index + 1;
             let reply = serde_json::json!({"version":version,"id":id,"outcome":outcome});
-            std::fs::write(root.join(format!("reply-{id}")), format!("{reply}\n"))?;
+            let mut data = format!("{reply}\n").into_bytes();
+            if id == 2 {
+                data.extend(0.25f32.to_le_bytes());
+            }
+            std::fs::write(root.join(format!("reply-{id}")), data)?;
         }
         let client = fixture(
             root,
@@ -412,18 +421,6 @@ mod tests {
         let mut session = client
             .load(key, hub_cache, &root.join("voices"), false, &mut cancel)
             .await?;
-        let scratch = session.client.scratch.as_ref().unwrap().path();
-        let mut wav = hound::WavWriter::create(
-            scratch.join("2.wav"),
-            hound::WavSpec {
-                channels: 1,
-                sample_rate: 24_000,
-                bits_per_sample: 32,
-                sample_format: hound::SampleFormat::Float,
-            },
-        )?;
-        wav.write_sample(0.25f32)?;
-        wav.finalize()?;
         let pcm = SynthVoice::Direct("zf_001".into())
             .synthesize(
                 &mut RenderEngine::Cuda(&mut session),
@@ -441,6 +438,31 @@ mod tests {
         assert_eq!(request["command"]["unit"]["planned"], true);
         assert_eq!(pcm.sample_rate, 24_000);
         assert_eq!(pcm.samples, [0.25]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cancelling_partial_pcm_discards_the_entire_channel() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let header = serde_json::json!({"version":isolated::VERSION, "id":1, "outcome":{"status":"audio","sample_rate":24000,"count":2048}});
+        let mut client = fixture(
+            dir.path(),
+            &format!("echo '{header}'\nprintf 'abcd'\n> started\nread -r next"),
+        )?;
+        let scratch = client.scratch_path()?.to_owned();
+        let cancel = async {
+            while !scratch.join("started").exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let command = Command::Synthesize {
+            unit: Synthesis::new("test", "voice", None, false, Default::default()),
+        };
+        let result =
+            tokio::time::timeout(Duration::from_secs(5), client.exchange(command, cancel)).await?;
+        assert_eq!(result.err().unwrap().to_string(), "cancelled");
+        assert!(client.child.is_none());
+        assert!(!scratch.exists());
         Ok(())
     }
 
@@ -492,7 +514,7 @@ mod tests {
                     unit: Synthesis::new("private", "private", None, false, Default::default()),
                 },
                 "synthesis",
-                "output_failed",
+                "invalid_pcm",
             ),
             (
                 Command::Install {

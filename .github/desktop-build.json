@@ -1,12 +1,12 @@
 {
-  "talechime": "c43a48ea3f9ccf49b29c035f1c0f6623838229cf",
+  "talechime": "c29745a1c41819834b7ac67966060e058346f9f9",
   "node": "24.21.0",
   "pnpm": "12.3.4",
   "rust": "1.99.0",
   "stable_update_public_key_sha256": "76bd4c3354e9bc3cdda74efdeb1d2ff43a67d5811bd1fb97b74948bf1207a31c",
   "gpu": {
-    "commit": "c43a48ea3f9ccf49b29c035f1c0f6623838229cf",
-    "protocol": 3,
+    "commit": "c29745a1c41819834b7ac67966060e058346f9f9",
+    "protocol": 4,
     "arches": [
       "86",
       "120"

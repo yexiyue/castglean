@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -26,6 +27,7 @@ import { cn } from "@/lib/utils";
 const INLINE_CHIP_LIMIT = 5;
 
 type Props = {
+  inputRef?: Ref<HTMLTextAreaElement>;
   id: string;
   spec: StyleSpec | null | undefined;
   value: string;
@@ -201,7 +203,12 @@ function TagGroupsStyleField({
   const selections = parseTagGroupSelections(spec, value);
   const hasAny = Object.keys(selections).length > 0;
   function handleSelect(groupId: string, optionValue: string) {
-    const next = toggleTagGroupSelection(spec, selections, groupId, optionValue);
+    const next = toggleTagGroupSelection(
+      spec,
+      selections,
+      groupId,
+      optionValue,
+    );
     onChange(formatTagGroupSelections(spec, next));
   }
   return (
@@ -222,10 +229,7 @@ function TagGroupsStyleField({
           </Button>
         )}
       </div>
-      <FieldSet
-        aria-labelledby={`${id}-label`}
-        className="gap-2"
-      >
+      <FieldSet aria-labelledby={`${id}-label`} className="gap-2">
         {spec.groups.map((group) => (
           <TagGroupRow
             key={group.id}
@@ -243,6 +247,7 @@ function TagGroupsStyleField({
 }
 
 function FreeTextStyleField({
+  inputRef,
   id,
   spec,
   value,
@@ -285,6 +290,7 @@ function FreeTextStyleField({
         </span>
       </div>
       <Textarea
+        ref={inputRef}
         id={id}
         value={value}
         placeholder={styleFreeTextPlaceholder(spec, i18n.locale)}
@@ -328,7 +334,8 @@ function FreeTextStyleField({
 }
 
 export function StyleInstructionField(props: Props) {
-  const { id, spec, value, onChange, error, disabled, layout } = props;
+  const { id, spec, value, onChange, error, disabled, layout, inputRef } =
+    props;
   if (spec?.kind === "single_choice") {
     return (
       <SingleChoiceStyleField
@@ -356,6 +363,7 @@ export function StyleInstructionField(props: Props) {
   if (spec?.kind === "free_text") {
     return (
       <FreeTextStyleField
+        inputRef={inputRef}
         id={id}
         spec={spec}
         value={value}
@@ -372,6 +380,7 @@ export function StyleInstructionField(props: Props) {
         <Trans>风格指令</Trans>
       </FieldLabel>
       <Textarea
+        ref={inputRef}
         id={id}
         value={value}
         className={cn(

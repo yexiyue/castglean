@@ -1,5 +1,13 @@
 # CUDA 验证边界
 
+## v0.3.6 音频管道与 CUDA 试听
+
+2026-12-30，[TaleChime c29745a](https://github.com/yexiyue/talechime/actions/runs/52562954648) 发布 Windows 和 Linux 各两份 GPU 组件。桌面端同步使用协议 v4。macOS 上用本地 Kokoro CPU 权重和同一独立进程，分别验证试听及章节请求。两次均返回 24 kHz、66,720 个采样，峰值约 0.371，结果不经过临时 WAV。
+
+桌面 Rust 单测通过 920 项，忽略 39 项。覆盖 cuDNN 数字版本、CUDA 13 子目录、回退探测、分块接收期间取消和设备列表。前端单测通过 434 项，设置、试听表单与模型推荐等 18 项浏览器回归通过。模拟宿主下验证 OmniVoice 默认 CUDA 和手选 CPU 提交的请求，修正风格指令超长时输入框未接收焦点的问题。
+
+本次按要求直接发布稳定版。尚需在 Windows 11 / RTX 5070 上重新检测 cuDNN，启用后分别验证全新 MOSS 章节、OmniVoice 试听和 IndexTTS 克隆。历史日志无法区分采样异常和临时文件操作失败，也未记录旧版试听的实际设备。未完成 Linux GPU 推理和三平台原地升级实测。
+
 ## 首发组件与 v0.3.5
 
 2026-12-29，[TaleChime c43a48e](https://github.com/yexiyue/talechime/releases/tag/gpu-c43a48ea3f9ccf49b29c035f1c0f6623838229cf) 在 [独立流水线](https://github.com/yexiyue/talechime/actions/runs/52505288977) 生成四份正式组件。下载后核对每份 GitHub 构建证明、工作流、main 分支、提交及摘要，验证协议 v3、八个程序的身份与资源路径、平台许可证归档。SDK 与 GPU 程序分开锁定。旧版试构建不进入发行路径。

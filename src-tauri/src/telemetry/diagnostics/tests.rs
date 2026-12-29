@@ -577,3 +577,26 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
     fault().record(&state);
     assert!(state.next_report().is_none());
 }
+
+#[test]
+fn audition_diagnostics_expose_only_backend_device_and_phase() {
+    let report = Failure::Audition(
+        "omnivoice",
+        InferenceDevice::Cuda,
+        "reference",
+        "private sample path",
+    )
+    .project()
+    .unwrap();
+    let fields = report.attributes();
+    assert_eq!(fields["fault"], "voice_audition_failed");
+    assert_eq!(fields["stage"], "reference");
+    assert_eq!(fields["device"], "cuda");
+    assert_eq!(fields["backend"], "omnivoice");
+    assert!(!serde_json::to_string(&fields).unwrap().contains("private"));
+    assert!(
+        Failure::Audition("omnivoice", InferenceDevice::Cuda, "load", "cancelled")
+            .project()
+            .is_none()
+    );
+}

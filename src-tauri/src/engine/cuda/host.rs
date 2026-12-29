@@ -110,17 +110,34 @@ async fn probe(app: &tauri::AppHandle, launch: Launch) -> anyhow::Result<Catalog
     Ok(Catalog { launch, models })
 }
 
+async fn first_ready<T, U>(
+    candidates: Vec<T>,
+    mut check: impl AsyncFnMut(T) -> anyhow::Result<U>,
+) -> anyhow::Result<Option<U>> {
+    let mut last = Ok(None);
+    for candidate in candidates {
+        match check(candidate).await {
+            Ok(value) => return Ok(Some(value)),
+            Err(error) => last = Err(error),
+        }
+    }
+    last
+}
+
 async fn inspect(app: &tauri::AppHandle, facts: &mut Diagnostics) -> anyhow::Result<Snapshot> {
     let gpu = driver::detect(facts).await?;
     let dir = worker_dir(app).context(Fault::new("worker", "lookup_failed"))?;
     let binary = dir.join(Worker::Cuda.name(&gpu.target));
     let (base, extra) = tokio::task::spawn_blocking(move || {
         let cuda = runtime::cuda().context(Fault::new("runtime", "missing"))?;
-        let extra = runtime::cudnn(&cuda).map(|lib| Launch {
-            binary: dir.join(Worker::Cudnn.name(&gpu.target)),
-            gpu: gpu.clone(),
-            runtime: vec![cuda.clone(), lib],
-        });
+        let extra = runtime::cudnn(&cuda)
+            .into_iter()
+            .map(|lib| Launch {
+                binary: dir.join(Worker::Cudnn.name(&gpu.target)),
+                gpu: gpu.clone(),
+                runtime: vec![lib, cuda.clone()],
+            })
+            .collect::<Vec<_>>();
         Ok::<_, anyhow::Error>((
             Launch {
                 gpu,
@@ -136,30 +153,27 @@ async fn inspect(app: &tauri::AppHandle, facts: &mut Diagnostics) -> anyhow::Res
     let base_elapsed = started.elapsed();
     facts.probe_succeeded = Some(base.is_ok());
     let mut catalogs = Vec::new();
-    let cudnn = if let Some(launch) = extra {
-        let started = std::time::Instant::now();
-        match probe(app, launch).await {
-            Ok(catalog) => {
-                catalogs.push(catalog);
-                CudnnStatus::Ready
-            }
-            Err(error) => {
-                let fault = Fault::classify(&error);
-                let error = error.context(Fault {
-                    stage: "cudnn",
-                    ..fault
-                });
-                let optional = Diagnostics {
-                    driver_major: facts.driver_major,
-                    driver_minor: facts.driver_minor,
-                    probe_succeeded: Some(false),
-                };
-                super::report_failure(app, &optional, None, started.elapsed(), &error);
-                CudnnStatus::Failed
-            }
+    let started = std::time::Instant::now();
+    let cudnn = match first_ready(extra, |launch| probe(app, launch)).await {
+        Ok(Some(catalog)) => {
+            catalogs.push(catalog);
+            CudnnStatus::Ready
         }
-    } else {
-        CudnnStatus::Missing
+        Ok(None) => CudnnStatus::Missing,
+        Err(error) => {
+            let fault = Fault::classify(&error);
+            let error = error.context(Fault {
+                stage: "cudnn",
+                ..fault
+            });
+            let optional = Diagnostics {
+                driver_major: facts.driver_major,
+                driver_minor: facts.driver_minor,
+                probe_succeeded: Some(false),
+            };
+            super::report_failure(app, &optional, None, started.elapsed(), &error);
+            CudnnStatus::Failed
+        }
     };
     match base {
         Ok(catalog) => catalogs.push(catalog),
@@ -348,7 +362,12 @@ mod tests {
                 None,
             ),
             Worker::Cudnn => {
-                paths.push(runtime::cudnn(&paths[0]).context("system cuDNN")?);
+                paths.push(
+                    runtime::cudnn(&paths[0])
+                        .into_iter()
+                        .next()
+                        .context("system cuDNN")?,
+                );
                 let wav = std::fs::read(
                     std::env::var_os("INDEXTTS_REFERENCE_WAV").context("reference WAV")?,
                 )?;
@@ -418,6 +437,18 @@ mod tests {
             let status = failure_status(&anyhow::anyhow!(Fault::new(stage, reason)));
             assert_eq!(serde_json::to_value(status).unwrap()["kind"], kind);
         }
+    }
+
+    #[tokio::test]
+    async fn retries_other_installs_after_probe_failure() -> anyhow::Result<()> {
+        let check = async |v: u32| {
+            ensure!(v < 3);
+            Ok(v)
+        };
+        assert_eq!(first_ready(vec![4, 3, 2, 1], check).await?, Some(2));
+        assert!(first_ready(vec![4, 3], check).await.is_err());
+        assert!(first_ready(vec![], check).await?.is_none());
+        Ok(())
     }
 
     #[test]
