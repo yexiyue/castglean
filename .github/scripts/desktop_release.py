@@ -135,12 +135,19 @@ def linux_worker_config(workers):
     }}}
 
 
-def build_cuda_workers(staging, platform, env):
+def check_ptx(worker, target):
+    if not re.search(rb"\.target\s+sm_" + target.encode() + rb"[af]?\b", worker.read_bytes()):
+        raise SystemExit(f"Missing embedded PTX for sm_{target}")
+
+
+def build_cuda_workers(staging, platform, env, arch):
+    if arch not in cuda_targets():
+        raise ValueError("Unknown GPU architecture")
     windows = platform.endswith("-windows-msvc")
     target_dir = TAURI / "target"
     suffix = ".exe" if windows else ""
     built = target_dir / platform / "release" / f"taletwill-cuda-worker{suffix}"
-    staged_dir = staging / "worker"
+    staged_dir = staging
     staged_dir.mkdir(parents=True, exist_ok=True)
     workers = []
     if windows:
@@ -151,6 +158,8 @@ def build_cuda_workers(staging, platform, env):
     # cudaforge tracks CUDA_COMPUTE_CAP in both PTX and object cache keys.
     # Copy before rebuilding and verify the embedded PTX to reject a stale artifact.
     for target, feature, name in worker_specs():
+        if target != arch:
+            continue
         command(
             "cargo", "build", "--locked", "--release", "--target", platform,
             "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
@@ -159,8 +168,7 @@ def build_cuda_workers(staging, platform, env):
         )
         worker = staged_dir / f"{name}{suffix}"
         shutil.copy(built, worker)
-        if not re.search(rb"\.target\s+sm_" + target.encode() + rb"[af]?\b", worker.read_bytes()):
-            raise SystemExit(f"Missing embedded PTX for sm_{target}")
+        check_ptx(worker, target)
         if windows:
             validate_windows_imports(worker, provided, cudnn=feature == "cudnn-worker")
         workers.append(worker)
@@ -197,12 +205,46 @@ def check_macos_package(archive, product_name):
             raise SystemExit(f"Expected an arm64 macOS executable: {binary}")
 
 
-def build(target, output):
+def host_file(target):
+    binary = "taletwill.exe" if target == "windows-x86_64" else "taletwill"
+    return TAURI / "target" / TARGETS[target] / "release" / binary
+
+
+def host_identity(target, binary):
+    return {"target": target, "tag": TAG, "sha256": digest(binary),
+            "commit": command("git", "rev-parse", "HEAD", capture=True).strip(),
+            "run": os.environ["GITHUB_RUN_ID"], "webview": os.environ["TALETWILL_WEBVIEW_DIGEST"],
+            "publicKey": os.environ["TALETWILL_UPDATE_PUBLIC_KEY"].strip()}
+
+
+def restore_host(target):
+    binary = host_file(target)
+    incoming = ROOT / "cpu" / binary.name
+    if (incoming.is_symlink() or not incoming.is_file() or not incoming.stat().st_size
+            or read_json(incoming.parent / "host.json") != host_identity(target, incoming)):
+        raise SystemExit("Wrong CPU host digest or build identity")
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(incoming, binary)
+    binary.chmod(0o755)
+
+
+def attach_workers(config, target):
+    from gpu_components import collect
+    workers, components = collect(target, ROOT / "gpu")
+    if target == "linux-x86_64":
+        config["bundle"]["linux"] = linux_worker_config(workers)
+    else:
+        for worker in workers:
+            config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
+    return workers, components
+
+
+def build(target, output, *, host_only=False):
     version = release_version()
     prerelease = "-rc." in TAG
-    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
+    if not host_only and not os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
         raise SystemExit("Missing updater signing private key")
-    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
+    if not host_only and not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
         raise SystemExit("Missing updater signing private key password")
     public_key = os.environ["TALETWILL_UPDATE_PUBLIC_KEY"].strip()
     check_update_key(TAG, public_key)
@@ -235,21 +277,32 @@ def build(target, output):
     platform = TARGETS[target]
     if target == "linux-x86_64":
         env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
-    if target in ("windows-x86_64", "linux-x86_64"):
-        workers = build_cuda_workers(staging, platform, env)
-        if target == "linux-x86_64":
-            config["bundle"]["linux"] = linux_worker_config(workers)
-        else:
-            for worker in workers:
-                config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
+    components = []
+    workers = []
+    separate = target in ("windows-x86_64", "linux-x86_64")
+    if separate and not host_only:
+        workers, components = attach_workers(config, target)
+        restore_host(target)
+    operation = "bundle" if separate and not host_only else "build"
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
-            "build", "--target", platform, "--bundles", BUNDLES[target], "--config", str(config_file)]
+            operation, "--target", platform, "--config", str(config_file)]
+    if host_only:
+        args.append("--no-bundle")
+    else:
+        args.extend(["--bundles", BUNDLES[target]])
     if target == "linux-x86_64":
-        args.append("--verbose")  # Tauri drops linuxdeploy stderr at the default log level.
+        args.append("--verbose")
     for license_file in (ROOT / "licenses").glob("*.txt"):
         config["bundle"]["resources"][str(license_file)] = f"licenses/{license_file.name}"
     write_json(config_file, config)
-    command("node", *args, "--", "--locked", env=env)
+    if operation == "build":
+        args.extend(["--", "--locked"])
+    command("node", *args, env=env)
+    if host_only:
+        binary = host_file(target)
+        shutil.copyfile(binary, output / binary.name)
+        write_json(output / "host.json", host_identity(target, binary))
+        return
     bundle_root = TAURI / "target" / platform / "release" / "bundle"
     install_name, update_name = files_by_target(version, target)
     if target == "darwin-aarch64":
@@ -276,8 +329,9 @@ def build(target, output):
         "platformCertificateRequired": False,
         "imageVersion": os.environ.get("ImageVersion"),
         "toolchain": command("rustc", "--version", capture=True).strip(),
-        "cuda": command("nvcc", "--version", capture=True).strip() if target != "darwin-aarch64" else None,
-        "cudaWorkers": [w.name for w in workers] if target != "darwin-aarch64" else [],
+        "cuda": components[0]["nvcc"] if components else None,
+        "cudaWorkers": [w.name for w in workers],
+        "gpuComponents": components,
         "sha256": {name: digest(output / name) for name in sorted({install_name, update_name, f"{update_name}.sig"})},
     })
 
@@ -412,12 +466,12 @@ if __name__ == "__main__":
         validate_windows_imports(Path(args[0]))
     elif mode == "worker-names":
         print(*(name for _, _, name in worker_specs()))
-    elif mode == "build-workers":
-        workers = build_cuda_workers(TAURI / "target/native", args[0], dict(os.environ))
-        if args[0].endswith("-linux-gnu"):
-            write_json(TAURI / "target/native/linux.json", {"bundle": {"linux": linux_worker_config(workers)}})
-    elif mode == "build":
-        build(args[0], Path(args[1]).resolve())
+    elif mode == "native-config":
+        config = {"bundle": {"resources": {}}}
+        attach_workers(config, args[0])
+        write_json(ROOT / "gpu-native.json", config)
+    elif mode in ("build", "host"):
+        build(args[0], Path(args[1]).resolve(), host_only=mode == "host")
     elif mode == "assemble":
         assemble(*[Path(arg).resolve() for arg in args])
     else:

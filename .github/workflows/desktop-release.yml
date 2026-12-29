@@ -91,34 +91,32 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  build:
-    needs: [plan, frontend]
-    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
+  workers:
+    needs: plan
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: darwin-aarch64
-            runner: macos-15
-            timeout_minutes: 65
-          - target: linux-x86_64
-            runner: ubuntu-24.04
-            timeout_minutes: 210
-          - target: windows-x86_64
-            runner: windows-2022
-            # The installer needs separate release builds of the CUDA worker and CPU host.
-            timeout_minutes: 210
+        target: [linux-x86_64, windows-x86_64]
+    uses: ./.github/workflows/desktop-workers.yml
+    with:
+      target: ${{ matrix.target }}
+
+  mac:
+    needs: [plan, frontend]
+    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
+    runs-on: macos-15
+    timeout-minutes: 65
     steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
           path: taletwill
           persist-credentials: false
       - uses: ./taletwill/.github/actions/desktop-toolchain
-        id: tools
         with:
-          cuda: ${{ matrix.target != 'darwin-aarch64' }}
+          cache-scope: release-cpu
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: webview
@@ -127,8 +125,99 @@ jobs:
         working-directory: taletwill
         run: python scripts/posthog-release.py configure
       - name: Build installers and sign updates
-        # Git Bash puts its own link.exe ahead of the MSVC linker on Windows.
-        # Use each runner's default shell (PowerShell on Windows).
+        working-directory: taletwill
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
+          TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
+          VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
+          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: python .github/scripts/desktop_release.py build "darwin-aarch64" "${{ runner.temp }}/taletwill-release"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: darwin-aarch64
+          path: ${{ runner.temp }}/taletwill-release/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  host:
+    needs: [plan, frontend]
+    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: windows-x86_64
+            runner: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          path: taletwill
+          persist-credentials: false
+      - uses: ./taletwill/.github/actions/desktop-toolchain
+        with:
+          cache-scope: release-cpu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: webview
+          path: taletwill/dist
+      - name: Use the verified WebView instead of rebuilding it
+        working-directory: taletwill
+        run: python scripts/posthog-release.py configure
+      - name: Build the release host without signing keys
+        working-directory: taletwill
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
+          TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
+          VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
+          VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
+        run: python .github/scripts/desktop_release.py host "${{ matrix.target }}" "${{ runner.temp }}/cpu"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cpu-${{ matrix.target }}
+          path: ${{ runner.temp }}/cpu/
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    needs: [plan, frontend, workers, host]
+    environment: ${{ needs.plan.outputs.prerelease == 'true' && 'desktop-candidate-signing' || 'desktop-stable-signing' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: windows-x86_64
+            runner: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          path: taletwill
+          persist-credentials: false
+      - uses: ./taletwill/.github/actions/desktop-toolchain
+        with:
+          cache-scope: bundle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cpu-${{ matrix.target }}
+          path: taletwill/cpu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: '*gpu-${{ matrix.target }}-*'
+          merge-multiple: true
+          path: taletwill/gpu
+      - name: Build installers and sign updates
         working-directory: taletwill
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -158,6 +247,12 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
           $workers = @($manifest.cudaWorkers | ForEach-Object { "engine/$_" })
           if (!$workers.Count) { throw 'Missing CUDA targets' }
+          foreach ($component in $manifest.gpuComponents) {
+            foreach ($file in $component.sha256.PSObject.Properties) {
+              $actual = (Get-FileHash -LiteralPath (Join-Path $directory "engine/$($file.Name)") -Algorithm SHA256).Hash
+              if ($actual -ne $file.Value) { throw "Installed GPU digest mismatch: $($file.Name)" }
+            }
+          }
           foreach ($file in @('taletwill.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') + $workers) {
             if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
           }
@@ -177,9 +272,10 @@ jobs:
           path: ${{ runner.temp }}/taletwill-release/
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
 
   draft:
-    needs: [plan, build]
+    needs: [plan, mac, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

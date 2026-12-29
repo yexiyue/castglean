@@ -2,11 +2,15 @@
 
 > 2026-12-27 策略更新：以下旧平台证书门槛及逐版证书例外均已废止，现行规则见[发行规格](specs/desktop-distribution/spec.md)。稳定版和候选版都使用 macOS 临时签名且不公证、Windows 未签名。正式更新签名及精确标签准入仍强制执行。v0.3.0、v0.3.1 分别获准直接发布并披露未完成的实机验收，后续实机验收规则不变。
 
-当前工作流生成 Apple Silicon DMG、Windows x64 NSIS 安装器和 Linux x86_64 AppImage。Windows 与 Linux 均包含 CPU 宿主和独立 CUDA worker。Windows 按需下载运行库，Linux 使用系统 CUDA 13.0。Linux 在 Ubuntu 24.04 上验证 AppImage 解包、主程序和推理进程的动态依赖及无 GPU 启动。实机验收仍需另外进行。
+当前工作流生成 Apple Silicon DMG、Windows x64 NSIS 安装器和 Linux x86_64 AppImage。Windows 和 Linux 开发版的推理进程依赖[系统 CUDA 及可选 cuDNN](../../../docs/knowledge/decisions/system-cuda.md)。正式版 v0.3.4 的 Windows 客户端仍按需下载运行库。实机验收另行记录。
 
-## Windows 原生构建
+## 并行构建与复用
 
-Windows native builds 在独立 job 分别链接 CPU 宿主与 CUDA worker。Release 构建将 worker 打进同一个 NSIS 安装器。CUDA 构建使用 `.github/desktop-build.json` 中的 Toolkit 与 compute capability，首轮 `120` 用于验证 RTX 50 系列构建配置。支持的 GPU 与驱动范围以下载包实测为准。
+[Windows](../../../.github/workflows/windows-native.yml) 和 [Linux](../../../.github/workflows/linux-native.yml) 的原生检查与[正式流水线](../../../.github/workflows/desktop-release.yml)共用[架构任务](../../../.github/workflows/desktop-workers.yml)。架构表中 8.6、8.9 共用 86，12.0 使用 120。每个平台的两个架构和 CPU 宿主并行。一个架构内两次 Cargo 链接共享依赖，分别生成普通 CUDA 与 cuDNN 进程。CI 组装未发布的 NSIS 与 AppImage，Linux 另检查可选库、解包和无 GPU 启动。macOS 独立构建。
+
+发行前可先看目标提交的原生检查是否成功。组件日志显示 `Reused` 时会列出原始运行号。若命中，跳过工具链安装和编译。没有可用产物时按架构现场重建，无需手工预热。推理组件和宿主绝不共享 Cargo 缓存。推理程序只在独立构建目录固定应用版本为 0.0.0，实际发布版本与引擎身份由宿主和构建清单保留。详见[复用边界](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。
+
+宿主由本次校验过的 WebView 构建。Windows 和 Linux 在独立任务复核宿主、合并组件并用 Tauri bundle 签署更新包。构建清单的 gpuComponents 字段列出每个架构的原始运行、提交、NVCC、输入指纹和文件 SHA-256。打包失败时重跑失败任务，已结束的同次运行产物可继续使用。若中间产物过期，需重新核对发布状态和草稿，再决定重建范围。
 
 ## 配置签名
 

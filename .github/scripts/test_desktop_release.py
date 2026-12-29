@@ -65,13 +65,14 @@ class DevelopmentConfig(unittest.TestCase):
             def compile_worker(*args, env):
                 built.write_text(".target sm_" + env["CUDA_COMPUTE_CAP"] + " " + args[-1])
             with patch.object(release, "command", side_effect=compile_worker):
-                workers = release.build_cuda_workers(Path(temp), "linux", {})
+                workers = [p for cap in release.cuda_targets()
+                           for p in release.build_cuda_workers(Path(temp), "linux", {}, cap)]
                 self.assertEqual({w.name: w.read_text() for w in workers}, {
                     f"taletwill-{kind}-worker-{cap}": f".target sm_{cap} {kind}-worker"
                     for kind in ("cuda", "cudnn") for cap in ("86", "120")
                 })
             with patch.object(release, "command"), self.assertRaisesRegex(SystemExit, "sm_86"):
-                release.build_cuda_workers(Path(temp), "linux", {})
+                release.build_cuda_workers(Path(temp), "linux", {}, "86")
 
     def test_windows_cuda_imports_are_confined_to_workers(self):
         host = Path("taletwill.exe")
@@ -167,7 +168,7 @@ class DesktopPolicy(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     release.check_update_key(tag, invalid)
 
-    def config(self, tag, target, omit=None):
+    def config(self, tag, target, omit=None, host_only=False):
         env = dict(TAURI_SIGNING_PRIVATE_KEY="fake", TAURI_SIGNING_PRIVATE_KEY_PASSWORD="fake",
                    TALETWILL_UPDATE_PUBLIC_KEY=self.candidate if "-rc." in tag else self.stable,
                    APPLE_CERTIFICATE="")
@@ -176,14 +177,34 @@ class DesktopPolicy(unittest.TestCase):
         with TemporaryDirectory() as temp, patch.dict(os.environ, env, clear=True), \
                 patch.object(release, "TAURI", Path(temp)), patch.object(release, "TAG", tag), \
                 patch.object(release, "release_version", return_value=tag[1:]), \
-                patch.object(release, "build_cuda_workers", return_value=[Path(f"{k}-worker-{cap}") for k in ("cuda", "cudnn") for cap in ("86", "120")]) as worker, \
+                patch.object(release, "restore_host"), patch("gpu_components.collect", return_value=(
+                    [Path(f"{k}-worker-{cap}") for k in ("cuda", "cudnn") for cap in ("86", "120")], [])) as worker, \
                 patch.object(release, "command", side_effect=StopBeforeBuild) as command:
             with self.assertRaises(StopBeforeBuild):
-                release.build(target, Path(temp)/"dist")
+                release.build(target, Path(temp)/"dist", host_only=host_only)
             config = Path(temp)/"target/desktop-release-config"/(target+".json")
-            if not target.startswith("darwin"):
+            args = command.call_args.args
+            if host_only:
+                worker.assert_not_called()
+                self.assertIn("--no-bundle", args)
+                self.assertEqual(args[2], "build")
+                self.assertIn("--locked", args)
+            elif not target.startswith("darwin"):
                 worker.assert_called_once()
+                self.assertEqual(args[2], "bundle")
+                self.assertNotIn("--locked", args)
+            else:
+                worker.assert_not_called()
+                self.assertEqual(args[2], "build")
             return json.loads(config.read_bytes()), command.call_args.kwargs["env"]
+
+    def test_host_build_uses_identical_update_settings_without_private_key(self):
+        for target in ("linux-x86_64", "windows-x86_64"):
+            for tag in ("v0.3.5", "v0.3.5-rc.1"):
+                host, _ = self.config(tag, target, omit="TAURI_SIGNING_PRIVATE_KEY", host_only=True)
+                package, _ = self.config(tag, target)
+                self.assertEqual(host["plugins"], package["plugins"])
+                self.assertEqual(host.get("identifier"), package.get("identifier"))
 
     def test_all_stable_releases_keep_identity_feed_and_signed_version(self):
         for tag in ("v0.1.0", "v0.2.0", "v0.2.1", "v0.3.0", "v1.2.3"):
