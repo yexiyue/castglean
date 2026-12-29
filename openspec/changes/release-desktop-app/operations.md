@@ -10,7 +10,7 @@
 
 [desktop-build.json](../../../.github/desktop-build.json) 的 `talechime` 固定宿主 SDK 源码，`gpu.commit` 独立固定已发布的引擎。仅改桌面业务代码不需要重建 GPU。升级引擎时先确认 [TaleChime GPU engine](https://github.com/yexiyue/talechime/actions/workflows/gpu-engine.yml) 已从 main 交付 `gpu-<完整提交>`，对齐 `gpu.protocol`、SDK 协议和 `gpu.arches`。试编译产生的 Actions 归档仅作验证，不能代替正式来源。首次引擎发行前请勿推桌面版本标签。
 
-[下载脚本](../../../.github/scripts/gpu_components.py)按平台及架构并行取包，在解压前核验 GitHub 构建证明的仓库、工作流、来源提交和分支。解压只允许 component.json 和普通 CUDA、cuDNN 两个指定文件。摘要、平台、架构、协议或运行号不符时停止打包。构建清单 `gpuComponents` 保留每份程序的 SHA-256、NVCC、来源提交和运行号。架构 8.6 和 8.9 共用 sm_86，12.0 使用 sm_120。详见[交付边界](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。
+[下载脚本](../../../.github/scripts/gpu_components.py)按平台及架构并行取包，在解压前核验 GitHub 构建证明的仓库、工作流、来源提交和分支。解压只允许 component.json、licenses.zip 和普通 CUDA、cuDNN 两个指定程序。打包前检查 SDK 的协议与架构表，随安装包附上对应平台的许可证。摘要、平台、架构、协议或运行号不符时停止打包。构建清单 `gpuComponents` 保留每份程序的 SHA-256、NVCC、来源提交和运行号。架构 8.6 和 8.9 共用 sm_86，12.0 使用 sm_120。详见[交付边界](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。
 
 [Desktop maintenance](../../../.github/workflows/desktop-delivery-checks.yml) 不发布版本，也不访问发布密钥。
 

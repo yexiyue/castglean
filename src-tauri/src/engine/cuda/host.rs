@@ -4,10 +4,7 @@ use super::{
     diagnostics::{Diagnostics, Fault},
     driver::{self, Gpu},
 };
-use crate::engine::{
-    EngineState,
-    cuda_client::{CudaClient, GpuSession},
-};
+use crate::engine::cuda_client::{CudaClient, GpuSession};
 use anyhow::{Context, ensure};
 use std::{path::PathBuf, sync::Mutex};
 use talechime::isolated::{Command, ModelKey, Outcome};
@@ -289,6 +286,8 @@ pub(crate) fn vram(
 
 pub(crate) async fn load(
     app: &tauri::AppHandle,
+    registry: &talechime::Registry,
+    voices: &std::path::Path,
     backend: &str,
     model: &str,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
@@ -300,21 +299,14 @@ pub(crate) async fn load(
         .and_then(|s| s.route(backend, model))
         .cloned()
         .context(Fault::new("load", "device_unavailable"))?;
-    let engine = app.state::<EngineState>();
-    let hub_cache = engine
-        .download_config()
-        .context(Fault::new("load", "cache_unavailable"))?
-        .cache_dir;
-    let command = Command::Load {
-        backend: backend.to_owned(),
-        model: model.to_owned(),
-        voices: engine.voice_library_root(),
-        readback: backend == "moss"
-            && model == "nano-candle"
-            && crate::engine::asr_available(&hub_cache),
-        hub_cache,
-    };
-    start(app, launch).await?.load(command, cancel).await
+    let key = ModelKey::resolve(registry, backend, model)?;
+    let hub_cache = registry.downloads().cache_dir().to_owned();
+    let readback =
+        backend == "moss" && model == "nano-candle" && crate::engine::asr_available(&hub_cache);
+    start(app, launch)
+        .await?
+        .load(key, hub_cache, voices, readback, cancel)
+        .await
 }
 
 #[cfg(test)]
@@ -382,20 +374,13 @@ mod tests {
         let Outcome::Available { models } = client.request(Command::Probe).await? else {
             anyhow::bail!("expected model catalog");
         };
-        assert!(
-            models
-                .iter()
-                .any(|key| key.backend == backend && key.model == model)
-        );
-        let command = Command::Load {
-            backend: backend.into(),
-            model: model.into(),
-            hub_cache,
-            readback: false,
-            voices,
-        };
+        let registry = talechime::Registry::new(Some(root.path().join("data")))?;
+        let key = ModelKey::resolve(&registry, backend, model)?;
+        assert!(models.contains(&key));
         let (_tx, mut cancel) = tokio::sync::watch::channel(false);
-        let mut session = client.load(command, &mut cancel).await?;
+        let mut session = client
+            .load(key, hub_cache, &voices, false, &mut cancel)
+            .await?;
         let mut engine = RenderEngine::Cuda(&mut session);
         let voice = if let Some(reference) = reference {
             engine.install(&reference, &mut cancel).await?
@@ -450,6 +435,8 @@ mod tests {
             models: vec![ModelKey {
                 backend: backend.into(),
                 model: model.into(),
+                revision: "test".into(),
+                text_revision: "test".into(),
             }],
         };
         let mut snapshot = Snapshot {

@@ -4,7 +4,7 @@ use anyhow::{Context, ensure};
 use std::{path::Path, process::Stdio, time::Duration};
 use talechime::Pcm;
 use talechime::isolated::{
-    self, Channel, ChannelError, Command, Failure, MAX_PCM_BYTES, Outcome, Synthesis,
+    self, Channel, ChannelError, Command, Failure, MAX_PCM_BYTES, ModelKey, Outcome, Synthesis,
 };
 use tokio::{
     io::BufReader,
@@ -61,12 +61,7 @@ impl GpuSession {
             matches!(outcome, Outcome::Audio),
             Fault::new("synthesis", "unexpected_reply")
         );
-        let scratch = self
-            .client
-            .scratch
-            .as_ref()
-            .context(Fault::new("worker", "closed"))?;
-        let scratch = scratch.path().to_owned();
+        let scratch = self.client.scratch_path()?.to_owned();
         tokio::task::spawn_blocking(move || isolated::take_pcm(&scratch, id, MAX_PCM_BYTES))
             .await
             .context(Fault::new("synthesis", "audio_task_failed"))?
@@ -78,12 +73,7 @@ impl GpuSession {
         candidate: &talechime::VoiceCandidate,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
     ) -> anyhow::Result<String> {
-        let scratch = self
-            .client
-            .scratch
-            .as_ref()
-            .context(Fault::new("worker", "closed"))?;
-        let command = isolated::stage_candidate(scratch.path(), candidate)
+        let command = isolated::stage_candidate(self.client.scratch_path()?, candidate)
             .context(Fault::new("synthesis", "reference_staging_failed"))?;
         let (_, outcome) = self
             .client
@@ -99,6 +89,7 @@ impl GpuSession {
         ensure!(
             capabilities.backend == self.capabilities.backend
                 && capabilities.model == self.capabilities.model
+                && voice == format!("custom:{}", candidate.asset().id())
                 && capabilities.voices.contains(&voice),
             Fault::new("synthesis", "identity_mismatch")
         );
@@ -108,6 +99,13 @@ impl GpuSession {
 }
 
 impl CudaClient {
+    fn scratch_path(&self) -> anyhow::Result<&Path> {
+        self.scratch
+            .as_ref()
+            .map(|dir| dir.path())
+            .context(Fault::new("worker", "closed"))
+    }
+
     /// The caller supplies authenticated installation paths. The worker receives no credentials.
     pub(crate) fn start(
         binary: &Path,
@@ -245,20 +243,19 @@ impl CudaClient {
 
     pub(crate) async fn load(
         mut self,
-        command: Command,
+        key: ModelKey,
+        hub_cache: std::path::PathBuf,
+        voices: &Path,
+        readback: bool,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
     ) -> anyhow::Result<GpuSession> {
-        let Command::Load {
-            ref voices,
-            ref backend,
-            ref model,
-            ..
-        } = command
-        else {
-            anyhow::bail!(Fault::new("load", "invalid_request"));
-        };
         let library = talechime::VoiceLibrary::open(voices)?;
-        let expected = (backend.clone(), model.clone());
+        let expected = (key.backend.clone(), key.model.clone());
+        let command = Command::Load {
+            key,
+            hub_cache,
+            readback,
+        };
         let result = self.exchange(command, super::cancelled(cancel)).await;
         match result {
             Ok((
@@ -355,6 +352,15 @@ impl Drop for CudaClient {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    fn test_key() -> ModelKey {
+        ModelKey {
+            backend: "test".into(),
+            model: "private".into(),
+            revision: "test".into(),
+            text_revision: "test".into(),
+        }
+    }
+
     // Exercise real pipes and process reaping without creating executable files in temp.
     fn fixture(dir: &Path, response: &str) -> anyhow::Result<CudaClient> {
         let mut command = std::process::Command::new("/bin/sh");
@@ -401,15 +407,11 @@ mod tests {
             root,
             "/bin/cat ../reply-1\nread -r unit\nprintf '%s' \"$unit\" > ../request\n/bin/cat ../reply-2\nread -r close\n/bin/cat ../reply-3",
         )?;
-        let command = Command::Load {
-            backend: "kokoro".into(),
-            model,
-            hub_cache,
-            voices: root.join("voices"),
-            readback: false,
-        };
+        let key = ModelKey::resolve(&registry, "kokoro", &model)?;
         let (_tx, mut cancel) = tokio::sync::watch::channel(false);
-        let mut session = client.load(command, &mut cancel).await?;
+        let mut session = client
+            .load(key, hub_cache, &root.join("voices"), false, &mut cancel)
+            .await?;
         let scratch = session.client.scratch.as_ref().unwrap().path();
         let mut wav = hound::WavWriter::create(
             scratch.join("2.wav"),
@@ -448,13 +450,6 @@ mod tests {
         let client = fixture(dir.path(), "> started\nread -r next")?;
         let scratch = client.scratch.as_ref().unwrap().path().to_owned();
         let (tx, mut cancel) = tokio::sync::watch::channel(false);
-        let command = Command::Load {
-            backend: "test".into(),
-            model: "test".into(),
-            hub_cache: dir.path().into(),
-            voices: dir.path().into(),
-            readback: false,
-        };
         let stop = async {
             while !scratch.join("started").exists() {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -462,7 +457,16 @@ mod tests {
             tx.send(true).unwrap();
         };
         let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
-            tokio::join!(client.load(command, &mut cancel), stop)
+            tokio::join!(
+                client.load(
+                    test_key(),
+                    dir.path().into(),
+                    dir.path(),
+                    false,
+                    &mut cancel
+                ),
+                stop
+            )
         })
         .await?;
         assert_eq!(result.err().unwrap().to_string(), "cancelled");
@@ -476,10 +480,8 @@ mod tests {
         for (command, stage, reason) in [
             (
                 Command::Load {
-                    backend: "test".into(),
-                    voices: dir.path().into(),
+                    key: test_key(),
                     readback: false,
-                    model: "private".into(),
                     hub_cache: dir.path().into(),
                 },
                 "load",

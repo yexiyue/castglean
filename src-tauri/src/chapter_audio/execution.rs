@@ -47,6 +47,10 @@ struct Utterance<'a> {
 }
 
 trait UnitSynth {
+    async fn close(&mut self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     fn needs_load(&self, _config: &EngineConfig) -> bool {
         false
     }
@@ -229,12 +233,6 @@ impl ChapterSynth {
         }
     }
 
-    async fn close(&mut self) -> anyhow::Result<()> {
-        let active = Self::close_model(self.loaded.take()).await;
-        let standby = Self::close_model(self.standby.take()).await;
-        active.and(standby)
-    }
-
     async fn close_model(model: Option<(EngineConfig, LoadedModel)>) -> anyhow::Result<()> {
         match model {
             Some((_, LoadedModel::Local(mut engine, _, _))) => {
@@ -283,6 +281,8 @@ impl ChapterSynth {
             #[cfg(any(windows, target_os = "linux"))]
             return crate::engine::cuda::load(
                 &self.app,
+                &self.registry,
+                &self.voices,
                 &config.backend,
                 &config.model,
                 &mut self.cancel,
@@ -311,6 +311,12 @@ impl ChapterSynth {
 }
 
 impl UnitSynth for ChapterSynth {
+    async fn close(&mut self) -> anyhow::Result<()> {
+        let active = Self::close_model(self.loaded.take()).await;
+        let standby = Self::close_model(self.standby.take()).await;
+        active.and(standby)
+    }
+
     fn needs_load(&self, config: &EngineConfig) -> bool {
         !self
             .loaded
@@ -695,6 +701,24 @@ async fn drive<S: UnitSynth>(
         );
         return Ok(());
     }
+    // A worker can fail after returning the last PCM. Reap it before publishing the chapter.
+    if let Err(error) = synth.close().await {
+        tracing::error!(event = "chapter_engine_close_failed", run_id);
+        notify(
+            store::finish(
+                db,
+                run_id,
+                terminal(
+                    ChapterAudioStatus::Failed,
+                    Some(code::SYNTHESIS),
+                    Some(brief(&error.to_string())),
+                    None,
+                ),
+            )
+            .await?,
+        );
+        return Ok(());
+    }
     // 产物以终局行状态为准（续跑时包含此前已完成的单元）。
     let produced = store::units(db, run_id)
         .await?
@@ -895,7 +919,7 @@ pub(crate) async fn run(app: tauri::AppHandle, run_id: String, gate: Rc<Semaphor
             &notify,
         )
         .await;
-        // Keep the gate until the engine or sidecar has finished shutting down.
+        // Also drain models when drive returned early on cancellation or failure.
         if synth.close().await.is_err() {
             tracing::warn!(event = "chapter_engine_close_failed", run_id);
         }

@@ -24,6 +24,24 @@ def pins():
     return pin
 
 
+def check_sdk(sdk):
+    """Fail before bundling if the pinned SDK cannot talk to every packaged engine."""
+    pin = pins()
+    isolated = sdk / "crates/talechime/src/isolated"
+    protocol = (isolated / "protocol.rs").read_text(encoding="utf-8")
+    version = re.search(r"pub const VERSION: u16 = (\d+);", protocol)
+    targets = read_json(isolated / "targets.json")
+    if not version or int(version[1]) != pin["protocol"] or set(targets.values()) != set(pin["arches"]):
+        raise ValueError("GPU pin incompatible with TaleChime SDK protocol or routing")
+
+
+def build_run(records):
+    runs = {entry["run"] for entry in records}
+    if len(runs) != 1:
+        raise ValueError("Mixed GPU build runs")
+    return runs.pop()
+
+
 def filenames(target, arch):
     suffix = {"windows-x86_64": ".exe", "linux-x86_64": ""}[target]
     return [f"talechime-{kind}-{arch}{suffix}" for kind in ("cuda", "cudnn")]
@@ -31,9 +49,12 @@ def filenames(target, arch):
 
 def verify(directory, target, arch, pin):
     names = filenames(target, arch)
-    if (directory.is_symlink() or {p.name for p in directory.iterdir()} != {*names, "component.json"}
+    if (directory.is_symlink() or {p.name for p in directory.iterdir()} != {*names, "component.json", "licenses.zip"}
             or any(p.is_symlink() or not p.is_file() for p in directory.iterdir())):
         raise ValueError("Unexpected TaleChime GPU files")
+    with zipfile.ZipFile(directory / "licenses.zip") as licenses:
+        if not {"LICENSE", "SOURCE.md", "dependencies.json"}.issubset(licenses.namelist()):
+            raise ValueError("Incomplete TaleChime license archive")
     info = read_json(directory / "component.json")
     if ((info["target"], info["arch"], info["commit"], info["protocol"]) !=
             (target, arch, pin["commit"], pin["protocol"])
@@ -49,8 +70,7 @@ def collect(target, root):
     if root.is_symlink() or {p.name for p in root.iterdir()} != set(pin["arches"]):
         raise ValueError("Incomplete GPU architecture set")
     records = [verify(root / arch, target, arch, pin) for arch in pin["arches"]]
-    if len({entry["run"] for entry in records}) != 1:
-        raise ValueError("Mixed GPU build runs")
+    build_run(records)
     paths = [root / entry["arch"] / name for entry in records for name in entry["sha256"]]
     return paths, records
 
@@ -58,7 +78,7 @@ def collect(target, root):
 def unpack(archive, directory, target, arch, pin):
     names = filenames(target, arch)
     with zipfile.ZipFile(archive) as bundle:
-        if sorted(bundle.namelist()) != sorted([*names, "component.json"]):
+        if sorted(bundle.namelist()) != sorted([*names, "component.json", "licenses.zip"]):
             raise ValueError("Unexpected TaleChime archive entries")
         directory.mkdir()
         for name in bundle.namelist():
@@ -86,9 +106,7 @@ def fetch(target, root):
             return unpack(archive, root / arch, target, arch, pin)
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(pin["arches"])) as pool:
         records = list(pool.map(download, pin["arches"]))
-    if len({entry["run"] for entry in records}) != 1:
-        raise ValueError("Mixed GPU build runs")
-    print(f"Verified {REPO} {tag} {target} from run {records[0]['run']}")
+    print(f"Verified {REPO} {tag} {target} from run {build_run(records)}")
 
 
 if __name__ == "__main__":

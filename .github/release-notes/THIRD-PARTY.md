@@ -2,7 +2,7 @@
 
 - [TaleChime](https://github.com/yexiyue/talechime) 使用 MIT 许可。引擎和 Candle fork 提交见构建清单和项目锁文件。
 - [Candle](https://github.com/yexiyue/candle) 来自 TaleTwill 固定的 fork，适用 MIT 或 Apache-2.0。
-- Windows 和 Linux 包含独立的 TaleTwill CUDA 推理进程。两个平台均使用用户从 NVIDIA 安装的系统 CUDA 运行库，适用 [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/archive/13.0.2/eula/index.html)。
+- Windows 和 Linux 包含独立的 TaleChime GPU 推理进程，随包提供 `licenses/TaleChime-GPU.zip`。两个平台均使用用户从 NVIDIA 安装的系统 CUDA 运行库，适用 [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/archive/13.0.2/eula/index.html)。
 - IndexTTS GPU 克隆使用用户另行安装的 [NVIDIA cuDNN](https://developer.nvidia.com/cudnn-downloads)。应用不分发 cuDNN 运行库。
 - Linux AppImage 包含 WebKitGTK 与 [GStreamer](https://gstreamer.freedesktop.org/) 媒体组件。相关库及插件各自适用上游许可。
 - UI 包含仓库 `licenses/` 下列出的第三方组件。模型权重由应用运行时准备，适用模型各自条款。

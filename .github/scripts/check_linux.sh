@@ -2,8 +2,9 @@
 set -euo pipefail
 [[ $# == 1 ]]
 image=$(realpath "$1")
-names=$(python3 -B "$(dirname "$0")/desktop_release.py" worker-names)
-read -ra workers <<< "$names"
+manifest=$(realpath build-manifest.json)
+mapfile -t workers < <(jq -er '.targets["linux-x86_64"].cudaWorkers[]' "$manifest")
+(( ${#workers[@]} > 0 ))
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
@@ -14,6 +15,10 @@ if find "$root" -name '*.so*' -print | grep -E '/lib(cuda|cublas|curand|nvrtc|cu
   exit 1
 fi
 [[ -x "$root/bin/taletwill" ]]
+(
+  cd "$root/libexec/taletwill"
+  jq -r '.targets["linux-x86_64"].gpuComponents[].sha256 | to_entries[] | "\(.value)  \(.key)"' "$manifest" | sha256sum -c -
+)
 for name in "${workers[@]}"; do
   worker="$root/libexec/taletwill/$name"
   [[ -x "$worker" ]]

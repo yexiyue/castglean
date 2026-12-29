@@ -1,4 +1,5 @@
 """Offline tests for a desktop that only consumes externally built engines."""
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -25,6 +26,11 @@ class Components(unittest.TestCase):
                 path.write_bytes(name.encode())
                 bundle.write(path, name)
                 files[name] = release.digest(path)
+            notices = io.BytesIO()
+            with zipfile.ZipFile(notices, "w") as licenses:
+                for entry in ("LICENSE", "SOURCE.md", "dependencies.json"):
+                    licenses.writestr(entry, entry)
+            bundle.writestr("licenses.zip", notices.getvalue())
             info = dict(commit=self.pin["commit"], protocol=self.pin["protocol"], run="42",
                         target=target, arch=arch, nvcc="13.0.2", sha256=files)
             bundle.writestr("component.json", json.dumps(info | changes))
@@ -86,6 +92,20 @@ class Components(unittest.TestCase):
             gpu.unpack(archive, directory / arch, self.target, arch, self.pin)
         with self.assertRaisesRegex(ValueError, "Mixed GPU build runs"):
             gpu.collect(self.target, directory)
+
+    def test_sdk_must_match_protocol_and_architectures(self):
+        src = self.root / "crates/talechime/src/isolated"
+        src.mkdir(parents=True)
+        (src / "protocol.rs").write_text(f"pub const VERSION: u16 = {self.pin['protocol']};")
+        (src / "targets.json").write_text(json.dumps(dict(enumerate(self.pin["arches"]))))
+        gpu.check_sdk(self.root)
+        (src / "targets.json").write_text('{"8.6": "86"}')
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            gpu.check_sdk(self.root)
+        (src / "targets.json").write_text(json.dumps(dict(enumerate(self.pin["arches"]))))
+        (src / "protocol.rs").write_text("pub const VERSION: u16 = 0;")
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            gpu.check_sdk(self.root)
 
     def test_no_gpu_build_in_desktop(self):
         workflows = release.ROOT / ".github/workflows"

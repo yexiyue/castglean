@@ -119,6 +119,9 @@ def check_macos_package(archive, product_name):
 
 def attach_workers(config, target):
     workers, components = gpu_components.collect(target, ROOT / "gpu")
+    # Both architectures use the same target's Cargo features and licenses.
+    notices = workers[0].with_name("licenses.zip")
+    config["bundle"]["resources"][str(notices)] = "licenses/TaleChime-GPU.zip"
     if target == "linux-x86_64":
         config["bundle"]["linux"] = linux_worker_config(workers)
     else:
@@ -330,9 +333,6 @@ if __name__ == "__main__":
     if mode == "validate":
         release_version()
         update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
-    elif mode == "worker-names":
-        print(*(name for arch in gpu_components.pins()["arches"]
-                for name in gpu_components.filenames("linux-x86_64", arch)))
     elif mode == "build":
         build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":

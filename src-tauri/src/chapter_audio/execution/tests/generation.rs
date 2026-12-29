@@ -131,6 +131,20 @@ async fn model_load_failure_is_located_and_resume_keeps_the_completed_model() {
 }
 
 #[tokio::test]
+async fn failed_shutdown_cannot_publish_a_completed_chapter() {
+    let fx = fixture().await;
+    let mut fake = Fake {
+        fail_close: true,
+        ..Default::default()
+    };
+    let (_cancel, mut receiver) = idle();
+    fx.drive(&mut fake, &mut receiver).await;
+    let run = fx.run().await;
+    assert_eq!(run.status, "failed");
+    assert!(run.final_media_id.is_none());
+}
+
+#[tokio::test]
 async fn generates_units_in_order_and_concatenates_the_chapter() {
     let fx = fixture().await;
     let mut fake = Fake::default();

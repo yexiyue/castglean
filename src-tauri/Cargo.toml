@@ -1,6 +1,6 @@
 [package]
 name = "taletwill"
-version = "0.3.4"
+version = "0.3.5"
 description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"

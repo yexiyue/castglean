@@ -4,9 +4,13 @@
 
 ## 2026-12-29 独立交付 GPU 引擎
 
-旧程序反向链接整个桌面库，任何 Rust 业务变化都会使缓存失效。现由 [TaleChime](https://github.com/yexiyue/talechime/blob/42bded025864b14dbc1196218fb7c54fa1e6d02d/docs/development.md#gpu-引擎交付) 持有协议、架构表、独立程序、编译工具链和发行。普通 CUDA 和 cuDNN 分开链接，避免可选依赖影响 CPU 主程序与其他 CUDA 模型。桌面侧已删除原生进程编译和归档缓存维护。
+旧程序反向链接整个桌面库，任何 Rust 业务变化都会使缓存失效。现由 [TaleChime](https://github.com/yexiyue/talechime/blob/c43a48ea3f9ccf49b29c035f1c0f6623838229cf/docs/development.md#gpu-引擎交付) 持有协议、架构表、独立程序、编译工具链和发行。普通 CUDA 和 cuDNN 分开链接，避免可选依赖影响 CPU 主程序与其他 CUDA 模型。桌面侧已删除原生进程编译和归档缓存维护。
 
 [桌面发版](../../../openspec/changes/release-desktop-app/operations.md#标签打包与手动维护)独立锁定 SDK 和 GPU 程序，校验构建证明、平台与程序摘要。兼容性由明确的协议版本约束。新流程不接受旧的桌面归档。首版组件未发布时拒绝生成缺件的安装包。开发分支的脚本测试和实机验收分别记录在[验证记录](../../../openspec/changes/unify-cuda-inference/validation.md)。
+
+### 首个正式组件
+
+2026-12-29，[引擎发行](https://github.com/yexiyue/talechime/releases/tag/gpu-c43a48ea3f9ccf49b29c035f1c0f6623838229cf)采用协议 v3，核对资源和文本处理修订，音色库留在宿主，随引擎交付许可证。桌面 CI 核对 SDK 源码中的协议版本和架构表。协议 v2 的试构建只作历史记录。
 
 ### 独立引擎首次试构建
 

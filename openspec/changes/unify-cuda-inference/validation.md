@@ -1,6 +1,12 @@
 # CUDA 验证边界
 
-## 独立引擎协议 v2
+## 首发组件与 v0.3.5
+
+2026-12-29，[TaleChime c43a48e](https://github.com/yexiyue/talechime/releases/tag/gpu-c43a48ea3f9ccf49b29c035f1c0f6623838229cf) 在 [独立流水线](https://github.com/yexiyue/talechime/actions/runs/52505288977) 生成四份正式组件。下载后核对每份 GitHub 构建证明、工作流、main 分支、提交及摘要，验证协议 v3、八个程序的身份与资源路径、平台许可证归档。SDK 与 GPU 程序分开锁定。旧版试构建不进入发行路径。
+
+macOS 上用相同的 serve 入口和本地 Kokoro 缓存运行临时 CPU 测试程序。过期模型修订和未知音色均被拒绝，合法音色返回 24 kHz、34,320 个有限值采样，峰值约 0.30。签名候选实机首启与单章制作仅获本版豁免，未验证 GPU 硬件、升级和真机听感。
+
+## 历史试构建协议 v2
 
 2026-12-29，TaleChime [42bded0](https://github.com/yexiyue/talechime/commit/42bded025864b14dbc1196218fb7c54fa1e6d02d)。macOS 本地编译独立入口，验证无 CUDA 设备时返回不可用、正常关闭和旧版本拒绝。协议测试覆盖参考摘要不符、采样参数和回读策略传递。Windows、Linux [原生试构建](https://github.com/yexiyue/talechime/actions/runs/52499597297)与组件发行分开记录，构建成功不能代表 GPU 推理通过。
 

@@ -9,8 +9,8 @@
 ## 当前职责
 
 - 用户安装 NVIDIA 驱动及 CUDA Toolkit 13.0.2。应用只检查系统运行库。Windows 检查 Program Files 下 CUDA v13.0 的 bin 和 bin/x64，Linux 检查 /usr/local 下的标准 CUDA lib64 及系统库目录。非标准安装目录未覆盖。私有安装文件留在原处。只有 TaleChime 构建独立引擎需要 CUDA 编译工具链。
-- [显卡检测](../../../src-tauri/src/engine/cuda/driver.rs)使用 TaleChime SDK 导出的[架构表](https://github.com/yexiyue/talechime/blob/42bded025864b14dbc1196218fb7c54fa1e6d02d/crates/talechime/src/isolated/targets.json)。TaleChime 按目标编译 Candle 内核并核对嵌入的 PTX 标记。桌面端核验构建证明和归档内容。计算能力 8.6 和 8.9 使用 86，12.0 使用 120。多个兼容设备选择显存最大者，按 UUID 限制进程可见设备。
-- TaleChime 独立程序负责协议 v2、模型目录、Engine 生命周期、参考安装、推理和临时浮点 WAV 校验。cuda-tts 组合七组已有后端。IndexTTS 2.5 复用引擎已有的 indextts-cuda-cudnn 特性。每个架构分别构建普通 CUDA 和 cuDNN 程序，独立动态链接，共用同一入口和协议。cuDNN 缺失或自检失败时，普通模型仍可使用 CUDA，新的 IndexTTS 任务保留 CPU 路径。
+- [显卡检测](../../../src-tauri/src/engine/cuda/driver.rs)使用 TaleChime SDK 导出的[架构表](https://github.com/yexiyue/talechime/blob/c43a48ea3f9ccf49b29c035f1c0f6623838229cf/crates/talechime/src/isolated/targets.json)。TaleChime 按目标编译 Candle 内核并核对嵌入的 PTX 标记。桌面端核验构建证明和归档内容。计算能力 8.6 和 8.9 使用 86，12.0 使用 120。多个兼容设备选择显存最大者，按 UUID 限制进程可见设备。
+- TaleChime 独立程序负责协议 v3、模型目录、Engine 生命周期、参考安装、推理和临时浮点 WAV 校验。cuda-tts 组合七组已有后端。IndexTTS 2.5 复用引擎已有的 indextts-cuda-cudnn 特性。每个架构分别构建普通 CUDA 和 cuDNN 程序，独立动态链接，共用同一入口和协议。cuDNN 缺失或自检失败时，普通模型仍可使用 CUDA，新的 IndexTTS 任务保留 CPU 路径。
 - [桌面宿主](../../../src-tauri/src/engine/cuda/host.rs)管理用户偏好、进程路径、关闭、取消和故障分类。只有模型出现在进程目录、已启用且符合显存预算时，新任务才优先使用 CUDA。章节路由取桌面资源目录和进程能力的交集。例如 VoxCPM2 可使用 Q8_0，实验版 2b-bf16 仅在 CUDA 构建注册，当前 CPU 宿主无法管理该变体。目录探测未加载全部权重，不能证明每个模型都能完成合成。
 - [章节执行](../../../src-tauri/src/chapter_audio/execution.rs)通过[统一的执行接口](../../../src-tauri/src/engine/render.rs)共用预置音色、参考指纹、计划文本、风格和可用的回读策略。宿主选择冻结参考后只发送私有暂存区内的音色 ID 和资产摘要，避免在子进程重新解析工程。续跑与重录保留冻结设备类型和资源身份。失败不会改写已采用的录音。试听、设计等本地入口继续使用本地引擎的设备目录。
 

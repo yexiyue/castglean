@@ -128,6 +128,7 @@ pub(crate) async fn exercise_real_plan(
 
 #[derive(Default)]
 struct Fake {
+    fail_close: bool,
     calls: Vec<(String, String)>,
     instructions: Vec<Option<String>>,
     fail_at: Option<usize>,
@@ -136,6 +137,11 @@ struct Fake {
 }
 
 impl UnitSynth for Fake {
+    async fn close(&mut self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.fail_close, "engine exited");
+        Ok(())
+    }
+
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let Utterance {
             text, voice, style, ..
