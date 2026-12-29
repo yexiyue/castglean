@@ -56,6 +56,7 @@ jobs:
   install:
     if: inputs.task == 'inspect-packages'
     strategy:
+      fail-fast: false
       matrix:
         runner: [windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
@@ -80,7 +81,7 @@ jobs:
           gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fx false
           suffix='*.AppImage'
           if [[ "$RUNNER_OS" == Windows ]]; then suffix='*-setup.exe'; fi
-          gh release download "$TAG" -p "$suffix" -p build-manifest.json -d packages
+          gh release download "$TAG" -p "$suffix" -p build-manifest.json --dir packages
       - name: Inspect Linux dependencies and launch without a GPU
         if: runner.os == 'Linux'
         working-directory: taletwill
