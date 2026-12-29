@@ -2,7 +2,7 @@
 
 ## 本地回归
 
-2026-12-29，macOS Apple Silicon，TaleChime 915835b，未发布。
+2026-12-29，macOS Apple Silicon，TaleChime ad4e44d，未发布。
 
 - TaleChime 在 isolated、kokoro 组合下验证协议、目录、状态、音频暂存和多采样率。桌面 Rust 单测覆盖选卡、故障分类、子进程退出、克隆引用、加载取消时进程回收、连续收听识别冻结设备以及章节恢复。
 - Windows MSVC 和 Linux GNU x86_64 交叉检查锁定依赖树。默认宿主不引入 cudarc，cuda-worker 启用七组模型 CUDA，不链接 cuDNN。cudnn-worker 仅启用 IndexTTS 2.5 的 CUDA 加速。
