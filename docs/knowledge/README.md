@@ -10,6 +10,8 @@
 
 [多参考与全书旁白](decisions/voice-and-desktop-release.md#2026-12-27-多参考与全书旁白)记录跨页面选模与试听的一致性。
 
+[CrabNebula 分发与恢复](decisions/crabnebula-delivery.md)记录三平台资产分工、候选与正式隔离、官网固定链接及云端发布中断的处理。
+
 [更新缓存、安装与统计](decisions/desktop-update-receipts.md)说明为何要分离已下载、交接安装、实际启动和匿名分析的记录。
 
 2026-12-27，[Windows 单元测试程序](lessons/local-storage-windows-validation.md#2026-12-27-windows-单元测试程序)记录测试清单与短临时路径验证。[工程旁白与历史录音](decisions/voice-and-desktop-release.md#2026-12-27-统一工程旁白)记录旧覆盖的移除、官方音色手动选模与克隆任务入队复核。[批次换声和并发读库](decisions/voice-and-desktop-release.md#2026-12-27-批次换声和并发读库)说明重试时机与本地读锁。

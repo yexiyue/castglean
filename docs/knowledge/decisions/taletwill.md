@@ -2,7 +2,7 @@
 
 2026-12-27，适用于 0.3.1 起的桌面分发。0.3.0 曾为 CastGlean 0.2.0 的精确地址检查提供旧文件名副本和第二份清单。维护者决定结束这条更新通道。已公开的历史资产保持原样。
 
-[发版脚本](../../../.github/scripts/desktop_release.py)只生成 `taletwill.json` 和 TaleTwill 安装包。[客户端](../../../src-tauri/src/desktop_updates/offer.rs)继续核对版本、平台和下载地址。织声 0.3.0 读取的本地化说明字段仍叫 `castglean`。旧 CastGlean 用户需手动安装并保留本机数据目录。
+[发版脚本](../../../.github/scripts/desktop_release.py)在 0.3.1 至 0.3.3 只生成 `taletwill.json` 和 TaleTwill 安装包。后续云端清单见[CrabNebula 分发](crabnebula-delivery.md)。[客户端](../../../src-tauri/src/desktop_updates/offer.rs)继续核对版本、平台和下载地址。织声 0.3.0 读取的本地化说明字段仍叫 `castglean`。旧 CastGlean 用户需手动安装并保留本机数据目录。
 
 | 保留项 | 用途 |
 | --- | --- |

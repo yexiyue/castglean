@@ -421,7 +421,9 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 ## 桌面更新
 
-发行清单保留原有版本、说明、平台 URL 和签名。[汇总脚本](../.github/scripts/desktop_release.py)增加可选 `castglean.schema = 1`、`size_bytes[平台]`（实际更新包字节数）、`highlights[语言]`（1 至 3 行）和 `notices[平台][语言]`。平台为 darwin-aarch64、windows-x86_64，语言为 zh、en。展示数据缺失或不适用时保留受限纯文本，忽略未知大小。见[发行说明模板](../.github/release-notes/TEMPLATE.md)。
+发行清单保留原有版本、说明、平台 URL 和签名。[汇总脚本](../.github/scripts/desktop_release.py)增加可选 `castglean.schema = 1`、`size_bytes[平台]`（实际更新包字节数）、`highlights[语言]`（1 至 3 行）和 `notices[平台][语言]`。平台为 darwin-aarch64、windows-x86_64 和 linux-x86_64，语言为 zh、en。展示数据缺失或不适用时保留受限纯文本，忽略未知大小。见[发行说明模板](../.github/release-notes/TEMPLATE.md)。
+
+同一次构建产生 GitHub 归档清单 `taletwill.json` 和分发清单 `updater.json`。两者只有平台 URL 不同，均纳入 GitHub 的 `SHA256SUMS`。新构建只使用 `https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/updater.json?channel=<stable|candidate>`。平台 URL 使用同一路径和渠道，将清单名替换为包含精确版本和平台的更新文件名。macOS 更新用 `.app.tar.gz`，手动安装才用 DMG。保留公钥、签名版本校验和本机存储标识。
 
 宿主在缓存根下的 `desktop-updates-<channel>/` 维护 `package` 与最后提交的 `index.json`。索引记录 schema 1、channel、target、version、signature_hash（签名字符串的 SHA-256）和 length（1 字节至 1 GiB）。同目录临时文件前缀为 `.update-`。重开清除未提交残留。仅复用与可信清单一致且重新验签的更新，安装前再校验。清理不遍历工程、音色或模型目录。
 

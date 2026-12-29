@@ -60,6 +60,8 @@ SCREENSHOTS=/tmp/taletwill-shots node scripts/smoke.cjs
 
 **正常发版无需手改官网。** [Desktop release](../.github/workflows/desktop-release.yml) 成功后会触发默认分支上的[官网工作流](../.github/workflows/website.yml)。构建前，[发布脚本](scripts/release.mjs)读取 GitHub 的最新稳定版，校验 TaleTwill 的 DMG、EXE 与 `SHA256SUMS` 的地址及大小。当前版本有 Linux AppImage 时一并校验，生成 [release.json](src/release.json)。[平台列表](src/downloads.ts)、菜单和下载页都使用这份数据。缺少 TaleTwill 安装包时停止构建，旧名文件不能替代。草稿和预发布版不会覆盖稳定版。`pnpm check` 会先跑[发布数据测试](scripts/release.test.mjs)。
 
+GitHub 稳定版附带 `updater.json` 时，构建必须从 CrabNebula 的 `stable` 通道按完整版本文件名解析三份安装包。逐一核对固定资产地址、字节数和 GitHub SHA-256 后才写快照。缺包、渠道未同步或校验失败会终止构建，不会发布半套链接。发布前的历史版本继续使用 GitHub 下载。官网不需要云端密钥。
+
 本地离线构建使用仓库里的快照。需要预览最新公开版本时在 `website/` 下运行 `node scripts/release.mjs` 后重新构建。GitHub Pages 来源设为 GitHub Actions，相关文件推送至 `develop` 时只构建，`main` 才发布。
 
 ## 统计偏好

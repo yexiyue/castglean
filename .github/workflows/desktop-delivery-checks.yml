@@ -1,0 +1,40 @@
+name: Desktop delivery checks
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - '.github/scripts/**'
+      - '.github/release-notes/**'
+      - '.github/workflows/desktop-*.yml'
+      - '.github/desktop-build.json'
+      - 'website/scripts/release*.mjs'
+  pull_request:
+    paths:
+      - '.github/scripts/**'
+      - '.github/release-notes/**'
+      - '.github/workflows/desktop-*.yml'
+      - '.github/desktop-build.json'
+      - 'website/scripts/release*.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Exercise packaging policy and recovery without release credentials
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+          python3 -B -m unittest discover -s .github/scripts
+          node --test website/scripts/release.test.mjs

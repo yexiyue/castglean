@@ -36,6 +36,11 @@ class DevelopmentConfig(unittest.TestCase):
         self.assertTrue(nsis["installerIcon"].endswith(".ico"))
         self.assertEqual(nsis["uninstallerIcon"], nsis["installerIcon"])
 
+    def test_release_template_covers_the_installed_targets(self):
+        template = (release.ROOT / ".github/release-notes/TEMPLATE.md").read_text(encoding="utf-8")
+        display = release.update_display(template, {})
+        self.assertEqual(set(display["notices"]), set(release.TARGETS))
+
     def test_debug_bridge_is_opt_in(self):
         cargo = tomllib.loads((release.TAURI / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertTrue(cargo["dependencies"]["tauri-plugin-mcp-bridge"]["optional"])
@@ -93,7 +98,7 @@ class DesktopPolicy(unittest.TestCase):
     def config(self, tag, target, omit=None):
         env = dict(TAURI_SIGNING_PRIVATE_KEY="fake", TAURI_SIGNING_PRIVATE_KEY_PASSWORD="fake",
                    TALETWILL_UPDATE_PUBLIC_KEY=self.candidate if "-rc." in tag else self.stable,
-                   RC_FEED_TAG="v0.1.0-rc.16", APPLE_CERTIFICATE="")
+                   APPLE_CERTIFICATE="")
         if omit:
             env.pop(omit)
         with TemporaryDirectory() as temp, patch.dict(os.environ, env, clear=True), \
@@ -128,7 +133,9 @@ class DesktopPolicy(unittest.TestCase):
         updater = config["plugins"]["updater"]
         self.assertEqual(updater["pubkey"], self.stable)
         self.assertTrue(updater["requireSignedVersion"])
-        self.assertTrue(updater["endpoints"][0].endswith("/releases/latest/download/taletwill.json"))
+        self.assertEqual(updater["endpoints"], [
+            "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/updater.json?channel=stable"
+        ])
 
     def test_linux_keeps_optional_cuda_outside_the_host_library_scan(self):
         config, env = self.config("v0.3.1", "linux-x86_64")
@@ -142,7 +149,7 @@ class DesktopPolicy(unittest.TestCase):
         self.assertEqual(candidate["identifier"], "com.yexiyue.castglean.rc")
         self.assertEqual(env["TALETWILL_UPDATE_CHANNEL"], "candidate")
         self.assertEqual(candidate["plugins"]["updater"]["endpoints"], [
-            "https://github.com/yexiyue/taletwill/releases/download/v0.1.0-rc.16/taletwill.json"
+            "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/updater.json?channel=candidate"
         ])
 
     def test_missing_secrets_and_wrong_signed_version_fail_closed(self):
@@ -195,6 +202,12 @@ class ReleaseAssets(unittest.TestCase):
         release.assemble(self.inbox, self.out)
         self.assertEqual(self.verify.call_count, len(release.TARGETS))
         feed = release.read_json(self.out / "taletwill.json")
+        cloud = release.read_json(self.out / "updater.json")
+        for target, entry in cloud["platforms"].items():
+            name = release.files_by_target("0.1.0", target)[1]
+            self.assertEqual(entry["url"], release.cloud_url("0.1.0", name))
+            self.assertEqual(entry["signature"], feed["platforms"][target]["signature"])
+        self.assertEqual(cloud["castglean"], feed["castglean"])
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(set(feed["platforms"]), set(release.TARGETS))
         sums = (self.out / "SHA256SUMS").read_text().splitlines()
@@ -203,7 +216,7 @@ class ReleaseAssets(unittest.TestCase):
             "TaleTwill_0.1.0_aarch64.app.tar.gz", "TaleTwill_0.1.0_aarch64.app.tar.gz.sig",
             "TaleTwill_0.1.0_amd64.AppImage", "TaleTwill_0.1.0_amd64.AppImage.sig",
             "TaleTwill_0.1.0_x64-setup.exe", "TaleTwill_0.1.0_x64-setup.exe.sig",
-            "taletwill.json", "build-manifest.json", "SHA256SUMS",
+            "taletwill.json", "updater.json", "build-manifest.json", "SHA256SUMS",
             "TaleTwill-LICENSE.txt", "THIRD-PARTY.md",
         })
         self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
@@ -217,6 +230,8 @@ class ReleaseAssets(unittest.TestCase):
         notes.write_text("Summary\n\n<!-- taletwill-update " + json.dumps(info) + " -->")
         release.assemble(self.inbox, self.out)
         feed = release.read_json(self.out / "taletwill.json")
+        cloud = release.read_json(self.out / "updater.json")
+        self.assertEqual(cloud["castglean"], feed["castglean"])
         self.assertEqual(feed["notes"], "Summary")
         self.assertEqual(feed["castglean"]["highlights"], info["highlights"])
         for target in release.TARGETS:

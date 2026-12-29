@@ -1,5 +1,7 @@
 # Design
 
+> 2026-12-29，新构建的客户端分发地址、候选通道和发布恢复顺序以 [CrabNebula 设计](../distribute-with-crabnebula/design.md)和[操作手册](operations.md#crabnebula-分发)为准。下文的 GitHub 单源设计保留为历史背景。
+
 > 2026-12-27 策略更新：以下旧平台证书门槛及逐版证书例外均已废止，现行规则见[发行规格](specs/desktop-distribution/spec.md)。稳定版和候选版都使用 macOS 临时签名且不公证、Windows 未签名。正式更新签名及精确标签准入仍强制执行。v0.3.0 获准直接发布并披露未完成的实机验收，后续实机验收规则不变。
 
 ## Context
@@ -50,7 +52,7 @@ Developer ID Application 签名与 Apple 公证、票据装订服务于 Gatekeep
 
 - 仓库中的 Tauri 应用版本是发布版本来源。正式版使用 `vMAJOR.MINOR.PATCH`，候选版使用 `vMAJOR.MINOR.PATCH-rc.N`。发布前检查标签、应用配置、Cargo 和前端包元数据及锁文件的一致性，核对打包后应用的版本。当前 `0.1.0` 可作为首发号，实施时先核对可用标签。候选标签必须能从 `develop` 追溯。稳定标签必须能从 `main` 追溯到已审查提交。
 - 干净的 macOS 和 Windows 原生 runner 使用独立相邻目录 checkout TaleTwill 和 TaleChime。TaleChime 的完整 SHA 写入仓库的发布配置，由 CI 校验实际 checkout、宿主/上游 Candle 补丁和 Cargo 解析结果。初始核对基线为本机用于开发的 TaleChime `08129613273685a3fe483a90ac1d6f59b9899a55`，在锁定前确认远端可取并完成发布构建。锁定 Node、pnpm、Rust、Actions SHA 和 runner 标签，记录实际镜像、SDK 及工具版本。构建使用 pnpm frozen lockfile 和 Cargo locked 解析并检查构建后锁文件。复用 sibling 布局可保持本地引擎联调，迁移到已发布 crate 或 git dependency 可随依赖策略单独评估。[actions/checkout](https://github.com/actions/checkout)
-- PR 校验和内部候选构建使用低权限，外部 PR 无签名秘密。候选和稳定标签复用 Tauri 构建、更新签名与资产验证。稳定版检查平台签名、公证及时间戳。推送新版本标签触发构建和发布，候选更新端点默认指向本次候选标签，跨版本演练时显式设置目标候选标签 `candidate_feed_tag`。Tauri CLI 或固定版本的 `tauri-action` 负责编译打包。由独立汇总任务一次生成完整清单与校验和，一次写入草稿；后续可增平台而无需各构建任务并发修改同一份清单。仅草稿汇总和发布任务获得 Release 写权限。[Tauri GitHub 工作流](https://v2.tauri.app/distribute/pipelines/github/) · [tauri-action](https://github.com/tauri-apps/tauri-action)
+- PR 校验和内部候选构建使用低权限，外部 PR 无签名秘密。候选和稳定标签复用 Tauri 构建、更新签名与资产验证。推送新版本标签触发构建和发布。新候选包使用独立的 candidate 渠道，正式包使用 stable 渠道。Tauri CLI 或固定版本的 `tauri-action` 负责编译打包。由独立汇总任务一次生成完整清单与校验和，一次写入草稿；后续可增平台而无需各构建任务并发修改同一份清单。仅草稿汇总和发布任务获得 Release 写权限。[Tauri GitHub 工作流](https://v2.tauri.app/distribute/pipelines/github/) · [tauri-action](https://github.com/tauri-apps/tauri-action)
 - 同标签串行构建与晋级。草稿可在重试时复用，存在同名但不同摘要的资产时停止并记录原因。CI 从同一运行取得 `SHA256SUMS` 摘要，重新下载草稿并复核标签、构建提交和整批资产，通过后自动发布。维护者在打稳定标签前按候选包摘要记录真机验收。公开后保持标签、资产与签名不变。维护者可为仓库启用 GitHub immutable releases，启用前核对异常处置方式。前序 TaleChime Release CI 的全门禁聚合语义可参考，桌面包使用 Tauri 的产物链。[GitHub 草稿与发布](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 ### 3. Release 内容与资产

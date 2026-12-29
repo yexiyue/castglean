@@ -47,6 +47,8 @@ Windows 和 Linux 的 CUDA 加速用于 Kokoro 1.1-zh-g2pw。当前要求 NVIDIA
 
 macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装程序未签名。安装前请核对[稳定版发布页](https://github.com/yexiyue/taletwill/releases/latest)的 `SHA256SUMS`。如果系统拦截或校验值不符，请停止安装并[反馈问题](https://github.com/yexiyue/taletwill/issues)。
 
+新工作流已接入 [CrabNebula 分发流程](openspec/changes/release-desktop-app/operations.md#crabnebula-分发)，待首次标签发布验证。已发布的 v0.3.3 仍使用 GitHub 更新源。
+
 使用 TaleTwill 0.3.0 或更高版本时，可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。从 0.2.0 或更早版本升级时，请先备份工程、退出旧应用，再从官网手动安装 TaleTwill 稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
 
 ### 哪些数据会离开电脑？

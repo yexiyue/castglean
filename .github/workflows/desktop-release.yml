@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
-      rc_feed_tag: ${{ steps.tag.outputs.rc_feed_tag }}
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
@@ -38,9 +37,6 @@ jobs:
           RELEASE_TAG="$TAG" python3 .github/scripts/desktop_release.py validate
           if [[ "$TAG" == *-rc.* ]]; then
             git merge-base --is-ancestor HEAD refs/remotes/origin/develop
-            RC_FEED_TAG=$(jq -er --arg tag "$TAG" '.candidate_feed_tag // $tag' .github/desktop-build.json)
-            [[ "$RC_FEED_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]]
-            echo "rc_feed_tag=$RC_FEED_TAG" >> "$GITHUB_OUTPUT"
             echo 'prerelease=true' >> "$GITHUB_OUTPUT"
           else
             git merge-base --is-ancestor HEAD refs/remotes/origin/main
@@ -137,7 +133,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           TALETWILL_WEBVIEW_DIGEST: ${{ needs.frontend.outputs.digest }}
-          RC_FEED_TAG: ${{ needs.plan.outputs.rc_feed_tag }}
           TALETWILL_UPDATE_PUBLIC_KEY: ${{ vars.TALETWILL_UPDATE_PUBLIC_KEY }}
           VITE_PUBLIC_POSTHOG_KEY: ${{ vars.VITE_PUBLIC_POSTHOG_KEY }}
           VITE_PUBLIC_POSTHOG_HOST: ${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
@@ -239,6 +234,12 @@ jobs:
 
   publish:
     needs: [plan, draft]
+    environment: desktop-crabnebula
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+      CHECKSUMS_SHA256: ${{ needs.draft.outputs.checksums_sha256 }}
     runs-on: ubuntu-24.04
     concurrency:
       group: desktop-publication
@@ -249,12 +250,10 @@ jobs:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
-      - name: Verify and publish the signed assets
+      - name: Verify the GitHub draft and publication order
+        id: archive
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
-          CHECKSUMS_SHA256: ${{ needs.draft.outputs.checksums_sha256 }}
         run: |
           set -euo pipefail
           [[ "$CHECKSUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]
@@ -289,6 +288,27 @@ jobs:
               url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/taletwill.json"
             fi
           fi
+          printf 'draft=%s\nlatest=%s\nurl=%s\n' "$is_draft" "$latest" "$url" >> "$GITHUB_OUTPUT"
+      - name: Install verified CrabNebula CLI 0.13.6
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 120 \
+            https://cdn.crabnebula.app/asset/01M66C2SMYW15MNNETPHNYPZ27 -o "$RUNNER_TEMP/cn"
+          echo "c8deac7fd066d8b1dc0a1934b596c0d9879c780691f61662e1264cf3c54ad6cc  $RUNNER_TEMP/cn" | sha256sum --check
+          chmod u+x "$RUNNER_TEMP/cn"
+          test "$("$RUNNER_TEMP/cn" --version)" = "cn 0.13.6"
+      - name: Stage verified installers and signed updates
+        env:
+          CN_API_KEY: ${{ secrets.CN_API_KEY }}
+        run: python3 -B .github/scripts/cloud_release.py stage
+      - name: Publish and verify GitHub archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          latest: ${{ steps.archive.outputs.latest }}
+          url: ${{ steps.archive.outputs.url }}
+          is_draft: ${{ steps.archive.outputs.draft }}
+        run: |
+          set -euo pipefail
           if [[ "$is_draft" == true ]]; then
             gh release edit "$RELEASE_TAG" --notes-file ".github/release-notes/$RELEASE_TAG.md" --draft=false --latest="$latest"
           fi
@@ -305,6 +325,13 @@ jobs:
             curl --fail --silent --show-error --location --max-time 600 --retry 2 "$downloads/$name" -o "redownloaded/$name"
             ( cd redownloaded; printf '%s  %s\n' "$checksum" "$name" | sha256sum --check --strict )
           done < checked/SHA256SUMS
+
+      - name: Publish the checked CrabNebula draft
+        env:
+          CN_API_KEY: ${{ secrets.CN_API_KEY }}
+        run: python3 -B .github/scripts/cloud_release.py publish
+      - name: Verify anonymous CDN downloads and update records
+        run: python3 -B .github/scripts/cloud_release.py verify
 
   annotate:
     needs: [plan, publish]

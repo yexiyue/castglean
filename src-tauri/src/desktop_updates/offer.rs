@@ -45,8 +45,16 @@ fn package_size(data: &Value, target: &str) -> Option<u32> {
         .filter(|&n| n > 0)
 }
 pub(super) fn valid(version: &str, url: &str, arch: &str, suffix: &str) -> bool {
+    let channel = if version.contains("-rc.") {
+        "candidate"
+    } else {
+        "stable"
+    };
     super::history::release(version)
-        && url == format!("{RELEASES}/download/v{version}/TaleTwill_{version}_{arch}{suffix}")
+        && url
+            == format!(
+                "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/TaleTwill_{version}_{arch}{suffix}?channel={channel}"
+            )
 }
 impl UpdateOffer {
     pub(super) fn new(update: &Update) -> Self {
@@ -94,12 +102,28 @@ mod tests {
         assert!(localized(&data, "mac", "en").is_none());
         assert!(localized(&data, "win", "zh").is_none());
         assert!(text(&Value::String("x".repeat(241))).is_none());
-        assert!(!valid("1.0.1", "https://example.org", "x64", "-setup.exe"));
-        assert!(valid(
-            "1.0.1",
-            &format!("{RELEASES}/download/v1.0.1/TaleTwill_1.0.1_x64-setup.exe"),
-            "x64",
-            "-setup.exe"
-        ));
+    }
+
+    #[test]
+    fn binds_cloud_downloads_to_app_target_version_and_channel() {
+        let url = "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/TaleTwill_1.0.1_x64-setup.exe?channel=stable";
+        assert!(valid("1.0.1", url, "x64", "-setup.exe"));
+        for wrong in [
+            url.replace("https:", "http:"),
+            url.replace("cdn.crabnebula.app", "example.org"),
+            url.replace("yexiyue", "other"),
+            url.replace("stable", "speedtest"),
+            url.replace("stable", "candidate"),
+            url.replace("1.0.1", "1.0.2"),
+            format!("{url}&channel=candidate"),
+            format!("{RELEASES}/download/v1.0.1/TaleTwill_1.0.1_x64-setup.exe"),
+        ] {
+            assert!(!valid("1.0.1", &wrong, "x64", "-setup.exe"));
+        }
+        let rc = url
+            .replace("1.0.1", "1.0.1-rc.2")
+            .replace("stable", "candidate");
+        assert!(valid("1.0.1-rc.2", &rc, "x64", "-setup.exe"));
+        assert!(!valid("1.0.1-rc.2", &rc, "aarch64", ".app.tar.gz"));
     }
 }

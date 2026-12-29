@@ -25,12 +25,20 @@ Windows native builds 在独立 job 分别链接 CPU 宿主与 CUDA worker。Rel
 
 先在仓库根执行 `python3 -B -m unittest discover -s .github/scripts`。安装 `minisign` 时还会用临时测试密钥验证签名原件可读、文件替换后拒绝。CI 的草稿任务安装校验工具后会单独复跑该项。使用 `RELEASE_TAG=v0.3.1 python3 -B .github/scripts/desktop_release.py validate` 核对版本与本次平台策略。该命令只读取标签、包版本、锁文件与发布说明。
 
-汇总任务核对应用和引擎提交、同一工作流运行、标签、目标三元组、完整文件集合和摘要，只生成 `taletwill.json` 并从磁盘复读。只有三个平台的公开下载地址都指向该标签的指定 HTTPS 文件、清单签名和旁边的签名文件一致、签名版本和实际文件相符时才生成总校验表。
+汇总任务核对应用和引擎提交、同一工作流运行、标签、目标三元组、完整文件集合和摘要，生成 GitHub 归档清单 `taletwill.json`，从磁盘复读验签后派生云端清单 `updater.json`。只有三个平台的公开下载地址都指向该标签的指定 HTTPS 文件、清单签名和旁边的签名文件一致、签名版本和实际文件相符时才生成总校验表。
+
+## CrabNebula 分发
+
+- 在 `yexiyue/taletwill` 的 GitHub Environment `desktop-crabnebula` 中保存组织读写 Secret `CN_API_KEY`，只允许 `v*` 标签。与两个更新签名环境分开。轮换时先用新密钥只读核对应用和渠道，再替换环境 Secret 并撤销旧密钥。禁止写进源码、构建产物或网站。
+- [发布任务](../../../.github/workflows/desktop-release.yml)在同一个发布锁内下载官方 Linux CLI，固定资产 ID、SHA-256 和版本。更新 CLI 时一起核对三项，并复测 list、draft、show 的 JSON 和上传参数。
+- [云发布脚本](../../../.github/scripts/cloud_release.py)仅使用已验证的 GitHub 草稿。正式标签进入 `stable`，RC 进入 `candidate`。保留 `speedtest` 用于独立测速。所有渠道均显式命名，不依赖平台默认页。持有直链即可下载，不能把命名通道当作访问控制。DMG 只供安装，macOS 归档只供更新。NSIS 和 AppImage 各上传一次，兼作安装与更新。平台签名随更新资产登记，另上传 `updater.json`。
+- 草稿完成后先公开并校验 GitHub，再按原草稿 ID 发布云端。CI 匿名逐份下载并校验摘要，同时检查三个原生更新接口返回的版本、签名和资产 ID。成功后在 Actions 摘要列出固定地址。官网只引用同版 stable 安装包。
+- 失败时重跑原运行的失败任务。若 GitHub 已公开但云端未完成，先核对版本、渠道、SHA256SUMS 摘要和草稿资产。相同草稿可补齐缺失文件，已发布版本只复验。遇到同名冲突、重复版本或渠道已前进时停止，不覆盖资产或降低版本。若已发布的字节错误，暂停推广，核对两端实际状态并用更高版本修复。首个新 RC 需与下一个 RC 做签名升级、缓存恢复和安装重启实测。
 
 ## 推送标签并自动发布
 
 1. 将 Tauri、Cargo、前端版本及 Cargo.lock 对齐，检查 TaleChime pin，提交 `.github/release-notes/<tag>.md`。除逐版获得授权并披露未测项的情形外，稳定发版前用候选包实机验收，填写已验证的系统、NVIDIA 显卡和驱动，移除 `pending-platform-verification` 标记。
-2. 在包含新工作流的提交上创建版本标签。候选标签来自 `develop`，默认使用本次标签下的清单。演练跨版本更新时，在源版本的 `.github/desktop-build.json` 中将 `candidate_feed_tag` 设为计划发布的目标候选标签。稳定标签来自 `main`。推送时只指定本次标签，例如 `git push origin refs/tags/v0.1.0-rc.13`。
+2. 在包含新工作流的提交上创建版本标签。候选标签来自 `develop`，自动读取 candidate 通道的最新候选清单，无需预先指定下一个标签。稳定标签来自 `main`。推送时只指定本次标签，例如 `git push origin refs/tags/v0.1.0-rc.13`。
 3. CI 按本版本平台策略构建安装包，独立签署和校验三个平台的更新包，将完整资产上传到草稿，再下载复验摘要和构建身份。通过后自动公开。候选版标记为 Pre-release，稳定版通过版本顺序检查后成为 Latest。CI 在发布后使用匿名下载确认更新源和资产字节。
 4. 记录真实安装和升级结果。候选 A → B 使用同一候选应用标识和公钥，核对升级后的版本、工程、已采用音频、停顿和设置。对公开稳定包按实际摘要复验干净安装和首章制作，稳定源 A → B 随下一稳定版复验。
 

@@ -73,6 +73,17 @@ def check_update_key(tag, public_key):
         raise SystemExit("Updater key does not match the release channel")
 
 
+def cloud_channel(version):
+    if not re.fullmatch(TAG_PATTERN, f"v{version}"):
+        raise SystemExit("Invalid cloud release version")
+    return "candidate" if "-rc." in version else "stable"
+
+
+def cloud_url(version, filename):
+    return (f"https://cdn.crabnebula.app/download/{REPOSITORY}/latest/"
+            f"{filename}?channel={cloud_channel(version)}")
+
+
 def files_by_target(version, target):
     if target == "darwin-aarch64":
         return f"TaleTwill_{version}_aarch64.dmg", f"TaleTwill_{version}_aarch64.app.tar.gz"
@@ -166,10 +177,6 @@ def check_macos_package(archive, product_name):
 def build(target, output):
     version = release_version()
     prerelease = "-rc." in TAG
-    feed_tag = os.environ.get("RC_FEED_TAG", "")
-    if prerelease and not (re.fullmatch(TAG_PATTERN, feed_tag) and "-rc." in feed_tag):
-        raise SystemExit("Candidate requires an explicit candidate feed tag")
-    feed = f"download/{feed_tag}" if prerelease else "latest/download"
     if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
         raise SystemExit("Missing updater signing private key")
     if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").strip():
@@ -189,7 +196,7 @@ def build(target, output):
         "plugins": {"updater": {
             "pubkey": public_key,
             "requireSignedVersion": True,
-            "endpoints": [f"https://github.com/{REPOSITORY}/releases/{feed}/taletwill.json"],
+            "endpoints": [cloud_url(version, "updater.json")],
         }},
     }
     if prerelease:
@@ -201,7 +208,7 @@ def build(target, output):
     # Tauri treats even an empty APPLE_CERTIFICATE as an import request.
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("APPLE_")}
-    env["TALETWILL_UPDATE_CHANNEL"] = "candidate" if prerelease else "stable"
+    env["TALETWILL_UPDATE_CHANNEL"] = cloud_channel(version)
     platform = TARGETS[target]
     if target == "linux-x86_64":
         env.update(NO_STRIP="true", CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
@@ -306,6 +313,14 @@ def verify_feed(output, version, public_key):
         verify_update(output / name, signature, public_key, version)
 
 
+def cloud_feed(output, version):
+    # Only destinations may differ from the verified, localized archive feed.
+    cloud = read_json(output / "taletwill.json")
+    for target, entry in cloud["platforms"].items():
+        entry["url"] = cloud_url(version, files_by_target(version, target)[1])
+    return cloud
+
+
 def assemble(inbox, output):
     version = release_version()
     output.mkdir(parents=True, exist_ok=False)
@@ -355,6 +370,7 @@ def assemble(inbox, output):
         "version": version, "notes": summary, "pub_date": source_date, "platforms": platforms,
     })
     verify_feed(output, version, signing_key)
+    write_json(output / "updater.json", cloud_feed(output, version))
     write_json(output / "build-manifest.json", {"tag": TAG, "targets": manifests})
     shutil.copyfile(ROOT / ".github/release-notes/THIRD-PARTY.md", output / "THIRD-PARTY.md")
     shutil.copyfile(ROOT / "LICENSE", output / "TaleTwill-LICENSE.txt")
