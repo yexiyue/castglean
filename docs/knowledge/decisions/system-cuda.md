@@ -28,8 +28,10 @@
 
 ## 2026-12-30 Windows 复检与试听
 
-v0.3.5 在 Windows 11 收到安装 cuDNN 后仍未识别的反馈。[官方 ZIP 说明](https://docs.nvidia.com/cudnn/installation/backend/windows/)要求把 DLL 复制到 `C:\Program Files\NVIDIA\CUDNN\v9.x\bin`，这一布局已被旧版覆盖。图形安装器还可选择目标 CUDA。旧实现只接受两段版本号、固定的 13.0 子目录和首个匹配。无法从旧报告确定实际安装位置。v0.3.6 的[检测](../../../src-tauri/src/engine/cuda/runtime.rs)按数字枚举 9 系列版本及 13 系列子目录，包含 x64 和 CUDA 安装目录。每次检查重新读取磁盘，失败后继续检查其余候选。不从用户 PATH、工作目录或虚拟环境加载 DLL。
+v0.3.5 在 Windows 11 收到安装 cuDNN 后仍未识别的反馈。[官方 ZIP 说明](https://docs.nvidia.com/cudnn/installation/backend/windows/)要求把 DLL 复制到 `C:\Program Files\NVIDIA\CUDNN\v9.x\bin`，这一布局已被旧版覆盖。图形安装器还可选择目标 CUDA。旧实现只接受两段版本号、固定的 13.0 子目录和首个匹配。无法从旧报告确定实际安装位置。v0.3.7 的[检测](../../../src-tauri/src/engine/cuda/runtime.rs)按数字枚举 9 系列版本及 13 系列子目录，包含 x64 和 CUDA 安装目录。每次检查重新读取磁盘，失败后继续检查其余候选。不从用户 PATH、工作目录或虚拟环境加载 DLL。
 
 v0.3.5 的 MOSS CUDA 在推理返回后两次报告 `output_failed`。该枚举合并了 PCM 校验与临时文件写入错误，不能确定哪一步失败。协议 v4 取消输出文件，按序号和声明样本数读取小端 f32。接收前检查大小，接收时校验有限值。读取时若取消，丢弃整个会话。非法格式和超限分别返回 `invalid_pcm`、`audio_limit`。参考安装仍限于私有暂存区。
 
-原音色试听直接加载宿主引擎，旧错误报告未记录设备和模型，不能归因于 CUDA。v0.3.6 在[资源快照](../../../src-tauri/src/engine/commands.rs)投影已确认且显存足够的设备，独立进程复用[章节和试听共用的推理接口](../../../src-tauri/src/engine/render.rs)。只对试听使用用户所选的设备，不改变已绑定的音色、旧录音或文字设计。见[验证记录](../../../openspec/changes/unify-cuda-inference/validation.md)。
+原音色试听直接加载宿主引擎，旧错误报告未记录设备和模型，不能归因于 CUDA。v0.3.7 在[资源快照](../../../src-tauri/src/engine/commands.rs)投影已确认且显存足够的设备，独立进程复用[章节和试听共用的推理接口](../../../src-tauri/src/engine/render.rs)。只对试听使用用户所选的设备，不改变已绑定的音色、旧录音或文字设计。见[验证记录](../../../openspec/changes/unify-cuda-inference/validation.md)。
+
+同日，v0.3.6 [Linux 构建](https://github.com/yexiyue/taletwill/actions/runs/52565270007)在 Rust 1.99 报 E0477。轮询回调使用 `AsyncFnMut` 捕获借用的应用句柄，导致上层 Tauri 命令无法满足 `Send`。Mac 生产路径不调用检测，原本只跑单项异步测试不会触发约束。改为 `FnMut(T) -> F` 且 `F: Future + Send`，并在[宿主测试](../../../src-tauri/src/engine/cuda/host.rs)编译期断言完整检查可放入跨线程任务。该断言在 Mac 的旧实现上复现编译错误。

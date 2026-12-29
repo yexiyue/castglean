@@ -110,9 +110,11 @@ async fn probe(app: &tauri::AppHandle, launch: Launch) -> anyhow::Result<Catalog
     Ok(Catalog { launch, models })
 }
 
-async fn first_ready<T, U>(
+// Keep a single concrete future type so a probe borrowing the app can be
+// awaited in a Send Tauri command without borrowing the callback itself.
+async fn first_ready<T, U, F: Future<Output = anyhow::Result<U>> + Send>(
     candidates: Vec<T>,
-    mut check: impl AsyncFnMut(T) -> anyhow::Result<U>,
+    mut check: impl FnMut(T) -> F,
 ) -> anyhow::Result<Option<U>> {
     let mut last = Ok(None);
     for candidate in candidates {
@@ -439,12 +441,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cuda_checks_can_run_in_send_commands() {
+        fn assert_send(_: impl Future + Send + 'static) {}
+        let _check = |app: tauri::AppHandle| {
+            assert_send(async move {
+                ensure_checked(&app).await;
+                refresh(&app).await;
+            });
+        };
+    }
+
     #[tokio::test]
     async fn retries_other_installs_after_probe_failure() -> anyhow::Result<()> {
-        let check = async |v: u32| {
+        async fn check(v: u32) -> anyhow::Result<u32> {
             ensure!(v < 3);
             Ok(v)
-        };
+        }
         assert_eq!(first_ready(vec![4, 3, 2, 1], check).await?, Some(2));
         assert!(first_ready(vec![4, 3], check).await.is_err());
         assert!(first_ready(vec![], check).await?.is_none());

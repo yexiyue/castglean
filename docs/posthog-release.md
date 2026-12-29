@@ -95,6 +95,6 @@
 - [合成、引擎、分析、助手和大模型](https://us.posthog.com/project/844644/insights/dea0EJM6)每组 3 次。合成和引擎按后端，其余按错误码。
 - [panic 恢复](https://us.posthog.com/project/844644/insights/xjQIrPIN)保持每版本 1 次。未确认退出和探测超时不进入崩溃统计。
 
-### v0.3.6 检测与试听
+### v0.3.7 检测与试听
 
 使用分析开启时，Windows 和 Linux 的 `cuda_status_checked` 记录状态查询结果，包括设置页自动查询和重新检测，不能作为人工点击数。查看 `kind`、`enabled`、`cudnn`。开关操作的 `cuda_preference_result` 另带成功时的 `status` 对象。只有 `cudnn=ready` 表示可选进程自检通过，开关成功不能证明推理成功。音色中心的 `voice_audition_failed` 由错误报告开关控制，按 `backend`、`device`、`stage`、`reason` 区分。早期版本的同名 tracing 异常缺少这些信息。
